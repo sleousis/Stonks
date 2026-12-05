@@ -1,5 +1,13 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
 import type { TradeDecisionView } from '../../api/models';
-import { OUTCOME_LABELS, decisionDetail, groupDecisions } from './why-not-panel';
+import { provideApi } from '../../api/provide-api';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { nextRequest, tick } from '../../../testing/http';
+import { OUTCOME_LABELS, WhyNotPanel, decisionDetail, groupDecisions } from './why-not-panel';
 
 function row(
   step: string,
@@ -72,5 +80,35 @@ describe('grouping the decisions', () => {
       ['2026-03-21', 2],
       ['2026-03-20', 1],
     ]);
+  });
+});
+
+describe('WhyNotPanel on a trading run', () => {
+  it("reads only that run's rows, in the picked portfolio (F68)", async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        { provide: PortfolioContextService, useValue: { selectedId: signal('pf_1') } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(WhyNotPanel);
+    fixture.componentRef.setInput('tickId', 't9');
+    fixture.detectChanges();
+    const req = await nextRequest(http, '/api/decisions');
+    expect(req.request.urlWithParams).toContain('tick_id=t9');
+    expect(req.request.urlWithParams).toContain('portfolio_id=pf_1');
+    req.flush({ items: [row('traded', {}, { tick_id: 't9', outcome: 'traded' })], total: 1 });
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h2')!.textContent).toContain(
+      'Why did a ticker trade or not on this run?',
+    );
+    // One run: no "Show all" toggle that would reach past it.
+    expect(el.textContent).not.toContain('Show all');
+    http.verify();
   });
 });

@@ -159,7 +159,7 @@ def open_bar_reader(root: str | Path) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
     try:
         store = ParquetBarStore(root, con, read_only=True)
-        con.execute(f"CREATE VIEW bars AS {store.view_sql()}")
+        store.install_view("bars")
         con.execute(
             "CREATE VIEW prices AS SELECT ticker, CAST(timestamp AS DATE) AS date, "
             "open, high, low, close, adj_close, volume FROM bars WHERE interval = '1d'"
@@ -328,6 +328,54 @@ class ParquetBarStore(BarStore):
             out.append(path)
         return sorted(out)
 
+    def install_view(self, name: str, *, temp: bool = False) -> None:
+        """Create (or replace) view ``name`` over every stored bar on this
+        store's connection, without listing the partition files.
+
+        DuckDB binds a view when it is created, and binding
+        ``read_parquet(<glob>)`` lists every file the glob matches. On a
+        store with millions of partitions that took minutes on every lake
+        open. So the view reads its file pattern from a session variable:
+        it is bound while the variable names one file (the sentinel, else
+        the first file found), then the variable is set to the full glob,
+        which DuckDB expands only when a query runs. Same columns and the
+        same results as a view over :meth:`view_sql`."""
+        kind = "TEMP VIEW" if temp else "VIEW"
+        bind_file = self._bind_file()
+        if bind_file is None:  # nothing stored and a read-only file system
+            self._con.execute(f"CREATE OR REPLACE {kind} {name} AS {_EMPTY_BARS_SQL}")
+            return
+        variable = f"stonks_{name}_glob"
+        self._con.execute(f"SET VARIABLE {variable} = ?", [bind_file.as_posix()])
+        self._con.execute(
+            f"CREATE OR REPLACE {kind} {name} AS "
+            f"{self._select_from(f'getvariable({_lit(variable)})')}"
+        )
+        self._con.execute(f"SET VARIABLE {variable} = ?", [self.glob])
+
+    def _bind_file(self) -> Path | None:
+        """One partition file to bind a view against: the sentinel (one
+        stat), else the first file found, else a newly written sentinel.
+        ``None`` when the store is empty and the sentinel cannot be written."""
+        sentinel = self.partition_dir(*_SENTINEL) / PART_FILE
+        if sentinel.is_file():
+            return sentinel
+        first = next(iter(self.root.glob("interval=*/ticker=*/year=*/*.parquet")), None)
+        if first is not None:
+            return first
+        try:
+            self._write_sentinel()
+        except (OSError, duckdb.Error):
+            return None
+        return sentinel
+
+    def _select_from(self, source: str) -> str:
+        return (
+            f"SELECT ticker, timestamp, interval, open, high, low, close, adj_close, volume "
+            f"FROM read_parquet({source}, hive_partitioning = true, "
+            f"hive_types = {_HIVE_TYPES})"
+        )
+
     def view_sql(self) -> str:
         """A SELECT over every stored bar with the ``bars`` table's columns;
         the lake exposes it as the ``bars`` view.
@@ -342,11 +390,7 @@ class ParquetBarStore(BarStore):
                 self._write_sentinel()
             except (OSError, duckdb.Error):
                 return _EMPTY_BARS_SQL
-        return (
-            f"SELECT ticker, timestamp, interval, open, high, low, close, adj_close, volume "
-            f"FROM read_parquet({_lit(self.glob)}, hive_partitioning = true, "
-            f"hive_types = {_HIVE_TYPES})"
-        )
+        return self._select_from(_lit(self.glob))
 
     # ---- reads ---------------------------------------------------------------
 

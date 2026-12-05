@@ -110,12 +110,13 @@ class AppContext:
         """Apply pending migrations to both stores and pin the lake open."""
         if self._anchor is not None:
             return
+        started = time.perf_counter()
         anchor = DuckDBLake(self.settings.lake.path)
         anchor.migrate()
         with SqliteState(self.settings.state.path) as state:
             state.migrate()
         self._anchor = anchor
-        _log.info("app.context.started")
+        _log.info("app.context.started", seconds=round(time.perf_counter() - started, 3))
 
     def close(self) -> None:
         if self._anchor is not None:

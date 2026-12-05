@@ -9,11 +9,12 @@ import type {
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { NA } from '../metrics';
 import { HelpTip } from '../ui/help-tip';
+import { ValueText } from '../ui/value-text';
 
 /**
  * Figures for backtest and lab-run results, kept pure so the null handling
- * is easy to test. The API sends non-finite values as `null`: they read
- * "n/a", never 0 or a dash that could pass for "none".
+ * is easy to test. The API sends non-finite values as `null`: they read as
+ * the one empty mark, read out as "Not available", never as 0.
  */
 export interface Figure {
   label: string;
@@ -128,13 +129,15 @@ export function rebase(points: readonly EquityPoint[], base = 100): number[] {
 @Component({
   selector: 'app-figure-grid',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip],
+  imports: [HelpTip, ValueText],
   template: `
     <dl [attr.aria-label]="label()">
       @for (f of figures(); track f.label) {
         <div>
           <dt>{{ f.label }} <app-help-tip [term]="f.help ?? f.label" /></dt>
-          <dd class="num" [class]="f.tone ?? ''" [class.na]="f.value === na">{{ f.value }}</dd>
+          <dd class="num" [class]="f.tone ?? ''" [class.na]="f.value === na">
+            <app-value [text]="f.value" />
+          </dd>
         </div>
       }
     </dl>

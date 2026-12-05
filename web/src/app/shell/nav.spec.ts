@@ -86,7 +86,12 @@ describe('navigation', () => {
         'Universes',
         'Assistant',
       ]);
-      expect(group(el, 'Portfolio')).toEqual(['Overview', 'Going live', 'Stop and resume']);
+      expect(group(el, 'Portfolio')).toEqual([
+        'Overview',
+        'Portfolios',
+        'Going live',
+        'Stop and resume',
+      ]);
     });
 
     it('opens only the group of the page on screen (F25)', async () => {
@@ -150,7 +155,7 @@ describe('navigation', () => {
 
     it('hides Stop and resume while there is nothing to stop (F101)', () => {
       stopShown.set(false);
-      expect(group(render(TRADER), 'Portfolio')).toEqual(['Overview', 'Going live']);
+      expect(group(render(TRADER), 'Portfolio')).toEqual(['Overview', 'Portfolios', 'Going live']);
     });
 
     it('shows everything under open reads (dev, nobody signed in)', () => {

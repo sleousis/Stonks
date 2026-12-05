@@ -12,7 +12,7 @@ import { RouterLink } from '@angular/router';
 
 import { HealthService } from '../../api/health.service';
 import { IngestService } from '../../api/ingest.service';
-import type { IngestRunView, TickRun } from '../../api/models';
+import type { IngestRunView } from '../../api/models';
 import { ScheduleService } from '../../api/schedule.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { TicksService } from '../../api/ticks.service';
@@ -29,16 +29,16 @@ import { HaltStateService } from '../../core/halts/halt-state.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { toTraderWords } from '../../shared/governance-labels';
 import { AlertsPanel } from '../../shared/ui/alerts-panel';
 import { FlapFigure } from '../../shared/ui/flap-figure';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { CheckList, type CheckListItem } from '../../shared/ui/check-list';
+import { type CheckFailure, CheckList, type CheckListItem } from '../../shared/ui/check-list';
 import { allGood, checkSentence, tallyChecks } from '../../shared/check-status';
-import { runWord } from '../../core/schedule/run-status';
-import { kindLabel, sourceLabel } from '../data/data-labels';
+import { kindLabel } from '../data/data-labels';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { GatewayPanel } from './gateway-panel';
 import {
@@ -70,9 +70,11 @@ const RECENT_FAILURES = 10;
 /**
  * System > Overview: is the system well. One verdict band, the checks (the
  * scheduler first: no "All good" while no run will fire, F6), strategies and
- * runs at a glance (from the old Dashboard, F22), the panels, data
- * freshness, and recent failures only when there are some (F82). Reloads
- * every minute; failed trading runs link to their page.
+ * runs at a glance (from the old Dashboard, F22), the panels, then data
+ * freshness. Failures open inline where they are counted, never as sections
+ * of their own (F82): a failed check's data updates in its row, the latest
+ * failed trading runs under their count, each linked to its page. Reloads
+ * every minute.
  */
 @Component({
   selector: 'app-health-page',
@@ -167,7 +169,6 @@ export class HealthPage {
   protected readonly checkMeaning = checkMeaning;
   protected readonly checkPill = checkPill;
   protected readonly plainDetail = plainDetail;
-  protected readonly runWord = runWord;
   protected readonly freshnessMeaning = checkMeaning('freshness');
   protected checkAction(name: string) {
     return CHECK_ACTIONS[name] ?? null;
@@ -255,9 +256,44 @@ export class HealthPage {
         detail: plainDetail(c),
         limit: this.threshold(c.name),
         action: this.canRunChecks() ? this.checkAction(c.name) : null,
+        ...(c.name === 'ingest_failures' && !c.ok ? this.ingestFailures(c.detail) : {}),
       };
     }),
   ]);
+
+  /** The data updates a failed `ingest_failures` check names, from the latest failed ones. */
+  private ingestFailures(detail: string): Pick<CheckListItem, 'failures' | 'failuresLabel'> {
+    if (!this.failedIngest.hasValue()) return {};
+    const runs = this.failedIngest.value().items;
+    const named = new Set([...detail.matchAll(/#(\d+)/g)].map((m) => Number(m[1])));
+    const shown = named.size ? runs.filter((r) => named.has(r.id)) : runs;
+    const failures = (shown.length ? shown : runs).map(ingestFailure);
+    return {
+      failures,
+      failuresLabel:
+        failures.length === 1
+          ? 'Show the failed update'
+          : `Show the ${failures.length} failed updates`,
+    };
+  }
+
+  /** The latest failed trading runs, folded under their count (F82). */
+  protected readonly tickFailures = computed<CheckFailure[]>(() =>
+    this.failedTicks.hasValue()
+      ? this.failedTicks.value().items.map((t) => ({
+          key: t.id,
+          when: formatDateTime(t.started_at),
+          text: toTraderWords(t.summary?.error || t.summary?.reason || 'No reason recorded.'),
+          link: `/orders/ticks/${encodeURIComponent(t.id)}`,
+        }))
+      : [],
+  );
+  protected readonly tickFailuresLabel = computed(() => {
+    const shown = this.tickFailures().length;
+    const total = this.failedTickCount() ?? shown;
+    if (shown === 1) return total > 1 ? 'Show the latest failed run' : 'Show the failed run';
+    return total > shown ? `Show the latest ${shown} failed runs` : `Show the ${shown} failed runs`;
+  });
 
   private readonly schedulerItem = computed<CheckListItem[]>(() => {
     const s = this.scheduler();
@@ -360,35 +396,6 @@ export class HealthPage {
   ];
   protected readonly freshnessKey = (r: FreshnessRow) => r.ticker;
 
-  protected readonly ingestColumns: TableColumn<IngestRunView>[] = [
-    { key: 'started_at', label: 'Started', format: 'datetime', mobile: 'title' },
-    { key: 'source', label: 'Source', value: (r) => sourceLabel(r.source), mobile: 'hide' },
-    { key: 'kind', label: 'Update', value: (r) => kindLabel(r.kind) },
-    {
-      key: 'tickers',
-      label: 'Tickers updated / failed',
-      sortable: false,
-      align: 'end',
-      value: (r) => `${r.tickers_ok ?? 0} / ${r.tickers_failed ?? 0}`,
-      mobile: 'hide',
-    },
-    { key: 'error', label: 'Error', sortable: false },
-  ];
-  protected readonly ingestKey = (r: IngestRunView) => String(r.id);
-
-  protected readonly tickColumns: TableColumn<TickRun>[] = [
-    { key: 'started_at', label: 'Started', format: 'datetime', mobile: 'title' },
-    { key: 'status', label: 'Status' },
-    {
-      key: 'error',
-      label: 'Error',
-      sortable: false,
-      value: (t) => t.summary?.error ?? t.summary?.reason ?? null,
-    },
-  ];
-  protected readonly tickKey = (t: TickRun) => t.id;
-  protected readonly dateTime = formatDateTime;
-
   protected applyTickers(): void {
     this.tickers.set([...this.tickerDraft()]);
   }
@@ -406,6 +413,16 @@ export class HealthPage {
     this.reconcilePanel()?.reload();
     this.priceCheckPanel()?.reload();
   }
+}
+
+/** One failed data update as a fold line: when, then what and why. */
+function ingestFailure(r: IngestRunView): CheckFailure {
+  const why = r.error ? toTraderWords(r.error) : 'No message recorded.';
+  return {
+    key: String(r.id),
+    when: formatDateTime(r.started_at),
+    text: `${kindLabel(r.kind)}: ${why}`,
+  };
 }
 
 /** "Mon 22:45": a run's time in the viewer's zone. */

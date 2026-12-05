@@ -135,7 +135,7 @@ describe('SignalIcPage', () => {
     expect(rows[0]).toContain('1 bar');
     expect(rows[0]).toContain('0.05');
     expect(rows[1]).toContain('21 bars');
-    expect(rows[1]).toContain('n/a');
+    expect(rows[1]).toContain('Not available');
     expect(result.textContent).toContain('0.041');
   });
 

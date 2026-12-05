@@ -1,11 +1,12 @@
-import { formatNumber, formatPercent } from '../core/format/format';
+import { MISSING, formatNumber, formatPercent } from '../core/format/format';
 
 /**
  * Formatting and labels for the metric maps the API returns (survival
  * reports, benchmark stats). The API sends non-finite values as `null`;
- * they show as "n/a" so a trader can tell "not computable" from zero.
+ * they show as the console's one empty mark, the en dash, which
+ * `<app-value>` reads out as "Not available" (F115), never as 0.
  */
-export const NA = 'n/a';
+export const NA = MISSING;
 
 /**
  * Keys shown as percentages (the API sends fractions), also with a held-out,

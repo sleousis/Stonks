@@ -10,7 +10,13 @@ import { RouterLink } from '@angular/router';
 
 import type { ShadowDecisionView, StatusChangeView } from '../../api/models';
 import { StrategiesService } from '../../api/strategies.service';
-import { formatDate, formatDateTime, formatNumber, formatPercent } from '../../core/format/format';
+import {
+  MISSING,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatPercent,
+} from '../../core/format/format';
 import { traderChecks } from '../../shared/golive-checks';
 import { STATUS_WORDS } from '../../shared/governance-labels';
 import { splitMetrics } from '../../shared/metrics';
@@ -30,7 +36,7 @@ import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearshe
 import { testLabel } from '../../shared/lab-results/survival-tests';
 import { strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
-const NA = 'n/a';
+const NA = MISSING;
 
 /**
  * One strategy on one page, printable: its verdict, its trial result (figures, value curve and

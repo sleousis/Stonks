@@ -673,8 +673,11 @@ class DuckDBLake:
 
     def _install_bar_view(self, store: ParquetBarStore) -> None:
         """Expose the Parquet bars as a session-local ``bars`` view, so SQL
-        written against the table (and the ``prices`` view) runs unchanged."""
-        self.con.execute(f"CREATE OR REPLACE TEMP VIEW bars AS {store.view_sql()}")
+        written against the table (and the ``prices`` view) runs unchanged.
+        The view does not list the partition files when it is created (see
+        :meth:`ParquetBarStore.install_view`), so opening a lake stays cheap
+        however many files the store holds."""
+        store.install_view("bars", temp=True)
 
     def _copy_table_bars(self, store: ParquetBarStore) -> None:
         """Write every row of the ``bars`` table into ``store``, one

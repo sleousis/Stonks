@@ -15,10 +15,10 @@ import {
 } from './journal-format';
 
 describe('journal format', () => {
-  it('writes R multiples with a sign, and n/a without a stop', () => {
+  it('writes R multiples with a sign, and the empty mark without a stop', () => {
     expect(formatR(2)).toBe('+2.0R');
     expect(formatR(-1)).toBe('-1.0R');
-    expect(formatR(null)).toBe('n/a');
+    expect(formatR(null)).toBe('–');
     expect(formatR(-0.04)).toBe('0.0R');
     expect(formatR(0.04)).toBe('0.0R');
     expect(formatR(0.06)).toBe('+0.1R');
@@ -26,9 +26,9 @@ describe('journal format', () => {
 
   it('writes rates with one decimal and profit factors with two', () => {
     expect(formatRate(0.272727)).toBe('27.3%');
-    expect(formatRate(null)).toBe('n/a');
+    expect(formatRate(null)).toBe('–');
     expect(formatProfitFactor(2.8466)).toBe('2.85');
-    expect(formatProfitFactor(null)).toBe('n/a');
+    expect(formatProfitFactor(null)).toBe('–');
   });
 
   it('counts in the singular and the plural', () => {

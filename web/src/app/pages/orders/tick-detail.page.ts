@@ -25,6 +25,7 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { FILL_COLUMNS } from './fills.page';
 import { OrdersTable } from './orders-table';
 import { TickModeTag } from './tick-mode';
@@ -36,7 +37,8 @@ export const TICK_FILLS_LIMIT = 200;
 /**
  * One trading run: dry run or its PAPER or LIVE stamp, what it decided
  * (winner or exit), what the risk policy changed, the orders and fills it
- * produced, and how each paper trading strategy fared.
+ * produced, why each ticker traded or not (F68), and how each paper
+ * trading strategy fared.
  */
 @Component({
   selector: 'app-tick-detail-page',
@@ -50,6 +52,7 @@ export const TICK_FILLS_LIMIT = 200;
     SideTag,
     OrdersTable,
     TickModeTag,
+    WhyNotPanel,
     LoadingState,
     EmptyState,
     ErrorState,
@@ -189,6 +192,9 @@ export const TICK_FILLS_LIMIT = 200;
             />
           }
         </section>
+
+        <!-- Why each ticker traded or not, on this run (F68). -->
+        <app-why-not-panel class="span-12" [tickId]="t.id" />
 
         <section class="panel panel-flush span-6" aria-labelledby="tick-fills-title">
           <div class="panel-head">

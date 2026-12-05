@@ -235,10 +235,11 @@ describe('HealthPage', () => {
     expect(panel.querySelector('app-data-table')).toBeNull();
   });
 
-  it('drops the stat strip and the empty failure sections (F82)', async () => {
-    await flushAll();
+  it('drops the stat strip and every bottom failure section (F82)', async () => {
+    await flushAll(REPORT, FAILED_TICKS);
     expect(el.querySelector('.summary-strip')).toBeNull();
     expect(el.querySelector('[aria-labelledby="tick-fail-title"]')).toBeNull();
+    expect(el.querySelector('[aria-labelledby="ingest-fail-title"]')).toBeNull();
     expect(el.textContent).not.toContain('No failed trading runs');
   });
 
@@ -268,19 +269,24 @@ describe('HealthPage', () => {
     expect(el.querySelector('app-check-list .action')).toBeNull();
   });
 
-  it('shows recent data update failures with their error text in trader words', async () => {
+  it('opens a failed check inline: each data update failure with its error (F82)', async () => {
     await flushAll();
-    const section = el.querySelector('[aria-labelledby="ingest-fail-title"]')!;
-    expect(section.textContent).toContain('HTTP 402 payment required');
-    expect(section.textContent).toContain('Daily prices');
+    const row = [...el.querySelectorAll('app-check-list li')].find((li) =>
+      li.textContent?.includes('Recent data update failures'),
+    )!;
+    const more = row.querySelector('details')!;
+    expect(more.querySelector('summary')?.textContent).toContain('Show the failed update');
+    expect(more.textContent).toContain('HTTP 402 payment required');
+    expect(more.textContent).toContain('Daily prices');
   });
 
-  it('links each failed trading run to its page', async () => {
+  it('opens the failed trading runs inline, each linked to its page (F82)', async () => {
     await flushAll(REPORT, FAILED_TICKS);
-    const section = el.querySelector('[aria-labelledby="tick-fail-title"]')!;
-    const link = section.querySelector('a');
-    expect(link?.getAttribute('href')).toBe('/orders/ticks/20260926-t9');
-    expect(section.textContent).toContain('broker down');
+    const row = el.querySelector('.glance li.failed-ticks')!;
+    const more = row.querySelector('details')!;
+    expect(more.querySelector('summary')?.textContent).toContain('Show the failed run');
+    expect(more.querySelector('a')?.getAttribute('href')).toBe('/orders/ticks/20260926-t9');
+    expect(more.textContent).toContain('broker down');
   });
 
   it('says when it last checked, once', async () => {

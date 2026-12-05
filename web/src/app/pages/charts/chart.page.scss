@@ -87,6 +87,29 @@
   min-height: 26px;
 }
 
+// Phones: the ranges share a row with Layers, each button an equal share.
+@include bp.phone {
+  .toolbar {
+    gap: var(--space-2);
+  }
+
+  .finder {
+    flex: 1 1 100%;
+  }
+
+  .toolbar > .segmented {
+    flex: 1 1 0;
+    min-width: 0;
+
+    .seg {
+      flex: 1;
+      min-width: 0;
+      min-height: 30px;
+      padding: 0;
+    }
+  }
+}
+
 // Layers: only on phones, where it folds the drawing toggles (F66).
 .layers-toggle {
   display: none;
@@ -102,14 +125,12 @@
     transform: rotate(180deg);
   }
 
+  // Phones: beside the ranges on one row, so the chart starts higher (F66).
   @include bp.phone {
     display: inline-flex;
-    flex: 1 1 100%;
-    justify-content: flex-start;
-
-    svg {
-      margin-left: auto;
-    }
+    flex: none;
+    min-height: 36px;
+    padding-inline: var(--space-3);
   }
 }
 

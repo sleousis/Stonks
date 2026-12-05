@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import type { LabRunView } from '../../api/models';
-import { formatNumber } from '../../core/format/format';
+import { MISSING, formatNumber } from '../../core/format/format';
 import { humanize } from '../ui/param-form/param-spec';
 import { strategyDisplayName, strategyKindName } from '../strategy-names';
 import { splitMetrics } from '../metrics';
@@ -20,6 +20,7 @@ import {
   pctOrNa,
 } from './result-figures';
 import { robustnessWords } from './robustness';
+import { ValueText } from '../ui/value-text';
 
 export { formatMetric, metricLabel } from '../metrics';
 
@@ -97,7 +98,16 @@ function paramText(v: unknown): string {
 @Component({
   selector: 'app-lab-run-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FigureGrid, HelpTip, ParamHeatmap, PreflightIssues, RouterLink, StatTile, StatusPill],
+  imports: [
+    ValueText,
+    FigureGrid,
+    HelpTip,
+    ParamHeatmap,
+    PreflightIssues,
+    RouterLink,
+    StatTile,
+    StatusPill,
+  ],
   template: `
     @let r = result();
     <p
@@ -201,7 +211,9 @@ function paramText(v: unknown): string {
                 @for (m of t.key; track m.key) {
                   <div>
                     <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
-                    <dd class="num" [class.na]="m.value === 'n/a'">{{ m.value }}</dd>
+                    <dd class="num" [class.na]="m.value === missing">
+                      <app-value [text]="m.value" />
+                    </dd>
                   </div>
                 }
               </dl>
@@ -213,7 +225,9 @@ function paramText(v: unknown): string {
                   @for (m of t.rest; track m.key) {
                     <div>
                       <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
-                      <dd class="num" [class.na]="m.value === 'n/a'">{{ m.value }}</dd>
+                      <dd class="num" [class.na]="m.value === missing">
+                        <app-value [text]="m.value" />
+                      </dd>
                     </div>
                   }
                 </dl>
@@ -337,6 +351,7 @@ function paramText(v: unknown): string {
   `,
 })
 export class LabRunResultView {
+  protected readonly missing = MISSING;
   readonly result = input.required<LabRunView>();
   /** The strategy's plain name when the page knows it (else read from its class). */
   readonly strategyName = input<string | null>(null);
@@ -347,7 +362,7 @@ export class LabRunResultView {
   );
   protected readonly score = computed(() => {
     const s = this.result().best_score;
-    return s === null ? 'n/a' : formatNumber(s, { digits: 3 });
+    return s === null ? MISSING : formatNumber(s, { digits: 3 });
   });
 
   /** The verdict in one plain sentence, naming what failed. */
@@ -389,6 +404,6 @@ export class LabRunResultView {
   );
 
   protected count(v: number | undefined): string {
-    return typeof v === 'number' ? formatNumber(v, { digits: 0 }) : 'n/a';
+    return typeof v === 'number' ? formatNumber(v, { digits: 0 }) : MISSING;
   }
 }

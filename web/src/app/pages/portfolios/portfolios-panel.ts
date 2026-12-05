@@ -15,7 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 const NAME_MAX = 80;
 
 /**
- * Profile: your portfolios with their PAPER or LIVE stamp, Rename, and a
+ * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp, Rename, and a
  * form that opens a new paper portfolio. The list is the portfolio context's
  * (the same one the picker shows), read again after each change.
  */
@@ -63,7 +63,8 @@ const NAME_MAX = 80;
                   @if (atBroker(p)) {
                     <a
                       class="btn btn-compact"
-                      [routerLink]="['/profile/live', p.id]"
+                      routerLink="/going-live"
+                      [queryParams]="{ portfolio: p.id }"
                       [attr.aria-label]="'Real-money settings of ' + p.name"
                       >Real-money settings</a
                     >

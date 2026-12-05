@@ -113,7 +113,7 @@ export interface PriceChartData {
   /** Lines over the candles (moving averages), pane 0. */
   overlays: readonly ChartSeries[];
   markers: readonly PriceMarker[];
-  /** Volume bars along the bottom of the price pane. */
+  /** Volume bars in their own unlabeled pane under the price (F65). */
   showVolume: boolean;
 }
 
@@ -122,6 +122,8 @@ export interface PriceReadout {
   candle: Candle | null;
   /** Overlay id -> value at the crosshair. */
   overlays: ReadonlyMap<string, number> | null;
+  /** Where the pointer is over the plot, in px from its top left. */
+  point?: { x: number; y: number } | null;
 }
 
 export interface PriceChartHandle {

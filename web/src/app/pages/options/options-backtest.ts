@@ -17,7 +17,7 @@ import type {
 } from '../../api/models';
 import { OptionsService } from '../../api/options.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatNumber, formatPercent } from '../../core/format/format';
+import { MISSING, formatNumber, formatPercent } from '../../core/format/format';
 import { JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
@@ -46,6 +46,7 @@ import {
   optionsStrategyName,
   splitTickers,
 } from './options-view';
+import { ValueText } from '../../shared/ui/value-text';
 
 /**
  * Runs an options backtest on the stored chains as a background job, with
@@ -56,6 +57,7 @@ import {
   selector: 'app-options-backtest',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ValueText,
     ParamForm,
     JobProgress,
     PermissionNote,
@@ -202,15 +204,15 @@ import {
           <dl class="figures">
             <div>
               <dt>Return</dt>
-              <dd>{{ pct(r.final_return) }}</dd>
+              <dd><app-value [text]="pct(r.final_return)" /></dd>
             </div>
             <div>
               <dt>Sharpe</dt>
-              <dd>{{ num(r.sharpe) }}</dd>
+              <dd><app-value [text]="num(r.sharpe)" /></dd>
             </div>
             <div>
               <dt>Max drawdown</dt>
-              <dd>{{ pct(r.max_drawdown) }}</dd>
+              <dd><app-value [text]="pct(r.max_drawdown)" /></dd>
             </div>
             <div>
               <dt>Fills</dt>
@@ -415,11 +417,11 @@ export class OptionsBacktest {
   }
 
   protected pct(v: number | null | undefined): string {
-    return v === null || v === undefined ? 'n/a' : formatPercent(v);
+    return v === null || v === undefined ? MISSING : formatPercent(v);
   }
 
   protected num(v: number | null | undefined): string {
-    return v === null || v === undefined ? 'n/a' : formatNumber(v, { digits: 2 });
+    return v === null || v === undefined ? MISSING : formatNumber(v, { digits: 2 });
   }
 
   protected label(id: string): string {
@@ -441,7 +443,7 @@ export class OptionsBacktest {
   }
 
   protected chartSummary(r: OptionsBacktestView): string {
-    return `Equity of ${optionsStrategyName(r.strategy)} over ${r.days} days, ending at a return of ${this.pct(r.final_return)}.`;
+    return `Equity of ${optionsStrategyName(r.strategy)} over ${r.days} days, ${r.final_return == null ? 'with no final return' : `ending at a return of ${this.pct(r.final_return)}`}.`;
   }
 
   /** The ticker fields, so a submit waits for typed codes to be checked first. */

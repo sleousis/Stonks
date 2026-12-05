@@ -58,7 +58,8 @@
               @if (cellTemplates().get(col.key); as tpl) {
                 <ng-container *ngTemplateOutlet="tpl; context: { $implicit: row }" />
               } @else {
-                {{ display(row, col) }}
+                <!-- An empty cell is the one empty mark, read out as Not available (F115). -->
+                <app-value [text]="display(row, col)" />
               }
             </td>
           }

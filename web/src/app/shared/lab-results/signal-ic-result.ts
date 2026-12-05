@@ -5,6 +5,7 @@ import { formatNumber } from '../../core/format/format';
 import { DataTable, TableCell, type TableColumn } from '../ui/data-table/data-table';
 import { StatTile } from '../ui/stat-tile';
 import { numOrNa, pctOrNa } from './result-figures';
+import { ValueText } from '../ui/value-text';
 
 /** One plain sentence under the table: what IC means. */
 export const IC_EXPLANATION =
@@ -29,7 +30,7 @@ export function signalIcEmptyText(r: Pick<SignalIcView, 'note' | 'n_tickers'>): 
 @Component({
   selector: 'app-signal-ic-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, StatTile],
+  imports: [ValueText, DataTable, TableCell, StatTile],
   template: `
     @let r = result();
     @if (r.status !== 'ok') {
@@ -64,16 +65,22 @@ export function signalIcEmptyText(r: Pick<SignalIcView, 'note' | 'n_tickers'>): 
             <span class="num">{{ bars(h.horizon) }}</span>
           </ng-template>
           <ng-template appCell="mean_ic" [appCellOf]="rows()" let-h>
-            <span class="num" [class.na]="na(h.mean_ic)">{{ ic(h.mean_ic) }}</span>
+            <span class="num" [class.na]="na(h.mean_ic)"><app-value [text]="ic(h.mean_ic)" /></span>
           </ng-template>
           <ng-template appCell="t_stat_hac" [appCellOf]="rows()" let-h>
-            <span class="num" [class.na]="na(h.t_stat_hac)">{{ num(h.t_stat_hac) }}</span>
+            <span class="num" [class.na]="na(h.t_stat_hac)"
+              ><app-value [text]="num(h.t_stat_hac)"
+            /></span>
           </ng-template>
           <ng-template appCell="hit_rate" [appCellOf]="rows()" let-h>
-            <span class="num" [class.na]="na(h.hit_rate)">{{ pct(h.hit_rate) }}</span>
+            <span class="num" [class.na]="na(h.hit_rate)"
+              ><app-value [text]="pct(h.hit_rate)"
+            /></span>
           </ng-template>
           <ng-template appCell="spread_mean" [appCellOf]="rows()" let-h>
-            <span class="num" [class.na]="na(h.spread_mean)">{{ pct(h.spread_mean, true) }}</span>
+            <span class="num" [class.na]="na(h.spread_mean)"
+              ><app-value [text]="pct(h.spread_mean, true)"
+            /></span>
           </ng-template>
           <ng-template appCell="buckets" [appCellOf]="rows()" let-h>
             <span class="num buckets">{{ buckets(h) }}</span>
@@ -123,7 +130,7 @@ export class SignalIcResult {
   readonly result = input.required<SignalIcView>();
 
   protected readonly explanation = IC_EXPLANATION;
-  /** One plain sentence when the check could not run, never n/a tiles. */
+  /** One plain sentence when the check could not run, never empty tiles. */
   protected readonly emptyText = computed(() => signalIcEmptyText(this.result()));
   protected readonly rows = computed(() =>
     [...(this.result().horizons ?? [])].sort((a, b) => a.horizon - b.horizon),
@@ -144,7 +151,7 @@ export class SignalIcResult {
     },
   ];
 
-  /** Not computable: shown as n/a in a muted colour. */
+  /** Not computable: shown as the empty mark in a muted colour. */
   protected na(v: number | null | undefined): boolean {
     return typeof v !== 'number' || !Number.isFinite(v);
   }

@@ -1,0 +1,195 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import type { BackfillStatusView } from '../../api/models';
+import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
+import { nextRequest, tick } from '../../../testing/http';
+import { BackfillPage } from './backfill.page';
+import { backfillSentence, budgetLine, phaseLeft } from './backfill-state';
+
+export const RUNNING: BackfillStatusView = {
+  state: 'running',
+  running: true,
+  paused: false,
+  run_in_app: true,
+  request: { phases: null, exchanges: ['US'], budget: null },
+  started_at: '2026-12-05T06:00:00Z',
+  stopped_at: null,
+  last_stop: null,
+  detail: null,
+  error: null,
+  units_done: 120,
+  units_failed: 2,
+  calls: 1300,
+  phases: [
+    {
+      phase: 'prices',
+      title: 'Daily prices',
+      listed: true,
+      done: 900,
+      failed: 2,
+      retry: 1,
+      remaining: 97,
+      calls: 1200,
+      rows: 2_000_000,
+      calls_left: 97,
+    },
+    {
+      phase: 'fundamentals',
+      title: 'Fundamentals',
+      listed: false,
+      done: 0,
+      failed: 0,
+      retry: 0,
+      remaining: 0,
+      calls: 0,
+      rows: 0,
+      calls_left: null,
+    },
+  ],
+  today: { day: '2026-12-05', calls: 1300, vendor_used: 1450, vendor_limit: 100_000 },
+  daily_budget: 5000,
+  calls_left: 3700,
+  eta_days: 0.4,
+};
+
+describe('backfill words', () => {
+  it('says what the backfill is doing in one sentence', () => {
+    expect(backfillSentence(RUNNING)).toBe('Running. 120 parts stored, 2 failed in this run.');
+    expect(backfillSentence({ ...RUNNING, state: 'paused', running: false, paused: true })).toBe(
+      'Paused. Resume picks up where it stopped.',
+    );
+    expect(backfillSentence({ ...RUNNING, state: 'off', run_in_app: false })).toContain(
+      'not set to run inside the app',
+    );
+    expect(
+      backfillSentence({ ...RUNNING, state: 'failed', running: false, error: 'HTTP 402' }),
+    ).toBe('Stopped with an error: HTTP 402');
+  });
+
+  it('reads the calls today against the budget', () => {
+    expect(budgetLine(RUNNING)).toBe('1,300 of 5,000 calls today. 3,700 left.');
+  });
+
+  it('says a phase not listed yet has nothing counted', () => {
+    expect(phaseLeft(RUNNING.phases[0])).toBe('97');
+    expect(phaseLeft(RUNNING.phases[1])).toBe('Not listed yet');
+  });
+});
+
+describe('BackfillPage', () => {
+  let fixture: ComponentFixture<BackfillPage>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+  let admin: boolean;
+
+  beforeEach(() => {
+    admin = true;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const session = TestBed.inject(SessionService);
+    vi.spyOn(session, 'can').mockImplementation(() => admin);
+    vi.spyOn(session, 'whyNot').mockImplementation(() => (admin ? null : 'Admins only.'));
+  });
+
+  afterEach(() => http.verify());
+
+  async function render(view: BackfillStatusView = RUNNING) {
+    fixture = TestBed.createComponent(BackfillPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/ingest/backfill/status')).flush(view);
+    await tick();
+    fixture.detectChanges();
+  }
+
+  const button = (text: string) =>
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) ?? null;
+
+  it('shows the state, the calls today against the budget, and every phase', async () => {
+    await render();
+    expect(el.querySelector('h1')?.textContent).toContain('Backfill');
+    expect(el.querySelector('.state app-status-pill')?.textContent).toContain('Running');
+    const budget = el.querySelector('.budget')!;
+    expect(budget.textContent).toContain('1,300 of 5,000 calls today');
+    const meter = budget.querySelector('[role="meter"]')!;
+    expect(meter.getAttribute('aria-valuenow')).toBe('1300');
+    expect(meter.getAttribute('aria-valuemax')).toBe('5000');
+    expect(budget.textContent).toContain('1,450 of 100,000');
+    const rows = [...el.querySelectorAll('.phases tbody tr')].map((r) =>
+      r.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(rows[0]).toContain('Daily prices');
+    expect(rows[0]).toContain('900');
+    expect(rows[0]).toContain('1,200');
+    expect(rows[1]).toContain('Not listed yet');
+  });
+
+  it('pauses the backfill for an admin and shows the new state', async () => {
+    await render();
+    button('Pause')!.click();
+    const req = await nextRequest(http, '/api/ingest/backfill/pause', 'POST');
+    req.flush({ ...RUNNING, state: 'pausing' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.state app-status-pill')?.textContent).toContain('Pausing');
+    expect(button('Pause')).toBeNull();
+  });
+
+  it('resumes a paused backfill', async () => {
+    await render({ ...RUNNING, state: 'paused', running: false, paused: true });
+    expect(button('Pause')).toBeNull();
+    button('Resume')!.click();
+    const req = await nextRequest(http, '/api/ingest/backfill/resume', 'POST');
+    req.flush(RUNNING);
+    await tick();
+    fixture.detectChanges();
+    expect(button('Pause')).not.toBeNull();
+  });
+
+  it('keeps the controls for admins and says why', async () => {
+    admin = false;
+    await render();
+    expect(button('Pause')).toBeNull();
+    expect(el.textContent).toContain('Admins only.');
+  });
+
+  it('says how to turn it on when the app does not run it', async () => {
+    await render({ ...RUNNING, state: 'off', running: false, run_in_app: false });
+    expect(el.textContent).toContain('Turn it on');
+    expect(el.textContent).toContain('turns on the in-app backfill in its settings file');
+    expect(el.querySelector('.budget')).toBeNull();
+    expect(button('Pause')).toBeNull();
+    expect(button('Resume')).toBeNull();
+  });
+
+  it('shows the error with a retry when the status will not load', async () => {
+    fixture = TestBed.createComponent(BackfillPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/ingest/backfill/status')).flush(
+      { title: 'x', status: 500, detail: 'boom' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Could not load the backfill');
+  });
+
+  it('sits under Data with the Prices, Backfill and Data quality tabs', async () => {
+    await render();
+    const tabs = [...el.querySelectorAll('app-data-tabs a')].map((a) => [
+      a.textContent?.trim(),
+      a.getAttribute('href'),
+    ]);
+    expect(tabs).toEqual([
+      ['Prices', '/data'],
+      ['Backfill', '/data/backfill'],
+      ['Data quality', '/ops/data-quality'],
+    ]);
+  });
+});

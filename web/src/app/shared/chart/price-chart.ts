@@ -26,9 +26,11 @@ import { readChartTheme } from './chart-theme';
 /**
  * Candlestick chart of one ticker behind the ChartEngine seam: candles,
  * volume, overlay lines (moving averages) and markers (your fills, strategy
- * signals). The legend reads open, high, low, close and volume at the
- * crosshair (tap and hold on a phone), else of the last bar. The library
- * loads only when a chart first shows.
+ * signals), with volume in its own pane below. The legend reads open,
+ * high, low, close and volume at the crosshair (tap and hold on a phone),
+ * else of the last bar; on phones it is one line that scrolls sideways
+ * (F66). With a mouse the same figures also float beside the pointer
+ * (F65). The library loads only when a chart first shows.
  *
  *   <app-price-chart ariaLabel="AAPL.US daily candles" [summary]="summary()" [data]="data()" />
  */
@@ -38,7 +40,9 @@ import { readChartTheme } from './chart-theme';
   host: { '[style.--chart-h.px]': 'height()' },
   template: `
     <figure>
-      <figcaption class="legend">
+      <!-- On phones the legend is one line that scrolls sideways, so it takes
+           focus for keyboard scrolling (axe scrollable-region-focusable). -->
+      <figcaption class="legend" tabindex="0">
         @if (bar(); as b) {
           <span class="time num">{{ b.time.slice(0, 10) }}</span>
           <span class="ohlc num">
@@ -68,13 +72,31 @@ import { readChartTheme } from './chart-theme';
           <p class="muted">The chart could not load. Reload the page.</p>
         </div>
       }
-      <div
-        #plot
-        class="plot"
-        role="img"
-        [class.gone]="failed()"
-        [attr.aria-label]="ariaLabel()"
-      ></div>
+      <div class="plot-wrap" [class.gone]="failed()">
+        <div #plot class="plot" role="img" [attr.aria-label]="ariaLabel()"></div>
+        <!-- The figures under the pointer, beside it (F65). The legend above
+             says the same for screen readers and phones. -->
+        @if (pointer(); as p) {
+          <div
+            class="pointer-readout num"
+            aria-hidden="true"
+            [style.left.px]="p.left"
+            [style.right.px]="p.right"
+            [style.top.px]="p.top"
+          >
+            <span class="time">{{ p.bar.time.slice(0, 10) }}</span>
+            <span>O {{ price(p.bar.open) }}</span>
+            <span>H {{ price(p.bar.high) }}</span>
+            <span>L {{ price(p.bar.low) }}</span>
+            <span [class.gain]="p.bar.close >= p.bar.open" [class.loss]="p.bar.close < p.bar.open"
+              >C {{ price(p.bar.close) }}</span
+            >
+            @if (p.bar.volume !== null) {
+              <span class="muted">V {{ volume(p.bar.volume) }}</span>
+            }
+          </div>
+        }
+      </div>
       @if (summary() && !failed()) {
         <p class="visually-hidden">{{ summary() }}</p>
       }
@@ -145,16 +167,70 @@ import { readChartTheme } from './chart-theme';
       background: var(--sunk);
       font-size: var(--text-sm);
     }
+    .plot-wrap {
+      position: relative;
+    }
+    .plot-wrap.gone {
+      display: none;
+    }
     .plot {
       position: relative;
       height: var(--chart-h, 420px);
     }
-    .plot.gone {
-      display: none;
+    /* A small card beside the pointer: figures in a column, on the raised
+       surface with a soft shadow, never catching the pointer itself. */
+    .pointer-readout {
+      position: absolute;
+      z-index: 2;
+      display: grid;
+      gap: 2px;
+      min-width: 8.5rem;
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-ctl);
+      background: var(--raise);
+      box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+      color: var(--ink);
+      font-size: var(--text-xs);
+      pointer-events: none;
+    }
+    .pointer-readout .time {
+      color: var(--muted);
+    }
+    .gain {
+      color: var(--up);
+    }
+    .loss {
+      color: var(--down);
     }
     @include bp.phone {
       .plot {
         height: calc(var(--chart-h, 420px) * 0.75);
+      }
+      /* One line that scrolls sideways, so it never wraps under the bottom
+         bar (F66); a finger covers the pointer, so no floating card. */
+      .legend {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        white-space: nowrap;
+      }
+      .legend::-webkit-scrollbar {
+        display: none;
+      }
+      .ohlc {
+        flex-wrap: nowrap;
+      }
+      .item {
+        flex: none;
+      }
+      .pointer-readout {
+        display: none;
+      }
+    }
+    @media (hover: none) {
+      .pointer-readout {
+        display: none;
       }
     }
   `,
@@ -179,6 +255,20 @@ export class PriceChart {
   protected readonly bar = computed<Candle | null>(
     () => this.readout().candle ?? this.data().candles.at(-1) ?? null,
   );
+  /** The readout card beside the pointer: right of it, or left on the right half. */
+  protected readonly pointer = computed(() => {
+    const r = this.readout();
+    if (!r.candle || !r.point) return null;
+    const width = this.plot().nativeElement.clientWidth;
+    const gap = 16;
+    const flip = width > 0 && r.point.x > width / 2;
+    return {
+      bar: r.candle,
+      left: flip ? null : r.point.x + gap,
+      right: flip ? width - r.point.x + gap : null,
+      top: Math.max(0, r.point.y - 48),
+    };
+  });
   protected readonly overlays = computed(() => {
     const at = this.readout().overlays;
     return this.data().overlays.map((o) => {

@@ -81,7 +81,7 @@ export function approvedLine(
             <summary>
               <span>Approval check</span>
               <app-status-pill
-                [status]="failing().length ? 'fail' : 'pass'"
+                [status]="failing().length ? (anyFailed() ? 'fail' : 'not_yet') : 'pass'"
                 [label]="
                   failing().length
                     ? failing().length + ' of ' + checks().length + ' to fix'
@@ -91,8 +91,12 @@ export function approvedLine(
             </summary>
             <ul class="check-list" aria-label="Approval checks">
               @for (c of checks(); track c.name) {
-                <li [class.failed]="!c.passed">
-                  <app-status-pill [status]="c.passed ? 'pass' : 'fail'" [label]="c.label" />
+                <li [class.failed]="c.failed">
+                  <!-- Red only for a measured bad result; waiting reads Not yet (F51). -->
+                  <app-status-pill
+                    [status]="c.passed ? 'pass' : c.failed ? 'fail' : 'not_yet'"
+                    [label]="c.label"
+                  />
                   @if (!c.passed) {
                     <span class="check-detail">{{ c.detail }}</span>
                     @if (c.fix; as f) {
@@ -318,6 +322,8 @@ export class StageBar {
     return r.checks.map((c) => checkRow(c, this.strategyId()));
   });
   protected readonly failing = computed(() => this.checks().filter((c) => !c.passed));
+  /** A measured bad result among them; otherwise the fold reads Not yet (F51). */
+  protected readonly anyFailed = computed(() => this.failing().some((c) => c.failed));
 
   /** A retired strategy lights only its own step: the ladder does not say how far it got. */
   protected state(id: Stage) {

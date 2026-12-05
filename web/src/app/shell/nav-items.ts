@@ -167,6 +167,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['portfolio', 'insights', 'risk', 'value', 'tax', 'cash flows'],
   },
   {
+    // Moved from Profile (F3): your books sit with your money.
+    path: '/portfolios',
+    label: 'Portfolios',
+    workspace: 'Portfolio',
+    keywords: ['books', 'new portfolio', 'rename', 'paper portfolio'],
+  },
+  {
     // Broker connections and real-money settings fold into it (F3).
     path: '/going-live',
     label: 'Going live',
@@ -211,7 +218,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'System',
     adminOnly: true,
     also: ['/ops/data-quality'],
-    keywords: ['prices', 'update data', 'data quality'],
+    keywords: ['prices', 'update data', 'data quality', 'backfill', 'vendor calls'],
   },
   {
     path: '/live',
@@ -254,7 +261,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'Account',
     // Old /settings links: Display and the trader's own limits (F24).
     also: ['/settings'],
-    keywords: ['password', 'portfolios', 'security', 'display', 'settings', 'api tokens'],
+    keywords: ['password', 'security', 'display', 'settings', 'api tokens'],
   },
   {
     // The bell opens the feed too; the menu, the palette and g n find it.

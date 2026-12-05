@@ -14,6 +14,7 @@ import {
 import { FactorsService } from '../../../api/factors.service';
 import type { ExpressionCheckView } from '../../../api/models';
 import { warmupText } from './factor-requests';
+import { ValueText } from '../../../shared/ui/value-text';
 
 /** How long typing must pause before the formula is checked. */
 export const CHECK_DELAY_MS = 350;
@@ -55,6 +56,7 @@ export const FORMULA_FUNCTIONS = [
 @Component({
   selector: 'app-formula-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ValueText],
   template: `
     <div class="field">
       <label for="formula-text">Formula</label>
@@ -90,7 +92,7 @@ export const FORMULA_FUNCTIONS = [
             </div>
             <div>
               <dt>Warm-up</dt>
-              <dd class="num">{{ warmup(c.lookback_bars) }}</dd>
+              <dd class="num"><app-value [text]="warmup(c.lookback_bars)" /></dd>
             </div>
           </dl>
         } @else {

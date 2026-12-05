@@ -32,7 +32,7 @@ export function decisionDetail(d: TradeDecisionView): string {
   }
   if (d.step === 'buffer' && x['target_weight'] != null) {
     const now = x['current_weight'];
-    return `target ${pct(x['target_weight'])}, now ${now == null ? 'n/a' : pct(now)}`;
+    return `target ${pct(x['target_weight'])}, now ${now == null ? 'not known' : pct(now)}`;
   }
   if (d.step === 'rank' && x['winner']) return `${x['winner']} won the book`;
   return '';
@@ -65,8 +65,10 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
 }
 
 /**
- * Why did a ticker trade or not? Pick one ticker with the shared ticker field, or read the latest run. On a strategy page it
- * reads that strategy's rows, on a portfolio page the whole book's.
+ * Why did a ticker trade or not? Pick one ticker with the shared ticker
+ * field, or read the latest run. It sits where trades are (F68): on a
+ * trading run's page it reads that run's rows, on an order's page it starts
+ * on the order's ticker, on a strategy page it reads that strategy's rows.
  */
 @Component({
   selector: 'app-why-not-panel',
@@ -76,9 +78,7 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
     <section class="panel" aria-labelledby="why-not-title">
       <div class="panel-head">
         <h2 id="why-not-title">
-          {{
-            strategyId() ? 'Why did it trade a ticker or not?' : 'Why did a ticker trade or not?'
-          }}
+          {{ title() }}
         </h2>
       </div>
       <div class="panel-body">
@@ -137,9 +137,11 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
               }
             </ul>
           } @empty {
-            <p class="muted">Nothing traded or was left out on the latest run.</p>
+            <p class="muted">
+              Nothing traded or was left out on {{ tickId() ? 'this run' : 'the latest run' }}.
+            </p>
           }
-          @if (!ticker()) {
+          @if (!ticker() && !tickId()) {
             <button type="button" class="btn btn-ghost toggle" (click)="showAll.set(!showAll())">
               {{ showAll() ? 'Show the latest run only' : 'Show all' }}
             </button>
@@ -215,6 +217,8 @@ export class WhyNotPanel {
   readonly portfolioId = input<string | null>(null);
   /** Start on one ticker (an order or a run's page asks about its own ticker). */
   readonly startTicker = input<string | null>(null);
+  /** A trading run's page: only that run's rows. */
+  readonly tickId = input<string | null>(null);
 
   private readonly api = inject(DecisionsService);
   private readonly ctx = inject(PortfolioContextService);
@@ -226,6 +230,7 @@ export class WhyNotPanel {
     params: () => ({
       portfolioId: this.portfolioId() ?? this.ctx.selectedId(),
       strategyId: this.strategyId(),
+      tickId: this.tickId(),
       ticker: this.ticker(),
     }),
     loader: ({ params }) => this.api.list({ ...params, limit: 50 }),
@@ -237,6 +242,12 @@ export class WhyNotPanel {
       ? groupDecisions(this.rows.value().items, this.showAll() || !!this.ticker())
       : [],
   );
+
+  protected readonly title = computed(() => {
+    if (this.strategyId()) return 'Why did it trade a ticker or not?';
+    if (this.tickId()) return 'Why did a ticker trade or not on this run?';
+    return 'Why did a ticker trade or not?';
+  });
 
   protected clear(): void {
     this.ticker.set('');

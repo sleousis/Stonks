@@ -1,14 +1,25 @@
 # Release 1.0
 
-The checklist for Stonks 1.0.0 (roadmap 18.8): what was checked before the tag, the result, and the owner's steps that remain. The changes are in [CHANGELOG.md](../CHANGELOG.md), with an "Upgrading" section.
+The checklist for Stonks 1.0.0 (roadmap 18.8): what was checked before the tag, the result, and the owner's steps. The changes are in [CHANGELOG.md](../CHANGELOG.md), with an "Upgrading" section.
 
 ```mermaid
 flowchart LR
   P[Prepared: version, changelog, docs, dry run] --> T[Owner: push tag v1.0.0]
   T --> R[Release workflow: image, GitHub release]
-  R --> D[Deploy workflow: deploy.sh v1.0.0]
-  D --> S[Stage 1: IBKR paper, 20 trading days]
+  R --> D[Deploy workflow: skipped, no server]
+  R --> L[Owner's PC: stonks serve on the full lake]
+  L --> S[Stage 1: IBKR paper, 20 trading days]
 ```
+
+## Released (2026-12-05)
+
+| Item | Result |
+|------|--------|
+| Tag | `v1.0.0` on `caf9aaa9` (pull request #90) |
+| Release workflow | [run 47568858676](https://github.com/sleousis/Stonks/actions/runs/47568858676): success. Image `ghcr.io/sleousis/stonks:v1.0.0` |
+| GitHub release | [v1.0.0](https://github.com/sleousis/Stonks/releases/tag/v1.0.0) with the `1.0.0` changelog section |
+| Deploy workflow | Failed: the repository has no `DEPLOY_*` secrets, because Stonks runs on the owner's PC. It now skips with a notice when `DEPLOY_HOST` is not set, so later releases stay green. |
+| Where it runs | The owner's Windows PC: the hidden task `Stonks app` runs `stonks serve` on `127.0.0.1:8001` on the full EODHD lake, with the backfill inside the app ([deploy.md](deploy.md#local-pc-without-docker)) |
 
 ## Re-checked for the tag (2026-12-05)
 
@@ -60,16 +71,16 @@ Docker is not installed on the machine that prepared the release, so `docker com
 ## Owner's steps
 
 1. **Merge.** Integrate `feat/roadmap` into `main` and wait for CI to pass, including `deploy-lint` (every profile) and `image` (build and smoke test). Done on 2026-12-05 (see above).
-2. **Tag.** On the merged `main`, after the release pull request (the owner approved this step on 2026-12-05):
+2. **Tag.** Done on 2026-12-05. On the merged `main`, after the release pull request:
 
    ```bash
    git tag -a v1.0.0 -m "Stonks 1.0.0"
    git push origin v1.0.0
    ```
 
-3. **Release workflow.** It checks the tag against `pyproject.toml`, builds the amd64 and arm64 image with an SBOM and provenance, pushes `ghcr.io/<owner>/stonks:v1.0.0`, `1.0.0`, `1.0` and `latest`, and publishes the GitHub release with the `1.0.0` changelog section.
-4. **Deploy workflow.** It starts when the release succeeds. It needs the repository secrets `DEPLOY_HOST`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` (and `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` over Tailscale), and `STONKS_URL` as a variable for the health check. `deploy.sh v1.0.0` snapshots the data, runs `stonks db init`, starts the new image and rolls back by itself if the health check fails. See [deploy.md](deploy.md).
-5. **Server settings.** Set `STONKS_IMAGE_TAG=v1.0.0` in `deploy/.env` if you pin tags. Add the new variables you need from the changelog's "Upgrading" section. Then run `docker compose run --rm api stonks users bootstrap --email you@example.com` on a first install.
+3. **Release workflow.** Done (see above). It checks the tag against `pyproject.toml`, builds the amd64 and arm64 image with an SBOM and provenance, pushes `ghcr.io/<owner>/stonks:v1.0.0`, `1.0.0`, `1.0` and `latest`, and publishes the GitHub release with the `1.0.0` changelog section.
+4. **Deploy workflow.** Not used: Stonks runs on the owner's PC ([deploy.md](deploy.md#local-pc-without-docker)), and the workflow skips without `DEPLOY_HOST`. For a server, it starts when the release succeeds and needs the repository secrets `DEPLOY_HOST`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` (and `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` over Tailscale), and `STONKS_URL` as a variable for the health check. `deploy.sh v1.0.0` snapshots the data, runs `stonks db init`, starts the new image and rolls back by itself if the health check fails. See [deploy.md](deploy.md).
+5. **Server settings** (server only). Set `STONKS_IMAGE_TAG=v1.0.0` in `deploy/.env` if you pin tags. Add the new variables you need from the changelog's "Upgrading" section. Then run `docker compose run --rm api stonks users bootstrap --email you@example.com` on a first install.
 6. **IBKR paper account.** Create the IBKR paper account and a dedicated API username with IBKR Mobile for the weekly login. Put the credentials in `deploy/ibkr/secrets/paper_username.txt` and `paper_password.txt`, add `ibkr-paper` to `COMPOSE_PROFILES`, and list the gateway under `[brokers.ibkr.gateways]` ([deploy/ibkr/README.md](../deploy/ibkr/README.md)). Set `STONKS_IBKR_FLEX_TOKEN` for the Flex statement checks. Then run stage 1: at least 20 trading days on the real schedule against the paper account, with `stonks live soak-report` and the kill switch drill (`stonks halts drill`). See [operations.md](operations.md#paper-soak-drills-and-live-tests).
 7. **Market data plan.** The free EODHD plan gives end-of-day prices only, one year back. Fundamentals, calendars, news and the EODHD websockets for intraday need a paid plan (the planned choice is All-in-one). Quotes for the live preview, the pre-open gap check and the IBKR streaming source need IBKR market data subscriptions for each market you trade.
 8. **Wiki.** The docs workflow syncs the API and MCP references to the wiki on the merge. The guides and glossary on the wiki live outside this repository and still need a manual read against this release.
@@ -91,5 +102,5 @@ Docker is not installed on the machine that prepared the release, so `docker com
 
 - `docker compose config` and the image build (no Docker on this machine). Both run in CI and passed on 2026-12-05.
 - Terraform (not installed). CI runs it.
-- The release and deploy workflows themselves. They run only on the tag, which is the owner's step.
+- The release and deploy workflows themselves before the tag. The release ran green on the tag. The deploy failed for lack of secrets and now skips.
 - The wiki guides (outside the repository).

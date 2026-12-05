@@ -1,0 +1,358 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  resource,
+  signal,
+} from '@angular/core';
+
+import { IngestService } from '../../api/ingest.service';
+import type { BackfillPhaseView, BackfillStatusView } from '../../api/models';
+import { SessionService } from '../../core/auth/session.service';
+import { formatAgo, formatNumber } from '../../core/format/format';
+import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
+import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { StatusPill } from '../../shared/ui/status-pill';
+import {
+  BACKFILL_STATE_PILL,
+  BACKFILL_STATE_WORDS,
+  backfillSentence,
+  budgetLine,
+  etaLine,
+  phaseLeft,
+  vendorLine,
+} from './backfill-state';
+import { DataTabs } from './data-tabs';
+
+/** Read again this often: a running backfill moves every few seconds. */
+const REFRESH_MS = 15_000;
+
+/**
+ * System > Data > Backfill: the full vendor backfill that runs inside the
+ * app (docs/backfill.md). Its state with Pause or Resume for admins, the
+ * calls today against the daily budget, and each phase's parts done,
+ * failed, to retry and left. Phones first: the state and its one button
+ * lead, the phases fold into cards.
+ */
+@Component({
+  selector: 'app-backfill-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    PageHeader,
+    UpdatedAgo,
+    DataTabs,
+    DataTable,
+    StatusPill,
+    PermissionNote,
+    ErrorState,
+    LoadingState,
+  ],
+  template: `
+    <app-page-header title="Backfill" [description]="standfirst()">
+      <app-updated-ago [at]="auto.updatedAt()" />
+    </app-page-header>
+    <app-data-tabs />
+
+    @if (shown(); as v) {
+      <section class="state" aria-labelledby="state-title">
+        <h2 id="state-title" class="visually-hidden">State</h2>
+        <div class="state-line">
+          <app-status-pill [status]="pill[v.state]" [label]="words[v.state]" />
+          @if (startedLine(); as when) {
+            <span class="muted when">{{ when }}</span>
+          }
+        </div>
+        @if (v.state === 'failed' || v.state === 'stopped') {
+          <p class="callout" [attr.data-tone]="v.state === 'failed' ? 'loss' : 'warn'">
+            {{ sentence() }}
+          </p>
+        }
+        @if (canRun()) {
+          @if (v.state === 'running' || v.state === 'pausing') {
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || v.state === 'pausing'"
+              [attr.aria-busy]="busy()"
+              (click)="pause()"
+            >
+              {{ v.state === 'pausing' ? 'Pausing…' : 'Pause' }}
+            </button>
+          } @else if (v.state === 'paused' || v.state === 'stopped') {
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+              (click)="resume()"
+            >
+              Resume
+            </button>
+          }
+        }
+        <app-permission-note permission="operations.run" />
+      </section>
+
+      @if (v.state === 'off') {
+        <section class="page-section off" aria-labelledby="off-title">
+          <div class="section-head">
+            <h2 id="off-title">Turn it on</h2>
+          </div>
+          <p>
+            This server runs the backfill outside the app. To run it here, the person who runs the
+            server turns on the in-app backfill in its settings file and restarts the app. Until
+            then it runs on the server by hand, while the app is stopped.
+          </p>
+        </section>
+      } @else {
+        <section class="page-section budget" aria-labelledby="budget-title">
+          <div class="section-head">
+            <h2 id="budget-title">Calls today</h2>
+          </div>
+          <p class="budget-line num-text">{{ budget() }}</p>
+          <div
+            class="meter"
+            role="meter"
+            aria-label="Calls today against the daily budget"
+            aria-valuemin="0"
+            [attr.aria-valuenow]="v.today.calls"
+            [attr.aria-valuemax]="v.daily_budget"
+            [attr.aria-valuetext]="budget()"
+          >
+            <span class="fill" [style.inline-size.%]="usedPct()"></span>
+          </div>
+          <dl class="facts">
+            @if (vendor(); as vend) {
+              <div>
+                <dt>The vendor's own count</dt>
+                <dd class="num">{{ vend }}</dd>
+              </div>
+            }
+            <div>
+              <dt>Calls in this run</dt>
+              <dd class="num">{{ num(v.calls ?? 0) }}</dd>
+            </div>
+            @if (eta(); as e) {
+              <div>
+                <dt>Time left</dt>
+                <dd>{{ e }}</dd>
+              </div>
+            }
+          </dl>
+          <p class="muted note">The daily count starts again at midnight UTC.</p>
+        </section>
+      }
+
+      <section class="page-section section-flush phases" aria-labelledby="phases-title">
+        <div class="section-head">
+          <h2 id="phases-title">
+            Phases
+            <span class="count num">{{ v.phases.length }}</span>
+          </h2>
+        </div>
+        <app-data-table
+          caption="Each phase of the backfill: parts done, failed, to retry and left"
+          [rows]="v.phases"
+          [columns]="columns"
+          [rowKey]="phaseKey"
+          [pageSize]="0"
+          emptyMessage="No phases to run."
+        />
+      </section>
+    } @else if (status.error(); as err) {
+      <app-error-state
+        title="Could not load the backfill"
+        [error]="err"
+        (retry)="status.reload()"
+      />
+    } @else {
+      <app-loading-state label="Loading the backfill" [rows]="4" />
+    }
+  `,
+  styles: `
+    @use 'breakpoints' as bp;
+
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    /* The state leads: the pill, when it started, then the one button. On
+       phones the button takes the full width, under the thumb. */
+    .state {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3) var(--space-4);
+      padding: 0 0 var(--space-4);
+      border-bottom: 1px solid var(--rule);
+    }
+    .state-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+      margin-right: auto;
+    }
+    .when {
+      font-size: var(--text-sm);
+    }
+    .state .callout {
+      flex: 1 1 100%;
+      margin: 0;
+    }
+    .state .btn {
+      min-width: 8rem;
+    }
+    @include bp.phone {
+      .state .btn {
+        flex: 1 1 100%;
+        min-height: var(--touch-min);
+      }
+    }
+    .page-section {
+      margin-top: var(--section-gap);
+    }
+    .budget-line {
+      margin: var(--space-4) 0 var(--space-2);
+      font-size: var(--text-lead);
+      font-weight: var(--weight-semibold);
+    }
+    /* Calls against the budget: a flat track, the used share in ink. */
+    .meter {
+      position: relative;
+      block-size: 8px;
+      max-inline-size: 40rem;
+      border-radius: var(--radius-xs);
+      background: var(--sunk);
+      overflow: hidden;
+    }
+    .fill {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      background: var(--ink);
+      transition: inline-size var(--dur-slow, 400ms) var(--ease-out);
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+      gap: var(--space-3) var(--space-5);
+      max-inline-size: 40rem;
+      margin: var(--space-4) 0 0;
+    }
+    .facts div {
+      display: grid;
+      gap: 2px;
+    }
+    dt {
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    dd {
+      margin: 0;
+    }
+    .note {
+      margin: var(--space-3) 0 0;
+      font-size: var(--text-xs);
+    }
+    .off p {
+      max-width: 65ch;
+      padding-top: var(--space-3);
+    }
+  `,
+})
+export class BackfillPage {
+  private readonly api = inject(IngestService);
+  private readonly session = inject(SessionService);
+
+  protected readonly status = resource({ loader: () => this.api.backfillStatus() });
+  protected readonly auto = autoRefresh(() => [this.status], { everyMs: REFRESH_MS });
+
+  protected readonly busy = signal(false);
+
+  /** The newest view: the last read, or what Pause or Resume answered since. */
+  protected readonly shown = linkedSignal<BackfillStatusView | null>(() =>
+    this.status.hasValue() ? this.status.value() : null,
+  );
+
+  protected readonly canRun = computed(() => this.session.can('operations.run'));
+  protected readonly words = BACKFILL_STATE_WORDS;
+  protected readonly pill = BACKFILL_STATE_PILL;
+
+  protected readonly sentence = computed(() => {
+    const v = this.shown();
+    return v ? backfillSentence(v) : '';
+  });
+  protected readonly standfirst = computed(
+    () => this.sentence() || 'The full vendor backfill that runs inside the app.',
+  );
+  protected readonly startedLine = computed(() => {
+    const v = this.shown();
+    if (!v?.started_at) return null;
+    if (v.state === 'running' || v.state === 'pausing') return `Started ${formatAgo(v.started_at)}`;
+    return v.stopped_at ? `Stopped ${formatAgo(v.stopped_at)}` : null;
+  });
+  protected readonly budget = computed(() => {
+    const v = this.shown();
+    return v ? budgetLine(v) : '';
+  });
+  protected readonly usedPct = computed(() => {
+    const v = this.shown();
+    if (!v || v.daily_budget <= 0) return 0;
+    return Math.min(100, (v.today.calls / v.daily_budget) * 100);
+  });
+  protected readonly vendor = computed(() => {
+    const v = this.shown();
+    return v ? vendorLine(v) : null;
+  });
+  protected readonly eta = computed(() => {
+    const v = this.shown();
+    return v ? etaLine(v) : null;
+  });
+
+  protected readonly columns: TableColumn<BackfillPhaseView>[] = [
+    { key: 'title', label: 'Phase', mobile: 'title', sortable: false },
+    { key: 'done', label: 'Done', format: 'number', sortable: false },
+    { key: 'failed', label: 'Failed', format: 'number', sortable: false },
+    { key: 'retry', label: 'To retry', format: 'number', sortable: false },
+    {
+      key: 'remaining',
+      label: 'Left',
+      format: 'number',
+      sortable: false,
+      display: phaseLeft,
+    },
+    { key: 'calls', label: 'Calls', format: 'number', sortable: false },
+  ];
+  protected readonly phaseKey = (p: BackfillPhaseView) => p.phase;
+
+  protected num(n: number): string {
+    return formatNumber(n, { digits: 0 });
+  }
+
+  protected pause(): Promise<void> {
+    return this.act(() => this.api.pauseBackfill());
+  }
+
+  protected resume(): Promise<void> {
+    return this.act(() => this.api.resumeBackfill());
+  }
+
+  private async act(call: () => Promise<BackfillStatusView>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      // The answer is the new status; the next timed read follows it.
+      this.shown.set(await call());
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

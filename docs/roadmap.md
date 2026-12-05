@@ -2,13 +2,15 @@
 
 This roadmap took Stonks from a research engine with a simulated loop to paper trading, better strategies and unattended operation, and lists what comes next. Each work package (WP) lists the files it owns so packages can be built in parallel without merge conflicts.
 
-## Status (September 2026)
+## Status (December 2026)
+
+Stonks 1.0.0 is released: the `v1.0.0` tag (2026-12-05, commit `caf9aaa9`), the [release run](https://github.com/sleousis/Stonks/actions/runs/47568858676) and the [GitHub release](https://github.com/sleousis/Stonks/releases/tag/v1.0.0). It runs on the owner's PC ([deploy.md](deploy.md#local-pc-without-docker)).
 
 | Phase | Status |
 |-------|--------|
 | 1 to 8 | Done, except 5.4 end-to-end tests (now 13.14). 8.4 moved to 11.8. |
 | 9 | Waves 1 to 5 done. Details under Phase 9. |
-| 10 | Done: 10.1 to 10.5. |
+| 10 | Done: 10.1 to 10.7, including DuckDB 2.0 and the backfill inside the app. |
 | 11 | Done except parts of 11.6. 11.8 is this docs refresh. |
 | 12 | Done. Runbooks for every incident in 12.11 live in `docs/runbooks/` (tick failed, data stale, broker outage, disk full, restore). |
 | 13 | Done: 13.1 to 13.14. |
@@ -16,11 +18,28 @@ This roadmap took Stonks from a research engine with a simulated loop to paper t
 | 15 | Done: design, data model, connection seam, insights, automation modes, notifications, home screen. The tick trades one book per portfolio. Auto books place orders through the `ibkr` connection. The SnapTrade and Alpaca connections stay read-only. |
 | 16 | Done: 16.1 to 16.4, off by default. |
 | 17 | Done: 17.1 to 17.9. Research on, live options (17.8) built and off by default. |
-| 18 | 18.1 to 18.7 done. 18.8 ready: tag pending. Version 1.0.0, changelog, docs pass and deploy dry run are in. The owner pushes `v1.0.0` (`docs/release-1.0.md`). |
+| 18 | Done: 18.1 to 18.8. Version 1.0.0 was tagged on 2026-12-05 (`docs/release-1.0.md`). |
 | 19 | Built up to 19.18 except 19.12: the IBKR adapter, connection and borrow, gateway deployment, safeguards and account rules, reconciliation and drift, tickets and approve mode, stages and gates, protective stops, live tests and runbooks, and margin accounts (19.13, off by default), with console screens. Planned: 19.12 go live (operations). Design: `docs/design/live-trading.md`. |
 | 20 | 20.1 to 20.11 done, backend and console. |
 | 21 | All of 21.1 to 21.3.5 done and connected in the engine process, off by default. Design: `docs/design/intraday.md`. |
 | 22 | All of 22.1 to 22.10 done. Factors: `docs/factors.md`. |
+| 23 | Done: 23.1 to 23.17. |
+
+### Merged on 2026-12-05
+
+The last pull requests before the tag (#77 to #90):
+
+| Pull request | What it brought |
+|--------------|-----------------|
+| #77 | The E2E journeys run in four parallel shards, and the flaky runs are fixed. |
+| #78 | The `investments_swing` swing framework strategy. |
+| #79 | The backfill crash guard (a unit a native crash left in flight is written alone, then failed after two crashes), DEGIRO statement presets, and the platform checklist gaps. |
+| #80, #81 | Clean dependency audits and one Angular 22.2 patch. |
+| #86 | The console redesign: a new structure and the Impeccable critique applied. |
+| #88 | DuckDB 2.0 (10.6) and the EODHD backfill inside the app (10.7). |
+| #89 | The Ticket logo, the Exchange Board type and a live landing page. |
+| #90 | Version 1.0.0, the changelog and the release checklist (18.8). |
+| #74, #82, #83, #87 | Dependency bumps. |
 
 Rules for every package: follow `CLAUDE.md` (TDD, hermetic default tests, vendor-agnostic schemas, third-party libraries wrapped behind a seam). Live-network tests go under `tests/integration/live/` behind `@pytest.mark.live`.
 
@@ -387,7 +406,7 @@ The last phase. The whole project is reviewed file by file, fixed, tested throug
 | 18.5 Console identity | A visual identity specific to Stonks (type, colour, motion, data display, empty states, copy voice), applied to every page. Plain words for traders, no template look. |
 | 18.6 Usability and polish | Walk every flow as a new trader, cut steps and jargon, fix copy, loading and error states, mobile, accessibility and performance until the gates pass. |
 | 18.7 Feature completeness | A capability matrix of API, console, CLI and MCP. Fill every gap and add the parity test. |
-| 18.8 Release | Changelog, docs and wiki final pass, version 1.0 tag and a deploy dry run. Ready: tag pending. Version 1.0.0, the `1.0.0` changelog with "Upgrading", the docs pass and the deploy dry run are done. The owner pushes the `v1.0.0` tag, which runs the release and deploy workflows. Checklist and results: `docs/release-1.0.md`. |
+| 18.8 Release | Changelog, docs and wiki final pass, version 1.0 tag and a deploy dry run. Done. `v1.0.0` was tagged on 2026-12-05 on `caf9aaa9` ([release run](https://github.com/sleousis/Stonks/actions/runs/47568858676), [GitHub release](https://github.com/sleousis/Stonks/releases/tag/v1.0.0)). Stonks runs on the owner's PC, so the deploy workflow skips when no server is set. Checklist and results: `docs/release-1.0.md`. |
 
 **Gate status (integration step 7, measured 2026-09-27)**
 

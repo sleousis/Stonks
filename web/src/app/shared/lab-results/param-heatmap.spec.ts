@@ -37,7 +37,7 @@ describe('ParamHeatmap', () => {
     return fixture.nativeElement;
   }
 
-  it('draws a table with x across and y down, n/a for failed cells', () => {
+  it('draws a table with x across and y down, the empty mark for failed cells', () => {
     const el = render();
     expect(el.querySelector('caption')?.textContent).toContain(
       'Sharpe on the fast path by Lookback days (across) and Threshold (down)',
@@ -47,7 +47,7 @@ describe('ParamHeatmap', () => {
     const rows = [...el.querySelectorAll('tbody tr')];
     expect(rows).toHaveLength(2);
     const cells = [...rows[0].querySelectorAll('td')];
-    expect(cells[2].textContent).toContain('n/a');
+    expect(cells[2].textContent).toContain('Not available');
     expect(cells[2].classList).toContain('na');
     expect(el.querySelector('.wrap')?.getAttribute('role')).toBe('region');
     expect(el.querySelector('.wrap')?.getAttribute('tabindex')).toBe('0');

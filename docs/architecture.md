@@ -251,7 +251,7 @@ The lake reads and writes bars through the `BarStore` seam (`store/bars.py`):
 - `DuckDBTableBarStore`: the `bars` table in the lake file. The default and what tests use.
 - `ParquetBarStore`: files at `<lake dir>/bars/interval=<code>/ticker=<id>/year=<yyyy>/part-0.parquet`. Many processes can read while one writes. Path values are percent-encoded (`ES=F` becomes `ticker=ES%3DF`).
 
-The `DuckDBLake` API is the same either way. On a Parquet lake the connection gets a temporary `bars` view over the files, so existing SQL keeps working. A process that cannot open the lake file can read bars with `open_bar_reader(<lake dir>/bars)`.
+The `DuckDBLake` API is the same either way. On a Parquet lake the connection gets a temporary `bars` view over the files, so existing SQL keeps working. The view does not list the files when the lake opens: it is bound against one file and reads its file pattern from a session variable, so the glob is only expanded when a query runs. Listing millions of partition files on every open used to make app startup, and every lake open, take minutes. A query that reads the `bars` view still lists every file, so hot paths read one series through the `BarStore` instead. A process that cannot open the lake file can read bars with `open_bar_reader(<lake dir>/bars)`.
 
 Writes stay safe: each upsert rewrites a partition to a temp file and swaps it in with `os.replace`; each `(interval, ticker)` has an OS lock under `bars/_locks/`; on Windows the swap retries for up to 60 s while a reader holds the file. The lake records its store in `lake_settings`, so every process agrees.
 

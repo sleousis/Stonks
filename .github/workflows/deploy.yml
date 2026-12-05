@@ -9,6 +9,10 @@ name: Deploy
 # deploy.sh takes a snapshot, runs migrations, starts the new tag and rolls
 # back to the previous tag by itself if the health check fails.
 # Setup and secrets: docs/deploy.md.
+#
+# No server? Without the DEPLOY_HOST secret the gate job ends with a notice
+# and the deploy job is skipped, so releases stay green. This is the case for
+# a local PC install (docs/deploy.md#local-pc-without-docker).
 
 on:
   workflow_run:
@@ -30,12 +34,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  gate:
     # Automatic deploys only for successful stable releases (no "-rc" tags).
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
        !contains(github.event.workflow_run.head_branch, '-'))
+    # A job's "if" cannot read secrets, so this job checks for a server and
+    # the deploy job runs only when one is configured.
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.host.outputs.configured }}
+    steps:
+      - name: Is a server configured?
+        id: host
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "$DEPLOY_HOST" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::Repository secret DEPLOY_HOST is not set (see docs/deploy.md)"
+            exit 1
+          fi
+          echo "::notice::No DEPLOY_HOST secret, so there is no server to deploy to. Skipping (see docs/deploy.md)."
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.configured == 'true'
     runs-on: ubuntu-latest
     environment:
       name: production
@@ -51,10 +81,6 @@ jobs:
         run: |
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::'$TAG' is not a release tag like v1.2.3"
-            exit 1
-          fi
-          if [ -z "$DEPLOY_HOST" ]; then
-            echo "::error::Repository secret DEPLOY_HOST is not set (see docs/deploy.md)"
             exit 1
           fi
 

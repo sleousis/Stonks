@@ -248,9 +248,9 @@
               @for (r of compareTable(); track r.ticker) {
                 <tr>
                   <th scope="row" class="ticker-cell">{{ r.ticker }}</th>
-                  <td class="num" [attr.data-tone]="r.tone">{{ r.change }}</td>
-                  <td class="num">{{ r.worst }}</td>
-                  <td class="num">{{ r.sharpe }}</td>
+                  <td class="num" [attr.data-tone]="r.tone"><app-value [text]="r.change" /></td>
+                  <td class="num"><app-value [text]="r.worst" /></td>
+                  <td class="num"><app-value [text]="r.sharpe" /></td>
                 </tr>
               }
             </tbody>

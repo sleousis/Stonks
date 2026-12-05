@@ -1,8 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import {
+  MISSING,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  toneClass,
+} from '../../core/format/format';
 import { EmptyState } from '../../shared/ui/states';
+import { ValueText } from '../../shared/ui/value-text';
 import { HomeStore } from './home-store';
 
 const TOP_HOLDINGS = 8;
@@ -16,7 +23,7 @@ const TOP_HOLDINGS = 8;
 @Component({
   selector: 'app-holdings-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EmptyState],
+  imports: [RouterLink, EmptyState, ValueText],
   template: `
     @if (book()) {
       <section class="page-section" aria-labelledby="home-holdings">
@@ -52,7 +59,7 @@ const TOP_HOLDINGS = 8;
                 <span class="ticker">{{ h.ticker }}</span>
                 <span class="qty num r">{{ h.quantity }}</span>
                 <span class="num r wide">{{ h.price }}</span>
-                <span class="value num r">{{ h.value }}</span>
+                <span class="value num r"><app-value [text]="h.value" /></span>
                 <span class="pnl num r" [class]="h.tone">{{ h.pnl }}</span>
                 <span class="weight r wide">
                   @if (h.weight !== null) {
@@ -194,7 +201,7 @@ export class HoldingsSection {
         price: p.price == null ? '' : formatMoney(p.price, { currency: p.currency ?? currency }),
         value:
           p.market_value == null
-            ? 'n/a'
+            ? MISSING
             : formatMoney(p.market_value, { currency: p.currency ?? currency }),
         pnl:
           p.unrealized_pnl_pct == null ? '' : formatPercent(p.unrealized_pnl_pct, { signed: true }),

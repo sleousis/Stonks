@@ -1,10 +1,10 @@
 import type { PortfolioRef } from '../../api/portfolios.service';
-import { formatNumber } from '../../core/format/format';
+import { MISSING, formatNumber } from '../../core/format/format';
 import { humanize } from '../../shared/ui/param-form/param-spec';
 
-/** Basis points to one decimal ("12.3 bps"), or "n/a" while not known yet. */
+/** Basis points to one decimal ("12.3 bps"), or the empty mark while not known yet. */
 export function formatBps(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return 'n/a';
+  if (value === null || value === undefined || !Number.isFinite(value)) return MISSING;
   return `${formatNumber(value, { digits: 1, signed: true })} bps`;
 }
 
