@@ -300,6 +300,20 @@ export function benchmarkValue(f: BenchmarkForm): string | undefined {
 
 export type FormErrors = Partial<Record<string, string>>;
 
+/**
+ * `e` plus a tickers error while the ticker field holds typed codes that
+ * match no instrument (they are not in the value, so the run would quietly
+ * skip them). An empty-list message already there wins.
+ */
+export function withUnresolved<E extends FormErrors>(e: E, unresolved: readonly string[]): E {
+  if (!unresolved.length || e['tickers']) return e;
+  const msg =
+    unresolved.length === 1
+      ? `${unresolved[0]} matches no instrument. Fix or remove it.`
+      : `${unresolved.length} tickers match no instrument. Fix or remove them.`;
+  return { ...e, tickers: msg };
+}
+
 const TICKER_RE = /^[A-Z0-9^][A-Z0-9.\-^=_]{0,31}$/;
 
 function benchmarkErrors(f: BenchmarkForm): FormErrors {

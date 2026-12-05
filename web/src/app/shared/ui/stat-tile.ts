@@ -20,7 +20,7 @@ export type StatTone = 'gain' | 'loss' | '';
  *
  *   <app-stat-tile label="Cash" [value]="p.cash | money" [detail]="cashShare() | pct" />
  *
- * The page's headline figure is `featured`: 52px mono, in brass when `live`
+ * The page's headline figure is `featured`: 52px in the condensed figure face, in brass when `live`
  * (real money). Pass `amount` and `format` as well and it counts up to the
  * figure.
  *
@@ -121,15 +121,19 @@ export type StatTone = 'gain' | 'loss' | '';
       line-height: 1.25;
       white-space: nowrap;
     }
+    /* The headline figure: the condensed figure face, like Today. */
     :host(.featured) .value {
-      font-size: clamp(var(--text-stat), 14cqi, var(--text-figure));
-      letter-spacing: var(--tracking-figure);
+      font-family: var(--font-figure);
+      font-size: clamp(var(--text-stat), 16cqi, var(--text-figure));
+      font-weight: 600;
+      font-variant-numeric: tabular-nums lining-nums;
+      font-synthesis: none;
+      letter-spacing: var(--tracking-figure-condensed);
       line-height: 1.08;
     }
-    /* The headline figure sets its cents in the muted ink, like Today. */
+    /* Cents are smaller in the same ink, so brass stays brass. */
     .minor {
-      color: var(--muted);
-      font-weight: var(--weight-medium);
+      font-size: 0.6em;
     }
     .minor:empty {
       display: none;

@@ -21,7 +21,7 @@ describe('JournalTradePage', () => {
     }
   }
 
-  function create(canWrite: boolean) {
+  function create(canWrite: boolean, tradeId = '7') {
     TestBed.configureTestingModule({
       imports: [JournalTradePage],
       providers: [
@@ -42,7 +42,7 @@ describe('JournalTradePage', () => {
     });
     controller = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(JournalTradePage);
-    fixture.componentRef.setInput('tradeId', '7');
+    fixture.componentRef.setInput('tradeId', tradeId);
     el = fixture.nativeElement;
     fixture.detectChanges();
   }
@@ -104,5 +104,22 @@ describe('JournalTradePage', () => {
     await load();
     expect(el.querySelector('form.review')).toBeNull();
     expect(el.querySelector('app-permission-note')).not.toBeNull();
+  });
+
+  it('treats a link with no trade number as not found, without asking the API', async () => {
+    create(true, 'abc');
+    // The labels and playbooks still load; the trade itself is never asked for.
+    (await nextRequest(controller, '/api/journal/playbooks')).flush({
+      items: [],
+      total: 0,
+      limit: 500,
+      offset: 0,
+    });
+    (await nextRequest(controller, '/api/journal/labels')).flush({ tags: [], mistakes: [] });
+    await settle();
+    controller.expectNone((r) => r.url.includes('/api/journal/trades/'));
+    expect(el.textContent).toContain('This trade is not in your journal');
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/journal');
   });
 });

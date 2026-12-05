@@ -46,7 +46,7 @@ describe('TradeJournal', () => {
 
     const link = el.querySelector<HTMLAnchorElement>('table a')!;
     expect(link.textContent?.trim()).toBe('AAPL.US');
-    expect(link.getAttribute('href')).toBe('/trades/orders/2026-09-25:momentum-v3:AAPL.US:buy');
+    expect(link.getAttribute('href')).toBe('/orders/2026-09-25:momentum-v3:AAPL.US:buy');
     const row = el.querySelector('tbody tr')!;
     expect(row.querySelector('app-side-tag')?.textContent).toContain('Buy');
     expect(row.textContent).toContain('$200.00');
@@ -97,5 +97,20 @@ describe('TradeJournal', () => {
     await settle();
     expect(el.textContent).toContain('No trades yet');
     expect(el.textContent).toContain('Costs appear after the first filled order.');
+  });
+
+  it('words order states like the Orders table, and links See orders with a touch target', async () => {
+    const req = await nextRequest(controller, '/api/tca/journal');
+    req.flush({
+      items: [entry({ status: 'partially_filled' })],
+      total: 1,
+      limit: 25,
+      offset: 0,
+    });
+    await settle();
+    const pill = el.querySelector('tbody app-status-pill')!;
+    expect(pill.textContent).toContain('Partially filled');
+    expect(pill.textContent).not.toContain('partially_filled');
+    expect(el.querySelector('.section-head a')?.classList).toContain('touch-link');
   });
 });

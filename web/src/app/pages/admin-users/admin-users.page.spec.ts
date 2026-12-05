@@ -5,7 +5,9 @@ import { provideRouter } from '@angular/router';
 import type { UserView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { AdminUsersPage } from './admin-users.page';
@@ -27,10 +29,17 @@ describe('AdminUsersPage', () => {
   let fixture: ComponentFixture<AdminUsersPage>;
   let controller: HttpTestingController;
   let confirm: ReturnType<typeof vi.spyOn>;
+  let ensure: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    ensure = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        { provide: StepUpService, useValue: { ensure } },
+      ],
     });
     controller = TestBed.inject(HttpTestingController);
     confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
@@ -174,16 +183,51 @@ describe('AdminUsersPage', () => {
     controller.expectNone({ method: 'POST', url: '/api/auth/users' });
   });
 
-  it('changes a role after asking', async () => {
+  it('makes someone an admin only after a red confirm and a fresh code (F92)', async () => {
+    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
     const el = await render();
     const select = rowOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
     select.value = 'admin';
     select.dispatchEvent(new Event('change'));
     const req = await nextRequest(controller, '/api/auth/users/usr_1', 'PATCH');
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Make Ann an admin?' }));
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Make Ann an admin?', tone: 'danger' }),
+    );
+    expect(ensure).toHaveBeenCalled();
     expect(req.request.body).toEqual({ role: 'admin' });
     req.flush({ ...ANN, role: 'admin' });
     await reload([{ ...ANN, role: 'admin' }, ME]);
+    // The toast offers Undo, which puts the old role back.
+    const action = success.mock.calls.at(-1)![2]!;
+    expect(action.label).toBe('Undo');
+    void action.run!();
+    const undo = await nextRequest(controller, '/api/auth/users/usr_1', 'PATCH');
+    expect(undo.request.body).toEqual({ role: 'trader' });
+    undo.flush(ANN);
+    await reload([ANN, ME]);
+  });
+
+  it('changes a lesser role with a plain confirm and no code', async () => {
+    const el = await render();
+    const select = rowOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
+    select.value = 'viewer';
+    select.dispatchEvent(new Event('change'));
+    const req = await nextRequest(controller, '/api/auth/users/usr_1', 'PATCH');
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ tone: 'default' }));
+    expect(ensure).not.toHaveBeenCalled();
+    req.flush({ ...ANN, role: 'viewer' });
+    await reload([{ ...ANN, role: 'viewer' }, ME]);
+  });
+
+  it('keeps one Status column with pills only for exceptions (F134)', async () => {
+    const el = await render([{ ...ANN, mfa_enrolled: false }, ME]);
+    const heads = [...el.querySelectorAll('thead th')].map((t) => t.textContent?.trim());
+    expect(heads).not.toContain('Authenticator');
+    expect(rowOf(el, 'Ann').querySelector('app-status-pill')?.textContent).toContain(
+      'No authenticator',
+    );
+    expect(rowOf(el, 'Boss').querySelector('app-status-pill')).toBeNull();
+    expect(rowOf(el, 'Boss').textContent).toContain('Active');
   });
 
   it('puts the role back when the change is cancelled', async () => {
@@ -197,11 +241,16 @@ describe('AdminUsersPage', () => {
     controller.expectNone('/api/auth/users/usr_1');
   });
 
-  it('disables a person', async () => {
+  it('disables a person, saying what pauses', async () => {
     const el = await render();
     button(rowOf(el, 'Ann'), 'Disable').click();
     const req = await nextRequest(controller, '/api/auth/users/usr_1', 'PATCH');
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ tone: 'danger' }));
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tone: 'danger',
+        message: expect.stringContaining('(auto) pauses'),
+      }),
+    );
     expect(req.request.body).toEqual({ status: 'disabled' });
     req.flush({ ...ANN, status: 'disabled' });
     await reload([{ ...ANN, status: 'disabled' }, ME]);
@@ -222,7 +271,7 @@ describe('AdminUsersPage', () => {
     expect(rowOf(el, 'Ann').textContent).toContain('No authenticator');
   });
 
-  it('resets a password after the email is typed', async () => {
+  it('resets a password with no typed email (F92)', async () => {
     const el = await render();
     button(rowOf(el, 'Ann'), 'Reset password').click();
     fixture.detectChanges();
@@ -233,8 +282,8 @@ describe('AdminUsersPage', () => {
     type(el, '#reset-password', 'short');
     fixture.detectChanges();
     expect(submit.disabled).toBe(true);
+    expect(el.querySelector('#reset-typed')).toBeNull();
     type(el, '#reset-password', 'a brand new passphrase');
-    type(el, '#reset-typed', 'ann@example.com');
     fixture.detectChanges();
     expect(submit.disabled).toBe(false);
     submit.click();
@@ -244,5 +293,15 @@ describe('AdminUsersPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('#reset-password-form')).toBeNull();
+  });
+
+  it('opens the Add form from ?add=1', async () => {
+    fixture = TestBed.createComponent(AdminUsersPage);
+    fixture.componentRef.setInput('add', '1');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/users')).flush(page([ANN, ME]));
+    await tick();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('#add-user')).not.toBeNull();
   });
 });

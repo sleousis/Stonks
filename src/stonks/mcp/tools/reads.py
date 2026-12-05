@@ -151,14 +151,43 @@ def register(t: ToolContext) -> None:
     async def search_instruments(
         q: Annotated[str | None, Field(description="substring of id or name")] = None,
         asset_class: AssetClass | None = None,
+        exchange: Annotated[str | None, Field(description="exchange code, e.g. US")] = None,
+        include_delisted: bool = False,
         limit: Limit = 50,
         offset: Offset = 0,
     ) -> dict[str, Any]:
-        """Search instruments in the lake by id/name and asset class."""
+        """Search instruments in the lake by id/name, best match first (exact
+        id, then the code before the dot, id prefix, name prefix, substring).
+        Delisted names are left out unless include_delisted."""
         return await t.get(
             "/api/market/instruments",
-            {"q": q, "asset_class": asset_class, "limit": limit, "offset": offset},
+            {
+                "q": q,
+                "asset_class": asset_class,
+                "exchange": exchange,
+                "include_delisted": include_delisted,
+                "limit": limit,
+                "offset": offset,
+            },
         )
+
+    @server.tool(annotations=READ)
+    async def list_indices() -> list[dict[str, Any]]:
+        """Market indices to take tickers from: every index stored in the
+        lake with its member count today (stored true), then the indices a
+        source can fetch (stored false: reading their members uses vendor
+        calls once)."""
+        return await t.get("/api/market/indices")
+
+    @server.tool(annotations=READ)
+    async def get_index_members(
+        index_id: Annotated[str, Field(description="index id from list_indices, e.g. sp500")],
+        as_of: IsoDate | None = None,
+    ) -> dict[str, Any]:
+        """The members of one index on a day (default today) as instrument
+        ids. An index not stored yet is fetched and stored first, which
+        needs lab.run."""
+        return await t.get(f"/api/market/indices/{seg(index_id)}/members", {"as_of": iso(as_of)})
 
     @server.tool(annotations=READ)
     async def get_bars(

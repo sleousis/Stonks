@@ -36,15 +36,15 @@
     max-width: 68ch;
   }
 
-  .version {
-    grid-column: 1 / -1;
-    font-size: var(--text-sm);
+  .overall-action {
+    grid-column: 2;
+    justify-self: start;
   }
 
   @include bp.from-tablet {
     grid-template-columns: auto minmax(0, 1fr) auto;
 
-    .version {
+    .overall-action {
       grid-column: auto;
     }
   }
@@ -58,21 +58,19 @@
   }
 }
 
-// A mark in the level's tone, in a 40px squircle. Circle = good,
-// triangle = warning, diamond = critical.
+// A mark in the level's tone, straight on the callout's tint (no box in a
+// box). Circle = good, triangle = warning, diamond = critical.
 .glyph {
   position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-sheet);
-  background: var(--raise);
+  width: 20px;
+  height: 20px;
 
   &::after {
     content: '';
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--up);
   }
@@ -92,15 +90,20 @@
   transform: rotate(45deg);
 }
 
-.overall-count {
-  margin-left: var(--space-2);
-  color: var(--ink-2);
+// The counts and where the counted checks live: muted meta under the verdict (F96).
+.overall .overall-meta {
+  color: var(--muted);
   font-size: var(--text-sm);
-  font-weight: var(--weight-label);
 }
 
-.tiles {
-  margin-bottom: var(--section-gap);
+// Strategies and runs: a run more than a trading day old reads as a warning.
+.glance .late .row-meta {
+  color: var(--warn);
+}
+
+.server {
+  margin: 0;
+  font-size: var(--text-sm);
 }
 
 // A section component that has nothing to show leaves an empty host: keep
@@ -117,15 +120,32 @@
   padding-top: var(--space-4);
 }
 
+// The field, then its buttons.
 .ticker-form {
   display: grid;
   gap: var(--space-2) var(--space-3);
   max-width: 44rem;
   padding: var(--space-4) 0;
+}
 
-  @include bp.from-tablet {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
+// Alerts, gateways, broker checks and the price check: two columns from
+// desktop. Empty hosts drop out so a lone panel takes the full width.
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap) var(--column-gap);
+  align-items: start;
+
+  > :empty {
+    display: none;
+  }
+
+  &:not(:has(> :not(:empty))) {
+    display: none;
+  }
+
+  @include bp.from-desktop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -134,6 +154,11 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 
+  // As tall as the field it sits beside.
+  .btn {
+    min-height: var(--input-h);
+  }
+
   @include bp.phone {
     .btn {
       flex: 1;
@@ -141,110 +166,12 @@
   }
 }
 
-// System checks: one row each under the section rule. The name, what it
-// means and the detail on the left, the state chip and its limit on the right.
-.checks {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-5);
-    align-items: start;
-    padding: var(--space-4) 0;
-    border-bottom: 1px solid var(--rule);
-  }
-
-  li[data-level='critical'],
-  li[data-level='warning'] {
-    padding-left: var(--space-3);
-  }
-
-  li[data-level='critical'] {
-    box-shadow: inset 3px 0 0 var(--down);
-  }
-
-  li[data-level='warning'] {
-    box-shadow: inset 3px 0 0 var(--warn);
-  }
-
-  @include bp.phone {
-    li {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-}
-
-.check-main {
-  min-width: 0;
-}
-
-.check-state {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-  text-align: right;
-
-  @include bp.phone {
-    grid-row: 1;
-    justify-items: start;
-    text-align: left;
-  }
-}
-
-.check-name {
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-}
-
-.check-detail {
-  margin-top: var(--space-1);
-  font-size: var(--text-sm);
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-
-.check-limit {
-  margin-top: 2px;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-
-.check-meaning,
-.panel-intro {
-  margin-top: 2px;
-  font-size: var(--text-xs);
-  color: var(--muted);
-  max-width: 70ch;
-}
-
 .panel-intro {
   margin: 0;
   padding: var(--space-4) 0 0;
-}
-
-.check-action {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h);
-  margin-top: var(--space-1);
-  font-size: var(--text-sm);
-
-  @include bp.phone {
-    min-height: var(--touch-min);
-  }
-
-  @include bp.coarse {
-    min-height: var(--touch-min);
-  }
-}
-
-.fresh-limit {
-  display: block;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  max-width: 70ch;
 }
 
 .cell-link {

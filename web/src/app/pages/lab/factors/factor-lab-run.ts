@@ -107,7 +107,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           </select>
         </div>
         <div class="field">
-          <label for="fr-budget">Trials</label>
+          <label for="fr-budget">Settings to try</label>
           <input
             id="fr-budget"
             class="input num"
@@ -187,13 +187,27 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
     }
     .form {
       display: grid;
-      gap: var(--space-3);
+      gap: var(--space-4);
     }
+    /* Dates and settings in one row from desktop, so the form stays short. */
     .grid {
       display: grid;
-      gap: var(--space-3);
-      @include bp.from-tablet {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-3) var(--space-4);
+      align-items: start;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      @include bp.from-desktop {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+      }
+      > .field {
+        min-width: 0;
+        align-content: start;
+      }
+      /* Phones: the two dates share a row, the longer settings take their own. */
+      > .field:nth-child(n + 3) {
+        grid-column: 1 / -1;
+        @include bp.from-tablet {
+          grid-column: auto;
+        }
       }
     }
     .actions {

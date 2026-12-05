@@ -10,6 +10,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { provideFakeDataCoverage } from '../../../testing/fake-data-coverage';
+import { setTickers, setUnresolved, tickerChips } from '../../../testing/ticker-field';
 import { UniversesPage } from './universes.page';
 
 const UNIVERSES: UniverseView[] = [
@@ -87,7 +88,8 @@ describe('UniversesPage', () => {
     expect(link).not.toBeNull();
     // Changed after its last refresh: the members are behind.
     expect(list.textContent).toContain('Changed since');
-    expect(el.querySelector('a[href="/data"]')).not.toBeNull();
+    // No lone Data link in the header (F118).
+    expect(el.querySelector('app-page-header a[href="/data"]')).toBeNull();
     // The Id column is back and sortable, as before the redesign.
     const id = [...list.querySelectorAll('thead th')].find((th) => th.textContent?.includes('Id'))!;
     expect(id.querySelector('button.sort')).not.toBeNull();
@@ -136,10 +138,23 @@ describe('UniversesPage', () => {
     button('New universe')!.click();
     fixture.detectChanges();
     type('#u-name', 'Mine');
-    type('#u-tickers', ' ');
+    // A new list starts empty; the example sits in the placeholder.
+    expect(tickerChips(el, 'u-tickers')).toEqual([]);
     button('Create universe')!.click();
     fixture.detectChanges();
     expect(el.textContent).toContain('Enter at least one ticker.');
+    expect(http.match((r) => r.method === 'POST')).toEqual([]);
+  });
+
+  it('holds a list while a typed ticker matches no instrument', async () => {
+    button('New universe')!.click();
+    fixture.detectChanges();
+    type('#u-name', 'Mine');
+    setTickers(fixture, 'u-tickers', ['AAPL.US']);
+    setUnresolved(fixture, 'u-tickers', ['ZZZQ']);
+    button('Create universe')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('ZZZQ matches no instrument. Fix or remove it.');
     expect(http.match((r) => r.method === 'POST')).toEqual([]);
   });
 
@@ -148,7 +163,7 @@ describe('UniversesPage', () => {
     button('New universe')!.click();
     fixture.detectChanges();
     type('#u-name', 'Raw');
-    type('#u-tickers', 'nvda.us');
+    setTickers(fixture, 'u-tickers', ['NVDA.US']);
     button('Edit as JSON')!.click();
     fixture.detectChanges();
     const spec = el.querySelector<HTMLTextAreaElement>('#u-spec')!;

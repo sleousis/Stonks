@@ -36,6 +36,7 @@
       [errors]="errors()"
       [intervals]="intervals()"
       (patch)="patch($event)"
+      (unresolved)="unresolved.set($event)"
     />
     <div class="grid-2">
       <app-benchmark-field

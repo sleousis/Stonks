@@ -169,7 +169,7 @@ export class SweepResult {
       align: 'end',
       help: false,
     },
-    { key: 'n_trials', label: 'Trials', format: 'number', help: 'trials' },
+    { key: 'n_trials', label: 'Settings tried', format: 'number', help: 'trials' },
   ];
 
   /** Not computable: shown as n/a in a muted colour. */

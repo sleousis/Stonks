@@ -75,7 +75,7 @@ import { NotificationFeedService } from '../../core/notify/notification-feed.ser
       background: var(--down);
       color: var(--on-down);
       font-family: var(--font-mono);
-      font-size: 10px;
+      font-size: var(--text-2xs);
       font-variant-numeric: tabular-nums slashed-zero;
       font-weight: var(--weight-semibold);
       line-height: 14px;

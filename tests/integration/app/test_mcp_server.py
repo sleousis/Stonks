@@ -95,6 +95,8 @@ READ_TOOLS = {
     "get_strategy",
     "get_strategy_history",
     "search_instruments",
+    "list_indices",
+    "get_index_members",
     "get_bars",
     "get_coverage",
     "get_market_breadth",

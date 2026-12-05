@@ -73,6 +73,12 @@
     border-bottom: 0;
   }
 
+  // Two lists in a row read as one: a hairline, not a gap, between them.
+  + .fact-rows {
+    margin-top: calc(-1 * var(--space-4));
+    border-top: 1px solid var(--rule);
+  }
+
   dt {
     color: var(--ink-2);
     font-size: var(--text-md);

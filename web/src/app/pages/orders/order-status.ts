@@ -58,21 +58,25 @@ export const ORDER_STATES: Record<string, StateWords> = {
   },
 };
 
-/** The coarse statuses the orders filter offers, in lifecycle order. */
-const FILTER_STATUSES = [
-  'pending',
-  'submitted',
-  'filled',
-  'partially_filled',
-  'rejected',
-  'cancelled',
+/**
+ * The orders filter (F130): four plain groups, each a set of coarse
+ * statuses the API matches together (`status=pending,submitted,...`).
+ */
+export const ORDER_STATUS_OPTIONS = [
+  { value: 'working', label: 'Working', statuses: ['pending', 'submitted', 'partially_filled'] },
+  { value: 'filled', label: 'Filled', statuses: ['filled'] },
+  { value: 'not_filled', label: 'Not filled', statuses: ['rejected', 'cancelled', 'expired'] },
 ] as const;
 
-/** Status values the orders filter offers, in lifecycle order. */
-export const ORDER_STATUS_OPTIONS = FILTER_STATUSES.map((value) => ({
-  value,
-  label: ORDER_STATES[value].label,
-}));
+/**
+ * The API's `status` for a filter value: a group's statuses comma
+ * separated, or the value itself (an older link with one raw status).
+ */
+export function statusQuery(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const group = ORDER_STATUS_OPTIONS.find((o) => o.value === value);
+  return group ? group.statuses.join(',') : value;
+}
 
 /**
  * Maps an order's state (the fine `state` when the ledger has one, else its

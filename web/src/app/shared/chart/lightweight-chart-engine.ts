@@ -1,6 +1,7 @@
 // The only file that imports the charting library (TradingView Lightweight
 // Charts, Apache-2.0). Everything else talks to the ChartEngine interface.
 import {
+  type AutoscaleInfo,
   BaselineSeries,
   CandlestickSeries,
   type CandlestickData,
@@ -21,7 +22,7 @@ import {
   createSeriesMarkers,
 } from 'lightweight-charts';
 
-import { axisFormatter } from './axis-format';
+import { axisFormatter, flatRange } from './axis-format';
 import type {
   Candle,
   ChartEngine,
@@ -123,6 +124,14 @@ class LightweightChart implements ChartHandle {
       for (const p of spec.points) values.push(p.value);
       paneValues.set(pane, values);
     }
+    // A flat pane (one day of history, or a value that has not moved) would
+    // get a hair-thin autoscale range whose rounded ticks all read the same
+    // ("US$10,000" three times). Give it a band around the value instead.
+    const flatRanges = new Map<number, { minValue: number; maxValue: number }>();
+    for (const [pane, values] of paneValues) {
+      const range = flatRange(values);
+      if (range) flatRanges.set(pane, range);
+    }
     for (const spec of specs) {
       let api = this.series.get(spec.id);
       if (!api) {
@@ -146,9 +155,13 @@ class LightweightChart implements ChartHandle {
         title: '',
         lastValueVisible: true,
         priceLineVisible: false,
+        autoscaleInfoProvider: flatAutoscale(flatRanges.get(spec.pane ?? 0)),
       });
       api.setData(toData(spec.points));
     }
+    // One point has no time span: a lone day label under it says nothing.
+    const longest = Math.max(0, ...specs.map((s) => s.points.length));
+    this.chart.applyOptions({ timeScale: { visible: longest >= 2 } });
     const panes = this.chart.panes();
     if (panes.length > 1) {
       panes[0].setStretchFactor(1 - LOWER_PANE_STRETCH);
@@ -471,3 +484,9 @@ export const lightweightChartEngine: ChartEngine = {
   create: (container, theme) => new LightweightChart(container, theme),
   createPrice: (container, theme) => new LightweightPriceChart(container, theme),
 };
+
+/** Keep a flat pane's band; otherwise the library's own autoscale. */
+function flatAutoscale(range: { minValue: number; maxValue: number } | undefined) {
+  return (base: () => AutoscaleInfo | null): AutoscaleInfo | null =>
+    range ? { priceRange: range } : base();
+}

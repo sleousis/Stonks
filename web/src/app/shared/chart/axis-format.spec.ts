@@ -1,5 +1,5 @@
 import { activeFormat, browserFormat } from '../../core/format/format';
-import { axisFormatter } from './axis-format';
+import { axisFormatter, flatRange } from './axis-format';
 
 describe('axisFormatter', () => {
   beforeEach(() => activeFormat.set({ locale: 'en-US', timeZone: 'UTC', dateStyle: 'iso' }));
@@ -37,5 +37,23 @@ describe('axisFormatter', () => {
     const fmt = axisFormatter('percent', [-0.0006, 0]);
     expect(fmt(-0.0002)).toBe('-0.02%');
     expect(fmt(-0.0004)).toBe('-0.04%');
+  });
+});
+
+describe('flatRange', () => {
+  it('gives a flat series a 1% band so the ticks differ', () => {
+    expect(flatRange([10_000, 10_000, 10_000])).toEqual({ minValue: 9_900, maxValue: 10_100 });
+  });
+
+  it('gives a flat zero series a small band', () => {
+    expect(flatRange([0, 0])).toEqual({ minValue: -0.01, maxValue: 0.01 });
+  });
+
+  it('leaves a series that moves to the library', () => {
+    expect(flatRange([10_000, 10_400])).toBeNull();
+  });
+
+  it('leaves an empty series alone', () => {
+    expect(flatRange([])).toBeNull();
   });
 });

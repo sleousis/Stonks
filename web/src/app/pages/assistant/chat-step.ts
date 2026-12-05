@@ -68,7 +68,9 @@ export const STEP_STATE: Record<StepItem['state'], { text: string; mark: string 
       font-size: var(--text-sm);
     }
     :host:has(.step[data-state='failed']) {
-      box-shadow: inset 3px 0 0 var(--down);
+      outline: 1px solid var(--down);
+      outline-offset: -1px;
+      background: var(--down-soft);
     }
     .step {
       display: flex;

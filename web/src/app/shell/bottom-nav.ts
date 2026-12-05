@@ -4,8 +4,8 @@ import {
   DestroyRef,
   type ElementRef,
   computed,
+  effect,
   inject,
-  signal,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -13,20 +13,36 @@ import { RouterLink } from '@angular/router';
 import { SessionService } from '../core/auth/session.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
 import { type ThemeMode, ThemeService } from '../core/theme/theme.service';
-import { Nav, NavState } from './nav';
+import { Nav, NavState, spokenCount } from './nav';
+import type { TabWorkspace } from './nav-items';
 
 interface Tab {
   path: string;
   label: string;
   icon: string;
+  /** Marked for every page of this workspace, not only its own address. */
+  workspace?: TabWorkspace;
 }
 
-/** The four pages a trader opens most, plus More. */
-const TABS: readonly Tab[] = [
+/**
+ * The four places a trader opens most on a phone, plus More: Today, Orders
+ * (with the tickets that wait, F1), Strategies and Portfolio.
+ */
+export const BOTTOM_TABS: readonly Tab[] = [
   { path: '/', label: 'Today', icon: 'M3 4h14v13H3zM3 8h14M7 2.5v3M13 2.5v3' },
-  { path: '/strategies', label: 'Strategies', icon: 'M3 14.5 7.5 10l3 3L17 6.5' },
   { path: '/orders', label: 'Orders', icon: 'M4 5h12M4 10h12M4 15h7' },
-  { path: '/charts', label: 'Charts', icon: 'M4 16V9M8 16V5M12 16v-5M16 16V7' },
+  {
+    path: '/strategies',
+    label: 'Strategies',
+    icon: 'M3 14.5 7.5 10l3 3L17 6.5',
+    workspace: 'Strategies',
+  },
+  {
+    path: '/insights',
+    label: 'Portfolio',
+    icon: 'M2.5 5h15v11h-15zM2.5 8.5h15M13 12h1.5',
+    workspace: 'Portfolio',
+  },
 ];
 
 const THEMES: readonly { value: ThemeMode; label: string }[] = [
@@ -36,10 +52,12 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
 ];
 
 /**
- * Phones only: the bottom nav (Today, Strategies, Orders, Charts, More) and
- * the More sheet, a full-height list of every workspace and its pages, the
- * account pages, the theme, Hide money amounts and Sign out. 64px plus the
- * safe area, 44px targets, the current page in accent with a 2px top bar.
+ * Phones only: the bottom nav (Today, Orders, Strategies, Portfolio, More)
+ * and the More sheet, the one site map on a phone (F25): every workspace as
+ * a group that opens on tap, then the account pages, the theme, Hide money
+ * amounts and Sign out. 64px plus the safe area, 44px targets, the current
+ * place in accent with a 2px top bar. Orders carries the tickets that wait.
+ * Entry pages (No access, Not found) mark no tab (F84).
  */
 @Component({
   selector: 'app-bottom-nav',
@@ -52,10 +70,16 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
           class="tab"
           [routerLink]="t.path"
           [attr.aria-current]="activePath() === t.path ? 'page' : null"
+          [attr.aria-label]="t.path === '/orders' ? ordersSpoken() : null"
         >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-            <path [attr.d]="t.icon" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
+          <span class="glyph">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path [attr.d]="t.icon" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            @if (t.path === '/orders' && state.waiting(); as n) {
+              <b class="tab-badge" aria-hidden="true">{{ n }}</b>
+            }
+          </span>
           {{ t.label }}
         </a>
       }
@@ -66,7 +90,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
         aria-haspopup="dialog"
         aria-controls="more-sheet"
         [attr.aria-expanded]="open()"
-        [class.current]="!activePath()"
+        [class.current]="moreCurrent()"
         (click)="show()"
       >
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -99,7 +123,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
         </button>
       </div>
       <div class="more-body">
-        <app-nav idPrefix="more" (navigate)="hide()" />
+        <app-nav (navigate)="hide()" />
         @if (session.me()) {
           <section class="account" aria-labelledby="more-account">
             <h2 id="more-account" class="group-title">Account</h2>
@@ -165,9 +189,31 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
       text-decoration: none;
       cursor: pointer;
     }
+    .glyph {
+      position: relative;
+      display: grid;
+      place-items: center;
+    }
     .tab svg {
       width: 22px;
       height: 22px;
+    }
+    .tab-badge {
+      position: absolute;
+      top: -5px;
+      left: 14px;
+      min-width: 18px;
+      padding: 0 5px;
+      border: 2px solid var(--raise);
+      border-radius: var(--r-pill);
+      background: var(--accent);
+      color: var(--on-accent);
+      font-family: var(--font-mono);
+      font-size: var(--text-2xs);
+      font-weight: var(--weight-semibold);
+      font-variant-numeric: tabular-nums;
+      line-height: 14px;
+      text-align: center;
     }
     .tab[aria-current='page'],
     .tab.current {
@@ -293,18 +339,26 @@ export class BottomNav {
   protected readonly theme = inject(ThemeService);
   protected readonly privacy = inject(PrivacyService);
   private readonly sheet = viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
-  protected readonly tabs = TABS;
+  protected readonly tabs = BOTTOM_TABS;
   protected readonly themes = THEMES;
-  protected readonly open = signal(false);
+  /** Shared with the workspace button, which opens this sheet on a phone (F25). */
+  protected readonly open = this.state.moreOpen;
 
-  /** The bottom tab that holds the page on screen, or null (More). */
+  /** The bottom tab that holds the page on screen, or null. */
   protected readonly activePath = computed(() => {
-    const url = this.state.url().split(/[?#]/)[0] || '/';
-    const hit = TABS.find((t) =>
-      t.path === '/' ? url === '/' : url === t.path || url.startsWith(t.path + '/'),
+    const item = this.state.activeItem();
+    if (!item) return null;
+    const hit = BOTTOM_TABS.find((t) =>
+      t.workspace ? item.workspace === t.workspace : item.path === t.path,
     );
     return hit?.path ?? null;
   });
+
+  /** More is marked for a known page no tab holds (Markets, Journal, System, Account). */
+  protected readonly moreCurrent = computed(() => !!this.state.activeItem() && !this.activePath());
+
+  /** "Orders, 3 tickets waiting" while tickets wait, else null (its text). */
+  protected readonly ordersSpoken = computed(() => spokenCount('Orders', this.state.waiting()));
 
   constructor() {
     // The sheet is phone only: if the screen grows past it (a large phone
@@ -316,17 +370,22 @@ export class BottomNav {
     };
     wide?.addEventListener?.('change', onWide);
     inject(DestroyRef).onDestroy(() => wide?.removeEventListener?.('change', onWide));
+    // Open and close the dialog as the shared state says, whoever asked.
+    effect(() => {
+      const el = this.sheet().nativeElement;
+      if (this.open()) {
+        if (!el.open) el.showModal?.();
+      } else if (el.open) {
+        el.close();
+      }
+    });
   }
 
   show(): void {
-    const el = this.sheet().nativeElement;
-    if (!el.open) el.showModal?.();
     this.open.set(true);
   }
 
   hide(): void {
-    const el = this.sheet().nativeElement;
-    if (el.open) el.close();
     this.open.set(false);
   }
 

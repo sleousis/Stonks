@@ -1,4 +1,5 @@
-import type { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, type Routes } from '@angular/router';
 
 export default [
   {
@@ -7,8 +8,13 @@ export default [
     loadComponent: () => import('./profile.page').then((m) => m.ProfilePage),
   },
   {
+    // The real-money settings are sections of the portfolio's Going live page
+    // now (F3). Old links keep working, the section they named included.
     path: 'live/:id',
-    title: 'Real-money settings',
-    loadComponent: () => import('./live-settings.page').then((m) => m.LiveSettingsPage),
+    redirectTo: ({ params, fragment }) =>
+      inject(Router).createUrlTree(['/going-live'], {
+        queryParams: { portfolio: params['id'] },
+        fragment: fragment ?? undefined,
+      }),
   },
 ] satisfies Routes;

@@ -20,19 +20,22 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
+import { withTestLabels } from '../connections/connection-labels';
 import { STATE_WORDS, type StepState, atBroker, goingLiveSteps } from './going-live-steps';
+import { LiveSettings, type SettingsChange } from './live-settings';
 import { lastPreview } from './preview-memory';
 
 /**
- * Going live (F52): one checklist that walks the whole path from paper to
- * real money for one portfolio, in order: the broker connection, the
- * server's link to Interactive Brokers (IBKR only), the portfolio's stage, the allocation, the account
- * profile, the safeguards, a dry-run preview, and the switch of a follow to
- * Approve each trade or Automatic. Each step shows whether it is done, who
- * acts (you or your admin) and a link to where it is done. It reads only;
- * every change happens on the linked page, with its own ticket and code.
- * Brass and the LIVE stamp show only once the portfolio is at a Real money
- * stage.
+ * Going live: one page per portfolio for the whole road from paper to real
+ * money (F52, F3). The stage ladder, the full checklist in order (every
+ * step listed even before a broker is linked, F34), the real-money settings
+ * of a portfolio at a broker (stage, allocation, account profile, buying
+ * power, safeguards, options, preview: once `/profile/live/:id`), and the
+ * person's own risk limits. Each step says whether it is done and who
+ * acts, and links to its section here or to the page where it is done
+ * (the broker connection, Today). Brass and the LIVE stamp show only once
+ * the portfolio is at a Real money stage.
  *
  * `?portfolio=` picks the portfolio; else the one on screen.
  */
@@ -48,6 +51,8 @@ import { lastPreview } from './preview-memory';
     EmptyState,
     ErrorState,
     LoadingState,
+    LiveSettings,
+    RiskLimitsPanel,
   ],
   template: `
     <app-page-header title="Going live" [description]="standfirst()">
@@ -67,7 +72,7 @@ import { lastPreview } from './preview-memory';
     } @else if (!picked()) {
       <app-empty-state
         title="No portfolio yet"
-        message="Open a paper portfolio and follow a strategy on it first. This checklist then shows the way to real money."
+        message="Open a paper portfolio and follow a strategy on it first. This page then shows the way to real money."
       >
         <a class="btn btn-primary" routerLink="/welcome" [queryParams]="{ step: 'portfolio' }"
           >Open a portfolio</a
@@ -75,116 +80,147 @@ import { lastPreview } from './preview-memory';
       </app-empty-state>
     } @else {
       @let p = picked()!;
-      <!-- The stage path: four stages on one track. The current one in accent,
-           the real-money stages in brass. -->
-      <section class="path" aria-labelledby="path-title">
-        <h2 id="path-title" class="visually-hidden">Stage path</h2>
-        <ol class="stages">
-          @for (st of stagePath(); track st.id) {
-            <li
-              [attr.data-state]="st.state"
-              [class.live]="st.live"
-              [attr.aria-current]="st.state === 'current' ? 'step' : null"
-            >
-              <span class="node" aria-hidden="true"></span>
-              <span class="stage-label">{{ st.label }}</span>
-              <span class="stage-means">{{ st.means }}</span>
-            </li>
-          }
-        </ol>
-      </section>
-
-      <div class="top">
-        @if (ctx.options().length > 1) {
-          <div class="field picker">
-            <label for="gl-portfolio">Portfolio</label>
-            <select
-              id="gl-portfolio"
-              class="input"
-              [value]="p.id"
-              (change)="pick($any($event.target).value)"
-            >
-              @for (o of ctx.options(); track o.id) {
-                <option [value]="o.id" [selected]="o.id === p.id">{{ o.name }}</option>
-              }
-            </select>
-          </div>
-        }
-        <p class="progress" aria-live="polite">
-          <strong class="num">{{ doneCount() }} of {{ total() }}</strong> steps done for
-          <strong>{{ p.name }}</strong
-          >.
-          @if (stageLabel(); as s) {
-            Stage now: {{ s }} <app-help-tip term="Portfolio stage" />
-          }
-        </p>
-        <!-- The steps done as a bar, as before the stage path (old going-live.page.ts:105). -->
-        <div
-          class="bar"
-          role="progressbar"
-          aria-label="Steps done"
-          aria-valuemin="0"
-          [attr.aria-valuemax]="total()"
-          [attr.aria-valuenow]="doneCount()"
-        >
-          <span [style.width.%]="total() ? (doneCount() / total()) * 100 : 0"></span>
-        </div>
-      </div>
-
-      @if (readError(); as err) {
-        <app-error-state title="Could not check every step" [error]="err" (retry)="retryReads()" />
-      }
-
-      <ol class="steps" [class.live]="realMoney()">
-        @for (s of steps(); track s.key; let i = $index) {
-          @if (s.key === 'later') {
-            <!-- The steps that wait for a broker, as one muted line (PO-12). -->
-            <li class="later muted" data-step="later">{{ s.title }}</li>
-          } @else {
-            <li class="step" [attr.data-state]="s.state" [attr.data-step]="s.key">
-              <span class="mark" aria-hidden="true">
-                @if (s.state === 'done') {
-                  ✓
-                } @else {
-                  {{ numbers()[i] }}
+      <div class="section-stack">
+        <div class="lead">
+          @if (ctx.options().length > 1) {
+            <div class="field picker">
+              <label for="gl-portfolio">Portfolio</label>
+              <select
+                id="gl-portfolio"
+                class="input"
+                [value]="p.id"
+                (change)="pick($any($event.target).value)"
+              >
+                @for (o of ctx.options(); track o.id) {
+                  <option [value]="o.id" [selected]="o.id === p.id">{{ o.name }}</option>
                 }
-              </span>
-              <div class="body">
-                <h2 class="title">
-                  <span class="visually-hidden">Step {{ numbers()[i] }}: </span>{{ s.title }}
-                </h2>
-                <p class="detail">{{ s.detail }}</p>
-              </div>
-              <app-status-pill
-                class="state"
-                [attr.data-state]="s.state"
-                [status]="pillKeys[s.state]"
-                [label]="stateWords[s.state]"
-              />
-              @if (s.link; as l) {
-                <a
-                  class="btn"
-                  [class.btn-primary]="s.state === 'todo' && firstTodo() === s.key"
-                  [routerLink]="l.path"
-                  [fragment]="l.fragment"
-                  [queryParams]="l.query ?? null"
-                  >{{ l.label }}<span class="visually-hidden"> for {{ s.title }}</span></a
-                >
-              }
-            </li>
+              </select>
+            </div>
           }
-        }
-      </ol>
+          <!-- The stage ladder: four stages on one track. The current one in
+               accent, the real-money stages in brass. -->
+          <section class="path" aria-labelledby="path-title">
+            <h2 id="path-title" class="visually-hidden">Stage ladder</h2>
+            <ol class="stages">
+              @for (st of stagePath(); track st.id) {
+                <li
+                  [attr.data-state]="st.state"
+                  [class.live]="st.live"
+                  [attr.aria-current]="st.state === 'current' ? 'step' : null"
+                >
+                  <span class="node" aria-hidden="true"></span>
+                  <span class="stage-label">{{ st.label }}</span>
+                  <span class="stage-means">{{ st.means }}</span>
+                </li>
+              }
+            </ol>
+          </section>
+          <p class="rule-line">
+            Real money moves only at the two Real money stages, and only for follows set to Approve
+            each trade or Automatic. Alerts only and Paper need no broker.
+            <app-help-tip term="Portfolio stage" />
+          </p>
+        </div>
 
-      <div class="foot callout">
-        <p>
-          Real money moves only at the two Real money stages, and only for follows set to Approve
-          each trade or Automatic. You can stop trading from any page at any time.
-        </p>
-        <p>
-          Nothing changes on this page. Alerts only and Paper need none of these steps and no
-          broker.
-        </p>
+        <!-- The checklist ------------------------------------------------------>
+        <section class="page-section" aria-labelledby="steps-title">
+          <header class="section-head">
+            <h2 id="steps-title">Steps</h2>
+            <div class="progress">
+              <span aria-live="polite"
+                ><span class="num">{{ doneCount() }}</span> of
+                <span class="num">{{ steps().length }}</span> done</span
+              >
+              <span
+                class="bar"
+                role="progressbar"
+                aria-label="Steps done"
+                aria-valuemin="0"
+                [attr.aria-valuemax]="steps().length"
+                [attr.aria-valuenow]="doneCount()"
+              >
+                <span
+                  [style.width.%]="steps().length ? (doneCount() / steps().length) * 100 : 0"
+                ></span>
+              </span>
+            </div>
+          </header>
+
+          @if (readError(); as err) {
+            <app-error-state
+              title="Could not check every step"
+              [error]="err"
+              (retry)="retryReads()"
+            />
+          }
+
+          <ol class="steps" [class.live]="realMoney()">
+            @for (s of steps(); track s.key; let i = $index) {
+              <li class="step" [attr.data-state]="s.state" [attr.data-step]="s.key">
+                <span class="mark" aria-hidden="true">
+                  @if (s.state === 'done') {
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="m3.5 8.5 3 3 6-7" />
+                    </svg>
+                  } @else if (s.state === 'locked') {
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
+                      <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" />
+                    </svg>
+                  } @else {
+                    {{ i + 1 }}
+                  }
+                </span>
+                <div class="body">
+                  <h3 class="title">
+                    <span class="visually-hidden">Step {{ i + 1 }}: </span>{{ s.title }}
+                  </h3>
+                  <p class="detail">{{ s.detail }}</p>
+                </div>
+                <app-status-pill
+                  class="state"
+                  [attr.data-state]="s.state"
+                  [status]="pillKeys[s.state]"
+                  [label]="stateWords[s.state]"
+                />
+                @if (s.link; as l) {
+                  <a
+                    class="btn"
+                    [class.btn-primary]="s.state === 'todo' && firstTodo() === s.key"
+                    [routerLink]="l.path"
+                    [fragment]="l.fragment"
+                    [queryParams]="l.query ?? null"
+                    >{{ l.label }}<span class="visually-hidden"> for {{ s.title }}</span></a
+                  >
+                }
+              </li>
+            }
+          </ol>
+        </section>
+
+        <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
+        @if (brokerId(); as id) {
+          <app-live-settings [id]="id" (changed)="onSettingsChange($event)" />
+        }
+
+        <!-- The person's own limits (was Settings, Risk limits). -->
+        <div id="limits" class="limits">
+          <app-risk-limits-panel />
+        </div>
       </div>
     }
   `,
@@ -192,16 +228,24 @@ import { lastPreview } from './preview-memory';
     @use 'breakpoints' as bp;
 
     :host {
-      display: grid;
-      gap: var(--space-6);
+      display: block;
       min-width: 0;
     }
 
-    /* Stage path: a horizontal stepper on one 2px track. */
-    .path {
-      padding-bottom: var(--space-5);
-      border-bottom: 1px solid var(--rule);
+    .lead {
+      display: grid;
+      gap: var(--space-4);
     }
+    .picker {
+      max-width: 20rem;
+    }
+    .rule-line {
+      max-width: 72ch;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+
+    /* Stage ladder: a horizontal stepper on one 2px track. */
     .stages {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -289,20 +333,18 @@ import { lastPreview } from './preview-memory';
       }
     }
 
-    .top {
-      display: grid;
-      gap: var(--space-3);
-      max-width: 48rem;
-    }
-    .picker {
-      max-width: 20rem;
-    }
+    /* Steps done: the count and a short meter, in the section head. */
     .progress {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-3);
       color: var(--ink-2);
-      font-size: var(--text-lead);
-      overflow-wrap: anywhere;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
     }
     .bar {
+      display: block;
+      width: 96px;
       height: 6px;
       border-radius: var(--r-pill);
       background: var(--sunk);
@@ -314,37 +356,36 @@ import { lastPreview } from './preview-memory';
       background: var(--up);
       transition: width var(--dur-menu) var(--ease-out);
     }
-    @media (prefers-reduced-motion: reduce) {
-      .bar span {
-        transition: none;
-      }
-    }
-    /* The gates: rows on a 2px ink rule, a hairline between. No box. */
+    /* The steps: rows with a hairline between, no box. One subgrid, so every
+       pill and every button lines up down the list. */
     .steps {
       display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) auto auto;
+      column-gap: var(--space-4);
       margin: 0;
       padding: 0;
       list-style: none;
-      border-top: 2px solid var(--rule-strong);
-    }
-    .steps > li {
-      border-bottom: 1px solid var(--rule);
-    }
-    .step {
-      display: grid;
-      grid-template-columns: 28px minmax(0, 1fr) auto auto;
-      align-items: center;
-      gap: var(--space-2) var(--space-4);
-      padding: var(--space-4) 0;
 
       @include bp.phone {
         grid-template-columns: 28px minmax(0, 1fr);
-        gap: var(--space-2) var(--space-3);
+        column-gap: var(--space-3);
       }
     }
-    .later {
-      padding: var(--space-3) 0 var(--space-3) calc(28px + var(--space-4));
-      font-size: var(--text-sm);
+    .step {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      align-items: center;
+      row-gap: var(--space-2);
+      padding: var(--space-4) 0;
+      border-bottom: 1px solid var(--rule);
+
+      @include bp.phone {
+        align-items: start;
+      }
+    }
+    .step:last-child {
+      border-bottom: 0;
     }
     /* The step number in a small sunk squircle; a filled check once done. */
     .mark {
@@ -359,10 +400,24 @@ import { lastPreview } from './preview-memory';
       font-size: var(--text-xs);
       font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums slashed-zero;
+
+      svg {
+        width: 14px;
+        height: 14px;
+      }
     }
     .step[data-state='done'] .mark {
       background: var(--up-soft);
       color: var(--up);
+    }
+    /* A step that waits for a broker reads quieter, never hidden (F34). */
+    .step[data-state='locked'] .mark {
+      background: none;
+      border: 1px dashed var(--rule-control);
+      color: var(--muted);
+    }
+    .step[data-state='locked'] .title {
+      color: var(--ink-2);
     }
     .body {
       display: grid;
@@ -381,14 +436,20 @@ import { lastPreview } from './preview-memory';
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+    .step[data-state='locked'] .detail {
+      color: var(--muted);
+    }
     .state {
-      justify-self: start;
+      grid-column: 3;
+      justify-self: end;
 
       @include bp.phone {
         grid-column: 2;
+        justify-self: start;
       }
     }
     .step .btn {
+      grid-column: 4;
       justify-content: center;
       white-space: nowrap;
 
@@ -402,10 +463,10 @@ import { lastPreview } from './preview-memory';
       background: var(--brass-soft);
       color: var(--brass);
     }
-    .foot {
-      display: grid;
-      gap: var(--space-1);
-      font-size: var(--text-sm);
+    .limits,
+    app-live-settings {
+      display: block;
+      min-width: 0;
     }
   `,
 })
@@ -427,6 +488,7 @@ export class GoingLivePage {
     todo: 'not_yet',
     admin: 'waiting_admin',
     blocked: 'waiting',
+    locked: 'waiting',
     checking: 'running',
   };
 
@@ -436,13 +498,16 @@ export class GoingLivePage {
     const list = this.ctx.options();
     return (id ? list.find((p) => p.id === id) : undefined) ?? this.ctx.current();
   });
-  private readonly brokerId = computed(() => {
+  /** The picked portfolio's id when it is at a broker: its real-money settings show. */
+  protected readonly brokerId = computed(() => {
     const p = this.picked();
     return p && atBroker(p) ? p.id : undefined;
   });
 
   private readonly gateways = resource({ loader: () => this.live.gateways() });
-  private readonly providers = resource({ loader: () => this.connectionsApi.providers() });
+  private readonly providers = resource({
+    loader: async () => withTestLabels(await this.connectionsApi.providers()),
+  });
   private readonly connections = resource({ loader: () => this.connectionsApi.list() });
   private readonly follows = resource({ loader: () => this.subscriptionsApi.list() });
   private readonly stage = resource({
@@ -497,20 +562,6 @@ export class GoingLivePage {
     });
   });
 
-  /** Every step, counting the ones the muted line stands for. */
-  protected readonly total = computed(() =>
-    this.steps().reduce((sum, s) => sum + (s.span ?? 1), 0),
-  );
-  /** Each entry's step number, after the steps a muted line stands for. */
-  protected readonly numbers = computed(() => {
-    let next = 1;
-    return this.steps().map((s) => {
-      const n = next;
-      next += s.span ?? 1;
-      return n;
-    });
-  });
-
   protected readonly doneCount = computed(
     () => this.steps().filter((s) => s.state === 'done').length,
   );
@@ -537,16 +588,15 @@ export class GoingLivePage {
       state: i < at ? 'done' : i === at ? 'current' : 'todo',
     }));
   });
-  /** The standfirst, from the portfolio: "Main is at Broker paper. Each step below says where to do it." */
+  /** The standfirst, from the portfolio: "Main is at Broker paper. 3 of 7 steps done." */
   protected readonly standfirst = computed(() => {
     const p = this.picked();
     if (!p || !this.steps().length) {
-      return 'Every step from paper to real money for one portfolio, in order.';
+      return 'Every step from paper to real money for one portfolio, and its settings.';
     }
+    const done = `${this.doneCount()} of ${this.steps().length} steps done.`;
     const stage = this.stageLabel();
-    return stage
-      ? `${p.name} is at ${stage}. Each step below says where to do it.`
-      : `From paper to real money for ${p.name}. Each step below says where to do it.`;
+    return stage ? `${p.name} is at ${stage}. ${done}` : `${p.name} trades on paper. ${done}`;
   });
   protected readonly stageLabel = computed(() =>
     this.stageLoaded() ? stageWords(this.stage.value()?.stage ?? '').label : null,
@@ -559,6 +609,21 @@ export class GoingLivePage {
   protected pick(id: string): void {
     this.chosen.set(id);
     void this.router.navigate([], { queryParams: { portfolio: id }, replaceUrl: true });
+  }
+
+  /** A setting changed below: the steps read it again. */
+  protected onSettingsChange(change: SettingsChange): void {
+    if (change.kind === 'stage') {
+      // The stage card announces the stage on its first load too: only a move reads again.
+      if (this.stage.hasValue() && this.stage.value().stage === change.stage) return;
+      this.stage.reload();
+      this.report.reload();
+      this.rules.reload();
+    } else {
+      (change.kind === 'allocation' ? this.allocation : this.profile).reload();
+      this.report.reload();
+      this.rules.reload();
+    }
   }
 }
 

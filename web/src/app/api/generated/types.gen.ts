@@ -5359,6 +5359,64 @@ export type IndexHistoryView = {
 };
 
 /**
+ * IndexMembersView
+ */
+export type IndexMembersView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Index Id
+     */
+    index_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Source
+     */
+    source: string | null;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
+ * IndexView
+ *
+ * One index the picker can offer.
+ */
+export type IndexView = {
+    /**
+     * As Of
+     */
+    as_of: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Members
+     */
+    members: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Source
+     */
+    source: string | null;
+    /**
+     * Stored
+     */
+    stored: boolean;
+};
+
+/**
  * IngestRequest
  */
 export type IngestRequest = {
@@ -26217,6 +26275,110 @@ export type GetDataCoverageResponses = {
 
 export type GetDataCoverageResponse = GetDataCoverageResponses[keyof GetDataCoverageResponses];
 
+export type ListIndicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/market/indices';
+};
+
+export type ListIndicesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListIndicesError = ListIndicesErrors[keyof ListIndicesErrors];
+
+export type ListIndicesResponses = {
+    /**
+     * Response Listindices
+     *
+     * Successful Response
+     */
+    200: Array<IndexView>;
+};
+
+export type ListIndicesResponse = ListIndicesResponses[keyof ListIndicesResponses];
+
+export type GetIndexMembersData = {
+    body?: never;
+    path: {
+        /**
+         * Index Id
+         */
+        index_id: string;
+    };
+    query?: {
+        /**
+         * As Of
+         *
+         * Members on this day. Default: today.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/indices/{index_id}/members';
+};
+
+export type GetIndexMembersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Fetching the index needs lab.run
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * The index source failed
+     */
+    502: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetIndexMembersError = GetIndexMembersErrors[keyof GetIndexMembersErrors];
+
+export type GetIndexMembersResponses = {
+    /**
+     * Successful Response
+     */
+    200: IndexMembersView;
+};
+
+export type GetIndexMembersResponse = GetIndexMembersResponses[keyof GetIndexMembersResponses];
+
 export type ListInstrumentsData = {
     body?: never;
     path?: never;
@@ -26231,6 +26393,18 @@ export type ListInstrumentsData = {
          * Asset Class
          */
         asset_class?: 'equity' | 'crypto' | 'commodity' | 'bond' | null;
+        /**
+         * Include Delisted
+         *
+         * Also return delisted instruments (after listed ones).
+         */
+        include_delisted?: boolean;
+        /**
+         * Exchange
+         *
+         * Only this exchange code, e.g. US.
+         */
+        exchange?: string | null;
         /**
          * Limit
          *

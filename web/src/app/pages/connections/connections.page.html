@@ -1,7 +1,10 @@
-<app-page-header title="Broker connections" [description]="standfirst()">
-  <a actions class="btn" routerLink="/connections/import">Import a CSV statement</a>
-  <a actions class="btn btn-ghost" routerLink="/going-live">Going live checklist</a>
-</app-page-header>
+<!-- Part of Going live (F3). One way in per task: connect below, import from a file at the end (F95). -->
+<app-page-header
+  title="Broker connections"
+  [description]="standfirst()"
+  backPath="/going-live"
+  backLabel="Going live"
+/>
 
 <div class="section-stack">
   <!-- Your connections ------------------------------------------------------>
@@ -26,14 +29,9 @@
       <app-empty-state
         icon="plug"
         title="No broker connected yet"
-        message="Connecting lets Stonks read your real positions, cash and activity, so you can see them next to your strategies."
-      >
-        @if (canManage()) {
-          <button type="button" class="btn btn-primary" (click)="showProviders()">
-            Connect a broker
-          </button>
-        }
-      </app-empty-state>
+        compact
+        message="Connect one below to let Stonks read your real positions, cash and activity next to your strategies."
+      />
     } @else {
       <ul class="connection-list">
         @for (row of connections.value(); track row.connection.id) {
@@ -83,7 +81,7 @@
   <!-- Providers ------------------------------------------------------------->
   <section class="page-section" aria-labelledby="providers-title">
     <div class="section-head">
-      <h2 id="providers-title" tabindex="-1" #providersHeading>
+      <h2 id="providers-title">
         Connect a broker
         @if (providers.hasValue()) {
           <span class="count">{{ enabled().length }}</span>
@@ -94,7 +92,6 @@
     <p class="when callout">
       Read-only brokers never get orders. A broker that can trade only gets orders from follows set
       to <strong>Approve each trade</strong> or <strong>Automatic</strong>.
-      <a class="touch-link" routerLink="/going-live">Going live</a>
     </p>
     @if (providers.error(); as err) {
       <app-error-state
@@ -115,9 +112,7 @@
       @if (turnedOff(); as off) {
         <p class="turned-off muted">
           {{ off }}
-          <a class="touch-link" routerLink="/settings" [queryParams]="{ tab: 'system' }"
-            >Settings, System</a
-          >.
+          <a class="touch-link" routerLink="/ops/settings">System settings</a>.
         </p>
       }
       <ul class="providers">

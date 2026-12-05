@@ -9,10 +9,6 @@
   margin: calc(-1 * var(--space-2)) 0 var(--space-5);
 }
 
-.price {
-  font-size: 40px;
-}
-
 .day-change,
 .range-change {
   font-size: var(--text-lead);
@@ -44,38 +40,8 @@
 }
 
 .finder {
-  display: flex;
   flex: 0 1 22rem;
-  gap: var(--space-2);
   min-width: 0;
-}
-
-.finder-field {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-
-  svg {
-    position: absolute;
-    top: 50%;
-    left: 12px;
-    width: 16px;
-    height: 16px;
-    color: var(--muted);
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
-
-  .input {
-    width: 100%;
-    padding-left: 36px;
-    text-transform: uppercase;
-  }
-
-  .input::placeholder {
-    font-family: var(--font-sans);
-    text-transform: none;
-  }
 }
 
 // Range and window pickers: a sunk track, the picked one filled with ink.
@@ -119,6 +85,37 @@
 
 .segmented.small .seg {
   min-height: 26px;
+}
+
+// Layers: only on phones, where it folds the drawing toggles (F66).
+.layers-toggle {
+  display: none;
+  gap: var(--space-2);
+
+  svg {
+    width: 16px;
+    height: 16px;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  @include bp.phone {
+    display: inline-flex;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+
+    svg {
+      margin-left: auto;
+    }
+  }
+}
+
+.layers-count {
+  color: var(--muted);
+  font-weight: var(--weight-regular);
 }
 
 // What to draw: compact toggles, a checkbox and the line's swatch.
@@ -263,56 +260,6 @@ a.chip:hover:not([aria-current='page']) {
   gap: var(--space-4);
 }
 
-.compare-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-
-  .input {
-    flex: 1 1 10rem;
-    min-width: 0;
-    text-transform: uppercase;
-  }
-
-  .input::placeholder {
-    font-family: var(--font-sans);
-    text-transform: none;
-  }
-}
-
-.compared {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  .chip {
-    padding-right: 0;
-  }
-}
-
-.chip-remove {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 26px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-
-  svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  &:hover {
-    color: var(--ink);
-  }
-}
-
 .hint {
   max-width: 68ch;
   color: var(--muted);
@@ -321,7 +268,7 @@ a.chip:hover:not([aria-current='page']) {
 
 .figures-table {
   .ticker-cell {
-    font-weight: 650;
+    font-weight: var(--weight-bold);
   }
 
   td[data-tone='gain'] {
@@ -343,21 +290,12 @@ a.chip:hover:not([aria-current='page']) {
     min-height: var(--touch-min);
   }
 
-  .chip,
-  .chip-remove {
+  .chip {
     height: var(--touch-min);
-  }
-
-  .chip-remove {
-    width: var(--touch-min);
   }
 }
 
 @include bp.phone {
-  .price {
-    font-size: 34px;
-  }
-
   .toolbar {
     gap: var(--space-3);
   }
@@ -371,13 +309,8 @@ a.chip:hover:not([aria-current='page']) {
     min-height: var(--touch-min);
   }
 
-  .chip,
-  .chip-remove {
+  .chip {
     height: var(--touch-min);
-  }
-
-  .chip-remove {
-    width: var(--touch-min);
   }
 
   .segmented {
@@ -389,7 +322,12 @@ a.chip:hover:not([aria-current='page']) {
     flex: 1 1 0;
   }
 
-  // The drawing toggles: a two-column grid of 44px check rows.
+  // The drawing toggles: folded behind Layers, then a two-column grid of
+  // 44px check rows.
+  .toggles:not(.open) {
+    display: none;
+  }
+
   .toggles {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

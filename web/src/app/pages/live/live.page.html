@@ -52,15 +52,20 @@
       }
       <ul class="engines" aria-label="Intraday engines">
         @for (e of engines(); track e.engine_id) {
-          <li class="engine" [attr.data-tone]="state(e).tone">
-            <section [attr.aria-labelledby]="'engine-' + e.engine_id">
+          <li class="engine" [attr.data-tone]="state(e).tone" [class.live-frame]="e.live">
+            <section [attr.aria-labelledby]="'engine-' + e.engine_id + ' engine-id-' + e.engine_id">
               <header class="section-head">
-                <h2 [id]="'engine-' + e.engine_id">{{ e.engine_id }}</h2>
+                <!-- What the engine serves first, its id as a quiet line (F123). -->
+                <h2 [id]="'engine-' + e.engine_id">{{ serves(e) }}</h2>
+                <app-mode-stamp [live]="e.live" />
                 <app-status-pill
                   [status]="state(e).status"
                   [label]="state(e).label"
                   [tone]="state(e).tone"
                 />
+                <span class="engine-id" [id]="'engine-id-' + e.engine_id"
+                  >Engine {{ e.engine_id }}</span
+                >
               </header>
               <p class="advice">{{ state(e).advice }}</p>
 
@@ -72,7 +77,7 @@
                   <dd class="sub-line">{{ e.calendar }}</dd>
                 </div>
                 <div>
-                  <dt>Last bar closed</dt>
+                  <dt>Last minute processed</dt>
                   <dd class="big num">{{ ago(e.last_dispatch_at) }}</dd>
                   <dd class="sub-line num">{{ at(e.last_dispatch_at) }}</dd>
                 </div>
@@ -83,9 +88,9 @@
                   </div>
                 }
                 <div>
-                  <dt>Bars closed</dt>
+                  <dt>Minutes processed</dt>
                   <dd class="big num">{{ count(e.bar_closes) }}</dd>
-                  <dd class="sub-line num">{{ count(e.late_bars) }} late, dropped</dd>
+                  <dd class="sub-line num">{{ count(e.late_bars) }} late, skipped</dd>
                 </div>
                 <div>
                   <dt>Started</dt>
@@ -99,7 +104,7 @@
                   <h3 [id]="'speed-' + e.engine_id">Speed</h3>
                   <dl class="fact-list">
                     <div>
-                      <dt>Bar close to decision</dt>
+                      <dt>Minute close to decision</dt>
                       <dd class="text">{{ latencySummary(e.dispatch_lag) }}</dd>
                     </div>
                     <div>
@@ -138,7 +143,7 @@
                         </dd>
                       </div>
                       <div>
-                        <dt>Bars built</dt>
+                        <dt>Minutes built</dt>
                         <dd>{{ count(s.bars_written) }}</dd>
                       </div>
                       <div>
@@ -167,7 +172,7 @@
                       </p>
                     }
                   } @else {
-                    <p class="muted">This engine reads bars without a live stream.</p>
+                    <p class="muted">This engine reads minute prices without a live stream.</p>
                   }
                 </div>
               </div>
@@ -217,7 +222,12 @@
                 <figure class="pnl-chart" role="img" [attr.aria-label]="chartSummary()">
                   @for (bar of chart(); track bar.id) {
                     <div class="bar-row" aria-hidden="true">
-                      <span class="bar-name">{{ bar.name }}</span>
+                      <span class="bar-name"
+                        >{{ bar.name }}
+                        @if (isLive(bar.id)) {
+                          <app-mode-stamp size="sm" [live]="true" />
+                        }
+                      </span>
                       <span class="bar-track">
                         <span
                           class="bar"
@@ -235,19 +245,28 @@
               }
               <ul class="pnl-list" aria-label="Intraday P&amp;L by portfolio">
                 @for (line of pnl.value(); track line.id) {
-                  <li class="pnl-line">
-                    <h3>{{ line.name }}</h3>
+                  <!-- Real money is never ambiguous: a LIVE stamp, brass figures, a brass frame (F9). -->
+                  <li class="pnl-line" [class.live]="isLive(line.id)">
+                    <h3>
+                      {{ line.name }}
+                      <app-mode-stamp [live]="isLive(line.id)" [stage]="stageOf(line.id)" />
+                    </h3>
                     @if (line.failed) {
                       <p class="muted">Could not read this portfolio.</p>
                     } @else if (line.row; as row) {
                       <dl class="pnl-facts">
                         <div>
                           <dt>P&amp;L today</dt>
-                          <dd class="num" [class]="tone(row.pnl)">{{ money(row.pnl) }}</dd>
+                          <dd class="num" [class]="isLive(line.id) ? 'brass' : tone(row.pnl)">
+                            {{ money(row.pnl) }}
+                          </dd>
                         </div>
                         <div>
                           <dt>Return today</dt>
-                          <dd class="num" [class]="tone(row.day_return)">
+                          <dd
+                            class="num"
+                            [class]="isLive(line.id) ? 'brass' : tone(row.day_return)"
+                          >
                             {{ percent(row.day_return) }}
                           </dd>
                         </div>

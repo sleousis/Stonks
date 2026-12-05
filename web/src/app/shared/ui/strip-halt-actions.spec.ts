@@ -1,6 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import type { HaltView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -36,6 +37,7 @@ describe('StripHaltActions', () => {
     const halts = signal<HaltView[]>([KILL]);
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
         { provide: StepUpService, useValue: { ensure } },
@@ -66,7 +68,14 @@ describe('StripHaltActions', () => {
     }
   }
 
-  it('resumes a paper stop with the code first and one request', async () => {
+  function typeCode(el: HTMLElement, fixture: { detectChanges(): void }, code: string): void {
+    const input = el.querySelector<HTMLInputElement>('app-resume-sheet #resume-code')!;
+    input.value = code;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  async function openResume() {
     const fixture = TestBed.createComponent(StripHaltActions);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
@@ -78,8 +87,22 @@ describe('StripHaltActions', () => {
       checks: [],
     });
     await settle(fixture);
-    el.querySelector<HTMLButtonElement>('app-resume-sheet button[type="submit"]')!.click();
-    fixture.detectChanges();
+    return { fixture, el };
+  }
+
+  it('asks for the stale code on the ticket, sends it at the sixth digit, then one request (F138)', async () => {
+    const { fixture, el } = await openResume();
+    const ticket = el.querySelector('app-resume-sheet .ticket')!;
+    // The code step sits inside the ticket, not in a second dialog.
+    expect(ticket.querySelector('#resume-code')).not.toBeNull();
+    const submit = el.querySelector<HTMLButtonElement>('app-resume-sheet button[type="submit"]')!;
+    expect(submit.disabled).toBe(true);
+    typeCode(el, fixture, '123456');
+
+    const verify = await nextRequest(http, '/api/auth/mfa/verify', 'POST');
+    expect(verify.request.body).toEqual({ code: '123456' });
+    verify.flush({});
+    await settle(fixture);
 
     const post = await nextRequest(http, '/api/halts/5/resume', 'POST');
     expect(ensure).toHaveBeenCalledWith('Resume trading');
@@ -90,22 +113,104 @@ describe('StripHaltActions', () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it('keeps the ticket open with the error when the code is wrong', async () => {
+    const { fixture, el } = await openResume();
+    typeCode(el, fixture, '000000');
+    (await nextRequest(http, '/api/auth/mfa/verify', 'POST')).flush(
+      { title: 'Wrong code', detail: 'That code is not valid.', status: 400 },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle(fixture);
+    expect(el.querySelector('app-resume-sheet #resume-code-error')).not.toBeNull();
+    expect(el.querySelector('app-resume-sheet .ticket')).not.toBeNull();
+    http.expectNone('/api/halts/5/resume');
+  });
+
   it('sends nothing when the code is cancelled', async () => {
     ensure.mockResolvedValue(false);
-    const fixture = TestBed.createComponent(StripHaltActions);
-    fixture.detectChanges();
-    const el: HTMLElement = fixture.nativeElement;
-    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!.click();
-    await settle(fixture);
-    (await nextRequest(http, '/api/halts/5/resume-checks')).flush({
-      halt_id: 5,
-      passed: true,
-      checks: [],
-    });
-    await settle(fixture);
-    el.querySelector<HTMLButtonElement>('app-resume-sheet button[type="submit"]')!.click();
+    const { fixture, el } = await openResume();
+    typeCode(el, fixture, '123456');
+    (await nextRequest(http, '/api/auth/mfa/verify', 'POST')).flush({});
     await settle(fixture);
     expect(ensure).toHaveBeenCalled();
     http.expectNone('/api/halts/5/resume');
+  });
+});
+
+describe('StripHaltActions clearing a breaker', () => {
+  let http: HttpTestingController;
+
+  const BREAKER = {
+    ...KILL,
+    id: 9,
+    kind: 'drawdown',
+    portfolio_id: 'pf_live',
+    reason: 'Down 8% from the high',
+  } as HaltView;
+
+  beforeEach(async () => {
+    const halts = signal<HaltView[]>([BREAKER]);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        {
+          provide: HaltStateService,
+          useValue: {
+            kills: signal([]),
+            active: halts,
+            scopeText: signal(() => 'Live portfolio'),
+            refresh: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: PortfolioContextService,
+          useValue: { options: signal([{ id: 'pf_live', trading: 'live' }]) },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const loading = TestBed.inject(SessionService).load();
+    (await nextRequest(http, '/api/auth/me')).flush(TRADER);
+    await loading;
+  });
+
+  afterEach(() => http.verify());
+
+  it('clears a live breaker on the LIVE ticket with the brass button, never red (F8)', async () => {
+    const fixture = TestBed.createComponent(StripHaltActions);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('button.clear')!.click();
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+
+    const ticket = el.querySelector('app-resume-sheet .ticket')!;
+    expect(ticket.classList).toContain('live');
+    expect(ticket.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
+    expect(ticket.textContent).toContain('Down 8% from the high');
+    // No code step and no typed words for a clear: a reason is enough.
+    expect(el.querySelector('#resume-code')).toBeNull();
+    expect(el.querySelector('#resume-typed')).toBeNull();
+    const submit = el.querySelector<HTMLButtonElement>('app-resume-sheet button[type="submit"]')!;
+    expect(submit.textContent).toContain('Clear halt');
+    expect(submit.classList).toContain('btn-live');
+    expect(submit.classList).not.toContain('btn-danger');
+
+    const reason = el.querySelector<HTMLTextAreaElement>('#resume-reason')!;
+    reason.value = 'Checked the account';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    submit.click();
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+    const post = await nextRequest(http, '/api/halts/9/clear', 'POST');
+    expect(post.request.body).toEqual({ reason: 'Checked the account' });
+    post.flush({ ...BREAKER, active: false });
+    await tick();
   });
 });

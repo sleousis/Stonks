@@ -111,6 +111,25 @@ export function errorLines(errors: Record<string, number>): { name: string; coun
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
+/** The markets engines run on, in words; other calendars show their code. */
+const MARKETS: Record<string, string> = {
+  XNYS: 'US market',
+  NYSE: 'US market',
+  XNAS: 'US market',
+  '24/7': 'around the clock',
+  XLON: 'London market',
+  XETR: 'Frankfurt market',
+  XAMS: 'Amsterdam market',
+  XPAR: 'Paris market',
+};
+
+/** "Real-money books, US market": what an engine serves, for its heading. */
+export function engineServes(e: Pick<EngineView, 'live' | 'calendar'>): string {
+  const books = e.live ? 'Real-money books' : 'Paper books';
+  const market = MARKETS[e.calendar.toUpperCase()] ?? MARKETS[e.calendar] ?? e.calendar;
+  return market ? `${books}, ${market}` : books;
+}
+
 /** One portfolio's line on the Live page: its latest intraday P&L row. */
 export interface PnlLine {
   id: string;

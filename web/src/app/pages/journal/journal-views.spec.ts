@@ -90,6 +90,8 @@ describe('JournalCalendar', () => {
     const table = el.querySelector('table.cal')!;
     expect(table.querySelectorAll('tbody tr').length).toBe(6);
     expect(table.textContent).toContain('+$100.00');
+    // Phones read a short figure that fits the day square.
+    expect(table.querySelector('td.traded .amt-short')?.textContent?.trim()).toBe('+100');
     expect(el.textContent).toContain('By month');
     expect(el.querySelector('caption')?.textContent).toContain('March 2026');
     expect(el.textContent).toContain('1 trade closed');

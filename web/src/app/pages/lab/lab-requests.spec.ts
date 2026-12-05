@@ -19,6 +19,7 @@ import {
   labRunErrors,
   parseTickers,
   SUITES,
+  withUnresolved,
   suiteTests,
   suitesFromPresets,
 } from './lab-requests';
@@ -52,6 +53,21 @@ describe('lab requests', () => {
       'SPY.US',
     ]);
     expect(parseTickers('  ')).toEqual([]);
+  });
+
+  it('holds the form while typed tickers match no instrument', () => {
+    expect(withUnresolved({}, [])).toEqual({});
+    expect(withUnresolved({}, ['ZZZ'])).toEqual({
+      tickers: 'ZZZ matches no instrument. Fix or remove it.',
+    });
+    expect(withUnresolved({ start: 'x' }, ['ZZZ', 'QQQX'])).toEqual({
+      start: 'x',
+      tickers: '2 tickers match no instrument. Fix or remove them.',
+    });
+    // An empty list keeps its own message.
+    expect(withUnresolved({ tickers: 'Enter at least one ticker.' }, ['ZZZ'])).toEqual({
+      tickers: 'Enter at least one ticker.',
+    });
   });
 
   it('defaults to the last year', () => {

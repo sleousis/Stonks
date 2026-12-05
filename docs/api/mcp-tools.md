@@ -51,6 +51,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_fx_rate`](#get_fx_rate) | read | no |
 | [`get_golive_report`](#get_golive_report) | read | no |
 | [`get_health_report`](#get_health_report) | read | no |
+| [`get_index_members`](#get_index_members) | read | no |
 | [`get_insights`](#get_insights) | read | no |
 | [`get_insights_totals`](#get_insights_totals) | read | no |
 | [`get_job`](#get_job) | read | no |
@@ -116,6 +117,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_factors`](#list_factors) | read | no |
 | [`list_fills`](#list_fills) | read | no |
 | [`list_halts`](#list_halts) | read | no |
+| [`list_indices`](#list_indices) | read | no |
 | [`list_ingest_runs`](#list_ingest_runs) | read | no |
 | [`list_intraday_snapshots`](#list_intraday_snapshots) | read | no |
 | [`list_jobs`](#list_jobs) | read | no |
@@ -483,6 +485,19 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `tickers` | list[string] \| null | no | `null` | bar-freshness tickers; default [production].universe |
+
+### `get_index_members`
+
+The members of one index on a day (default today) as instrument
+ids. An index not stored yet is fetched and stored first, which
+needs lab.run.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `index_id` | string | yes |  | index id from list_indices, e.g. sp500 |
+| `as_of` | date \| null | no | `null` | YYYY-MM-DD |
 
 ### `get_insights`
 
@@ -1228,6 +1243,17 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `include_cleared` | boolean | no | `false` |  |
 
+### `list_indices`
+
+Market indices to take tickers from: every index stored in the
+lake with its member count today (stored true), then the indices a
+source can fetch (stored false: reading their members uses vendor
+calls once).
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
+
 ### `list_ingest_runs`
 
 Market-data ingest runs (source, kind, tickers ok/failed, status).
@@ -1857,7 +1883,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `search_instruments`
 
-Search instruments in the lake by id/name and asset class.
+Search instruments in the lake by id/name, best match first (exact
+id, then the code before the dot, id prefix, name prefix, substring).
+Delisted names are left out unless include_delisted.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -1865,6 +1893,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `q` | string \| null | no | `null` | substring of id or name |
 | `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" \| null | no | `null` |  |
+| `exchange` | string \| null | no | `null` | exchange code, e.g. US |
+| `include_delisted` | boolean | no | `false` |  |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 

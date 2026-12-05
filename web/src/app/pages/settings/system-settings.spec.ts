@@ -5,6 +5,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { SystemSettingView } from '../../api/generated/types.gen';
 import { provideApi } from '../../api/provide-api';
 import { StepUpService } from '../../core/auth/step-up.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { nextRequest, tick } from '../../../testing/http';
@@ -18,6 +19,7 @@ import {
   toRaw,
   valueText,
 } from './system-settings';
+import { SettingsDraft } from './settings-draft';
 
 function item(over: Partial<SystemSettingView>): SystemSettingView {
   return {
@@ -132,7 +134,8 @@ describe('system settings values', () => {
     expect(kindOf(item({ value: null, default: null, help: 'A name.' }))).toBe('text');
     expect(kindOf(ENABLED)).toBe('bool');
     expect(kindOf(UNIVERSE)).toBe('choice');
-    expect(kindOf(SCHEDULE)).toBe('json');
+    expect(kindOf(SCHEDULE)).toBe('pairs');
+    expect(kindOf(item({ value: [[1, 2]], default: [[1, 2]] }))).toBe('json');
     expect(kindOf(item({ value: ['log'], default: ['log', 'store'] }))).toBe('list');
     expect(kindOf(item({ value: 3, default: null }))).toBe('number');
   });
@@ -174,9 +177,17 @@ describe('system settings values', () => {
   it('reads lists and pairs', () => {
     const list = item({ value: ['log'], default: ['log'] });
     expect(parseRaw(list, 'log,  store\nwebhook')).toEqual({ value: ['log', 'store', 'webhook'] });
-    expect(toRaw(SCHEDULE, SCHEDULE.value)).toBe('[[0.1,0.5]]');
-    expect(parseRaw(SCHEDULE, '[[0.2, 0]]')).toEqual({ value: [[0.2, 0]] });
-    expect(parseRaw(SCHEDULE, '[[0.2')).toHaveProperty('error');
+    // A drawdown schedule is rows of percents (F81), stored as fractions.
+    expect(toRaw(SCHEDULE, SCHEDULE.value)).toBe('[["10","50"]]');
+    expect(parseRaw(SCHEDULE, '[["20","0"],["10","50"]]')).toEqual({
+      value: [
+        [0.1, 0.5],
+        [0.2, 0],
+      ],
+    });
+    expect(parseRaw(SCHEDULE, '[["20",""]]')).toHaveProperty('error');
+    expect(parseRaw(SCHEDULE, '[["120","50"]]')).toHaveProperty('error');
+    expect(valueText(SCHEDULE.value, SCHEDULE)).toBe('after a 10% drop, 50% size');
   });
 
   it('writes values in words', () => {
@@ -239,7 +250,7 @@ describe('SystemSettings', () => {
     await render();
     const folds = [...el.querySelectorAll<HTMLDetailsElement>('details.group')];
     expect(folds.map((d) => d.querySelector('.group-title')?.textContent?.trim())).toEqual([
-      'Risk limits',
+      'System risk policy',
       'Trading run',
       'System alerts',
       'Schedule',
@@ -255,8 +266,11 @@ describe('SystemSettings', () => {
     expect(text).not.toContain('tick:');
     expect(text).not.toContain('rest_of_month');
     expect(text).not.toContain('None');
-    expect(text).toContain('Used from the next trading run.');
+    // Said once per group, not under every field (F135).
+    expect(text.split('Changes apply from the next trading run.').length - 1).toBe(2);
+    expect(text).not.toContain('Used from the next trading run.');
     expect(text).toContain('Takes effect when the scheduler restarts.');
+    expect(text).toContain('My limits');
     expect(text).toContain('by Ada Admin: Keep every record');
     expect(text).not.toContain('production.risk');
     expect(el.querySelector(`label[for="set-${MAX_WEIGHT.key}"]`)).not.toBeNull();
@@ -276,12 +290,72 @@ describe('SystemSettings', () => {
     ]);
   });
 
-  it('puts the pairs of numbers under Advanced', async () => {
+  it('edits the drawdown schedule as rows of percents, not JSON (F81)', async () => {
     await render();
-    const advanced = el.querySelector<HTMLDetailsElement>('details.advanced')!;
-    expect(advanced.querySelector('summary')?.textContent?.trim()).toBe('Advanced');
-    expect(advanced.open).toBe(false);
-    expect(advanced.querySelector(`[id="set-${SCHEDULE.key}"]`)).not.toBeNull();
+    expect(el.querySelector('details.advanced')).toBeNull();
+    const drop = el.querySelector<HTMLInputElement>(`[id="set-${SCHEDULE.key}-drop-0"]`)!;
+    expect(drop.value).toBe('10');
+    expect(el.textContent).toContain('After a drop of');
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Add a step')!.click();
+    fixture.detectChanges();
+    type(el.querySelector<HTMLInputElement>(`[id="set-${SCHEDULE.key}-drop-1"]`)!, '20');
+    type(el.querySelector<HTMLInputElement>(`[id="set-${SCHEDULE.key}-size-1"]`)!, '25');
+    type(el.querySelector<HTMLInputElement>('#ops-settings-reason')!, 'Size down more');
+    saveButton().click();
+    await settle();
+    const put = await nextRequest(http, `/api/settings/system/${SCHEDULE.key}`, 'PUT');
+    expect(put.request.body.value).toEqual([
+      [0.1, 0.5],
+      [0.2, 0.25],
+    ]);
+    put.flush({ ...SCHEDULE, value: put.request.body.value });
+    await settle();
+  });
+
+  it('keeps the risk limits switch apart, behind typed words and a fresh code (F7)', async () => {
+    await render();
+    expect(el.querySelector(`input[id="set-${ENABLED.key}"]`)).toBeNull();
+    const master = el.querySelector('.master')!;
+    expect(master.textContent).toContain('On');
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const off = [...master.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Turn off risk limits'),
+    )!;
+    expect(off.classList).toContain('btn-danger');
+    // A reason first.
+    off.click();
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    type(el.querySelector<HTMLInputElement>('#ops-settings-reason')!, 'Broker migration');
+    off.click();
+    (await nextRequest(http, '/api/brokers')).flush({
+      kind: 'simulated',
+      paper: true,
+      real_money_books: 2,
+    });
+    await settle();
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tone: 'danger',
+        typedConfirmation: 'TURN OFF RISK LIMITS',
+        message: expect.stringContaining('2 portfolios trade real money'),
+      }),
+    );
+    expect(ensure).toHaveBeenCalled();
+    const put = await nextRequest(http, `/api/settings/system/${ENABLED.key}`, 'PUT');
+    expect(put.request.body).toEqual({ value: false, reason: 'Broker migration' });
+    put.flush({ ...ENABLED, value: false });
+    await settle();
+    expect(el.querySelector('.master')?.textContent).toContain('Off');
+  });
+
+  it('marks the settings as unsaved for the leave guard (F91)', async () => {
+    await render();
+    const draft = TestBed.inject(SettingsDraft);
+    expect(draft.dirty()).toBe(false);
+    type(input(MAX_WEIGHT.key), '30');
+    await settle();
+    expect(draft.dirty()).toBe(true);
   });
 
   it('picks where alerts go with checkboxes', async () => {

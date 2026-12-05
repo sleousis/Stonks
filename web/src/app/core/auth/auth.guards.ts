@@ -5,20 +5,22 @@ import { SessionService } from './session.service';
 
 /**
  * A return path from `?next=`, kept only when it stays inside the app
- * (no other origin, no protocol-relative `//host`, not the login page).
+ * (no other origin, no protocol-relative `//host`, not the sign-in pages).
  */
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) {
     return '/';
   }
-  if (next === '/login' || next.startsWith('/login?') || next.startsWith('/login/')) return '/';
+  for (const page of ['/login', '/landing']) {
+    if (next === page || next.startsWith(`${page}?`) || next.startsWith(`${page}/`)) return '/';
+  }
   return next;
 }
 
 /**
  * Every app page: signed in (session or API token), or reads are open (dev
- * profile, the console then works read-only as before). Otherwise sign in,
- * and come back here afterwards.
+ * profile, the console then works read-only as before). Otherwise the
+ * landing page signs them in, and they come back here afterwards.
  */
 export const authGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionService);
@@ -34,7 +36,11 @@ export const authGuard: CanActivateFn = async (_route, state) => {
         queryParams: { step: 'code', next: state.url },
       });
     default:
-      return router.createUrlTree(['/login'], { queryParams: { next: state.url } });
+      // The landing page signs people in; /login stays for deep links and
+      // the second factor.
+      return router.createUrlTree(['/landing'], {
+        queryParams: state.url === '/' ? {} : { next: state.url },
+      });
   }
 };
 

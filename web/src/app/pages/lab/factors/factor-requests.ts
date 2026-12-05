@@ -244,6 +244,19 @@ export function historyText(bars: number | null | undefined): string {
 /** Sets for research use only, hidden from the library until asked for. */
 export const RESEARCH_SETS: readonly string[] = ['alpha158'];
 
+/** A factor's human name: what it measures, first letter capitalised; the id when it has none (F59). */
+export function factorName(f: Pick<FactorView, 'id' | 'description'>): string {
+  const d = f.description?.trim();
+  return d ? d.charAt(0).toUpperCase() + d.slice(1) : f.id;
+}
+
+/** A family id in words: "low_vol" reads "Low vol". */
+export function familyName(family: string | null | undefined): string {
+  if (!family) return '';
+  const words = family.replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** Text search over a factor's id, set, family and description. */
 export function matchesQuery(f: FactorView, query: string): boolean {
   const q = query.trim().toLowerCase();

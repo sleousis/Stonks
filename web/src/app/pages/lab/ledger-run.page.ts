@@ -2,10 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   resource,
 } from '@angular/core';
+
+import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 
 import { LabChoices } from '../../api/lab-choices.service';
@@ -26,6 +29,7 @@ import { LabNav } from './lab-nav';
 import { className, scoreText } from './ledger.page';
 import { strategyTitle } from './lab-requests';
 import { FAILED_RUN_TEXT } from '../../shared/lab-results/job-error';
+import { ApiError } from '../../core/http/api-error';
 import { JobFailure } from '../../shared/ui/job-failure';
 
 /** `{lookback_days: 20, threshold: 0}` -> "Lookback days 20, threshold 0". */
@@ -69,20 +73,33 @@ export function searchName(tuner: string): string {
     LoadingState,
   ],
   template: `
-    <app-page-header title="Lab" description="One recorded lab run and every setting it tried.">
-      <app-export-button
-        actions
-        kind="lab-trials"
-        label="Settings CSV"
-        [ghost]="true"
-        [runId]="runId()"
-      />
+    <app-page-header
+      [title]="heading()"
+      backPath="/lab/ledger"
+      backLabel="Lab history"
+      description="One recorded lab run and every setting it tried."
+    >
+      @if (run.hasValue()) {
+        <app-export-button
+          actions
+          kind="lab-trials"
+          label="Settings CSV"
+          [ghost]="true"
+          [runId]="runId()"
+        />
+      }
     </app-page-header>
     <app-lab-nav />
 
-    <a class="back" routerLink="/lab/ledger">Back to the Lab history</a>
-
-    @if (run.error(); as err) {
+    @if (missing()) {
+      <app-empty-state
+        icon="search"
+        title="No such lab run"
+        message="It may have been removed. Open Lab history to pick another."
+      >
+        <a class="btn" routerLink="/lab/ledger">Open Lab history</a>
+      </app-empty-state>
+    } @else if (run.error(); as err) {
       <app-error-state title="Could not load this run" [error]="err" (retry)="run.reload()" />
     } @else if (!run.hasValue()) {
       <app-loading-state label="Loading the run" [rows]="6" />
@@ -90,7 +107,7 @@ export function searchName(tuner: string): string {
       @let r = run.value();
       <section class="panel" aria-labelledby="run-title">
         <div class="panel-head">
-          <h2 id="run-title">{{ strategyName() }}, {{ when(r.started_at) }}</h2>
+          <h2 id="run-title">Summary</h2>
           @let w = robustness(r.robustness);
           <span class="verdict">
             <span class="muted">Status</span>
@@ -201,6 +218,26 @@ export class LedgerRunPage {
     params: () => ({ id: this.runId() }),
     loader: ({ params }) => this.lab.ledgerRun(params.id),
   });
+
+  /** The run id names no stored run. */
+  protected readonly missing = computed(() => {
+    const err = this.run.error();
+    return err instanceof ApiError && err.status === 404;
+  });
+
+  /** The H1 and the tab title: "Momentum, 2026-10-01 14:02", "Lab" while it loads. */
+  protected readonly heading = computed(() =>
+    this.run.hasValue()
+      ? `${this.strategyName()}, ${this.when(this.run.value().started_at)}`
+      : 'Lab',
+  );
+
+  constructor() {
+    const title = inject(Title);
+    effect(() => {
+      if (this.run.hasValue()) title.setTitle(`${this.heading()} – Stonks`);
+    });
+  }
 
   protected readonly strategyName = computed(() => {
     if (!this.run.hasValue()) return '';

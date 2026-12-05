@@ -1,0 +1,70 @@
+@use 'breakpoints' as bp;
+
+// To review: one line on what approving does to money, the queue on trial,
+// then the approved ones folded below. No boxes, no side column (F116).
+:host {
+  display: grid;
+  gap: var(--section-gap);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.money-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.count {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+// Approved: a closed group under the queue; its summary reads as a section head.
+.approved-group > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  min-height: var(--touch-min);
+  cursor: pointer;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  h2::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-2);
+    border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted);
+    transform: translateY(-2px) rotate(-45deg);
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+.approved-group[open] > summary h2::before {
+  transform: translateY(-4px) rotate(45deg);
+}
+
+.summary-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

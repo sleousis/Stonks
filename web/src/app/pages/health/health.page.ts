@@ -13,10 +13,18 @@ import { RouterLink } from '@angular/router';
 import { HealthService } from '../../api/health.service';
 import { IngestService } from '../../api/ingest.service';
 import type { IngestRunView, TickRun } from '../../api/models';
+import { ScheduleService } from '../../api/schedule.service';
+import { StrategiesService } from '../../api/strategies.service';
 import { TicksService } from '../../api/ticks.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatAgo, formatDateTime } from '../../core/format/format';
+import {
+  formatAgo,
+  formatDate,
+  formatDateTime,
+  formatTime,
+  formatWeekday,
+} from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
@@ -24,12 +32,13 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { AlertsPanel } from '../../shared/ui/alerts-panel';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { StatTile, type StatTone } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { CheckList, type CheckListItem } from '../../shared/ui/check-list';
+import { allGood, checkSentence, tallyChecks } from '../../shared/check-status';
 import { runWord } from '../../core/schedule/run-status';
 import { kindLabel, sourceLabel } from '../data/data-labels';
-import { parseTickers } from '../data/ingest-request';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { GatewayPanel } from './gateway-panel';
 import {
   CHECK_ACTIONS,
@@ -37,14 +46,19 @@ import {
   type HealthLevel,
   LEVEL_LABEL,
   LEVEL_TONE,
-  LEVEL_URGENCY,
+  SCHEDULER_CHECK,
   checkLevel,
   checkMeaning,
   checkPill,
+  checkState,
   checkThreshold,
   checkTitle,
   plainDetail,
   splitChecks,
+  checkGroups,
+  checkGroupsText,
+  lastRunAge,
+  schedulerCheck,
   worstLevel,
 } from './health-state';
 import { PriceCheckPanel } from './price-check-panel';
@@ -53,9 +67,11 @@ import { ReconcilePanel } from './reconcile-panel';
 const RECENT_FAILURES = 10;
 
 /**
- * Is the system well: data freshness, stuck runs, recent data update and
- * trading run failures, and the system alerts. Reloads every minute; failed
- * trading runs link to their page.
+ * System > Overview: is the system well. One verdict band, the checks (the
+ * scheduler first: no "All good" while no run will fire, F6), strategies and
+ * runs at a glance (from the old Dashboard, F22), the panels, data
+ * freshness, and recent failures only when there are some (F82). Reloads
+ * every minute; failed trading runs link to their page.
  */
 @Component({
   selector: 'app-health-page',
@@ -63,7 +79,6 @@ const RECENT_FAILURES = 10;
   imports: [
     RouterLink,
     PageHeader,
-    StatTile,
     StatusPill,
     DataTable,
     TableCell,
@@ -75,6 +90,8 @@ const RECENT_FAILURES = 10;
     ReconcilePanel,
     PriceCheckPanel,
     PermissionNote,
+    TickerInput,
+    CheckList,
   ],
   templateUrl: './health.page.html',
   styleUrl: './health.page.scss',
@@ -83,6 +100,8 @@ export class HealthPage {
   private readonly healthApi = inject(HealthService);
   private readonly ingestApi = inject(IngestService);
   private readonly ticksApi = inject(TicksService);
+  private readonly scheduleApi = inject(ScheduleService);
+  private readonly strategiesApi = inject(StrategiesService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly halts = inject(HaltStateService);
@@ -94,6 +113,12 @@ export class HealthPage {
 
   /** Tickers for the freshness checks; empty means the production universe. */
   protected readonly tickers = signal<string[]>([]);
+  /** The ticker field's value; Check makes it the report's tickers. */
+  protected readonly tickerDraft = signal<string[]>([]);
+  protected readonly tickerHint = computed(() => {
+    const limit = this.threshold('freshness');
+    return `Leave blank to check the tickers we trade.${limit ? ` ${limit} is fresh.` : ''}`;
+  });
 
   protected readonly report = resource({
     params: () => ({ tickers: this.tickers() }),
@@ -107,6 +132,14 @@ export class HealthPage {
   protected readonly failedTicks = resource({
     loader: () => this.ticksApi.list({ status: 'error', limit: RECENT_FAILURES }),
   });
+  /** Is a scheduler alive (F6). Quiet: a failed read shows as "Not checked". */
+  protected readonly schedule = resource({
+    loader: () => this.scheduleApi.overview({ limit: 1 }, true),
+  });
+  /** Approved and on trial (F22, from the old Dashboard). */
+  protected readonly strategyCounts = resource({ loader: () => this.strategiesApi.summary() });
+  /** The newest trading run, for its age (F39). */
+  protected readonly lastRun = resource({ loader: () => this.ticksApi.list({ limit: 1 }) });
 
   private readonly alertsPanel = viewChild(AlertsPanel);
   private readonly gatewayPanel = viewChild(GatewayPanel);
@@ -117,6 +150,9 @@ export class HealthPage {
     this.version,
     this.failedIngest,
     this.failedTicks,
+    this.schedule,
+    this.strategyCounts,
+    this.lastRun,
   ]);
 
   protected readonly refreshing = computed(
@@ -125,8 +161,6 @@ export class HealthPage {
 
   protected readonly levelTone = LEVEL_TONE;
   protected readonly levelLabel = LEVEL_LABEL;
-  /** How urgent the overall state is, beside the headline (old health.page.html:46). */
-  protected readonly levelUrgency = LEVEL_URGENCY;
   protected readonly checkTitle = checkTitle;
   protected readonly checkMeaning = checkMeaning;
   protected readonly checkPill = checkPill;
@@ -145,33 +179,97 @@ export class HealthPage {
   /** Only tickers that need a look: the rest are counted, not listed. */
   protected readonly staleRows = computed(() => this.freshness().filter((r) => r.level !== 'good'));
 
-  protected readonly level = computed<HealthLevel>(() =>
-    this.report.hasValue() ? worstLevel(this.report.value().checks.map(checkLevel)) : 'good',
+  /** The scheduler as a check, once the schedule read settled. */
+  protected readonly scheduler = computed(() =>
+    this.schedule.isLoading() && !this.schedule.hasValue()
+      ? null
+      : schedulerCheck(this.schedule.hasValue() ? this.schedule.value() : null, runTime),
   );
 
-  protected readonly counts = computed(() => {
-    const checks = this.report.hasValue() ? this.report.value().checks : [];
-    const levels = checks.map(checkLevel);
-    // Passed for lack of data ("Not run yet", "Not enough data yet") is not a pass.
-    const idle = checks.filter((c) => c.ok && checkPill(c).tone === 'neutral').length;
-    return {
-      total: levels.length,
-      critical: levels.filter((l) => l === 'critical').length,
-      warning: levels.filter((l) => l === 'warning').length,
-      idle,
-    };
-  });
+  protected readonly level = computed<HealthLevel>(() =>
+    worstLevel([
+      ...(this.report.hasValue() ? this.report.value().checks.map(checkLevel) : []),
+      this.scheduler()?.level ?? 'good',
+    ]),
+  );
 
-  protected readonly headline = computed(() => {
-    const { total, critical, warning, idle } = this.counts();
-    if (total === 0) return 'No checks ran';
-    const failed = critical + warning;
-    if (failed) return `${failed} of ${total} ${total === 1 ? 'check' : 'checks'} failed`;
-    if (idle) return `${total - idle} passed, ${idle} not run yet`;
-    return total === 1 ? 'The check passed' : `All ${total} checks passed`;
+  /** Where the headline's checks sit on the page, so the counts add up. */
+  protected readonly groupsNote = computed(() =>
+    this.report.hasValue() ? checkGroupsText(checkGroups(this.report.value().checks)) : null,
+  );
+
+  /** Every check on the one status model: passed, failed or not run (F4), the scheduler too. */
+  private readonly tally = computed(() =>
+    tallyChecks([
+      ...(this.report.hasValue() ? this.report.value().checks.map(checkState) : []),
+      ...(this.scheduler() ? [this.scheduler()!.state] : []),
+    ]),
+  );
+  /** The counts, in muted meta under the verdict (F96). */
+  protected readonly counts = computed(() => checkSentence(this.tally()));
+  /**
+   * The verdict sentence leads (F96). A stopped scheduler outranks every
+   * other check: no run fires, whatever else passed (F6). "All good" only
+   * when every check ran and passed (F4).
+   */
+  protected readonly verdict = computed(() => {
+    const scheduler = this.scheduler();
+    if (scheduler?.headline) return scheduler.headline;
+    switch (this.level()) {
+      case 'critical':
+        return 'Act now: something is broken';
+      case 'warning':
+        return 'Something needs a look soon';
+      default:
+        return allGood(this.tally()) ? 'All good' : 'Nothing failed, but not every check ran';
+    }
+  });
+  /** Schedule is the way out of a stopped scheduler, for those who may open it. */
+  protected readonly schedulerAction = computed(
+    () => !!this.scheduler()?.headline && this.session.isAdmin(),
+  );
+
+  /** The system checks for the shared check list: title first, pill inline (F97). */
+  protected readonly checkItems = computed<CheckListItem[]>(() => [
+    ...this.schedulerItem(),
+    ...this.runChecks().map((c) => {
+      const pill = checkPill(c);
+      return {
+        key: c.name,
+        title: checkTitle(c.name),
+        state: checkState(c),
+        label: pill.label,
+        tone: pill.tone,
+        meaning: checkMeaning(c.name),
+        detail: plainDetail(c),
+        limit: this.threshold(c.name),
+        action: this.canRunChecks() ? this.checkAction(c.name) : null,
+      };
+    }),
+  ]);
+
+  private readonly schedulerItem = computed<CheckListItem[]>(() => {
+    const s = this.scheduler();
+    if (!s) return [];
+    return [
+      {
+        key: 'scheduler',
+        title: SCHEDULER_CHECK.title,
+        state: s.state,
+        label: s.label,
+        tone: s.state === 'failed' ? LEVEL_TONE[s.level] : null,
+        meaning: SCHEDULER_CHECK.meaning,
+        detail: s.detail,
+        // The verdict band carries Open schedule while this check drives it.
+        action: null,
+      },
+    ];
   });
 
   protected readonly advice = computed(() => {
+    if (this.scheduler()?.headline) {
+      return 'Start the scheduler on the server, or start each run by hand from Schedule. Details below.';
+    }
     switch (this.level()) {
       case 'good':
         return 'Data is fresh and no trading runs or data updates are stuck or failing.';
@@ -208,29 +306,32 @@ export class HealthPage {
   }
 
   protected readonly checkedAt = computed(() => {
-    if (!this.report.hasValue()) return 'Freshness, stuck runs and recent failures.';
+    if (!this.report.hasValue())
+      return 'The scheduler, data freshness, stuck runs and recent failures.';
     const at = this.report.value().checked_at;
     return `Checked ${formatDateTime(at)} (${formatAgo(at)}).`;
   });
 
-  protected readonly freshSummary = computed(() => {
-    const rows = this.freshness();
-    const fresh = rows.filter((r) => r.level === 'good').length;
-    return rows.length ? `${fresh} of ${rows.length}` : '–';
+  // At a glance (F22, F39) ----------------------------------------------------
+  /** "3 approved, 2 on trial". */
+  protected readonly strategiesLine = computed(() => {
+    if (!this.strategyCounts.hasValue()) return null;
+    const { active, shadow } = this.strategyCounts.value();
+    return `${active} approved, ${shadow} on trial`;
   });
-
-  protected readonly freshDetail = computed(() => {
-    const rows = this.freshness();
-    if (!rows.length) return 'No tickers checked';
-    const stale = rows.length - rows.filter((r) => r.level === 'good').length;
-    return stale ? `${stale} stale or missing` : 'All tickers fresh';
-  });
-
-  protected readonly freshTone = computed<StatTone>(() => {
-    const rows = this.freshness();
-    if (!rows.length) return '';
-    return rows.every((r) => r.level === 'good') ? 'gain' : 'loss';
-  });
+  /** "9 Nov, 26 days ago", late when more than a trading day went by. */
+  protected readonly lastRunLine = computed(() =>
+    this.lastRun.hasValue() ? lastRunAge(this.lastRun.value().items[0] ?? null, formatDate) : null,
+  );
+  protected readonly failedIngestCount = computed(() =>
+    this.failedIngest.hasValue() ? this.failedIngest.value().total : null,
+  );
+  protected readonly failedTickCount = computed(() =>
+    this.failedTicks.hasValue() ? this.failedTicks.value().total : null,
+  );
+  protected readonly server = computed(() =>
+    this.version.hasValue() ? this.version.value().version : null,
+  );
 
   /** The limit a check compares against, from the report's thresholds. */
   protected threshold(name: string): string | null {
@@ -277,12 +378,12 @@ export class HealthPage {
   protected readonly tickKey = (t: TickRun) => t.id;
   protected readonly dateTime = formatDateTime;
 
-  protected applyTickers(text: string): void {
-    this.tickers.set(parseTickers(text));
+  protected applyTickers(): void {
+    this.tickers.set([...this.tickerDraft()]);
   }
 
-  protected resetTickers(input: HTMLInputElement): void {
-    input.value = '';
+  protected resetTickers(): void {
+    this.tickerDraft.set([]);
     this.tickers.set([]);
   }
 
@@ -294,4 +395,9 @@ export class HealthPage {
     this.reconcilePanel()?.reload();
     this.priceCheckPanel()?.reload();
   }
+}
+
+/** "Mon 22:45": a run's time in the viewer's zone. */
+function runTime(iso: string): string {
+  return `${formatWeekday(iso)} ${formatTime(iso)}`;
 }

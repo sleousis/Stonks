@@ -1,6 +1,7 @@
 import { DestroyRef, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { OperationsService } from '../api/operations.service';
 import { TicksService } from '../api/ticks.service';
 import type { Permission } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
@@ -8,9 +9,10 @@ import { FeatureFlagsService } from '../core/features/feature-flags.service';
 import { type PaletteCommand, CommandRegistry } from '../core/commands/command-registry';
 import { type KeySequence, ShortcutsService } from '../core/commands/shortcuts.service';
 import { ConfirmService } from '../core/confirm/confirm.service';
+import { HaltStateService } from '../core/halts/halt-state.service';
 import { StopTradingService } from '../core/halts/stop-trading.service';
 import { StopTradingVisibility } from './stop-visibility';
-import { GLOSSARY_PATH } from '../core/help/glossary';
+import { GLOSSARY_PATH } from '../core/help/glossary-path';
 import { JobsService } from '../core/jobs/jobs.service';
 import { ToastService } from '../core/notify/toast.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
@@ -18,10 +20,49 @@ import { ThemeService } from '../core/theme/theme.service';
 import { type NavItem, NAV_ITEMS, navItemVisible, navViewer } from './nav-items';
 
 /**
- * Pages below the top level that traders jump to directly, named as their
- * tabs name them (UX-41).
+ * Places below the top level that people jump to directly, named as their
+ * tabs and views name them (UX-41): the Strategies views that replaced
+ * Leaderboard, Trial results and Strategy review keep their old shortcuts
+ * (g b, g w, g g), and pages that folded into another keep theirs.
  */
 const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
+  {
+    path: '/strategies?view=ranked',
+    label: 'Ranked strategies',
+    key: 'b',
+    workspace: 'Strategies',
+    keywords: ['leaderboard', 'rank', 'compare', 'best'],
+  },
+  {
+    path: '/strategies?view=on-trial',
+    label: 'On trial',
+    key: 'w',
+    workspace: 'Strategies',
+    keywords: ['test books', 'trial results', 'paper trading'],
+  },
+  {
+    // Approving a strategy moves no money: the approval check, admins only.
+    path: '/strategies?view=review',
+    label: 'To review',
+    key: 'g',
+    workspace: 'Strategies',
+    adminOnly: true,
+    keywords: ['approval check', 'approve', 'strategy review', 'checks'],
+  },
+  {
+    path: '/orders?tab=approvals',
+    label: 'Approvals',
+    workspace: 'Trade',
+    permission: 'portfolio.trade',
+    keywords: ['tickets', 'approve', 'order tickets', 'waiting'],
+  },
+  {
+    path: '/orders/new',
+    label: 'New order',
+    workspace: 'Trade',
+    permission: 'portfolio.trade',
+    keywords: ['buy', 'sell', 'manual order', 'by hand'],
+  },
   {
     path: '/orders/ticks',
     label: 'Trading runs',
@@ -30,15 +71,37 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
   },
   { path: '/orders/fills', label: 'Fills', workspace: 'Trade', keywords: ['executions', 'trades'] },
   {
+    path: '/journal?tab=costs',
+    label: 'Trade costs',
+    workspace: 'Trade',
+    keywords: ['costs', 'slippage', 'commissions'],
+  },
+  {
+    path: '/connections',
+    label: 'Broker connections',
+    key: 'c',
+    workspace: 'Portfolio',
+    keywords: ['broker', 'import', 'csv statement'],
+  },
+  {
+    path: '/ops/data-quality',
+    label: 'Data quality',
+    key: 'q',
+    workspace: 'System',
+    adminOnly: true,
+    keywords: ['flags', 'statements', 'audit'],
+  },
+  {
     path: '/notifications/settings',
     label: 'Alert settings',
     workspace: 'Account',
-    keywords: ['telegram', 'push', 'quiet hours', 'webhook'],
+    keywords: ['telegram', 'push', 'quiet hours', 'webhook', 'delivery'],
   },
 ];
 
 export const DRY_RUN_TICK = 'action.dry-run-tick';
 export const NEW_BACKTEST = 'action.new-backtest';
+export const BACK_UP_NOW = 'action.back-up-now';
 
 /**
  * Registers the palette's pages and global actions and the keyboard
@@ -57,9 +120,12 @@ export function registerShellCommands(): void {
   const theme = inject(ThemeService);
   const privacy = inject(PrivacyService);
   const session = inject(SessionService);
-  const viewer = navViewer(session, inject(FeatureFlagsService));
-  const stopVisible = inject(StopTradingVisibility).show;
+  const stopVisibility = inject(StopTradingVisibility);
+  const stopVisible = stopVisibility.show;
+  const viewer = navViewer(session, inject(FeatureFlagsService), stopVisibility);
   const stopTrading = inject(StopTradingService);
+  const halts = inject(HaltStateService);
+  const operations = inject(OperationsService);
   const destroyRef = inject(DestroyRef);
 
   const go = (path: string) => () => void router.navigateByUrl(path);
@@ -84,6 +150,7 @@ export function registerShellCommands(): void {
       keywords: p.keywords,
       detail: p.workspace,
       hint: p.key ? `g ${p.key}` : undefined,
+      visible: shows(p),
       run: go(p.path),
     })),
   ];
@@ -105,6 +172,27 @@ export function registerShellCommands(): void {
         toasts.success('See the sized orders on the Trading runs page.', 'Dry run finished');
       else if (last?.status === 'failed')
         toasts.error(last.error ?? 'The dry run failed.', 'Dry run failed');
+    } catch {
+      // The error interceptor already showed the API's message.
+    }
+  }
+
+  async function backUpNow(): Promise<void> {
+    const ok = await confirm.confirm({
+      title: 'Back up now?',
+      message:
+        'Stonks copies the lake, the state and the artifacts to a new backup, checks it and prunes old ones. Trading carries on.',
+      confirmLabel: 'Back up now',
+    });
+    if (!ok) return;
+    try {
+      const job = await operations.startBackup();
+      toasts.info('See it on the Schedule page when it is done.', 'Backup started');
+      const last = await jobs.track(job.id, destroyRef).finished;
+      if (last?.status === 'succeeded')
+        toasts.success('The backup is checked and on disk.', 'Backup done');
+      else if (last?.status === 'failed')
+        toasts.error(last.error ?? 'The backup failed.', 'Backup failed');
     } catch {
       // The error interceptor already showed the API's message.
     }
@@ -137,6 +225,31 @@ export function registerShellCommands(): void {
       // Only once something trades for you (FR-06); open reads keep it.
       visible: () => viewer.can('killswitch.user') && (session.me() === null || stopVisible()),
       run: () => stopTrading.open.set(true),
+    },
+    {
+      // F136: the way back from a stop. The page holds every resume check.
+      id: 'action.resume-trading',
+      label: 'Resume trading',
+      group: 'Actions',
+      keywords: ['kill switch', 'halt', 'resume', 'restart', 'stop and resume'],
+      visible: () => viewer.can('killswitch.user') && halts.active().length > 0,
+      run: go('/ops/halts'),
+    },
+    {
+      id: 'action.add-person',
+      label: 'Add person',
+      group: 'Actions',
+      keywords: ['user', 'people', 'invite', 'trader', 'account'],
+      visible: () => viewer.isAdmin(),
+      run: go('/admin/users?add=1'),
+    },
+    {
+      id: BACK_UP_NOW,
+      label: 'Back up now',
+      group: 'Actions',
+      keywords: ['backup', 'snapshot', 'restore', 'schedule'],
+      visible: allowedTo('operations.run'),
+      run: backUpNow,
     },
     {
       id: 'action.theme',

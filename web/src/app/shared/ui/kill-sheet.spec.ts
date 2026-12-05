@@ -31,10 +31,10 @@ describe('KillSheet', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).not.toContain('Stop for');
     expect(el.querySelector('input[name="kill-sheet-scope"]')).toBeNull();
-    // No ticket repeating scope, stops and reason: only the stamp by the button.
+    // No ticket repeating scope, stops and reason: only the stamp by the title.
     expect(el.querySelector('[aria-label="Stop trading ticket"]')).toBeNull();
-    expect(el.querySelector('.sheet-actions app-mode-stamp')?.textContent).toContain('PAPER');
-    expect(el.textContent).toContain('You can resume from the red bar at the top.');
+    expect(el.querySelector('.kill-head app-mode-stamp')?.textContent).toContain('PAPER');
+    expect(el.textContent).toContain('Resume from the red bar or from Stop and resume.');
     expect(el.querySelector<HTMLInputElement>('#kill-sheet-reason')!.value).toBe('Stopped by me.');
   });
 

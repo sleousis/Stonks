@@ -1,0 +1,95 @@
+import { Component, computed, signal } from '@angular/core';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { provideApi } from '../../api/provide-api';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { TcaSummary } from '../trades/tca-summary';
+import { TradeJournal } from '../trades/trade-journal';
+import { JournalCalendar } from './journal-calendar';
+import { JournalPlaybooks } from './journal-playbooks';
+import { JournalResults } from './journal-results';
+import { JournalTrades } from './journal-trades';
+import { JournalPage, journalView } from './journal.page';
+
+@Component({ selector: 'app-journal-trades', template: 'trades view' })
+class TradesStub {}
+@Component({ selector: 'app-journal-calendar', template: 'calendar view' })
+class CalendarStub {}
+@Component({ selector: 'app-journal-results', template: 'results view' })
+class ResultsStub {}
+@Component({ selector: 'app-journal-playbooks', template: 'playbooks view' })
+class PlaybooksStub {}
+@Component({ selector: 'app-tca-summary', template: 'cost totals', exportAs: 'tcaSummary' })
+class SummaryStub {
+  readonly noTrades = signal(false);
+}
+@Component({ selector: 'app-trade-journal', template: 'cost per order' })
+class CostsStub {}
+
+describe('JournalPage', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        {
+          provide: PortfolioContextService,
+          useValue: {
+            state: () => 'ready',
+            noBook: () => false,
+            selectedId: computed(() => 'pf_1'),
+            query: () => ({}),
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(JournalPage, {
+      remove: {
+        imports: [
+          JournalTrades,
+          JournalCalendar,
+          JournalResults,
+          JournalPlaybooks,
+          TcaSummary,
+          TradeJournal,
+        ],
+      },
+      add: {
+        imports: [TradesStub, CalendarStub, ResultsStub, PlaybooksStub, SummaryStub, CostsStub],
+      },
+    });
+  });
+
+  function render(query: Record<string, string> = {}): HTMLElement {
+    const fixture = TestBed.createComponent(JournalPage);
+    for (const [k, v] of Object.entries(query)) fixture.componentRef.setInput(k, v);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('names the P&L calendar apart from the market calendar, and has a Costs tab (F29, F16)', () => {
+    const el = render();
+    const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
+    expect(tabs).toEqual(['Trades', 'P&L calendar', 'Results', 'Playbooks', 'Costs']);
+  });
+
+  it('opens Costs from ?tab=costs, where the old Trade costs page lands', () => {
+    const el = render({ tab: 'costs' });
+    expect(el.textContent).toContain('cost totals');
+    expect(el.textContent).toContain('cost per order');
+    expect(el.textContent).toContain('Costs CSV');
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Costs',
+    );
+  });
+
+  it('still opens a view from the older ?view= link', () => {
+    const el = render({ view: 'playbooks' });
+    expect(el.textContent).toContain('playbooks view');
+    expect(el.textContent).not.toContain('Costs CSV');
+    expect(journalView('costs')).toBe('costs');
+  });
+});

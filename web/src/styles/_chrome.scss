@@ -103,7 +103,8 @@
     letter-spacing: -0.02em;
   }
 
-  @include bp.phone {
+  // Below desktop the mark alone: the page tabs need the room.
+  @include bp.below-desktop {
     .wordmark {
       display: none;
     }

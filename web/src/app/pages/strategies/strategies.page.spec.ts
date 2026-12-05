@@ -10,7 +10,7 @@ import type { Page, ShadowPnlSummary, StrategySummary } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
-import { StrategiesPage } from './strategies.page';
+import { StrategiesPage, asView } from './strategies.page';
 
 function strategy(id: string, status: StrategySummary['status'], cls: string): StrategySummary {
   return {
@@ -77,6 +77,7 @@ const isPaper = (req: { url: string }) => req.url.split('?')[0] === '/api/shadow
 const isCurve = (req: { url: string }) =>
   /^\/api\/shadow\/strategies\/[^/]+\/pnl$/.test(req.url.split('?')[0]);
 const isSubs = (req: { url: string }) => req.url.split('?')[0] === '/api/subscriptions';
+const isBoard = (req: { url: string }) => req.url.split('?')[0] === '/api/strategies/leaderboard';
 
 /** A test book's daily rows, rising from 10,000. */
 function curve(id: string) {
@@ -92,6 +93,38 @@ function curve(id: string) {
     })),
   };
 }
+
+/** The ranking the All view reads for its decision pills. */
+const BOARD = {
+  sort: 'return',
+  as_of: '2026-09-24',
+  rows: [
+    {
+      rank: 1,
+      strategy_id: 'momentum-v3',
+      strategy_name: null,
+      class_path: 'stonks.strategies.momentum.MomentumStrategy',
+      status: 'active',
+      paper: { total_return: null, max_drawdown: null, sharpe: null, days: 0, trades: 0 },
+      book_trades: 0,
+      live_since: null,
+      survival_passed: 0,
+      survival_total: 0,
+      golive_passed: false,
+    },
+  ],
+};
+
+describe('asView', () => {
+  it('reads ?view= and keeps To review for admins', () => {
+    expect(asView(undefined, false)).toBe('all');
+    expect(asView('ranked', false)).toBe('ranked');
+    expect(asView('on-trial', false)).toBe('on-trial');
+    expect(asView('review', true)).toBe('review');
+    expect(asView('review', false)).toBe('all');
+    expect(asView('nonsense', true)).toBe('all');
+  });
+});
 
 describe('StrategiesPage', () => {
   let fixture: ComponentFixture<StrategiesPage>;
@@ -127,6 +160,7 @@ describe('StrategiesPage', () => {
         }
       }
       for (const req of controller.match(isSubs)) req.flush(page(SUBS));
+      for (const req of controller.match(isBoard)) req.flush(BOARD);
       for (const req of controller.match(isCurve)) {
         req.flush(curve(req.request.url.split('/').at(-2)!));
       }
@@ -160,8 +194,11 @@ describe('StrategiesPage', () => {
     expect(el.textContent).toContain('Momentum strategy');
     expect(el.textContent).not.toContain('stonks.strategies');
     // A new trader sees how to make and test a strategy (NB-05).
-    expect(el.querySelector('a[href="/studio?step=new"]')?.textContent).toContain('New strategy');
-    expect(el.querySelector('a[href="/lab"]')?.textContent).toContain('Test a strategy');
+    // One verb each (F53).
+    expect(el.querySelector('a[href="/studio?step=new"]')?.textContent).toContain(
+      'Build a strategy',
+    );
+    expect(el.querySelector('a[href="/lab"]')?.textContent).toContain('Test in the lab');
   });
 
   it('shows paper return, max drawdown and days on paper where there is a paper book', async () => {
@@ -235,14 +272,25 @@ describe('StrategiesPage', () => {
     expect(kind.querySelector('button.sort')).not.toBeNull();
   });
 
-  it('sums the list up and builds its standfirst from the data', async () => {
+  it('sums the list up in its standfirst, with no strip of dashes (F100)', async () => {
     (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
     await settle();
-    const strip = el.querySelector('.summary-strip')!;
-    expect(strip.textContent).toContain('Approved');
-    expect(strip.textContent).toContain('Best trial return');
-    expect(strip.textContent).toContain('+4.12%');
+    expect(el.querySelector('.summary-strip')).toBeNull();
     expect(el.querySelector('.standfirst')?.textContent).toContain('1 approved, 1 on trial.');
+    expect(el.querySelector('.standfirst')?.textContent).toContain('leads at +4.12%');
+  });
+
+  it('shows one decision pill per row, from the approval check (F14)', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const row = (id: string) =>
+      Array.from(el.querySelectorAll('tbody tr')).find((tr) => tr.textContent?.includes(id))!;
+    expect(row('momentum-v3').querySelectorAll('app-status-pill').length).toBe(1);
+    // Approved without a passing check: a quiet tag, never an orange warning (F15).
+    expect(row('momentum-v3').textContent).toContain('Approved');
+    expect(row('momentum-v3').textContent).toContain('by override');
+    expect(row('momentum-v3').querySelector('[data-tone="warn"]')).toBeNull();
+    expect(row('buyhold-spy').textContent).toContain('Needs more data');
   });
 
   it('shows how you follow each strategy, with its stamp, and a trend line', async () => {
@@ -253,6 +301,10 @@ describe('StrategiesPage', () => {
     )!;
     expect(row.textContent).toContain('Paper');
     expect(row.querySelector('app-mode-stamp')?.textContent).toContain('PAPER');
+    // The stamp says Paper on its own: never "Paper PAPER" on screen (F52).
+    expect(row.querySelector('.following')?.childNodes[0]?.textContent?.trim() ?? '').not.toBe(
+      'Paper',
+    );
     const trial = Array.from(el.querySelectorAll('tbody tr')).find((tr) =>
       tr.textContent?.includes('buyhold-spy'),
     )!;
@@ -304,7 +356,9 @@ describe('StrategiesPage', () => {
     expect(filters).toEqual(['All', 'Approved', 'On trial', 'Retired']);
     const pills = [...el.querySelectorAll('app-status-pill')].map((p) => p.textContent?.trim());
     expect(pills.length).toBeGreaterThan(0);
-    for (const pill of pills) expect(['Approved', 'On trial', 'Retired']).toContain(pill);
+    for (const pill of pills) {
+      expect(['Approved', 'Needs more data', 'Ready to approve', 'Retired']).toContain(pill);
+    }
     expect(el.textContent).not.toMatch(/shadow|promot|regist|\bLive\b/);
   });
 
@@ -315,5 +369,27 @@ describe('StrategiesPage', () => {
     );
     await settle();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('state store is locked');
+  });
+
+  it('offers All, Ranked and On trial, and To review only to admins (F2)', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
+    expect(tabs).toEqual(['All', 'Ranked', 'On trial']);
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('All');
+  });
+
+  it('opens the view the address names', async () => {
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    fixture.componentRef.setInput('view', 'ranked');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await tick(5);
+    fixture.detectChanges();
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('Ranked');
+    for (const req of controller.match(isBoard)) req.flush({ ...BOARD, rows: [] });
+    await settle();
+    expect(el.querySelector('app-ranked-view')).not.toBeNull();
   });
 });

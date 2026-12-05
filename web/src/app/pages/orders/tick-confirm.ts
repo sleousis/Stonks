@@ -32,9 +32,10 @@ export function realMoneyBooksLine(broker: BrokerInfo): string {
 
 /**
  * What the confirm dialog asks before a trading run. A dry run only needs a
- * click; a real run names the broker and needs the broker label typed out, so
- * the trader has read where the orders go before they go there. The runner
- * and the Schedule page show a real run as an order ticket (`tickTicket`).
+ * click. A paper run names the broker on a PAPER ticket and needs one click
+ * too (F79). A real-money run needs the broker label typed out, so the
+ * trader has read where real orders go before they go there. The runner and
+ * the Schedule page show a real run as an order ticket (`tickTicket`).
  */
 export function tickConfirmOptions(dryRun: boolean, broker: BrokerInfo | null): ConfirmOptions {
   if (dryRun) {
@@ -62,14 +63,15 @@ export function tickConfirmOptions(dryRun: boolean, broker: BrokerInfo | null): 
     message: `${where} Strategies on trial are checked afterwards.`,
     confirmLabel: live ? 'Start trading run' : 'Start paper run',
     tone: live ? 'danger' : 'default',
-    typedConfirmation: label,
+    // Typing is for real money only, so it keeps its weight (F79).
+    ...(live ? { typedConfirmation: label } : {}),
   };
 }
 
 /**
  * A real trading run as an order ticket for `ConfirmService.confirm`: the
  * broker's PAPER or LIVE stamp, the broker, date and tickers as ticket
- * lines, and the broker label typed to confirm.
+ * lines, and, for real money, the broker label typed to confirm.
  */
 export function tickTicket(
   broker: BrokerInfo,

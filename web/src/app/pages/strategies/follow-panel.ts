@@ -205,7 +205,7 @@ export const FOLLOW_MODES = MODES.filter(
       border-top: 1px solid var(--rule);
     }
     /* The modes: rows on a 2px ink rule with hairlines between. The picked
-       row fills accent soft with a 3px accent edge. */
+       row fills accent soft inside an accent hairline. */
     .modes {
       display: grid;
       width: 100%;
@@ -221,7 +221,7 @@ export const FOLLOW_MODES = MODES.filter(
       min-height: var(--touch-min);
       padding: var(--space-3) var(--space-3) var(--space-3) var(--space-3);
       border-bottom: 1px solid var(--rule);
-      box-shadow: inset 3px 0 0 transparent;
+      box-shadow: inset 0 0 0 1px transparent;
       cursor: pointer;
       transition:
         background-color var(--dur-fast) var(--ease-out),
@@ -232,7 +232,7 @@ export const FOLLOW_MODES = MODES.filter(
     }
     .mode.picked {
       background: var(--accent-soft);
-      box-shadow: inset 3px 0 0 var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent-line);
     }
     .mode-pick {
       display: flex;
@@ -293,7 +293,7 @@ export class FollowPanel {
   readonly strategyName = input<string | null>(null);
   /** The strategy's status, to say that one not yet approved trades only once it is. */
   readonly status = input<StrategyStatus | null>(null);
-  /** Trial days the go-live check needs before approval, when known. */
+  /** Trial days the approval check needs before approval, when known. */
   readonly trialDaysNeeded = input<number | null>(null);
 
   private readonly api = inject(SubscriptionsService);

@@ -105,7 +105,8 @@ describe('ResearchSessionPage', () => {
   it('shows the budgets used and every proposal in order', async () => {
     (await nextRequest(http, '/api/assistant/research/rs_1')).flush(DETAIL);
     await settle();
-    expect(el.querySelector('h2')?.textContent).toContain('Find a trend rule on tech');
+    // The goal is the page title; "Lab" was only a placeholder while it loaded.
+    expect(el.querySelector('h1')?.textContent).toContain('Find a trend rule on tech');
     const budgets = el.querySelector('[aria-label="Budget used"]')!.textContent!;
     expect(budgets).toContain('20 of 200');
     expect(budgets).toContain('2 of 10');
@@ -130,10 +131,22 @@ describe('ResearchSessionPage', () => {
     expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/lab/research');
   });
 
-  it('shows a failed load with Retry', async () => {
+  it('says a missing session is gone and links back, with no retry', async () => {
     (await nextRequest(http, '/api/assistant/research/rs_1')).flush(
       { title: 'x', status: 404, detail: 'no research session' },
       { status: 404, statusText: 'x' },
+    );
+    await settle();
+    expect(el.textContent).toContain('No such research session');
+    expect(el.textContent).not.toContain('no research session');
+    expect(el.querySelector('a.btn[href="/lab/research"]')).not.toBeNull();
+    expect(el.querySelector('app-error-state')).toBeNull();
+  });
+
+  it('shows any other failed load with Retry', async () => {
+    (await nextRequest(http, '/api/assistant/research/rs_1')).flush(
+      { title: 'x', status: 500, detail: 'boom' },
+      { status: 500, statusText: 'x' },
     );
     await settle();
     expect(el.textContent).toContain('Could not load this research session');

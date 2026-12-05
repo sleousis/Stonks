@@ -1,0 +1,57 @@
+<div class="toolbar">
+  @if (broker.hasValue()) {
+    @let b = broker.value();
+    <p class="money-line">
+      <app-mode-stamp size="sm" [live]="realMoney(b)" />
+      @if (realMoney(b)) {
+        Approving lets portfolios at {{ brokerName(b) }} send real orders for it.
+      } @else {
+        Approving moves no real money: {{ brokerName(b) }} trades paper money.
+      }
+    </p>
+  } @else {
+    <p class="money-line">Every order an approved strategy sends passes the risk limits first.</p>
+  }
+  <app-updated-ago class="updated" [at]="auto.updatedAt()" />
+</div>
+
+<section class="page-section section-flush queue" aria-labelledby="queue-title">
+  <header class="section-head">
+    <h2 id="queue-title">
+      On trial <span class="count num">{{ queue().length }}</span>
+    </h2>
+  </header>
+  @if (board.error(); as err) {
+    <app-error-state title="Could not load the strategies" [error]="err" (retry)="board.reload()" />
+  } @else if (!board.hasValue()) {
+    <app-loading-state label="Loading the strategies" [rows]="5" />
+  } @else if (queue().length === 0) {
+    <app-empty-state
+      icon="check"
+      title="Nothing to review"
+      message="Strategies on trial are the ones that can be approved. Test one in the lab and put it on trial."
+      compact
+    >
+      <a routerLink="/lab" class="btn">Test in the lab</a>
+    </app-empty-state>
+  } @else {
+    <app-review-table
+      [rows]="queue()"
+      caption="Strategies on trial, the ones ready to approve first"
+    />
+  }
+</section>
+
+@if (approved().length) {
+  <details class="page-section approved-group">
+    <summary class="section-head">
+      <h2>
+        Approved <span class="count num">{{ approved().length }}</span>
+      </h2>
+      <span class="summary-note"
+        >Already approved. Open one to retire it or put it back on trial.</span
+      >
+    </summary>
+    <app-review-table [rows]="approved()" caption="Approved strategies" />
+  </details>
+}

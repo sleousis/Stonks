@@ -99,6 +99,7 @@ export class TableCell<T = unknown> {
   readonly template = inject<TemplateRef<TableCellContext<unknown>>>(TemplateRef);
 
   static ngTemplateContextGuard<T>(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- type guard signature
     _dir: TableCell<T>,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- type guard signature
     ctx: unknown,

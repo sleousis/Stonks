@@ -54,7 +54,8 @@ describe('AccountMenu', () => {
     const items = [...el.querySelectorAll('ul[aria-label="Account"] a span')].map((e) =>
       e.textContent?.trim(),
     );
-    expect(items).toEqual(['Profile', 'Settings', 'Broker connections', 'Get set up', 'Help']);
+    // Account is the avatar menu only: Settings moved to System and Profile (F24).
+    expect(items).toEqual(['Profile', 'Notifications', 'Get set up', 'Help']);
     expect(el.querySelector('a[href="/welcome"]')).not.toBeNull();
     const themes = [...el.querySelectorAll('[role="radiogroup"] [role="radio"]')].map((b) =>
       b.textContent?.trim(),

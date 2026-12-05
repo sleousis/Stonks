@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { type PageTab, PageTabs } from './page-tabs';
 
@@ -74,5 +74,29 @@ describe('PageTabs', () => {
       '/orders/fills',
     ]);
     expect(el.querySelector('[role="tablist"]')).toBeNull();
+  });
+
+  it('shows a link tab badge and marks the tab whatever the query params', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'orders', component: Host },
+          { path: 'orders/approvals', component: Host },
+        ]),
+      ],
+    });
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.tabs.set([
+      { label: 'Orders', path: '/orders' },
+      { label: 'Approvals', path: '/orders/approvals', badge: 2 },
+    ]);
+    await TestBed.inject(Router).navigateByUrl('/orders?status=filled');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('nav a')];
+    expect(links[0].getAttribute('aria-current')).toBe('page');
+    expect(links[1].getAttribute('aria-current')).toBeNull();
+    expect(links[1].querySelector('.badge')?.textContent?.trim()).toBe('2');
   });
 });

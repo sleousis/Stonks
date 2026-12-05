@@ -24,6 +24,7 @@ import {
   type NotificationState,
   type PushStatus,
 } from '../../core/pwa/notification-permission.service';
+import { BrandMark } from '../../shared/ui/brand-mark';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { QrCode } from './qr-code';
@@ -65,7 +66,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
 @Component({
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, QrCode, OneTimeSecret, CopyButton],
+  imports: [ReactiveFormsModule, QrCode, OneTimeSecret, CopyButton, BrandMark],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
 })

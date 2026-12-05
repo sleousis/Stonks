@@ -7,6 +7,8 @@ import {
   signal,
 } from '@angular/core';
 
+import { RouterLink } from '@angular/router';
+
 import type { TcaGroupView, TcaSummaryView } from '../../api/models';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { TcaService } from '../../api/tca.service';
@@ -40,7 +42,7 @@ const KEY_LABELS: Record<Grouping, string> = {
 @Component({
   selector: 'app-tca-summary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, Segmented, StatTile, EmptyState, ErrorState, LoadingState],
+  imports: [RouterLink, DataTable, Segmented, StatTile, EmptyState, ErrorState, LoadingState],
   styleUrl: './trades.scss',
   template: `
     <section class="totals" aria-labelledby="costs-title">
@@ -87,13 +89,14 @@ const KEY_LABELS: Record<Grouping, string> = {
           />
         </div>
       } @else {
-        <div class="none">
-          <app-empty-state
-            icon="orders"
-            title="No trades yet"
-            message="Costs appear after the first filled order."
-          />
-        </div>
+        <!-- One empty state for the page: the cost per order below stays hidden until a trade. -->
+        <app-empty-state
+          icon="orders"
+          title="No trades yet"
+          message="Costs show here after the first filled order."
+        >
+          <a class="btn" routerLink="/orders">See orders</a>
+        </app-empty-state>
         <!-- The shortfall line shows before the first trade too (old tca-summary.ts:50). -->
         <p class="lead">
           Shortfall is the gap between the price when the order was decided and the price actually
@@ -150,11 +153,6 @@ const KEY_LABELS: Record<Grouping, string> = {
       </div>
     }
   `,
-  styles: `
-    .breakdown {
-      margin-top: var(--space-4);
-    }
-  `,
 })
 export class TcaSummary {
   private readonly tca = inject(TcaService);
@@ -180,8 +178,8 @@ export class TcaSummary {
     return g && g.orders > 0 ? g : null;
   });
 
-  /** The totals loaded and hold no order: nothing to break down. */
-  protected readonly noTrades = computed(
+  /** The totals loaded and hold no order: nothing to break down (the page hides the journal too). */
+  readonly noTrades = computed(
     () => this.totals.hasValue() && !this.totals.error() && this.headline() === null,
   );
 

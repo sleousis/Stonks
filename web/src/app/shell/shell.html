@@ -49,25 +49,6 @@
       @if (session.me()) {
         <app-notification-bell />
       }
-      <button
-        type="button"
-        class="chrome-icon"
-        [attr.aria-label]="
-          theme.resolved() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
-        "
-        (click)="theme.toggle()"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          aria-hidden="true"
-        >
-          <circle cx="8" cy="8" r="5.5" />
-          <path d="M8 2.5v11a5.5 5.5 0 0 0 0-11z" fill="currentColor" />
-        </svg>
-      </button>
       <app-account-menu (signOut)="signOut()" />
     </div>
     <!-- ops: the session rail with the halt state -->

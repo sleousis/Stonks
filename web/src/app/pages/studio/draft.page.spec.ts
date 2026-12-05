@@ -79,6 +79,23 @@ describe('DraftPage', () => {
     return req.request.body;
   }
 
+  it('shows a missing draft as gone, with a way back and no retry', async () => {
+    await answerValidation(VALID);
+    fixture.componentRef.setInput('id', 'missing-draft');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/studio/drafts/missing-draft')).flush(
+      { detail: "no draft with id 'missing-draft'" },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await settle();
+    expect(el.textContent).toContain('This draft no longer exists');
+    expect(el.textContent).not.toContain('Try again');
+    const back = [...el.querySelectorAll('a')].find(
+      (a) => a.textContent?.trim() === 'Back to drafts',
+    );
+    expect(back?.classList).toContain('btn');
+  });
+
   it('validates the spec against the API and shows it as valid', async () => {
     const body = (await answerValidation(VALID)) as { spec: unknown };
     expect(body.spec).toEqual({ ...RSI_TEMPLATE_SPEC, description: '' });

@@ -23,6 +23,7 @@ def list_orders(
     status: str | None = None,
     origin: Literal["strategy", "manual"] | None = None,
 ) -> Page[OrderView]:
+    # ``status`` may name several, comma separated (``pending,submitted``).
     return services.orders.orders(
         tick_id=tick_id,
         strategy_id=strategy_id,

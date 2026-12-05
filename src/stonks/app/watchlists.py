@@ -27,9 +27,11 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.store.state import SqliteState
 
-#: Most lists a person may keep, and most tickers in one list.
+#: Most lists a person may keep, and most tickers in one list. A list
+#: holds a whole index (the S&P 500 has about 503 names, the Russell 2000
+#: about 2,000), since the ticker field adds an index's members at once.
 MAX_WATCHLISTS = 50
-MAX_TICKERS = 500
+MAX_TICKERS = 5_000
 
 _TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-_^=]{0,39}$")
 

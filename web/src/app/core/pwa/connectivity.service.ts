@@ -34,7 +34,10 @@ export class ConnectivityService {
     if (this.updates?.isEnabled) {
       this.updates.versionUpdates.subscribe((e) => {
         if (e.type === 'VERSION_READY') {
-          this.toasts.info('Reload the page to use it.', 'A new version of the console is ready');
+          this.toasts.info('Reload the page to use it.', 'A new version of the console is ready', {
+            label: 'Reload',
+            run: () => this.win?.location.reload(),
+          });
         }
       });
     }

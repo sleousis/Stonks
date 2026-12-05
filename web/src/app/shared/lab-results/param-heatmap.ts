@@ -120,8 +120,9 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
   template: `
     @let h = heatmap();
     <p class="meta">
-      Scored by <strong>{{ metric() }}</strong
-      >{{ h.fast ? ', on the fast path' : ', with full backtests' }}.
+      Scored by <strong>{{ metric() }}</strong>{{
+        h.fast ? ', on the fast path' : ', with full backtests'
+      }}.
       @if (fixed()) {
         <span class="fixed">Held at the tuned values: {{ fixed() }}.</span>
       }

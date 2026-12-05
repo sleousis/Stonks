@@ -17,7 +17,6 @@ import { autoRefresh } from '../../shared/auto-refresh';
 import { PageHeader } from '../../shared/ui/page-header';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { BreadthCard } from './breadth-card';
-import { FillsTape } from './fills-tape';
 import { HoldingsSection } from './holdings-section';
 import { HomeStore } from './home-store';
 import { PortfolioCard } from './portfolio-card';
@@ -25,6 +24,7 @@ import { SetupCard } from './setup-card';
 import { SignalsCard } from './signals-card';
 import { StrategiesCard } from './strategies-card';
 import { TotalsCard } from './totals-card';
+import { WaitingBlock } from './waiting-block';
 
 /** The data a standfirst is built from. */
 export interface StandfirstFacts {
@@ -36,6 +36,8 @@ export interface StandfirstFacts {
   dayPhrase: string;
   /** "22:45" or "Mon 22:45", or null when nothing is scheduled. */
   nextRun: string | null;
+  /** A run is scheduled but no scheduler is alive, so none will fire (F5). */
+  stopped?: boolean;
 }
 
 /**
@@ -59,18 +61,20 @@ export function standfirst(f: StandfirstFacts): string {
   } else {
     parts.push('What your strategies signalled, and what runs next.');
   }
-  if (f.nextRun) parts.push(`The next run is at ${f.nextRun}.`);
+  if (f.stopped) parts.push('No trading run will fire while the scheduler is stopped.');
+  else if (f.nextRun) parts.push(`The next run is at ${f.nextRun}.`);
   return parts.join(' ');
 }
 
 /**
- * Today, the trader's home (docs/ui.md, "Today"): a data-built standfirst,
- * the setup band while first-run steps are left, the overview (the value as
- * the one big figure, its curve and the facts), the fills tape, then two
- * columns: the strategies I follow and my holdings, beside the signals and
- * runs timeline and the market's breadth. Admins get the totals across
- * traders under their own portfolio (M3). On a phone the order is setup,
- * portfolio, facts, fills, strategies, holdings, signals, breadth.
+ * Today, the trader's home (docs/ui.md, "Today", F21): "Today" with a
+ * data-built standfirst, the setup band while first-run steps are left, the
+ * overview (the value as the one big figure, its curve and the facts with
+ * your paper days), Waiting for you while tickets wait (F1), then the day as
+ * one clock-ordered tape: price check, signals, runs, waiting tickets,
+ * fills, halts, Now and the next run. Holdings and the strategies I follow
+ * come after, and the market's breadth last. Admins get the totals across
+ * traders under their own portfolio (M3). Phones read the same order (F38).
  */
 @Component({
   selector: 'app-home-page',
@@ -79,7 +83,7 @@ export function standfirst(f: StandfirstFacts): string {
   imports: [
     RouterLink,
     PageHeader,
-    FillsTape,
+    WaitingBlock,
     PortfolioCard,
     HoldingsSection,
     TotalsCard,
@@ -90,7 +94,7 @@ export function standfirst(f: StandfirstFacts): string {
     BreadthCard,
   ],
   template: `
-    <app-page-header [title]="greeting()" [description]="dateLine()">
+    <app-page-header title="Today" [description]="dateLine()">
       <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
     </app-page-header>
 
@@ -105,19 +109,22 @@ export function standfirst(f: StandfirstFacts): string {
 
     <div class="today">
       <app-portfolio-card />
+      <app-waiting-block />
       @if (session.isAdmin()) {
         <app-totals-card />
       }
-      <app-fills-tape />
+      <app-signals-card />
       <div class="cols">
         <div class="section-stack">
-          <app-strategies-card />
           <app-holdings-section />
+          <app-strategies-card />
         </div>
-        <div class="section-stack">
-          <app-signals-card />
+        <!-- Context only, nothing trades on it: below the day, and late to load. -->
+        @defer (on idle) {
           <app-breadth-card />
-        </div>
+        } @placeholder {
+          <div class="breadth-space" aria-hidden="true"></div>
+        }
       </div>
     </div>
   `,
@@ -132,6 +139,9 @@ export function standfirst(f: StandfirstFacts): string {
     }
     .today > .cols {
       margin-top: var(--space-4);
+    }
+    .breadth-space {
+      min-height: 12rem;
     }
     .setup:not(:empty),
     .banner {
@@ -185,16 +195,11 @@ export class HomePage {
       dayReturn: change?.pct ?? null,
       dayPhrase: sessionPhrase(change?.day),
       nextRun,
+      stopped: this.day.schedulerStopped(),
     });
   });
 
-  /** "Hello, Ann", or Today when there is no name to greet. */
-  protected readonly greeting = computed(() => {
-    const name = this.session.me()?.display_name;
-    return name ? `Hello, ${name}` : 'Today';
-  });
-
-  /** "Monday 12 October" in the trader's locale, then the standfirst. */
+  /** "Monday 12 October" in the trader's locale, then the standfirst (the H1 says Today, F110). */
   protected readonly dateLine = computed(
     () => `${formatLongDay(new Date())}. ${this.standfirst()}`,
   );

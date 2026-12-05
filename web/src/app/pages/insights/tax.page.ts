@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import type { TaxSettingsView } from '../../api/models';
 import { TaxService } from '../../api/tax.service';
 import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDateTime } from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
@@ -24,6 +25,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { currencyChoices } from './currencies';
 import { InsightsNav } from './insights-nav';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
 import { LotPicks } from './lot-picks';
@@ -116,8 +118,10 @@ const CURRENCY = /^[A-Z]{3}$/;
                       They are also your broker account's profile: the account rules and the tax
                       files rely on them, so they cannot change under real positions. To change
                       them, move the portfolio back to Broker paper on its
-                      <a [routerLink]="['/profile/live', portfolioId()]">live settings</a> page. The
-                      lot method and wash sales can still change.
+                      <a routerLink="/going-live" [queryParams]="{ portfolio: portfolioId() }"
+                        >Going live</a
+                      >
+                      page. The lot method and wash sales can still change.
                     </p>
                   </div>
                 }
@@ -126,24 +130,25 @@ const CURRENCY = /^[A-Z]{3}$/;
                     <label for="tax-base">Base currency</label>
                     <app-help-tip term="base_currency" />
                   </span>
-                  <input
+                  <select
                     id="tax-base"
-                    class="input num base"
-                    maxlength="3"
-                    autocomplete="off"
-                    autocapitalize="characters"
+                    class="input base"
                     [disabled]="!canManage() || locked()"
                     [attr.aria-invalid]="baseError() ? true : null"
                     [attr.aria-describedby]="baseError() ? 'tax-base-error' : 'tax-base-hint'"
-                    [value]="base()"
-                    (input)="base.set($any($event.target).value.toUpperCase())"
-                  />
+                    (change)="base.set($any($event.target).value)"
+                  >
+                    @for (c of currencies(); track c.code) {
+                      <option [value]="c.code" [selected]="c.code === base()">
+                        {{ c.code }} {{ c.name }}
+                      </option>
+                    }
+                  </select>
                   @if (baseError(); as e) {
                     <span id="tax-base-error" class="error">{{ e }}</span>
                   } @else {
                     <span id="tax-base-hint" class="hint"
-                      >Values, profit and loss and the tax files are shown in it. Three letters,
-                      like USD or EUR.</span
+                      >Values, profit and loss and the tax files are shown in it.</span
                     >
                   }
                 </div>
@@ -207,6 +212,9 @@ const CURRENCY = /^[A-Z]{3}$/;
                   >
                     Save settings
                   </button>
+                  @if (canManage() && !dirty()) {
+                    <span class="muted">No changes to save.</span>
+                  }
                   <app-permission-note permission="portfolio.manage" />
                   @if (settings.value().updated_at; as at) {
                     <span class="muted saved">Last changed {{ when(at) }}</span>
@@ -312,8 +320,7 @@ const CURRENCY = /^[A-Z]{3}$/;
       margin-top: var(--section-gap);
     }
     .base {
-      max-width: 8rem;
-      text-transform: uppercase;
+      max-width: 16rem;
     }
     .actions,
     .downloads {
@@ -357,6 +364,7 @@ export class TaxPage {
   private readonly ctx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
   private readonly doc = inject(DOCUMENT);
 
   protected readonly book = computed(() => bookState(this.ctx));
@@ -377,6 +385,10 @@ export class TaxPage {
   );
 
   protected readonly base = linkedSignal(() => this.loaded()?.base_currency ?? '');
+  /** A select of currencies (F80), the stored one kept when it is not listed. */
+  protected readonly currencies = computed(() =>
+    currencyChoices(this.loaded()?.base_currency ?? this.base()),
+  );
   protected readonly where = linkedSignal<Jurisdiction>(() => this.loaded()?.jurisdiction ?? 'us');
   protected readonly method = linkedSignal<LotMethod>(() => this.loaded()?.lot_method ?? 'fifo');
   protected readonly washSales = linkedSignal(() => this.loaded()?.wash_sales ?? true);
@@ -415,6 +427,16 @@ export class TaxPage {
       return;
     }
     this.baseError.set(null);
+    const before = this.loaded()?.base_currency;
+    if (before && base !== before) {
+      // Every value and tax file turns to the new currency: ask first (F80).
+      const ok = await this.confirm.confirm({
+        title: `Show ${this.ctx.current()?.name ?? 'this portfolio'} in ${base}?`,
+        message: `Values, profit and loss and the tax files show in ${base} instead of ${before}.`,
+        confirmLabel: `Change to ${base}`,
+      });
+      if (!ok) return;
+    }
     this.busy.set(true);
     try {
       await this.tax.updateSettings({

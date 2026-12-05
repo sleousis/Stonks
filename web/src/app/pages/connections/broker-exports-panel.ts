@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  resource,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { StatementPresetView } from '../../api/models';
@@ -35,73 +42,31 @@ export function groupByBroker(presets: readonly StatementPresetView[]): BrokerEx
 }
 
 /**
- * Brokers Stonks cannot connect to, such as DEGIRO: no API it may use, so
- * their accounts come in from the files the trader exports, listed in the
- * order to import them, with one button to the import page.
+ * The files of one broker export, in the order to import them, with how to
+ * export each (PB-14). Shown on the import page once that broker's file is
+ * picked (F95), never before anyone picks it.
  */
 @Component({
-  selector: 'app-broker-exports-panel',
+  selector: 'app-export-steps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ErrorState, LoadingState],
   template: `
-    <section class="page-section" aria-labelledby="exports-title">
-      <div class="section-head">
-        <h2 id="exports-title">Brokers without a connection</h2>
-      </div>
-      <p class="intro">
-        These brokers offer no connection Stonks may use, so Stonks never asks for your password
-        there. Export the files below from the broker and import them. Stonks only reads them.
-      </p>
-      @if (presets.error(); as err) {
-        <app-error-state
-          title="Could not load the broker exports"
-          [error]="err"
-          (retry)="presets.reload()"
-        />
-      } @else if (!presets.hasValue()) {
-        <app-loading-state label="Loading broker exports" [rows]="1" />
-      } @else {
-        <ul class="brokers">
-          @for (b of brokers(); track b.broker) {
-            <li class="broker">
-              <span class="mark" aria-hidden="true">{{ b.broker.charAt(0) }}</span>
-              <div class="broker-text">
-                <h3>{{ b.broker }}</h3>
-                <p class="muted">Reads only. Export these files, in this order:</p>
-                <ol class="exports">
-                  @for (p of b.presets; track p.id) {
-                    <li>
-                      <strong>{{ step(p) }}</strong>
-                      <span class="muted">{{ p.how_to_export }}</span>
-                    </li>
-                  }
-                </ol>
-              </div>
-              @if (b.presets[0]; as first) {
-                <a class="btn" routerLink="/connections/import" [queryParams]="{ preset: first.id }"
-                  >Import {{ b.broker }} files</a
-                >
-              }
-            </li>
-          }
-        </ul>
+    <p class="lead">Export these {{ brokerName() }} files, in this order:</p>
+    <ol class="exports">
+      @for (p of presets(); track p.id) {
+        <li [class.current]="p.id === current()">
+          <strong>{{ step(p) }}</strong>
+          <span class="muted">{{ p.how_to_export }}</span>
+        </li>
       }
-    </section>
+    </ol>
   `,
   styles: `
-    @use 'breakpoints' as bp;
     :host {
-      display: block;
+      display: grid;
+      gap: var(--space-2);
       min-width: 0;
     }
-    ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    .intro {
-      margin: var(--space-4) 0 var(--space-2);
-      max-width: 68ch;
+    .lead {
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
@@ -109,40 +74,12 @@ export function groupByBroker(presets: readonly StatementPresetView[]): BrokerEx
       color: var(--muted);
       font-size: var(--text-sm);
     }
-    .broker {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      align-items: start;
-      gap: var(--space-3) var(--space-4);
-      padding: var(--space-4) 0;
-      border-bottom: 1px solid var(--rule);
-    }
-    .mark {
-      display: grid;
-      place-items: center;
-      width: 36px;
-      height: 36px;
-      border-radius: var(--r-sheet);
-      background: var(--sunk);
-      color: var(--ink-2);
-      font-weight: var(--weight-bold);
-    }
-    .broker-text {
-      display: grid;
-      gap: 2px;
-      min-width: 0;
-    }
-    .broker h3 {
-      font-size: var(--text-body);
-      font-weight: var(--weight-semibold);
-      letter-spacing: 0;
-    }
     /* The steps on a rail, numbered in mono. */
     .exports {
       display: grid;
       gap: var(--space-3);
       max-width: 68ch;
-      margin: var(--space-3) 0 0;
+      margin: 0;
       padding: 0;
       list-style: none;
       counter-reset: step;
@@ -172,9 +109,148 @@ export function groupByBroker(presets: readonly StatementPresetView[]): BrokerEx
       font-size: var(--text-2xs);
       font-weight: var(--weight-semibold);
     }
+    /* The file picked now: its number filled. */
+    .exports li.current::before {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--on-accent);
+    }
     .exports li strong {
       font-size: var(--text-md);
       font-weight: var(--weight-semibold);
+    }
+  `,
+})
+export class ExportSteps {
+  readonly brokerName = input.required<string>();
+  readonly presets = input.required<readonly StatementPresetView[]>();
+  /** The preset picked now, marked in the list. */
+  readonly current = input<string | null>(null);
+  protected readonly step = presetStep;
+}
+
+/**
+ * Importing from a file, the one way in for brokers Stonks cannot connect
+ * to, such as DEGIRO: no API it may use, so their accounts come in from the
+ * files the trader exports. One row per broker with a button that starts
+ * with its first file, and one for any other broker's CSV (F95). The steps
+ * of each export show on the import page.
+ */
+@Component({
+  selector: 'app-broker-exports-panel',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, ErrorState, LoadingState],
+  template: `
+    <section class="page-section" aria-labelledby="exports-title">
+      <div class="section-head">
+        <h2 id="exports-title">Brokers without a connection</h2>
+      </div>
+      <p class="intro">
+        Some brokers offer no connection Stonks may use, so Stonks never asks for your password
+        there. Export a CSV file from the broker and import it. Stonks only reads it.
+      </p>
+      @if (presets.error(); as err) {
+        <app-error-state
+          title="Could not load the broker exports"
+          [error]="err"
+          (retry)="presets.reload()"
+        />
+      } @else if (!presets.hasValue()) {
+        <app-loading-state label="Loading broker exports" [rows]="1" />
+      } @else {
+        <ul class="brokers">
+          @for (b of brokers(); track b.broker) {
+            <li class="broker">
+              <span class="mark" aria-hidden="true">{{ b.broker.charAt(0) }}</span>
+              <div class="broker-text">
+                <h3>{{ b.broker }}</h3>
+                <p class="muted">
+                  Reads only, from {{ b.presets.length }}
+                  {{ b.presets.length === 1 ? 'file' : 'files' }} you export. No column mapping.
+                </p>
+              </div>
+              @if (b.presets[0]; as first) {
+                <a class="btn" routerLink="/connections/import" [queryParams]="{ preset: first.id }"
+                  >Import {{ b.broker }} files</a
+                >
+              }
+            </li>
+          }
+          <li class="broker">
+            <span class="mark" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M4 1.8h5.2L12.5 5v9.2H4z" stroke-linejoin="round" />
+                <path d="M9 1.8V5h3.5" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <div class="broker-text">
+              <h3>Any other broker</h3>
+              <p class="muted">
+                Reads trades, dividends and cash from its CSV. You say which column is which.
+              </p>
+            </div>
+            <a class="btn" routerLink="/connections/import">Import a CSV statement</a>
+          </li>
+        </ul>
+      }
+    </section>
+  `,
+  styles: `
+    @use 'breakpoints' as bp;
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .intro {
+      margin: var(--space-4) 0 var(--space-2);
+      max-width: 68ch;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .muted {
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .broker {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--space-3) var(--space-4);
+      padding: var(--space-4) 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .broker:last-child {
+      border-bottom: 0;
+    }
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: var(--r-sheet);
+      background: var(--sunk);
+      color: var(--ink-2);
+      font-weight: var(--weight-bold);
+
+      svg {
+        width: 16px;
+        height: 16px;
+      }
+    }
+    .broker-text {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+    .broker h3 {
+      font-size: var(--text-body);
+      font-weight: var(--weight-semibold);
+      letter-spacing: 0;
     }
     @include bp.phone {
       .broker {
@@ -191,7 +267,6 @@ export class BrokerExportsPanel {
   private readonly api = inject(StatementImportsService);
 
   protected readonly presets = resource({ loader: () => this.api.presets() });
-  protected readonly step = presetStep;
   protected readonly brokers = computed(() =>
     this.presets.hasValue() ? groupByBroker(this.presets.value()) : [],
   );
