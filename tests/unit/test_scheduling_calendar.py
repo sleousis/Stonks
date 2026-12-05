@@ -169,3 +169,32 @@ def test_unknown_calendar_never_skips():
     # An instrument we can't place on a calendar must not silently stop trading.
     assert universe_trades_on(["MYSTERY"], date(2026, 9, 26), {})
     assert universe_trades_on([], date(2026, 9, 26), {})
+
+
+def test_broken_upstream_calendar_counts_as_unknown(monkeypatch):
+    """exchange-calendars 4.13.3 cannot build XTAE ("Special dates [...] are
+    not sessions"). A calendar the library fails to build is treated like an
+    unknown one, so the book keeps trading instead of the tick crashing."""
+    import exchange_calendars as xc
+
+    from stonks.scheduling import calendar as calmod
+
+    def broken(name, **kwargs):
+        raise ValueError("Special dates [Timestamp('2026-01-04 13:40:00+0000')] are not sessions.")
+
+    monkeypatch.setattr(xc, "get_calendar", broken)
+    monkeypatch.setitem(calmod.EXCHANGE_CALENDARS, "BROKEN", "XBRK")
+    with pytest.raises(UnknownCalendarError):
+        calendar_for_exchange("BROKEN")
+    assert universe_trades_on(["TEVA.BROKEN"], date(2026, 9, 28), {})
+
+
+def test_other_library_errors_still_raise(monkeypatch):
+    import exchange_calendars as xc
+
+    def broken(name, **kwargs):
+        raise ValueError("something else")
+
+    monkeypatch.setattr(xc, "get_calendar", broken)
+    with pytest.raises(ValueError, match="something else"):
+        get_calendar("XOTHER")
