@@ -84,3 +84,29 @@ def test_main_prints_one_path_per_line(tmp_path, capsys, monkeypatch):
 def test_main_rejects_bad_arguments(capsys):
     assert ci_shards.main(["x"]) == 2
     assert "usage" in capsys.readouterr().err
+
+
+def test_main_splits_a_named_folder_only(tmp_path, capsys, monkeypatch):
+    root = _tree(
+        tmp_path,
+        {"tests/unit/test_u.py": 9, "tests/e2e/test_a.py": 5, "tests/e2e/test_b.py": 3},
+    )
+    monkeypatch.chdir(root)
+    assert ci_shards.main(["1", "1", "tests/e2e"]) == 0
+    assert capsys.readouterr().out.split() == ["tests/e2e/test_a.py", "tests/e2e/test_b.py"]
+
+
+def test_main_rejects_a_missing_folder(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert ci_shards.main(["1", "4", "tests/nowhere"]) == 2
+    assert "usage" in capsys.readouterr().err
+
+
+def test_the_e2e_journeys_split_into_four_shards():
+    """The E2E workflow's matrix: every journey file in one shard, none empty."""
+    tests = ROOT / "tests" / "e2e"
+    shards = [ci_shards.shard(tests, ROOT, k, 4) for k in range(1, 5)]
+    flat = [f for s in shards for f in s]
+    assert sorted(flat) == ci_shards.find_test_files(tests, ROOT)
+    assert len(flat) == len(set(flat))
+    assert all(shards)

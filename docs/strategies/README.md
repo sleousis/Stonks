@@ -1,6 +1,6 @@
 # Strategies
 
-Every strategy the lab can name, grouped by family. The list comes from `stonks.lab.catalog`: each public class in `strategies/examples/` plus the wrappers, 46 in all. All are long-only by default, so short signals mean "flat".
+Every strategy the lab can name, grouped by family. The list comes from `stonks.lab.catalog`: each public class in `strategies/examples/` plus the wrappers, 47 in all. All are long-only by default, so short signals mean "flat".
 
 Four strategies can short: `ewmac_trend`, `tsmom` and the two long/short strategies below. Set `"short_mode": "short"` in their params. A short then opens only in a book that allows shorts (a portfolio with `allow_short`, or a lab dataset with `shorting`). Anywhere else the short legs are dropped. See [short selling](../design/shorting.md).
 
@@ -69,6 +69,12 @@ Set `universe` to the run's tickers in the lab, so the tests on modified bars ra
 | `quant_momentum` | Gray and Vogel: 12-2 momentum, top decile, frog-in-the-pan filter, quarterly rebalance. |
 | `stocks_on_the_move` | Clenow: regression slope times R², moving-average and gap filters, ATR-parity sizing. |
 | `quant_value` | Gray and Carlisle: EBIT/TEV value after forensic screens, with quality; Piotroski and magic-formula modes. |
+
+## Swing framework ([details](investments-swing.md))
+
+| Id | What it does |
+|----|--------------|
+| `investments_swing` | Swing framework: VCP base breakouts behind the Trend Template, range breakouts and KDJ oversold rebounds, each with a structural stop, a 2R minimum, a market regime that scales risk, and partial, trailing and time exits. |
 
 ## Trend following ([details](book-strategies.md#cross-asset-trend-following-bl-40))
 
