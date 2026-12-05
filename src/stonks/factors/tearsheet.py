@@ -466,7 +466,7 @@ def _curves_and_alpha(
     ok = np.isfinite(q).all(axis=1)
     if not ok.any():
         return QuantileCurves(), AlphaBeta()
-    dates = [str(pd.Timestamp(d).date()) for d in scores.index[ok]]
+    dates = [str(pd.Timestamp(d).date()) for d in scores.index[np.asarray(ok)]]
     qr = q[ok]
     curves = np.cumprod(1.0 + qr, axis=0) - 1.0
     spread = np.cumprod(1.0 + (qr[:, -1] - qr[:, 0])) - 1.0

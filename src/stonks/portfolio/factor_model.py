@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -110,7 +111,7 @@ def standardize_exposures(raw: pd.DataFrame) -> pd.DataFrame:
     """
     out: dict[str, pd.Series] = {}
     for column in raw.columns:
-        values = raw[column]
+        values = cast(pd.Series, raw[column])  # one column of a frame
         if column == SECTOR:
             labels = values.where(values.notna(), None)
             for name in sorted({str(v) for v in labels.dropna() if str(v)}):

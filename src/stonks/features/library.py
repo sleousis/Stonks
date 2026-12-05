@@ -34,7 +34,8 @@ def log_prices(prices: pd.Series | pd.DataFrame) -> pd.Series | pd.DataFrame:
 
 def ttm(series: pd.Series) -> pd.Series:
     """Trailing twelve months — 4-period rolling sum (assumes quarterly data)."""
-    return series.rolling(window=4, min_periods=4).sum()
+    # pandas leaves window aggregations unannotated
+    return cast("pd.Series", series.rolling(window=4, min_periods=4).sum())
 
 
 # Four consecutive quarter ends sit ~273 days apart first-to-last; the band
@@ -93,8 +94,13 @@ def rsi(prices: pd.Series, period: int = 14) -> pd.Series:
     delta = prices.diff()
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
-    avg_gain = gain.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
-    avg_loss = loss.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    # pandas leaves window aggregations unannotated
+    avg_gain = cast(
+        "pd.Series", gain.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    )
+    avg_loss = cast(
+        "pd.Series", loss.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    )
     rs = avg_gain / avg_loss
     return 100.0 - 100.0 / (1.0 + rs)
 

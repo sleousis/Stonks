@@ -47,7 +47,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -298,7 +298,10 @@ def _unsplit(frame: pd.DataFrame, splits: pd.Series | None) -> pd.DataFrame:
     if splits is None or len(splits) == 0 or frame.empty:
         return frame
     split_days = _local_dates(pd.DatetimeIndex(splits.index))
-    ratios = pd.to_numeric(pd.Series(splits.to_numpy()), errors="coerce").to_numpy(dtype=float)
+    # to_numeric keeps a Series a Series; its typing covers every input kind
+    ratios = cast(pd.Series, pd.to_numeric(pd.Series(splits.to_numpy()), errors="coerce")).to_numpy(
+        dtype=float
+    )
     bar_days = _local_dates(pd.DatetimeIndex(frame.index))
     factor = np.ones(len(frame))
     for day, ratio in zip(split_days, ratios, strict=True):
@@ -310,7 +313,7 @@ def _unsplit(frame: pd.DataFrame, splits: pd.Series | None) -> pd.DataFrame:
     out = frame.copy()
     for col in _OHLC:
         out[col] = out[col] * factor
-    out["Volume"] = pd.to_numeric(out["Volume"], errors="coerce") / factor
+    out["Volume"] = cast(pd.Series, pd.to_numeric(out["Volume"], errors="coerce")) / factor
     return out
 
 

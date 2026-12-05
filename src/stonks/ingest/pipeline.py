@@ -791,7 +791,10 @@ class IngestPipeline:
             timed = frame
         else:
             timed = frame.assign(timestamp=pd.to_datetime(frame["date"]))
-        first = pd.Timestamp(timed["timestamp"].min()).to_pydatetime()
+        # a column reduces to a scalar (pandas also types min() as a Series),
+        # and a non-empty batch has a first bar, never NaT
+        earliest = pd.Timestamp(cast(datetime, timed["timestamp"].min()))
+        first = cast(datetime, earliest.to_pydatetime())
         history = history_before(
             self._lake, ticker, interval, first, self._quality.config.history_bars
         )

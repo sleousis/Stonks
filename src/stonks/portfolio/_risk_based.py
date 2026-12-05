@@ -119,7 +119,7 @@ def covariance_for(
             t
             for t in ordered
             if t in recent.columns
-            and recent[t].notna().sum() >= settings.min_observations
+            and np.count_nonzero(recent[t].notna()) >= settings.min_observations
             and np.isfinite(recent[t].dropna().astype(float)).all()
         ]
         if hist_cols:
