@@ -6,16 +6,12 @@
   min-width: 0;
 }
 
-.none {
-  border-top: 2px solid var(--rule-strong);
-  padding-top: var(--space-4);
-
-  + .lead {
-    max-width: 68ch;
-    margin-top: var(--space-3);
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-  }
+// Before the first trade: the empty state, then the shortfall line.
+app-empty-state + .lead {
+  margin-top: var(--space-4);
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
 }
 
 // How to read trade costs: a quiet callout beside the breakdown.
@@ -28,8 +24,9 @@
     color: var(--ink-2);
   }
 
+  // Level with the breakdown table's first row, under the section head.
   @include bp.from-desktop {
-    margin-top: 50px;
+    margin-top: calc(36px + var(--space-3) + 2px);
   }
 }
 

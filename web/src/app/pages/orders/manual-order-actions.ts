@@ -1,0 +1,123 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+
+import { ManualOrdersService } from '../../api/manual-orders.service';
+import type { OrderView } from '../../api/models';
+import { StepUpService } from '../../core/auth/step-up.service';
+import { formatNumber } from '../../core/format/format';
+import { ToastService } from '../../core/notify/toast.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
+import { OrderChangeSheet } from './order-change-sheet';
+
+/** Statuses of an order that is still working at the broker (or the book). */
+export const WORKING_STATUSES: ReadonlySet<string> = new Set([
+  'pending',
+  'submitted',
+  'partially_filled',
+]);
+
+export function isWorking(order: Pick<OrderView, 'status'>): boolean {
+  return WORKING_STATUSES.has(order.status);
+}
+
+/** A working order placed by hand: the only kind a person may change or cancel. */
+export function canChange(order: Pick<OrderView, 'status' | 'origin'>): boolean {
+  return order.origin === 'manual' && isWorking(order);
+}
+
+/**
+ * Change and Cancel for orders placed by hand (F16): one place for both
+ * dialogs, used by the Orders list and an order's own page. A change places
+ * a new order through every check (quantity or limit); a cancel asks for a
+ * reason. Real-money books ask for a fresh code first. Emits `changed`
+ * after either, so the host reads the order again.
+ *
+ *   <app-manual-order-actions #actions (changed)="orders.reload()" />
+ *   <button (click)="actions.change(order)">Change</button>
+ */
+@Component({
+  selector: 'app-manual-order-actions',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [StatusChangeDialog, OrderChangeSheet],
+  template: `
+    <app-status-change-dialog />
+    <app-order-change-sheet />
+  `,
+})
+export class ManualOrderActions {
+  private readonly manual = inject(ManualOrdersService);
+  private readonly ctx = inject(PortfolioContextService);
+  private readonly stepUp = inject(StepUpService);
+  private readonly toasts = inject(ToastService);
+  private readonly dialog = viewChild.required(StatusChangeDialog);
+  private readonly sheet = viewChild.required(OrderChangeSheet);
+
+  /** The order a change or cancel is working on, so its buttons wait. */
+  readonly busy = signal<string | null>(null);
+  /** After a change or cancel ended (well or not): read the orders again. */
+  readonly changed = output<void>();
+
+  async change(order: OrderView): Promise<void> {
+    const live = this.ctx.live();
+    if (live && !(await this.stepUp.ensure(`Change your real-money order for ${order.ticker}.`))) {
+      return;
+    }
+    const result = await this.sheet().open(order, live);
+    // Read again either way: the server cancels the working order before it
+    // checks the new one, so a refused change may have ended it.
+    this.changed.emit();
+    if (!result) return;
+    if (result.status === 'rejected') {
+      this.toasts.error(
+        `The new order for ${order.ticker} was rejected: ${result.reason ?? 'no reason given'}.`,
+        'Order rejected',
+      );
+      return;
+    }
+    this.toasts.success(
+      `Changed the order for ${order.ticker}: ${formatNumber(result.quantity)} now.`,
+    );
+  }
+
+  async cancel(order: OrderView): Promise<void> {
+    const body = await this.dialog().open({
+      title: `Cancel the order for ${formatNumber(order.quantity)} ${order.ticker}?`,
+      message: 'What has filled stays filled. The rest of the order stops.',
+      confirmLabel: 'Cancel order',
+      // Red only for real money (the vocabulary's one rule).
+      tone: this.ctx.live() ? 'danger' : 'default',
+      minReason: 1,
+      reasonHint: 'Kept with the order.',
+    });
+    if (!body) return;
+    this.busy.set(order.client_id);
+    try {
+      const result = await this.manual.cancel(order.client_id, { reason: body.reason ?? '' });
+      // `cancelled` says the broker took the request; the status says what
+      // the order is now. Only a cancelled status means it cannot fill.
+      if (result.status === 'cancelled') {
+        this.toasts.success(`Cancelled the order for ${order.ticker}.`);
+      } else if (isWorking({ status: result.status as OrderView['status'] })) {
+        this.toasts.info(
+          result.cancelled
+            ? `Asked your broker to cancel the order for ${order.ticker}. It can still fill until the broker confirms.`
+            : `Your broker did not take the cancel. The order for ${order.ticker} is still working.`,
+        );
+      } else {
+        this.toasts.info(`The order for ${order.ticker} had already ended.`);
+      }
+      this.changed.emit();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(null);
+    }
+  }
+}

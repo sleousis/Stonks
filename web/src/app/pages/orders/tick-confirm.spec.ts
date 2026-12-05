@@ -32,10 +32,11 @@ describe('tick confirmation', () => {
     expect(opts.confirmLabel).toBe('Start dry run');
   });
 
-  it('makes a real run name the broker and require typing it', () => {
+  it('names the broker, and asks for the label typed only for real money (F79)', () => {
     const opts = tickConfirmOptions(false, ALPACA_PAPER);
     expect(opts.title).toContain('alpaca paper');
-    expect(opts.typedConfirmation).toBe('alpaca paper');
+    // A paper run is one click on its PAPER ticket.
+    expect(opts.typedConfirmation).toBeUndefined();
     // B2: a paper run is a paper run in words and colour; red is for real money.
     expect(opts.title).toContain('paper run');
     expect(opts.tone).toBe('default');
@@ -44,6 +45,7 @@ describe('tick confirmation', () => {
     expect(live.tone).toBe('danger');
     expect(live.confirmLabel).toBe('Start trading run');
     expect(live.title).toContain('real-money');
+    expect(live.typedConfirmation).toBe('alpaca live');
   });
 
   it('warns about real money on a live broker', () => {
@@ -71,7 +73,7 @@ describe('tick confirmation', () => {
   it('shows a real run as an order ticket stamped PAPER or LIVE', () => {
     const paper = tickTicket(ALPACA_PAPER, { asOf: '', tickers: '' });
     expect(paper.ticket?.live).toBe(false);
-    expect(paper.typedConfirmation).toBe('alpaca paper');
+    expect(paper.typedConfirmation).toBeUndefined();
     expect(paper.tone).toBe('default');
     expect(paper.confirmLabel).toBe('Start paper run');
     expect(paper.cancelLabel).toBe('Keep editing');
@@ -85,6 +87,7 @@ describe('tick confirmation', () => {
     const live = tickTicket(ALPACA_LIVE, { asOf: '2026-09-25', tickers: 'aapl.us msft.us' });
     expect(live.ticket?.live).toBe(true);
     expect(live.message).toContain('real money');
+    expect(live.typedConfirmation).toBe('alpaca live');
     expect(live.ticket?.lines.find((l) => l.label === 'Tickers')?.value).toBe('AAPL.US, MSFT.US');
     expect(live.ticket?.lines.find((l) => l.label === 'As of')?.value).toBe('2026-09-25');
     expect(tickTicket(SIMULATED, { asOf: '', tickers: '' }).ticket?.live).toBe(false);

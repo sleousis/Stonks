@@ -7,6 +7,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { TRADER } from '../../../testing/auth-fixtures';
+import { setTickers, submitButton } from '../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../testing/http';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { Job } from '../../api/models';
@@ -104,9 +105,20 @@ describe('SignalIcPage', () => {
 
   async function run(): Promise<void> {
     el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
-    type('#ic-tickers', 'a.us b.us c.us d.us e.us f.us g.us h.us i.us j.us');
+    setTickers(fixture, 'ic-tickers', [
+      'A.US',
+      'B.US',
+      'C.US',
+      'D.US',
+      'E.US',
+      'F.US',
+      'G.US',
+      'H.US',
+      'I.US',
+      'J.US',
+    ]);
     type('#ic-horizons', '1, 21');
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     await settle();
   }
 

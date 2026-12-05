@@ -3,23 +3,73 @@ import {
   WORKSPACES,
   itemForUrl,
   navItemVisible,
+  navViewer,
   workspaceForUrl,
   workspacesForUrl,
 } from './nav-items';
 
 describe('nav items', () => {
+  it('has the workspaces of the simplified information architecture, in order', () => {
+    expect(WORKSPACES.map((w) => w.name)).toEqual([
+      'Trade',
+      'Markets',
+      'Strategies',
+      'Portfolio',
+      'System',
+    ]);
+    const tabs = (ws: string) => NAV_ITEMS.filter((i) => i.workspace === ws).map((i) => i.label);
+    expect(tabs('Trade')).toEqual(['Today', 'Orders', 'Journal']);
+    expect(tabs('Markets')).toEqual(['Charts', 'Lists', 'Calendar', 'Screener', 'Options']);
+    expect(tabs('Strategies')).toEqual([
+      'Strategies',
+      'Build',
+      'Lab',
+      'Universes',
+      'Model versions',
+      'Assistant',
+    ]);
+    expect(tabs('Portfolio')).toEqual(['Overview', 'Going live', 'Stop and resume']);
+    expect(tabs('System')).toEqual([
+      'Overview',
+      'Schedule',
+      'Data',
+      'Intraday engine',
+      'Halts',
+      'Users',
+      'System settings',
+    ]);
+    expect(tabs('Account')).toEqual(['Profile', 'Notifications', 'Get set up', 'Help']);
+  });
+
   it('finds the workspace of the page on screen, by the longest matching path', () => {
     expect(workspaceForUrl('/')).toBe('Trade');
     expect(workspaceForUrl('/orders/fills')).toBe('Trade');
-    expect(workspaceForUrl('/journal/calendar')).toBe('Trade');
-    expect(workspaceForUrl('/strategies/momentum_1a2b3c4d')).toBe('Research');
-    expect(workspaceForUrl('/lab/ledger?x=1')).toBe('Research');
-    expect(workspaceForUrl('/studio')).toBe('Research');
-    expect(workspaceForUrl('/insights')).toBe('Portfolio');
-    expect(workspacesForUrl('/ops/halts')).toEqual(['Portfolio', 'System']);
+    expect(workspaceForUrl('/orders/c-123')).toBe('Trade');
+    expect(workspaceForUrl('/journal/trades/7')).toBe('Trade');
+    expect(workspaceForUrl('/charts/AAA.US')).toBe('Markets');
+    expect(workspaceForUrl('/watchlists')).toBe('Markets');
+    expect(workspaceForUrl('/strategies/momentum_1a2b3c4d')).toBe('Strategies');
+    expect(workspaceForUrl('/lab/ledger?x=1')).toBe('Strategies');
+    expect(workspaceForUrl('/universes/sp500')).toBe('Strategies');
+    expect(workspaceForUrl('/ops/models')).toBe('Strategies');
+    expect(workspaceForUrl('/insights/tax')).toBe('Portfolio');
+    expect(workspaceForUrl('/ops/halts')).toBe('Portfolio');
+    expect(workspaceForUrl('/ops/halts/all')).toBe('System');
     expect(workspaceForUrl('/ops/schedule')).toBe('System');
+    expect(workspaceForUrl('/ops/settings')).toBe('System');
     expect(workspaceForUrl('/notifications/settings')).toBe('Account');
     expect(workspaceForUrl('/nowhere')).toBeNull();
+    expect(workspacesForUrl('/nowhere')).toEqual([]);
+  });
+
+  it('keeps the right tab marked on pages that folded into another', () => {
+    expect(itemForUrl('/tickets')?.label).toBe('Orders');
+    expect(itemForUrl('/connections/import')?.label).toBe('Going live');
+    expect(itemForUrl('/profile/live/pf_1')?.label).toBe('Going live');
+    expect(itemForUrl('/profile')?.label).toBe('Profile');
+    expect(itemForUrl('/ops/data-quality')?.label).toBe('Data');
+    expect(itemForUrl('/settings')?.label).toBe('Profile');
+    expect(itemForUrl('/help')?.label).toBe('Help');
   });
 
   it('finds the item of a sub-page', () => {
@@ -28,33 +78,38 @@ describe('nav items', () => {
     expect(itemForUrl('/nowhere')).toBeNull();
   });
 
-  it('keeps every workspace to a handful of tabs', () => {
+  it('keeps every workspace to a handful of tabs (F28)', () => {
     for (const ws of WORKSPACES) {
       const items = NAV_ITEMS.filter((i) => i.workspace === ws.name);
       expect(items.length).toBeGreaterThan(0);
-      expect(items.length).toBeLessThanOrEqual(10);
+      expect(items.length).toBeLessThanOrEqual(ws.name === 'System' ? 7 : 6);
     }
   });
 
-  it('keeps every page path once per audience', () => {
-    const seen = new Set<string>();
-    for (const item of NAV_ITEMS) {
-      const audience = item.adminOnly ? 'admin' : item.notForAdmins ? 'trader' : 'all';
-      const key = `${item.path} ${audience}`;
-      expect(seen.has(key)).toBe(false);
-      seen.add(key);
-    }
+  it('keeps every page path once, and every shortcut once', () => {
+    const paths = NAV_ITEMS.map((i) => i.path);
+    expect(new Set(paths).size).toBe(paths.length);
+    const keys = NAV_ITEMS.flatMap((i) => (i.key ? [i.key] : []));
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('uses the vocabulary words: Dashboard, Trial results, Strategy review', () => {
+  it('keeps "live" for real money only (F13)', () => {
     const labels = NAV_ITEMS.map((i) => i.label);
-    expect(labels).toContain('Dashboard');
-    expect(labels).toContain('Trial results');
-    expect(labels).toContain('Strategy review');
-    expect(labels).toContain('Journal');
-    for (const old of ['Overview', 'Paper trading', 'Go live', 'Glossary']) {
+    for (const old of [
+      'Dashboard',
+      'Trial results',
+      'Strategy review',
+      'Leaderboard',
+      'Insights',
+      'Trade costs',
+      'Approvals',
+      'Settings',
+      'Research',
+    ]) {
       expect(labels).not.toContain(old);
     }
+    const live = NAV_ITEMS.filter((i) => /\blive\b/i.test(i.label)).map((i) => i.label);
+    expect(live).toEqual(['Going live']);
   });
 
   it('hides an item whose feature is off', () => {
@@ -62,5 +117,26 @@ describe('nav items', () => {
     const viewer = { can: () => true, isAdmin: () => false };
     expect(navItemVisible(assistant, viewer)).toBe(true);
     expect(navItemVisible(assistant, { ...viewer, hasFeature: () => false })).toBe(false);
+  });
+
+  it('shows Stop and resume by the same rule as the Stop button (F101)', () => {
+    const stop = NAV_ITEMS.find((i) => i.path === '/ops/halts')!;
+    const viewer = { can: () => true, isAdmin: () => false };
+    expect(navItemVisible(stop, { ...viewer, stopShown: () => true })).toBe(true);
+    expect(navItemVisible(stop, { ...viewer, stopShown: () => false })).toBe(false);
+    expect(navItemVisible(stop, { ...viewer, can: () => false })).toBe(false);
+  });
+
+  it('shows everything under open reads, and follows the Stop rule once signed in', () => {
+    const stop = NAV_ITEMS.find((i) => i.path === '/ops/halts')!;
+    const session = {
+      me: () => null,
+      canRead: () => true,
+      can: () => false,
+      isAdmin: () => false,
+    };
+    expect(navItemVisible(stop, navViewer(session, undefined, { show: () => false }))).toBe(true);
+    const signedIn = { ...session, me: () => ({}), can: () => true };
+    expect(navItemVisible(stop, navViewer(signedIn, undefined, { show: () => false }))).toBe(false);
   });
 });

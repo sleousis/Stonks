@@ -207,7 +207,11 @@ const NO_LIMIT_WORDS: Record<string, string> = {
   drawdown: 'drawdown',
 };
 
-/** "No limit on sector, exposure, volatility or drawdown.", or '' when every row has one. */
+/**
+ * "Not limited by the system: sector, exposure, volatility or drawdown.", or
+ * '' when every row has one. Said last, after the limits that do apply
+ * (F19): it reads as a gap to fill, not as "nothing protects me".
+ */
 export function noLimitText(rows: LimitRow[]): string {
   const words = [
     ...new Set(
@@ -219,7 +223,7 @@ export function noLimitText(rows: LimitRow[]): string {
   if (words.length === 0) return '';
   const list =
     words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
-  return `No limit on ${list}.`;
+  return `Not limited by the system: ${list}.`;
 }
 
 /** Words for a status, shown next to the meter (never colour alone). */

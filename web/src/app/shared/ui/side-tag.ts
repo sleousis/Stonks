@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /**
- * The order side as an 18px tag: a green "B" for a buy, a red "S" for a
- * sell. The letter carries the meaning, never colour alone; screen readers
- * hear "Buy" or "Sell".
+ * The order side as an 18px tag: a solid green "B" for a buy, an outlined
+ * red "S" for a sell. Fill versus outline and the letter carry the meaning,
+ * never colour alone; screen readers hear "Buy" or "Sell".
  *
  *   <app-side-tag [side]="order.side" />
  */
@@ -22,20 +22,25 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     .tag {
       display: inline-grid;
       place-items: center;
+      box-sizing: border-box;
       width: 18px;
       height: 18px;
+      border: 1.5px solid transparent;
       border-radius: var(--r-tag);
       font-family: var(--font-mono);
       font-size: var(--text-2xs);
       font-weight: 700;
       line-height: 1;
     }
+    /* Buy: solid. Sell: outlined. The shape differs, not only the hue. */
     .tag[data-side='buy'] {
-      background: var(--up-soft);
-      color: var(--up);
+      border-color: var(--up-fill);
+      background: var(--up-fill);
+      color: var(--on-up);
     }
     .tag[data-side='sell'] {
-      background: var(--down-soft);
+      border-color: var(--down);
+      background: transparent;
       color: var(--down);
     }
     .tag[data-side='other'] {

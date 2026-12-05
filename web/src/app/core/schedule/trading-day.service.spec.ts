@@ -47,6 +47,27 @@ describe('TradingDayService', () => {
     expect(day.jobs().length).toBe(1);
   });
 
+  it('says the scheduler stopped only when the server says no scheduler is alive (F5)', async () => {
+    const tick = job('tick', '2026-09-28T16:45:00Z');
+    overview
+      .mockResolvedValueOnce({ ...view([tick]), running: false })
+      .mockResolvedValueOnce({ ...view([tick]), running: true })
+      .mockResolvedValueOnce(view([tick]))
+      .mockResolvedValueOnce({ ...view([job('health', null)]), running: false });
+    const day = create();
+    expect(day.schedulerStopped()).toBe(false);
+    await day.load();
+    expect(day.schedulerStopped()).toBe(true);
+    await day.load();
+    expect(day.schedulerStopped()).toBe(false);
+    // An older server without the field: never claim it stopped.
+    await day.load();
+    expect(day.schedulerStopped()).toBe(false);
+    // No trading run scheduled: the rail already says so.
+    await day.load();
+    expect(day.schedulerStopped()).toBe(false);
+  });
+
   it('is settled after the first read even when it fails', async () => {
     overview.mockRejectedValueOnce(new Error('no scheduler'));
     const day = create();

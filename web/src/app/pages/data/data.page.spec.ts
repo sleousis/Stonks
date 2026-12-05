@@ -6,6 +6,7 @@ import type { BarSeries, CoverageRow, IngestRunView, InstrumentView, Page } from
 import { provideApi } from '../../api/provide-api';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
 import { DataPage } from './data.page';
 
 function page<T>(items: T[]): Page<T> {
@@ -105,7 +106,16 @@ describe('DataPage', () => {
       { code: '5m', is_intraday: true, seconds: 300 },
     ]);
     (await nextRequest(http, '/api/market/instruments')).flush(INSTRUMENTS);
-    (await nextRequest(http, '/api/market/coverage')).flush(COVERAGE);
+    // The coverage panel and the freshness lead (daily series) both read coverage.
+    const seen: string[] = [];
+    for (let i = 0; i < 100 && seen.length < 2; i++) {
+      for (const r of http.match((x) => x.url.split('?')[0] === '/api/market/coverage')) {
+        seen.push(r.request.urlWithParams);
+        r.flush(COVERAGE);
+      }
+      await tick(1);
+    }
+    expect(seen.find((u) => u.includes('interval=1d'))).toContain('limit=500');
     (await nextRequest(http, '/api/sources')).flush([
       { id: 'eodhd', configured: true, default: true, detail: null },
     ]);
@@ -113,14 +123,18 @@ describe('DataPage', () => {
     await settle();
   });
 
-  it('links to the stored universes', () => {
-    expect(el.querySelector('a[href="/universes"]')?.textContent).toContain('Universes');
+  it('links to the stored universes from the update basket (F63)', () => {
+    const link = el.querySelector('app-ingest-panel a[href="/universes"]');
+    expect(link?.textContent).toContain('Universes');
+    // One Update action, no Refresh: the page refreshes itself (F63, F119).
+    const header = el.querySelector('app-page-header')!;
+    expect(header.querySelector('button')).toBeNull();
+    expect(header.querySelector('app-updated-ago')).not.toBeNull();
   });
 
-  it('sums up the last update and warns when tickers failed', () => {
-    expect(el.querySelector('.standfirst')?.textContent).toContain(
-      'The last update of daily prices ran',
-    );
+  it('leads with price freshness and warns when tickers failed', () => {
+    expect(el.querySelector('.standfirst')?.textContent).toMatch(/fresh daily prices/);
+    expect(el.querySelector('.standfirst')?.textContent).not.toContain('The last update of');
     const strip = el.querySelector('.summary-strip')!;
     expect(strip.textContent).toContain('Tickers failed');
     expect(strip.textContent).toContain('Partly done');
@@ -138,6 +152,9 @@ describe('DataPage', () => {
       (td) => (td as HTMLElement).dataset['label'] === 'Prices',
     )!;
     expect(prices.classList).not.toContain('hide-phone');
+    // Charts is the price viewer: each row opens there (F64).
+    const open = coverage.querySelector('a[aria-label="Open AAPL.US in Charts"]');
+    expect(open?.getAttribute('href')).toBe('/charts/AAPL.US');
   });
 
   it('shows data updates with status and error text in trader words', () => {
@@ -178,14 +195,58 @@ describe('DataPage', () => {
     ]);
   });
 
-  it('searches instruments by text after a pause', async () => {
-    const input = el.querySelector<HTMLInputElement>('#instrument-q')!;
-    input.value = 'apple';
-    input.dispatchEvent(new Event('input'));
-    await tick(300);
+  it('brings the prices into view after a pick below desktop', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const scroll = vi.fn();
+    const title = el.querySelector<HTMLElement>('#price-title')!;
+    title.scrollIntoView = scroll;
+    el.querySelector<HTMLButtonElement>('app-instrument-search button.pick')!.click();
     fixture.detectChanges();
-    const req = await nextRequest(http, '/api/market/instruments');
-    expect(req.request.urlWithParams).toContain('q=apple');
-    req.flush(INSTRUMENTS);
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+    (await nextRequest(http, '/api/market/coverage')).flush(page([COVERAGE.items[0]]));
+    (await nextRequest(http, '/api/market/bars')).flush(BARS);
+    await settle();
+    vi.unstubAllGlobals();
+  });
+
+  it('stays put after a pick on desktop, where the prices are beside the list', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const scroll = vi.fn();
+    el.querySelector<HTMLElement>('#price-title')!.scrollIntoView = scroll;
+    el.querySelector<HTMLButtonElement>('app-instrument-search button.pick')!.click();
+    fixture.detectChanges();
+    expect(scroll).not.toHaveBeenCalled();
+    (await nextRequest(http, '/api/market/coverage')).flush(page([COVERAGE.items[0]]));
+    (await nextRequest(http, '/api/market/bars')).flush(BARS);
+    await settle();
+    vi.unstubAllGlobals();
+  });
+
+  it('finds an instrument with the shared ticker field, never a plain text box', async () => {
+    expect(el.querySelector('input[type="search"]#instrument-q')).toBeNull();
+    setTickers(fixture, 'instrument-q', ['AAPL.US']);
+    const reqs: string[] = [];
+    for (let i = 0; i < 50 && reqs.length < 3; i++) {
+      for (const r of http.match(() => true)) {
+        reqs.push(r.request.urlWithParams);
+        const path = r.request.url.split('?')[0];
+        r.flush(
+          path === '/api/market/instruments'
+            ? INSTRUMENTS
+            : path === '/api/market/coverage'
+              ? page([COVERAGE.items[0]])
+              : BARS,
+        );
+      }
+      await tick(1);
+    }
+    expect(reqs.some((u) => u.includes('/api/market/instruments') && u.includes('q=AAPL.US'))).toBe(
+      true,
+    );
+    // Picking it also shows it on the page.
+    expect(
+      reqs.some((u) => u.includes('/api/market/coverage') && u.includes('ticker=AAPL.US')),
+    ).toBe(true);
+    await settle();
   });
 });

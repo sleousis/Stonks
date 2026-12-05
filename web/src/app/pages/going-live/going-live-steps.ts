@@ -14,10 +14,10 @@ import { formatDate, formatMoney } from '../../core/format/format';
 import { atBroker, checkLabel, stageWords } from '../../shared/live-stages';
 
 /**
- * Done, still yours to do, waiting for your admin, or waiting on an earlier
- * step. `checking` while its facts load.
+ * Done, still yours to do, waiting for your admin, waiting on an earlier
+ * step, or locked until a broker is linked. `checking` while its facts load.
  */
-export type StepState = 'done' | 'todo' | 'admin' | 'blocked' | 'checking';
+export type StepState = 'done' | 'todo' | 'admin' | 'blocked' | 'locked' | 'checking';
 
 export interface StepLink {
   label: string;
@@ -29,21 +29,8 @@ export interface StepLink {
 
 export interface GoingLiveStep {
   key:
-    | 'gateway'
-    | 'broker'
-    | 'stage'
-    | 'allocation'
-    | 'profile'
-    | 'safeguards'
-    | 'preview'
-    | 'mode'
-    | 'later';
+    'gateway' | 'broker' | 'stage' | 'allocation' | 'profile' | 'safeguards' | 'preview' | 'mode';
   title: string;
-  /**
-   * How many steps this entry stands for: 1, or more for `later`, the one
-   * muted line in place of the steps that wait for a broker.
-   */
-  span?: number;
   state: StepState;
   /** One plain sentence: what is true now, or what to do. */
   detail: string;
@@ -73,6 +60,7 @@ export const STATE_WORDS: Record<StepState, string> = {
   todo: 'Not yet',
   admin: 'Waiting for your admin',
   blocked: 'Needs an earlier step',
+  locked: 'Needs a broker',
   checking: 'Checking',
 };
 
@@ -86,8 +74,37 @@ const checking = (key: GoingLiveStep['key'], title: string): GoingLiveStep => ({
 
 export { atBroker };
 
-/** The steps that wait for a broker, while none is linked. */
-const BROKER_STEPS = 5;
+/**
+ * The steps that wait for a broker, each with what it asks (F34): listed in
+ * full before a broker is linked, so the whole effort shows up front.
+ */
+const LOCKED_STEPS: readonly Pick<GoingLiveStep, 'key' | 'title' | 'detail'>[] = [
+  {
+    key: 'stage',
+    title: 'Portfolio stage',
+    detail: 'Move up one stage at a time, from Broker paper to Real money, once its checks pass.',
+  },
+  {
+    key: 'allocation',
+    title: 'Allocation',
+    detail: 'Set the most Stonks may hold in the account. Only you change it.',
+  },
+  {
+    key: 'profile',
+    title: 'Account profile',
+    detail: 'Say where the broker holds the account and whether it is cash or margin.',
+  },
+  {
+    key: 'safeguards',
+    title: 'Safeguards',
+    detail: 'Your admin turns on the checks every real-money order must pass.',
+  },
+  {
+    key: 'preview',
+    title: 'Preview the next orders',
+    detail: "A dry run through the broker's own check. It never sends an order.",
+  },
+];
 
 /**
  * The whole path to real money for one portfolio, in order (F52): the
@@ -96,28 +113,22 @@ const BROKER_STEPS = 5;
  * profile, the safeguards, a dry-run preview, and a follow switched to
  * Approve each trade or Automatic. Each step says whether it is done, who
  * acts, and where. Before a broker is linked, the steps that need one are
- * a single muted line (PO-12).
+ * listed locked, each with what it asks (F34). Their links lead to the
+ * sections of the same Going live page (F3).
  */
 export function goingLiveSteps(f: GoingLiveFacts): GoingLiveStep[] {
   const p = f.portfolio;
   const settings = (fragment: string, label: string): StepLink => ({
     label,
-    path: `/profile/live/${p.id}`,
+    path: '/going-live',
+    query: { portfolio: p.id },
     fragment,
   });
 
   if (!atBroker(p)) {
-    const first = 2;
     return [
       brokerStep(f),
-      {
-        key: 'later',
-        title: `Steps ${first} to ${first + BROKER_STEPS - 1} open once a broker is linked.`,
-        state: 'blocked',
-        detail: '',
-        link: null,
-        span: BROKER_STEPS,
-      },
+      ...LOCKED_STEPS.map((s) => ({ ...s, state: 'locked' as const, link: null })),
       modeStep(f),
     ];
   }

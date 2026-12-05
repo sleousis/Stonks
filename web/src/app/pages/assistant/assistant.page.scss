@@ -89,6 +89,13 @@
     display: none;
   }
 
+  // Phones with no conversation open: the question box first, then the list.
+  @include bp.phone {
+    &:not(.has-open) .chat {
+      order: -1;
+    }
+  }
+
   @include bp.from-tablet {
     grid-template-columns: minmax(13rem, 16.5rem) minmax(0, 1fr);
     align-items: start;
@@ -130,10 +137,13 @@
       background: var(--sunk);
     }
 
-    // The open conversation: the soft accent and an accent edge.
+    // The open conversation: the soft accent, its title in ink and bold.
     &.active {
-      box-shadow: inset 2px 0 0 var(--accent);
       background: var(--accent-soft);
+
+      .convo-title {
+        font-weight: var(--weight-semibold);
+      }
     }
   }
 
@@ -344,12 +354,10 @@
   }
 }
 
-// The composer: a flat sheet with a 1px rule, pinned to the foot of the
-// screen. No shadow: shadows are for overlays only.
+// The composer: a flat sheet with a 1px rule. Once a conversation has
+// messages it is pinned to the foot of the screen; before that it sits in
+// the flow, so it never covers the suggested questions.
 .composer {
-  position: sticky;
-  bottom: var(--space-4);
-  z-index: var(--z-sticky);
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4) var(--space-4);
@@ -365,9 +373,32 @@
     line-height: var(--leading-body);
   }
 
+  &.pinned {
+    position: sticky;
+    bottom: var(--space-4);
+    z-index: var(--z-sticky);
+  }
+
+  // Phones: always pinned above the bottom nav, so Send is in reach from the
+  // first screen, and the box is two lines until it is in use (F47).
   @include bp.phone {
+    position: sticky;
     bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-2));
+    z-index: var(--z-sticky);
     padding: var(--space-3);
+
+    textarea {
+      min-height: var(--touch-min);
+      max-height: 30vh;
+      field-sizing: content;
+    }
+  }
+}
+
+// A keyboard shortcut means nothing on a touch screen.
+@include bp.coarse {
+  .keys-hint {
+    display: none;
   }
 }
 

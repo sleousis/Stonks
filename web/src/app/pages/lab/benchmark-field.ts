@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 import { HelpTip } from '../../shared/ui/help-tip';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import type { BenchmarkChoice, BenchmarkForm } from './lab-requests';
 
 const CHOICES: readonly { value: BenchmarkChoice; label: string }[] = [
@@ -15,7 +16,7 @@ const CHOICES: readonly { value: BenchmarkChoice; label: string }[] = [
 @Component({
   selector: 'app-benchmark-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip],
+  imports: [HelpTip, TickerInput],
   template: `
     <div class="field">
       <label [for]="idPrefix() + '-bench'">Benchmark <app-help-tip term="benchmark" /></label>
@@ -36,23 +37,16 @@ const CHOICES: readonly { value: BenchmarkChoice; label: string }[] = [
       </span>
     </div>
     @if (value().benchmark === 'ticker') {
-      <div class="field">
-        <label [for]="idPrefix() + '-bench-ticker'">Benchmark ticker</label>
-        <input
-          class="input"
-          autocapitalize="characters"
-          spellcheck="false"
-          placeholder="QQQ.US"
-          [id]="idPrefix() + '-bench-ticker'"
-          [attr.aria-invalid]="!!error()"
-          [attr.aria-describedby]="error() ? idPrefix() + '-bench-ticker-error' : null"
-          [value]="value().benchmarkTicker"
-          (input)="patch.emit({ benchmarkTicker: $any($event.target).value })"
-        />
-        @if (error(); as e) {
-          <span class="error" [id]="idPrefix() + '-bench-ticker-error'">{{ e }}</span>
-        }
-      </div>
+      <!-- One ticker, through the console's one ticker field. -->
+      <app-ticker-input
+        label="Benchmark ticker"
+        placeholder="Ticker or name, e.g. QQQ"
+        [idPrefix]="idPrefix() + '-bench-ticker'"
+        [single]="true"
+        [tickers]="value().benchmarkTicker ? [value().benchmarkTicker.trim().toUpperCase()] : []"
+        [error]="error()"
+        (tickersChange)="patch.emit({ benchmarkTicker: $event[0] ?? '' })"
+      />
     }
   `,
   styles: `

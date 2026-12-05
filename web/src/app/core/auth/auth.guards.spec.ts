@@ -49,8 +49,12 @@ describe('auth guards', () => {
       expect(await run(authGuard, fakeSession('unreachable'))).toBe(true);
     });
 
-    it('sends signed-out people to sign-in and back afterwards', async () => {
-      expect(serialize(await run(authGuard, fakeSession('signed-out')))).toBe('/login?next=%2Flab');
+    it('sends signed-out people to the landing page and back afterwards', async () => {
+      expect(serialize(await run(authGuard, fakeSession('signed-out')))).toBe(
+        '/landing?next=%2Flab',
+      );
+      TestBed.resetTestingModule();
+      expect(serialize(await run(authGuard, fakeSession('signed-out'), '/'))).toBe('/landing');
     });
 
     it('sends a pending second factor to the code screen', async () => {
@@ -109,5 +113,7 @@ describe('safeNext', () => {
     expect(safeNext('//evil.example')).toBe('/');
     expect(safeNext('/\\evil.example')).toBe('/');
     expect(safeNext('/login?next=/x')).toBe('/');
+    expect(safeNext('/landing')).toBe('/');
+    expect(safeNext('/landing?next=/x')).toBe('/');
   });
 });

@@ -13,6 +13,7 @@ import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
 import { ManualTicketPage, orderLines } from './manual-ticket.page';
 import { provideFakeCalendars } from '../../../testing/fake-calendars';
@@ -36,8 +37,6 @@ function result(over: Partial<ManualOrderResult> = {}): ManualOrderResult {
     ...over,
   };
 }
-
-const EMPTY_PAGE = { items: [], total: 0, limit: 50, offset: 0 };
 
 describe('ManualTicketPage', () => {
   let fixture: ComponentFixture<ManualTicketPage>;
@@ -86,7 +85,6 @@ describe('ManualTicketPage', () => {
     fixture = TestBed.createComponent(ManualTicketPage);
     for (const [k, v] of Object.entries(inputs)) fixture.componentRef.setInput(k, v);
     fixture.detectChanges();
-    (await nextRequest(http, '/api/orders')).flush(EMPTY_PAGE);
     await settle();
     return fixture.nativeElement as HTMLElement;
   }
@@ -114,7 +112,7 @@ describe('ManualTicketPage', () => {
   }
 
   function fill(el: HTMLElement) {
-    type(el, '#mo-ticker', 'aaa.us');
+    setTickers(fixture, 'mo-ticker', ['AAA.US']);
     type(el, '#mo-qty', '10');
     type(el, '#mo-reason', 'earnings dip');
   }
@@ -152,7 +150,7 @@ describe('ManualTicketPage', () => {
     const el = await render();
     button(el, 'Review order').click();
     await settle();
-    expect(document.activeElement?.id).toBe('mo-ticker');
+    expect(document.activeElement?.id).toBe('mo-ticker-input');
     await tick(5);
     expect(http.match(() => true)).toHaveLength(0);
   });
@@ -245,7 +243,7 @@ describe('ManualTicketPage', () => {
   it('asks for the stop and the risk before sizing', async () => {
     setup();
     const el = await render();
-    type(el, '#mo-ticker', 'aaa.us');
+    setTickers(fixture, 'mo-ticker', ['AAA.US']);
     button(el, 'Work out size').click();
     fixture.detectChanges();
     expect(el.querySelector('#mo-stop-error')?.textContent).toContain('stop');
@@ -353,7 +351,7 @@ describe('ManualTicketPage', () => {
     expect(alert.querySelector('a')?.getAttribute('href')).toBe('/ops/halts');
   });
 
-  it('places a paper order after the ticket, then reads the list again', async () => {
+  it('places a paper order after the ticket and links to it under Orders', async () => {
     setup();
     const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
     const el = await render();
@@ -375,10 +373,13 @@ describe('ManualTicketPage', () => {
     );
     expect(placed.request.body).toMatchObject({ side: 'sell', client_id: key });
     placed.flush(result({ side: 'sell', status: 'filled', fill_price: 25 }));
-    (await nextRequest(http, '/api/orders')).flush(EMPTY_PAGE);
     await settle();
     expect(toast).toHaveBeenCalledWith('Sold 10 AAA.US at $25.00.');
     expect(el.querySelector('.result')?.textContent).toContain('Filled at $25.00');
+    // The order opens under Orders (F17), and the orders by hand are one link away (F16).
+    expect(el.querySelector('.result a')?.getAttribute('href')).toMatch(/^\/orders\//);
+    expect(el.querySelector('app-manual-orders-list')).toBeNull();
+    expect(el.querySelector('.history a')?.getAttribute('href')).toBe('/orders?origin=manual');
     expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('');
   });
 
@@ -399,7 +400,6 @@ describe('ManualTicketPage', () => {
       }),
     );
     placed.flush(result({ status: 'pending', live: true }));
-    (await nextRequest(http, '/api/orders')).flush(EMPTY_PAGE);
     await settle();
   });
 
@@ -414,7 +414,6 @@ describe('ManualTicketPage', () => {
     (await nextRequest(http, '/api/orders/manual', 'POST')).flush(
       result({ status: 'rejected', reason: 'not enough cash' }),
     );
-    (await nextRequest(http, '/api/orders')).flush(EMPTY_PAGE);
     await settle();
     expect(success).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledWith(
@@ -492,7 +491,6 @@ describe('ManualTicketPage', () => {
       }),
     );
     placed.flush(result({ live: true, status: 'pending' }));
-    (await nextRequest(http, '/api/orders')).flush(EMPTY_PAGE);
     await settle();
     expect(el.querySelector('.stamp')?.textContent).toContain('LIVE');
   });
@@ -524,7 +522,7 @@ describe('ManualTicketPage', () => {
   it('starts from the ticker and side in the address', async () => {
     setup();
     const el = await render({ ticker: 'bbb.us', side: 'sell' });
-    expect(el.querySelector<HTMLInputElement>('#mo-ticker')!.value).toBe('BBB.US');
+    expect(tickerChips(el, 'mo-ticker')).toEqual(['BBB.US']);
     const sell = el.querySelector('[aria-label="Side"] [aria-checked="true"]');
     expect(sell?.textContent?.trim()).toBe('Sell');
   });

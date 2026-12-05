@@ -6,26 +6,38 @@ import {
   input,
   linkedSignal,
   resource,
+  signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { ShadowPnlSummary, StrategyStatus, StrategySummary } from '../../api/models';
+import type {
+  LeaderboardRow,
+  ShadowPnlSummary,
+  StrategyStatus,
+  StrategySummary,
+} from '../../api/models';
 import { ShadowService } from '../../api/shadow.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { SubscriptionsService, type SubscriptionView } from '../../api/subscriptions.service';
 import { formatPercent, isoDay } from '../../core/format/format';
 import { mapSettledLimit } from '../../core/http/map-limit';
+import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { STATUS_WORDS, modeLabel } from '../../shared/governance-labels';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
-import { StatTile } from '../../shared/ui/stat-tile';
+import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { StatusPill } from '../../shared/ui/status-pill';
 import { DaysRing } from '../../shared/ui/days-ring';
 import { Sparkline } from '../../shared/chart/sparkline';
+import { type Decision, decisionOf } from './decision';
+import { DecisionPill } from './decision-pill';
 import { STATUS_FILTERS, asStatus, strategyDisplayName, strategyKindName } from './strategy-format';
+import { OnTrialView } from './views/on-trial-view';
+import { RankedView } from './views/ranked-view';
+import { ReviewView } from './views/review-view';
 
 /** Enough for any realistic registry; filters, search and paging then run in the browser. */
 const FETCH_LIMIT = 500;
@@ -59,16 +71,25 @@ export interface StrategyRow extends StrategySummary {
   /** The last 60 days of its test book value, for the trend line. */
   curve: number[] | null;
   following: Following | null;
+  /** The one decision pill (F14): Approved, Ready to approve, Needs more data... */
+  decision: Decision;
 }
 
-/** Join the registry with the paper P&L summaries by strategy id. */
+/**
+ * Join the registry with the paper P&L summaries and the ranking's check
+ * results by strategy id. Without a ranking row the decision comes from the
+ * status and trial result alone.
+ */
 export function withPerformance(
   items: readonly StrategySummary[],
   paper: readonly ShadowPnlSummary[],
+  board: readonly LeaderboardRow[] = [],
 ): StrategyRow[] {
   const byId = new Map(paper.map((p) => [p.strategy_id, p]));
+  const checks = new Map(board.map((r) => [r.strategy_id, r]));
   return items.map((s) => {
     const p = byId.get(s.id);
+    const c = checks.get(s.id);
     return {
       ...s,
       name: strategyDisplayName(s.id, { starter: s.starter, name: s.name }),
@@ -79,6 +100,14 @@ export function withPerformance(
       paper_days: p ? p.days : null,
       curve: null,
       following: null,
+      decision: decisionOf({
+        status: s.status,
+        golive_passed: c?.golive_passed ?? null,
+        survival_passed: c?.survival_passed ?? null,
+        survival_total: c?.survival_total ?? null,
+        days: p?.days ?? null,
+        total_return: p?.cumulative_return ?? null,
+      }),
     };
   });
 }
@@ -116,7 +145,7 @@ export function followingByStrategy(
  * at +8.42%." Retired strategies are counted only when nothing else is.
  */
 export function strategiesStandfirst(rows: readonly StrategyRow[]): string {
-  if (!rows.length) return 'No strategies yet. Build one in Studio or test one in Lab.';
+  if (!rows.length) return 'No strategies yet. Build one, or test one in the lab.';
   const count = (s: StrategyStatus) => rows.filter((r) => r.status === s).length;
   const parts = [
     count('active') ? `${count('active')} approved` : null,
@@ -151,11 +180,43 @@ function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** The page's views (F2): `?view=` picks one, All when absent. */
+export type StrategiesView = 'all' | 'ranked' | 'on-trial' | 'review';
+
+const VIEWS: readonly { id: StrategiesView; label: string; admin?: boolean }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'ranked', label: 'Ranked' },
+  { id: 'on-trial', label: 'On trial' },
+  { id: 'review', label: 'To review', admin: true },
+];
+
+/** A `?view=` value as a view this person may see; anything else is All. */
+export function asView(value: string | null | undefined, admin: boolean): StrategiesView {
+  const view = VIEWS.find((v) => v.id === value);
+  return view && (!view.admin || admin) ? view.id : 'all';
+}
+
+/** The header's standfirst before a view has loaded its data. */
+const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
+  all: 'Every strategy, its status and how it does on trial.',
+  ranked: 'Every strategy side by side, ranked by its trial result.',
+  'on-trial': 'Each strategy on its own paper test book, next to your portfolio.',
+  review: 'Strategies on trial and whether each is ready to approve.',
+};
+
 /**
- * The Strategies page (`/strategies`), the reference table page: a summary
- * strip, filter pills with counts, a search, and one row per strategy with
- * its status, trial return, a 60-day trend line, worst drop, days on trial
- * and how you follow it. On phones each row is a list item.
+ * Strategies (`/strategies`, F2): one page with four views.
+ *
+ * - All: the reference table. Filter pills with counts, a search, and one
+ *   row per strategy with its one decision pill, trial return, a 60-day trend
+ *   line, worst drop, days on trial and how you follow it. On phones each
+ *   row is a card.
+ * - Ranked (was Leaderboard): side by side, ranked by trial result.
+ * - On trial (was Trial results): each test book against your portfolio.
+ * - To review (was Strategy review, admins): the approval queue.
+ *
+ * `?view=` keeps the view in the address, so old links redirect here.
+ * Every view refreshes itself (F119).
  */
 @Component({
   selector: 'app-strategies-page',
@@ -163,13 +224,17 @@ function capitalise(text: string): string {
   imports: [
     RouterLink,
     PageHeader,
-    StatTile,
+    PageTabs,
     DataTable,
     TableCell,
-    StatusPill,
+    DecisionPill,
     ModeStamp,
     Sparkline,
     DaysRing,
+    UpdatedAgo,
+    RankedView,
+    OnTrialView,
+    ReviewView,
     LoadingState,
     EmptyState,
     ErrorState,
@@ -182,12 +247,59 @@ export class StrategiesPage {
   private readonly shadowApi = inject(ShadowService);
   private readonly subscriptionsApi = inject(SubscriptionsService);
   private readonly portfolioCtx = inject(PortfolioContextService);
+  private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  /** Query params (`?status=shadow&q=mom`), so filters survive links and back. */
+  /** Query params (`?view=ranked`, `?status=shadow&q=mom`), so views and filters survive links and back. */
+  readonly view = input<string | undefined>();
   readonly status = input<string | undefined>();
   readonly q = input<string | undefined>();
+  /** `?strategy=<id>` opens On trial on that strategy (old /paper and /shadow links). */
+  readonly strategy = input<string | undefined>();
+
+  // Views ----------------------------------------------------------------------
+  protected readonly tabs = computed<PageTab[]>(() =>
+    VIEWS.filter((v) => !v.admin || this.session.isAdmin()).map((v) => ({
+      id: v.id,
+      label: v.label,
+    })),
+  );
+  protected readonly shownView = linkedSignal<StrategiesView>(() =>
+    asView(this.view(), this.session.isAdmin()),
+  );
+  /** The standfirst a view built from its data, set through its `lead` output. */
+  protected readonly viewLead = signal<{ view: StrategiesView; text: string } | null>(null);
+  protected readonly description = computed(() => {
+    const view = this.shownView();
+    if (view === 'all') return this.standfirst();
+    const lead = this.viewLead();
+    return lead?.view === view ? lead.text : VIEW_LEADS[view];
+  });
+
+  protected setView(value: string | null): void {
+    const view = asView(value, this.session.isAdmin());
+    this.shownView.set(view);
+    this.router
+      .navigate([], {
+        relativeTo: this.route,
+        queryParams: {
+          view: view === 'all' ? null : view,
+          status: view === 'all' ? (this.statusFilter() ?? null) : null,
+          q: view === 'all' ? this.search().trim() || null : null,
+          strategy: view === 'on-trial' ? (this.strategy() ?? null) : null,
+        },
+        replaceUrl: true,
+      })
+      .catch(() => undefined);
+  }
+
+  protected setLead(view: StrategiesView, text: string): void {
+    this.viewLead.set({ view, text });
+  }
+
+  // All view ---------------------------------------------------------------------
+  private readonly isAll = computed(() => this.shownView() === 'all');
 
   protected readonly statusFilter = linkedSignal<StrategyStatus | null>(() =>
     asStatus(this.status()),
@@ -197,6 +309,7 @@ export class StrategiesPage {
 
   /** Every strategy in one read: the pills count them and filter in the browser. */
   protected readonly strategies = resource({
+    params: () => (this.isAll() ? {} : undefined),
     loader: () => this.strategiesApi.list({ limit: FETCH_LIMIT }),
   });
 
@@ -220,11 +333,22 @@ export class StrategiesPage {
    * the list still shows when it fails (the columns stay empty).
    */
   protected readonly paper = resource({
+    params: () => (this.isAll() ? {} : undefined),
     loader: () => this.shadowApi.pnlSummaries({ limit: FETCH_LIMIT }),
+  });
+
+  /**
+   * The ranking's check results (approval check, robustness tests), for the
+   * one decision pill. A failure leaves the pill on the status alone.
+   */
+  protected readonly checks = resource({
+    params: () => (this.isAll() ? {} : undefined),
+    loader: () => this.strategiesApi.leaderboard({ sort: 'return', include_retired: true }),
   });
 
   /** Your subscriptions, for the Following column. A failure leaves it empty. */
   protected readonly subscriptions = resource({
+    params: () => (this.isAll() ? {} : undefined),
     loader: () => this.subscriptionsApi.list(),
   });
 
@@ -287,7 +411,8 @@ export class StrategiesPage {
       own && status && own.items.every((s) => s.status === status)
         ? [...items.filter((s) => s.status !== status), ...own.items]
         : items;
-    return withPerformance(merged, paper).map((r) => ({
+    const board = this.checks.hasValue() ? this.checks.value().rows : [];
+    return withPerformance(merged, paper, board).map((r) => ({
       ...r,
       curve: curves?.get(r.id) ?? null,
       following: following.get(r.id) ?? null,
@@ -335,34 +460,21 @@ export class StrategiesPage {
       : 'Every strategy, its status and how it does on trial.',
   );
 
-  // Summary strip --------------------------------------------------------------
-  protected readonly best = computed(() => bestReturn(this.rows()));
-  protected readonly worst = computed(() => worstDrop(this.rows()));
-  protected readonly trialDays = computed(() => {
-    const days = this.rows()
-      .filter((r) => r.status === 'shadow' && r.paper_days !== null)
-      .map((r) => r.paper_days!)
-      .sort((a, b) => a - b);
-    if (!days.length) return null;
-    return days.length === 1 ? `day ${days[0]}` : `day ${days[0]} to day ${days[days.length - 1]}`;
-  });
-  protected readonly approvedDetail = computed(() => {
-    const following = this.rows().filter((r) => r.status === 'active' && r.following).length;
-    return following ? `you follow ${following}` : null;
-  });
-  protected pct(value: number | null | undefined, signed = false): string {
-    return formatPercent(value ?? null, { signed });
-  }
-
   protected readonly columns: TableColumn<StrategyRow>[] = [
     { key: 'id', label: 'Strategy', mobile: 'title', value: (s) => s.name, help: false },
-    { key: 'status', label: 'Status', mobile: 'inline', value: (s) => STATUS_WORDS[s.status] },
+    {
+      key: 'status',
+      label: 'Status',
+      mobile: 'inline',
+      help: false,
+      value: (s) => s.decision.label,
+    },
     {
       key: 'paper_return',
       label: 'Trial return',
       format: 'signedPercent',
       tone: true,
-      mobile: 'figure',
+      mobile: 'show',
     },
     {
       key: 'curve',
@@ -393,12 +505,10 @@ export class StrategiesPage {
     return status ? STATUS_WORDS[status].toLowerCase() : '';
   });
 
-  protected refresh(): void {
-    this.strategies.reload();
-    this.byStatus.reload();
-    this.paper.reload();
-    this.subscriptions.reload();
-  }
+  /** Every All-view read refreshes each minute while the tab is visible (F119). */
+  protected readonly auto = autoRefresh(() =>
+    this.isAll() ? [this.strategies, this.paper, this.checks, this.subscriptions] : [],
+  );
 
   protected setStatus(value: StrategyStatus | null): void {
     this.statusFilter.set(value);
@@ -419,6 +529,7 @@ export class StrategiesPage {
       .navigate([], {
         relativeTo: this.route,
         queryParams: { status: this.statusFilter() ?? null, q: this.search().trim() || null },
+        queryParamsHandling: 'merge',
         replaceUrl: true,
       })
       .catch(() => undefined);

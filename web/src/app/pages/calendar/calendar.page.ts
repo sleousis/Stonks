@@ -21,6 +21,7 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import {
   type AgendaDay,
   type AgendaItem,
@@ -80,7 +81,7 @@ const ROW_STEP = 120;
 
 const SCOPES: SegmentOption<CalendarScope>[] = [
   { value: 'holdings', label: 'Your holdings' },
-  { value: 'watchlists', label: 'Watchlists' },
+  { value: 'watchlists', label: 'My lists' },
   { value: 'tickers', label: 'Tickers' },
   { value: 'all', label: 'Everything' },
 ];
@@ -116,6 +117,7 @@ interface DayRange {
     DataPlanNote,
     DataTable,
     TableCell,
+    TickerInput,
   ],
   templateUrl: './calendar.page.html',
   styleUrl: './calendar.page.scss',
@@ -132,9 +134,16 @@ export class CalendarPage implements OnInit {
 
   protected readonly scopes = SCOPES;
   protected readonly scope = signal<CalendarScope>('holdings');
+  /** Below 1100px the filters start folded (F78); from 1100px they always show. */
+  protected readonly filtersOpen = signal(false);
+  /** What the folded filters are set to, on their one row: "Your holdings, 5 Dec to 4 Jan". */
+  protected readonly filterSummary = computed(() => {
+    const who = SCOPES.find((s) => s.value === this.scope())?.label ?? '';
+    return `${who}, ${formatDate(this.start())} to ${formatDate(this.end())}`;
+  });
   protected readonly watchlistId = signal<string | null>(null);
-  /** What is typed; `tickers` is what was last shown. */
-  protected readonly tickersText = signal('');
+  /** The ticker field's value; `tickers` is what was last shown. */
+  protected readonly tickerDraft = signal<string[]>([]);
   private readonly tickers = signal<readonly string[]>([]);
   /** The window of earnings, dividends and releases: the next 30 days. */
   private readonly ahead = signal<DayRange>({
@@ -279,6 +288,10 @@ export class CalendarPage implements OnInit {
       plural(v.economic.length, 'economic release', 'economic releases'),
     ];
     const { start, end } = this.ahead();
+    const range = `from ${formatDate(start)} to ${formatDate(end)}`;
+    if (v.earnings.length + v.dividends.length + v.economic.length === 0) {
+      return `No earnings, ex-dividend dates or economic releases ${range}.`;
+    }
     return `${parts[0]}, ${parts[1]} and ${parts[2]} from ${formatDate(start)} to ${formatDate(end)}.`;
   });
 
@@ -400,7 +413,7 @@ export class CalendarPage implements OnInit {
     if (t) {
       const tickers = parseTickers(t);
       this.scope.set('tickers');
-      this.tickersText.set(tickers.join(', '));
+      this.tickerDraft.set(tickers);
       this.tickers.set(tickers);
     }
     const countries = parseCountries(this.country() ?? '');
@@ -422,7 +435,13 @@ export class CalendarPage implements OnInit {
   }
 
   protected apply(): void {
-    this.tickers.set(parseTickers(this.tickersText()));
+    this.tickers.set([...this.tickerDraft()]);
+  }
+
+  /** A pick, a paste or a whole list shows its events at once. */
+  protected setTickers(tickers: string[]): void {
+    this.tickerDraft.set(tickers);
+    this.apply();
   }
 
   protected applyCountries(): void {

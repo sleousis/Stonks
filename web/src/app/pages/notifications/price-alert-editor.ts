@@ -8,6 +8,7 @@ import {
   output,
   signal,
   untracked,
+  viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -17,13 +18,15 @@ import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { settleTickerFields } from '../ticker-settle';
 import { type AlertCondition, CONDITIONS, conditionText, targetText } from './price-alert-text';
 
 type Target = 'ticker' | 'watchlist';
 
 const TARGETS: SegmentOption<Target>[] = [
   { value: 'ticker', label: 'One ticker' },
-  { value: 'watchlist', label: 'A watchlist' },
+  { value: 'watchlist', label: 'One of my lists' },
 ];
 
 /**
@@ -38,7 +41,7 @@ const TARGETS: SegmentOption<Target>[] = [
 @Component({
   selector: 'app-price-alert-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Segmented, PermissionNote],
+  imports: [RouterLink, Segmented, PermissionNote, TickerInput],
   template: `
     <section class="panel" aria-labelledby="alert-editor-title">
       <div class="panel-head">
@@ -57,26 +60,17 @@ const TARGETS: SegmentOption<Target>[] = [
             <app-segmented label="Watch" [options]="targets" [(value)]="target" />
           </div>
           @if (target() === 'ticker') {
-            <div class="field">
-              <label for="pa-ticker">Ticker</label>
-              <input
-                id="pa-ticker"
-                class="input"
-                autocomplete="off"
-                autocapitalize="characters"
-                placeholder="AAPL.US"
-                [value]="ticker()"
-                [attr.aria-invalid]="!!errors()['ticker']"
-                [attr.aria-describedby]="errors()['ticker'] ? 'pa-ticker-error' : null"
-                (input)="ticker.set($any($event.target).value.toUpperCase())"
-              />
-              @if (errors()['ticker']; as e) {
-                <span id="pa-ticker-error" class="hint error">{{ e }}</span>
-              }
-            </div>
+            <app-ticker-input
+              label="Ticker"
+              idPrefix="pa-ticker"
+              [single]="true"
+              [tickers]="ticker() ? [ticker()] : []"
+              [error]="errors()['ticker'] ?? null"
+              (tickersChange)="ticker.set($event[0] ?? '')"
+            />
           } @else {
             <div class="field">
-              <label for="pa-watchlist">Watchlist</label>
+              <label for="pa-watchlist">List</label>
               <select
                 id="pa-watchlist"
                 class="input"
@@ -86,7 +80,7 @@ const TARGETS: SegmentOption<Target>[] = [
                 "
                 (change)="watchlist.set($any($event.target).value)"
               >
-                <option value="" [selected]="!watchlist()">Pick a watchlist</option>
+                <option value="" [selected]="!watchlist()">Pick a list</option>
                 @for (w of watchlists(); track w.id) {
                   <option [value]="w.id" [selected]="w.id === watchlist()">
                     {{ w.name }} ({{ w.tickers.length }})
@@ -97,7 +91,7 @@ const TARGETS: SegmentOption<Target>[] = [
                 <span id="pa-watchlist-error" class="hint error">{{ e }}</span>
               } @else if (watchlists().length === 0) {
                 <span id="pa-watchlist-hint" class="hint">
-                  You have no watchlists yet. <a routerLink="/watchlists">Make one</a>.
+                  You have no lists yet. <a routerLink="/watchlists">Make one</a>.
                 </span>
               } @else {
                 <span id="pa-watchlist-hint" class="hint">
@@ -294,7 +288,7 @@ export class PriceAlertEditor {
         out['ticker'] = 'Enter a ticker, like AAPL.US.';
       }
       if (this.target() === 'watchlist' && !this.watchlist()) {
-        out['watchlist'] = 'Pick a watchlist.';
+        out['watchlist'] = 'Pick a list.';
       }
     }
     if (this.condition() === 'moves_pct') {
@@ -310,8 +304,12 @@ export class PriceAlertEditor {
     return out;
   });
 
+  /** The ticker fields, so a submit waits for typed codes to be checked first. */
+  private readonly tickerFields = viewChildren(TickerInput);
+
   async save(): Promise<void> {
     this.tried.set(true);
+    await settleTickerFields(this.tickerFields());
     if (Object.keys(this.errors()).length) return;
     const moves = this.condition() === 'moves_pct';
     const thresholds = {

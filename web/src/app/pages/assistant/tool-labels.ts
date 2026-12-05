@@ -41,7 +41,7 @@ const TOOL_LABELS: Readonly<Record<string, string>> = {
   list_strategies: 'List strategies',
   get_strategy: 'Read a strategy',
   get_strategy_history: 'Read strategy history',
-  get_golive_report: 'Read the go-live checks',
+  get_golive_report: 'Read the approval checks',
   get_leaderboard: 'Read the leaderboard',
   get_tear_sheet: 'Read a tear sheet',
   list_subscriptions: 'List the strategies you follow',

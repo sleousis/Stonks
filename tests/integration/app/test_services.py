@@ -286,6 +286,17 @@ def test_orders_and_fills_filters(services, seeded):
         services.orders.orders(ticker="NOPE", limit=10, offset=0, portfolio_id="pf_default").total
         == 0
     )
+
+    # Several statuses, comma separated, match any of them (the console's
+    # Working, Filled and Not filled filters).
+    def by_status(status: str) -> int:
+        return services.orders.orders(
+            status=status, limit=10, offset=0, portfolio_id="pf_default"
+        ).total
+
+    assert by_status("filled") == 1
+    assert by_status("pending,submitted,partially_filled") == 0
+    assert by_status("rejected, filled") == 1
     fills = services.orders.fills(
         tick_id=seeded["tick_id"], limit=10, offset=0, portfolio_id="pf_default"
     )

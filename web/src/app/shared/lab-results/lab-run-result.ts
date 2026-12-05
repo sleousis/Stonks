@@ -164,9 +164,11 @@ function paramText(v: unknown): string {
 
     @if (r.benchmark) {
       <section aria-labelledby="lr-bench-title">
-        <h3 id="lr-bench-title">Against the benchmark</h3>
+        <!-- Its own name: a backtest result beside it (Studio's Test tab) has
+             "Against the benchmark" too, and landmarks must be unique. -->
+        <h3 id="lr-bench-title">Best settings against the benchmark</h3>
         <p class="muted bench-name">{{ benchName() }}</p>
-        <app-figure-grid label="Against the benchmark" [figures]="benchHeadline()" />
+        <app-figure-grid label="Best settings against the benchmark" [figures]="benchHeadline()" />
         <details class="bench-all">
           <summary>All figures</summary>
           <app-figure-grid label="All benchmark figures" [figures]="bench()" />

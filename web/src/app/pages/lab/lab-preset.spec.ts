@@ -7,6 +7,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { tickerChips } from '../../../testing/ticker-field';
 import { tick } from '../../../testing/http';
 import { STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
@@ -125,7 +126,7 @@ describe('LabPage with ?strategy=', () => {
       `#lab-simple input[value="${MOMENTUM.class_path}"]`,
     );
     expect(picked?.checked).toBe(true);
-    expect(el.querySelector<HTMLTextAreaElement>('#st-tickers')?.value).toBe('SPY.US');
+    expect(tickerChips(el, 'st-tickers')).toEqual(['SPY.US']);
     expect(el.querySelector('#lab-simple')!.textContent).not.toContain('Lookback');
   });
 

@@ -126,14 +126,11 @@ tbody tr:hover td {
   background: var(--sunk);
 }
 
+// The help tip follows its label, in right-aligned columns too: "Return ?".
 .th-inner {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-
-  th.end & {
-    flex-direction: row-reverse;
-  }
 }
 
 .sort {
@@ -288,6 +285,14 @@ tbody tr:hover td {
       font-weight: var(--weight-regular);
       letter-spacing: normal;
     }
+  }
+
+  // Long text in a card: no two-line row height, no 40ch cap.
+  td.wrap {
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    padding-block: 0;
   }
 
   // The name: first on the top line, with a side tag or status inline.

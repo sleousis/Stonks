@@ -16,9 +16,9 @@ export function aboveText(a: Breadth['above_50']): string {
 /**
  * How many stocks take part in the market's move (roadmap 23.14): rises and
  * falls, the share above the 50 and 200 day averages, new one year highs and
- * lows, and distribution days on the index: a split bar of rises against
- * falls, four figures, and a callout reading them in plain sentences.
- * Display only: nothing here trades.
+ * lows, and heavy selling days on the index. Today shows the split bar of
+ * rises against falls and one plain sentence; the four figures and the
+ * other sentences wait behind Details (F43). Display only: nothing trades.
  */
 @Component({
   selector: 'app-breadth-card',
@@ -53,61 +53,68 @@ export function aboveText(a: Breadth['above_50']): string {
             </div>
             <p class="split-labels num" aria-hidden="true">
               <span class="gain">{{ upWord() }}</span>
-              @if (ratio(); as r) {
-                <span class="ratio">{{ r }}</span>
-              }
               <span class="loss">{{ downWord() }}</span>
             </p>
-            <p class="visually-hidden">{{ upDown() }}. {{ ratio() }}</p>
-            <dl class="figures">
-              <div>
-                <dt>Above 50 day average</dt>
-                <dd>
-                  <span class="stat-figure">{{ pct(v.above_50) }}</span>
-                  <span class="of">{{ ofText(v.above_50) }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Above 200 day average</dt>
-                <dd>
-                  <span class="stat-figure">{{ pct(v.above_200) }}</span>
-                  <span class="of">{{ ofText(v.above_200) }}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>New highs and lows</dt>
-                <dd>
-                  <span class="visually-hidden">{{ highsLows() }}</span>
-                  <span aria-hidden="true">
-                    <span class="stat-figure">{{ v.new_highs }}</span>
-                    <span class="of">highs</span>
-                    <span class="stat-figure">{{ v.new_lows }}</span>
-                    <span class="of">lows</span>
-                  </span>
-                </dd>
-              </div>
-              @if (v.distribution_days !== null && v.distribution_days !== undefined) {
-                <div>
-                  <dt>Distribution days</dt>
-                  <dd>
-                    <span class="stat-figure">{{ v.distribution_days }}</span>
-                    <span class="of">in {{ v.distribution_window }} sessions</span>
-                    <span class="meaning">{{ distributionMeaning() }}</span>
-                  </dd>
-                </div>
-              }
-            </dl>
           }
-          <div class="callout reading">
-            <ul class="lines" aria-label="What the numbers mean">
-              @for (line of v.lines; track line.key) {
-                <li [class]="'line ' + line.tone">{{ line.text }}</li>
+          <!-- One plain sentence; the figures wait behind Details (F43). -->
+          @if (v.lines[0]; as lead) {
+            <p class="lead-line">{{ lead.text }}</p>
+          }
+          @if (v.as_of || v.lines.length > 1) {
+            <details class="more">
+              <summary><span class="disclosure-chev" aria-hidden="true"></span>Details</summary>
+              @if (v.as_of) {
+                <dl class="figures">
+                  <div>
+                    <dt>Above their 50 day average</dt>
+                    <dd>
+                      <span class="stat-figure">{{ pct(v.above_50) }}</span>
+                      <span class="of">{{ ofText(v.above_50) }}</span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Above their 200 day average</dt>
+                    <dd>
+                      <span class="stat-figure">{{ pct(v.above_200) }}</span>
+                      <span class="of">{{ ofText(v.above_200) }}</span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>At a one year high or low</dt>
+                    <dd>
+                      <span class="visually-hidden">{{ highsLows() }}</span>
+                      <span aria-hidden="true">
+                        <span class="stat-figure">{{ v.new_highs }}</span>
+                        <span class="of">highs</span>
+                        <span class="stat-figure">{{ v.new_lows }}</span>
+                        <span class="of">lows</span>
+                      </span>
+                    </dd>
+                  </div>
+                  @if (v.distribution_days !== null && v.distribution_days !== undefined) {
+                    <div>
+                      <dt>Heavy selling days</dt>
+                      <dd>
+                        <span class="stat-figure">{{ v.distribution_days }}</span>
+                        <span class="of">in {{ v.distribution_window }} sessions</span>
+                        <span class="meaning">{{ distributionMeaning() }}</span>
+                      </dd>
+                    </div>
+                  }
+                </dl>
               }
-            </ul>
-            <p class="hint">
-              Measured over {{ universe() }}. For context only, nothing trades on it.
-            </p>
-          </div>
+              @if (v.lines.length > 1) {
+                <ul class="lines" aria-label="What the numbers mean">
+                  @for (line of v.lines.slice(1); track line.key) {
+                    <li [class]="'line ' + line.tone">{{ line.text }}</li>
+                  }
+                </ul>
+              }
+            </details>
+          }
+          <p class="hint">
+            Measured over {{ universe() }}. For context only, nothing trades on it.
+          </p>
         </div>
       }
     </section>
@@ -148,9 +155,24 @@ export function aboveText(a: Breadth['above_50']): string {
       margin-top: calc(var(--space-2) * -1);
       font-size: var(--text-xs);
     }
-    .ratio {
-      color: var(--muted);
-      text-align: center;
+    .lead-line {
+      font-size: var(--text-md);
+    }
+    .more summary {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--touch-min);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+      cursor: pointer;
+      list-style: none;
+    }
+    .more summary::-webkit-details-marker {
+      display: none;
+    }
+    .more[open] .lines {
+      margin-top: var(--space-3);
     }
     /* The four figures: a 2x2 grid on hairlines. */
     .figures {
@@ -233,10 +255,6 @@ export class BreadthCard {
   protected readonly upDown = computed(() => {
     const v = this.b();
     return v ? `${formatNumber(v.advancers)} up, ${formatNumber(v.decliners)} down` : '';
-  });
-  protected readonly ratio = computed(() => {
-    const r = this.b()?.advance_decline_ratio;
-    return r === null || r === undefined ? null : `${formatNumber(r, { digits: 2 })} up per down`;
   });
   protected readonly highsLows = computed(() => {
     const v = this.b();

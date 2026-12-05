@@ -156,8 +156,8 @@ export function itemWords(item: DriftItemView): string {
     }
     .report[data-state='halted'],
     .report[data-state='unhealthy'] {
-      padding-left: var(--space-4);
-      box-shadow: inset 3px 0 0 var(--down);
+      padding-inline: var(--space-4);
+      background: var(--down-soft);
     }
     .report-head {
       display: flex;

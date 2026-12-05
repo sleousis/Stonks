@@ -69,7 +69,7 @@ describe('StageBar (UX-64)', () => {
     );
   });
 
-  it('folds the go-live check under the bar with a fix per failing check (UX-28)', () => {
+  it('folds the approval check under the bar with a fix per failing check (UX-28)', () => {
     const report = goLiveReport('mom_1a2b3c4d', false);
     report.checks.push({
       name: 'promotion_preset',
@@ -93,5 +93,20 @@ describe('StageBar (UX-64)', () => {
     expect(el.querySelector('.next')).toBeNull();
     expect(el.querySelector('details')).toBeNull();
     expect(el.querySelector('.panel')).toBeNull();
+  });
+});
+
+describe('approvedLine (F10)', () => {
+  it('says how it was approved, never "passed" for an override', async () => {
+    const { approvedLine } = await import('./stage-bar');
+    expect(approvedLine(true, { passed: 2, total: 10 })).toBe(
+      'Approved by an admin override. 2 of 10 checks pass.',
+    );
+    expect(approvedLine(false, { passed: 10, total: 10 })).toBe(
+      'Passed the approval check. People can follow it.',
+    );
+    expect(approvedLine(false, { passed: 8, total: 10 })).toBe(
+      'Passed the approval check when approved. 8 of 10 checks pass now.',
+    );
   });
 });

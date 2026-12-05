@@ -273,7 +273,7 @@
 .actions {
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: var(--z-sticky);
   display: grid;
   padding: var(--space-3) 0;
   border-top: 1px solid var(--rule);
@@ -296,7 +296,7 @@
 }
 
 .ticker {
-  font-weight: 650;
+  font-weight: var(--weight-bold);
 }
 
 .job-note {

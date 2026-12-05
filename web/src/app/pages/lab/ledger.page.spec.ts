@@ -177,6 +177,10 @@ describe('LedgerRunPage', () => {
     expect([...el.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toContain('Ran');
     expect(el.textContent).toContain('It stops working when trends vanish.');
     expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/lab/ledger');
+    // The run is the page title: its strategy and when it started.
+    expect(el.querySelector('h1')!.textContent).toContain(', ');
+    expect(el.querySelector('h1')!.textContent).not.toBe('Lab');
+    expect(el.querySelector('app-export-button')).not.toBeNull();
     await labelsFrom(http, fixture);
     expect(el.querySelector('.tiles')!.textContent).toContain('Sharpe');
     http.verify();
@@ -253,6 +257,33 @@ describe('LedgerRunPage', () => {
       http.verify();
     });
   }
+
+  it('says a missing run is gone, links back and offers no export', async () => {
+    TestBed.configureTestingModule({
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LedgerRunPage);
+    fixture.componentRef.setInput('runId', 'nope');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/lab/ledger/nope')).flush(
+      { title: 'Not found', status: 404, detail: "no lab run 'nope' in the trial ledger" },
+      { status: 404, statusText: 'Not Found' },
+    );
+    http.match('/api/catalog/strategies').forEach((r) => r.flush(CATALOG));
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('No such lab run');
+    expect(el.textContent).not.toContain('trial ledger');
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('app-export-button')).toBeNull();
+    expect(el.querySelector('a.btn[href="/lab/ledger"]')).not.toBeNull();
+    expect(el.querySelector('h1')!.textContent!.trim()).toBe('Lab');
+    http.match(() => true).forEach((r) => r.flush([]));
+  });
 
   it('hides a raw error from a trader even if one arrives', async () => {
     TestBed.configureTestingModule({

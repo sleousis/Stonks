@@ -106,6 +106,8 @@ let nextId = 0;
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
+
     :host {
       display: grid;
       gap: var(--space-2);
@@ -193,7 +195,7 @@ let nextId = 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 38px;
+      min-height: var(--control-h);
       padding: 0 var(--space-2);
       border: 1px solid transparent;
       border-radius: var(--r-tag);
@@ -202,6 +204,18 @@ let nextId = 0;
       font-weight: var(--weight-label);
       text-align: center;
       cursor: pointer;
+    }
+    /* Touch and phones: each mode is a 44px target. The radio fills the
+       label, so its hit area grows with it. */
+    @include bp.coarse {
+      .mode {
+        min-height: var(--touch-min);
+      }
+    }
+    @include bp.phone {
+      .mode {
+        min-height: var(--touch-min);
+      }
     }
     .mode input {
       position: absolute;

@@ -6,19 +6,49 @@ import { ExecutionService } from '../../api/execution.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { book } from '../../../testing/portfolio-fixtures';
-import { RebalancePage, algoText, parseTargets, skipText } from './rebalance.page';
+import { RebalancePage, algoText, rowsToTargets, skipText, totalLine } from './rebalance.page';
 
 describe('rebalance helpers', () => {
-  it('parses weights as fractions or percents', () => {
-    expect(parseTargets('aapl.us=30%\nMSFT.US=0.2, ')).toEqual([
+  it('reads the target rows as fractions (F71)', () => {
+    expect(
+      rowsToTargets([
+        { ticker: 'aapl.us', weight: '30' },
+        { ticker: '', weight: '' },
+        { ticker: 'MSFT.US', weight: '20' },
+      ]),
+    ).toEqual([
       { ticker: 'AAPL.US', weight: 0.3 },
       { ticker: 'MSFT.US', weight: 0.2 },
     ]);
   });
 
-  it('names a line it cannot read', () => {
-    expect(parseTargets('AAPL.US')).toBe('"AAPL.US" is not TICKER=WEIGHT');
-    expect(parseTargets('AAPL.US=-1')).toBe('"AAPL.US=-1" is not TICKER=WEIGHT');
+  it('names a row it cannot read', () => {
+    expect(rowsToTargets([{ ticker: 'AAPL.US', weight: '' }])).toBe(
+      'Give AAPL.US a weight from 0 to 100%.',
+    );
+    expect(rowsToTargets([{ ticker: '', weight: '10' }])).toBe('Pick a ticker for every weight.');
+    expect(
+      rowsToTargets([
+        { ticker: 'A.US', weight: '10' },
+        { ticker: 'a.us', weight: '5' },
+      ]),
+    ).toBe('A.US is listed twice.');
+    expect(
+      rowsToTargets([
+        { ticker: 'A.US', weight: '70' },
+        { ticker: 'B.US', weight: '40' },
+      ]),
+    ).toBe('The weights add up to more than 100%.');
+    expect(rowsToTargets([])).toBe('Add at least one ticker and its weight.');
+  });
+
+  it('keeps a running total with the cash left', () => {
+    expect(totalLine([{ weight: '30' }, { weight: '50' }])).toBe(
+      'Targets add up to 80%. 20% stays in cash.',
+    );
+    expect(totalLine([{ weight: '70' }, { weight: '40' }])).toBe(
+      'Targets add up to 110%, more than 100%.',
+    );
   });
 
   it('says why a line has no trade', () => {
@@ -66,7 +96,7 @@ describe('RebalancePage', () => {
     vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
     const fixture = TestBed.createComponent(RebalancePage);
     const page = fixture.componentInstance as unknown as {
-      targetsText: string;
+      rows: { set(rows: { id: number; ticker: string; weight: string }[]): void };
       preview(): Promise<void>;
       write(): Promise<void>;
       plan: () => unknown;
@@ -77,10 +107,10 @@ describe('RebalancePage', () => {
 
   it('never writes tickets for targets other than the previewed plan', async () => {
     const { page, api } = setup();
-    page.targetsText = 'AAPL.US=50%';
+    page.rows.set([{ id: 0, ticker: 'AAPL.US', weight: '50' }]);
     await page.preview();
     expect(page.plan()).not.toBeNull();
-    page.targetsText = 'MSFT.US=100%';
+    page.rows.set([{ id: 0, ticker: 'MSFT.US', weight: '100' }]);
     await page.write();
     expect(api.confirm).not.toHaveBeenCalled();
     expect(page.plan()).toBeNull();
@@ -88,7 +118,7 @@ describe('RebalancePage', () => {
 
   it('never writes tickets for another portfolio than the previewed one', async () => {
     const { page, api, current } = setup();
-    page.targetsText = 'AAPL.US=50%';
+    page.rows.set([{ id: 0, ticker: 'AAPL.US', weight: '50' }]);
     await page.preview();
     current.set(book({ id: 'pf_2', name: 'Other', trading: 'live' }));
     await page.write();
@@ -118,7 +148,7 @@ describe('RebalancePage', () => {
 
   it('writes the previewed plan', async () => {
     const { page, api } = setup();
-    page.targetsText = 'AAPL.US=50%';
+    page.rows.set([{ id: 0, ticker: 'AAPL.US', weight: '50' }]);
     await page.preview();
     await page.write();
     expect(api.confirm).toHaveBeenCalledWith(

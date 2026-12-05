@@ -1,4 +1,5 @@
 import {
+  engineServes,
   engineState,
   errorLines,
   latencySummary,
@@ -61,5 +62,13 @@ describe('live words', () => {
       { name: 'a', count: 1 },
       { name: 'b', count: 1 },
     ]);
+  });
+});
+
+describe('engineServes', () => {
+  it('names the books and the market an engine serves (F123)', () => {
+    expect(engineServes({ live: true, calendar: 'XNYS' })).toBe('Real-money books, US market');
+    expect(engineServes({ live: false, calendar: '24/7' })).toBe('Paper books, around the clock');
+    expect(engineServes({ live: false, calendar: 'XTKS' })).toBe('Paper books, XTKS');
   });
 });

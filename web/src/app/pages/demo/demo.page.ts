@@ -2,9 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
+  input,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -60,17 +63,16 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
     } @else if (!demo.hasValue()) {
       <app-loading-state label="Loading the demo" [rows]="4" />
     } @else if (!view()?.exists) {
-      <section class="page-section">
+      <div class="start">
         <app-empty-state
-          compact
           title="See Stonks with sample data"
           message="Open a demo portfolio: five made-up holdings and a year of made-up prices. It never touches your real books, and you can remove it at any time."
         >
-          <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="open()">
+          <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="openDemo()">
             {{ busy() ? 'Opening…' : 'Open the demo' }}
           </button>
         </app-empty-state>
-      </section>
+      </div>
     } @else {
       @let d = view()!;
       <p class="band demo-band" role="note">
@@ -318,7 +320,21 @@ export class DemoPage {
     return formatDate(value);
   }
 
-  protected async open(): Promise<void> {
+  /**
+   * `?open=1`: "See a demo" opens the demo straight away, rather than a page
+   * with one more button (F45). Once per visit, so removing it stays removed,
+   * also after a reload that finds the demo already open.
+   */
+  readonly open = input<string | undefined>();
+  private autoOpened = false;
+  private readonly autoOpen = effect(() => {
+    if (this.open() !== '1' || this.autoOpened || !this.demo.hasValue()) return;
+    this.autoOpened = true;
+    if (untracked(() => this.view()?.exists)) return;
+    untracked(() => void this.openDemo());
+  });
+
+  protected async openDemo(): Promise<void> {
     this.busy.set(true);
     try {
       this.override.set(await this.api.open());

@@ -141,13 +141,17 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
                           <span class="day num">{{ c.day }}</span>
                           @if (c.pnl !== null) {
                             <span class="amt num">{{ money(c.pnl) }}</span>
+                            <span class="amt-short num" aria-hidden="true">{{ short(c.pnl) }}</span>
                             <span class="visually-hidden">{{ count(c.trades, 'trade') }}</span>
                           }
                         }
                       </td>
                     }
                     <td class="week num" [class]="tone(w.total)">
-                      {{ w.total === null ? '' : money(w.total) }}
+                      @if (w.total !== null) {
+                        <span class="amt-full">{{ money(w.total) }}</span>
+                        <span class="amt-short" aria-hidden="true">{{ short(w.total) }}</span>
+                      }
                     </td>
                   </tr>
                 }
@@ -233,6 +237,19 @@ export class JournalCalendar {
   protected money(value: number | null | undefined): string {
     const base = this.calendar.hasValue() ? this.calendar.value().base_currency : 'USD';
     return formatMoney(value, { currency: base, signed: true });
+  }
+
+  /**
+   * A figure that fits a phone's day square: signed, whole units, thousands
+   * as k (+205, -1.2k). The full amount stays in the cell for screen readers.
+   */
+  protected short(value: number): string {
+    const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+    const abs = Math.abs(value);
+    if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}m`;
+    if (abs >= 10_000) return `${sign}${Math.round(abs / 1000)}k`;
+    if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(1)}k`;
+    return `${sign}${Math.round(abs)}`;
   }
 
   protected tone(value: number | null): string {

@@ -168,6 +168,7 @@ describe('SessionStrip', () => {
     me,
     can: (p: Permission) => allowed(me(), p),
     isAdmin: () => me()?.role === 'admin',
+    viaSession: () => true,
     csrfToken: () => null,
   };
 
@@ -188,6 +189,9 @@ describe('SessionStrip', () => {
     const fixture = TestBed.createComponent(SessionStrip);
     fixture.detectChanges();
     await tick();
+    fixture.detectChanges();
+    // The halt actions load in a @defer block.
+    await fixture.whenStable();
     fixture.detectChanges();
     return fixture;
   }
@@ -233,6 +237,28 @@ describe('SessionStrip', () => {
     expect(next.getAttribute('aria-label')).toBeNull();
     expect(spokenText(next)).toBe('Next: Trading run at Mon 20:45. Open Today.');
     expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('calm');
+  });
+
+  it('shows an orange "Scheduler stopped" chip instead of a countdown when no scheduler is alive (F5)', async () => {
+    overview.mockResolvedValue({ ...schedule(), running: false });
+    const el = await renderEl();
+    expect(el.querySelector('a.next:not(.stopped)')).toBeNull();
+    expect(el.querySelector('.clock')).toBeNull();
+    const chip = el.querySelector('.next.stopped')!;
+    expect(chip.textContent).toContain('Scheduler stopped: no run will fire');
+    // A trader cannot open the schedule: plain text, no link.
+    expect(chip.tagName).toBe('P');
+    expect(el.textContent).not.toContain('No trading run scheduled');
+  });
+
+  it('links an admin from the "Scheduler stopped" chip to the schedule (F5)', async () => {
+    me.set(ADMIN);
+    overview.mockResolvedValue({ ...schedule(), running: false });
+    const chip = (await renderEl()).querySelector<HTMLAnchorElement>('a.next.stopped')!;
+    expect(chip.getAttribute('href')).toBe('/ops/schedule');
+    expect(chip.getAttribute('aria-label')).toBe(
+      'Scheduler stopped: no run will fire. Open the schedule.',
+    );
   });
 
   it('links an admin from the next run to the schedule', async () => {
@@ -313,7 +339,7 @@ describe('SessionStrip', () => {
     expect(el.querySelector('app-day-spine .seg[data-kind="regular"]')).not.toBeNull();
   });
 
-  it('turns red while a kill switch is on and links an admin to the halts page', async () => {
+  it('turns red while a kill switch is on and gives an admin the same resume ticket (F85)', async () => {
     me.set(ADMIN);
     active.set([{ id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView]);
     const el = await renderEl();
@@ -321,7 +347,9 @@ describe('SessionStrip', () => {
     expect(strip.getAttribute('data-tone')).toBe('kill');
     expect(strip.textContent).toContain('Trading stopped.');
     expect(strip.textContent).toContain('Every portfolio');
-    expect(strip.querySelector('a.strip-link')!.getAttribute('href')).toBe('/ops/halts');
+    // No link away to the halts page: an admin may end even a global switch here.
+    expect(strip.querySelector('a[href="/ops/halts"]')).toBeNull();
+    expect(strip.querySelector('button.resume')!.textContent!.trim()).toBe('Resume');
   });
 
   it("tells a trader who may lift an admin's kill switch, with no link to an admin page (F11)", async () => {
@@ -443,8 +471,8 @@ describe('SessionStrip', () => {
       const picked = el.querySelector<HTMLInputElement>('input[name="kill-sheet-scope"]:checked')!;
       expect(picked.value).toBe('portfolio');
       expect(picked.closest('label')!.textContent).toContain('Main book');
-      // The stamp sits by the button, the reason is filled in.
-      expect(el.querySelector('.kill-form .sheet-actions .stamp')!.textContent).toContain('PAPER');
+      // The stamp sits by the title, the reason is filled in.
+      expect(el.querySelector('.kill-form .kill-head .stamp')!.textContent).toContain('PAPER');
       expect(el.querySelector<HTMLInputElement>('#kill-sheet-reason')!.value).toBe(
         DEFAULT_KILL_REASON,
       );
@@ -535,7 +563,7 @@ describe('SessionStrip', () => {
       expect(stop.classList).toContain('live');
       stop.click();
       fixture.detectChanges();
-      expect(el.querySelector('.kill-form .sheet-actions .stamp')!.textContent).toContain('LIVE');
+      expect(el.querySelector('.kill-form .kill-head .stamp')!.textContent).toContain('LIVE');
     });
 
     it('lets admins stop every portfolio; viewers never see the control', async () => {

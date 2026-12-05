@@ -10,7 +10,10 @@ import {
   signal,
 } from '@angular/core';
 
+import { RouterLink } from '@angular/router';
+
 import { JournalService } from '../../api/journal.service';
+import { ApiError } from '../../core/http/api-error';
 import type { JournalTradeDetailView, JournalTradeView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, toneClass } from '../../core/format/format';
@@ -20,7 +23,7 @@ import { DateTimePipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
-import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import {
   exitLabel,
   formatHolding,
@@ -55,6 +58,8 @@ const STOP_SOURCES: Record<string, string> = {
     PageHeader,
     PermissionNote,
     Segmented,
+    RouterLink,
+    EmptyState,
     ErrorState,
     LoadingState,
     MoneyPipe,
@@ -70,175 +75,191 @@ const STOP_SOURCES: Record<string, string> = {
       backLabel="Journal"
     />
 
-    @if (trade.error(); as err) {
+    @if (missing()) {
+      <app-empty-state
+        icon="search"
+        title="This trade is not in your journal"
+        message="The link may be wrong, or the trade belongs to another portfolio."
+      >
+        <a class="btn" routerLink="/journal">Open the journal</a>
+      </app-empty-state>
+    } @else if (trade.error(); as err) {
       <app-error-state title="Could not load this trade" [error]="err" (retry)="trade.reload()" />
     } @else if (!trade.hasValue()) {
       <app-loading-state label="Loading the trade" [rows]="5" />
     } @else {
       @let t = trade.value();
-      <section class="panel" aria-labelledby="legs-title">
-        <div class="panel-head">
-          <h2 id="legs-title">Entry and exits</h2>
-          <span class="num" [class]="tone(t.pnl)">{{ money(t.pnl, t.legs[0].currency) }}</span>
-        </div>
-        <ul class="legs">
-          @for (l of t.legs; track l.leg_id) {
-            <li class="leg">
-              <p class="leg-head">
-                <strong
-                  ><span class="num">{{ l.quantity | num }}</span> {{ t.ticker }}</strong
-                >
-                <span class="muted">{{ sleeve(t.sleeve, t.sleeve_name) }}, {{ t.side }}</span>
-              </p>
-              <dl class="facts">
-                <div>
-                  <dt>Entered</dt>
-                  <dd class="num">
-                    {{ l.entry_at | dateTime }} at
-                    {{ l.entry_price | money: { currency: l.currency } }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{{ l.is_open ? 'Last close' : 'Exited' }}</dt>
-                  <dd class="num">
-                    @if (!l.is_open) {
-                      {{ l.exit_at | dateTime }} at
-                    }
-                    {{ l.exit_price | money: { currency: l.currency } }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Held</dt>
-                  <dd>{{ holding(l.holding_days) }}</dd>
-                </div>
-                <div>
-                  <dt>P&amp;L</dt>
-                  <dd class="num" [class]="tone(l.pnl)">{{ money(l.pnl, l.currency) }}</dd>
-                </div>
-                <div>
-                  <dt>R multiple</dt>
-                  <dd class="num">{{ r(l.r_multiple) }}</dd>
-                </div>
-                <div>
-                  <dt>Worst move</dt>
-                  <dd class="num">{{ share(l.mae_pct, true) }}</dd>
-                </div>
-                <div>
-                  <dt>Best move</dt>
-                  <dd class="num">{{ share(l.mfe_pct, true) }}</dd>
-                </div>
-                <div>
-                  <dt>Exit efficiency</dt>
-                  <dd class="num">{{ share(l.exit_efficiency) }}</dd>
-                </div>
-                <div>
-                  <dt>Exit</dt>
-                  <dd>{{ exit(l) }}</dd>
-                </div>
-              </dl>
-              @if (l.stop_price !== null && l.stop_price !== undefined) {
-                <p class="muted">
-                  First stop {{ l.stop_price | money: { currency: l.currency } }}, from
-                  {{ stopSource(l.stop_source) }}. At risk:
-                  {{ l.risk_amount | money: { currency: l.currency } }}.
+      <div class="trade-layout">
+        <section class="panel" aria-labelledby="legs-title">
+          <div class="panel-head">
+            <h2 id="legs-title">Entry and exits</h2>
+            <span class="num" [class]="tone(t.pnl)">{{ money(t.pnl, t.legs[0].currency) }}</span>
+          </div>
+          <ul class="legs">
+            @for (l of t.legs; track l.leg_id) {
+              <li class="leg">
+                <p class="leg-head">
+                  <strong
+                    ><span class="num">{{ l.quantity | num }}</span> {{ t.ticker }}</strong
+                  >
+                  <span class="muted">{{ sleeve(t.sleeve, t.sleeve_name) }}, {{ t.side }}</span>
                 </p>
-              } @else {
-                <p class="muted">No stop is known for this trade, so it has no R multiple.</p>
-              }
-            </li>
-          }
-        </ul>
-      </section>
+                <dl class="facts">
+                  <div>
+                    <dt>Entered</dt>
+                    <dd class="num">
+                      {{ l.entry_price | money: { currency: l.currency } }}
+                      <span class="when">{{ l.entry_at | dateTime }}</span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ l.is_open ? 'Last close' : 'Exited' }}</dt>
+                    <dd class="num">
+                      {{ l.exit_price | money: { currency: l.currency } }}
+                      @if (!l.is_open) {
+                        <span class="when">{{ l.exit_at | dateTime }}</span>
+                      }
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Held</dt>
+                    <dd>{{ holding(l.holding_days) }}</dd>
+                  </div>
+                  <div>
+                    <dt>P&amp;L</dt>
+                    <dd class="num" [class]="tone(l.pnl)">{{ money(l.pnl, l.currency) }}</dd>
+                  </div>
+                  <div>
+                    <dt>R multiple</dt>
+                    <dd class="num">{{ r(l.r_multiple) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Worst move</dt>
+                    <dd class="num">{{ share(l.mae_pct, true) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Best move</dt>
+                    <dd class="num">{{ share(l.mfe_pct, true) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Exit efficiency</dt>
+                    <dd class="num">{{ share(l.exit_efficiency) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Exit</dt>
+                    <dd>{{ exit(l) }}</dd>
+                  </div>
+                </dl>
+                @if (l.stop_price !== null && l.stop_price !== undefined) {
+                  <p class="muted">
+                    First stop {{ l.stop_price | money: { currency: l.currency } }}, from
+                    {{ stopSource(l.stop_source) }}. At risk:
+                    {{ l.risk_amount | money: { currency: l.currency } }}.
+                  </p>
+                } @else {
+                  <p class="muted">No stop is known for this trade, so it has no R multiple.</p>
+                }
+              </li>
+            }
+          </ul>
+        </section>
 
-      <section class="panel" aria-labelledby="review-title">
-        <div class="panel-head">
-          <h2 id="review-title">Review</h2>
-        </div>
-        @if (canWrite()) {
-          <form class="review" (submit)="$event.preventDefault(); save()">
-            <div class="field">
-              <label for="tags">Tags</label>
-              <input
-                id="tags"
-                class="input"
-                aria-describedby="tags-hint"
-                [value]="tags()"
-                (input)="tags.set($any($event.target).value)"
-              />
-              <p id="tags-hint" class="hint">
-                Separate with commas.
-                @if (labels.hasValue() && labels.value().tags.length) {
-                  Used before: {{ labels.value().tags.join(', ') }}.
-                }
-              </p>
-            </div>
-            <div class="field">
-              <label for="mistakes">Mistakes</label>
-              <input
-                id="mistakes"
-                class="input"
-                aria-describedby="mistakes-hint"
-                [value]="mistakes()"
-                (input)="mistakes.set($any($event.target).value)"
-              />
-              <p id="mistakes-hint" class="hint">
-                Such as late entry or sized too big.
-                @if (labels.hasValue() && labels.value().mistakes.length) {
-                  Used before: {{ labels.value().mistakes.join(', ') }}.
-                }
-              </p>
-            </div>
-            <div class="field">
-              <label for="playbook">Playbook</label>
-              <select
-                id="playbook"
-                class="input"
-                [value]="playbook()"
-                (change)="playbook.set($any($event.target).value)"
-              >
-                <option value="">None</option>
-                @if (playbooks.hasValue()) {
-                  @for (p of playbooks.value(); track p.id) {
-                    <option [value]="p.id" [selected]="p.id === playbook()">{{ p.name }}</option>
+        <section class="panel review-panel" aria-labelledby="review-title">
+          <div class="panel-head">
+            <h2 id="review-title">Review</h2>
+          </div>
+          @if (canWrite()) {
+            <form class="review" (submit)="$event.preventDefault(); save()">
+              <div class="field">
+                <label for="tags">Tags</label>
+                <input
+                  id="tags"
+                  class="input"
+                  aria-describedby="tags-hint"
+                  [value]="tags()"
+                  (input)="tags.set($any($event.target).value)"
+                />
+                <p id="tags-hint" class="hint">
+                  Separate with commas.
+                  @if (labels.hasValue() && labels.value().tags.length) {
+                    Used before: {{ labels.value().tags.join(', ') }}.
                   }
-                }
-              </select>
-            </div>
-            <div class="field">
-              <span class="label">Did you follow your plan?</span>
-              <app-segmented label="Did you follow your plan?" [options]="plans" [(value)]="plan" />
-            </div>
-            <div class="field">
-              <label for="review-text">What happened</label>
-              <textarea
-                id="review-text"
-                class="input"
-                rows="3"
-                maxlength="4000"
-                [value]="text()"
-                (input)="text.set($any($event.target).value)"
-              ></textarea>
-            </div>
-            <button type="submit" class="btn btn-primary" [disabled]="saving()">Save review</button>
-          </form>
-        } @else {
-          <dl class="facts">
-            <div>
-              <dt>Tags</dt>
-              <dd>{{ t.tags.join(', ') || 'None' }}</dd>
-            </div>
-            <div>
-              <dt>Mistakes</dt>
-              <dd>{{ t.mistakes.join(', ') || 'None' }}</dd>
-            </div>
-            <div>
-              <dt>Playbook</dt>
-              <dd>{{ t.playbook_name ?? 'None' }}</dd>
-            </div>
-          </dl>
-          <app-permission-note permission="portfolio.manage" />
-        }
-      </section>
+                </p>
+              </div>
+              <div class="field">
+                <label for="mistakes">Mistakes</label>
+                <input
+                  id="mistakes"
+                  class="input"
+                  aria-describedby="mistakes-hint"
+                  [value]="mistakes()"
+                  (input)="mistakes.set($any($event.target).value)"
+                />
+                <p id="mistakes-hint" class="hint">
+                  Such as late entry or sized too big.
+                  @if (labels.hasValue() && labels.value().mistakes.length) {
+                    Used before: {{ labels.value().mistakes.join(', ') }}.
+                  }
+                </p>
+              </div>
+              <div class="field">
+                <label for="playbook">Playbook</label>
+                <select
+                  id="playbook"
+                  class="input"
+                  [value]="playbook()"
+                  (change)="playbook.set($any($event.target).value)"
+                >
+                  <option value="">None</option>
+                  @if (playbooks.hasValue()) {
+                    @for (p of playbooks.value(); track p.id) {
+                      <option [value]="p.id" [selected]="p.id === playbook()">{{ p.name }}</option>
+                    }
+                  }
+                </select>
+              </div>
+              <div class="field">
+                <span class="label">Did you follow your plan?</span>
+                <app-segmented
+                  label="Did you follow your plan?"
+                  [options]="plans"
+                  [(value)]="plan"
+                />
+              </div>
+              <div class="field">
+                <label for="review-text">What happened</label>
+                <textarea
+                  id="review-text"
+                  class="input"
+                  rows="3"
+                  maxlength="4000"
+                  [value]="text()"
+                  (input)="text.set($any($event.target).value)"
+                ></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary" [disabled]="saving()">
+                Save review
+              </button>
+            </form>
+          } @else {
+            <dl class="facts">
+              <div>
+                <dt>Tags</dt>
+                <dd>{{ t.tags.join(', ') || 'None' }}</dd>
+              </div>
+              <div>
+                <dt>Mistakes</dt>
+                <dd>{{ t.mistakes.join(', ') || 'None' }}</dd>
+              </div>
+              <div>
+                <dt>Playbook</dt>
+                <dd>{{ t.playbook_name ?? 'None' }}</dd>
+              </div>
+            </dl>
+            <app-permission-note permission="portfolio.manage" />
+          }
+        </section>
+      </div>
     }
   `,
 })
@@ -261,13 +282,24 @@ export class JournalTradePage {
   protected readonly saving = signal(false);
 
   protected readonly trade = resource({
-    params: () => ({ id: this.tradeId(), portfolio: this.ctx.selectedId() }),
+    // A link with no number in it never asks the API (it would answer 422).
+    params: () =>
+      Number.isFinite(this.tradeId())
+        ? { id: this.tradeId(), portfolio: this.ctx.selectedId() }
+        : undefined,
     loader: ({ params }) => this.journal.trade(params.id),
   });
   protected readonly playbooks = resource({ loader: () => this.journal.playbooks() });
   protected readonly labels = resource({
     params: () => ({ portfolio: this.ctx.selectedId() }),
     loader: () => this.journal.labels(),
+  });
+
+  /** No such trade: a bad link, or one the API does not know (404, or 422 for a bad id). */
+  protected readonly missing = computed(() => {
+    if (!Number.isFinite(this.tradeId())) return true;
+    const err = this.trade.error();
+    return err instanceof ApiError && (err.status === 404 || err.status === 422);
   });
 
   protected readonly heading = computed(() => {

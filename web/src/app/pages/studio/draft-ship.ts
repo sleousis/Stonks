@@ -104,7 +104,7 @@ export class DraftShip {
     }
   }
 
-  /** Same go-live check as approving in Strategies: report first, override on a 409. */
+  /** Same approval check as approving in Strategies: report first, override on a 409. */
   async enable(): Promise<void> {
     if (!this.canShip()) return;
     const id = this.strategyId();

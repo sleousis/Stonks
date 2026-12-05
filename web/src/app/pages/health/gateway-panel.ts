@@ -176,8 +176,8 @@ export function whenText(at: string | null | undefined): string {
       border-bottom: 1px solid var(--rule);
     }
     .gateway[data-state='unhealthy'] {
-      padding-left: var(--space-4);
-      box-shadow: inset 3px 0 0 var(--down);
+      padding-inline: var(--space-4);
+      background: var(--down-soft);
     }
     .gateway-head {
       display: flex;

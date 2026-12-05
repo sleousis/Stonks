@@ -22,6 +22,7 @@ from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
+from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
 from stonks.app.jobs import Job, JobRunner, JobStore
@@ -202,6 +203,7 @@ class Services:
     model_versions: ModelVersionService
     lab_verify: LabVerifyService
     market: MarketDataService
+    indices: IndexService
     orders: OrdersService
     manual_orders: ManualOrdersService
     live: LiveService
@@ -288,6 +290,7 @@ class Services:
             model_versions=ModelVersionService(context, runner),
             lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),
             market=MarketDataService(context),
+            indices=IndexService(context, runner),
             orders=orders,
             manual_orders=manual_orders,
             live=LiveService(context),

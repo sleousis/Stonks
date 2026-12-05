@@ -4,6 +4,8 @@ import {
   ElementRef,
   computed,
   inject,
+  input,
+  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
@@ -14,12 +16,13 @@ import type { Role, UserView } from '../../api/models';
 import { UsersService } from '../../api/users.service';
 import { PASSWORD_MAX, PASSWORD_MIN, generatePassword } from '../../core/auth/passwords';
 import { SessionService } from '../../core/auth/session.service';
+import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo } from '../../core/format/format';
-import { ToastService } from '../../core/notify/toast.service';
+import { type ToastAction, ToastService } from '../../core/notify/toast.service';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { PageHeader } from '../../shared/ui/page-header';
-import { Sheet, TypedConfirm, typedMatches } from '../../shared/ui/sheet';
+import { Sheet } from '../../shared/ui/sheet';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 
@@ -31,7 +34,10 @@ export const ROLES: readonly { value: Role; label: string; help: string }[] = [
 
 /**
  * Admins: the people with an account. Identity, role and status only, never
- * holdings. Every change asks for a fresh code (the API says when).
+ * holdings. Every change asks for a fresh code (the API says when). Guards
+ * follow the blast radius (F92): making someone an admin is red and asks for
+ * the code first, disabling says what pauses, a password reset needs no
+ * typed email. A role change or a disable can be undone from its toast.
  */
 @Component({
   selector: 'app-admin-users-page',
@@ -44,7 +50,6 @@ export const ROLES: readonly { value: Role; label: string; help: string }[] = [
     EmptyState,
     ErrorState,
     Sheet,
-    TypedConfirm,
     CopyButton,
   ],
   templateUrl: './admin-users.page.html',
@@ -57,6 +62,10 @@ export class AdminUsersPage {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly stepUp = inject(StepUpService);
+
+  /** `?add=1` (Add person in the command palette) opens the form. */
+  readonly add = input<string | undefined>();
 
   protected readonly roles = ROLES;
   protected readonly passwordMin = PASSWORD_MIN;
@@ -124,7 +133,7 @@ export class AdminUsersPage {
     return letters.toUpperCase() || '?';
   }
 
-  protected readonly showForm = signal(false);
+  protected readonly showForm = linkedSignal(() => this.add() === '1');
   protected readonly creating = signal(false);
   protected readonly busy = signal<string | null>(null);
   protected readonly form = this.fb.group({
@@ -186,14 +195,30 @@ export class AdminUsersPage {
     const role = select.value as Role;
     if (role === user.role) return;
     const label = ROLES.find((r) => r.value === role)?.label ?? role;
+    const promote = role === 'admin';
     const ok = await this.confirm.confirm({
       title: `Make ${user.display_name} ${article(label)} ${label.toLowerCase()}?`,
-      message: ROLES.find((r) => r.value === role)?.help ?? '',
-      confirmLabel: 'Change role',
+      message: promote
+        ? 'Admins run the system and manage people: they can stop trading for everyone, change system settings and add other admins. Your authenticator code is asked for next.'
+        : (ROLES.find((r) => r.value === role)?.help ?? ''),
+      confirmLabel: promote ? 'Make admin' : 'Change role',
+      tone: promote ? 'danger' : 'default',
     });
-    if (!ok || !(await this.apply(user, { role }, `${user.display_name} is now ${label}.`))) {
-      select.value = user.role;
-    }
+    // The widest change asks for a fresh code before it is sent (F92).
+    const allowed = ok && (!promote || (await this.stepUp.ensure('Make someone an admin')));
+    const previous = user.role;
+    const done =
+      allowed &&
+      (await this.apply(user, { role }, `${user.display_name} is now ${label}.`, {
+        label: 'Undo',
+        run: () =>
+          this.apply(
+            user,
+            { role: previous },
+            `${user.display_name} is ${this.roleLabel(previous)} again.`,
+          ),
+      }));
+    if (!done) select.value = user.role;
   }
 
   protected async toggleStatus(user: UserView): Promise<void> {
@@ -203,7 +228,7 @@ export class AdminUsersPage {
         ? {
             title: `Disable ${user.display_name}?`,
             message:
-              'They are signed out everywhere, their tokens stop working and auto trading pauses.',
+              'They are signed out everywhere and their API tokens stop working. Any portfolio of theirs that trades on its own (auto) pauses and stays paused until they resume it.',
             confirmLabel: 'Disable',
             tone: 'danger',
           }
@@ -218,6 +243,13 @@ export class AdminUsersPage {
       user,
       { status: disable ? 'disabled' : 'active' },
       `${user.display_name} is ${disable ? 'disabled' : 'enabled'}.`,
+      disable
+        ? {
+            label: 'Undo',
+            run: () =>
+              this.apply(user, { status: 'active' }, `${user.display_name} is enabled again.`),
+          }
+        : undefined,
     );
   }
 
@@ -244,7 +276,6 @@ export class AdminUsersPage {
   /** The person whose password is being reset (the sheet is open). */
   protected readonly resetting = signal<UserView | null>(null);
   protected readonly newPassword = signal('');
-  protected readonly resetTyped = signal('');
   protected readonly resetBusy = signal(false);
   protected readonly showResetPassword = signal(false);
 
@@ -252,22 +283,17 @@ export class AdminUsersPage {
     this.newPassword.set(generatePassword());
     this.showResetPassword.set(true);
   }
-  protected readonly resetPhrase = computed(() => {
-    const u = this.resetting();
-    return u ? (u.email ?? u.display_name) : '';
-  });
+  /** A reset is undone by another reset: no typed email (F92). */
   protected readonly canReset = computed(
     () =>
       !this.resetBusy() &&
       this.newPassword().length >= PASSWORD_MIN &&
-      this.newPassword().length <= PASSWORD_MAX &&
-      typedMatches(this.resetPhrase(), this.resetTyped()),
+      this.newPassword().length <= PASSWORD_MAX,
   );
 
   protected openReset(user: UserView): void {
     this.newPassword.set('');
     this.showResetPassword.set(false);
-    this.resetTyped.set('');
     this.resetting.set(user);
   }
 
@@ -275,7 +301,6 @@ export class AdminUsersPage {
     this.resetting.set(null);
     this.newPassword.set('');
     this.showResetPassword.set(false);
-    this.resetTyped.set('');
   }
 
   protected async resetPassword(): Promise<void> {
@@ -307,12 +332,13 @@ export class AdminUsersPage {
     user: UserView,
     body: { role?: Role; status?: 'active' | 'disabled' },
     done: string,
+    undo?: ToastAction,
   ): Promise<boolean> {
     this.busy.set(user.id);
     try {
       await this.api.update(user.id, body);
       this.users.reload();
-      this.toasts.success(done);
+      this.toasts.success(done, undefined, undo);
       return true;
     } catch {
       // The error interceptor already showed the API's message.

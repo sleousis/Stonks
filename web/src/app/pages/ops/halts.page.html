@@ -1,15 +1,6 @@
-<app-page-header title="Halts" [description]="standfirst()" [class.kill-on]="killOn()">
+<!-- The page refreshes itself, so no Refresh button (F87). -->
+<app-page-header [title]="title()" [description]="standfirst()" [class.kill-on]="killOn()">
   <app-updated-ago [at]="auto.updatedAt()" />
-  <button
-    actions
-    type="button"
-    class="btn"
-    [disabled]="halts.isLoading()"
-    [attr.aria-busy]="halts.isLoading()"
-    (click)="auto.refresh()"
-  >
-    {{ halts.isLoading() ? 'Refreshing…' : 'Refresh' }}
-  </button>
 </app-page-header>
 
 <div class="section-stack">
@@ -28,8 +19,6 @@
           <app-status-pill status="halted" label="Trading stopped" />
         } @else if (active().length) {
           <app-status-pill status="warn" tone="warn" [label]="active().length + ' active'" />
-        } @else {
-          <span class="muted">None active</span>
         }
       }
     </div>
@@ -38,13 +27,11 @@
     } @else if (!halts.hasValue()) {
       <app-loading-state label="Loading halts" [rows]="2" />
     } @else if (active().length === 0) {
-      <app-empty-state
-        icon="check"
-        tone="good"
-        compact
-        title="Trading is not halted"
-        message="Halts appear here when someone uses Stop trading, a circuit breaker trips, or health finds stale data."
-      />
+      <!-- One quiet line: the standfirst already says trading is not halted (F87). -->
+      <p class="quiet-line">
+        Halts appear here when someone uses Stop trading, a circuit breaker trips, or health finds
+        stale data.
+      </p>
     } @else {
       @if (active().length > 1) {
         <div class="field halt-sort">
@@ -123,81 +110,51 @@
     }
   </section>
 
-  <!-- Stop trading: the same sheet as the session strip (M7) ------------->
-  @if (killHere()) {
-    <!-- Already stopped here: Resume above is the one big action (AO-18). -->
-    <p class="kill-more">
-      <button type="button" class="btn btn-ghost" [disabled]="!canKill()" (click)="stop()">
-        Stop trading…
-      </button>
-      <span class="muted">Stop another portfolio, or every order.</span>
-      <app-permission-note permission="killswitch.user" />
-    </p>
-  } @else {
-    <section class="page-section kill" [class.live]="anyLive()" aria-labelledby="kill-title">
+  <!-- Stop trading: one line and the same sheet as the session strip (M7, F86).
+       The big red Stop lives in the bar at the top of every page. -->
+  <p class="kill-more">
+    <button type="button" class="btn btn-ghost" [disabled]="!canKill()" (click)="stop()">
+      Stop trading…
+    </button>
+    <span class="muted">
+      @if (killHere()) {
+        Stop another portfolio, or every order.
+      } @else {
+        It starts on {{ onScreen() }}. Stop trading is also in the bar at the top of every page.
+        @if (anyLive()) {
+          Resuming real money needs the typed words RESUME TRADING and a fresh code.
+        }
+      }
+    </span>
+    <app-permission-note permission="killswitch.user" />
+  </p>
+
+  <!-- Past: only once there is some history; the standfirst counts it (F87). -->
+  @if (halts.error() || !halts.hasValue() || past().length) {
+    <section class="page-section" aria-labelledby="past-title">
       <div class="section-head">
-        <h2 id="kill-title">Stop trading <app-help-tip term="Stop trading" /></h2>
+        <h2 id="past-title">
+          Past halts
+          @if (halts.hasValue()) {
+            <span class="count">{{ past().length }}</span>
+          }
+        </h2>
       </div>
-      <div class="kill-body">
-        <div class="kill-text">
-          <p class="intro">
-            Stops new orders at once. No position is closed. Approved tickets not yet sent are held,
-            and orders still working at your broker are cancelled.
-          </p>
-          <p class="intro">
-            It starts on <strong>{{ onScreen() }}</strong>. You pick the scope, what stops and the
-            reason.
-            @if (anyLive()) {
-              Resuming real money needs the typed words <strong>RESUME TRADING</strong> and a fresh
-              code.
-            }
-          </p>
-        </div>
-        <div class="form-actions">
-          <button type="button" class="btn btn-danger" [disabled]="!canKill()" (click)="stop()">
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" fill="currentColor" />
-            </svg>
-            Stop trading…
-          </button>
-          <app-permission-note permission="killswitch.user" />
-        </div>
-      </div>
+      @if (halts.error()) {
+        <p class="muted past-note">Past halts show once the list loads.</p>
+      } @else if (!halts.hasValue()) {
+        <app-loading-state label="Loading past halts" [rows]="3" />
+      } @else {
+        <app-data-table
+          caption="Past halts"
+          [rows]="past()"
+          [columns]="pastColumns"
+          [rowKey]="haltKey"
+          [initialSort]="{ key: 'tripped_at', dir: 'desc' }"
+        />
+      }
     </section>
   }
-
-  <!-- Past ------------------------------------------------------------------>
-  <section class="page-section" aria-labelledby="past-title">
-    <div class="section-head">
-      <h2 id="past-title">
-        Past halts
-        @if (halts.hasValue()) {
-          <span class="count">{{ past().length }}</span>
-        }
-      </h2>
-    </div>
-    @if (halts.error()) {
-      <p class="muted past-note">Past halts show once the list loads.</p>
-    } @else if (!halts.hasValue()) {
-      <app-loading-state label="Loading past halts" [rows]="3" />
-    } @else if (past().length === 0) {
-      <app-empty-state
-        icon="pause"
-        compact
-        title="No past halts"
-        message="Halts that were resumed, cleared or expired are listed here."
-      />
-    } @else {
-      <app-data-table
-        caption="Past halts"
-        [rows]="past()"
-        [columns]="pastColumns"
-        [rowKey]="haltKey"
-        [initialSort]="{ key: 'tripped_at', dir: 'desc' }"
-      />
-    }
-  </section>
 </div>
 
-<app-status-change-dialog />
 <app-resume-sheet />

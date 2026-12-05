@@ -9,7 +9,6 @@ import {
   inject,
   input,
   signal,
-  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -25,9 +24,9 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EarningsWarningLine } from './earnings-warning';
-import { ManualOrdersList } from './manual-orders-list';
 import { OrderRefusalPanel, type OrderRefusal, refusalOf, tidyMessage } from './order-refusal';
 import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
@@ -147,9 +146,9 @@ export function orderLines(
     PermissionNote,
     OrderRefusalPanel,
     OrderStatus,
-    ManualOrdersList,
     EarningsWarningLine,
     TaxPreviewPanel,
+    TickerInput,
   ],
   template: `
     <div class="layout">
@@ -162,7 +161,7 @@ export function orderLines(
       >
         <header class="sheet-head">
           <app-mode-stamp [live]="live()" />
-          <h2 id="ticket-form-title">New order</h2>
+          <h2 id="ticket-form-title">Order ticket</h2>
           <span class="book">{{ portfolioName() }}</span>
         </header>
         <form class="form" novalidate (submit)="$event.preventDefault(); place()">
@@ -191,23 +190,15 @@ export function orderLines(
           </div>
 
           <div class="pair">
-            <div class="field">
-              <label for="mo-ticker">Ticker</label>
-              <input
-                id="mo-ticker"
-                class="input ticker-input"
-                autocomplete="off"
-                autocapitalize="characters"
-                placeholder="AAPL.US"
-                [value]="tickerField()"
-                [attr.aria-invalid]="!!errors().ticker"
-                [attr.aria-describedby]="errors().ticker ? 'mo-ticker-error' : null"
-                (input)="edit(tickerField, $any($event.target).value.toUpperCase())"
-              />
-              @if (errors().ticker; as e) {
-                <span id="mo-ticker-error" class="hint error">{{ e }}</span>
-              }
-            </div>
+            <app-ticker-input
+              label="Ticker"
+              idPrefix="mo-ticker"
+              placeholder="e.g. AAPL"
+              [single]="true"
+              [tickers]="tickerField() ? [tickerField()] : []"
+              [error]="errors().ticker ?? null"
+              (tickersChange)="edit(tickerField, $event[0] ?? '')"
+            />
             <div class="field">
               <label for="mo-qty">Quantity</label>
               <input
@@ -333,12 +324,15 @@ export function orderLines(
                 inputmode="decimal"
                 min="0"
                 step="any"
-                [placeholder]="riskMode() === 'percent' ? '1 (%)' : '500'"
+                [placeholder]="riskMode() === 'percent' ? '1' : '500'"
                 [value]="risk()"
                 [attr.aria-invalid]="!!errors().risk"
                 [attr.aria-describedby]="errors().risk ? 'mo-risk-error' : 'mo-plan-result'"
                 (input)="risk.set($any($event.target).value); plan.set(null)"
               />
+              @if (riskMode() === 'percent') {
+                <span class="unit" aria-hidden="true">%</span>
+              }
               <button type="button" class="btn" [disabled]="busy()" (click)="workOutSize()">
                 Work out size
               </button>
@@ -443,15 +437,18 @@ export function orderLines(
               } @else if (r.stop_price && live()) {
                 <p>The stop goes to your broker once the entry fills.</p>
               }
-              <a class="text-link" [routerLink]="['/trades/orders', r.client_id]">Open the order</a>
+              <a class="text-link" [routerLink]="['/orders', r.client_id]">Open the order</a>
             </div>
           }
         </aside>
       </section>
 
-      <div class="history">
-        <app-manual-orders-list />
-      </div>
+      <p class="history">
+        Orders you place by hand stay on Orders, where a working one can be changed or cancelled.
+        <a class="text-link" routerLink="/orders" [queryParams]="{ origin: 'manual' }"
+          >See your orders by hand</a
+        >
+      </p>
     </div>
   `,
   styles: `
@@ -461,26 +458,18 @@ export function orderLines(
       display: block;
       min-width: 0;
     }
-    /* Desktop: your orders by hand on the left, the ticket as a side sheet
-       on the right. Phones: the ticket first, as a bottom sheet. */
+    /* One ticket, then the way to the orders placed by hand (F16).
+       Phones: the ticket as a bottom sheet. */
     .layout {
       display: grid;
-      gap: var(--section-gap) var(--column-gap);
+      gap: var(--space-6);
       grid-template-columns: minmax(0, 1fr);
-      align-items: start;
-      @include bp.from-desktop {
-        grid-template-columns: minmax(0, 1fr) 440px;
-        grid-template-areas: 'history ticket';
-        .history {
-          grid-area: history;
-        }
-        .ticket-sheet {
-          grid-area: ticket;
-        }
-      }
+      max-width: 40rem;
     }
     .history {
       min-width: 0;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
     }
     .ticket-sheet {
       display: grid;
@@ -490,10 +479,6 @@ export function orderLines(
       border: 1px solid var(--rule);
       border-radius: var(--r-sheet);
       background: var(--raise);
-      @include bp.from-desktop {
-        position: sticky;
-        top: calc(var(--header-h) + var(--space-4));
-      }
     }
     /* Real money: a brass edge on the ticket. */
     .ticket-sheet.live {
@@ -546,22 +531,19 @@ export function orderLines(
       gap: var(--space-3);
       align-items: start;
     }
-    .ticker-input {
-      font-weight: var(--weight-semibold);
-      text-transform: uppercase;
-    }
-    .ticker-input::placeholder {
-      font-weight: var(--weight-regular);
-      text-transform: none;
-    }
     /* Buy or Sell fills the whole width; the picked side takes the side tag's
        soft green or red with a 1px edge. The solid fill is for the confirm step. */
     .side-seg {
       display: block;
     }
     .side-seg ::ng-deep .segment {
-      min-height: 40px;
+      /* The field height: 40px, 44px on phones and touch screens. */
+      min-height: var(--input-h);
       font-size: var(--text-body);
+
+      @include bp.coarse {
+        min-height: var(--touch-min);
+      }
       font-weight: var(--weight-semibold);
     }
     /* Doubled classes win over the segmented's strong emphasis. */
@@ -618,6 +600,14 @@ export function orderLines(
     .risk-row .input {
       flex: 1 1 8rem;
       min-width: 0;
+    }
+    /* The unit beside the field, so the placeholder never reads as a value (F131). */
+    .unit {
+      align-self: center;
+      margin-left: calc(-1 * var(--space-1));
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: var(--text-md);
     }
     .hint {
       color: var(--muted);
@@ -731,8 +721,6 @@ export class ManualTicketPage implements OnInit {
   protected readonly placed = signal<ManualOrderResult | null>(null);
   private key = newKey();
 
-  private readonly list = viewChild(ManualOrdersList);
-
   protected readonly live = computed(() => this.ctx.live());
   protected readonly portfolioName = computed(() => this.ctx.current()?.name ?? 'your portfolio');
   private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
@@ -784,7 +772,11 @@ export class ManualTicketPage implements OnInit {
       const limit = Number(this.limit());
       return limit > 0 ? `Limit ${this.money(limit)}` : 'Limit, no price yet';
     }
-    return this.live() ? 'Market, at the next price' : 'Market, at the last close';
+    if (this.live()) return 'Market, at the next price';
+    const close = this.lastClose();
+    return close && close.ticker === this.tickerField()
+      ? `Market. Fills at the last close, ${this.money(close.price)}`
+      : 'Market. Fills at the last close';
   });
   protected readonly previewValue = computed(() => {
     const qty = Number(this.quantity());
@@ -955,7 +947,6 @@ export class ManualTicketPage implements OnInit {
         // Nothing traded: keep what was typed so the trader can fix and retry.
         this.toasts.error(this.placedText(result), 'Order rejected');
         this.key = newKey();
-        this.list()?.reload();
         return;
       }
       this.toasts.success(this.placedText(result));
@@ -968,7 +959,6 @@ export class ManualTicketPage implements OnInit {
       this.allowReduce.set(false);
       this.tried.set(false);
       this.key = newKey();
-      this.list()?.reload();
     } catch (err) {
       this.showFailure(err);
     } finally {

@@ -27,6 +27,7 @@ import {
   backtestErrors,
   buildBacktestRequest,
   defaultBacktestForm,
+  withUnresolved,
 } from './lab-requests';
 import { BenchmarkField } from './benchmark-field';
 import { CostField } from './cost-field';
@@ -75,7 +76,11 @@ export class BacktestFormView {
   protected readonly selected = computed(
     () => this.classes().find((c) => c.class_path === this.form().classPath) ?? null,
   );
-  private readonly allErrors = computed(() => backtestErrors(this.form(), this.selected()));
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  private readonly allErrors = computed(() =>
+    withUnresolved(backtestErrors(this.form(), this.selected()), this.unresolved()),
+  );
   /** Shown only after a submit attempt, so a fresh form isn't all red. */
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);

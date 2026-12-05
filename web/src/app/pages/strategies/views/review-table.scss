@@ -1,0 +1,9 @@
+@use '../strategy-rows' as rows;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+@include rows.name-cell;
+@include rows.stretch('.review-table');

@@ -23,6 +23,26 @@
   overflow-wrap: anywhere;
 }
 
+// A live engine sits in the brass frame, inset from its edge.
+.engine.live-frame > section {
+  padding: var(--space-4);
+  border-radius: var(--r-sheet);
+}
+
+.engine .section-head {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+// The engine's id: a quiet line under the heading, in mono.
+.engine-id {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
 // A silent or stopped engine: the ink rule turns red.
 .engine[data-tone='negative'] .section-head {
   border-bottom-color: var(--down);
@@ -231,9 +251,29 @@
   border-top: 1px solid var(--rule);
 
   h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
     font-size: var(--text-body);
     font-weight: var(--weight-semibold);
   }
+}
+
+// Real money: the line sits in the 2px brass frame (F9).
+.pnl-line.live {
+  margin-block: var(--space-2);
+  padding-inline: var(--space-4);
+  border-top: 0;
+  border-radius: var(--r-sheet);
+  box-shadow: inset 0 0 0 2px var(--brass-fill);
+}
+
+.bar-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .pnl-facts {

@@ -148,6 +148,22 @@ describe('ScreenerPage', () => {
     expect(cells).toContain('$62.50');
   });
 
+  it('brings the matches into view after a run below desktop', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const fixture = await render();
+    const root = el(fixture);
+    const scroll = vi.fn();
+    root.querySelector<HTMLElement>('.results')!.scrollIntoView = scroll;
+    type(root, '#sc-universe', 'sp500', 'change');
+    fixture.detectChanges();
+    button(root, 'Run screen').click();
+    (await nextRequest(http, '/api/screener/size', 'POST')).flush(screenSize(120));
+    (await nextRequest(http, '/api/screener/run', 'POST')).flush(RESULT);
+    await settle(fixture);
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+    vi.unstubAllGlobals();
+  });
+
   it('greys out fundamentals that need a data plan, with no separate warning', async () => {
     missing.add('fundamentals');
     const fixture = await render();

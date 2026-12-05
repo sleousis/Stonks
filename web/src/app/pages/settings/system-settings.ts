@@ -2,7 +2,9 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
+  effect,
   inject,
   resource,
   signal,
@@ -11,29 +13,57 @@ import {
 import type { SystemSettingView } from '../../api/generated/types.gen';
 import { SystemService } from '../../api/system.service';
 import { StepUpService } from '../../core/auth/step-up.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { formatAgo, formatDateTime } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { jobLabel } from '../../core/schedule/job-labels';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { StatusPill } from '../../shared/ui/status-pill';
+import { realMoneyBooks } from '../orders/tick-confirm';
+import { SettingsDraft } from './settings-draft';
 
 /** A field's value as the input holds it: text for numbers and lists, a flag for switches. */
 type Raw = string | boolean;
 
 /** How a setting is edited, read from its key, value, default and choices. */
 export type SettingKind =
-  'bool' | 'number' | 'percent' | 'choice' | 'multi' | 'list' | 'json' | 'text';
+  'bool' | 'number' | 'percent' | 'choice' | 'multi' | 'list' | 'pairs' | 'json' | 'text';
 
 /** The shortest reason the audit log accepts. */
 export const MIN_REASON = 5;
 
-/** The groups in the order the form shows them, with their headings. */
+/** When a change applies, said once per group (F135), not under every field. */
+const NEXT_RUN = 'Changes apply from the next trading run.';
+
+/**
+ * The groups in the order the form shows them, with their headings. The
+ * system policy is named apart from each person's own stricter limits (F88).
+ */
 export const GROUPS: readonly { id: SystemSettingView['group']; label: string; help: string }[] = [
-  { id: 'risk', label: 'Risk limits', help: 'The system policy every portfolio starts from.' },
-  { id: 'trading', label: 'Trading run', help: 'What the daily trading run trades and with what.' },
+  {
+    id: 'risk',
+    label: 'System risk policy',
+    help: `The limits every portfolio starts from. Each person can set stricter ones under My limits on Going live. ${NEXT_RUN}`,
+  },
+  {
+    id: 'trading',
+    label: 'Trading run',
+    help: `What the daily trading run trades and with what. ${NEXT_RUN}`,
+  },
   { id: 'notifications', label: 'System alerts', help: 'Where operator alerts go.' },
   { id: 'schedule', label: 'Schedule', help: 'Which jobs run and when.' },
 ];
+
+/** The switch that turns every risk check on or off: its own guarded row (F7). */
+export const MASTER_KEY = 'production.risk.enabled';
+/** What an admin types to turn every risk check off. */
+export const MASTER_OFF_PHRASE = 'TURN OFF RISK LIMITS';
+
+/** Settings edited as rows of two percents ("After a drop of 10%, buy at 50% size"), F81. */
+export const PAIR_KEYS: ReadonlySet<string> = new Set([
+  'production.risk.rules.drawdown_scaling.schedule',
+]);
 
 /** The option a choice setting shows when its value is not one of the choices. */
 export const KEEP_CURRENT = '__current__';
@@ -78,6 +108,7 @@ const tidy = (n: number) => Number(n.toPrecision(12));
 /** How to edit a setting. The API sends plain values, so the kind is read from them. */
 export function kindOf(item: SystemSettingView): SettingKind {
   if (item.choices?.length) return 'choice';
+  if (PAIR_KEYS.has(item.key)) return 'pairs';
   if (MULTI_CHOICES[item.key]) return 'multi';
   if (PERCENT_KEYS.has(item.key)) return 'percent';
   const { value, default: base } = item;
@@ -126,8 +157,27 @@ export function toRaw(item: SystemSettingView, value: unknown): Raw {
     return typeof value === 'string' && (item.choices ?? []).includes(value) ? value : KEEP_CURRENT;
   }
   if ((kind === 'list' || kind === 'multi') && Array.isArray(value)) return value.join(', ');
+  if (kind === 'pairs') return JSON.stringify(pairsToText(value));
   if (kind === 'json') return JSON.stringify(value);
   return String(value);
+}
+
+/** Pairs of fractions as rows of percent text: [[0.1, 0.5]] is [["10", "50"]]. */
+export function pairsToText(value: unknown): string[][] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((p): p is unknown[] => Array.isArray(p))
+    .map((p) => p.slice(0, 2).map((x) => (isNum(x) ? String(tidy(x * 100)) : '')));
+}
+
+/** The rows a pairs field holds now, as percent text. */
+export function pairRows(raw: Raw): string[][] {
+  try {
+    const rows = JSON.parse(String(raw || '[]'));
+    return Array.isArray(rows) ? rows.map((r) => [String(r?.[0] ?? ''), String(r?.[1] ?? '')]) : [];
+  } catch {
+    return [];
+  }
 }
 
 /** The value to send for what the input holds, or an error in words. */
@@ -161,6 +211,27 @@ export function parseRaw(item: SystemSettingView, raw: Raw): { value?: unknown; 
           .map((s) => s.trim())
           .filter(Boolean),
       };
+    case 'pairs': {
+      const rows = pairRows(raw);
+      const out: number[][] = [];
+      for (const [drop, size] of rows) {
+        const d = Number(drop.trim());
+        const z = Number(size.trim());
+        if (
+          drop.trim() === '' ||
+          size.trim() === '' ||
+          !Number.isFinite(d) ||
+          !Number.isFinite(z)
+        ) {
+          return { error: 'Fill in both percents on every step, or remove the step.' };
+        }
+        if (d <= 0 || d > 100 || z < 0 || z > 100) {
+          return { error: 'A drop is above 0 and at most 100%. A size is from 0 to 100%.' };
+        }
+        out.push([tidy(d / 100), tidy(z / 100)]);
+      }
+      return { value: out.sort((a, b) => a[0] - b[0]) };
+    }
     case 'json': {
       const text = String(raw).trim();
       if (text === '') return { value: null };
@@ -191,6 +262,11 @@ export function valueText(value: unknown, item?: SystemSettingView): string {
     const words = new Map(MULTI_CHOICES[item.key]);
     return value.map((v) => words.get(String(v)) ?? String(v)).join(', ');
   }
+  if (item && kind === 'pairs' && Array.isArray(value)) {
+    return pairsToText(value)
+      .map(([d, z]) => `after a ${d}% drop, ${z}% size`)
+      .join(', then ');
+  }
   if (Array.isArray(value)) return value.map((v) => (Array.isArray(v) ? `[${v}]` : v)).join(', ');
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
@@ -216,7 +292,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 @Component({
   selector: 'app-system-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, LoadingState, NgTemplateOutlet],
+  imports: [ErrorState, LoadingState, NgTemplateOutlet, StatusPill],
+  host: { '(window:beforeunload)': 'warnOnLeave($event)' },
   template: `
     <section class="page-section" aria-labelledby="ops-settings-title">
       <div class="section-head">
@@ -244,6 +321,42 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
           </p>
           @if (items().length === 0) {
             <p class="muted">The server offers no settings to change here.</p>
+          }
+          <!-- The master switch: its own row, never a checkbox in the grid (F7). -->
+          @if (master(); as m) {
+            <div
+              class="master"
+              [attr.data-on]="m.value === true"
+              role="group"
+              aria-labelledby="master-title"
+            >
+              <div class="master-text">
+                <p class="master-head">
+                  <span id="master-title" class="master-title">Risk limits</span>
+                  <app-status-pill
+                    [status]="m.value === true ? 'pass' : 'fail'"
+                    [tone]="m.value === true ? 'positive' : 'negative'"
+                    [label]="m.value === true ? 'On' : 'Off'"
+                  />
+                </p>
+                <p class="master-help">
+                  @if (m.value === true) {
+                    Every risk check below runs before each order, for every portfolio.
+                  } @else {
+                    Off: no risk check runs, so orders go out without the limits below.
+                  }
+                </p>
+              </div>
+              <button
+                type="button"
+                class="btn"
+                [class.btn-danger]="m.value === true"
+                [disabled]="saving()"
+                (click)="toggleMaster(m)"
+              >
+                {{ m.value === true ? 'Turn off risk limits…' : 'Turn risk limits on…' }}
+              </button>
+            </div>
           }
           @for (g of groups(); track g.id) {
             <details class="group" [open]="g.id === 'risk' || needsLook().has(g.id)">
@@ -295,6 +408,51 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   />
                   {{ label(f) }}
                 </label>
+              } @else if (kind === 'pairs') {
+                <fieldset class="pairs" [attr.aria-describedby]="described">
+                  <legend>{{ label(f) }}</legend>
+                  @for (row of pairRows(raw(f)); track $index) {
+                    @let n = $index + 1;
+                    <div class="pair">
+                      <label class="pair-word" [for]="id + '-drop-' + $index"
+                        >After a drop of</label
+                      >
+                      <input
+                        class="input short"
+                        inputmode="decimal"
+                        [id]="id + '-drop-' + $index"
+                        [value]="row[0]"
+                        [attr.aria-label]="'Step ' + n + ': drop from the peak, in percent'"
+                        (input)="setPair(f, $index, 0, $any($event.target).value)"
+                      />
+                      <label class="pair-word" [for]="id + '-size-' + $index">%, buy at</label>
+                      <input
+                        class="input short"
+                        inputmode="decimal"
+                        [id]="id + '-size-' + $index"
+                        [value]="row[1]"
+                        [attr.aria-label]="'Step ' + n + ': size of new buys, in percent'"
+                        (input)="setPair(f, $index, 1, $any($event.target).value)"
+                      />
+                      <span class="pair-word" aria-hidden="true">% size</span>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-compact"
+                        [attr.aria-label]="'Remove step ' + n"
+                        (click)="removePair(f, $index)"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  } @empty {
+                    <p class="muted pair-none">
+                      No steps: new buys keep their full size in a drawdown.
+                    </p>
+                  }
+                  <button type="button" class="btn btn-compact add-pair" (click)="addPair(f)">
+                    Add a step
+                  </button>
+                </fieldset>
               } @else if (kind === 'multi') {
                 <fieldset class="multi" [attr.aria-describedby]="described">
                   <legend>{{ label(f) }}</legend>
@@ -532,6 +690,83 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
       grid-template-columns: minmax(0, 1fr);
       padding: 0 0 var(--space-4);
     }
+    /* The master switch (F7): a row of its own above the groups. */
+    .master {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3) var(--space-6);
+      padding: var(--space-4) 0;
+      border-top: 2px solid var(--rule-strong);
+      border-bottom: 1px solid var(--rule);
+    }
+    .master-text {
+      display: grid;
+      gap: var(--space-1);
+      min-width: 0;
+    }
+    .master-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
+    }
+    .master-title {
+      font-size: var(--text-lead);
+      font-weight: var(--weight-bold);
+    }
+    .master-help {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+      max-width: 60ch;
+    }
+    @include bp.phone {
+      .master .btn {
+        flex: 1 1 100%;
+      }
+    }
+    /* Steps of a drawdown schedule, one row each (F81). */
+    .pairs {
+      display: grid;
+      gap: var(--space-2);
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+    .pairs legend {
+      padding: 0;
+      margin-bottom: var(--space-1);
+      color: var(--ink-2);
+      font-size: 0.8125rem;
+      font-weight: var(--weight-label);
+    }
+    .pair {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .pair .input.short {
+      width: 5.5rem;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .pair-word {
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-regular);
+    }
+    .pair-none {
+      margin: 0;
+      font-size: var(--text-sm);
+    }
+    .add-pair {
+      justify-self: start;
+    }
     .multi {
       display: grid;
       gap: 0;
@@ -615,6 +850,8 @@ export class SystemSettings {
   private readonly api = inject(SystemService);
   private readonly stepUp = inject(StepUpService);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly draft = inject(SettingsDraft);
 
   protected readonly keep = KEEP_CURRENT;
   protected readonly toRaw = toRaw;
@@ -622,6 +859,7 @@ export class SystemSettings {
   protected readonly kindOf = kindOf;
   protected readonly choiceText = choiceText;
   protected readonly label = settingLabel;
+  protected readonly pairRows = pairRows;
 
   protected readonly state = resource({ loader: () => this.api.settings() });
   /** Items the server sent back after a save, by key: newer than the list. */
@@ -631,10 +869,14 @@ export class SystemSettings {
     const saved = this.saved();
     return list.map((i) => saved[i.key] ?? i);
   });
-  /** Each group's fields, with the pairs-of-numbers ones under Advanced. */
+  /** The master switch, shown apart (F7). */
+  protected readonly master = computed(
+    () => this.items().find((i) => i.key === MASTER_KEY) ?? null,
+  );
+  /** Each group's fields, with the raw JSON ones under Advanced. The master switch sits apart. */
   protected readonly groups = computed(() =>
     GROUPS.map((g) => {
-      const items = this.items().filter((i) => i.group === g.id);
+      const items = this.items().filter((i) => i.group === g.id && i.key !== MASTER_KEY);
       return {
         ...g,
         main: items.filter((i) => kindOf(i) !== 'json'),
@@ -732,15 +974,100 @@ export class SystemSettings {
     return this.changes().errors[key] ?? this.serverErrors()[key] ?? null;
   }
 
+  /** Help and default; the next-run note is said once in the group (F135). */
   protected hint(f: SystemSettingView): string {
-    const parts = [f.help];
-    parts.push(`Default: ${valueText(f.default, f)}.`);
-    parts.push(
-      f.applies === 'restart'
-        ? 'Takes effect when the scheduler restarts.'
-        : 'Used from the next trading run.',
-    );
+    const help =
+      kindOf(f) === 'pairs' ? 'Buy smaller while a portfolio is down from its peak.' : f.help;
+    const parts = [help, `Default: ${valueText(f.default, f)}.`];
+    if (f.applies === 'restart') parts.push('Takes effect when the scheduler restarts.');
     return parts.join(' ');
+  }
+
+  protected setPair(f: SystemSettingView, row: number, col: 0 | 1, text: string): void {
+    const rows = pairRows(this.raw(f));
+    if (!rows[row]) return;
+    rows[row][col] = text;
+    this.edit(f, JSON.stringify(rows));
+  }
+
+  protected addPair(f: SystemSettingView): void {
+    this.edit(f, JSON.stringify([...pairRows(this.raw(f)), ['', '']]));
+  }
+
+  protected removePair(f: SystemSettingView, row: number): void {
+    this.edit(f, JSON.stringify(pairRows(this.raw(f)).filter((_, i) => i !== row)));
+  }
+
+  constructor() {
+    // Unsaved edits hold the leave guard (F91); leaving the page clears it.
+    effect(() => this.draft.dirty.set(this.changedCount() > 0));
+    inject(DestroyRef).onDestroy(() => this.draft.dirty.set(false));
+  }
+
+  /** The browser asks before a reload or close drops unsaved edits (F91). */
+  protected warnOnLeave(event: BeforeUnloadEvent): void {
+    if (this.changedCount() > 0) event.preventDefault();
+  }
+
+  /**
+   * The master switch (F7): turning it off is red, names the real-money
+   * portfolios, needs the typed words, the reason and a fresh code, and is
+   * sent on its own, never with the other edits.
+   */
+  async toggleMaster(m: SystemSettingView): Promise<void> {
+    if (this.saving()) return;
+    const turnOff = m.value === true;
+    this.submitted.set(true);
+    if (this.reasonError()) {
+      this.formError.set('Say why in the reason field below, then try again.');
+      return;
+    }
+    // Real-money portfolios, named in the confirm (F7). Unknown when the broker cannot be read.
+    const live = await this.api.broker().then(realMoneyBooks, () => null);
+    const money =
+      live === null
+        ? 'Portfolios that trade real money would trade with no limits.'
+        : live === 0
+          ? 'No portfolio trades real money right now.'
+          : live === 1
+            ? '1 portfolio trades real money and would trade with no limits.'
+            : `${live} portfolios trade real money and would trade with no limits.`;
+    const ok = await this.confirm.confirm(
+      turnOff
+        ? {
+            title: 'Turn off every risk limit?',
+            message: `Every risk check stops for every portfolio, from the next trading run: largest holding, loss limits, the breaker and the rest. ${money} Your authenticator code is asked for next.`,
+            confirmLabel: 'Turn off risk limits',
+            tone: 'danger',
+            typedConfirmation: MASTER_OFF_PHRASE,
+          }
+        : {
+            title: 'Turn the risk limits back on?',
+            message:
+              'Every risk check runs again for every portfolio, from the next trading run. Your authenticator code is asked for next.',
+            confirmLabel: 'Turn risk limits on',
+          },
+    );
+    if (!ok) return;
+    this.saving.set(true);
+    if (!(await this.stepUp.ensure(turnOff ? 'Turn off risk limits' : 'Turn on risk limits'))) {
+      this.saving.set(false);
+      return;
+    }
+    this.formError.set(null);
+    try {
+      this.keepSaved(
+        await this.api.changeSetting(m.key, { value: !turnOff, reason: this.reason().trim() }),
+      );
+      this.submitted.set(false);
+      this.toasts.success(turnOff ? 'Risk limits are off.' : 'Risk limits are on again.');
+    } catch (err) {
+      this.formError.set(
+        keyError(err, m.key) ?? (err instanceof Error ? err.message : String(err)),
+      );
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   protected readonly ago = (iso: string) => `${formatAgo(iso)} (${formatDateTime(iso)})`;

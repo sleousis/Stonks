@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { OrderView } from '../../api/models';
 import {
   ORDER_STATUS_OPTIONS,
+  statusQuery,
   OrderStatus,
   orderReason,
   orderStatusView,
@@ -72,15 +73,13 @@ describe('orderStatusView', () => {
     expect(orderStatusView('filled', null, null).label).toBe('Filled');
   });
 
-  it('offers the coarse statuses as filters', () => {
-    expect(ORDER_STATUS_OPTIONS.map((o) => o.value)).toEqual([
-      'pending',
-      'submitted',
-      'filled',
-      'partially_filled',
-      'rejected',
-      'cancelled',
-    ]);
+  it('offers four plain status groups as filters (F130)', () => {
+    expect(ORDER_STATUS_OPTIONS.map((o) => o.label)).toEqual(['Working', 'Filled', 'Not filled']);
+    expect(statusQuery('working')).toBe('pending,submitted,partially_filled');
+    expect(statusQuery('not_filled')).toBe('rejected,cancelled,expired');
+    // An older link with one raw status still filters by it.
+    expect(statusQuery('pending')).toBe('pending');
+    expect(statusQuery('')).toBeNull();
   });
 
   it('reads the ledger reason when the API sends one', () => {

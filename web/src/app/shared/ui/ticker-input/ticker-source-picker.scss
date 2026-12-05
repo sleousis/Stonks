@@ -1,0 +1,100 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: contents;
+}
+
+.src-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.src app-page-tabs {
+  margin: 0;
+}
+
+.src-panel {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.src-rows {
+  max-height: min(360px, 50dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.src-rows li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.src-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name count'
+    'id count';
+  align-items: center;
+  column-gap: var(--space-3);
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.src-row:hover {
+  background: var(--hover);
+}
+
+.src-row.chosen {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.src-name {
+  grid-area: name;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-label);
+}
+
+.src-id {
+  grid-area: id;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.src-count {
+  grid-area: count;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.src-new {
+  margin: 0;
+}
+
+.src-note {
+  margin: 0;
+}
+
+@include bp.phone {
+  .src-rows {
+    max-height: none;
+  }
+}

@@ -35,7 +35,7 @@ export function targetText(
 ): string {
   if (a.target_kind === 'ticker') return a.ticker ?? 'A ticker';
   const list = watchlists.find((w) => w.id === a.watchlist_id);
-  return list ? `Every ticker in ${list.name}` : 'Every ticker in a watchlist';
+  return list ? `Every ticker in ${list.name}` : 'Every ticker in a list';
 }
 
 /** The alert's own name, else its target. */

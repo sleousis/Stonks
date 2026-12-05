@@ -15,18 +15,15 @@ import type { OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
-import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
-import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
-import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { autoRefresh } from '../../shared/auto-refresh';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
-import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -34,6 +31,7 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { RejectSheet } from './reject-sheet';
 import { SuggestedOrders } from './suggested-orders';
+import { TicketActions, ticketsWhat } from './ticket-actions';
 import { deciderWords, holdWords, ruleLines, ticketStatusLook } from './ticket-words';
 
 type View = 'waiting' | 'history';
@@ -53,13 +51,15 @@ interface Group {
 }
 
 /**
- * Approvals (roadmap 19.8, F9): the one inbox for orders that wait for the
+ * Approvals (roadmap 19.8, F9), a tab of Orders at /orders/approvals (F36):
+ * the one inbox for orders that wait for the
  * trader. Strategy tickets are the orders a book at a broker decided after
  * the close, as order tickets (side, ticker, quantity, limit, notional, why,
  * the rules that touched it) with Approve and Reject; Approve all takes one
  * code for the whole run. Suggested orders are the assistant's proposals.
  * History lists both and what became of them. Brass means real money.
- * The old Orders > Drafts address redirects here.
+ * The old /tickets and Orders > Drafts addresses redirect here. The Orders
+ * page draws the title and the freshness line.
  */
 @Component({
   selector: 'app-tickets-page',
@@ -67,8 +67,6 @@ interface Group {
   imports: [
     PageTabs,
     RouterLink,
-    PageHeader,
-    UpdatedAgo,
     SideTag,
     ModeStamp,
     StatusPill,
@@ -83,15 +81,9 @@ interface Group {
     SuggestedOrders,
   ],
   template: `
-    <app-page-header
-      title="Approvals"
-      description="Orders that wait for your OK, from strategies and the assistant. Nothing goes out until you approve it."
-    >
-      <app-updated-ago [at]="auto.updatedAt()" />
-    </app-page-header>
-
     <app-page-tabs
       #tabBar
+      variant="sub"
       idPrefix="approvals"
       label="Approvals views"
       [tabs]="tabs()"
@@ -149,9 +141,11 @@ interface Group {
                         <app-mode-stamp size="sm" [live]="group.live" [stage]="group.stage" />
                       </h3>
                       <p class="meta">
-                        Decided {{ date(group.asOf) }}. Send by
-                        <span class="num">{{ dateTime(group.expiresAt) }}</span>, unapproved tickets
-                        then expire.
+                        <span>Decided {{ date(group.asOf) }}</span>
+                        <span
+                          >Send by <span class="num">{{ dateTime(group.expiresAt) }}</span>. Tickets
+                          not approved by then expire.</span
+                        >
                       </p>
                     </div>
                     @if (group.tickets.length > 1) {
@@ -241,9 +235,13 @@ interface Group {
                               }
                             }
                           </div>
-                          <p class="price num">
+                          <p class="price">
                             <span class="cell-label">Price</span>
-                            {{ t.limit_price ? 'Limit ' + money(t.limit_price, t) : 'At the open' }}
+                            @if (t.limit_price) {
+                              Limit <span class="num">{{ money(t.limit_price, t) }}</span>
+                            } @else {
+                              At the open
+                            }
                           </p>
                           <p class="about num" [class.brass]="group.live">
                             <span class="cell-label">About</span>
@@ -252,7 +250,7 @@ interface Group {
                           <div class="actions">
                             <button
                               type="button"
-                              class="btn btn-compact btn-ghost"
+                              class="btn btn-compact"
                               [disabled]="!canReject() || busy().has(t.id)"
                               (click)="reject(t)"
                             >
@@ -350,13 +348,13 @@ interface Group {
       display: grid;
       gap: var(--section-gap);
       min-width: 0;
-      margin-top: var(--space-6);
     }
     .lead {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-1) var(--space-2);
+      max-width: 68ch;
+    }
+    .lead app-help-tip {
+      display: inline-block;
+      vertical-align: middle;
     }
     .source-group {
       display: grid;
@@ -401,10 +399,11 @@ interface Group {
       margin-top: 2px;
     }
     /* The inbox: a header row, then one row per ticket with 1px rules. */
+    /* Fixed tracks, so the header row and every ticket row share columns. */
     .inbox-head,
     .ticket {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 9rem 8rem auto;
+      grid-template-columns: minmax(0, 1fr) 9rem 8rem 11rem;
       gap: var(--space-3);
       align-items: start;
     }
@@ -487,6 +486,13 @@ interface Group {
       align-items: center;
       gap: var(--space-1);
       min-height: 28px;
+
+      @include bp.coarse {
+        min-height: var(--touch-min);
+      }
+      @include bp.phone {
+        min-height: var(--touch-min);
+      }
       color: var(--ink-2);
       font-size: var(--text-sm);
       cursor: pointer;
@@ -507,19 +513,34 @@ interface Group {
       gap: var(--space-1);
       justify-content: flex-end;
     }
+    /* Touch screens: the money actions get a full touch target at any width. */
+    @include bp.coarse {
+      .run-head .btn,
+      .actions .btn {
+        min-height: var(--touch-min);
+      }
+    }
     .order-cell {
       display: inline-flex;
       align-items: center;
       gap: var(--space-2);
     }
     /* Tablet: price and about stack in one column. */
-    @media (max-width: 1099.98px) {
+    @include bp.below-desktop {
       .inbox-head,
       .ticket {
-        grid-template-columns: minmax(0, 1fr) 8rem auto;
+        grid-template-columns: minmax(0, 1fr) 8rem 11rem;
       }
       .inbox-head > :nth-child(2) {
         display: none;
+      }
+      /* The order spans both lines, so the price sits right under the amount. */
+      .tickets .ticket {
+        grid-template-rows: auto 1fr;
+        row-gap: 2px;
+      }
+      .order {
+        grid-row: 1 / span 2;
       }
       .price {
         grid-column: 2;
@@ -534,7 +555,7 @@ interface Group {
       }
       .actions {
         grid-column: 3;
-        grid-row: 1;
+        grid-row: 1 / span 2;
       }
     }
     /* Phones: list items. Name and meta on the left, about on the right,
@@ -549,9 +570,11 @@ interface Group {
       .run-head .btn {
         grid-column: 1 / -1;
         width: 100%;
+        min-height: var(--touch-min);
       }
       .tickets .ticket {
         grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: none;
         row-gap: var(--space-2);
       }
       .order {
@@ -585,10 +608,9 @@ interface Group {
 })
 export class TicketsPage {
   private readonly api = inject(TicketsService);
+  private readonly actions = inject(TicketActions);
   private readonly session = inject(SessionService);
-  private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);
-  private readonly toasts = inject(ToastService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly rejectSheet = viewChild.required(RejectSheet);
   private readonly ticketCount = inject(TicketCountService);
@@ -722,24 +744,13 @@ export class TicketsPage {
   protected async approve(group: Group, tickets: readonly TicketView[]): Promise<void> {
     const ids = tickets.map((t) => t.id);
     if (ids.some((id) => this.busy().has(id))) return;
-    const what =
-      tickets.length === 1
-        ? `${tickets[0].side === 'buy' ? 'Buy' : 'Sell'} ${tickets[0].ticker}`
-        : `${tickets.length} orders in ${group.portfolioName}`;
     // Busy from the first click: a second one while the code check runs sends nothing.
     this.mark(ids, true);
     try {
-      if (!(await this.stepUp.ensure(`Approve ${what}.`))) return;
-      const done = await this.api.approve(ids);
-      this.replace(done.items);
-      this.toasts.success(
-        tickets.length === 1
-          ? `${what} is approved. It goes to your broker before the open.`
-          : `${what} are approved. They go to your broker before the open.`,
-      );
-    } catch {
-      // The error interceptor showed the API's message (expired, decided).
-      this.list.reload();
+      const done = await this.actions.approve(tickets, group.portfolioName);
+      // Expired or decided elsewhere: read the list again.
+      if (done === null) this.list.reload();
+      else if (done !== 'declined') this.replace(done);
     } finally {
       this.mark(ids, false);
     }
@@ -777,16 +788,14 @@ export class TicketsPage {
   }
 
   protected async reject(ticket: TicketView): Promise<void> {
-    const what = `${ticket.side === 'buy' ? 'Buy' : 'Sell'} ${ticket.ticker}`;
+    const what = ticketsWhat([ticket], '');
     const reason = await this.rejectSheet().open(what, this.isLive(ticket.portfolio_id));
     if (reason === null) return;
     this.mark([ticket.id], true);
     try {
-      const done = await this.api.reject(ticket.id, reason);
-      this.replace([done]);
-      this.toasts.success(`${what} is rejected. Nothing goes to your broker for it.`);
-    } catch {
-      this.list.reload();
+      const done = await this.actions.reject(ticket, reason);
+      if (done) this.replace([done]);
+      else this.list.reload();
     } finally {
       this.mark([ticket.id], false);
     }

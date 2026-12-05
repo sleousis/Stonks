@@ -10,6 +10,7 @@ figures stay as the other journeys expect them.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 import pyotp
@@ -71,8 +72,10 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
     v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
 
     v.go("/profile")
+    # F3: the old real-money settings link lands on the one Going live page.
     page.get_by_role("link", name=f"Real-money settings of {name}").click()
-    expect(page.get_by_role("heading", level=1)).to_have_text("Real-money settings")
+    expect(page).to_have_url(re.compile(r"/going-live\?portfolio="))
+    expect(page.get_by_role("heading", level=1)).to_have_text("Going live")
     figure = page.get_by_test_id("allocation-figure")
     expect(figure).to_have_text("Not set")
     expect(page.get_by_text("No automatic steps.")).to_be_visible()
@@ -102,9 +105,7 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
     expect(safeguards).to_contain_text("Off")
     v.check_page("live settings saved")
 
-    # F52: the checklist walks the same path, and shows these two steps done.
-    page.get_by_role("link", name="Going live checklist").click()
-    expect(page.get_by_role("heading", level=1)).to_have_text("Going live")
+    # F52, F3: the checklist on the same page shows these two steps done.
     steps = page.locator("ol.steps")
     expect(steps.locator("li[data-step='allocation'] .state")).to_have_text("Done")
     expect(steps.locator("li[data-step='profile'] .state")).to_have_text("Done")

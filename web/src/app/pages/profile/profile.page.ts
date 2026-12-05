@@ -24,6 +24,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { PortfoliosPanel } from './portfolios-panel';
+import { ProfileDisplay } from './profile-display';
 
 interface ScopeOption {
   value: ApiScope;
@@ -90,6 +91,7 @@ const ROLE_LABELS: Record<string, string> = {
     EmptyState,
     ErrorState,
     PortfoliosPanel,
+    ProfileDisplay,
   ],
   templateUrl: './profile.page.html',
   styleUrl: './profile.page.scss',
@@ -130,6 +132,7 @@ export class ProfilePage {
     { id: 'account', label: 'Account' },
     ...(this.me() ? [{ id: 'security', label: 'Security' }] : []),
     { id: 'portfolios', label: 'Portfolios' },
+    { id: 'display', label: 'Display' },
     { id: 'tokens', label: 'API tokens' },
   ]);
   /** The section in view, marked in the list. */
@@ -175,6 +178,23 @@ export class ProfilePage {
     const role = this.session.role();
     return SCOPES.filter((s) => role !== null && s.roles.includes(role));
   });
+  /** Read and Trade, shown up front (F44). */
+  protected readonly mainScopes = computed(() =>
+    this.scopes().filter((s) => s.value === 'read' || s.value === 'trade'),
+  );
+  /** Lab, and for admins Admin and Lab worker, under More permissions (F44). */
+  protected readonly moreScopes = computed(() =>
+    this.scopes().filter((s) => s.value !== 'read' && s.value !== 'trade'),
+  );
+
+  /** The password and token forms open from a secondary button (F48). */
+  protected readonly passwordOpen = signal(false);
+  protected readonly tokenOpen = signal(false);
+
+  protected closePassword(): void {
+    this.passwordForm.reset();
+    this.passwordOpen.set(false);
+  }
 
   // Password ------------------------------------------------------------------
   protected readonly passwordForm = this.fb.group(
@@ -251,6 +271,7 @@ export class ProfilePage {
     try {
       await this.authApi.changePassword({ current_password: current, new_password: next });
       this.passwordForm.reset();
+      this.passwordOpen.set(false);
       this.toasts.success('Password changed. Your other devices are signed out.');
     } catch {
       // The error interceptor already showed the API's message.
@@ -327,6 +348,7 @@ export class ProfilePage {
       this.pickedToolsets.set([]);
       this.createdToken.set(created.token);
       this.tokenForm.reset();
+      this.tokenOpen.set(false);
       this.tokens.reload();
       this.toasts.success(`Token "${created.info.name}" created. Copy it now.`);
     } catch {

@@ -25,8 +25,10 @@ import {
   SUITES,
   buildLabRunRequest,
   defaultLabRunForm,
+  groupStrategies,
   labRunErrors,
   parseTickers,
+  withUnresolved,
 } from './lab-requests';
 import { StrategyPicker } from './strategy-picker';
 import { WindowFields } from './window-fields';
@@ -73,8 +75,11 @@ const MAX_COVERAGE_LOOKUPS = 20;
 /** Typing pauses this long before the lookup runs. */
 const COVERAGE_DEBOUNCE_MS = 400;
 
-/** The basket choice's value for a watchlist (universes use their own id). */
-const WATCHLIST = 'watchlist:';
+/** The first yardstick in the catalog (Buy and hold), or '' when there is none. */
+export function yardstick(classes: readonly StrategyClassInfo[]): string {
+  const first = groupStrategies(classes)[0];
+  return first?.label === 'Yardsticks' ? (first.classes[0]?.class_path ?? '') : '';
+}
 
 /** Field errors of a simple test, in the same words as the full form. */
 export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
@@ -88,8 +93,10 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
 }
 
 /**
- * "Test a strategy" in three choices: which strategy, what to trade and
- * which dates. It runs the Standard robustness tests with default settings,
+ * "Test a strategy" in three choices: what to trade and which dates first,
+ * then which strategy (F145). The basket is the shared ticker field, whose
+ * Add from offers My lists, an index or a universe, or a stored universe
+ * read point in time (F54). It runs the Standard robustness tests with default settings,
  * so a trader gets a plain verdict without meeting a quant setting.
  */
 @Component({
@@ -99,7 +106,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
       <ol class="steps" aria-label="How a test works">
-        <li><strong>Pick a strategy</strong> and what it should trade.</li>
+        <li><strong>Pick what to trade</strong> and a strategy.</li>
         <li>
           <strong>Stonks replays it</strong> over the dates you choose and tries a few settings.
         </li>
@@ -109,54 +116,51 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
         </li>
       </ol>
 
-      <app-strategy-picker
-        idPrefix="st"
-        [classes]="classes()"
-        [value]="form().classPath"
-        [error]="errors()['strategy'] ?? null"
-        (valueChange)="patch({ classPath: $event })"
-      />
-
       <fieldset class="group">
         <legend>What to test it on</legend>
-        @if (hasLists()) {
+        @if (universes().length) {
+          <div class="kinds" role="radiogroup" aria-label="Test it on">
+            <label class="kind">
+              <input
+                type="radio"
+                name="st-basket"
+                value="tickers"
+                [checked]="!form().universeId"
+                (change)="pickBasket('')"
+              />
+              Tickers
+            </label>
+            <label class="kind">
+              <input
+                type="radio"
+                name="st-basket"
+                value="universe"
+                [checked]="!!form().universeId"
+                (change)="pickBasket(universes()[0].id)"
+              />
+              A universe
+            </label>
+          </div>
+        }
+        @if (form().universeId) {
           <div class="field">
-            <label for="st-universe">Tickers to test</label>
+            <label for="st-universe">Universe</label>
             <select
               id="st-universe"
               class="input"
-              [attr.aria-describedby]="form().universeId ? 'st-universe-hint' : null"
+              aria-describedby="st-universe-hint"
               (change)="pickBasket($any($event.target).value)"
             >
-              <option value="" [selected]="basket() === ''">Tickers I type</option>
-              @if (watchlists().length) {
-                <optgroup label="Watchlists">
-                  @for (w of watchlists(); track w.id) {
-                    <option
-                      [value]="watchlistValue(w.id)"
-                      [selected]="basket() === watchlistValue(w.id)"
-                    >
-                      {{ w.name }}
-                    </option>
-                  }
-                </optgroup>
-              }
-              @if (universes().length) {
-                <optgroup label="Universes">
-                  @for (u of universes(); track u.id) {
-                    <option [value]="u.id" [selected]="basket() === u.id">
-                      {{ u.name || u.id }}
-                    </option>
-                  }
-                </optgroup>
+              @for (u of universes(); track u.id) {
+                <option [value]="u.id" [selected]="form().universeId === u.id">
+                  {{ u.name || u.id }}
+                </option>
               }
             </select>
-            @if (form().universeId) {
-              <span class="hint" id="st-universe-hint">
-                A universe includes names that were members then, even ones that later left, and any
-                missing prices are fetched first.
-              </span>
-            }
+            <span class="hint" id="st-universe-hint">
+              Point in time: names that were members then, even ones that later left. Missing prices
+              are fetched first.
+            </span>
           </div>
         }
         <app-window-fields
@@ -165,13 +169,23 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
           [errors]="errors()"
           [showTickers]="!form().universeId"
           [showInterval]="false"
-          [tickersLabel]="hasLists() ? 'Tickers' : 'Tickers to test'"
+          tickersLabel="Tickers to test"
+          tickersHint="Type a ticker or name, or paste a list. Or use Add a list or index."
           (patch)="patch($event)"
+          (unresolved)="unresolved.set($event)"
         />
         @if (dataStart() && !startTouched()) {
           <p class="hint start-note">Starts on the first day with prices for every ticker.</p>
         }
       </fieldset>
+
+      <app-strategy-picker
+        idPrefix="st"
+        [classes]="classes()"
+        [value]="form().classPath"
+        [error]="errors()['strategy'] ?? null"
+        (valueChange)="patch({ classPath: $event })"
+      />
 
       <div class="form-actions">
         <p class="hint what-runs">
@@ -211,12 +225,25 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
     .start-note {
       margin: 0;
     }
+    .kinds {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-4);
+    }
+    .kind {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--touch-min);
+      font-size: var(--text-md);
+      cursor: pointer;
+    }
   `,
 })
 export class SimpleTestFormView {
   readonly classes = input.required<readonly StrategyClassInfo[]>();
   readonly universes = input<readonly UniverseView[]>([]);
-  /** The viewer's watchlists, offered next to the universes. */
+  /** The viewer's lists: the ticker field offers them under Add from, My lists. */
   readonly watchlists = input<readonly WatchlistView[]>([]);
   /** Tickers to start from (a watchlist opened in the lab, or a strategy's own). */
   readonly tickers = input<string | null>(null);
@@ -247,7 +274,8 @@ export class SimpleTestFormView {
       const d = defaultLabRunForm();
       const known = !!classPath && this.classes().some((c) => c.class_path === classPath);
       return {
-        classPath: known ? classPath : '',
+        // With no strategy asked for, the yardstick: Buy and hold (F57).
+        classPath: known ? classPath : yardstick(this.classes()),
         tickers: tickers ?? '',
         universeId: universe ?? '',
         start: d.start,
@@ -255,12 +283,6 @@ export class SimpleTestFormView {
       };
     },
   });
-  /** The basket select's value: '' (typed), a watchlist or a universe id. */
-  protected readonly basket = linkedSignal(() => this.universe() ?? '');
-  protected readonly hasLists = computed(
-    () => this.universes().length > 0 || this.watchlists().length > 0,
-  );
-  protected readonly watchlistValue = (id: string) => WATCHLIST + id;
   /** Set once the trader picks a start date: the data lookup no longer moves it. */
   protected readonly startTouched = signal(false);
   /** The first day every typed ticker has prices, looked up after typing pauses. */
@@ -289,8 +311,14 @@ export class SimpleTestFormView {
   );
   protected readonly windowValue = computed(() => ({ ...this.form(), interval: '1d' }));
   protected readonly tried = signal(false);
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  private readonly allErrors = computed<Record<string, string>>(() => {
+    const e = simpleTestErrors(this.form());
+    return this.form().universeId ? e : withUnresolved(e, this.unresolved());
+  });
   protected readonly errors = computed<Record<string, string>>(() =>
-    this.tried() ? simpleTestErrors(this.form()) : {},
+    this.tried() ? this.allErrors() : {},
   );
 
   constructor() {
@@ -308,21 +336,15 @@ export class SimpleTestFormView {
     this.form.update((f) => ({ ...f, ...p }));
   }
 
-  /** Typed tickers, a watchlist (its tickers fill the field) or a universe. */
-  protected pickBasket(value: string): void {
-    this.basket.set(value);
-    if (value.startsWith(WATCHLIST)) {
-      const list = this.watchlists().find((w) => WATCHLIST + w.id === value);
-      this.form.update((f) => ({ ...f, universeId: '', tickers: list?.tickers.join(', ') ?? '' }));
-      return;
-    }
-    this.form.update((f) => ({ ...f, universeId: value }));
+  /** Typed tickers ('') or a stored universe, read point in time. */
+  protected pickBasket(universeId: string): void {
+    this.form.update((f) => ({ ...f, universeId }));
   }
 
   protected submit(): void {
     if (!this.canRun()) return;
     this.tried.set(true);
-    if (Object.keys(simpleTestErrors(this.form())).length) return;
+    if (Object.keys(this.allErrors()).length) return;
     const idea = this.classes().find((c) => c.class_path === this.form().classPath)?.description;
     this.submitted.emit(simpleTestRequest(this.form(), undefined, idea ?? ''));
   }

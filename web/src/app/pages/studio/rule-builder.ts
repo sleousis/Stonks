@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, signal } from '@angular/core';
 
+import type { InstrumentAssetClass } from '../../api/search.service';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { ConditionEditor } from './condition-editor';
 import {
   type ConditionNode,
@@ -30,7 +32,7 @@ const MAX_INDICATORS = 32;
 @Component({
   selector: 'app-rule-builder',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ConditionEditor],
+  imports: [ConditionEditor, TickerInput],
   templateUrl: './rule-builder.html',
   styleUrl: './rule-builder.scss',
 })
@@ -59,7 +61,11 @@ export class RuleBuilder {
   protected readonly canAddIndicator = computed(
     () => this.spec().indicators.length < MAX_INDICATORS,
   );
-  protected readonly tickersText = computed(() => (this.spec().universe.tickers ?? []).join(', '));
+  /** Suggestions narrow to the one asset class the rules trade, if just one. */
+  protected readonly tickerAssetClass = computed(() => {
+    const classes = this.spec().universe.asset_classes;
+    return classes.length === 1 ? (classes[0] as InstrumentAssetClass) : null;
+  });
 
   protected err(path: string): readonly string[] {
     return this.issues()[path] ?? [];
@@ -93,15 +99,11 @@ export class RuleBuilder {
     });
   }
 
-  protected setTickers(raw: string): void {
-    const tickers = raw
-      .split(/[\s,;]+/)
-      .map((t) => t.trim().toUpperCase())
-      .filter(Boolean);
+  protected setTickers(tickers: readonly string[]): void {
     this.update((d) => {
       // An empty allow-list is left out of the spec (null means "every ticker").
       const rest = without(d.universe, 'tickers');
-      const universe = tickers.length ? { ...rest, tickers } : rest;
+      const universe = tickers.length ? { ...rest, tickers: [...tickers] } : rest;
       return { ...d, universe };
     });
   }

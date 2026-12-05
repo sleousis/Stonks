@@ -1,15 +1,10 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
-import type {
-  BrokerInfo,
-  CostModelPreset,
-  DataSourceInfo,
-  MeView,
-  RiskPolicy,
-} from '../../api/models';
+import type { BrokerInfo, CostModelPreset, DataSourceInfo, MeView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { FeatureFlagsService } from '../../core/features/feature-flags.service';
@@ -23,14 +18,6 @@ const BROKER: BrokerInfo = {
   paper: true,
   allow_live: false,
   credentials_configured: false,
-};
-const RISK: RiskPolicy = {
-  enabled: true,
-  max_weight_per_ticker: 0.25,
-  max_open_positions: 10,
-  cash_buffer_fraction: 0.05,
-  min_order_notional: 100,
-  max_weight_per_asset_class: { crypto: 0.1 },
 };
 const SOURCES: DataSourceInfo[] = [
   { id: 'eodhd', configured: true, default: true, detail: null },
@@ -86,30 +73,12 @@ describe('SettingsPage', () => {
     if (label === 'System') {
       (await nextRequest(http, '/api/settings/system')).flush({ items: [] });
     }
-    if (label === 'Risk limits') {
-      (await nextRequest(http, '/api/risk/limits')).flush(limitsView({}));
-    }
     await tick();
     fixture.detectChanges();
   }
 
   function tabs(): string[] {
     return [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim() ?? '');
-  }
-
-  function limitsView(mine: Record<string, number>) {
-    return {
-      system: RISK,
-      mine,
-      effective: { ...RISK, ...mine },
-      ignored: [],
-    };
-  }
-
-  function button(text: string): HTMLButtonElement {
-    const found = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
-    if (!found) throw new Error(`no "${text}" button`);
-    return found;
   }
 
   beforeEach(() => {
@@ -142,7 +111,8 @@ describe('SettingsPage', () => {
   it('splits Settings into sections, one on screen at a time (M14)', async () => {
     await setup(TRADER);
     // Sign-in lives on Profile and alert settings on Notifications: no signpost tabs.
-    expect(tabs()).toEqual(['Display', 'Risk limits']);
+    // Your own risk limits live on Going live now (F3).
+    expect(tabs()).toEqual(['Display']);
     expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
       'Display',
     );
@@ -158,8 +128,7 @@ describe('SettingsPage', () => {
     // No system reads for a trader.
     http.expectNone('/api/brokers');
     http.expectNone('/api/risk/policy');
-    await open('Risk limits');
-    expect(headings()).toContain('Your risk limits');
+    http.expectNone('/api/risk/limits');
     http.verify();
   });
 
@@ -179,9 +148,47 @@ describe('SettingsPage', () => {
     expect(panel.querySelector('app-status-pill[status="live"]')).toBeNull();
   });
 
+  it('shows System settings on its own at /ops/settings (F24)', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideFakeCalendars(),
+        { provide: FeatureFlagsService, useValue: { on: () => true, assistantOff: signal(false) } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { data: { section: 'system' } },
+            queryParamMap: of(convertToParamMap({})),
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const session = TestBed.inject(SessionService);
+    const loading = session.load();
+    (await nextRequest(http, '/api/auth/me')).flush(ADMIN);
+    await loading;
+    fixture = TestBed.createComponent(SettingsPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/brokers')).flush(BROKER);
+    (await nextRequest(http, '/api/sources')).flush(SOURCES);
+    (await nextRequest(http, '/api/lab/cost-models')).flush(COSTS);
+    (await nextRequest(http, '/api/settings/system')).flush({ items: [] });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('System settings');
+    expect(el.querySelector('.settings-layout')?.classList).toContain('single');
+    expect(getComputedStyle(el.querySelector('.section-list')!).display).toBe('none');
+    expect(tabs()).toEqual(['System']);
+  });
+
   it('gives an admin the System section too', async () => {
     await setup(ADMIN);
-    expect(tabs()).toEqual(['Display', 'Risk limits', 'System']);
+    expect(tabs()).toEqual(['Display', 'System']);
     await open('System');
     const h = headings();
     expect(h).toContain('System');
@@ -213,7 +220,7 @@ describe('SettingsPage', () => {
     expect(text).toContain('Paper');
     expect(text).toContain('EODHD');
     expect(text).toContain('install the yahoo extra');
-    expect(text).toContain('realistic');
+    expect(text).toContain('Realistic');
     expect(text).toContain('Crypto');
     // Alpaca status is only asked for when the broker is Alpaca.
     expect(text).not.toContain('Alpaca connection');
@@ -234,42 +241,5 @@ describe('SettingsPage', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('Not connected');
     expect(el.textContent).toContain('missing API keys');
-  });
-
-  it('saves your own risk limits, percents as fractions', async () => {
-    await setup(TRADER);
-    await open('Risk limits');
-    const input = el.querySelector<HTMLInputElement>('#limit-max_weight_per_ticker')!;
-    input.value = '20';
-    input.dispatchEvent(new Event('input'));
-    const positions = el.querySelector<HTMLInputElement>('#limit-max_open_positions')!;
-    positions.value = '8';
-    positions.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    button('Save limits').click();
-    const req = await nextRequest(http, '/api/risk/limits', 'PUT');
-    expect(req.request.body).toEqual({
-      limits: { max_weight_per_ticker: 0.2, max_open_positions: 8 },
-    });
-    req.flush(limitsView({ max_weight_per_ticker: 0.2, max_open_positions: 8 }));
-    await tick();
-    fixture.detectChanges();
-    expect(el.querySelector<HTMLInputElement>('#limit-max_weight_per_ticker')!.value).toBe('20');
-    http.verify();
-  });
-
-  it('refuses a percent over 100 before sending', async () => {
-    await setup(TRADER);
-    await open('Risk limits');
-    const input = el.querySelector<HTMLInputElement>('#limit-cash_buffer_fraction')!;
-    input.value = '150';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    button('Save limits').click();
-    await tick();
-    fixture.detectChanges();
-    expect(el.textContent).toContain('Cash to keep is a percent, at most 100.');
-    http.expectNone('/api/risk/limits');
-    http.verify();
   });
 });

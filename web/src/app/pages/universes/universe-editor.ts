@@ -17,6 +17,7 @@ import { UniversesService } from '../../api/universes.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { formatNumber } from '../../core/format/format';
 import { DataCoverageService } from '../../shared/ui/data-plan-note';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SOURCE_LABELS, exchangeLabel as exchangeName } from '../data/data-labels';
 import { ScreenFilters } from '../screener/screen-filters';
 import {
@@ -40,6 +41,7 @@ import {
   formFromUniverse,
   readFileText,
   specTemplate,
+  tickerList,
   universeCreateBody,
   universeFormErrors,
   universeUpdateBody,
@@ -52,7 +54,8 @@ function blankForm(): UniverseForm {
     description: '',
     kind: 'list',
     source: 'fields',
-    fields: { ...DEFAULT_FIELDS, screen: defaultScreen() },
+    // A new list starts empty: the ticker field shows an example as its placeholder.
+    fields: { ...DEFAULT_FIELDS, tickers: '', screen: defaultScreen() },
     specText: specTemplate('list'),
     csv: '',
   };
@@ -69,7 +72,7 @@ function blankForm(): UniverseForm {
 @Component({
   selector: 'app-universe-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScreenFilters],
+  imports: [ScreenFilters, TickerInput],
   templateUrl: './universe-editor.html',
   styleUrl: './universe-editor.scss',
 })
@@ -147,7 +150,20 @@ export class UniverseEditor {
   protected readonly submitted = signal(false);
   protected readonly saving = signal(false);
   protected readonly csvName = signal<string | null>(null);
-  protected readonly errors = computed(() => universeFormErrors(this.form(), this.metricList()));
+  /** Typed codes the ticker field could not match; they hold the save. */
+  protected readonly unresolved = signal<string[]>([]);
+  protected readonly listTickers = computed(() => tickerList(this.form().fields.tickers));
+  protected readonly errors = computed(() => {
+    const e = universeFormErrors(this.form(), this.metricList());
+    const f = this.form();
+    const n = this.unresolved().length;
+    if (f.kind !== 'list' || f.source !== 'fields' || !n || e.tickers) return e;
+    const tickers =
+      n === 1
+        ? `${this.unresolved()[0]} matches no instrument. Fix or remove it.`
+        : `${n} tickers match no instrument. Fix or remove them.`;
+    return { ...e, tickers };
+  });
   protected readonly hasErrors = computed(() => Object.keys(this.errors()).length > 0);
 
   /** index: an optional history file imported before the save. */

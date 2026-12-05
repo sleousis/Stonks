@@ -1,7 +1,16 @@
-@if (draftRes.error(); as err) {
+@if (notFound()) {
+  <app-page-header title="Draft" backPath="/studio" backLabel="Drafts" />
+  <app-empty-state
+    icon="doc"
+    title="This draft no longer exists"
+    message="It may have been deleted, or the link is wrong."
+  >
+    <a routerLink="/studio" class="btn btn-primary">Back to drafts</a>
+  </app-empty-state>
+} @else if (draftRes.error(); as err) {
   <app-page-header title="Draft" description="Strategy Studio draft." />
   <app-error-state title="Could not load this draft" [error]="err" (retry)="draftRes.reload()" />
-  <p class="back"><a routerLink="/studio">Back to drafts</a></p>
+  <p class="back"><a routerLink="/studio" class="btn">Back to drafts</a></p>
 } @else if (!draft()) {
   <app-page-header title="Draft" description="Loading the draft…" />
   <app-loading-state label="Loading draft" [rows]="8" />

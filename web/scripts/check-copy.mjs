@@ -66,6 +66,8 @@ export const ALLOW = {
   ],
   // Search keywords: people may still type the old name to find the page.
   'src/app/shell/nav-items.ts': ['kill-switch'],
+  // Admins only: the start command an operator copies when the scheduler is stopped (F93).
+  'src/app/pages/ops/schedule.page.ts': ['cli'],
   'src/app/shell/shell-commands.ts': ['kill-switch'],
 };
 
@@ -175,7 +177,9 @@ function main(args) {
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     const text = visibleText(source, file.endsWith('.html'));
+    const allowed = ALLOW[file.split(sep).join('/')] ?? [];
     for (const rule of RULES) {
+      if (allowed.includes(rule.id)) continue;
       const m = rule.re.exec(text);
       if (m) problems.push(`${relative('.', file)}: ${rule.id}: "${m[0]}"`);
     }

@@ -7,6 +7,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { TRADER } from '../../../testing/auth-fixtures';
+import { setTickers, submitButton } from '../../../testing/ticker-field';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { Job, MeView } from '../../api/models';
@@ -100,21 +101,14 @@ describe('SweepsPage', () => {
     }
   }
 
-  function type(selector: string, value: string): void {
-    const node = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
-    node.value = value;
-    node.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-  }
-
   it('posts the sweep, follows it and ranks the rows best first', async () => {
     await create();
-    type('#sw-tickers', 'spy.us, qqq.us');
+    setTickers(fixture, 'sw-tickers', ['SPY.US', 'QQQ.US']);
     const pick = [...el.querySelectorAll<HTMLLabelElement>('.tests label.check')].find((l) =>
-      l.textContent!.includes('momentum'),
+      l.textContent!.includes('Momentum'),
     )!;
     pick.querySelector('input')!.click();
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     await settle();
 
     expect(posted[0]).toMatchObject({
@@ -143,7 +137,7 @@ describe('SweepsPage', () => {
     const select = el.querySelector<HTMLSelectElement>('#sw-universe')!;
     select.value = 'sp500';
     select.dispatchEvent(new Event('change'));
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     await settle();
     expect(posted[0]).toMatchObject({ universe_id: 'sp500' });
     expect((posted[0] as Record<string, unknown>)['universe']).toBeUndefined();
@@ -152,8 +146,8 @@ describe('SweepsPage', () => {
   it('shows a failed result load inline with Retry', async () => {
     resultStatus = 500;
     await create();
-    type('#sw-tickers', 'SPY.US');
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    submitButton(el).click();
     await settle();
     expect(el.textContent).toContain('Could not load the sweep result');
 
@@ -168,7 +162,7 @@ describe('SweepsPage', () => {
 
   it('shows a note instead of Start to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
-    const start = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const start = submitButton(el);
     expect(start.disabled).toBe(true);
     expect(el.querySelector('.permission-note')?.textContent).toContain('Traders and admins only.');
   });

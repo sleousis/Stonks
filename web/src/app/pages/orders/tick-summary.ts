@@ -62,3 +62,16 @@ export function tickNotes(summary: TickSummary | null | undefined): string[] {
   }
   return notes;
 }
+
+/** One word per run state, as docs/design/vocabulary.md says (M5). */
+export const TICK_STATUSES = [
+  { value: 'ok', label: 'Done' },
+  { value: 'partial', label: 'Partly done' },
+  { value: 'error', label: 'Failed' },
+  { value: 'running', label: 'Running' },
+] as const;
+
+/** The run state as one word ("ok" reads "Done"); an unknown state shows as is. */
+export function tickStatusLabel(status: string): string {
+  return TICK_STATUSES.find((s) => s.value === status)?.label ?? status;
+}

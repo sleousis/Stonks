@@ -106,7 +106,7 @@ describe('GoliveCheckList', () => {
   it('links a failing full-tests row to Lab with the full suite picked (UX-28)', () => {
     const el = render(report(true, false));
     const rows = Array.from(el.querySelectorAll('.checks li'));
-    const preset = rows.find((li) => li.textContent?.includes('Full robustness tests'))!;
+    const preset = rows.find((li) => li.textContent?.includes('Full test suite'))!;
     expect(preset.querySelector('.check-fix a')?.getAttribute('href')).toBe(
       '/lab?strategy=buyhold-spy&preset=promotion',
     );

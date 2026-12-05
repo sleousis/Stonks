@@ -7,22 +7,26 @@ import {
   resource,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import type { JournalEntryView, JournalNoteView } from '../../api/models';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { TcaService } from '../../api/tca.service';
+import { ApiError } from '../../core/http/api-error';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DateTimePipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { orderStatusView } from '../orders/order-status';
 import { formatBps, portfolioLive, portfolioName, triggerLabel } from './trades-format';
 
 const NOTE_MAX = 4000;
@@ -44,6 +48,7 @@ interface CostLine {
   selector: 'app-trade-order-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     PageHeader,
     SideTag,
     ModeStamp,
@@ -55,12 +60,13 @@ interface CostLine {
     MoneyPipe,
     NumPipe,
     DateTimePipe,
+    WhyNotPanel,
   ],
   templateUrl: './trade-order.page.html',
   styleUrl: './trade-order.page.scss',
 })
 export class TradeOrderPage {
-  /** From the route `/trades/orders/:clientId`. */
+  /** From the route `/orders/:clientId` (the old /trades/orders/:clientId redirects). */
   readonly clientId = input.required<string>();
 
   private readonly tca = inject(TcaService);
@@ -75,6 +81,14 @@ export class TradeOrderPage {
     params: () => ({ id: this.clientId() }),
     loader: ({ params }) => this.tca.order(params.id),
   });
+
+  /** The API knows no such order (a bad link): not found, with no retry. */
+  protected readonly missing = computed(() => {
+    const err = this.order.error();
+    return err instanceof ApiError && (err.status === 404 || err.status === 422);
+  });
+  /** The Orders table's words and tones for the order's status. */
+  protected readonly statusView = orderStatusView;
 
   protected readonly entry = computed<JournalEntryView | null>(() =>
     this.order.hasValue() ? this.order.value() : null,

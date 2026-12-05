@@ -15,8 +15,8 @@ import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { intervalLabel } from './data-labels';
-import { parseTickers } from './ingest-request';
 
 const INTRADAY = /^\d+(m|h)$/;
 
@@ -36,7 +36,7 @@ export function pointTime(bar: BarView, interval: string): string {
 @Component({
   selector: 'app-price-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TimeSeriesChart, LoadingState, EmptyState, ErrorState],
+  imports: [TimeSeriesChart, LoadingState, EmptyState, ErrorState, TickerInput],
   styleUrls: ['./data-shared.scss', './price-panel.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="price-title">
@@ -51,21 +51,14 @@ export function pointTime(bar: BarView, interval: string): string {
           <span class="muted count">Showing the latest {{ bars.value().bars.length }} prices</span>
         }
       </div>
-      <form class="filters" (submit)="$event.preventDefault(); apply(tickerInput.value)">
-        <div class="field">
-          <label for="price-ticker">Ticker</label>
-          <input
-            #tickerInput
-            id="price-ticker"
-            class="input num"
-            placeholder="e.g. AAPL.US"
-            autocapitalize="characters"
-            autocomplete="off"
-            spellcheck="false"
-            [value]="ticker() ?? ''"
-            (change)="apply(tickerInput.value)"
-          />
-        </div>
+      <form class="filters" (submit)="$event.preventDefault()">
+        <app-ticker-input
+          label="Ticker"
+          idPrefix="price-ticker"
+          [single]="true"
+          [tickers]="ticker() ? [ticker()!] : []"
+          (tickersChange)="ticker.set($event[0] ?? null)"
+        />
         <div class="field">
           <label for="price-interval">Interval</label>
           <select
@@ -103,14 +96,13 @@ export function pointTime(bar: BarView, interval: string): string {
             (change)="end.set($any($event.target).value)"
           />
         </div>
-        <button type="submit" class="btn show">Show</button>
       </form>
 
       @if (!ticker()) {
         <app-empty-state
           icon="search"
           title="Choose a ticker"
-          message="Pick one from Instruments or Coverage, or type it above."
+          message="Pick one from Instruments or Coverage, or search for it above."
         />
       } @else if (bars.error(); as err) {
         <app-error-state title="Could not load prices" [error]="err" (retry)="bars.reload()" />
@@ -249,9 +241,4 @@ export class PricePanel {
       `${formatMoney(first.close)} to ${s.last} (${s.change}), high ${s.high}, low ${s.low}, ${s.count} prices.`
     );
   });
-
-  protected apply(text: string): void {
-    const [ticker] = parseTickers(text);
-    this.ticker.set(ticker ?? null);
-  }
 }

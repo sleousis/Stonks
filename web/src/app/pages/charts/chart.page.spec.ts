@@ -1,14 +1,14 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import type { ChartView, CompareView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
-import { SearchService } from '../../api/search.service';
 import { SessionService } from '../../core/auth/session.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
 import { ChartPage } from './chart.page';
 
@@ -152,7 +152,17 @@ describe('ChartPage', () => {
     expect(el.querySelector('h1')?.textContent).toContain('UP.US');
     // The last close as the headline figure, and a standfirst from the data.
     expect(el.querySelector('.quote .price')?.textContent?.trim()).toMatch(/^[\d,]+\.\d{2}$/);
-    expect(el.querySelector('.standfirst')?.textContent).toMatch(/^(Up|Down) [\d.]+% over 1Y/);
+    // F120: the range and the last close date, not the move the figure shows.
+    expect(el.querySelector('.standfirst')?.textContent).toMatch(
+      /^Daily candles over 1Y, last close /,
+    );
+    // F66: on phones the drawing toggles fold behind Layers, which counts what is drawn.
+    const layers = el.querySelector<HTMLButtonElement>('.layers-toggle')!;
+    expect(layers.getAttribute('aria-expanded')).toBe('false');
+    expect(layers.textContent).toContain('5 on');
+    layers.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#chart-layers')?.classList).toContain('open');
     expect(el.textContent).toContain('trend is up');
     // Strategies by name, never by raw id (UX-27).
     expect(el.textContent).toContain('Momentum 3fa9');
@@ -221,15 +231,11 @@ describe('ChartPage', () => {
     );
     expect(rows[0]).toEqual(['UP.US', '+39.0%', '0.0%', '1.5']);
     expect(rows[1][0]).toBe('MSFT.US');
-    expect(el.querySelector('[aria-label="Stop comparing MSFT.US"]')).not.toBeNull();
+    expect(tickerChips(el, 'compare-ticker')).toEqual(['MSFT.US']);
+    expect(el.querySelector('[aria-label="Remove MSFT.US"]')).not.toBeNull();
 
-    // add a ticker from the box
-    const box = el.querySelector<HTMLInputElement>('#compare-ticker')!;
-    box.value = 'spy.us';
-    box.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    el.querySelector<HTMLFormElement>('.compare-form')!.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
+    // add a ticker from the field; the chart's own ticker never joins
+    setTickers(fixture, 'compare-ticker', ['MSFT.US', 'UP.US', 'SPY.US']);
     const more = await nextRequest(http, '/api/charts/compare');
     expect(param(more.request.urlWithParams, 'tickers')).toBe('UP.US,MSFT.US,SPY.US');
     more.flush(comparison(['UP.US', 'MSFT.US', 'SPY.US']));
@@ -237,7 +243,7 @@ describe('ChartPage', () => {
     fixture.detectChanges();
 
     // remove one, and a longer Sharpe window asks again
-    el.querySelector<HTMLButtonElement>('[aria-label="Stop comparing MSFT.US"]')!.click();
+    el.querySelector<HTMLButtonElement>('[aria-label="Remove MSFT.US"]')!.click();
     fixture.detectChanges();
     const fewer = await nextRequest(http, '/api/charts/compare');
     expect(param(fewer.request.urlWithParams, 'tickers')).toBe('UP.US,SPY.US');
@@ -255,28 +261,13 @@ describe('ChartPage', () => {
     await tick(5);
   });
 
-  it('never shows suggestions for a query no longer in the box', async () => {
-    const answers: ((v: unknown) => void)[] = [];
-    vi.spyOn(TestBed.inject(SearchService), 'instruments').mockImplementation(
-      () => new Promise((resolve) => answers.push(resolve)) as never,
-    );
+  it('opens the chart of the ticker picked in the finder', async () => {
     const fixture = await render();
-    const page = fixture.componentInstance as unknown as {
-      onQuery(t: string): void;
-      suggestions: () => string[];
-    };
-    page.onQuery('AAP');
-    await tick(300);
-    page.onQuery('AAPL');
-    await tick(300);
-    // The newer answer lands first, the older one last: the newer must stay.
-    answers[1]({ items: [{ id: 'AAPL.US' }], total: 1, limit: 8, offset: 0 });
-    await tick();
-    answers[0]({ items: [{ id: 'AAP.US' }], total: 1, limit: 8, offset: 0 });
-    await tick();
-    expect(page.suggestions()).toEqual(['AAPL.US']);
-    page.onQuery('A');
-    expect(page.suggestions()).toEqual([]);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    setTickers(fixture, 'chart-ticker', ['AAPL.US']);
+    expect(navigate).toHaveBeenCalledWith(['/charts', 'AAPL.US']);
+    setTickers(fixture, 'chart-ticker', []);
+    expect(navigate).toHaveBeenLastCalledWith(['/charts']);
   });
 
   it('asks for a ticker when none is open', async () => {

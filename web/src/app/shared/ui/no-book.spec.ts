@@ -5,11 +5,10 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { DashboardPage } from '../../pages/dashboard/dashboard.page';
 import { InsightsPage } from '../../pages/insights/insights.page';
+import { JournalPage } from '../../pages/journal/journal.page';
 import { RiskPage } from '../../pages/insights/risk.page';
 import { OrdersPage } from '../../pages/orders/orders.page';
-import { TradesPage } from '../../pages/trades/trades.page';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { bookState } from './no-book';
@@ -53,10 +52,9 @@ describe('money pages with no portfolio (UX-13)', () => {
   }
 
   for (const [name, component] of [
-    ['Dashboard', DashboardPage],
     ['Insights', InsightsPage],
     ['Risk', RiskPage],
-    ['Trade costs', TradesPage],
+    ['Journal', JournalPage],
     ['Orders', OrdersPage],
   ] as const) {
     it(`${name} shows one action to open a paper portfolio and asks for no portfolio`, async () => {

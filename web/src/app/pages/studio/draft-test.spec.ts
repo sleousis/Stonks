@@ -9,6 +9,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../testing/http';
 import { makeDraft } from '../../../testing/studio-fixtures';
 import { defaultWindow } from '../lab/lab-requests';
@@ -123,12 +124,6 @@ describe('DraftTest', () => {
       { name: 'quick', tests: ['oos', 'period_stability'], options: {} },
       { name: 'promotion', tests: ['oos', 'walk_forward', 'mcpt'], options: {} },
     ]);
-    (await nextRequest(controller, '/api/market/instruments')).flush({
-      items: [],
-      total: 0,
-      limit: 500,
-      offset: 0,
-    });
     await settle();
   });
 
@@ -160,7 +155,7 @@ describe('DraftTest', () => {
   it('runs a backtest with the chosen window and cost preset, then shows results', async () => {
     const ensureSaved = vi.fn().mockResolvedValue(true);
     fixture.componentRef.setInput('ensureSaved', ensureSaved);
-    set('#t-tickers', 'aapl.us msft.us', 'input');
+    setTickers(fixture, 't-tickers', ['AAPL.US', 'MSFT.US']);
     set('#t-start', '2026-01-01');
     set('#t-end', '2026-03-31');
     set('#t-cost', 'realistic');
@@ -210,8 +205,7 @@ describe('DraftTest', () => {
   it('starts from the starter funds when the draft names no tickers (NB-07)', async () => {
     fixture.componentRef.setInput('specTickers', null);
     fixture.detectChanges();
-    const tickers = el.querySelector('#t-tickers') as HTMLInputElement;
-    expect(tickers.value).toContain('SPY.US');
+    expect(tickerChips(el, 't-tickers')).toContain('SPY.US');
     expect(el.textContent).toContain('A small starter set of funds');
     // Costs, candle size and how often it decides sit under More options.
     expect(el.querySelector('details.more #t-cost')).not.toBeNull();
@@ -331,7 +325,7 @@ describe('DraftTest', () => {
   });
 
   it('refuses to run without tickers or with an inverted window', async () => {
-    set('#t-tickers', '', 'input');
+    setTickers(fixture, 't-tickers', []);
     set('#t-start', '2026-05-01');
     set('#t-end', '2026-01-01');
     buttonNamed('Run backtest').click();

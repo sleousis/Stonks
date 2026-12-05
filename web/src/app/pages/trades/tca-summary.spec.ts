@@ -4,6 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
@@ -18,7 +19,7 @@ describe('TcaSummary', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [TcaSummary],
-      providers: [...provideApi(), provideHttpClientTesting()],
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
     });
     controller = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TcaSummary);
@@ -122,7 +123,11 @@ describe('TcaSummary', () => {
       r.flush(summary({ groups: [] }));
     }
     await settle();
-    expect(el.textContent).toContain('Costs appear after the first filled order.');
+    // One empty state for the page: it names the journal too and links to orders.
+    expect(el.textContent).toContain('Costs show here after the first filled order.');
+    expect(el.querySelectorAll('app-empty-state').length).toBe(1);
+    expect(el.querySelector('a[href="/orders"]')?.textContent).toContain('See orders');
+    expect(fixture.componentInstance.noTrades()).toBe(true);
     expect(el.querySelector('table')).toBeNull();
     // What shortfall means shows before the first trade too.
     expect(el.textContent).toContain('Shortfall is the gap between the price');

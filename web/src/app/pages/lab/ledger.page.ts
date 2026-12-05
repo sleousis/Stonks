@@ -61,7 +61,9 @@ export function scoreText(score: number | null | undefined): string {
   ],
   template: `
     <app-page-header title="Lab" [description]="standfirst()">
-      <app-export-button actions kind="lab-trials" label="All settings CSV" [ghost]="true" />
+      @if (strategy() || page()?.total) {
+        <app-export-button actions kind="lab-trials" label="All settings CSV" [ghost]="true" />
+      }
     </app-page-header>
     <app-lab-nav />
 
@@ -70,7 +72,10 @@ export function scoreText(score: number | null | undefined): string {
         <h2 id="ledger-title">
           Lab history
           @if (page(); as p) {
-            <span class="count">{{ p.total }} runs</span>
+            <span class="count"
+              >{{ p.total }}
+              <span class="visually-hidden">{{ p.total === 1 ? 'run' : 'runs' }}</span></span
+            >
           }
         </h2>
       </header>
@@ -103,11 +108,13 @@ export function scoreText(score: number | null | undefined): string {
               </select>
             </div>
           </form>
-          <app-columns-picker
-            [columns]="columns"
-            storageKey="stonks.lab.ledger.columns"
-            (hiddenChange)="hidden.set($event)"
-          />
+          @if (page()?.items?.length) {
+            <app-columns-picker
+              [columns]="columns"
+              storageKey="stonks.lab.ledger.columns"
+              (hiddenChange)="hidden.set($event)"
+            />
+          }
         </div>
 
         @if (runs.error(); as err) {

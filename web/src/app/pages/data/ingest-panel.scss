@@ -4,6 +4,14 @@
   max-width: none;
 }
 
+// Full width below desktop: pair the short fields from tablet up instead of
+// stretching each one across the page.
+.form-grid-2 {
+  @include bp.from-tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .wide {
   grid-column: 1 / -1;
 }
@@ -53,4 +61,10 @@
 
 :host > .page-section {
   height: 100%;
+}
+
+.basket-note {
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
