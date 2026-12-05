@@ -166,8 +166,8 @@ export function orderLines(
         </header>
         <form class="form" novalidate (submit)="$event.preventDefault(); place()">
           <p class="lead">
-            Trades in <strong>{{ portfolioName() }}</strong
-            >. It goes through the same halts and risk limits as a strategy's order.
+            Trades in <strong>{{ portfolioName() }}</strong>. It goes through the same halts and
+            risk limits as a strategy's order.
             @if (live()) {
               This portfolio trades real money.
             }

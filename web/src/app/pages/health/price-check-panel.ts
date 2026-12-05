@@ -73,8 +73,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
           </p>
           @if (c.held.length) {
             <p class="problem callout" data-tone="loss" role="note">
-              New buys held today: <strong>{{ c.held.join(', ') }}</strong
-              >. Sells still go out.
+              New buys held today: <strong>{{ c.held.join(', ') }}</strong>. Sells still go out.
             </p>
           }
           @if (c.halt_id) {

@@ -130,8 +130,8 @@ export function rankedStandfirst(rows: readonly LeaderboardRow[]): string {
       } @else {
         @if (asOf(); as d) {
           <p class="as-of">
-            Trial results up to <span class="num">{{ d }}</span
-            >, paper money on each strategy's own test book.
+            Trial results up to <span class="num">{{ d }}</span>, paper money on each strategy's own
+            test book.
           </p>
         }
         <app-data-table

@@ -86,8 +86,8 @@ export function alertBody(when: string): ScreenAlertSet {
                     @if (a) {
                       {{ label(a) }}{{ a.enabled ? '' : ', off' }}.
                       @if (a.last_as_of) {
-                        Last ran <span class="num">{{ day(a.last_as_of) }}</span
-                        >, {{ a.matched }} matched.
+                        Last ran <span class="num">{{ day(a.last_as_of) }}</span>,
+                        {{ a.matched }} matched.
                       } @else {
                         Not run yet.
                       }

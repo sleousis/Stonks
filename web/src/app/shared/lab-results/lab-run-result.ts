@@ -129,8 +129,7 @@ function paramText(v: unknown): string {
     @if (r.registered_strategy_id; as id) {
       <p class="registered">
         Put on trial as
-        <a [routerLink]="['/strategies', id]">{{ displayName(id) }}</a
-        >.
+        <a [routerLink]="['/strategies', id]">{{ displayName(id) }}</a>.
       </p>
     }
 

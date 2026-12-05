@@ -147,8 +147,7 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
                 />
                 <span class="hint" [id]="'limit-' + f.key + '-hint'">
                   {{ f.hint }} You follow
-                  <span [class.num]="isSet(v.effective, f)">{{ effectiveText(v, f) }}</span
-                  >.
+                  <span [class.num]="isSet(v.effective, f)">{{ effectiveText(v, f) }}</span>.
                 </span>
               </div>
             }
