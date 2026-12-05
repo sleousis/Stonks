@@ -1,13 +1,27 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { safeNext } from '../../core/auth/auth.guards';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
-import { BrandMark } from '../../shared/ui/brand-mark';
+import { BrandLockup } from '../../shared/ui/brand-mark';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
+import { type FlowLayout, type StillFrame, stillFrame } from './order-flow/layout';
+import { LandingMotion, type MotionView } from './order-flow/motion';
+import { T_NOW, buildReplay, clockLabel } from './order-flow/replay';
 
 /** One line of the sample tape. Static, synthetic, never real results. */
 export interface TapeRow {
@@ -18,12 +32,20 @@ export interface TapeRow {
   qty?: number;
   price?: string;
   detail: string;
+  /** What Stonks did then, in plain words. Shown when the row is read. */
+  explain: string;
   halt?: boolean;
 }
 
 /** A sample trading day, in time order (Europe/Berlin). Made up to show the flow. */
 export const SAMPLE_TAPE: readonly TapeRow[] = [
-  { time: '15:12:04', event: 'Price check', detail: 'Second source agrees on 48 tickers' },
+  {
+    time: '15:12:04',
+    event: 'Price check',
+    detail: 'Second source agrees on 48 tickers',
+    explain:
+      'Before the open, Stonks compared the closes it holds or signals with a second data source. All 48 agreed, so nothing was held back.',
+  },
   {
     time: '15:30:00',
     event: 'Signal',
@@ -32,6 +54,8 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     qty: 40,
     price: '228.14',
     detail: 'Momentum, rank 1 of 20',
+    explain:
+      'The momentum strategy ranked AAPL first of 20. The signal passed the risk rules and the size limits of the book, then became a paper order.',
   },
   {
     time: '15:30:41',
@@ -41,6 +65,8 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     qty: 40,
     price: '228.21',
     detail: 'Paper, slippage 0.07',
+    explain:
+      'The paper broker filled the order. Stonks logged the fill and its 0.07 slippage against the price the decision was made at.',
   },
   {
     time: '15:31:09',
@@ -50,6 +76,8 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     qty: 15,
     price: '412.60',
     detail: 'Trend following, trend turned',
+    explain:
+      'The trend following strategy saw the trend turn, so it asked to sell the MSFT position it held.',
   },
   {
     time: '15:31:52',
@@ -59,12 +87,16 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     qty: 15,
     price: '412.48',
     detail: 'Paper, slippage 0.12',
+    explain:
+      'Filled on paper. The sale closed the position, and the round trip went to the journal with its costs.',
   },
   {
     time: '16:04:17',
     event: 'Halt',
     ticker: 'NVDA.US',
     detail: 'Buys held: price gap against a second source',
+    explain:
+      'The price from a second source differed by more than the limit. Buys in NVDA are held until a person clears it.',
     halt: true,
   },
   {
@@ -75,6 +107,8 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     qty: 12,
     price: '598.30',
     detail: 'Waiting for your approval',
+    explain:
+      'This book asks before it trades. Stonks wrote a ticket and sends nothing until a person approves it.',
   },
   {
     time: '17:15:22',
@@ -84,10 +118,35 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     qty: 6,
     price: '684.90',
     detail: 'Value, alert only, no order',
+    explain:
+      'This strategy is set to alert only. Stonks sent the signal as a notification and placed no order.',
   },
 ];
 
 const FORGOT = 'Forgot your password? Ask your admin to reset it.';
+
+/** The sample day's replay, shared by the strip, the tape and the background. */
+const REPLAY = buildReplay(
+  SAMPLE_TAPE.map((r) => r.time),
+  SAMPLE_TAPE.findIndex((r) => r.halt),
+);
+
+/** True when the visitor asked for less motion (false where it cannot be known). */
+function prefersReducedMotion(): boolean {
+  try {
+    return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this browser has what the motion layer needs. Tests run without it. */
+function canAnimate(): boolean {
+  return (
+    typeof globalThis.matchMedia === 'function' &&
+    typeof globalThis.requestAnimationFrame === 'function'
+  );
+}
 
 /**
  * Where every signed-out visitor lands: what Stonks does, shown as a sample
@@ -98,9 +157,14 @@ const FORGOT = 'Forgot your password? Ask your admin to reset it.';
 @Component({
   selector: 'app-landing-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, BrandMark, ModeStamp, SideTag],
+  imports: [ReactiveFormsModule, BrandLockup, ModeStamp, SideTag],
   templateUrl: './landing.page.html',
-  styleUrl: './landing.page.scss',
+  styleUrls: [
+    './landing.page.scss',
+    './landing-strip.scss',
+    './order-flow/flow-layer.scss',
+    './order-flow/stages.scss',
+  ],
 })
 export class LandingPage {
   private readonly session = inject(SessionService);
@@ -111,6 +175,37 @@ export class LandingPage {
   readonly next = input<string>();
 
   protected readonly tape = SAMPLE_TAPE;
+
+  // The replay, as the strip and the tape show it. Settled until the clock runs.
+  private readonly reduced = prefersReducedMotion();
+  protected readonly printed = signal(this.reduced ? SAMPLE_TAPE.length - 1 : -1);
+  protected readonly nowLabel = signal(clockLabel(this.reduced ? T_NOW : 0));
+  protected readonly halted = signal(false);
+  protected readonly settled = signal(this.reduced);
+  protected readonly canReplay = signal(!this.reduced);
+  /** 'gl' once the canvas draws, 'still' for the SVG frame. */
+  protected readonly flowMode = signal<'boot' | 'gl' | 'still'>('boot');
+  protected readonly still = signal<StillFrame | null>(null);
+
+  // A tape row being read: hovered wins over focused (keyboard or tap).
+  private readonly hovered = signal(-1);
+  private readonly focused = signal(-1);
+  private focusedAt = 0;
+  protected readonly openRow = computed(() =>
+    this.hovered() >= 0 ? this.hovered() : this.focused(),
+  );
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly flowRef = viewChild.required<ElementRef<HTMLElement>>('flow');
+  private readonly railRef = viewChild.required<ElementRef<HTMLElement>>('rail');
+  private readonly headRef = viewChild.required<ElementRef<HTMLElement>>('head');
+  private readonly leadRef = viewChild.required<ElementRef<HTMLElement>>('lead');
+  private readonly thesisRef = viewChild.required<ElementRef<HTMLElement>>('thesis');
+  private readonly tapeRef = viewChild.required<ElementRef<HTMLElement>>('tapeBand');
+  private readonly ticketRef = viewChild.required<ElementRef<HTMLElement>>('ticket');
+  private motion: LandingMotion | null = null;
+  private layout: FlowLayout | null = null;
+
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   private failedTries = 0;
@@ -119,6 +214,92 @@ export class LandingPage {
     email: ['', [Validators.required, Validators.maxLength(320)]],
     password: ['', [Validators.required, Validators.maxLength(1024)]],
   });
+
+  constructor() {
+    afterNextRender(() => {
+      if (!canAnimate()) return;
+      this.motion = new LandingMotion(
+        {
+          layer: this.flowRef().nativeElement,
+          anchors: () => ({
+            layer: this.flowRef().nativeElement,
+            rail: this.railRef().nativeElement,
+            head: this.headRef().nativeElement,
+            lead: this.leadRef().nativeElement,
+            floor: this.tapeRef().nativeElement,
+            text: [this.thesisRef().nativeElement, this.leadRef().nativeElement],
+            panels: [this.ticketRef().nativeElement],
+          }),
+          onLayout: (l: FlowLayout) => {
+            this.layout = l;
+            this.flowRef().nativeElement.style.setProperty('--flow-h', `${l.height}px`);
+            this.still.set(stillFrame(l, REPLAY.rowTimes, REPLAY.haltIndex));
+          },
+          onView: (v) => this.show(v),
+          onMode: (m) => this.flowMode.set(m),
+          colors: () => {
+            const css = getComputedStyle(this.host.nativeElement);
+            return {
+              ink: css.getPropertyValue('--ink'),
+              grey: css.getPropertyValue('--muted'),
+              line: css.getPropertyValue('--mark'),
+              halt: css.getPropertyValue('--halt'),
+            };
+          },
+        },
+        REPLAY,
+      );
+      // Capture and test hook: quality, mode and a contrast probe.
+      Object.defineProperty(this.flowRef().nativeElement, 'orderFlow', {
+        value: () => this.motion?.inspect(),
+        configurable: true,
+      });
+      void this.motion.boot();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.motion?.dispose();
+      this.motion = null;
+    });
+  }
+
+  /** One frame of the replay: the strip's Now, the printed rows, the halt. */
+  private show(v: MotionView): void {
+    const style = this.host.nativeElement.style;
+    style.setProperty('--at-day', `${(v.day * 100).toFixed(3)}%`);
+    // The still frame's line is drawn up to Now, on the rail's x.
+    const l = this.layout;
+    const head =
+      v.done && v.focus < 0 ? '100%' : l ? `${(l.railX + v.day * l.railW).toFixed(1)}px` : '0px';
+    this.flowRef().nativeElement.style.setProperty('--flow-head', head);
+    this.nowLabel.set(clockLabel(v.day));
+    this.printed.set(v.printed);
+    this.halted.set(v.halt > 0.5);
+    this.settled.set(v.done);
+  }
+
+  /** "Replay the day". */
+  protected replay(): void {
+    this.hovered.set(-1);
+    this.focused.set(-1);
+    this.motion?.replayDay();
+  }
+
+  protected hoverRow(index: number): void {
+    this.hovered.set(index);
+    this.motion?.focusRow(this.openRow());
+  }
+
+  protected focusRow(index: number): void {
+    this.focused.set(index);
+    if (index >= 0) this.focusedAt = performance.now();
+    this.motion?.focusRow(this.openRow());
+  }
+
+  /** A click or tap toggles the row; the tap that focused it does not close it again. */
+  protected toggleRow(index: number): void {
+    if (performance.now() - this.focusedAt < 400) return;
+    this.focusRow(this.focused() === index ? -1 : index);
+  }
 
   /** Password step here, then the second factor on the sign-in page. */
   protected async signIn(): Promise<void> {

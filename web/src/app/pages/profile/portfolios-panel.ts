@@ -29,7 +29,7 @@ const NAME_MAX = 80;
         <h2 id="portfolios-title">
           Your portfolios
           @if (ctx.state() === 'ready') {
-            <span class="count">{{ books().length }}</span>
+            <span class="count num">{{ books().length }}</span>
           }
         </h2>
       </div>

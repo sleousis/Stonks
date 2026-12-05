@@ -30,6 +30,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { AlertsPanel } from '../../shared/ui/alerts-panel';
+import { FlapFigure } from '../../shared/ui/flap-figure';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -92,6 +93,7 @@ const RECENT_FAILURES = 10;
     PermissionNote,
     TickerInput,
     CheckList,
+    FlapFigure,
   ],
   templateUrl: './health.page.html',
   styleUrl: './health.page.scss',
@@ -207,6 +209,15 @@ export class HealthPage {
   );
   /** The counts, in muted meta under the verdict (F96). */
   protected readonly counts = computed(() => checkSentence(this.tally()));
+  /** The same counts as the headline's board figures (the sentence is what is read out). */
+  protected readonly board = computed(() => {
+    const t = this.tally();
+    return [
+      { label: 'Passed', value: String(t.passed), tone: '' },
+      { label: 'Failed', value: String(t.failed), tone: t.failed ? 'loss' : '' },
+      { label: 'Not run', value: String(t.notRun), tone: '' },
+    ];
+  });
   /**
    * The verdict sentence leads (F96). A stopped scheduler outranks every
    * other check: no run fires, whatever else passed (F6). "All good" only

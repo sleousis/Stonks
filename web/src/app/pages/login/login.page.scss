@@ -21,14 +21,10 @@
   background: var(--bg);
 }
 
-// The brand: the shared rising line (as on the landing page), and the word.
+// The brand: the Ticket lockup (as on the landing page and the chrome).
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-section);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.02em;
   line-height: 1;
 }
 

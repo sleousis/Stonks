@@ -49,7 +49,6 @@
 
 @if (missing()) {
   <app-empty-state
-    icon="search"
     title="This universe no longer exists"
     message="It may have been deleted. Pick another from your stored universes."
   >
@@ -149,7 +148,9 @@
         <div class="section-head">
           <h2 id="history-title">Membership history</h2>
           @if (history.hasValue()) {
-            <span class="muted num">{{ history.value().total | num: { digits: 0 } }} spans</span>
+            <span class="muted num-text"
+              >{{ history.value().total | num: { digits: 0 } }} spans</span
+            >
           }
         </div>
         <div class="section-body date-row">
@@ -218,7 +219,7 @@
         <div class="section-head">
           <h2 id="members-title">Members on a date</h2>
           @if (members.hasValue()) {
-            <span class="muted num"
+            <span class="muted num-text"
               >{{ members.value().count | num: { digits: 0 } }} on
               {{ day(members.value().as_of) }}</span
             >
@@ -376,7 +377,7 @@
             </div>
             <div>
               <dt>Window</dt>
-              <dd class="num">{{ day(r.clipped_start ?? r.start) }} to {{ day(r.end) }}</dd>
+              <dd class="num-text">{{ day(r.clipped_start ?? r.start) }} to {{ day(r.end) }}</dd>
             </div>
           </dl>
           @if (r.warnings?.length) {

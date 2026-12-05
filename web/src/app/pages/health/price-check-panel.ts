@@ -67,7 +67,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
           />
         </div>
         <div class="body">
-          <p class="muted num">
+          <p class="muted num-text">
             {{ c.tickers_compared }} of {{ c.tickers_checked }} tickers compared with
             {{ c.source }} for {{ c.as_of }}, {{ when(c.checked_at) }}.
           </p>
@@ -86,7 +86,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
             <ul class="items">
               @for (i of items(); track i.ticker) {
                 <li [class.gap]="i.status === 'gap'">
-                  <strong class="key">{{ i.ticker }}</strong>
+                  <strong class="key ticker">{{ i.ticker }}</strong>
                   <span class="muted">{{ i.detail }}</span>
                 </li>
               }

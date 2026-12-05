@@ -92,7 +92,7 @@
         <!-- The full check lives once, on the strategy's Review tab (F12). -->
         @if (checks(); as gc) {
           <p class="section-body muted">
-            <span class="num">{{ gc.passed }} of {{ gc.total }}</span> checks pass.
+            <span class="num-text">{{ gc.passed }} of {{ gc.total }}</span> checks pass.
             <a
               class="text-link print-hide"
               [routerLink]="['/strategies', id()]"

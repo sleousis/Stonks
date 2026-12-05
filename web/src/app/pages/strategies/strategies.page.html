@@ -77,7 +77,7 @@
               (click)="setStatus(f.value)"
             >
               {{ f.label }}
-              <span class="count" aria-hidden="true">{{ countOf(f.value) }}</span>
+              <span class="count num" aria-hidden="true">{{ countOf(f.value) }}</span>
               <span class="visually-hidden">, {{ countOf(f.value) }}</span>
             </button>
           }
@@ -144,7 +144,6 @@
         </app-empty-state>
       } @else if (visible().length === 0) {
         <app-empty-state
-          icon="search"
           title="No matches"
           [message]="
             'Nothing matches “' +

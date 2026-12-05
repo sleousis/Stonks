@@ -53,7 +53,7 @@ type SeverityFilter = '' | StatementFlagView['severity'];
         <h2 id="flags-title">
           Statement flags
           @if (shown(); as p) {
-            <span class="count">{{ p.total }}</span>
+            <span class="count num">{{ p.total }}</span>
           }
         </h2>
       </div>
@@ -96,14 +96,9 @@ type SeverityFilter = '' | StatementFlagView['severity'];
         <app-loading-state label="Loading statement flags" [rows]="5" />
       } @else if (page.items.length === 0) {
         @if (filtered()) {
-          <app-empty-state
-            icon="search"
-            title="No flags match"
-            message="Try another ticker or severity."
-          />
+          <app-empty-state title="No flags match" message="Try another ticker or severity." />
         } @else {
           <app-empty-state
-            icon="check"
             tone="good"
             title="No statement flags"
             message="Company reports are checked each time their figures are updated. Periods whose figures do not add up show here. To check a ticker, update its company reports on the Data page. That needs a data plan with company reports."
@@ -124,9 +119,12 @@ type SeverityFilter = '' | StatementFlagView['severity'];
           (pageChange)="offset.set($event.offset)"
         >
           <ng-template appCell="ticker" [appCellOf]="page.items" let-f>
-            <a class="num cell-link" routerLink="/data" [queryParams]="{ instrument: f.ticker }">{{
-              f.ticker
-            }}</a>
+            <a
+              class="ticker cell-link"
+              routerLink="/data"
+              [queryParams]="{ instrument: f.ticker }"
+              >{{ f.ticker }}</a
+            >
           </ng-template>
           <ng-template appCell="severity" [appCellOf]="page.items" let-f>
             <app-status-pill

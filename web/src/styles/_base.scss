@@ -47,6 +47,15 @@ h3 {
   text-wrap: balance;
 }
 
+// Headlines: the page's one H1 in Archivo Expanded 800. Section titles and
+// smaller headings stay in the text face so working pages stay calm.
+h1 {
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-weight: var(--weight-display);
+  font-synthesis: none;
+}
+
 p {
   text-wrap: pretty;
 }
@@ -150,6 +159,26 @@ textarea {
   white-space: nowrap;
 }
 
+// Words with figures ("1 snapshot", "0 of 20", "Close of 2026-12-04", "2 up"):
+// the text face with tabular figures, so digits still line up but words stay
+// words. Mono is for a bare figure (`.num`) only.
+.num-text {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+// A ticker: Martian Mono (width 87.5) at the inline figure size, semibold,
+// on one line. Every ticker in a table, list or tag uses this one class;
+// the data table sets it on `ticker` columns itself.
+.ticker {
+  font-family: var(--font-mono);
+  font-size: var(--mono-scale);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
 // A figure set apart (older class): mono, tabular, on one line.
 .figure {
   font-family: var(--font-mono);
@@ -166,7 +195,7 @@ textarea {
 .headline-figure {
   font-family: var(--font-figure);
   font-size: var(--text-figure);
-  font-weight: 600;
+  font-weight: var(--weight-figure);
   font-variant-numeric: tabular-nums lining-nums;
   font-synthesis: none;
   letter-spacing: var(--tracking-figure-condensed);

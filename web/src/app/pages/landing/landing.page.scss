@@ -17,189 +17,26 @@
   --at-halt: 18.99%;
   --at-now: 50.91%;
   --at-close: 90.91%;
+  // The replay clock: where Now stands. Script moves it; settled without motion.
+  --at-day: 0%;
   --ticket-w: clamp(300px, 32vw, 452px);
-  --row-step: 110ms;
-}
-
-// Session strip --------------------------------------------------------------
-.strip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'brand private'
-    'rail rail';
-  align-items: center;
-  column-gap: var(--space-7);
-  padding: env(safe-area-inset-top) var(--gutter) 0;
-  border-bottom: 1px solid var(--chrome-rule);
-  background: var(--chrome);
-  color: var(--chrome-ink);
+  --flow-band: 116px;
+  // Motion grammar from the logo: step, pause, climb, square last print.
+  --ease-step: cubic-bezier(0.7, 0, 0.2, 1);
+  --t-step: 220ms;
 
   @include bp.from-tablet {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'brand rail private';
-  }
-}
-
-.brand {
-  grid-area: brand;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--touch-min);
-  margin: 0;
-  font-size: var(--text-lead);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.01em;
-
-  app-brand-mark {
-    color: var(--chrome-accent);
-  }
-}
-
-.private {
-  grid-area: private;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  color: var(--chrome-muted);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.rail {
-  grid-area: rail;
-  position: relative;
-  height: var(--rail-h);
-}
-
-.track,
-.hours,
-.done,
-.mark,
-.halt-tick,
-.now {
-  position: absolute;
-}
-
-// The sample day's halt at 16:04: the same red as its band on the tape.
-.halt-tick {
-  left: var(--at-halt);
-  top: 17px;
-  width: 3px;
-  height: 14px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: var(--halt);
-}
-
-.track {
-  inset-inline: 0;
-  top: 23px;
-  height: 2px;
-  background: var(--chrome-rule);
-}
-
-.hours,
-.done {
-  left: var(--at-open);
-  top: 22px;
-  height: 4px;
-  border-radius: 2px;
-}
-
-.hours {
-  width: calc(var(--at-close) - var(--at-open));
-  background: color-mix(in srgb, var(--chrome-accent) 28%, var(--chrome-2));
-}
-
-.done {
-  width: calc(var(--at-now) - var(--at-open));
-  background: var(--chrome-accent);
-  transform-origin: left center;
-  animation: grow 1100ms var(--ease-out) 120ms backwards;
-}
-
-.mark {
-  top: 18px;
-  width: 1px;
-  height: 12px;
-  background: var(--chrome-muted);
-
-  &.at-open {
-    left: var(--at-open);
+    --flow-band: 150px;
   }
 
-  &.at-close {
-    left: var(--at-close);
-  }
-}
-
-.now {
-  left: var(--at-now);
-  top: 19px;
-  width: 2px;
-  height: 14px;
-  margin-left: -1px;
-  background: var(--chrome-ink);
-  animation: appear 300ms var(--ease-out) 1100ms backwards;
-}
-
-// Labels alternate above and below the track, so neighbours never collide.
-.label {
-  position: absolute;
-  color: var(--chrome-muted);
-  font-size: var(--text-2xs);
-  line-height: 14px;
-  white-space: nowrap;
-
-  b {
-    color: var(--chrome-ink);
-    font-weight: var(--weight-medium);
-  }
-
-  &.above {
-    top: 4px;
-  }
-
-  &.below {
-    top: 31px;
-  }
-
-  &.at-pre {
-    left: 0;
-  }
-
-  &.at-open {
-    left: var(--at-open);
-  }
-
-  &.at-now {
-    left: var(--at-now);
-    color: var(--chrome-ink);
-    transform: translateX(-50%);
-  }
-
-  &.at-close {
-    right: calc(100% - var(--at-close));
-  }
-
-  &.at-run {
-    right: 0;
-  }
-
-  // Phones keep the three marks that matter: open, now, close.
-  @include bp.phone {
-    &.at-pre,
-    &.at-run {
-      display: none;
-    }
+  @media (prefers-reduced-motion: reduce) {
+    --at-day: var(--at-now);
   }
 }
 
 // Page grid ------------------------------------------------------------------
 .page {
+  position: relative;
   display: grid;
   grid-template-columns: var(--gutter) minmax(0, 1fr) var(--gutter);
   align-items: start;
@@ -216,10 +53,13 @@
 .head {
   grid-column: 2;
   grid-row: 1;
-  padding: var(--space-7) 0 var(--space-6);
+  position: relative;
+  z-index: 1;
+  // The bottom band is where the rising line runs.
+  padding: var(--space-7) 0 var(--flow-band);
 
   @include bp.from-tablet {
-    padding: var(--space-9) 0 var(--space-8);
+    padding-top: var(--space-9);
   }
 }
 
@@ -411,6 +251,7 @@
   grid-row: 3;
   display: grid;
   grid-template-columns: subgrid;
+  position: relative;
   border-top: 2px solid var(--rule-strong);
   border-bottom: 1px solid var(--rule);
   background: var(--raise);
@@ -463,10 +304,33 @@
   color: var(--chrome-ink);
 }
 
+.cap-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
 .cap-date {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-xs);
+}
+
+.replay {
+  min-height: var(--touch-min);
+  font-size: var(--text-xs);
+}
+
+.tape-hint {
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+
+  @include bp.from-tablet {
+    display: none;
+  }
 }
 
 // Phone: two lines per row. From tablet: one line, in columns.
@@ -500,7 +364,26 @@
   list-style: none;
 }
 
+// Rows are always in place; each one lights up as the replay reaches it.
 .row {
+  margin-inline: calc(-1 * var(--space-2));
+  border-bottom: 1px solid var(--rule);
+  transition: background-color var(--dur-fast) var(--ease-out);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &.lit {
+    animation: print 900ms var(--ease-out);
+  }
+
+  &.open:not(.halt) {
+    background: var(--hover);
+  }
+}
+
+.row-main {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
@@ -508,28 +391,46 @@
     'detail detail figs';
   align-items: center;
   gap: 2px var(--space-3);
-  margin-inline: calc(-1 * var(--space-2));
+  width: 100%;
   padding: 10px var(--space-2);
-  border-bottom: 1px solid var(--rule);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: var(--text-md);
-  // Rows are always in place; each one lights up as its time comes.
-  animation: print 900ms var(--ease-out);
-  animation-delay: calc(var(--i, 0) * var(--row-step) + 200ms);
+  text-align: left;
+  cursor: default;
 
-  &:last-child {
-    border-bottom: 0;
+  &:focus-visible {
+    outline-offset: -2px;
   }
 
   @include bp.from-tablet {
     grid-template-columns: var(--cols);
     grid-template-areas: 'time event instr qty price detail';
     column-gap: var(--space-3);
-    min-height: 34px;
+    min-height: 36px;
     padding-block: 6px;
   }
 
-  @include bp.from-desktop {
-    padding-block: 0;
+  @include bp.coarse {
+    min-height: var(--touch-min);
+  }
+}
+
+// What Stonks did then: the second line of an open row.
+.why {
+  max-width: 72ch;
+  margin: 0;
+  padding: 0 var(--space-2) 10px;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+
+  @include bp.from-tablet {
+    // Under the event column, past the time.
+    padding-left: calc(76px + var(--space-3) + var(--space-2));
   }
 }
 
@@ -604,14 +505,19 @@
 .row.halt {
   border-bottom-color: var(--halt-band);
   background: var(--halt-band);
-  animation-name: print-halt;
+
+  &.lit {
+    animation-name: print-halt;
+  }
 
   .time,
   .event {
     color: var(--on-halt-muted);
   }
 
-  .detail {
+  .detail,
+  .why,
+  .figs {
     color: var(--on-halt);
   }
 
@@ -619,70 +525,6 @@
     border-color: var(--halt-rule);
     background: var(--halt-rule);
     color: var(--on-halt);
-  }
-}
-
-// How a strategy moves --------------------------------------------------------
-.path {
-  grid-column: 2;
-  grid-row: 4;
-  display: grid;
-  gap: var(--space-6);
-  padding: var(--space-9) 0;
-
-  @include bp.from-tablet {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: var(--space-7);
-  }
-
-  @include bp.from-desktop {
-    grid-column: 2 / 5;
-    grid-row: 3;
-    grid-template-columns: 220px repeat(3, minmax(0, 1fr));
-  }
-}
-
-.path-title {
-  margin: 0;
-  font-size: var(--text-section);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-section);
-
-  @include bp.from-tablet {
-    grid-column: 1 / -1;
-  }
-
-  @include bp.from-desktop {
-    grid-column: auto;
-    padding-top: var(--space-4);
-  }
-}
-
-.stages {
-  display: contents;
-  list-style: none;
-}
-
-.stage {
-  padding-top: var(--space-4);
-  border-top: 2px solid var(--rule-strong);
-
-  h3 {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0 0 6px;
-    font-size: var(--text-stat);
-    font-weight: var(--weight-bold);
-    letter-spacing: -0.02em;
-  }
-
-  p {
-    max-width: 34ch;
-    margin: 0;
-    color: var(--ink-2);
-    font-size: var(--text-body);
-    line-height: var(--leading-body);
   }
 }
 
@@ -703,22 +545,11 @@
   }
 }
 
-@keyframes grow {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@keyframes appear {
-  from {
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .row,
+  .row.lit,
   .done,
-  .now {
+  .still {
     animation: none;
+    transition: none;
   }
 }

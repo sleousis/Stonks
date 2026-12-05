@@ -44,4 +44,10 @@ describe('StatTile', () => {
   it('marks a phrase as text so it is set quietly in the body face', () => {
     expect(render('Too early to tell').classList).toContain('text');
   });
+
+  it('sets a time ago or a count in words in the text face, not the mono', () => {
+    expect(render('1h ago').classList).toContain('text');
+    expect(render('5 of 5').classList).toContain('text');
+    expect(render('12,400').classList).not.toContain('text');
+  });
 });

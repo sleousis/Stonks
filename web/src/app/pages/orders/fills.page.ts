@@ -174,7 +174,6 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
         <app-loading-state label="Loading fills" [rows]="6" />
       } @else if (p.items.length === 0) {
         <app-empty-state
-          icon="orders"
           [title]="hasFilters() ? 'No fills match these filters' : 'No fills yet'"
           [message]="
             hasFilters()

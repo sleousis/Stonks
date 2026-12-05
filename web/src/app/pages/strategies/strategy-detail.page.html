@@ -156,7 +156,8 @@
               <section class="page-section section-flush" aria-labelledby="trades-title">
                 <header class="section-head">
                   <h2 id="trades-title">
-                    Recent test book trades <span class="count">{{ r.recent_trades.length }}</span>
+                    Recent test book trades
+                    <span class="count num">{{ r.recent_trades.length }}</span>
                   </h2>
                 </header>
                 <div class="section-body">
@@ -231,7 +232,6 @@
               <app-golive-check-list [report]="g" />
             } @else {
               <app-empty-state
-                icon="check"
                 title="Not checked"
                 message="A retired strategy is not checked. Put it on trial to check it again."
               />
@@ -274,7 +274,7 @@
                 <h2 id="history-title">
                   Status history
                   @if (history.hasValue()) {
-                    <span class="count">{{ timeline().length }}</span>
+                    <span class="count num">{{ timeline().length }}</span>
                   }
                 </h2>
               </header>
@@ -288,7 +288,6 @@
                 <app-loading-state label="Loading status history" [rows]="4" />
               } @else if (timeline().length === 0) {
                 <app-empty-state
-                  icon="inbox"
                   title="No status changes yet"
                   message="Every move on trial, to approved and to retired is recorded here with who did it and why."
                 />
@@ -394,12 +393,11 @@
             <section class="page-section" aria-labelledby="params-title">
               <header class="section-head">
                 <h2 id="params-title">
-                  Parameters <span class="count">{{ params().length }}</span>
+                  Parameters <span class="count num">{{ params().length }}</span>
                 </h2>
               </header>
               @if (params().length === 0) {
                 <app-empty-state
-                  icon="doc"
                   title="No parameters"
                   message="It runs with its defaults. A Lab run records tuned values here."
                 />
@@ -432,7 +430,6 @@
             </header>
             @if (s.survival_reports.length === 0) {
               <app-empty-state
-                icon="check"
                 title="No robustness tests yet"
                 message="Results are saved when a Lab run tests this strategy (out of sample, period stability, perturbation, drift). Test it again in Lab to add them."
               >
@@ -497,7 +494,8 @@
               <app-strategy-verdict [verdict]="v" />
               @if (verdictChecks(); as vc) {
                 <p class="check-line">
-                  <span class="num">{{ vc.passed }} of {{ vc.total }}</span> approval checks pass.
+                  <span class="num-text">{{ vc.passed }} of {{ vc.total }}</span> approval checks
+                  pass.
                   <button type="button" class="btn-link" (click)="setTab('review')">
                     All {{ vc.total }} checks
                   </button>
@@ -577,7 +575,6 @@
                     <app-loading-state label="Loading orders" [rows]="4" />
                   } @else if (orders.value().items.length === 0) {
                     <app-empty-state
-                      icon="orders"
                       title="No orders yet"
                       [message]="
                         s.status === 'active'

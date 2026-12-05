@@ -24,7 +24,7 @@ const TOP_HOLDINGS = 8;
           <h2 id="home-holdings">
             Holdings
             @if (count()) {
-              <span class="count">{{ count() }}</span>
+              <span class="count num">{{ count() }}</span>
             }
           </h2>
           <a routerLink="/orders" class="text-link">See orders</a>

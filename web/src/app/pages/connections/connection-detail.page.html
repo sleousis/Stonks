@@ -135,7 +135,7 @@
       <h2 id="accounts-title">
         Accounts
         @if (accounts.hasValue()) {
-          <span class="count">{{ accounts.value().length }}</span>
+          <span class="count num">{{ accounts.value().length }}</span>
         }
       </h2>
     </div>
@@ -150,7 +150,6 @@
         <app-loading-state label="Loading accounts" [rows]="2" />
       } @else if (accounts.value().length === 0) {
         <app-empty-state
-          icon="plug"
           title="No accounts found yet"
           message="Accounts appear here after the broker confirms the connection. Try Sync now."
         />

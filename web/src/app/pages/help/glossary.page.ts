@@ -186,7 +186,7 @@ export const HELP_TASKS: readonly HelpTask[] = [
             [attr.aria-current]="gi === active() ? 'true' : null"
             [href]="'/help/glossary#glossary-' + gi"
             (click)="jump($event, 'glossary-' + gi)"
-            >{{ g.title }} <span class="count">{{ g.entries.length }}</span></a
+            >{{ g.title }} <span class="count num">{{ g.entries.length }}</span></a
           >
         }
       </nav>
@@ -222,7 +222,7 @@ export const HELP_TASKS: readonly HelpTask[] = [
             <section class="group page-section" [attr.aria-labelledby]="'glossary-' + $index">
               <div class="section-head">
                 <h2 [id]="'glossary-' + $index" tabindex="-1">
-                  {{ g.title }} <span class="count">{{ g.entries.length }}</span>
+                  {{ g.title }} <span class="count num">{{ g.entries.length }}</span>
                 </h2>
               </div>
               <dl class="terms">

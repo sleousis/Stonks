@@ -430,7 +430,7 @@ export function orderLines(
                 <app-order-status [status]="r.status" [reason]="r.reason ?? null" />
               </p>
               @if (r.fill_price !== null && r.fill_price !== undefined) {
-                <p class="num">Filled at {{ money(r.fill_price) }}</p>
+                <p class="num-text">Filled at {{ money(r.fill_price) }}</p>
               }
               @if (r.protective_stop) {
                 <p>Your stop at {{ money(r.stop_price ?? 0) }} is working at the broker.</p>

@@ -56,7 +56,7 @@ const ROW_COLUMNS: TableColumn<StatementRowView>[] = [
   { key: 'status', label: 'Status', display: (r) => STATUS_LABELS[r.status] ?? r.status },
   { key: 'kind', label: 'Kind' },
   { key: 'day', label: 'Date', format: 'date' },
-  { key: 'symbol', label: 'Symbol', value: (r) => r.ticker ?? r.symbol ?? null },
+  { key: 'symbol', label: 'Symbol', ticker: true, value: (r) => r.ticker ?? r.symbol ?? null },
   { key: 'quantity', label: 'Quantity', format: 'number' },
   { key: 'amount', label: 'Amount', format: 'signedMoney', currency: (r) => r.currency },
   { key: 'reason', label: 'Why skipped', mobile: 'hide' },
@@ -468,7 +468,6 @@ const MAX_FILE_BYTES = 5_000_000;
         <app-loading-state label="Loading your imports" [rows]="2" />
       } @else if (imports.value().length === 0) {
         <app-empty-state
-          icon="doc"
           title="No imports yet"
           message="Each import shows here, and you can undo it."
         />

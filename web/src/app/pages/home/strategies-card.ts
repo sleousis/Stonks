@@ -59,7 +59,7 @@ interface Row {
         <h2 id="home-strategies">
           Strategies I follow
           @if (rows().length) {
-            <span class="count">{{ rows().length }}</span>
+            <span class="count num">{{ rows().length }}</span>
           }
         </h2>
         <a routerLink="/strategies" class="text-link">Follow a strategy</a>

@@ -200,8 +200,8 @@ import { StatusPill } from '../../shared/ui/status-pill';
                           [label]="'v' + row.version"
                         />
                         <span class="check-label">{{ row.resolved }} resolved</span>
-                        <span class="num check-value">Brier {{ row.brier }}</span>
-                        <span class="num muted">base rate {{ row.baseRate }}</span>
+                        <span class="num-text check-value">Brier {{ row.brier }}</span>
+                        <span class="num-text muted">base rate {{ row.baseRate }}</span>
                         <span class="check-detail">
                           Skill {{ row.skill }}, calibration error {{ row.ece }}
                         </span>
@@ -291,7 +291,6 @@ import { StatusPill } from '../../shared/ui/status-pill';
         <app-loading-state label="Loading the version log" [rows]="3" />
       } @else if (log().length === 0) {
         <app-empty-state
-          icon="inbox"
           title="Nothing logged yet"
           message="Every fit, swap and rejection is kept here with who did it and why."
         />

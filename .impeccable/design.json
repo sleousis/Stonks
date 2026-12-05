@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-05T16:54:03+00:00",
+  "generatedAt": "2026-12-05T21:00:00+00:00",
   "title": "Design System: Stonks",
   "extensions": {
     "colorMeta": {
@@ -658,15 +658,15 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "The signed-out landing thesis only."
+        "purpose": "Archivo Expanded 800 at width 118: the signed-out landing thesis only."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "The single H1 on each page; 26px on phones."
+        "purpose": "Archivo Expanded 800 at width 112: the single H1 on each page; 26px on phones."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Section titles on the 2px ink rule."
+        "purpose": "Section titles on the 2px ink rule, with a muted count: mono for a bare number, Archivo with tabular figures when the count has words."
       },
       "lead": {
         "displayName": "Lead",
@@ -686,19 +686,27 @@
       },
       "figure-headline": {
         "displayName": "Headline figure",
-        "purpose": "Archivo Narrow 600 (--font-figure), the page headline figure only; 40px on phones, smaller cents in the same ink."
+        "purpose": "Archivo Condensed 700 at width 62, tabular (--font-figure): the page headline figure only, on split-flap board cells (app-flap-figure); 40px on phones, smaller cents in the same ink."
       },
       "figure-stat": {
         "displayName": "Stat figure",
-        "purpose": "Summary strip figures."
+        "purpose": "Martian Mono 600: summary strip figures."
       },
       "figure": {
         "displayName": "Figure",
-        "purpose": "Every price, quantity, percent, time and countdown."
+        "purpose": "Martian Mono (width 87.5, tabular, slashed zero): every price, quantity, percent, time and countdown. Words beside them stay in Archivo."
       },
       "stamp": {
         "displayName": "Stamp",
-        "purpose": "PAPER, LIVE, READ ONLY, SAMPLE DAY. The one uppercase use; 11px in every size, the floor of the scale."
+        "purpose": "Martian Mono 600 capitals: PAPER, LIVE, READ ONLY, SAMPLE DAY, Private. The one uppercase use; 11px in every size, the floor of the scale."
+      },
+      "ticker": {
+        "displayName": "Ticker",
+        "purpose": "Martian Mono 600 at 0.92em (.ticker): every ticker in a table, list or tag. The data table sets it on ticker columns."
+      },
+      "empty-title": {
+        "displayName": "Empty-state title",
+        "purpose": "Archivo Expanded 800 at width 112, 17px, -0.01em: the title under a board empty state."
       }
     },
     "shadows": [
@@ -747,9 +755,14 @@
         "purpose": "Route enter: opacity plus translateY 6px. Shell owns it."
       },
       {
-        "name": "dur-count",
-        "value": "700ms",
-        "purpose": "Headline figure count-up, once."
+        "name": "dur-flap",
+        "value": "90ms",
+        "purpose": "Split-flap headline figures: the top half folds down in 90ms, the new half lands in 90ms, 25ms apart left to right; a 120ms crossfade under reduced motion."
+      },
+      {
+        "name": "order-flow",
+        "value": "continuous",
+        "purpose": "The landing Order flow (three.js, /landing only) cycles while the hero is visible, holds during the halt row, pauses when hidden or offscreen, steps quality down under 50 fps, and shows one still frame under reduced motion or without WebGL."
       },
       {
         "name": "reduced-motion",
@@ -790,6 +803,11 @@
     "openConflicts": [],
     "resolvedConflicts": [
       {
+        "name": "section-count-mono",
+        "resolution": "The shared .count (web/src/styles/_sections.scss) is Archivo with tabular figures; only a bare-number count (.count.num) is Martian Mono. Words with figures elsewhere (\"Close of 2026-12-04\", \"2 up\", \"0 of 20\", \"1 snapshot\") use the new .num-text class (web/src/styles/_base.scss), and a missing value on Insights is the en dash placeholder, not \"n/a\".",
+        "resolvedAt": "2026-12-05"
+      },
+      {
         "name": "side-tag-form",
         "resolution": "Shipped solid B (--up-fill, --on-up) and outlined S (1.5px --down border) in web/src/app/shared/ui/side-tag.ts, matching PRODUCT.md.",
         "resolvedAt": "2026-12-05"
@@ -803,7 +821,7 @@
       "refersTo": "button-primary",
       "description": "The one cobalt action per view.",
       "html": "<button class=\"ds-btn ds-btn-primary\">New order</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-btn-primary { background: var(--accent, #2a3ee0); border-color: var(--accent, #2a3ee0); color: var(--on-accent, #fff); font-weight: 600; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--accent, #2a3ee0) 88%, var(--ink, #0e1116)); border-color: color-mix(in srgb, var(--accent, #2a3ee0) 88%, var(--ink, #0e1116)); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-btn-primary { background: var(--accent, #2a3ee0); border-color: var(--accent, #2a3ee0); color: var(--on-accent, #fff); font-weight: 600; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--accent, #2a3ee0) 88%, var(--ink, #0e1116)); border-color: color-mix(in srgb, var(--accent, #2a3ee0) 88%, var(--ink, #0e1116)); }"
     },
     {
       "name": "Secondary Button",
@@ -811,7 +829,7 @@
       "refersTo": "button-secondary",
       "description": "The default button: raised sheet with a hairline.",
       "html": "<button class=\"ds-btn\">Rebalance</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; }"
     },
     {
       "name": "Ghost Button",
@@ -819,7 +837,7 @@
       "refersTo": "button-ghost",
       "description": "Third-rank action, no fill until hover.",
       "html": "<button class=\"ds-btn ds-btn-ghost\">Orders CSV</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-btn-ghost { border-color: transparent; background: transparent; color: var(--ink-2, #3a414c); } .ds-btn-ghost:hover { border-color: transparent; background: var(--sunk, #eceef2); color: var(--ink, #0e1116); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-btn-ghost { border-color: transparent; background: transparent; color: var(--ink-2, #3a414c); } .ds-btn-ghost:hover { border-color: transparent; background: var(--sunk, #eceef2); color: var(--ink, #0e1116); }"
     },
     {
       "name": "Live Confirm Button",
@@ -827,7 +845,7 @@
       "refersTo": "button-live",
       "description": "Brass confirm, only for moving real money.",
       "html": "<button class=\"ds-btn ds-btn-live\">Send live orders</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-btn-live { background: var(--brass-fill, #c9952f); border-color: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); font-weight: 600; } .ds-btn-live:hover { background: color-mix(in srgb, var(--brass-fill, #c9952f) 88%, var(--on-brass, #1a1405)); }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--rule, #dfe2e8); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.84375rem; font-weight: 550; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1), border-color 150ms cubic-bezier(0.16,1,0.3,1), transform 150ms cubic-bezier(0.16,1,0.3,1); } .ds-btn:hover { border-color: var(--rule-control, #838b97); } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-btn-live { background: var(--brass-fill, #c9952f); border-color: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); font-weight: 600; } .ds-btn-live:hover { background: color-mix(in srgb, var(--brass-fill, #c9952f) 88%, var(--on-brass, #1a1405)); }"
     },
     {
       "name": "Text Field",
@@ -835,7 +853,7 @@
       "refersTo": "input",
       "description": "40px field, 3:1 edge, cobalt focus ring with a page-colour gap.",
       "html": "<label class=\"ds-field\"><span class=\"ds-label\">Email</span><input class=\"ds-input\" type=\"email\" placeholder=\"you@example.com\"></label>",
-      "css": ".ds-field { display: grid; gap: 6px; } .ds-label { color: var(--ink-2, #3a414c); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.8125rem; font-weight: 550; } .ds-input { width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--rule-control, #838b97); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.84375rem; transition: border-color 150ms, box-shadow 150ms; } .ds-input:hover { border-color: var(--muted, #59616e); } .ds-input:focus-visible { outline: 2px solid transparent; border-color: var(--accent, #2a3ee0); box-shadow: 0 0 0 2px var(--bg, #f6f7f9), 0 0 0 4px var(--accent, #2a3ee0); }"
+      "css": ".ds-field { display: grid; gap: 6px; } .ds-label { color: var(--ink-2, #3a414c); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.8125rem; font-weight: 550; } .ds-input { width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--rule-control, #838b97); border-radius: 6px; background: var(--raise, #fff); color: var(--ink, #0e1116); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.84375rem; transition: border-color 150ms, box-shadow 150ms; } .ds-input:hover { border-color: var(--muted, #59616e); } .ds-input:focus-visible { outline: 2px solid transparent; border-color: var(--accent, #2a3ee0); box-shadow: 0 0 0 2px var(--bg, #f6f7f9), 0 0 0 4px var(--accent, #2a3ee0); }"
     },
     {
       "name": "Mode Stamps",
@@ -843,7 +861,7 @@
       "refersTo": "mode-stamp-paper",
       "description": "Dashed PAPER, solid brass LIVE, muted READ ONLY. 11px capitals at both sizes; the row size only tightens the box.",
       "html": "<span class=\"ds-stamp\">PAPER</span> <span class=\"ds-stamp ds-stamp-live\">LIVE</span> <span class=\"ds-stamp ds-stamp-ro\">READ ONLY</span>",
-      "css": ".ds-stamp { display: inline-block; padding: 3px 6px 2px; border: 1px dashed var(--ink-2, #3a414c); border-radius: 3px; color: var(--ink-2, #3a414c); font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; } .ds-stamp-live { border: 1px solid var(--brass-fill, #c9952f); background: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); } .ds-stamp-ro { border-style: solid; border-color: var(--muted, #59616e); color: var(--muted, #59616e); }"
+      "css": ".ds-stamp { display: inline-block; padding: 3px 6px 2px; border: 1px dashed var(--ink-2, #3a414c); border-radius: 3px; color: var(--ink-2, #3a414c); font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; white-space: nowrap; } .ds-stamp-live { border: 1px solid var(--brass-fill, #c9952f); background: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); } .ds-stamp-ro { border-style: solid; border-color: var(--muted, #59616e); color: var(--muted, #59616e); }"
     },
     {
       "name": "Side Tags",
@@ -851,7 +869,7 @@
       "refersTo": "side-tag-buy",
       "description": "Solid B (buy fill, white letter) and outlined S (1.5px loss-red edge). One shared tag; never a third form.",
       "html": "<span class=\"ds-side ds-side-buy\" title=\"Buy\">B</span> <span class=\"ds-side ds-side-sell\" title=\"Sell\">S</span> <span class=\"ds-ticker\">AAPL.US</span>",
-      "css": ".ds-side { display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid transparent; border-radius: 4px; font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 700; line-height: 1; vertical-align: middle; } .ds-side-buy { border-color: var(--up-fill, #0a7a52); background: var(--up-fill, #0a7a52); color: var(--on-up, #fff); } .ds-side-sell { border-color: var(--down, #c22d2d); background: transparent; color: var(--down, #c22d2d); } .ds-ticker { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border: 1px solid var(--rule, #dfe2e8); border-radius: 4px; background: var(--raise, #fff); font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; vertical-align: middle; }"
+      "css": ".ds-side { display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid transparent; border-radius: 4px; font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 700; line-height: 1; vertical-align: middle; } .ds-side-buy { border-color: var(--up-fill, #0a7a52); background: var(--up-fill, #0a7a52); color: var(--on-up, #fff); } .ds-side-sell { border-color: var(--down, #c22d2d); background: transparent; color: var(--down, #c22d2d); } .ds-ticker { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border: 1px solid var(--rule, #dfe2e8); border-radius: 4px; background: var(--raise, #fff); font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; vertical-align: middle; }"
     },
     {
       "name": "Filter Pills",
@@ -859,7 +877,7 @@
       "refersTo": "filter-pill",
       "description": "Round filter with a mono count; the picked one fills with ink.",
       "html": "<div class=\"ds-pills\"><button class=\"ds-pill\" aria-pressed=\"true\">Open <span class=\"ds-count\">12</span></button><button class=\"ds-pill\" aria-pressed=\"false\">Filled <span class=\"ds-count\">40</span></button></div>",
-      "css": ".ds-pills { display: flex; gap: 4px; } .ds-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--rule, #dfe2e8); border-radius: 999px; background: none; color: var(--ink-2, #3a414c); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.8125rem; font-weight: 550; cursor: pointer; transition: background-color 150ms, border-color 150ms; } .ds-pill:hover { border-color: var(--rule-control, #838b97); } .ds-pill:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-pill[aria-pressed='true'] { border-color: var(--ink, #0e1116); background: var(--ink, #0e1116); color: var(--bg, #f6f7f9); } .ds-count { font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; opacity: 0.75; }"
+      "css": ".ds-pills { display: flex; gap: 4px; } .ds-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--rule, #dfe2e8); border-radius: 999px; background: none; color: var(--ink-2, #3a414c); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.8125rem; font-weight: 550; cursor: pointer; transition: background-color 150ms, border-color 150ms; } .ds-pill:hover { border-color: var(--rule-control, #838b97); } .ds-pill:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; } .ds-pill[aria-pressed='true'] { border-color: var(--ink, #0e1116); background: var(--ink, #0e1116); color: var(--bg, #f6f7f9); } .ds-count { font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; opacity: 0.75; }"
     },
     {
       "name": "Order Ticket",
@@ -867,7 +885,7 @@
       "refersTo": "ticket",
       "description": "Every money confirmation: head row with stamp, dashed rule, mono lines.",
       "html": "<div class=\"ds-ticket\"><div class=\"ds-ticket-head\"><span class=\"ds-kind\">Market order</span><span class=\"ds-side ds-side-buy\">B</span><span class=\"ds-ticker\">AAPL.US</span><span class=\"ds-stamp\">PAPER</span></div><dl class=\"ds-lines\"><div><dt>Quantity</dt><dd>40</dd></div><div><dt>Est. price</dt><dd>228.14</dd></div><div><dt>Est. cost</dt><dd>9,125.60</dd></div></dl></div>",
-      "css": ".ds-ticket { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--rule, #dfe2e8); border-radius: 10px; background: var(--sunk, #eceef2); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.875rem; color: var(--ink, #0e1116); } .ds-ticket-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--rule-control, #838b97); } .ds-ticket-head > :last-child { margin-left: auto; } .ds-kind { flex: 1; color: var(--muted, #59616e); font-size: 0.75rem; font-weight: 600; } .ds-lines { display: grid; gap: 4px; margin: 0; } .ds-lines > div { display: flex; justify-content: space-between; gap: 12px; } .ds-lines dt { color: var(--ink-2, #3a414c); } .ds-lines dd { margin: 0; font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-variant-numeric: tabular-nums slashed-zero; } .ds-side { display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid transparent; border-radius: 4px; font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 700; line-height: 1; vertical-align: middle; } .ds-side-buy { border-color: var(--up-fill, #0a7a52); background: var(--up-fill, #0a7a52); color: var(--on-up, #fff); } .ds-ticker { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border: 1px solid var(--rule, #dfe2e8); border-radius: 4px; background: var(--raise, #fff); font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; } .ds-stamp { padding: 3px 6px 2px; border: 1px dashed var(--ink-2, #3a414c); border-radius: 3px; color: var(--ink-2, #3a414c); font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; }"
+      "css": ".ds-ticket { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--rule, #dfe2e8); border-radius: 10px; background: var(--sunk, #eceef2); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.875rem; color: var(--ink, #0e1116); } .ds-ticket-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--rule-control, #838b97); } .ds-ticket-head > :last-child { margin-left: auto; } .ds-kind { flex: 1; color: var(--muted, #59616e); font-size: 0.75rem; font-weight: 600; } .ds-lines { display: grid; gap: 4px; margin: 0; } .ds-lines > div { display: flex; justify-content: space-between; gap: 12px; } .ds-lines dt { color: var(--ink-2, #3a414c); } .ds-lines dd { margin: 0; font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-variant-numeric: tabular-nums slashed-zero; } .ds-side { display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid transparent; border-radius: 4px; font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 700; line-height: 1; vertical-align: middle; } .ds-side-buy { border-color: var(--up-fill, #0a7a52); background: var(--up-fill, #0a7a52); color: var(--on-up, #fff); } .ds-ticker { display: inline-flex; align-items: center; height: 22px; padding: 0 6px; border: 1px solid var(--rule, #dfe2e8); border-radius: 4px; background: var(--raise, #fff); font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; } .ds-stamp { padding: 3px 6px 2px; border: 1px dashed var(--ink-2, #3a414c); border-radius: 3px; color: var(--ink-2, #3a414c); font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; }"
     },
     {
       "name": "Ruled Section",
@@ -875,7 +893,7 @@
       "refersTo": "sheet",
       "description": "A section: title on a 2px ink rule, hairline rows, mono figures. No card.",
       "html": "<section class=\"ds-section\"><header class=\"ds-head\"><h2>Holdings <span class=\"ds-n\">3</span></h2><a class=\"ds-link\" href=\"#\">See orders</a></header><ul class=\"ds-rows\"><li><span>AAPL.US</span><span class=\"ds-num ds-up\">+1.24%</span></li><li><span>MSFT.US</span><span class=\"ds-num ds-down\">-0.38%</span></li><li><span>SPY.US</span><span class=\"ds-num\">0.00%</span></li></ul></section>",
-      "css": ".ds-section { font-family: var(--font-sans, 'Geist', system-ui, sans-serif); color: var(--ink, #0e1116); } .ds-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 2px solid var(--rule-strong, #0e1116); } .ds-head h2 { margin: 0; display: inline-flex; align-items: baseline; gap: 10px; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.01em; } .ds-n { color: var(--muted, #59616e); font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.75rem; font-weight: 600; } .ds-link { color: var(--accent, #2a3ee0); font-size: 0.84375rem; font-weight: 550; text-decoration: none; } .ds-link:hover { text-decoration: underline; } .ds-rows { margin: 0; padding: 0; list-style: none; } .ds-rows li { display: flex; justify-content: space-between; align-items: center; min-height: 52px; border-bottom: 1px solid var(--rule, #dfe2e8); font-size: 0.84375rem; } .ds-rows li:hover { background: color-mix(in srgb, var(--ink, #0e1116) 5%, transparent); } .ds-num { font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-variant-numeric: tabular-nums slashed-zero; } .ds-up { color: var(--up, #0a7a52); } .ds-down { color: var(--down, #c22d2d); }"
+      "css": ".ds-section { font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); color: var(--ink, #0e1116); } .ds-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 2px solid var(--rule-strong, #0e1116); } .ds-head h2 { margin: 0; display: inline-flex; align-items: baseline; gap: 10px; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.01em; } .ds-n { color: var(--muted, #59616e); font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.75rem; font-weight: 600; } .ds-link { color: var(--accent, #2a3ee0); font-size: 0.84375rem; font-weight: 550; text-decoration: none; } .ds-link:hover { text-decoration: underline; } .ds-rows { margin: 0; padding: 0; list-style: none; } .ds-rows li { display: flex; justify-content: space-between; align-items: center; min-height: 52px; border-bottom: 1px solid var(--rule, #dfe2e8); font-size: 0.84375rem; } .ds-rows li:hover { background: color-mix(in srgb, var(--ink, #0e1116) 5%, transparent); } .ds-num { font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-variant-numeric: tabular-nums slashed-zero; } .ds-up { color: var(--up, #0a7a52); } .ds-down { color: var(--down, #c22d2d); }"
     },
     {
       "name": "Chrome Bar",
@@ -883,7 +901,7 @@
       "refersTo": "chrome-bar",
       "description": "Ink chrome in both themes with a cobalt-underlined current tab.",
       "html": "<nav class=\"ds-chrome\"><span class=\"ds-brand\">Stonks</span><a class=\"ds-tab\" aria-current=\"page\" href=\"#\">Dashboard</a><a class=\"ds-tab\" href=\"#\">Health</a><a class=\"ds-tab\" href=\"#\">Schedule</a><span class=\"ds-stop\">Stop trading</span></nav>",
-      "css": ".ds-chrome { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 24px; background: var(--chrome, #0e1116); color: var(--chrome-ink, #e8ebf0); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.875rem; } .ds-brand { font-weight: 650; font-size: 0.9375rem; } .ds-tab { display: inline-flex; align-items: center; height: 56px; color: var(--chrome-muted, #9aa3b1); text-decoration: none; font-weight: 550; box-shadow: inset 0 -2px 0 transparent; transition: color 150ms; } .ds-tab:hover { color: var(--chrome-ink, #e8ebf0); } .ds-tab:focus-visible { outline: 2px solid var(--chrome-accent, #8d9bff); outline-offset: 2px; } .ds-tab[aria-current='page'] { color: var(--chrome-ink, #e8ebf0); box-shadow: inset 0 -2px 0 var(--chrome-accent, #8d9bff); } .ds-stop { margin-left: auto; padding: 6px 12px; border: 1px solid var(--chrome-stop-line, #c4434a); border-radius: 6px; color: var(--chrome-stop, #ff8a8a); font-weight: 600; }"
+      "css": ".ds-chrome { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 24px; background: var(--chrome, #0e1116); color: var(--chrome-ink, #e8ebf0); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.875rem; } .ds-brand { font-weight: 650; font-size: 0.9375rem; } .ds-tab { display: inline-flex; align-items: center; height: 56px; color: var(--chrome-muted, #9aa3b1); text-decoration: none; font-weight: 550; box-shadow: inset 0 -2px 0 transparent; transition: color 150ms; } .ds-tab:hover { color: var(--chrome-ink, #e8ebf0); } .ds-tab:focus-visible { outline: 2px solid var(--chrome-accent, #8d9bff); outline-offset: 2px; } .ds-tab[aria-current='page'] { color: var(--chrome-ink, #e8ebf0); box-shadow: inset 0 -2px 0 var(--chrome-accent, #8d9bff); } .ds-stop { margin-left: auto; padding: 6px 12px; border: 1px solid var(--chrome-stop-line, #c4434a); border-radius: 6px; color: var(--chrome-stop, #ff8a8a); font-weight: 600; }"
     },
     {
       "name": "Live Resume Ticket",
@@ -891,7 +909,7 @@
       "refersTo": "ticket",
       "description": "The one resume and clear ticket. Live: LIVE stamp, 2px brass frame, brass confirm, typed RESUME TRADING.",
       "html": "<div class=\"ds-ticket ds-live\"><div class=\"ds-ticket-head\"><span class=\"ds-kind\">Resume trading</span><span class=\"ds-stamp ds-stamp-live\">LIVE</span></div><dl class=\"ds-lines\"><div><dt>Portfolio</dt><dd>Main book</dd></div><div><dt>Halt</dt><dd>Kill switch</dd></div></dl><button class=\"ds-btn-live\">Resume live trading</button></div>",
-      "css": ".ds-ticket { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--rule, #dfe2e8); border-radius: 10px; background: var(--sunk, #eceef2); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.875rem; color: var(--ink, #0e1116); } .ds-live { border: 2px solid var(--brass-fill, #c9952f); } .ds-ticket-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--rule-control, #838b97); } .ds-kind { flex: 1; color: var(--muted, #59616e); font-size: 0.75rem; font-weight: 600; } .ds-stamp { padding: 3px 6px 2px; border-radius: 3px; font-family: var(--font-mono, 'Geist Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; } .ds-stamp-live { background: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); } .ds-lines { display: grid; gap: 4px; margin: 0; } .ds-lines > div { display: flex; justify-content: space-between; } .ds-lines dd { margin: 0; } .ds-btn-live { height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); font: inherit; font-weight: 600; cursor: pointer; transition: filter 150ms; } .ds-btn-live:hover { filter: brightness(0.94); } .ds-btn-live:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; }"
+      "css": ".ds-ticket { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--rule, #dfe2e8); border-radius: 10px; background: var(--sunk, #eceef2); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.875rem; color: var(--ink, #0e1116); } .ds-live { border: 2px solid var(--brass-fill, #c9952f); } .ds-ticket-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--rule-control, #838b97); } .ds-kind { flex: 1; color: var(--muted, #59616e); font-size: 0.75rem; font-weight: 600; } .ds-stamp { padding: 3px 6px 2px; border-radius: 3px; font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; } .ds-stamp-live { background: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); } .ds-lines { display: grid; gap: 4px; margin: 0; } .ds-lines > div { display: flex; justify-content: space-between; } .ds-lines dd { margin: 0; } .ds-btn-live { height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--brass-fill, #c9952f); color: var(--on-brass, #1a1405); font: inherit; font-weight: 600; cursor: pointer; transition: filter 150ms; } .ds-btn-live:hover { filter: brightness(0.94); } .ds-btn-live:focus-visible { outline: 2px solid var(--accent, #2a3ee0); outline-offset: 2px; }"
     },
     {
       "name": "Scheduler Stopped Chip",
@@ -899,16 +917,40 @@
       "refersTo": "scheduler-stopped-chip",
       "description": "Orange chip on the ink rail in place of the countdown when no scheduler is alive.",
       "html": "<div class=\"ds-rail\"><span class=\"ds-chip-warn\">Scheduler stopped: no run will fire</span></div>",
-      "css": ".ds-rail { display: flex; align-items: center; height: 48px; padding: 0 16px; background: var(--chrome, #0e1116); } .ds-chip-warn { display: inline-flex; align-items: center; gap: 6px; color: var(--chrome-warn, #ffa05a); font-family: var(--font-sans, 'Geist', system-ui, sans-serif); font-size: 0.75rem; font-weight: 550; } .ds-chip-warn::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }"
+      "css": ".ds-rail { display: flex; align-items: center; height: 48px; padding: 0 16px; background: var(--chrome, #0e1116); } .ds-chip-warn { display: inline-flex; align-items: center; gap: 6px; color: var(--chrome-warn, #ffa05a); font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.75rem; font-weight: 550; } .ds-chip-warn::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }"
+    },
+    {
+      "name": "Flap Figure",
+      "kind": "custom",
+      "refersTo": "figure-headline",
+      "description": "Headline figures only: one split-flap cell per digit, two halves with a hairline, the currency one untracked label flush with the cell tops. Flips 90ms fold, 90ms land, 25ms stagger.",
+      "html": "<span class=\"ds-flap\" aria-label=\"US$12,480.42\"><span class=\"ds-unit\">US$</span><span class=\"ds-cell\">1</span><span class=\"ds-cell\">2</span><span class=\"ds-sep\">,</span><span class=\"ds-cell\">4</span><span class=\"ds-cell\">8</span><span class=\"ds-cell\">0</span><span class=\"ds-sep\">.</span><span class=\"ds-cell ds-minor\">4</span><span class=\"ds-cell ds-minor\">2</span></span>",
+      "css": ".ds-flap { display: inline-flex; align-items: flex-end; gap: 0.05em; color: var(--ink, #0e1116); font-family: var(--font-figure, 'Archivo Condensed', 'Arial Narrow', sans-serif); font-size: 3.25rem; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; line-height: 1; } .ds-cell { position: relative; display: grid; place-items: center; width: 0.66em; height: 1.2em; border-radius: 2px; background: linear-gradient(var(--raise, #fff) 50%, #f1f3f6 50%); box-shadow: inset 0 0 0 1px var(--rule, #dfe2e8); } .ds-cell::after { content: ''; position: absolute; inset: calc(50% - 0.5px) 1px auto; height: 1px; background: rgb(14 17 22 / 14%); } .ds-minor { font-size: 0.6em; } .ds-sep { line-height: 1.2; } .ds-unit { align-self: flex-start; padding-right: 0.12em; font-size: 0.5em; letter-spacing: 0; line-height: 0.8; }"
+    },
+    {
+      "name": "Board Empty State",
+      "kind": "custom",
+      "refersTo": "empty-state",
+      "description": "Board rows waiting for the first print: the rising line, four cells, a gap, six cells, each a faint dash in the hair colour; the second row fades. Title in Archivo Expanded 800. Never an icon.",
+      "html": "<div class=\"ds-empty\"><div class=\"ds-erow\"><svg class=\"ds-eline\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><path d=\"M7.5 20 12.5 15 16.5 18.5 24.5 11\" /></svg><span class=\"ds-ecell\"></span><span class=\"ds-ecell\"></span><span class=\"ds-ecell\"></span><span class=\"ds-ecell\"></span><span class=\"ds-ecell ds-gap\"></span><span class=\"ds-ecell\"></span><span class=\"ds-ecell\"></span><span class=\"ds-ecell\"></span><span class=\"ds-ecell\"></span><span class=\"ds-ecell\"></span></div><p class=\"ds-etitle\">No fills yet</p><p class=\"ds-emsg\">Fills print here once an order fills.</p></div>",
+      "css": ".ds-empty { display: grid; gap: 12px; font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); } .ds-erow { display: flex; align-items: center; gap: 3px; } .ds-eline { width: 36px; height: 22px; margin-right: 4px; fill: none; stroke: var(--mark, #2a3ee0); stroke-width: 1.75; stroke-linecap: square; } .ds-ecell { position: relative; width: 15px; height: 22px; border-radius: 2px; background: linear-gradient(var(--raise, #fff) 50%, var(--sunk, #eceef2) 50%); box-shadow: inset 0 0 0 1px var(--rule, #dfe2e8); } .ds-ecell::before { content: '-'; position: absolute; inset: 0; display: grid; place-items: center; color: color-mix(in srgb, var(--rule-control, #838b97) 50%, var(--rule, #dfe2e8)); font: 700 18px/1 var(--font-figure, 'Archivo Condensed', 'Arial Narrow', sans-serif); } .ds-gap { margin-left: 8px; } .ds-etitle { margin: 0; font-family: var(--font-display, 'Archivo Expanded', 'Archivo', sans-serif); font-stretch: 112%; font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; } .ds-emsg { margin: 0; color: var(--ink-2, #3a414c); font-size: 0.875rem; }"
+    },
+    {
+      "name": "Ticker",
+      "kind": "chip",
+      "refersTo": "figure",
+      "description": "Every ticker: Martian Mono 600 at 0.92em, one line, through the shared .ticker class.",
+      "html": "<p class=\"ds-tline\"><span class=\"ds-ticker\">AAPL.US</span> bought <span class=\"ds-num\">12</span> at <span class=\"ds-num\">US$231.40</span></p>",
+      "css": ".ds-tline { font-family: var(--font-sans, 'Archivo', system-ui, sans-serif); font-size: 0.875rem; color: var(--ink, #0e1116); } .ds-ticker { font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.92em; font-weight: 600; font-variant-numeric: tabular-nums slashed-zero; white-space: nowrap; } .ds-num { font-family: var(--font-mono, 'Martian Mono', ui-monospace, monospace); font-size: 0.92em; font-variant-numeric: tabular-nums slashed-zero; }"
     }
   ],
   "narrative": {
     "northStar": "The Ticket and the Tape",
-    "overview": "Stonks looks like the working surface of a small trading desk: a dark session bar that carries the trading day across the top of every page, and beneath it a pale, flat ledger of ruled sections where every price, quantity and time is set in tabular mono. Nothing floats. Structure comes from rules, not boxes: a 2px ink rule opens each section, 1px hairlines separate its rows, and the few boxes that exist (a sheet, a callout, a band, an order ticket) each have one job.\n\nThe palette is cool and quiet so that the three loud signals stay unmistakable. Cobalt means you or Stonks acting. Red means loss, and a deep red band means a halt. Brass means real money and nothing else: the LIVE stamp, live figures, the live confirm and the kill switch ring. Paper and research never touch it. Money confirmations look like order tickets stamped PAPER or LIVE, so the difference between simulated and real money reads in text as well as colour.\n\nDensity is that of an operating tool: 13.5px cells, 52px rows, 36px controls on a mouse and 44px on touch. Phones are first-class: the chrome collapses to a 52px bar with a bottom nav, tables turn into cards, and the session rail shrinks to a picker, a Stop button and one status line. Motion is short and functional (150 to 320ms), and stops entirely under reduced motion.",
+    "overview": "Stonks looks like the working surface of a small trading desk: a dark session bar that carries the trading day across the top of every page, and beneath it a pale, flat ledger of ruled sections where every price, quantity and time is set in tabular mono. Nothing floats. Structure comes from rules, not boxes: a 2px ink rule opens each section, 1px hairlines separate its rows, and the few boxes that exist (a sheet, a callout, a band, an order ticket) each have one job.\n\nThe palette is cool and quiet so that the three loud signals stay unmistakable. Cobalt means you or Stonks acting. Red means loss, and a deep red band means a halt. Brass means real money and nothing else: the LIVE stamp, live figures, the live confirm and the kill switch ring. Paper and research never touch it. Money confirmations look like order tickets stamped PAPER or LIVE, so the difference between simulated and real money reads in text as well as colour. The landing sign-in is a ticket too, but it moves no money, so it carries the neutral Private stamp instead.\n\nDensity is that of an operating tool: 13.5px cells, 52px rows, 36px controls on a mouse and 44px on touch. Phones are first-class: the chrome collapses to a 52px bar with a bottom nav, tables turn into cards, and the session rail shrinks to a picker, a Stop button and one status line. Motion is short and functional (150 to 320ms), and stops entirely under reduced motion.",
     "keyCharacteristics": [
       "An ink chrome bar and session rail in both themes; the page body is cool grey and flat.",
       "Sections are a title on a 2px ink rule with hairlines between rows. No cards as structure.",
-      "Every figure is Geist Mono with tabular, slashed-zero digits.",
+      "Every figure is Martian Mono with tabular digits.",
       "One cobalt accent for action, focus and \"now\".",
       "Brass is reserved for real money; warnings are orange.",
       "Stamps are the one uppercase use.",
@@ -917,53 +959,45 @@
     "rules": [
       {
         "name": "The Brass Is Money Rule",
-        "body": "Brass appears only where real money is involved: the LIVE stamp, the live confirm, the live frame, live figures and the live Stop ring. A paper, research or decorative use of brass is a defect.",
-        "section": "colors"
+        "body": "Brass appears only where real money is involved: the LIVE stamp, the live confirm, the live frame, live figures and the live Stop ring. A paper, research or decorative use of brass is a defect."
       },
       {
         "name": "The One Cobalt Rule",
-        "body": "Cobalt means \"you or Stonks acting\": an action, a focus, the current position in the day. It never decorates.",
-        "section": "colors"
+        "body": "Cobalt means \"you or Stonks acting\": an action, a focus, the current position in the day. It never decorates."
       },
       {
         "name": "The Orange Warning Rule",
-        "body": "Warnings use orange, never amber or brass, so a warning is never read as live money.",
-        "section": "colors"
+        "body": "Warnings use orange, never amber or brass, so a warning is never read as live money."
       },
       {
         "name": "The Mono Figure Rule",
-        "body": "Every number a trader reads (price, quantity, percent, time, countdown) is Geist Mono with tabular, slashed-zero digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.",
-        "section": "typography"
+        "body": "Every number a trader reads (price, quantity, percent, time, countdown) is Martian Mono with tabular digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular."
       },
       {
         "name": "The One Condensed Face Rule",
-        "body": "Archivo Narrow appears only on the headline figure. Never on headings, labels, buttons or table figures.",
-        "section": "typography"
+        "body": "Archivo Condensed appears only on the headline figure. Never on headings, labels, buttons or table figures."
       },
       {
         "name": "The Stamp Is The Only Capital Rule",
-        "body": "Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.",
-        "section": "typography"
+        "body": "Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case."
       },
       {
         "name": "The Eleven Pixel Floor Rule",
-        "body": "No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it.",
-        "section": "typography"
+        "body": "No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it."
       },
       {
         "name": "The No Page Scroll Rule",
-        "body": "At 360 to 430px nothing scrolls the page sideways. Wide content scrolls inside its own region.",
-        "section": "layout"
+        "body": "At 360 to 430px nothing scrolls the page sideways. Wide content scrolls inside its own region."
       },
       {
         "name": "The Flat Ledger Rule",
-        "body": "Sections, tables and strips never carry a shadow. If it does not sit over something, it is flat.",
-        "section": "elevation"
+        "body": "Sections, tables and strips never carry a shadow. If it does not sit over something, it is flat."
       }
     ],
     "dos": [
       "**Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page.",
-      "**Do** set every price, quantity, percent, time and countdown in Geist Mono with tabular, slashed-zero digits.",
+      "**Do** set every price, quantity, percent, time and countdown in Martian Mono with tabular digits.",
+      "**Do** set every ticker with the shared `.ticker` class, and keep words (headers, \"1h ago\", \"2 of 3 done\") in Archivo with tabular figures.",
       "**Do** open every section with a title on a 2px ink rule and separate rows with 1px hairlines.",
       "**Do** mark money mode with the mode stamp: dashed PAPER, solid brass LIVE, muted READ ONLY.",
       "**Do** style every money confirmation as an order ticket, with the brass live button only for real money.",

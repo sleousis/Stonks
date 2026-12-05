@@ -45,7 +45,7 @@ export function whoMayOpen(needs: unknown): string {
           <code class="num">{{ address }}</code>
         </p>
       }
-      <app-empty-state [title]="heading()" [message]="message()" icon="pause">
+      <app-empty-state [title]="heading()" [message]="message()">
         <div class="actions">
           <a routerLink="/" class="btn btn-primary">Go to Today</a>
           @if (canGoBack) {

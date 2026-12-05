@@ -110,7 +110,6 @@ export function categoryLabel(category: string | null): string {
         <div class="section-body">
           @if (unreadOnly()) {
             <app-empty-state
-              icon="check"
               tone="good"
               title="Nothing unread"
               message="You are all caught up. Choose All to see older notifications."
@@ -119,7 +118,7 @@ export function categoryLabel(category: string | null): string {
             </app-empty-state>
           } @else {
             <!-- Says when the first ones come, not "find strategies" to someone who follows some (F112). -->
-            <app-empty-state icon="inbox" title="No notifications yet" [message]="emptyMessage()">
+            <app-empty-state title="No notifications yet" [message]="emptyMessage()">
               <a class="btn" routerLink="/strategies">See strategies</a>
             </app-empty-state>
           }

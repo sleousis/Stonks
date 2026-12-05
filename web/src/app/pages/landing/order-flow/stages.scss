@@ -1,0 +1,162 @@
+@use 'breakpoints' as bp;
+
+// The landing page's "How a strategy moves" band: Lab, Paper, Live and the
+// route drawn under them. A second stylesheet of LandingPage (styleUrls),
+// kept apart so each stays under the 8 kB component style budget.
+
+// How a strategy moves --------------------------------------------------------
+.path {
+  grid-column: 2;
+  grid-row: 4;
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-9) 0;
+
+  @include bp.from-tablet {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-7);
+  }
+
+  @include bp.from-desktop {
+    grid-column: 2 / 5;
+    grid-row: 3;
+    grid-template-columns: 220px repeat(3, minmax(0, 1fr));
+  }
+}
+
+.path-title {
+  margin: 0;
+  font-size: var(--text-section);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-section);
+
+  @include bp.from-tablet {
+    grid-column: 1 / -1;
+  }
+
+  @include bp.from-desktop {
+    grid-column: 1;
+    grid-row: 2;
+    padding-top: var(--space-4);
+  }
+}
+
+// The route: the logo's line under the three stages, from tablet.
+.route {
+  display: none;
+
+  @include bp.from-tablet {
+    display: block;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 44px;
+    margin-bottom: calc(var(--space-3) - var(--space-6));
+    overflow: visible;
+  }
+
+  @include bp.from-desktop {
+    grid-column: 2 / -1;
+  }
+}
+
+.route-line,
+.route-days {
+  fill: none;
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.route-line {
+  stroke: var(--mark);
+  stroke-linejoin: miter;
+}
+
+.route-days {
+  stroke: color-mix(in srgb, var(--ink) 35%, transparent);
+  stroke-width: 1;
+}
+
+.stages {
+  display: contents;
+  list-style: none;
+}
+
+.stage {
+  position: relative;
+  padding-top: var(--space-4);
+
+  // The stage's rule, drawn left to right as it scrolls in.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: var(--rule-strong);
+    transform-origin: left center;
+  }
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 6px;
+    font-size: var(--text-stat);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    max-width: 34ch;
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+}
+
+// Lab, Paper, Live reveal with scroll where the browser ties animation to
+// it. Everywhere else, and with reduced motion, all is drawn from the start.
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .route {
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 45%;
+    }
+
+    // Text never fades (it stays at full contrast); it settles 12px and its
+    // rule draws in.
+    .stage {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 10% cover 30%;
+
+      &::before {
+        animation: rule linear both;
+        animation-timeline: view();
+        animation-range: entry 10% cover 35%;
+      }
+    }
+  }
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(12px);
+  }
+}
+
+@keyframes rule {
+  from {
+    transform: scaleX(0);
+  }
+}

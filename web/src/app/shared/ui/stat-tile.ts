@@ -8,6 +8,7 @@ import {
 
 import { splitMoney } from '../../core/format/format';
 import { countUp } from './count-up';
+import { FlapFigure } from './flap-figure';
 import { HelpTip } from './help-tip';
 
 export type StatTone = 'gain' | 'loss' | '';
@@ -20,9 +21,10 @@ export type StatTone = 'gain' | 'loss' | '';
  *
  *   <app-stat-tile label="Cash" [value]="p.cash | money" [detail]="cashShare() | pct" />
  *
- * The page's headline figure is `featured`: 52px in the condensed figure face, in brass when `live`
- * (real money). Pass `amount` and `format` as well and it counts up to the
- * figure.
+ * The page's headline figure is `featured`: split-flap board cells
+ * (`app-flap-figure`) in the condensed figure face, in brass when `live`
+ * (real money), flipping the characters that change. A plain tile with
+ * `amount` and `format` counts up to the figure instead.
  *
  * A value made of words (a strategy name, a date) wraps instead of running
  * off a narrow cell (UX-27) and is set in the sans, so a phrase like
@@ -39,7 +41,7 @@ export type StatTone = 'gain' | 'loss' | '';
 @Component({
   selector: 'app-stat-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip],
+  imports: [FlapFigure, HelpTip],
   host: {
     class: 'stat-tile',
     '[class.featured]': 'featured()',
@@ -59,7 +61,11 @@ export type StatTone = 'gain' | 'loss' | '';
       <span class="visually-hidden">Loading {{ label() }}</span>
     } @else {
       <div class="figure-line">
-        @if (counting()) {
+        @if (board()) {
+          <p class="value">
+            <app-flap-figure [value]="fw()" [minor]="fc()" [label]="finalText()" />
+          </p>
+        } @else if (counting()) {
           <p class="value" aria-hidden="true">
             <span [textContent]="sw()"></span><span class="minor" [textContent]="sc()"></span>
           </p>
@@ -121,10 +127,11 @@ export type StatTone = 'gain' | 'loss' | '';
       line-height: 1.25;
       white-space: nowrap;
     }
-    /* The headline figure: the condensed figure face, like Today. */
+    /* The headline figure: split-flap board cells in the condensed figure
+       face, like Today. Cells are wider than glyphs, so it shrinks sooner. */
     :host(.featured) .value {
       font-family: var(--font-figure);
-      font-size: clamp(var(--text-stat), 16cqi, var(--text-figure));
+      font-size: clamp(var(--text-stat), 11cqi, var(--text-figure));
       font-weight: 600;
       font-variant-numeric: tabular-nums lining-nums;
       font-synthesis: none;
@@ -147,6 +154,7 @@ export type StatTone = 'gain' | 'loss' | '';
       font-family: var(--font-sans);
       font-size: var(--text-lead);
       font-weight: var(--weight-semibold);
+      font-variant-numeric: tabular-nums;
       letter-spacing: normal;
       white-space: normal;
       overflow-wrap: anywhere;
@@ -188,9 +196,15 @@ export class StatTile {
   /** Glossary key or label for the help tip; defaults to `label`, `false` hides it. */
   readonly help = input<string | false | null>(null);
 
-  private readonly animated = countUp(() => (this.format() ? this.amount() : null));
+  private readonly animated = countUp(() =>
+    this.format() && !this.featured() ? this.amount() : null,
+  );
 
   protected readonly counting = computed(() => this.format() !== null && this.amount() !== null);
+  /** The featured figure on board cells; words stay words. */
+  protected readonly board = computed(
+    () => this.featured() && !this.isText() && !!this.finalText(),
+  );
   protected readonly finalText = computed(() => {
     const fmt = this.format();
     const amount = this.amount();
@@ -202,11 +216,11 @@ export class StatTile {
     return fmt && n !== null ? fmt(n) : this.finalText();
   });
 
-  /** Words, not a figure: two letters in a row ("Momentum 3fa9", "Sep 2").
-   *  A leading currency code ("US$10,000", "CHF 3,400") is part of a figure,
-   *  and so is anything that starts with a digit ("5 of 5", "2h ago"). */
+  /** Words, not a figure: two letters in a row ("Momentum 3fa9", "Sep 2",
+   *  "1h ago", "5 of 5"). Words are set in Archivo with tabular figures;
+   *  Martian Mono stays for figures. A leading currency code ("US$10,000",
+   *  "CHF 3,400") is part of a figure. */
   protected readonly isText = computed(() => {
-    if (/^[+\-−]?\d/u.test((this.finalText() ?? '').trim())) return false;
     const text = (this.finalText() ?? '').replace(/^[+\-−]?\s*[A-Z]{1,3}(?:\$|\s)(?=[\d.,])/u, '');
     return /\p{L}{2}/u.test(text);
   });

@@ -1,0 +1,180 @@
+@use 'breakpoints' as bp;
+
+// The landing page's session strip: the sample day's rail under the ink
+// bar. A second stylesheet of LandingPage (styleUrls), kept apart so each
+// stays under the 8 kB component style budget.
+
+// Session strip --------------------------------------------------------------
+.strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'brand private'
+    'rail rail';
+  align-items: center;
+  column-gap: var(--space-7);
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+  border-bottom: 1px solid var(--chrome-rule);
+  background: var(--chrome);
+  color: var(--chrome-ink);
+
+  @include bp.from-tablet {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'brand rail private';
+  }
+}
+
+.brand {
+  grid-area: brand;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch-min);
+  margin: 0;
+  --lockup-mark: var(--brand);
+  --lockup-word: var(--chrome-ink);
+}
+
+.private {
+  grid-area: private;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--chrome-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.rail {
+  grid-area: rail;
+  position: relative;
+  height: var(--rail-h);
+}
+
+.track,
+.hours,
+.done,
+.mark,
+.halt-tick,
+.now {
+  position: absolute;
+}
+
+// The sample day's halt at 16:04: the same red as its band on the tape.
+.halt-tick {
+  left: var(--at-halt);
+  top: 17px;
+  width: 3px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--halt);
+}
+
+.track {
+  inset-inline: 0;
+  top: 23px;
+  height: 2px;
+  background: var(--chrome-rule);
+}
+
+.hours,
+.done {
+  left: var(--at-open);
+  top: 22px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.hours {
+  width: calc(var(--at-close) - var(--at-open));
+  background: color-mix(in srgb, var(--chrome-accent) 28%, var(--chrome-2));
+}
+
+.done {
+  width: max(0px, calc(var(--at-day) - var(--at-open)));
+  background: var(--chrome-accent);
+  transition: background-color var(--t-step) var(--ease-step);
+}
+
+// The halt's pause turns the session red, as it does in the console.
+.strip[data-halted] .done {
+  background: var(--halt);
+}
+
+.mark {
+  top: 18px;
+  width: 1px;
+  height: 12px;
+  background: var(--chrome-muted);
+
+  &.at-open {
+    left: var(--at-open);
+  }
+
+  &.at-close {
+    left: var(--at-close);
+  }
+}
+
+.now {
+  left: var(--at-day);
+  top: 19px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--chrome-ink);
+}
+
+// Labels alternate above and below the track, so neighbours never collide.
+.label {
+  position: absolute;
+  color: var(--chrome-muted);
+  font-size: var(--text-2xs);
+  line-height: 14px;
+  white-space: nowrap;
+
+  b {
+    color: var(--chrome-ink);
+    font-weight: var(--weight-medium);
+  }
+
+  &.above {
+    top: 4px;
+  }
+
+  &.below {
+    top: 31px;
+  }
+
+  &.at-pre {
+    left: 0;
+  }
+
+  &.at-open {
+    left: var(--at-open);
+  }
+
+  &.at-now {
+    left: var(--at-day);
+    color: var(--chrome-ink);
+    transform: translateX(-50%);
+  }
+
+  &.at-close {
+    right: calc(100% - var(--at-close));
+  }
+
+  &.at-run {
+    right: 0;
+  }
+
+  // Phones keep the three marks that matter: open, now, close.
+  @include bp.phone {
+    &.at-pre,
+    &.at-run {
+      display: none;
+    }
+  }
+}

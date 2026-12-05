@@ -14,7 +14,7 @@ import type { AccountProfileBody, AccountProfileView, LiveAllocationView } from 
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDateTime, formatMoney } from '../../core/format/format';
+import { formatDateTime, formatMoney, splitMoney } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import {
@@ -30,6 +30,7 @@ import {
   safeguardWords,
 } from '../../shared/live-rules';
 import { type LiveStage, atBroker, stageWords } from '../../shared/live-stages';
+import { FlapFigure } from '../../shared/ui/flap-figure';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented } from '../../shared/ui/segmented';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -127,6 +128,7 @@ export function profileText(p: {
   selector: 'app-live-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FlapFigure,
     PermissionNote,
     Segmented,
     StatusPill,
@@ -220,6 +222,11 @@ export class LiveSettings {
 
   protected allocationText(a: LiveAllocationView): string {
     return a.amount == null ? 'Not set' : formatMoney(a.amount, { currency: a.currency ?? 'USD' });
+  }
+
+  /** The set amount as board cells: whole part and smaller cents. */
+  protected allocationParts(a: LiveAllocationView): [string, string] {
+    return splitMoney(this.allocationText(a));
   }
 
   protected readonly dateTime = formatDateTime;
