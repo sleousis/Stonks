@@ -50,6 +50,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.ingest.quality_config import DataQualityConfig
+from stonks.store.duck import registered
 
 if TYPE_CHECKING:
     from stonks.store.lake import DuckDBLake
@@ -442,14 +443,11 @@ def quarantine_bars(
     frame["timestamp"] = pd.to_datetime(frame["timestamp"])
     frame = frame[list(_QUARANTINE_COLS)]
     name = "_quarantine_in"
-    lake.con.register(name, frame)
-    try:
+    with registered(lake.con, name, frame):
         lake.con.execute(
             f"INSERT INTO quarantined_bars ({', '.join(_QUARANTINE_COLS)}) "
             f"SELECT {', '.join(_QUARANTINE_COLS)} FROM {name}"
         )
-    finally:
-        lake.con.unregister(name)
     return len(frame)
 
 

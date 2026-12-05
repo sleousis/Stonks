@@ -34,6 +34,7 @@ from stonks.store.bars import (
     ParquetBarStore,
     checksums,
 )
+from stonks.store.duck import registered
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -2787,11 +2788,8 @@ class DuckDBLake:
     def _registered(self, df: pd.DataFrame, name: str = "_in") -> Iterator[None]:
         """Expose ``df`` to SQL as the view ``name`` for the duration of
         the block, unregistering it even if the statement raises."""
-        self.con.register(name, df)
-        try:
+        with registered(self.con, name, df):
             yield
-        finally:
-            self.con.unregister(name)
 
     def _upsert_on_change(
         self,

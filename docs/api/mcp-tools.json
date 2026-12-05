@@ -46,6 +46,22 @@
     {
       "annotations": {
         "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Progress of the full EODHD backfill (admins): per phase units done, failed, waiting to retry and left, today's calls, the days left at the daily budget, and whether the backfill inside the app is running or paused.",
+      "input_schema": {
+        "properties": {},
+        "title": "toolArguments",
+        "type": "object"
+      },
+      "name": "backfill_status",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
         "idempotent": false,
         "open_world": false,
         "read_only": false

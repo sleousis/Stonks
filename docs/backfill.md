@@ -27,7 +27,7 @@ eodhd = "all_in_one"
 
 or `STONKS_EODHD_PLAN=all_in_one` in `.env`. The ensurer then also serves full history, bulk calls and intraday bars.
 
-5. Stop `stonks serve`. DuckDB lets one process write the lake.
+5. Pick where it runs. DuckDB lets one process write the lake, so either the app runs the backfill (below, the usual way) or `stonks ingest backfill run` does with `stonks serve` stopped.
 
 ## Running it
 
@@ -48,6 +48,57 @@ Start-Process -WindowStyle Hidden -FilePath uv -ArgumentList "run","stonks","ing
 ```
 
 `--exchanges` limits ticker phases to those exchange codes. Market-wide phases (calendars, macro, indices, Treasury, borrow, TVL) still run.
+
+## Running it inside the app
+
+The app (`stonks serve`) can run the backfill itself. It is then the lake's one writer, so people keep using the console, run lab tests and fetch data while the backfill goes on. Turn it on in config:
+
+```toml
+[ingest.backfill]
+run_in_app = true
+auto_start = true      # start it when the app starts
+daily_budget = 95000
+```
+
+or `STONKS_BACKFILL_IN_APP=true` and `STONKS_BACKFILL_AUTO_START=true` in `.env`. Then start, pause and resume it from the CLI (it asks the running app) or the API. Both need an admin, so set `STONKS_API_TOKEN`:
+
+```bash
+uv run stonks ingest backfill start [--phases daily,actions --exchanges US --budget 50000]
+uv run stonks ingest backfill pause
+uv run stonks ingest backfill resume
+uv run stonks ingest backfill status [--json] --server http://127.0.0.1:8000
+```
+
+The CLI finds the app at `--server`, else `STONKS_API_URL`, `[scheduler].api_url` or `[mcp].api_url`. `status` reads the app only when `--server`, `STONKS_API_URL` or `[scheduler].api_url` names it; otherwise it reads the state database as before.
+
+| Route | What it does |
+|---|---|
+| `POST /api/ingest/backfill/start` | starts it (`phases`, `exchanges`, `budget`, all optional) |
+| `POST /api/ingest/backfill/pause` | stops it once the batch in flight is stored |
+| `POST /api/ingest/backfill/resume` | starts it again with the same phases |
+| `GET /api/ingest/backfill/status` | what `status --json` prints, plus `state` (`off`, `idle`, `running`, `pausing`, `paused`, `finished`, `stopped`, `failed`), `running` and `paused` |
+
+The MCP read tool `backfill_status` returns the same status.
+
+```mermaid
+flowchart LR
+  T[backfill thread] -->|fetch, lane not held| V[EODHD]
+  T -->|one write batch| Q[lake_write lane queue]
+  J[ingest, universe and other lake jobs] --> Q
+  Q --> L[(lake)]
+  R[API reads, lab runs] -->|read while writes go on| L
+```
+
+How it shares the lake:
+
+- It runs the same phases, budget and crash guard as `run`, on a thread of its own, and sleeps through each budget reset.
+- Each write batch queues on the `lake_write` lane, the queue every other lake writer of the app uses. It holds the lane for one batch, then queues again, so a job waiting on the lane runs between two batches. Fetching never holds the lane.
+- Reads never wait for it: DuckDB lets them read while a write goes on.
+- It does not set `duckdb_memory_limit` or `duckdb_threads`: those would apply to the whole app.
+
+Pause and stop come between batches, never inside a write, so no unit is left marked in flight. What it was doing (running, paused or finished, with its phases) is kept in `backfill_app.json` next to the state database. When the app starts again, a backfill that was running carries on from `backfill_units`, and a paused one stays paused. `auto_start` starts it when nothing was saved yet, or after it finished.
+
+`start` refuses with HTTP 409 while `run_in_app` is false, and with 503 on a plan other than All-in-one.
 
 ## Phases
 
@@ -118,7 +169,7 @@ A crash inside the lake engine kills the process with no Python error, so nothin
 Two things deal with it:
 
 - **The in-flight guard.** Before a batch is written, its units are marked in flight in `backfill_units` (and the attempt is counted). The mark is cleared when the write returns or raises. When a run starts, every unit still marked was being written when the last run died. After one such crash the unit runs again, written on its own so it cannot take a batch with it. After a second crash it is marked failed with "the process crashed while writing this unit", and the run moves past it. The log shows each one as `backfill.unit_crashed_process`.
-- **The DuckDB fix.** DuckDB fixed this checkpoint bug in 2.0 (their pull request 24755). 1.5.6, the last 1.5 release, does not have it. Stonks still runs on 1.5.6, because DuckDB 2.0 also changes how a query result must be finished before the connection does other work, and that needs its own change across the lake code. Until then the guard keeps the backfill moving past a unit that crashes it.
+- **The DuckDB fix.** DuckDB fixed this checkpoint bug in 2.0 (their pull requests 24755 and 26750). 1.5.6, the last 1.5 release, does not have it. Stonks now needs DuckDB 2.0.1 or later. The guard stays, so a future engine crash still cannot loop.
 
 To try failed units again, for example after a DuckDB upgrade:
 
@@ -134,7 +185,7 @@ The `backfill_topup` scheduler job (off by default) runs the `daily_topup` phase
 
 ## Status
 
-`status` reads only the state database. Per phase it shows units done, failed, waiting to retry and left, the calls spent, and the calls the rest should take at the average cost of the done units. It also shows today's calls and the days left at the daily budget.
+`status` reads only the state database, or the running app with `--server` (see above). Per phase it shows units done, failed, waiting to retry and left, the calls spent, and the calls the rest should take at the average cost of the done units. It also shows today's calls and the days left at the daily budget.
 
 ## Settings
 
@@ -143,6 +194,8 @@ Under `[ingest.backfill]`, all optional:
 | Key | Default | Meaning |
 |---|---|---|
 | `daily_budget` | 95000 | calls a UTC day may reach |
+| `run_in_app` | false | the app (`stonks serve`) runs the backfill and `start` works |
+| `auto_start` | false | with `run_in_app`, start it when the app starts |
 | `requests_per_minute` | 900 | request pace |
 | `network_threads` | 2 | requests in flight, at most 2 |
 | `max_attempts` | 4 | tries before a unit fails |
