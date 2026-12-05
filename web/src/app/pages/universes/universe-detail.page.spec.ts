@@ -317,7 +317,11 @@ describe('UniverseDetailPage', () => {
 
   it('refuses an inverted window', async () => {
     const start = el.querySelector<HTMLInputElement>('#e-start')!;
-    start.value = '2026-12-01';
+    // Set both ends, so the test does not depend on today's date.
+    const end = el.querySelector<HTMLInputElement>('#e-end')!;
+    end.value = '2025-01-01';
+    end.dispatchEvent(new Event('change'));
+    start.value = '2025-06-01';
     start.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     button('Fetch missing data')!.click();

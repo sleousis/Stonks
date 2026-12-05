@@ -20,6 +20,15 @@ import { DEFAULT_KILL_REASON } from './kill-sheet';
 import { SCHEDULE_POLL_MS, SessionStrip, countdown, nextJob, sessionPhase } from './session-strip';
 import { book } from '../../../testing/portfolio-fixtures';
 
+/** The text a screen reader reads: the aria-label, or the text without aria-hidden parts. */
+function spokenText(node: Element): string {
+  const label = node.getAttribute('aria-label');
+  if (label) return label;
+  const copy = node.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
+
 const NOW = Date.parse('2026-09-26T18:00:00Z');
 
 function schedule(): ScheduleView {
@@ -221,7 +230,8 @@ describe('SessionStrip', () => {
     expect(next.textContent).not.toContain('Price update');
     expect(next.textContent).toContain('Mon 20:45');
     expect(next.querySelector('.clock')!.textContent).toBe('2d 2h');
-    expect(next.getAttribute('aria-label')).toBe('Next trading run at Mon 20:45. Open Today.');
+    expect(next.getAttribute('aria-label')).toBeNull();
+    expect(spokenText(next)).toBe('Next: Trading run at Mon 20:45. Open Today.');
     expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('calm');
   });
 
@@ -229,9 +239,7 @@ describe('SessionStrip', () => {
     me.set(ADMIN);
     const next = (await renderEl()).querySelector<HTMLAnchorElement>('a.next')!;
     expect(next.getAttribute('href')).toBe('/ops/schedule');
-    expect(next.getAttribute('aria-label')).toBe(
-      'Next trading run at Mon 20:45. Open the schedule.',
-    );
+    expect(spokenText(next)).toBe('Next: Trading run at Mon 20:45. Open the schedule.');
   });
 
   it("with connections_sync at 14:00 and tick at 16:45, the strip shows 'Trading run 16:45'", async () => {
