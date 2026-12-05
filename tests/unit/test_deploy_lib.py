@@ -90,6 +90,7 @@ FAKE_DOCKER = """#!/usr/bin/env bash
 # tar leaves an empty file behind.
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
+*"exec -T api python -m stonks.ops backup"*) [ -z "${FAKE_BACKUP_FAIL:-}" ] || exit 1 ;;
 *" up "*) [ -z "${FAKE_BROKEN:-}" ] || exit 1 ;;
 *" ps --status running --services"*) printf 'api\ncaddy\nscheduler\n' ;;
 *" ps -q api"*) echo cid ;;
@@ -353,7 +354,7 @@ def test_deploy_is_quiet_about_the_layout_once_migrated(tmp_path):
     assert "migrate-backup-env.sh" not in out.stderr
 
 
-def _backup(deploy_dir: Path) -> subprocess.CompletedProcess:
+def _backup(deploy_dir: Path, *, app_backup_fails: bool = False) -> subprocess.CompletedProcess:
     shutil.copytree(LIB.parents[1] / "backup", deploy_dir / "backup")
     root = deploy_dir.parent
     return subprocess.run(
@@ -363,12 +364,38 @@ def _backup(deploy_dir: Path) -> subprocess.CompletedProcess:
             "FAKE_LOG": str(root / "docker.log"),
             "FAKE_SNAPDIR": str(root / "srv" / "snapshots"),
             "FAKE_BROKEN": "",
+            "FAKE_BACKUP_FAIL": "1" if app_backup_fails else "",
             "HOME": str(root),
         },
         capture_output=True,
         text=True,
         check=False,
     )
+
+
+@needs_bash
+def test_the_nightly_backup_is_taken_by_the_running_api(tmp_path):
+    """The api holds the lake: it takes the snapshot while it runs, and
+    restic uploads /data/backups. No writer is stopped."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    (deploy_dir / "backup.env").write_text("RESTIC_REPOSITORY=s3:x\nRESTIC_PASSWORD=pw\n")
+    out = _backup(deploy_dir)
+    assert out.returncode == 0, out.stderr
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
+    assert any("stonks.ops backup --server http://127.0.0.1:8000" in c for c in calls)
+    assert any("restic backup" in c and "/data/backups" in c for c in calls)
+    assert not any(" stop " in f" {c} " for c in calls), calls
+
+
+@needs_bash
+def test_a_failed_api_backup_fails_the_run_and_keeps_the_writers_up(tmp_path):
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    (deploy_dir / "backup.env").write_text("RESTIC_REPOSITORY=s3:x\nRESTIC_PASSWORD=pw\n")
+    out = _backup(deploy_dir, app_backup_fails=True)
+    assert out.returncode == 1
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
+    assert not any(" stop " in f" {c} " for c in calls), calls
+    assert not any("restic backup" in c for c in calls)
 
 
 @needs_bash

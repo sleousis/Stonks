@@ -76,6 +76,23 @@ def _cid(portfolio_id: str, event_id: str, leg: str) -> str:
     return f"eae-{digest}:{leg}"
 
 
+def _known(state: SqliteState, portfolio_id: str, event_id: str) -> bool:
+    """True when the event is booked. A Flex id used to carry the account
+    (``flex:<account>:<rest>``), so an event booked under that old id counts
+    as known for its new id ``flex:<rest>``."""
+    sql = f"SELECT 1 FROM {TABLE} WHERE portfolio_id = ? AND (event_id = ?"
+    params: list[object] = [portfolio_id, event_id]
+    if event_id.startswith("flex:"):
+        # the old id: "flex:", one more segment (the account), then the new id's rest
+        sql += (
+            " OR (substr(event_id, 1, 5) = 'flex:'"
+            " AND instr(substr(event_id, 6), ':') > 0"
+            " AND substr(event_id, 6 + instr(substr(event_id, 6), ':')) = ?)"
+        )
+        params.append(event_id.removeprefix("flex:"))
+    return bool(state.sql(sql + ")", params))
+
+
 @dataclass(frozen=True)
 class BookedEvent:
     event: OptionEvent
@@ -98,11 +115,7 @@ def book_events(
 
     booked: list[BookedEvent] = []
     for event in events:
-        known = state.sql(
-            f"SELECT 1 FROM {TABLE} WHERE portfolio_id = ? AND event_id = ?",
-            [portfolio_id, event.event_id],
-        )
-        if known:
+        if _known(state, portfolio_id, event.event_id):
             continue
         try:
             contract = event.contract

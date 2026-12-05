@@ -27,6 +27,13 @@ A phase whose listing fails is skipped for this pass and listed again on
 the next run. A write that raises is split per unit, so only the unit
 that cannot be stored fails. The calls spent are stored however the run
 ends, an interrupt included.
+
+A native crash (the lake engine aborting the process) raises nothing, so
+each write is guarded: its units are marked in flight in the state
+database first and cleared after. The next run counts a crash for every
+unit still marked, writes those units one at a time, and marks a unit
+failed after its second crash, so one poison batch cannot stop every
+later run.
 """
 
 from __future__ import annotations
@@ -110,11 +117,25 @@ class BackfillRunner:
     # ---- the loop -----------------------------------------------------------------
 
     def run(self) -> RunReport:
+        self._recover_crashed()
         try:
             return self._loop()
         finally:
             # an interrupt or a crash still stores the calls already spent
             self._flush_calls()
+
+    def _recover_crashed(self) -> None:
+        """Units the last run died while writing (see the module notes)."""
+        for unit in self._ctx.state.recover_crashed():
+            _log.error(
+                "backfill.unit_crashed_process",
+                phase=unit.phase,
+                unit=unit.key,
+                crashes=unit.crashes,
+                status=unit.status,
+            )
+            if unit.status == "failed":
+                self._report.units_failed += 1
 
     def _loop(self) -> RunReport:
         while True:
@@ -358,18 +379,44 @@ class BackfillRunner:
     def _write(self, phase: BackfillPhase, ok: list[_Fetched]) -> dict[str, Outcome]:
         """Store the fetched units. A write that raises is tried again one
         unit at a time, so only the unit that cannot be stored fails (and
-        a poison unit cannot stop every later run)."""
+        a poison unit cannot stop every later run). Units a run died while
+        writing are written on their own from the start."""
+        suspects = [i for i in ok if i.unit.crashes > 0]
+        batch = [i for i in ok if i.unit.crashes == 0]
+        outcomes: dict[str, Outcome] = {}
+        if batch:
+            outcomes.update(self._write_batch(phase, batch))
+        for item in suspects:
+            outcomes.update(self._write_batch(phase, [item]))
+        return outcomes
+
+    def _write_batch(self, phase: BackfillPhase, ok: list[_Fetched]) -> dict[str, Outcome]:
         try:
-            return phase.write(self._ctx, [(i.unit, i.payload) for i in ok])
+            return self._guarded_write(phase, ok)
         except Exception as exc:
             if len(ok) == 1:
                 return {ok[0].unit.key: self._write_failed(phase, ok[0], exc)}
         outcomes: dict[str, Outcome] = {}
         for item in ok:
             try:
-                outcomes.update(phase.write(self._ctx, [(item.unit, item.payload)]))
+                outcomes.update(self._guarded_write(phase, [item]))
             except Exception as exc:
                 outcomes[item.unit.key] = self._write_failed(phase, item, exc)
+        return outcomes
+
+    def _guarded_write(self, phase: BackfillPhase, ok: list[_Fetched]) -> dict[str, Outcome]:
+        """One ``phase.write`` with its units marked in flight around it. A
+        Python exception or an interrupt clears the mark; only a process
+        that dies inside the write leaves it for the next run."""
+        state = self._ctx.state
+        units = [i.unit for i in ok]
+        state.begin_write(units)
+        try:
+            outcomes = phase.write(self._ctx, [(i.unit, i.payload) for i in ok])
+        except (Exception, KeyboardInterrupt, SystemExit):
+            state.end_write(units)
+            raise
+        state.end_write(units)
         return outcomes
 
     def _write_failed(self, phase: BackfillPhase, item: _Fetched, exc: Exception) -> Outcome:

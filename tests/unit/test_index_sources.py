@@ -194,3 +194,62 @@ def test_refresh_an_index_universe_from_the_adapter(tmp_path):
         assert store.index_history("sp500") is not None
     finally:
         lake.close()
+
+
+# ---- the changes table is gone (Wikipedia, August 2026) -------------------------
+
+
+def _without_changes_table(html: str) -> str:
+    start = html.index('<table class="wikitable sortable" id="changes">')
+    end = html.index("</table>", start) + len("</table>")
+    return html[:start] + html[end:]
+
+
+def test_parse_fails_loudly_without_the_changes_table():
+    # since August 2026 the live page lists only today's members: a history
+    # built from it would be survivorship biased, so it must not pass quietly
+    html = _without_changes_table(FIXTURE.read_text(encoding="utf-8"))
+    with pytest.raises(IndexSourceError, match="changes table") as err:
+        parse_sp500_page(html, as_of=date(2026, 12, 1))
+    message = str(err.value)
+    assert "eodhd" in message
+    assert "import-index" in message
+
+
+def test_parse_fails_when_the_changes_table_has_no_readable_rows():
+    html = FIXTURE.read_text(encoding="utf-8")
+    start = html.index("<tr><td>June 24, 2024</td>")
+    end = html.index("</tbody></table>", start)
+    html = html[:start] + html[end:]
+    with pytest.raises(IndexSourceError, match="changes"):
+        parse_sp500_page(html, as_of=date(2026, 12, 1))
+
+
+def test_fetch_fails_loudly_without_the_changes_table():
+    html = _without_changes_table(FIXTURE.read_text(encoding="utf-8"))
+    source = WikipediaSp500Source(session=_Session(html))
+    with pytest.raises(IndexSourceError, match="changes table"):
+        source.fetch("sp500")
+
+
+def test_an_older_revision_with_the_changes_table_still_parses():
+    # an old revision (e.g. oldid 1368675864, 2026-08-10) keeps the layout
+    history, _ = parse_sp500_page(FIXTURE.read_text(encoding="utf-8"), as_of=date(2026, 8, 10))
+    assert history.changes
+
+
+def test_a_saved_old_revision_converts_to_the_import_csv(tmp_path):
+    # the documented path: save an older revision, convert it, import-index it
+    from stonks.universes.index_sources.wikipedia_sp500 import history_csv, main
+
+    history, _ = parse_sp500_page(FIXTURE.read_text(encoding="utf-8"), as_of=date(2026, 8, 10))
+    text = history_csv(history)
+    assert text.splitlines()[0] == "date,ticker,action"
+    back = parse_index_history(text, "csv", index_id="sp500")
+    assert back.as_of == date(2026, 8, 10)
+    assert back.constituents == history.constituents
+    assert set(back.changes) == set(history.changes)
+
+    out = tmp_path / "sp500.csv"
+    assert main([str(FIXTURE), "--as-of", "2026-08-10", "--out", str(out)]) == 0
+    assert out.read_text(encoding="utf-8") == text

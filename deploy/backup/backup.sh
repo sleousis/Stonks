@@ -2,11 +2,16 @@
 # Nightly encrypted off-server backup with restic (Phase 14.5).
 #
 # What gets backed up:
-#   1. If the image has `python -m stonks.ops backup` (Phase 12.4), it writes a
-#      consistent copy of the lake, Parquet bars, state and artifacts into
-#      /data/backups, and restic uploads that folder. No downtime.
-#   2. Otherwise the writers (api, scheduler, lab-worker) are stopped for the
-#      upload, restic copies the whole data volume, and they start again.
+#   1. The running api takes the backup itself (`python -m stonks.ops backup
+#      --server`, POST /api/backups over loopback): it holds the lake, copies
+#      it in one DuckDB transaction and the state DB through SQLite's online
+#      backup, into /data/backups. restic uploads that folder. Nothing stops.
+#      If that backup fails, this script fails (healthcheck ping /fail and a
+#      notice). It never stops the writers instead: that could cut a tick or
+#      the intraday engine short.
+#   2. Only an image without the online backup (before stonks.ops.server_backup),
+#      or a run with --services-stopped (restore-test, rollback), copies the
+#      whole data volume with the writers (api, scheduler, lab-worker) stopped.
 #
 # Usage: deploy/backup/backup.sh [--services-stopped] [--tag TAG]
 # Needs RESTIC_REPOSITORY, RESTIC_PASSWORD and the bucket keys in
@@ -76,16 +81,19 @@ if ! restic cat config >/dev/null 2>&1; then
 	restic init
 fi
 
-backup_cmd="$(env_get STONKS_BACKUP_CMD "python -m stonks.ops backup")"
+# The api holds the lake, so a second process in its container cannot copy
+# it: ask the server (loopback, its own STONKS_API_TOKEN) to take the backup.
+backup_cmd="$(env_get STONKS_BACKUP_CMD "python -m stonks.ops backup --server http://127.0.0.1:8000")"
 app_backup=0
 if [ "$services_stopped" = 0 ] &&
-	compose exec -T api python -c "import stonks.ops" >/dev/null 2>&1; then
+	compose exec -T api python -c "import stonks.ops.server_backup" >/dev/null 2>&1; then
 	log "app backup: $backup_cmd"
 	# shellcheck disable=SC2086 # the command is meant to word-split
 	if compose exec -T api $backup_cmd; then
 		app_backup=1
 	else
-		log "app backup failed; falling back to a stopped-volume copy"
+		log "the api could not take the backup; the writers keep running, no upload tonight"
+		exit 1
 	fi
 fi
 

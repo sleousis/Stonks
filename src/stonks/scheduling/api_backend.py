@@ -546,6 +546,21 @@ def api_calendars_refresh(ctx: RunContext) -> JobOutcome:
     return calendar_job_outcome(status, error, result, job_id)
 
 
+@API_ACTIONS.register("backfill_topup")
+def api_backfill_topup(ctx: RunContext) -> JobOutcome:
+    """Top up the backfilled lake through the API's lake writer, so this
+    process never opens the lake (docs/runbooks/switch-lake.md)."""
+    from stonks.scheduling.jobs import backfill_topup_body, backfill_topup_outcome
+
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/backfill/topup",
+        backfill_topup_body(ctx),
+        "/api/ingest/backfill/topup/{job_id}/result",
+    )
+    return backfill_topup_outcome(status, error, result, job_id)
+
+
 @API_ACTIONS.register("live_submit")
 def api_live_submit(ctx: RunContext) -> JobOutcome:
     """Order tickets live in the state DB only, so every backend sends them

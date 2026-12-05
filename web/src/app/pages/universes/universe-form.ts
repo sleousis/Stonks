@@ -81,7 +81,7 @@ export const DEFAULT_FIELDS: KindFields = {
   rebalance: 'monthly',
   screen: defaultScreen(),
   indexId: 'sp500',
-  indexSource: 'wikipedia_sp500',
+  indexSource: 'eodhd',
 };
 
 /** "aapl.us, msft.us" -> ["AAPL.US", "MSFT.US"], de-duplicated. */

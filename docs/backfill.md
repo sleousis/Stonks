@@ -111,6 +111,27 @@ The next batch is fetched while the last one is stored, so it leaves room for th
 
 A unit that fails is tried again later, waiting 30 minutes and then twice as long each time. After 4 attempts it is marked failed. `retry` gives failed units new attempts. A ticker the vendor does not know (HTTP 404) is done with nothing stored and never asked again. A phase whose listing fails (the exchange list is down, say) is skipped for this pass and listed again on the next run. A write that raises is tried again one unit at a time, so only the unit that cannot be stored fails. The calls spent are stored however the run ends, Ctrl+C included. Every write goes through the ingest pipeline, so bars get the usual quality checks and quarantine, and each batch has an `ingest_runs` row.
 
+## If the process crashes
+
+A crash inside the lake engine kills the process with no Python error, so nothing after it runs and the unit is never recorded. Before the fix below, the hourly restart then wrote the same batch again and crashed again, forever. This happened with DuckDB 1.5.6: after a large edgar write into `insider_transactions` or `corporate_filings`, a checkpoint stopped the process (Windows code 0xC0000409, an internal "Duplicate key" error).
+
+Two things deal with it:
+
+- **The in-flight guard.** Before a batch is written, its units are marked in flight in `backfill_units` (and the attempt is counted). The mark is cleared when the write returns or raises. When a run starts, every unit still marked was being written when the last run died. After one such crash the unit runs again, written on its own so it cannot take a batch with it. After a second crash it is marked failed with "the process crashed while writing this unit", and the run moves past it. The log shows each one as `backfill.unit_crashed_process`.
+- **The DuckDB fix.** DuckDB fixed this checkpoint bug in 2.0 (their pull request 24755). 1.5.6, the last 1.5 release, does not have it. Stonks still runs on 1.5.6, because DuckDB 2.0 also changes how a query result must be finished before the connection does other work, and that needs its own change across the lake code. Until then the guard keeps the backfill moving past a unit that crashes it.
+
+To try failed units again, for example after a DuckDB upgrade:
+
+```bash
+uv run stonks ingest backfill retry --phases edgar
+```
+
+`retry` also resets the crash count. To see which units failed and why, look at `last_error` in `backfill_units`.
+
+## Keeping it current
+
+The `backfill_topup` scheduler job (off by default) runs the `daily_topup` phase each day at 03:30 UTC through the running server, so prices stay current once the backfill is done. To move the app onto the backfill lake and turn the job on, follow [runbooks/switch-lake.md](runbooks/switch-lake.md).
+
 ## Status
 
 `status` reads only the state database. Per phase it shows units done, failed, waiting to retry and left, the calls spent, and the calls the rest should take at the average cost of the done units. It also shows today's calls and the days left at the daily budget.
@@ -157,4 +178,4 @@ Lake migration 026 adds `exchange_details`, `exchange_holidays`, `treasury_rates
 
 The Treasury phase reads each past year once and the current year once a month, so its newest days arrive monthly. The IPO and split calendars, like the other calendars, stop at the day they reach.
 
-State migration 061 adds `backfill_units` (one row per unit with status, attempts, calls, rows, cursor and last error), `backfill_phases` (when each phase last listed its units) and `backfill_calls` (calls per UTC day and the vendor's own count).
+State migration 061 adds `backfill_units` (one row per unit with status, attempts, calls, rows, cursor and last error), `backfill_phases` (when each phase last listed its units) and `backfill_calls` (calls per UTC day and the vendor's own count). State migration 063 adds `in_flight_at` and `crashes` to `backfill_units` for the in-flight guard.

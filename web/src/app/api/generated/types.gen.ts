@@ -704,6 +704,58 @@ export type AuthCheck = {
 };
 
 /**
+ * BackfillTopupRequest
+ */
+export type BackfillTopupRequest = {
+    /**
+     * Exchanges
+     */
+    exchanges?: Array<string> | null;
+    /**
+     * Max Calls
+     */
+    max_calls?: number | null;
+    /**
+     * Phases
+     */
+    phases?: Array<string> | null;
+};
+
+/**
+ * BackfillTopupView
+ */
+export type BackfillTopupView = {
+    /**
+     * Calls
+     */
+    calls: number;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Phases
+     */
+    phases: Array<string>;
+    /**
+     * Stopped
+     */
+    stopped: string;
+    /**
+     * Units Done
+     */
+    units_done: number;
+    /**
+     * Units Failed
+     */
+    units_failed: number;
+    /**
+     * Units Retry
+     */
+    units_retry: number;
+};
+
+/**
  * BacktestRequest
  *
  * Give ``universe`` (tickers) or ``universe_id``: a stored universe,
@@ -23224,6 +23276,93 @@ export type RunHealthChecksResponses = {
 };
 
 export type RunHealthChecksResponse = RunHealthChecksResponses[keyof RunHealthChecksResponses];
+
+export type StartBackfillTopupData = {
+    body: BackfillTopupRequest;
+    path?: never;
+    query?: never;
+    url: '/api/ingest/backfill/topup';
+};
+
+export type StartBackfillTopupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartBackfillTopupError = StartBackfillTopupErrors[keyof StartBackfillTopupErrors];
+
+export type StartBackfillTopupResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartBackfillTopupResponse = StartBackfillTopupResponses[keyof StartBackfillTopupResponses];
+
+export type GetBackfillTopupResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/ingest/backfill/topup/{job_id}/result';
+};
+
+export type GetBackfillTopupResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetBackfillTopupResultError = GetBackfillTopupResultErrors[keyof GetBackfillTopupResultErrors];
+
+export type GetBackfillTopupResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillTopupView;
+};
+
+export type GetBackfillTopupResultResponse = GetBackfillTopupResultResponses[keyof GetBackfillTopupResultResponses];
 
 export type GetIngestResultData = {
     body?: never;

@@ -5,8 +5,11 @@ engine (roadmap 21.2.5).
   lock, streams through ``[streaming]``, trades the ``[engine]`` books and
   stops itself at the close plus ``stop_after_close_minutes``. The
   scheduler's ``engine_start`` job starts this.
-- ``replay PATH [--session D]``: a recording through the same loop, on a
-  fake clock, with simulated books only.
+- ``replay PATH [--session D] [--state F]``: a recording through the same
+  loop, on a fake clock, with simulated books only. It runs on a scratch
+  copy of the state DB (``engine_replays/`` beside it, or ``--state F`` to
+  resume one) with its own control files: it never writes the live ledger
+  and never takes the live engine's lock. The summary names the copy.
 - ``status``: whether an engine runs, and its latest run row.
 - ``stop``: ask the running engine to stop and wait for it.
 
@@ -53,6 +56,18 @@ def _control(settings: Settings) -> Any:
     return EngineControl(control_dir_for(settings.engine, settings.state.path))
 
 
+def _replay_settings(settings: Settings, session: date, state_path: str | None) -> Settings:
+    """``settings`` pointed at the replay's scratch state and control
+    folder (:mod:`stonks.engine.replay_state`)."""
+    from stonks.engine.replay_state import prepare_replay_state
+
+    scratch = prepare_replay_state(settings.state.path, session, path=state_path)
+    out = settings.model_copy(deep=True)
+    out.state.path = scratch.path
+    out.engine.control_dir = scratch.control_dir
+    return out
+
+
 def _on_signals(process: EngineProcess) -> None:
     def handler(signum: int, _frame: Any) -> None:
         process.stop(f"signal {signum}")
@@ -73,11 +88,13 @@ def _serve(
     replay: str | None = None,
     speed: float | None = None,
     write_bars: bool = False,
+    replay_state: str | None = None,
     strategies: Mapping[str, Strategy] | None = None,
 ) -> int:
     from stonks.core.clock import SYSTEM_CLOCK, FakeClock
     from stonks.engine.control import EngineAlreadyRunningError
     from stonks.engine.process import build_engine, session_window
+    from stonks.engine.replay_state import ReplayStateError
     from stonks.execution.order_state import ReconciliationPendingError
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
@@ -88,6 +105,13 @@ def _serve(
     if not cfg.books:
         print("no engine books: add [[engine.books]] first", file=sys.stderr)
         return 2
+    if replay is not None:
+        try:
+            settings = _replay_settings(settings, session, replay_state)
+        except ReplayStateError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        cfg = settings.engine
     control = _control(settings)
     try:
         lock = control.acquire()
@@ -99,7 +123,12 @@ def _serve(
         if replay is None and window is None:
             print(f"{session} is not a session on {cfg.calendar}: nothing to trade")
             return 0
-        with DuckDBLake(settings.lake.path) as lake, SqliteState(settings.state.path) as state:
+        # a replay reads the lake and writes bars only with --write-bars
+        read_only = replay is not None and not write_bars
+        with (
+            DuckDBLake(settings.lake.path, read_only=read_only) as lake,
+            SqliteState(settings.state.path) as state,
+        ):
             if replay is not None:
                 start = window[0] if window else datetime(*session.timetuple()[:3], tzinfo=UTC)
                 clock: Any = FakeClock(start)
@@ -137,7 +166,10 @@ def _serve(
                 print(f"the engine did not start: {exc}", file=sys.stderr)
                 return 4
             stats = process.run()
-            print(json.dumps({"run_id": process.run_id, **stats.snapshot()}, indent=2))
+            out = {"run_id": process.run_id, **stats.snapshot()}
+            if replay is not None:
+                out["state"] = str(settings.state.path)
+            print(json.dumps(out, indent=2))
     finally:
         lock.release()
     return 0
@@ -199,6 +231,11 @@ def main(
     rep.add_argument("--session", help="YYYY-MM-DD, default today (UTC)")
     rep.add_argument("--speed", type=float, help="1.0 waits the recorded gaps")
     rep.add_argument("--write-bars", action="store_true", help="store the bars in the lake")
+    rep.add_argument(
+        "--state",
+        dest="replay_state",
+        help="scratch state DB to use (copied from the live one when missing; never the live one)",
+    )
     sub.add_parser("status", help="whether an engine runs, and its latest run")
     stop = sub.add_parser("stop", help="stop the running engine")
     stop.add_argument("--timeout", type=float)
@@ -220,6 +257,7 @@ def main(
         replay=args.path,
         speed=args.speed,
         write_bars=args.write_bars,
+        replay_state=args.replay_state,
         strategies=strategies,
     )
 

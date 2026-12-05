@@ -273,7 +273,9 @@ Use `--with-data` only if the newer version's migrations broke the older one. It
 | Off-server backup (restic, encrypted) | B2 or R2 bucket | 02:30 UTC nightly, and every deploy | 7 daily, 4 weekly, 12 monthly |
 | Restore test | Scratch volume, wiped after | 1st of the month, 04:00 UTC | Result in healthchecks.io. Fails if the state DB is missing or lost rows |
 
-`backup.sh` uses `python -m stonks.ops backup` when the image has it (a consistent copy with no downtime, written to `/data/backups`). Otherwise it stops the writers (api, scheduler and lab-worker) for the upload and backs up the whole volume.
+`backup.sh` asks the running api to take the backup (`python -m stonks.ops backup --server http://127.0.0.1:8000` inside the api container, with its own `STONKS_API_TOKEN`). The api holds the lake, so it copies it in one DuckDB transaction, and the state DB through SQLite's online backup, into `/data/backups`. restic uploads that folder. Nothing stops. If the api cannot take the backup, the run fails (healthcheck `/fail` and a notice) and the writers keep running. Only an older image without the online backup, or `--services-stopped`, copies the whole volume with the writers (api, scheduler and lab-worker) stopped.
+
+The backup secrets reach the restic container only. Compose gives `backup.env` to the `restic` service alone, and the app containers read `.env`. A compromised app cannot read or delete the off-server copies.
 
 Set up the bucket, then put its values in `backup.env`:
 
