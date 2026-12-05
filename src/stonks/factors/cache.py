@@ -33,6 +33,7 @@ import pandas as pd
 
 from stonks.code_identity import source_hash
 from stonks.logging import get_logger
+from stonks.store.duck import registered
 from stonks.store.pit import PointInTimeLake
 
 __all__ = [
@@ -237,9 +238,9 @@ def _write_parquet(panel: pd.DataFrame, path: Path) -> None:
     frame = frame.reset_index(drop=True)
     con = duckdb.connect()
     try:
-        con.register("panel", frame)
         target = str(path).replace("'", "''")
-        con.execute(f"COPY panel TO '{target}' (FORMAT PARQUET)")
+        with registered(con, "panel", frame):
+            con.execute(f"COPY panel TO '{target}' (FORMAT PARQUET)")
     finally:
         con.close()
 

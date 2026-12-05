@@ -101,7 +101,8 @@ class PortfolioVol(RiskRule):
 
         closes = _closes(ctx, {*ctx.portfolio.positions, *(o.ticker for o in buys)})
         returns = log_prices(closes).diff()
-        counts = returns.count()
+        # non-NaN returns per ticker
+        counts = {ticker: int(n) for ticker, n in returns.count().items()}
         short = sorted(
             {o.ticker for o in buys if o.ticker not in counts or counts[o.ticker] < MIN_RETURNS}
         )

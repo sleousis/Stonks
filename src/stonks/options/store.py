@@ -15,6 +15,7 @@ import pandas as pd
 from stonks.core.options import OptionContract
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.options.chain import ChainSnapshot, OptionQuote
+from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -126,8 +127,7 @@ class OptionStore:
         con = self._lake.con
         with self._lake.transaction():
             name = f"_opt_contracts_{uuid.uuid4().hex}"
-            con.register(name, pd.DataFrame(list(contracts.values())))
-            try:
+            with registered(con, name, pd.DataFrame(list(contracts.values()))):
                 con.execute(
                     f"""
                     INSERT INTO option_contracts
@@ -143,20 +143,15 @@ class OptionStore:
                         last_seen = GREATEST(option_contracts.last_seen, EXCLUDED.last_seen)
                     """
                 )
-            finally:
-                con.unregister(name)
             name = f"_opt_quotes_{uuid.uuid4().hex}"
             frame = pd.DataFrame(list(quotes.values()))
-            con.register(name, frame)
-            try:
+            with registered(con, name, frame):
                 cols = ", ".join(_QUOTE_COLS)
                 updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in _QUOTE_COLS[3:])
                 con.execute(
                     f"INSERT INTO option_quotes ({cols}) SELECT {cols} FROM {name} "
                     f"ON CONFLICT (contract_id, as_of, source) DO UPDATE SET {updates}"
                 )
-            finally:
-                con.unregister(name)
         return len(quotes)
 
     # ---- reads --------------------------------------------------------------

@@ -32,6 +32,13 @@ from stonks.mcp.tools.common import (
 
 ROUTE_READS: tuple[RouteRead, ...] = (
     RouteRead(
+        "backfill_status",
+        "/api/ingest/backfill/status",
+        "Progress of the full EODHD backfill (admins): per phase units done, failed, "
+        "waiting to retry and left, today's calls, the days left at the daily budget, and "
+        "whether the backfill inside the app is running or paused.",
+    ),
+    RouteRead(
         "get_api_health", "/api/health", "Check that the Stonks API is up and report its version."
     ),
     RouteRead(

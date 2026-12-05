@@ -64,6 +64,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.store.duck import registered
 from stonks.store.filelock import FileLock
 from stonks.store.queries import fetch_scalar
 
@@ -398,12 +399,11 @@ class ParquetBarStore(BarStore):
                 "_ord",
             ]
         )
-        self._con.register(view, staged)
-        try:
-            with self._stage(f"SELECT {typed} FROM {view}") as stage:
-                self._write_stage(stage)
-        finally:
-            self._con.unregister(view)
+        with (
+            registered(self._con, view, staged),
+            self._stage(f"SELECT {typed} FROM {view}") as stage,
+        ):
+            self._write_stage(stage)
         return len(frame)
 
     def delete(self, ticker: str, interval: Interval, timestamps: Iterable[Any]) -> int:

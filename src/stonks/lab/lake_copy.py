@@ -26,6 +26,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from stonks.logging import get_logger
+from stonks.store.duck import registered
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.lab.lake_copy")
@@ -117,10 +118,7 @@ def _copy_table(
         frame = source.con.execute(f'SELECT {col_sql} FROM "{table}"').fetchdf()
     if frame.empty:
         return
-    target.con.register("_lake_copy_src", frame)
-    try:
+    with registered(target.con, "_lake_copy_src", frame):
         target.con.execute(
             f'INSERT INTO "{table}" ({col_sql}) SELECT {col_sql} FROM _lake_copy_src'
         )
-    finally:
-        target.con.unregister("_lake_copy_src")

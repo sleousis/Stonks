@@ -51,7 +51,7 @@ from __future__ import annotations
 import weakref
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -228,7 +228,8 @@ class TVLDeviationStrategy(SingleTickerLongFlat):
         if reader is None:
             return _EMPTY_TVL
         df = reader(self.params["chain"])
-        df = df[pd.to_numeric(df["tvl_usd"], errors="coerce") > 0]
+        # to_numeric keeps a Series a Series; its typing covers every input kind
+        df = df[cast(pd.Series, pd.to_numeric(df["tvl_usd"], errors="coerce")) > 0]
         if df.empty:
             return _EMPTY_TVL
         return (

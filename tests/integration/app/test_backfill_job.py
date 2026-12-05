@@ -1,0 +1,348 @@
+"""The full backfill as a job inside the app (``stonks serve``): it runs on
+its own thread, writes one batch at a time through the ``lake_write`` lane
+so other lake writers are never starved, pauses and resumes, and comes
+back after a restart as it was. A fake vendor, no network."""
+
+from __future__ import annotations
+
+import threading
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from stonks.api import create_app
+from stonks.app.backfill_job import BackfillStartRequest
+from stonks.app.context import AppContext
+from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
+from stonks.app.services import Services
+from stonks.app.universes import LAKE_WRITE_LANE
+from stonks.ingest.backfill.state import BackfillState
+from stonks.store.lake import DuckDBLake
+from stonks.store.state import SqliteState
+from tests.integration.app.conftest import API_TOKEN, LOOPBACK
+from tests.integration.test_backfill_runner import FakeVendor
+
+PHASES = ["symbols", "daily"]
+WAIT = 60.0
+
+
+class BlockingVendor(FakeVendor):
+    """Holds each daily fetch of ``blocked`` tickers until ``release`` is set."""
+
+    def __init__(self, blocked: set[str] | None = None) -> None:
+        super().__init__()
+        self.blocked = blocked or set()
+        self.release = threading.Event()
+        self.waiting = threading.Event()
+
+    def fetch_prices(self, ticker: str, since=None, until=None):  # type: ignore[override]
+        if ticker in self.blocked:
+            self.waiting.set()
+            assert self.release.wait(WAIT), "the test never released the vendor"
+        return super().fetch_prices(ticker, since, until)
+
+
+@pytest.fixture(autouse=True)
+def one_ticker_batches(monkeypatch):
+    """One daily unit per batch, so a pause lands between batches."""
+    from stonks.ingest.backfill.phases.daily import DailyPhase
+
+    monkeypatch.setattr(DailyPhase, "batch_size", 1)
+
+
+@pytest.fixture
+def paid(settings):
+    settings.ensure.plans["eodhd"] = "all_in_one"
+    settings.ingest.backfill.run_in_app = True
+    settings.ingest.backfill.requests_per_minute = 1000
+    settings.ingest.backfill.network_threads = 1
+    return settings
+
+
+def _services(settings, vendor: FakeVendor) -> Services:
+    svc = Services.create(AppContext(settings))
+    svc.backfill.use_source(lambda: vendor)
+    svc.start()
+    return svc
+
+
+def _summary(settings) -> dict[str, Any]:
+    with SqliteState(settings.state.path) as sqlite:
+        state = BackfillState(sqlite)
+        return {"summary": state.summary(), "in_flight": state.in_flight("daily")}
+
+
+def _bars(settings) -> int:
+    with DuckDBLake(settings.lake.path) as lake:
+        return int(lake.con.execute("SELECT COUNT(*) FROM bars").fetchone()[0])
+
+
+# ---- off by default ---------------------------------------------------------------------
+
+
+def test_off_by_default(settings):
+    assert settings.ingest.backfill.run_in_app is False
+    assert settings.ingest.backfill.auto_start is False
+    svc = Services.create(AppContext(settings))
+    svc.start()
+    try:
+        assert svc.backfill.status().state == "off"
+        with pytest.raises(ConflictError, match="run_in_app"):
+            svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        svc.backfill.start_hosted()  # nothing to start
+        assert svc.backfill.status().running is False
+    finally:
+        svc.shutdown()
+
+
+def test_start_refuses_the_free_plan_and_unknown_phases(paid):
+    svc = _services(paid, FakeVendor())
+    try:
+        with pytest.raises(ValidationError, match="unknown backfill phases"):
+            svc.backfill.start(BackfillStartRequest(phases=["nope"]))
+        paid.ensure.plans["eodhd"] = "free"
+        with pytest.raises(ConfigurationError, match="all_in_one"):
+            svc.backfill.start(BackfillStartRequest(phases=PHASES))
+    finally:
+        svc.shutdown()
+
+
+# ---- running -----------------------------------------------------------------------------
+
+
+def test_a_run_fills_the_lake_and_reports_finished(paid):
+    vendor = FakeVendor()
+    svc = _services(paid, vendor)
+    try:
+        view = svc.backfill.start(BackfillStartRequest(phases=PHASES, budget=5000))
+        assert view.running is True
+        assert svc.backfill.wait(WAIT)
+        status = svc.backfill.status()
+    finally:
+        svc.shutdown()
+    assert status.state == "finished", status
+    assert status.running is False
+    assert status.last_stop == "finished"
+    assert status.daily_budget == 5000
+    daily = next(p for p in status.phases if p.phase == "daily")
+    assert daily.done == 4 and daily.remaining == 0
+    assert status.today.calls > 0
+    assert _bars(paid) > 0
+
+
+def test_start_twice_is_a_conflict(paid):
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        with pytest.raises(ConflictError, match="already running"):
+            svc.backfill.start(BackfillStartRequest(phases=PHASES))
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+
+
+def test_other_lake_writers_run_while_the_backfill_goes_on(paid):
+    """Between write batches the lane is free: a short lake write queued on
+    ``lake_write`` runs at once while the backfill is mid-run."""
+    vendor = BlockingVendor({"BBB.US"})
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        assert svc.runner.run_in_lane(LAKE_WRITE_LANE, lambda: "written", timeout=5) == "written"
+        assert svc.backfill.status().running is True
+    finally:
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        svc.shutdown()
+
+
+def test_backfill_writes_wait_for_a_busy_lane(paid):
+    """A lake writer holding the lane holds the backfill's next write too."""
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    lane_busy = threading.Event()
+    free_lane = threading.Event()
+
+    def long_write() -> None:
+        lane_busy.set()
+        assert free_lane.wait(WAIT)
+
+    holder = threading.Thread(
+        target=lambda: svc.runner.run_in_lane(LAKE_WRITE_LANE, long_write, timeout=WAIT)
+    )
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        done_before = _summary(paid)["summary"]["daily"].done
+        holder.start()
+        assert lane_busy.wait(WAIT)
+        vendor.release.set()
+        assert not svc.backfill.wait(1.0)  # its write waits for the lane
+        assert _summary(paid)["summary"]["daily"].done == done_before
+        free_lane.set()
+        assert svc.backfill.wait(WAIT)
+    finally:
+        vendor.release.set()
+        free_lane.set()
+        holder.join(WAIT)
+        svc.shutdown()
+    assert svc.backfill.status().state == "finished"
+
+
+# ---- pause and resume -----------------------------------------------------------------
+
+
+def test_pause_stores_the_batch_in_flight_and_resume_finishes(paid):
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=PHASES))
+        assert vendor.waiting.wait(WAIT)
+        view = svc.backfill.pause()
+        assert view.state in ("pausing", "paused")
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        paused = svc.backfill.status()
+        assert paused.state == "paused" and paused.paused is True
+        seen = _summary(paid)
+        assert seen["in_flight"] == []
+        assert seen["summary"]["daily"].remaining > 0
+
+        resumed = svc.backfill.resume()
+        assert resumed.running is True
+        assert svc.backfill.wait(WAIT)
+        assert svc.backfill.status().state == "finished"
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+    assert _summary(paid)["summary"]["daily"].remaining == 0
+
+
+def test_pause_when_nothing_runs_is_a_conflict(paid):
+    svc = _services(paid, FakeVendor())
+    try:
+        with pytest.raises(ConflictError, match="not running"):
+            svc.backfill.pause()
+    finally:
+        svc.shutdown()
+
+
+# ---- restarts --------------------------------------------------------------------------
+
+
+def test_a_restart_resumes_a_run_that_was_going(paid):
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    svc.backfill.start(BackfillStartRequest(phases=PHASES))
+    assert vendor.waiting.wait(WAIT)
+    vendor.release.set()
+    svc.shutdown()  # the app stops mid-run
+    assert _summary(paid)["in_flight"] == []
+
+    fresh = FakeVendor()
+    svc = _services(paid, fresh)
+    try:
+        svc.backfill.start_hosted()
+        assert svc.backfill.status().running is True or svc.backfill.wait(0)
+        assert svc.backfill.wait(WAIT)
+        assert svc.backfill.status().state == "finished"
+    finally:
+        svc.shutdown()
+    assert _summary(paid)["summary"]["daily"].remaining == 0
+
+
+def test_a_restart_keeps_a_paused_run_paused(paid):
+    vendor = BlockingVendor({"AAA.US"})
+    svc = _services(paid, vendor)
+    svc.backfill.start(BackfillStartRequest(phases=PHASES))
+    assert vendor.waiting.wait(WAIT)
+    svc.backfill.pause()
+    vendor.release.set()
+    assert svc.backfill.wait(WAIT)
+    svc.shutdown()
+
+    paid.ingest.backfill.auto_start = True
+    svc = _services(paid, FakeVendor())
+    try:
+        svc.backfill.start_hosted()
+        status = svc.backfill.status()
+        assert status.state == "paused" and status.running is False
+    finally:
+        svc.shutdown()
+
+
+def test_auto_start_starts_on_boot(paid):
+    paid.ingest.backfill.auto_start = True
+    svc = _services(paid, FakeVendor())
+    try:
+        svc.backfill.start_hosted()
+        status = svc.backfill.status()
+        # every phase, in order: it runs until the app stops it
+        assert status.state in ("running", "finished"), status
+        assert status.request is not None and status.request.phases is None
+    finally:
+        svc.shutdown()
+    assert svc.backfill.status().state in ("stopped", "finished")
+
+
+# ---- the API ---------------------------------------------------------------------------
+
+
+def _headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {API_TOKEN}"}
+
+
+def test_api_start_pause_resume_status(paid):
+    vendor = BlockingVendor({"AAA.US"})
+    svc = Services.create(AppContext(paid))
+    svc.backfill.use_source(lambda: vendor)
+    paid.api.allowed_hosts = ["testserver"]
+    app = create_app(paid, services=svc, sse_poll_seconds=0.02)
+    with TestClient(app, client=LOOPBACK) as tc:
+        resp = tc.post("/api/ingest/backfill/start", json={"phases": PHASES}, headers=_headers())
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["running"] is True
+        assert vendor.waiting.wait(WAIT)
+        again = tc.post("/api/ingest/backfill/start", json={}, headers=_headers())
+        assert again.status_code == 409
+
+        resp = tc.post("/api/ingest/backfill/pause", headers=_headers())
+        assert resp.status_code == 200, resp.text
+        vendor.release.set()
+        assert svc.backfill.wait(WAIT)
+        status = tc.get("/api/ingest/backfill/status", headers=_headers()).json()
+        assert status["state"] == "paused" and status["paused"] is True
+        assert {p["phase"] for p in status["phases"]} >= set(PHASES)
+        assert {"today", "daily_budget", "calls_left", "eta_days"} <= set(status)
+
+        resp = tc.post("/api/ingest/backfill/resume", headers=_headers())
+        assert resp.status_code == 200, resp.text
+        assert svc.backfill.wait(WAIT)
+        status = tc.get("/api/ingest/backfill/status", headers=_headers()).json()
+        assert status["state"] == "finished"
+
+
+def test_api_needs_an_admin(paid, monkeypatch):
+    paid.api.allowed_hosts = ["testserver"]
+    svc = Services.create(AppContext(paid))
+    svc.backfill.use_source(FakeVendor)
+    app = create_app(paid, services=svc)
+    with TestClient(app, client=("203.0.113.7", 50000)) as tc:
+        assert tc.get("/api/ingest/backfill/status").status_code == 401
+        assert tc.post("/api/ingest/backfill/start", json={}).status_code == 401
+
+
+def test_api_start_when_off_is_a_conflict(settings):
+    settings.api.allowed_hosts = ["testserver"]
+    app = create_app(settings)
+    with TestClient(app, client=LOOPBACK) as tc:
+        resp = tc.post("/api/ingest/backfill/start", json={}, headers=_headers())
+        assert resp.status_code == 409
+        assert "run_in_app" in resp.text
+        status = tc.get("/api/ingest/backfill/status", headers=_headers())
+        assert status.status_code == 200
+        assert status.json()["state"] == "off"

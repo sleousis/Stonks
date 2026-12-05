@@ -76,7 +76,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal, Protocol, runtime_checkable
+from typing import Literal, Protocol, cast, runtime_checkable
 
 import numpy as np
 import pandas as pd
@@ -146,13 +146,14 @@ def lagged_market_stats(bars: pd.DataFrame, spec: MarketStatsSpec) -> pd.DataFra
     if bars.empty:
         return out.astype(float)
     frame = bars.sort_values(["ticker", "timestamp"], kind="stable")
-    close = frame["close"].astype(float)
+    # one column of a frame is a Series (pandas types [] more widely)
+    close = cast(pd.Series, frame["close"].astype(float))
     adj = frame["adj_close"].astype(float) if "adj_close" in frame else close
     factor = (adj / close).where(close > 0).fillna(1.0)
     high = frame["high"].astype(float).fillna(close) * factor
     low = frame["low"].astype(float).fillna(close) * factor
     adj_close = close * factor
-    volume = frame["volume"].astype(float) / factor
+    volume = cast(pd.Series, frame["volume"].astype(float)) / factor
     tickers = frame["ticker"]
 
     def per_ticker(series: pd.Series, fn) -> pd.Series:

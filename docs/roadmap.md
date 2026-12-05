@@ -212,7 +212,7 @@ Integration 1: realistic costs by default (BL-13), `[lab.parallel]`, the CLI and
 
 ## Phase 10: Repository, docs and data scale
 
-**Status:** 10.1 to 10.5 done.
+**Status:** 10.1 to 10.7 done.
 
 | WP | Scope | Status | Owns |
 |----|-------|--------|------|
@@ -221,6 +221,8 @@ Integration 1: realistic costs by default (BL-13), `[lab.parallel]`, the CLI and
 | 10.3 API docs from code | `docs/api/rest.md` from the OpenAPI spec, `docs/api/mcp-tools.{json,md}` from the MCP tools, each route's permission as `x-permission`, Swagger UI on Pages. Tests fail when a checked-in copy is stale. | Done. | `api/openapi.py`, `api/docs.py`, `mcp/docs.py`, `docs/api/` |
 | 10.4 Parquet bar store | `BarStore` seam with the DuckDB table and hive-partitioned Parquet files that other processes can read while `stonks serve` holds the lake. `bars_migrate` moves the bars and switches. | Done. | `store/bars.py`, `store/bars_migrate.py`, `[lake.bars]` |
 | 10.5 Dynamic universes and on-demand tickers | Stored universes (list, exchange, rule, index) with point-in-time membership, index history import, and `DataEnsurer` that fetches only missing bars. Wired into settings (`[ensure]`, `[production].universe` as an id), the tick, `stonks universe` and `stonks lab run --universe-id --ensure-data`, API lab runs (`universe_id`, `ensure_data`), MCP and a daily scheduled refresh. | Done. The console universes page is still open. | `universes/`, `ingest/ensure.py`, `production/universe.py`, `app/universes.py`, `docs/universes.md` |
+| 10.6 DuckDB 2.0 | Move to DuckDB 2.0.1 for its checkpoint fix. Results now stream, so `register`, `unregister` and `append` go through `store/duck.py`. Files 2.0 creates cannot be opened by 1.5; existing 1.5 files stay readable by both. | Done. | `store/duck.py`, `pyproject.toml`, `docs/architecture.md` |
+| 10.7 Backfill inside the app | The full backfill runs as a job in `stonks serve`, writing through the lake write lane, so the app stays the only writer. Start, pause, resume and status from the API, CLI and MCP; survives a restart. Off by default (`run_in_app`). | Done. The console has no page for it yet. | `app/backfill_job.py`, `ingest/backfill/runner.py`, `api/routers/ingest.py`, `docs/backfill.md` |
 
 ## Phase 11: Console and platform follow-ups
 

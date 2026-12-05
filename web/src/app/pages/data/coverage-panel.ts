@@ -99,11 +99,8 @@ export function barTime(timestamp: string, interval: string): string {
           </ng-template>
           <ng-template appCell="open" [appCellOf]="rows()" let-row>
             <!-- Charts is the price viewer; Data keeps the raw rows (F64). -->
-            <a
-              class="table-link"
-              [routerLink]="['/charts', row.ticker]"
-              [attr.aria-label]="'Open ' + row.ticker + ' in Charts'"
-              >Open in Charts</a
+            <a class="table-link" [routerLink]="['/charts', row.ticker]"
+              >Open<span class="visually-hidden"> {{ row.ticker }}</span> in Charts</a
             >
           </ng-template>
           <ng-template appCell="freshness" [appCellOf]="rows()" let-row>

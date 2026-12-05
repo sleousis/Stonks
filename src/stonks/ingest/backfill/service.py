@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Collection
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -123,8 +124,12 @@ def build_runner(
     clock: Callable[[], datetime] | None = None,
     sleep: Callable[[float], None] | None = None,
     sources: Callable[[str], DataSource] | None = None,
+    should_stop: Callable[[], bool] | None = None,
+    write_gate: Callable[[], AbstractContextManager[object]] | None = None,
 ) -> tuple[BackfillRunner, CallBudget]:
-    """A runner and its budget, with the budget metering ``source``."""
+    """A runner and its budget, with the budget metering ``source``.
+    ``should_stop`` and ``write_gate`` are the host's hooks (see
+    :class:`BackfillRunner`)."""
     clock = clock or (lambda: datetime.now(UTC))
     sleep = sleep or time.sleep
     budget = CallBudget(
@@ -150,7 +155,14 @@ def build_runner(
         sources=sources,
     )
     runner = BackfillRunner(
-        ctx, select_phases(phases), budget, until_budget=until_budget, clock=clock, sleep=sleep
+        ctx,
+        select_phases(phases),
+        budget,
+        until_budget=until_budget,
+        clock=clock,
+        sleep=sleep,
+        should_stop=should_stop,
+        write_gate=write_gate,
     )
     return runner, budget
 

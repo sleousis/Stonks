@@ -18,7 +18,7 @@ Deliberate deviations from the original:
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -105,8 +105,9 @@ class MACrossoverStrategy(SingleTickerLongFlat):
         fast, slow = int(p["fast"]), int(p["slow"])
 
         def signal(column: pd.Series) -> np.ndarray:
-            fast_ma = column.rolling(fast).mean()
-            slow_ma = column.rolling(slow).mean()
+            # pandas leaves window aggregations unannotated
+            fast_ma = cast(pd.Series, column.rolling(fast).mean())
+            slow_ma = cast(pd.Series, column.rolling(slow).mean())
             return np.asarray((slow_ma > 0) & (fast_ma > slow_ma), dtype=float)
 
         return single_ticker_weights(closes, p, signal)

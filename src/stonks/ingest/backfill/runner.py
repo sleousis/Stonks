@@ -34,6 +34,14 @@ database first and cleared after. The next run counts a crash for every
 unit still marked, writes those units one at a time, and marks a unit
 failed after its second crash, so one poison batch cannot stop every
 later run.
+
+A host process (the app's backfill job, ``stonks.app.backfill_job``) passes
+two hooks. ``should_stop`` is asked between batches, before each phase and
+while the run sleeps: once it answers true the run stores the batch in
+flight and returns ``stopped``. ``write_gate`` wraps every write (outside
+the in-flight marks), so the host can hold its lake-writer lane for one
+batch at a time; a gate that raises :class:`StopRun` ends the run with no
+unit marked and no attempt counted.
 """
 
 from __future__ import annotations
@@ -42,6 +50,7 @@ import contextlib
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -58,7 +67,13 @@ from stonks.logging import get_logger
 
 _log = get_logger("stonks.ingest.backfill.runner")
 
-StopReason = Literal["finished", "budget", "cap", "waiting"]
+StopReason = Literal["finished", "budget", "cap", "waiting", "stopped"]
+
+
+class StopRun(BaseException):  # a signal, not an error: never a unit's failure
+    """Ends the run now (a stop request, or a write gate that cannot open).
+    Units not yet written stay as they were, so the next run picks them up."""
+
 
 #: Longest single sleep, so a stop request is noticed between naps.
 _NAP_SECONDS = 300.0
@@ -99,8 +114,12 @@ class BackfillRunner:
         until_budget: bool = False,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], datetime] | None = None,
+        should_stop: Callable[[], bool] | None = None,
+        write_gate: Callable[[], AbstractContextManager[object]] | None = None,
     ) -> None:
         self._ctx = ctx
+        self._should_stop = should_stop or (lambda: False)
+        self._write_gate = write_gate or contextlib.nullcontext
         self._phases = list(phases)
         self._budget = budget
         self._until_budget = until_budget
@@ -120,6 +139,8 @@ class BackfillRunner:
         self._recover_crashed()
         try:
             return self._loop()
+        except StopRun as exc:
+            return self._stop("stopped", str(exc) or "stop requested")
         finally:
             # an interrupt or a crash still stores the calls already spent
             self._flush_calls()
@@ -137,11 +158,16 @@ class BackfillRunner:
             if unit.status == "failed":
                 self._report.units_failed += 1
 
+    def _check_stop(self) -> None:
+        if self._should_stop():
+            raise StopRun("stop requested")
+
     def _loop(self) -> RunReport:
         while True:
             self._unlisted = []
             try:
                 for phase in self._phases:
+                    self._check_stop()
                     self._run_phase(phase)
             except BudgetExhausted as exc:
                 self._flush_calls()
@@ -178,6 +204,7 @@ class BackfillRunner:
         self._deadline = until
         try:
             for phase in free:
+                self._check_stop()
                 if self._past_deadline():
                     return
                 try:
@@ -207,6 +234,7 @@ class BackfillRunner:
 
     def _sleep_until(self, moment: datetime) -> None:
         while True:
+            self._check_stop()
             left = (moment - self._clock()).total_seconds()
             if left <= 0:
                 return
@@ -246,6 +274,11 @@ class BackfillRunner:
                     raise
                 if stop is not None:
                     raise stop
+                if self._should_stop():
+                    # store what is in flight, then end the run
+                    if following:
+                        self._finish(phase, self._gather(following))
+                    raise StopRun("stop requested")
                 if self._past_deadline():
                     # the budget reset: store what is in flight and give way
                     if following:
@@ -410,13 +443,16 @@ class BackfillRunner:
         that dies inside the write leaves it for the next run."""
         state = self._ctx.state
         units = [i.unit for i in ok]
-        state.begin_write(units)
-        try:
-            outcomes = phase.write(self._ctx, [(i.unit, i.payload) for i in ok])
-        except (Exception, KeyboardInterrupt, SystemExit):
+        # the gate opens before the units are marked: one that refuses
+        # (StopRun) leaves nothing for the next run to count as a crash
+        with self._write_gate():
+            state.begin_write(units)
+            try:
+                outcomes = phase.write(self._ctx, [(i.unit, i.payload) for i in ok])
+            except (Exception, KeyboardInterrupt, SystemExit):
+                state.end_write(units)
+                raise
             state.end_write(units)
-            raise
-        state.end_write(units)
         return outcomes
 
     def _write_failed(self, phase: BackfillPhase, item: _Fetched, exc: Exception) -> Outcome:

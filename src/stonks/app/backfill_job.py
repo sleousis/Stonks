@@ -1,0 +1,508 @@
+"""The full EODHD backfill as a long-running job inside the app (``stonks
+serve``), so the app stays the lake's one writer while people use the
+console, run lab tests and fetch data (docs/backfill.md).
+
+It runs the same phases, budget and crash guard as ``stonks ingest backfill
+run`` on a thread of its own, and shares the lake like this:
+
+- every write batch goes through the ``lake_write`` lane, the queue every
+  other lake writer of the app uses. The backfill holds the lane for one
+  batch at a time and queues again for the next, so a job waiting on the
+  lane runs between two batches. Fetching never holds it;
+- readers (API requests, lab runs) never wait: DuckDB lets them read while
+  a write is in progress.
+
+Pause stops it after the batch in flight is stored; resume carries on from
+``backfill_units``. What it was doing (running, paused, finished) is kept in
+``backfill_app.json`` next to the state database, so an app restart brings
+it back as it was. ``[ingest.backfill] run_in_app`` turns it on, and
+``auto_start`` starts it when the app starts.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from stonks.app.context import AppContext
+from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
+from stonks.app.jobs import JobRunner
+from stonks.app.universes import LAKE_WRITE_LANE
+from stonks.config import Settings
+from stonks.ingest.sources.base import DataSource
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.app.backfill_job")
+
+#: Where the job keeps what it was doing, next to the state database.
+CONTROL_FILE = "backfill_app.json"
+#: Longest wait for the backfill thread to store its batch when the app stops.
+STOP_TIMEOUT_SECONDS = 60.0
+#: Sleeps up to this long are the request pace, never cut short by a stop.
+_PACE_SECONDS = 5.0
+
+RunState = Literal["off", "idle", "running", "pausing", "paused", "finished", "stopped", "failed"]
+_Desired = Literal["running", "paused", "finished"]
+
+
+class BackfillStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Backfill phase ids to run (default: every phase, in order).
+    phases: list[str] | None = None
+    #: Only units of these exchange codes, e.g. ``["US", "LSE"]``.
+    exchanges: list[str] | None = None
+    #: API calls a UTC day may reach (default ``[ingest.backfill] daily_budget``).
+    budget: int | None = Field(default=None, ge=1)
+
+
+class BackfillPhaseView(BaseModel):
+    phase: str
+    title: str
+    listed: bool
+    done: int
+    failed: int
+    retry: int
+    remaining: int
+    calls: int
+    rows: int
+    #: Calls the remaining units should take (``None``: not listed yet).
+    calls_left: int | None
+
+
+class BackfillDayView(BaseModel):
+    day: date
+    calls: int
+    vendor_used: int | None
+    vendor_limit: int | None
+
+
+class BackfillStatusView(BaseModel):
+    """What ``stonks ingest backfill status --json`` prints, plus the job."""
+
+    #: ``off`` (``run_in_app`` is false), ``idle``, ``running``, ``pausing``
+    #: (storing its last batch), ``paused``, ``finished``, ``stopped`` (the
+    #: app stopped it) or ``failed``.
+    state: RunState
+    running: bool
+    paused: bool
+    run_in_app: bool
+    #: What the job runs (``None``: every phase, every exchange).
+    request: BackfillStartRequest | None = None
+    started_at: datetime | None = None
+    stopped_at: datetime | None = None
+    #: How the last run ended (the runner's reason) and why.
+    last_stop: str | None = None
+    detail: str | None = None
+    error: str | None = None
+    #: Units the current or last run stored, failed or left to retry.
+    units_done: int = 0
+    units_failed: int = 0
+    calls: int = 0
+    phases: list[BackfillPhaseView]
+    today: BackfillDayView
+    daily_budget: int
+    calls_left: int
+    #: Days left at the daily budget (``None``: no budget).
+    eta_days: float | None
+
+
+def check_start(settings: Settings, request: BackfillStartRequest) -> list[str]:
+    """The phase ids to run, after the checks that need no store."""
+    from stonks.ingest.backfill.registry import select_phases
+    from stonks.ingest.backfill.service import BackfillSetupError, check_plan
+
+    if not settings.ingest.backfill.run_in_app:
+        raise ConflictError(
+            "the backfill runs inside the app only with [ingest.backfill] run_in_app = true; "
+            "without it, run `stonks ingest backfill run` with the app stopped"
+        )
+    try:
+        check_plan("eodhd", settings.ensure.plans)
+    except BackfillSetupError as exc:
+        raise ConfigurationError(str(exc)) from exc
+    try:
+        phases = select_phases(request.phases or None)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    return [p.phase_id for p in phases]
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _close(source: Any) -> None:
+    close = getattr(source, "close", None)
+    if close is not None:
+        close()
+
+
+class BackfillJobService:
+    """Starts, pauses, resumes and reports the in-app backfill."""
+
+    def __init__(self, context: AppContext, runner: JobRunner | None = None) -> None:
+        self._ctx = context
+        self._jobs = runner
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._source_factory: Callable[[], DataSource] | None = None
+        self._clock: Callable[[], datetime] = _utcnow
+        self._sleep: Callable[[float], None] | None = None
+        self._state: RunState = "idle"
+        self._request: BackfillStartRequest | None = None
+        self._started_at: datetime | None = None
+        self._stopped_at: datetime | None = None
+        self._last_stop: str | None = None
+        self._detail: str | None = None
+        self._error: str | None = None
+        self._counts = (0, 0, 0)
+
+    def use_source(
+        self,
+        factory: Callable[[], DataSource],
+        *,
+        clock: Callable[[], datetime] | None = None,
+        sleep: Callable[[float], None] | None = None,
+    ) -> None:
+        """Tests: a fake vendor (and a clock and sleep)."""
+        self._source_factory = factory
+        if clock is not None:
+            self._clock = clock
+        self._sleep = sleep
+
+    # ---- control -----------------------------------------------------------------------
+
+    def start(self, request: BackfillStartRequest) -> BackfillStatusView:
+        check_start(self._ctx.settings, request)
+        with self._lock:
+            if self._alive():
+                raise ConflictError("the backfill is already running")
+            self._save("running", request)
+            self._launch(request)
+        return self.status()
+
+    def pause(self) -> BackfillStatusView:
+        with self._lock:
+            if not self._alive():
+                if self._state == "paused":
+                    return self.status()
+                raise ConflictError("the backfill is not running")
+            self._stop.set()
+            self._state = "pausing"
+            self._save("paused", self._request)
+        _log.info("backfill_job.pausing")
+        return self.status()
+
+    def resume(self) -> BackfillStatusView:
+        with self._lock:
+            if self._alive():
+                if self._stop.is_set():
+                    raise ConflictError(
+                        "the backfill is still storing its last batch; try again shortly"
+                    )
+                raise ConflictError("the backfill is already running")
+            saved = self._load()
+        request = self._request or (saved[1] if saved else None) or BackfillStartRequest()
+        return self.start(request)
+
+    def start_hosted(self) -> None:
+        """At app start: bring the backfill back as it was, or start it when
+        ``auto_start`` is on. Never raises: a backfill that cannot start
+        must not keep the app down."""
+        cfg = self._ctx.settings.ingest.backfill
+        if not cfg.run_in_app:
+            return
+        saved = self._load()
+        desired, request = saved if saved else (None, None)
+        with self._lock:
+            self._request = request
+            if desired == "paused":
+                self._state = "paused"
+                return
+            if desired == "finished":
+                self._state = "finished"
+        if desired == "running" or cfg.auto_start:
+            try:
+                self.start(request or BackfillStartRequest())
+            except Exception as exc:  # logged, the app goes on
+                with self._lock:
+                    self._state, self._error = "failed", str(exc)
+                _log.error("backfill_job.autostart_failed", error=str(exc))
+
+    def stop_hosted(self, timeout: float = STOP_TIMEOUT_SECONDS) -> None:
+        """At app stop: end the run after its batch in flight, keeping what
+        it was doing so the next start resumes it."""
+        with self._lock:
+            thread = self._thread
+            if thread is None or not thread.is_alive():
+                return
+            self._stop.set()
+        thread.join(timeout)
+        if thread.is_alive():
+            _log.warning("backfill_job.stop_timed_out", timeout=timeout)
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Wait for the run to end; ``True`` once nothing runs."""
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
+            return not thread.is_alive()
+        return True
+
+    # ---- status ------------------------------------------------------------------------
+
+    def status(self) -> BackfillStatusView:
+        from stonks.ingest.backfill.service import backfill_status
+        from stonks.ingest.backfill.state import BackfillState
+
+        settings = self._ctx.settings
+        cfg = settings.ingest.backfill
+        with self._lock:
+            alive = self._alive()
+            state: RunState = self._state
+            if not alive and state in ("running", "pausing"):  # pragma: no cover - a race
+                state = "stopped"
+            if not cfg.run_in_app and not alive and state == "idle":
+                state = "off"
+            request = self._request
+            run = {
+                "started_at": self._started_at,
+                "stopped_at": self._stopped_at,
+                "last_stop": self._last_stop,
+                "detail": self._detail,
+                "error": self._error,
+            }
+            done, failed, calls = self._counts
+        budget = (request.budget if request else None) or cfg.daily_budget
+        with self._ctx.state() as sqlite:
+            bstate = BackfillState(sqlite, clock=self._clock)
+            if not bstate.ready():
+                raise ConfigurationError(
+                    "the state database has no backfill tables: run `stonks db init`"
+                )
+            report = backfill_status(
+                bstate, cfg.model_copy(update={"daily_budget": budget}), today=self._clock()
+            )
+        today = report.today
+        eta = report.eta_days
+        return BackfillStatusView(
+            state=state,
+            running=alive,
+            paused=state in ("paused", "pausing"),
+            run_in_app=cfg.run_in_app,
+            request=request,
+            units_done=done,
+            units_failed=failed,
+            calls=calls,
+            phases=[
+                BackfillPhaseView(
+                    phase=p.phase,
+                    title=p.title,
+                    listed=p.listed,
+                    done=p.done,
+                    failed=p.failed,
+                    retry=p.retry,
+                    remaining=p.remaining,
+                    calls=p.calls,
+                    rows=p.rows,
+                    calls_left=p.calls_left,
+                )
+                for p in report.phases
+            ],
+            today=BackfillDayView(
+                day=today.day,
+                calls=today.calls,
+                vendor_used=today.vendor_used,
+                vendor_limit=today.vendor_limit,
+            ),
+            daily_budget=report.daily_budget,
+            calls_left=report.calls_left,
+            eta_days=round(eta, 1) if eta != float("inf") else None,
+            **run,
+        )
+
+    # ---- the run -----------------------------------------------------------------------
+
+    def _alive(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def _launch(self, request: BackfillStartRequest) -> None:
+        """Start the thread (the caller holds ``_lock``)."""
+        self._stop = threading.Event()
+        self._request = request
+        self._state = "running"
+        self._started_at = self._clock()
+        self._stopped_at = None
+        self._last_stop = self._detail = self._error = None
+        self._counts = (0, 0, 0)
+        # not a daemon: at exit the interpreter waits for the batch in flight
+        self._thread = threading.Thread(
+            target=self._work, args=(request, self._stop), name="stonks-backfill"
+        )
+        self._thread.start()
+        _log.info("backfill_job.started", phases=request.phases, exchanges=request.exchanges)
+
+    def _work(self, request: BackfillStartRequest, stop: threading.Event) -> None:
+        try:
+            report = self._run(request, stop)
+        except Exception as exc:
+            from stonks.ingest.redact import format_exception
+
+            message = format_exception(exc, self._jobs.secrets() if self._jobs else ())
+            _log.error("backfill_job.failed", error=message)
+            with self._lock:
+                self._state, self._error = "failed", message
+                self._stopped_at = self._clock()
+            return
+        with self._lock:
+            self._last_stop, self._detail = report.stopped, report.detail
+            self._counts = (report.units_done, report.units_failed, report.calls)
+            self._stopped_at = self._clock()
+            if report.stopped == "stopped":
+                saved = self._load()
+                self._state = "paused" if saved and saved[0] == "paused" else "stopped"
+            else:
+                self._state = "finished"
+                self._save("finished", request)
+        _log.info("backfill_job.ended", stopped=report.stopped, detail=report.detail)
+
+    def _run(self, request: BackfillStartRequest, stop: threading.Event) -> Any:
+        from stonks.app.backfill_topup import default_source
+        from stonks.ingest.backfill.service import (
+            build_runner,
+            free_source_factory,
+            make_pipeline_factory,
+        )
+        from stonks.ingest.backfill.state import BackfillState
+
+        settings = self._ctx.settings
+        cfg = settings.ingest.backfill
+        phases = check_start(settings, request)
+        source = (
+            self._source_factory() if self._source_factory is not None else default_source(settings)
+        )
+        test_sleep = self._sleep
+
+        def nap(seconds: float) -> None:
+            if test_sleep is not None:
+                test_sleep(seconds)
+            elif seconds <= _PACE_SECONDS:
+                time.sleep(seconds)  # the request pace holds even while stopping
+            else:
+                stop.wait(seconds)  # a stop request wakes a long wait
+
+        try:
+            with self._ctx.lake() as lake, self._ctx.state() as sqlite:
+                bstate = BackfillState(sqlite, clock=self._clock)
+                if not bstate.ready():
+                    raise ConfigurationError(
+                        "the state database has no backfill tables: run `stonks db init`"
+                    )
+                if not {"instruments", "treasury_rates"} <= set(lake.tables()):
+                    raise ConfigurationError("the lake is not migrated: run `stonks db init`")
+                runner, _budget = build_runner(
+                    source=source,
+                    lake=lake,
+                    state=bstate,
+                    settings=cfg,
+                    make_pipeline=make_pipeline_factory(
+                        lake,
+                        settings.ingest.quality,
+                        settings.ensure.adjustment_tolerance,
+                        clock=self._clock,
+                    ),
+                    phases=phases,
+                    exchanges=request.exchanges or None,
+                    daily_budget=request.budget,
+                    clock=self._clock,
+                    sleep=nap,
+                    sources=free_source_factory(settings.sources),
+                    should_stop=stop.is_set,
+                    write_gate=self._lane_gate,
+                )
+                return runner.run()
+        finally:
+            _close(source)
+
+    @contextmanager
+    def _lane_gate(self) -> Iterator[None]:
+        """Hold the ``lake_write`` lane for one write batch. The lane is a
+        queue, so jobs already waiting on it go first. A lane that is shut
+        down (the app is stopping) ends the run with nothing marked."""
+        from stonks.ingest.backfill.runner import StopRun
+
+        jobs = self._jobs
+        if jobs is None:
+            yield
+            return
+        acquired = threading.Event()
+        release = threading.Event()
+        refused: list[BaseException] = []
+
+        def hold() -> None:
+            acquired.set()
+            release.wait()
+
+        def queue() -> None:
+            try:
+                # no timeout: the backfill waits its turn however long it takes
+                jobs.run_in_lane(LAKE_WRITE_LANE, hold, timeout=threading.TIMEOUT_MAX)
+            except BaseException as exc:  # shut down or cancelled
+                refused.append(exc)
+                acquired.set()
+
+        waiter = threading.Thread(target=queue, name="stonks-backfill-lane", daemon=True)
+        waiter.start()
+        acquired.wait()
+        if refused:
+            raise StopRun(f"the lake writer is not taking work ({refused[0]})")
+        try:
+            yield
+        finally:
+            release.set()
+            waiter.join()
+
+    # ---- what it was doing, kept across restarts ---------------------------------------
+
+    def _control_path(self) -> Path:
+        return Path(self._ctx.settings.state.path).parent / CONTROL_FILE
+
+    def _save(self, desired: _Desired, request: BackfillStartRequest | None) -> None:
+        payload = {
+            "desired": desired,
+            "request": request.model_dump(mode="json") if request is not None else None,
+            "updated_at": self._clock().isoformat(),
+        }
+        path = self._control_path()
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            tmp.replace(path)
+        except OSError as exc:  # the run goes on; only a restart forgets it
+            _log.warning("backfill_job.control_unwritable", path=str(path), error=str(exc))
+
+    def _load(self) -> tuple[_Desired, BackfillStartRequest | None] | None:
+        path = self._control_path()
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            desired = payload["desired"]
+            if desired not in ("running", "paused", "finished"):
+                raise ValueError(f"unknown state {desired!r}")
+            raw = payload.get("request")
+            request = BackfillStartRequest.model_validate(raw) if raw is not None else None
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            _log.warning("backfill_job.control_unreadable", path=str(path), error=str(exc))
+            return None
+        return desired, request

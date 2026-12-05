@@ -2,7 +2,13 @@
 Mounted under ``stonks ingest`` by :mod:`stonks.cli`.
 
 ``run`` writes the lake, so it needs the lake free (stop ``stonks serve``).
-``status`` and ``retry`` only touch the state database."""
+``status`` and ``retry`` only touch the state database.
+
+``start``, ``pause`` and ``resume`` ask the running app to do it (the app
+is then the lake's one writer, ``[ingest.backfill] run_in_app``). They use
+``--server``, else ``STONKS_API_URL``, ``[scheduler].api_url`` or
+``[mcp].api_url``, with an admin ``STONKS_API_TOKEN``. ``status`` reads the
+app only when one of the first three names it, else the state database."""
 
 from __future__ import annotations
 
@@ -29,6 +35,66 @@ def _settings() -> Any:
     from stonks.cli import _settings as load
 
     return load()
+
+
+_SERVER = typer.Option(
+    None,
+    "--server",
+    help="the running app's URL (default STONKS_API_URL, \\[scheduler].api_url "
+    "or \\[mcp].api_url); uses STONKS_API_TOKEN",
+)
+
+
+def _client(url: str, token: str | None) -> Any:
+    from stonks.scheduling.api_client import SchedulerApiClient
+
+    return SchedulerApiClient(url, token=token)
+
+
+def _configured_server(settings: Any) -> str | None:
+    """The app URL the settings or environment name, if any."""
+    import os
+
+    from stonks.scheduling.config import resolved_api_url
+
+    return resolved_api_url(settings.scheduler, os.environ)
+
+
+def _ask_app(server: str | None, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+    """Call the running app; a refusal or an unreachable app exits with 2."""
+    import os
+
+    from stonks.scheduling.api_client import SchedulerApiError
+
+    settings = _settings()
+    url = server or _configured_server(settings) or settings.mcp.api_url
+    token = os.environ.get("STONKS_API_TOKEN") or None
+    if token is None:
+        console.print("[red]STONKS_API_TOKEN is not set:[/red] the app needs an admin token")
+        raise typer.Exit(code=2)
+    try:
+        client = _client(url, token)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=2) from exc
+    try:
+        if method == "GET":
+            return client.get(path)
+        return client.post(path, body or {})
+    except SchedulerApiError as exc:
+        console.print(f"[red]the app refused:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    finally:
+        client.close()
+
+
+def _print_job(view: dict[str, Any]) -> None:
+    line = f"backfill in the app: [bold]{view.get('state')}[/bold]"
+    if view.get("detail"):
+        line += f" ({view['detail']})"
+    if view.get("error"):
+        line += f", error: {view['error']}"
+    console.print(line)
 
 
 def _state(settings: Any) -> Any:
@@ -127,16 +193,70 @@ def run(
     )
 
 
+@app.command("start")
+def start(
+    phases: str | None = _PHASES,
+    exchanges: str | None = typer.Option(
+        None, "--exchanges", help="only units of these exchange codes, e.g. US,LSE"
+    ),
+    budget: int | None = typer.Option(
+        None, "--budget", min=1, help="API calls a UTC day may reach (default \\[ingest.backfill])"
+    ),
+    server: str | None = _SERVER,
+) -> None:
+    """Start the backfill inside the running app (needs \\[ingest.backfill]
+    run_in_app = true). It resumes where the last run stopped."""
+    body: dict[str, Any] = {}
+    if _split(phases):
+        body["phases"] = _split(phases)
+    if _split(exchanges):
+        body["exchanges"] = _split(exchanges)
+    if budget is not None:
+        body["budget"] = budget
+    _print_job(_ask_app(server, "POST", "/api/ingest/backfill/start", body))
+
+
+@app.command("pause")
+def pause(server: str | None = _SERVER) -> None:
+    """Pause the app's backfill once its batch in flight is stored."""
+    _print_job(_ask_app(server, "POST", "/api/ingest/backfill/pause"))
+
+
+@app.command("resume")
+def resume(server: str | None = _SERVER) -> None:
+    """Resume the app's paused backfill."""
+    _print_job(_ask_app(server, "POST", "/api/ingest/backfill/resume"))
+
+
 @app.command("status")
 def status(
     phases: str | None = _PHASES,
     as_json: bool = typer.Option(False, "--json", help="print JSON"),
+    server: str | None = typer.Option(
+        None,
+        "--server",
+        help="read the running app at this URL (default STONKS_API_URL or "
+        "\\[scheduler].api_url when set, else the state database)",
+    ),
 ) -> None:
     """Per phase: done, failed, waiting to retry and left, calls spent,
-    calls still needed; today's calls and the days left at the budget."""
+    calls still needed; today's calls and the days left at the budget.
+    Read from the running app, it also says whether it runs or is paused."""
     from stonks.ingest.backfill.service import backfill_status
 
     settings = _settings()
+    url = server or _configured_server(settings)
+    if url:
+        view = _ask_app(url, "GET", "/api/ingest/backfill/status")
+        wanted = set(_split(phases))
+        if wanted:
+            view["phases"] = [p for p in view["phases"] if p["phase"] in wanted]
+        if as_json:
+            console.print_json(json.dumps(view))
+            return
+        _print_job(view)
+        _print_status(view)
+        return
     sqlite, state = _state(settings)
     try:
         report = backfill_status(state, settings.ingest.backfill, phases=_split(phases) or None)
@@ -146,35 +266,39 @@ def status(
     finally:
         sqlite.close()
     today = report.today
+    payload = {
+        "phases": [
+            {
+                "phase": p.phase,
+                "title": p.title,
+                "listed": p.listed,
+                "done": p.done,
+                "failed": p.failed,
+                "retry": p.retry,
+                "remaining": p.remaining,
+                "calls": p.calls,
+                "rows": p.rows,
+                "calls_left": p.calls_left,
+            }
+            for p in report.phases
+        ],
+        "today": {
+            "day": today.day.isoformat(),
+            "calls": today.calls,
+            "vendor_used": today.vendor_used,
+            "vendor_limit": today.vendor_limit,
+        },
+        "daily_budget": report.daily_budget,
+        "calls_left": report.calls_left,
+        "eta_days": round(report.eta_days, 1),
+    }
     if as_json:
-        payload = {
-            "phases": [
-                {
-                    "phase": p.phase,
-                    "title": p.title,
-                    "listed": p.listed,
-                    "done": p.done,
-                    "failed": p.failed,
-                    "retry": p.retry,
-                    "remaining": p.remaining,
-                    "calls": p.calls,
-                    "rows": p.rows,
-                    "calls_left": p.calls_left,
-                }
-                for p in report.phases
-            ],
-            "today": {
-                "day": today.day.isoformat(),
-                "calls": today.calls,
-                "vendor_used": today.vendor_used,
-                "vendor_limit": today.vendor_limit,
-            },
-            "daily_budget": report.daily_budget,
-            "calls_left": report.calls_left,
-            "eta_days": round(report.eta_days, 1),
-        }
         console.print_json(json.dumps(payload))
         return
+    _print_status(payload)
+
+
+def _print_status(view: dict[str, Any]) -> None:
     table = Table(title="backfill")
     for column in ("phase", "done", "failed", "retry", "left", "calls", "calls left"):
         # phase ids and "not listed yet" stay on one line on a narrow terminal
@@ -183,29 +307,32 @@ def status(
             justify="left" if column == "phase" else "right",
             no_wrap=column in ("phase", "left"),
         )
-    for p in report.phases:
-        if not p.listed:
-            table.add_row(p.phase, "", "", "", "not listed yet", "", "")
+    for p in view["phases"]:
+        if not p["listed"]:
+            table.add_row(p["phase"], "", "", "", "not listed yet", "", "")
             continue
         table.add_row(
-            p.phase,
-            f"{p.done:,}",
-            f"{p.failed:,}",
-            f"{p.retry:,}",
-            f"{p.remaining:,}",
-            f"{p.calls:,}",
-            f"{p.calls_left or 0:,}",
+            p["phase"],
+            f"{p['done']:,}",
+            f"{p['failed']:,}",
+            f"{p['retry']:,}",
+            f"{p['remaining']:,}",
+            f"{p['calls']:,}",
+            f"{p['calls_left'] or 0:,}",
         )
     console.print(table)
+    today = view["today"]
     vendor = (
-        f", the vendor counted {today.vendor_used:,} of {today.vendor_limit or 0:,}"
-        if today.vendor_used is not None
+        f", the vendor counted {today['vendor_used']:,} of {today['vendor_limit'] or 0:,}"
+        if today["vendor_used"] is not None
         else ""
     )
-    console.print(f"today ({today.day} UTC): {today.calls:,} calls by the backfill{vendor}")
+    console.print(f"today ({today['day']} UTC): {today['calls']:,} calls by the backfill{vendor}")
+    eta = view["eta_days"]
+    days = f"{eta:.1f} days" if eta is not None else "no estimate"
     console.print(
-        f"about {report.calls_left:,} calls left for listed phases, "
-        f"{report.eta_days:.1f} days at {report.daily_budget:,} a day"
+        f"about {view['calls_left']:,} calls left for listed phases, "
+        f"{days} at {view['daily_budget']:,} a day"
     )
 
 

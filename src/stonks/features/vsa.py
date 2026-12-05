@@ -31,6 +31,7 @@ Deliberate deviations from the original:
 from __future__ import annotations
 
 import math
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -42,6 +43,14 @@ __all__ = ["MIN_R", "ols", "range_volume_deviation"]
 #: Minimum correlation for the fit to count (the original's 0.2).
 MIN_R = 0.2
 _EPS = 1e-12
+
+
+def _sum_before(values: pd.Series, n: int) -> pd.Series:
+    """Sum of the ``n`` values before each bar (``shift(1)``); NaN when
+    any of them is NaN. pandas leaves window aggregations unannotated, so
+    the Series results are named here."""
+    total = cast("pd.Series", values.rolling(n).sum())
+    return cast("pd.Series", total.shift(1))
 
 
 def ols(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
@@ -77,19 +86,19 @@ def range_volume_deviation(
     volume = pd.Series(np.asarray(volume, dtype=float))
 
     atr_ = atr(high, low, close, n, method="rma")
-    vol_med = volume.rolling(n).median()
+    vol_med = cast("pd.Series", volume.rolling(n).median())
     norm_range = (high - low) / atr_.where(atr_ > 0)
     norm_volume = volume / vol_med.where(vol_med > 0)
 
     x, y = norm_volume, norm_range
     # Rolling sums over the n bars *before* each bar (shift(1)).
-    sx = x.rolling(n).sum().shift(1)
-    sy = y.rolling(n).sum().shift(1)
-    sxx = (x * x).rolling(n).sum().shift(1)
-    syy = (y * y).rolling(n).sum().shift(1)
-    sxy = (x * y).rolling(n).sum().shift(1)
+    sx = _sum_before(x, n)
+    sy = _sum_before(y, n)
+    sxx = _sum_before(x * x, n)
+    syy = _sum_before(y * y, n)
+    sxy = _sum_before(x * y, n)
     # rolling() sums of all-finite windows only; any NaN in the window -> NaN
-    valid_window = (x.notna() & y.notna()).astype(float).rolling(n).sum().shift(1) == n
+    valid_window = _sum_before((x.notna() & y.notna()).astype(float), n) == n
 
     var_x = n * sxx - sx * sx
     var_y = n * syy - sy * sy

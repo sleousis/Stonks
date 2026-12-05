@@ -1,6 +1,6 @@
 # Runbook: switch the app to the backfilled lake
 
-Use this once the full EODHD backfill (`stonks ingest backfill`, see [../backfill.md](../backfill.md)) has filled its own data folder and you want the app to run on it, then keep it current every day by itself.
+Use this to move the app onto the data folder the full EODHD backfill (`stonks ingest backfill`, see [../backfill.md](../backfill.md)) fills, and let the app run the rest of the backfill itself. The backfill does not need to be finished first: the app carries on where the standalone task stopped, and the console, lab tests and data fetches work while it goes on.
 
 On the owner PC:
 
@@ -12,11 +12,13 @@ On the owner PC:
 | Backfill task | Windows task `Stonks EODHD backfill`, runs `data\run-backfill-hidden.vbs`, which runs `data\run-backfill.ps1` |
 | Backfill log | `C:\Git\Stonks\data\eodhd\backfill.log` |
 
-## Why one switch, and why a job
+## Why one switch, and why inside the app
 
-DuckDB allows one writing process per lake file. While the backfill task runs, `stonks serve` cannot open that lake, and while `stonks serve` runs, the backfill cannot. So the switch is one step: stop the backfill process for good, then let the app own the lake.
+DuckDB allows one writing process per lake file. While the backfill task runs, `stonks serve` cannot open that lake, and while `stonks serve` runs, the backfill cannot. So the switch is one step: stop the standalone backfill for good, then let the app own the lake and run the backfill itself (`[ingest.backfill] run_in_app`).
 
-After the switch, the `backfill_topup` scheduler job keeps the lake current. It runs the backfill's `daily_topup` phase inside the app, as a job on the API's single lake writer (the `lake_write` lane), never as a second process:
+Inside the app the backfill runs on its own thread. Each write batch queues on the API's single lake writer (the `lake_write` lane) with every other lake job, holds it for that one batch and queues again, so ingests, universe refreshes and ticks run between its batches. Reads and lab runs never wait for it. Pause, resume and status go through the API or the CLI.
+
+Once the backfill is done, the `backfill_topup` scheduler job keeps the lake current. It runs the backfill's `daily_topup` phase inside the app, on the same lake writer, never as a second process:
 
 ```mermaid
 flowchart LR
@@ -31,7 +33,7 @@ The job ships **off**. It needs the All-in-one plan (`STONKS_EODHD_PLAN=all_in_o
 
 ## Before you start
 
-1. Check the backfill is done, or done enough:
+1. See how far the backfill got:
 
    ```powershell
    cd C:\Git\Stonks
@@ -39,12 +41,13 @@ The job ships **off**. It needs the All-in-one plan (`STONKS_EODHD_PLAN=all_in_o
    uv run --no-sync stonks ingest backfill status
    ```
 
-   Every phase you need should show `left` 0. Failed units are listed too; `stonks ingest backfill retry` gives them another round. Slow phases (1m intraday, EDGAR) can keep going after the switch through the app, see [Phases left after the switch](#phases-left-after-the-switch).
+   Phases with `left` above 0 carry on inside the app after the switch (step 4). Failed units are listed too; `stonks ingest backfill retry` gives them another round.
 
 2. Check `.env` in `C:\Git\Stonks`. It must hold:
 
    - `STONKS_DATA_DIR=C:/Git/Stonks/data/eodhd` (already set on 2026-12-05, which is why `stonks serve` must not run while the backfill does);
-   - `STONKS_EODHD_PLAN=all_in_one` (not set on 2026-12-05; add it, or set `[ensure.plans] eodhd = "all_in_one"` in your own config).
+   - `STONKS_EODHD_PLAN=all_in_one` (not set on 2026-12-05; add it, or set `[ensure.plans] eodhd = "all_in_one"` in your own config);
+   - an admin `STONKS_API_TOKEN`, for `stonks ingest backfill start|pause|resume|status` against the app.
 
    Never paste the EODHD key into chat or a log.
 
@@ -87,7 +90,7 @@ If you want a backup before the app opens the lake:
 uv run stonks backup backup
 ```
 
-## 3. Point the app at the new folder
+## 3. Point the app at the new folder and turn on the in-app backfill
 
 `STONKS_DATA_DIR` moves all three stores at once: the lake, the state DB and the artifacts folder. Set it wherever a Stonks process starts.
 
@@ -101,9 +104,29 @@ uv run stonks backup backup
 
 For Compose, with the stack stopped (`docker compose down`), copy `lake.duckdb`, `bars\` and `state.sqlite` from `C:\Git\Stonks\data\eodhd` into the `data` volume, then `docker compose run --rm api stonks db init` and `docker compose up -d`. The volume is the deploy's own copy: the PC's folder and the server's never share a lake.
 
-Then start `stonks serve` the way you usually do, hidden, with no console window.
+Turn on the in-app backfill in `.env` (never in the shipped `config/default.toml`):
 
-## 4. Turn on the top-up job
+```
+STONKS_BACKFILL_IN_APP=true
+STONKS_BACKFILL_AUTO_START=true
+```
+
+They set `[ingest.backfill] run_in_app` and `auto_start`. `daily_budget` (95,000 by default) stays as the standalone task had it.
+
+Then start `stonks serve` the way you usually do, hidden, with no console window. With `auto_start` the backfill starts with it and picks up from `backfill_units` where the standalone task stopped. Units the task was writing when it was killed are written again on their own (the crash guard).
+
+## 4. Watch, pause and resume the backfill
+
+```powershell
+uv run stonks ingest backfill status --server http://127.0.0.1:8000   # state: running, paused, finished ...
+uv run stonks ingest backfill pause    # stops after the batch in flight is stored
+uv run stonks ingest backfill resume
+uv run stonks ingest backfill start --phases intraday_1m --budget 50000   # only some phases
+```
+
+Use the port `stonks serve` listens on. `pause`, `resume` and `start` find the app at `STONKS_API_URL` or `[mcp].api_url` when `--server` is not given. A restart of the app keeps what the backfill was doing: running carries on, paused stays paused. Before the evening tick on a busy day, pausing the backfill leaves the lake writer free.
+
+## 5. Turn on the top-up job
 
 ```powershell
 uv run stonks settings set scheduler.jobs.backfill_topup.enabled true --reason "app runs on the backfilled lake"
@@ -123,10 +146,10 @@ To change when it runs, `stonks settings set scheduler.jobs.backfill_topup.trigg
 
 The universe jobs keep working as before. `universes_refresh`, `ingest_prices`, `ingest_metadata` and `calendars_refresh` keep the trading universe, its splits and dividends, and the event calendars current. On the All-in-one plan, set `ingest_metadata`'s source to `eodhd` in your config for splits and dividends from the same vendor.
 
-## 5. Verify
+## 6. Verify
 
 1. `uv run stonks db info`: the counts match what the backfill stored.
-2. `uv run stonks ingest backfill status`: `daily_topup` shows more units done after each run.
+2. `uv run stonks ingest backfill status --server http://127.0.0.1:8000`: `state` is `running` (or `finished`), and the done counts grow; `daily_topup` shows more units done after each top-up.
 3. `uv run stonks health`: no freshness failures for the universe.
 4. A lab smoke run on the new lake:
 
@@ -139,18 +162,9 @@ The universe jobs keep working as before. `universes_refresh`, `ingest_prices`, 
 
 ## Phases left after the switch
 
-The backfill process must stay stopped once the app owns the lake. To keep filling a phase the backfill had not finished, start it through the API, which runs it on the same lake writer:
+The standalone backfill process must stay stopped once the app owns the lake. The app's backfill (step 4) runs every phase that is left. To run only some of them, pause it and start it again with `--phases`.
 
-```powershell
-# admin token in $env:STONKS_API_TOKEN
-curl -X POST http://127.0.0.1:8000/api/ingest/backfill/topup `
-  -H "Authorization: Bearer $env:STONKS_API_TOKEN" -H "Content-Type: application/json" `
-  -d '{"phases": ["intraday_1m"], "max_calls": 50000}'
-```
-
-Poll `/api/jobs/{id}`. Each call resumes where the last stopped. Lake writers queue behind each other, so a long call delays the evening ingest and tick: keep `max_calls` small enough to finish well before the close.
-
-## 6. Retire the old lake (owner steps)
+## 7. Retire the old lake (owner steps)
 
 Nothing below is done for you. Wait until the app has run on the new lake for at least a week and a backup of the new folder exists.
 
@@ -169,7 +183,7 @@ Leave `C:\Git\Stonks\data\eodhd\backfill.log` and the `backfill_units` rows in t
 
 ## Roll back
 
-1. Turn the job off: `uv run stonks settings set scheduler.jobs.backfill_topup.enabled false --reason "rollback"`.
+1. Turn the job off: `uv run stonks settings set scheduler.jobs.backfill_topup.enabled false --reason "rollback"`, pause the app's backfill (`stonks ingest backfill pause`) and remove `STONKS_BACKFILL_IN_APP` from `.env`.
 2. Stop `stonks serve` and the scheduler.
 3. Remove or comment out `STONKS_DATA_DIR` in `.env`. The app then reads `data\lake.duckdb` and `data\state.sqlite` again.
 4. To resume the full backfill instead: `Enable-ScheduledTask -TaskName 'Stonks EODHD backfill'` then `Start-ScheduledTask -TaskName 'Stonks EODHD backfill'`. Never run it while `stonks serve` holds the same lake.
