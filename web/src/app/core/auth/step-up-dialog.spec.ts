@@ -87,6 +87,9 @@ describe('StepUpDialog', () => {
 
   it('opens with focus on the code field (UX-47)', async () => {
     const fixture = render();
+    // jsdom has no showModal and will not focus inside a closed dialog: open it as a browser does.
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
+    Object.assign(dialog, { showModal: () => dialog.setAttribute('open', '') });
     request.set({ reason: 'x' });
     await fixture.whenStable();
     fixture.detectChanges();
