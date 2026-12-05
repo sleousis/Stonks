@@ -17,7 +17,8 @@ Open the failed run in **Actions > Deploy**.
 
 | Failing step | Meaning | Server state |
 |--------------|---------|--------------|
-| Check the tag | Tag is malformed or `DEPLOY_HOST` missing | Untouched |
+| Check the tag | Tag is malformed | Untouched |
+| Is a server configured? (gate job) | Manual run without the `DEPLOY_HOST` secret. A run after a release skips instead and stays green | Untouched |
 | Join the tailnet / Set up SSH / Copy deploy files | Access problem: expired OAuth client, wrong key, changed host key | Untouched |
 | Log the server in to GHCR | Image registry access | Untouched |
 | Deploy | `deploy.sh` failed; read its log lines | Rolled back, or down (see the alert) |

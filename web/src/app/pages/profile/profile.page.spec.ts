@@ -50,7 +50,6 @@ describe('ProfilePage', () => {
     fixture = TestBed.createComponent(ProfilePage);
     fixture.detectChanges();
     (await nextRequest(controller, '/api/auth/tokens')).flush(page(tokens));
-    (await nextRequest(controller, '/api/portfolios')).flush(page([]));
     await tick();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -71,6 +70,13 @@ describe('ProfilePage', () => {
     button(el, text).click();
     fixture.detectChanges();
   }
+
+  it('leaves the portfolios to the Portfolio workspace (F3)', async () => {
+    const el = await render();
+    expect(el.querySelector('app-portfolios-panel')).toBeNull();
+    const sections = [...el.querySelectorAll('.section-link')].map((a) => a.textContent?.trim());
+    expect(sections).not.toContain('Portfolios');
+  });
 
   it('shows the account and the tokens', async () => {
     const el = await render();

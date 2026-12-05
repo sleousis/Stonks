@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 
 import { JournalService } from '../../api/journal.service';
-import { formatDate, formatMoney, isoDay, toneClass } from '../../core/format/format';
+import { MISSING, formatDate, formatMoney, isoDay, toneClass } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatTile } from '../../shared/ui/stat-tile';
@@ -93,13 +93,13 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
             <app-stat-tile label="This month" [value]="money(monthTotal())" [help]="false" />
             <app-stat-tile
               label="Best day this month"
-              [value]="best() ? money(best()!.pnl) : 'n/a'"
+              [value]="best() ? money(best()!.pnl) : missing"
               [detail]="best() ? dayText(best()!.key) : null"
               [help]="false"
             />
             <app-stat-tile
               label="Worst day this month"
-              [value]="worst() ? money(worst()!.pnl) : 'n/a'"
+              [value]="worst() ? money(worst()!.pnl) : missing"
               [detail]="worst() ? dayText(worst()!.key) : null"
               [help]="false"
             />
@@ -180,6 +180,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   `,
 })
 export class JournalCalendar {
+  protected readonly missing = MISSING;
   private readonly journal = inject(JournalService);
   private readonly ctx = inject(PortfolioContextService);
 

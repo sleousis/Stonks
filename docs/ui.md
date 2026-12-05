@@ -541,6 +541,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 |---|---|---|
 | Halts | `/ops/halts` | Active and past halts, Stop trading (the same sheet as the strip), Resume and Clear |
 | Schedule and backups | `/ops/schedule` | Jobs with next and last run, recent runs and Run now. Every backup on disk with its size, Back up now, Verify and a staged Restore (admins) |
+| Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
 | Data quality | `/ops/data-quality` | Statement audit flags, filtered by ticker and severity |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
 | Users | `/admin/users` | People, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
@@ -1036,7 +1037,7 @@ flowchart LR
   S5 --> S6[Safeguards]
   S6 --> S7[Preview the next orders]
   S7 --> S8[Switch a follow to Approve each trade or Automatic]
-  P[Profile: your portfolios] -->|broker portfolios| L[Real-money settings]
+  P[Portfolios: your portfolios] -->|broker portfolios| L[Real-money settings]
   L --> A[Allocation: set by hand, reason, fresh code]
   L --> C[Account profile: US, EU or UK, cash or margin, retail or professional]
   L --> R[Safeguards and account rules, read only]
@@ -1065,7 +1066,7 @@ flowchart LR
   Simulated, Broker paper, Real money, small, Real money, full. The typed
   confirmation to move up is the next stage's name ("Broker paper"). Server
   sentences with stage ids go through `stageText()`.
-- **Getting there.** Profile lists "Real-money settings" next to each broker
+- **Getting there.** Portfolios (`/portfolios`) lists "Real-money settings" next to each broker
   portfolio at any stage (`atBroker()` in `shared/live-stages.ts`). A paper
   portfolio has none, and the page says so and links the checklist.
 - **Brass only for real money.** The page reads the stage from the stage
@@ -1074,7 +1075,7 @@ flowchart LR
   Simulated or Broker paper the stamp is PAPER and the tickets are PAPER.
 - **Stage everywhere.** `GET /api/portfolios` and `.../trading-modes` send
   `live_stage`, and a broker portfolio's `trading` is `live` only at
-  `live_small` or `live_scale`. So the portfolio picker, Profile, ticket
+  `live_small` or `live_scale`. So the portfolio picker, Portfolios, ticket
   cards and linked accounts show brass and LIVE only for real money. Pass
   the stage to the stamp (`<app-mode-stamp [live]="..." [stage]="p.live_stage">`)
   and Broker paper reads BROKER PAPER in the paper style; the picker writes
@@ -2207,13 +2208,15 @@ flowchart LR
   The default portfolio at Alpaca or an IB Gateway is LIVE only when its
   orders really go to a live account (`broker` is `alpaca` or `ibkr`), the
   same answer the order paths use.
-- **Profile** (`pages/profile/`): account, password, new recovery codes, your
-  portfolios and API tokens (a new token is shown once). Sign-in and
-  security live here, not in Settings. "Your portfolios"
+- **Profile** (`pages/profile/`): account, password, new recovery codes and
+  API tokens (a new token is shown once). Sign-in and
+  security live here, not in Settings.
+- **Portfolios** (`pages/portfolios/`, a tab under Portfolio): "Your portfolios"
   lists each with its PAPER or LIVE stamp, renames one
   (`PATCH /api/portfolios/{id}`) and opens a new paper portfolio with an
   optional starting cash (`POST /api/portfolios`, both `portfolio.manage`).
-  The portfolio picker reloads after each change. **Alert settings**
+  The portfolio picker reloads after each change.
+- **Alert settings**
   (`/notifications/settings`) holds the alerts per type and channel and quiet
   hours next to the push opt-in.
   `GET /api/notifications/preferences` has `channel_defaults`: whether each

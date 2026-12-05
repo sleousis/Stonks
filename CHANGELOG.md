@@ -6,6 +6,10 @@ Each release section is written by hand from the merge commits and pull request 
 
 ## [Unreleased]
 
+### Fixed
+
+- App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.
+
 ## [1.0.0] - 2026-12-05
 
 The first tagged release. It covers everything merged to `main` up to pull request #89. The biggest new parts since pull request #23 are the Interactive Brokers path to real money, the complete trader product, the intraday engine, deeper research tools, a full EODHD backfill and a redesigned console. Live trading, intraday, options, margin, eToro trading and the assistant are all off by default.

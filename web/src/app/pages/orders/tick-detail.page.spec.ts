@@ -1,11 +1,20 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { Component, input } from '@angular/core';
 
 import type { OrderView, TickRunWithOrders } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
+import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { TickDetailPage } from './tick-detail.page';
+
+/** The why-not panel has its own spec; here only what the run hands it. */
+@Component({ selector: 'app-why-not-panel', template: 'Why not' })
+class WhyNotPanelStub {
+  readonly tickId = input<string | null>(null);
+}
 
 const ORDER: OrderView = {
   client_id: '2026-09-25:momentum-v3:AAPL.US:buy',
@@ -68,6 +77,10 @@ describe('TickDetailPage', () => {
       imports: [TickDetailPage],
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
     });
+    TestBed.overrideComponent(TickDetailPage, {
+      remove: { imports: [WhyNotPanel] },
+      add: { imports: [WhyNotPanelStub] },
+    });
     controller = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TickDetailPage);
     fixture.componentRef.setInput('id', 't1');
@@ -106,6 +119,19 @@ describe('TickDetailPage', () => {
     const shadow = el.querySelector('section[aria-labelledby="shadow-title"]');
     expect(shadow?.textContent).toContain('value-v1');
     expect(shadow?.textContent).toContain('KeyError: close');
+  });
+
+  it('asks why each ticker traded or not on this run (F68)', async () => {
+    (await nextRequest(controller, '/api/ticks/t1')).flush(TICK);
+    (await nextRequest(controller, '/api/orders/fills')).flush({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    });
+    await settle();
+    const panel = fixture.debugElement.query(By.directive(WhyNotPanelStub));
+    expect(panel.componentInstance.tickId()).toBe('t1');
   });
 
   it('names live account rule adjustments and shows the fine order state', async () => {

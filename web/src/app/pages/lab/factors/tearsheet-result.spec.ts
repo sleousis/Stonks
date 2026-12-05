@@ -50,13 +50,13 @@ describe('FactorTearsheetResult', () => {
     expect(el.textContent).toContain('mom_12_1: higher is better.');
   });
 
-  it('lists IC per horizon in order, with n/a for missing figures', async () => {
+  it('lists IC per horizon in order, with the empty mark for missing figures', async () => {
     await render(TEARSHEET);
     const rows = [...section('IC per horizon').querySelectorAll('tbody tr')].map(
       (r) => r.textContent!,
     );
     expect(rows[0]).toContain('1 bar');
-    expect(rows[0]).toContain('n/a');
+    expect(rows[0]).toContain('Not available');
     expect(rows[1]).toContain('21 bars');
     expect(rows[1]).toContain('0.042');
     expect(rows[1]).toContain('0.42');

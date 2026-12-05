@@ -270,16 +270,20 @@ const MARKER_STYLE: Record<
   change: { position: 'inBar', shape: 'square' },
 };
 
+/** The volume pane's share of the plot height. */
+const VOLUME_PANE_STRETCH = 0.2;
+
 /**
- * Candles with volume along the bottom, moving-average lines on top and
- * markers for fills (B below, S above) and strategy signals (dots). Up
- * candles use the gain colour, down candles the loss colour; volume is a
- * quiet grey so the price reads first.
+ * Candles with moving-average lines on top, markers for fills (B below, S
+ * above) and strategy signals (dots), and volume in its own pane below
+ * (F65): no axis labels of its own, so the price axis never reads as
+ * volume. Up candles use the gain colour, down candles the loss colour;
+ * volume is a quiet grey so the price reads first.
  */
 class LightweightPriceChart implements PriceChartHandle {
   private readonly chart: IChartApi;
   private readonly candles: ISeriesApi<'Candlestick'>;
-  private readonly volume: ISeriesApi<'Histogram'>;
+  private volume: ISeriesApi<'Histogram'> | null = null;
   private readonly markers: ISeriesMarkersPluginApi<Time>;
   private readonly overlays = new Map<string, ISeriesApi<'Line'>>();
   private data: PriceChartData = { candles: [], overlays: [], markers: [], showVolume: true };
@@ -302,19 +306,12 @@ class LightweightPriceChart implements PriceChartHandle {
       },
       // The wheel scrolls the page; zoom with the range buttons, a pinch or the axis.
       handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.22 } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
       timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
       crosshair: { mode: 0 },
-      layout: { attributionLogo: false },
+      layout: { attributionLogo: false, panes: { enableResize: false } },
     });
     this.candles = this.chart.addSeries(CandlestickSeries, { priceLineVisible: false });
-    this.volume = this.chart.addSeries(HistogramSeries, {
-      priceScaleId: 'volume',
-      priceFormat: { type: 'volume' },
-      lastValueVisible: false,
-      priceLineVisible: false,
-    });
-    this.chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     this.markers = createSeriesMarkers(this.candles, []);
     this.applyTheme();
     this.chart.subscribeCrosshairMove((p) => this.emitCrosshair(p));
@@ -346,7 +343,7 @@ class LightweightPriceChart implements PriceChartHandle {
           })),
       ),
     );
-    this.volume.applyOptions({ visible: data.showVolume });
+    this.showVolumePane(data.showVolume);
     this.paintVolume();
     const wanted = new Set(data.overlays.map((o) => o.id));
     for (const [id, api] of this.overlays) {
@@ -420,7 +417,34 @@ class LightweightPriceChart implements PriceChartHandle {
     });
   }
 
+  /** Volume in pane 1 while shown; the pane goes away with it. */
+  private showVolumePane(show: boolean): void {
+    if (show && !this.volume) {
+      this.volume = this.chart.addSeries(
+        HistogramSeries,
+        {
+          // An overlay scale of its own: scaled to its pane, with no axis
+          // labels, so the price axis is the only one (F65).
+          priceScaleId: 'volume',
+          priceFormat: { type: 'volume' },
+          lastValueVisible: false,
+          priceLineVisible: false,
+        },
+        1,
+      );
+      this.volume.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: 0 } });
+      const panes = this.chart.panes();
+      panes[0]?.setStretchFactor(1 - VOLUME_PANE_STRETCH);
+      panes[1]?.setStretchFactor(VOLUME_PANE_STRETCH);
+    } else if (!show && this.volume) {
+      this.chart.removeSeries(this.volume);
+      this.volume = null;
+      if (this.chart.panes().length > 1) this.chart.removePane(1);
+    }
+  }
+
   private paintVolume(): void {
+    if (!this.volume) return;
     const up = withAlpha(this.theme.colors.muted, 0.35);
     const down = withAlpha(this.theme.colors.muted, 0.2);
     this.volume.setData(
@@ -468,7 +492,7 @@ class LightweightPriceChart implements PriceChartHandle {
     if (!this.listener) return;
     const time = fromTime(p.time);
     if (!time || !p.point) {
-      this.listener({ time: null, candle: null, overlays: null });
+      this.listener({ time: null, candle: null, overlays: null, point: null });
       return;
     }
     const overlays = new Map<string, number>();
@@ -476,7 +500,12 @@ class LightweightPriceChart implements PriceChartHandle {
       const d = p.seriesData.get(api) as { value?: number } | undefined;
       if (d && typeof d.value === 'number') overlays.set(id, d.value);
     }
-    this.listener({ time, candle: this.byTime.get(time) ?? null, overlays });
+    this.listener({
+      time,
+      candle: this.byTime.get(time) ?? null,
+      overlays,
+      point: { x: p.point.x, y: p.point.y },
+    });
   }
 }
 

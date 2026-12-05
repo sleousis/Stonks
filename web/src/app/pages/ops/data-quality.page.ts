@@ -18,6 +18,7 @@ import { humanize } from '../../shared/ui/param-form/param-spec';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { DataTabs } from '../data/data-tabs';
 
 export const FLAGS_PAGE_SIZE = 50;
 type SeverityFilter = '' | StatementFlagView['severity'];
@@ -42,11 +43,13 @@ type SeverityFilter = '' | StatementFlagView['severity'];
     RouterLink,
     UpdatedAgo,
     TickerInput,
+    DataTabs,
   ],
   template: `
     <app-page-header title="Data quality" [description]="standfirst()">
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
+    <app-data-tabs />
 
     <section class="page-section" aria-labelledby="flags-title">
       <div class="section-head">

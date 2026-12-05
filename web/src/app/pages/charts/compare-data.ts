@@ -1,5 +1,5 @@
 import type { CompareSeriesView, CompareView } from '../../api/models';
-import { formatDate, formatNumber, formatPercent } from '../../core/format/format';
+import { MISSING, formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { CATEGORICAL_LINES, type ChartSeries } from '../../shared/chart/chart-engine';
 
 /** Tickers you can add next to the chart's own (six lines in all). */
@@ -71,13 +71,16 @@ export function performanceSeries(series: CompareSeriesView, window: number): Ch
   ];
 }
 
+/** A change for a table cell: the one empty mark when unknown (F115). */
 const signed = (v: number | null | undefined) =>
-  v === null || v === undefined ? 'n/a' : formatPercent(v, { signed: true, digits: 1 });
+  v === null || v === undefined ? MISSING : formatPercent(v, { signed: true, digits: 1 });
 
 /** One or two sentences with the takeaway, for screen readers. */
 export function compareSummary(view: CompareView): string {
   if (!view.series.length || !view.start) return 'No prices to compare in this range.';
-  const parts = view.series.map((s) => `${s.ticker} ${signed(s.total_return)}`);
+  const parts = view.series.map(
+    (s) => `${s.ticker} ${s.total_return == null ? 'not available' : signed(s.total_return)}`,
+  );
   const missing = view.missing.length ? ` No prices for ${view.missing.join(', ')}.` : '';
   return `Rebased to 100 on ${formatDate(view.start)}: ${parts.join(', ')}.${missing}`;
 }
@@ -109,10 +112,10 @@ export function compareRows(view: CompareView): CompareRow[] {
     change: signed(s.total_return),
     worst:
       s.max_drawdown === null || s.max_drawdown === undefined
-        ? 'n/a'
+        ? MISSING
         : formatPercent(s.max_drawdown, { digits: 1 }),
     sharpe:
-      s.sharpe === null || s.sharpe === undefined ? 'n/a' : formatNumber(s.sharpe, { digits: 2 }),
+      s.sharpe === null || s.sharpe === undefined ? MISSING : formatNumber(s.sharpe, { digits: 2 }),
     tone: !s.total_return ? '' : s.total_return > 0 ? 'gain' : 'loss',
   }));
 }

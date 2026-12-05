@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 
 import { LabChoices } from '../../api/lab-choices.service';
 import type { HeatmapView } from '../../api/models';
-import { formatNumber } from '../../core/format/format';
+import { MISSING, formatNumber } from '../../core/format/format';
 import { formatMetric, metricLabel } from '../metrics';
 import { humanize } from '../ui/param-form/param-spec';
 import { StatusPill } from '../ui/status-pill';
+import { ValueText } from '../ui/value-text';
 
 /** Strongest tint a cell gets, so its figure stays readable in both themes. */
 const MAX_TINT = 45;
@@ -90,8 +91,9 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
       const na = typeof score !== 'number';
       const best = same(h.best[h.x], xv) && same(h.best[h.y], yv);
       const plateau = !!h.plateau && within(xv, h.plateau.x_range) && within(yv, h.plateau.y_range);
-      const text = na ? 'n/a' : formatNumber(score, { digits: 2 });
-      const parts = [`${xName} ${axisText(xv)}, ${yName} ${axisText(yv)}: ${text}`];
+      const text = na ? MISSING : formatNumber(score, { digits: 2 });
+      const said = na ? 'no score' : text;
+      const parts = [`${xName} ${axisText(xv)}, ${yName} ${axisText(yv)}: ${said}`];
       if (best) parts.push('the tuned set');
       if (plateau) parts.push('in the plateau neighbourhood');
       return {
@@ -116,7 +118,7 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
 @Component({
   selector: 'app-param-heatmap',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill],
+  imports: [ValueText, StatusPill],
   template: `
     @let h = heatmap();
     <p class="meta">
@@ -182,7 +184,7 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
                   [style.background]="c.background || null"
                   [attr.aria-label]="c.label"
                 >
-                  {{ c.text }}
+                  <app-value [text]="c.text" />
                   @if (c.best) {
                     <span class="visually-hidden">, tuned</span>
                   }

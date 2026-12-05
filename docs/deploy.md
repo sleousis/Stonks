@@ -4,7 +4,7 @@ How to run Stonks on one small always-on machine for several traders: create the
 
 ## Pick where to run
 
-Two choices, one stack. Both use the same image and the same `deploy/compose.yaml`.
+Two choices, one stack. Both use the same image and the same `deploy/compose.yaml`. A third, the simplest, runs `stonks serve` straight from a checkout on a Windows PC with no Docker: see [Local PC without Docker](#local-pc-without-docker). Stonks 1.0.0 runs that way on the owner's PC.
 
 | | Cloud VM | Home server |
 |---|---|---|
@@ -187,6 +187,8 @@ Until you migrate, an empty or placeholder line in `backup.env` does not hide th
 | `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | secret | Tailscale OAuth client with tag `tag:ci` (skip in public mode) |
 | `STONKS_URL` | variable | `https://stonks.<tailnet>.ts.net` or your domain (optional; enables the post-deploy version check) |
 
+Without `DEPLOY_HOST` there is no server to deploy to. The Deploy workflow's `gate` job then ends with a notice after each release and the `deploy` job is skipped, so the release stays green. A manual "Run workflow" without it fails and names the missing secret. A local PC install sets none of these.
+
 Also create an environment named `production` (Settings > Environments). Add yourself as a required reviewer if every deploy should wait for a click.
 
 Turn on **secret scanning** and **push protection** (Settings > Code security). They cannot be set from a file.
@@ -221,7 +223,7 @@ sequenceDiagram
 
 1. Bump `version` in `pyproject.toml`, write its section in `CHANGELOG.md` (`git cliff --unreleased` lists the commits), commit.
 2. `git tag v1.0.0 && git push origin v1.0.0`.
-3. Watch **Release**, then **Deploy**, in the Actions tab.
+3. Watch **Release**, then **Deploy**, in the Actions tab. Without the `DEPLOY_HOST` secret, Deploy is skipped (see [above](#in-github-settings--secrets-and-variables--actions)).
 4. On the server, run `docker compose run --rm api stonks users bootstrap --email you@example.com` once. Then open `https://stonks.<tailnet>.ts.net`, sign in and set up the second factor. Every call needs a sign-in or a token. Behind Caddy the API trusts forwarded client IPs only from the Compose network (`STONKS_DOCKER_SUBNET`).
 
 The release fails on purpose if the tag does not match `pyproject.toml`, or if the tagged commit is not on `main`.
@@ -586,6 +588,91 @@ docker compose exec model-server ollama pull <model>
 
 Caddy then gets a Let's Encrypt certificate by itself. Everyone on the internet can reach the login surface, so keep `STONKS_API_TOKEN` long and rotated.
 
-## Windows without Docker
+## Local PC without Docker
 
-For a single-user setup on Windows, run `uv run stonks serve` as a service with [WinSW](https://github.com/winsw/winsw) or NSSM (working directory: the repo; environment: `.env`), and schedule the daily loop with Task Scheduler as in [operations.md](operations.md). Backups then use `stonks backup` (Phase 12.4) and any file-sync tool.
+One Windows PC, one person, no Docker and no cloud server. This is how the owner runs Stonks 1.0.0: `stonks serve` from a checkout, started hidden by a scheduled task, on the full EODHD lake with the backfill running inside the app. Nothing is deployed from GitHub, so the Deploy workflow skips (no `DEPLOY_HOST`).
+
+```mermaid
+flowchart LR
+  B[Browser on the PC] --> A["stonks serve<br/>127.0.0.1:8001"]
+  T["Task Scheduler<br/>task 'Stonks app', hidden"] -->|starts at sign-in| A
+  A -->|lake_write lane| L[("STONKS_DATA_DIR<br/>lake, bars, state")]
+  A -->|in-app backfill| V[EODHD]
+```
+
+The examples use `C:\Git\Stonks` as the checkout. Use your own path.
+
+### 1. Install and update
+
+```powershell
+cd C:\Git\Stonks
+git checkout v1.0.0        # or: git pull on main
+uv sync
+```
+
+Put the secrets (`EODHD_API_KEY`, `STONKS_SECRET_KEYS` and the rest from `.env.example`) in `.env` at the repo root. The CLI reads it at start. Never put them in the task or a script.
+
+### 2. The start script
+
+A small script sets the data folder and the backfill switches, then starts the app. Keep it under `data\`, which git ignores:
+
+```powershell
+# C:\Git\Stonks\data\run-app.ps1
+Set-Location C:\Git\Stonks
+$env:STONKS_DATA_DIR = 'C:/Git/Stonks/data/eodhd'   # the full lake: lake.duckdb, bars\, state.sqlite
+$env:STONKS_EODHD_PLAN = 'all_in_one'
+$env:STONKS_BACKFILL_IN_APP = 'true'
+$env:STONKS_BACKFILL_AUTO_START = 'true'
+uv run stonks db init
+uv run stonks serve --host 127.0.0.1 --port 8001 *>> C:\Git\Stonks\data\eodhd\app.log
+```
+
+- `STONKS_DATA_DIR` moves the lake, the state database and the artifacts together.
+- Port 8001 leaves 8000 free for a development server.
+- The app is the lake's only writer. The backfill runs on its own thread and writes through the app's `lake_write` lane, so the console and the lab work while it runs. See [backfill.md](backfill.md#running-it-inside-the-app). Never run `stonks ingest backfill run` against the same folder while the app runs.
+- `127.0.0.1` keeps it on this PC. For a phone, use Tailscale (`tailscale serve`), never a router port.
+
+### 3. The hidden scheduled task
+
+Register the task once from PowerShell. `conhost --headless` keeps the console window hidden:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' `
+  -Argument '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Git\Stonks\data\run-app.ps1'
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName 'Stonks app' -Action $action -Trigger $trigger -Settings $settings
+```
+
+| Do | Command |
+|----|---------|
+| Start | `Start-ScheduledTask -TaskName 'Stonks app'` |
+| Stop | `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Is it up? | `curl http://127.0.0.1:8001/api/health` |
+| Log | `C:\Git\Stonks\data\eodhd\app.log` |
+
+### 4. First sign-in
+
+The app has no user until you make one. Stop the task (the app holds the lake), then run once:
+
+```powershell
+$env:STONKS_DATA_DIR = 'C:/Git/Stonks/data/eodhd'
+uv run stonks users bootstrap --email you@example.com
+```
+
+Start the task again, open `http://127.0.0.1:8001`, sign in and set up the second factor.
+
+### 5. Upgrade
+
+1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --server http://127.0.0.1:8001` (needs an admin `STONKS_API_TOKEN`). Then stop the task (`Stop-ScheduledTask`). The app remembers the pause, so resume it after the upgrade with `backfill resume`.
+2. Take a backup: `uv run stonks backup backup` with `STONKS_DATA_DIR` set (the app must be stopped, or use `--server`).
+3. `git checkout <new tag>` and `uv sync`.
+4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
+
+DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version runs well.
+
+### Daily jobs
+
+The app can run the scheduler itself: set `[scheduler] backend = "in_process"` in your local config, and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
+
+A Windows service manager ([WinSW](https://github.com/winsw/winsw) or NSSM) works too, in place of the task, with the repo as working directory.

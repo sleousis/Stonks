@@ -80,7 +80,7 @@
                   <span class="hint">{{ line.hint }}</span>
                 </dt>
                 <dd class="num mono">
-                  {{ line.bps }}
+                  <app-value [text]="line.bps" />
                   @if (line.money) {
                     <span class="money">{{ line.money }}</span>
                   }

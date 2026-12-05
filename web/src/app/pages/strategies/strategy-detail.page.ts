@@ -27,6 +27,7 @@ import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import {
+  MISSING,
   formatDate,
   formatDateTime,
   formatMoney,
@@ -224,7 +225,7 @@ function metricList(report: SurvivalReportView): { key: string; label: string; v
   }));
 }
 
-const NA = 'n/a';
+const NA = MISSING;
 
 /** Checks the trader does not need to read in the verdict (kept in the approval check). */
 const QUIET_CHECKS = new Set(['status', 'hypothesis_recorded']);

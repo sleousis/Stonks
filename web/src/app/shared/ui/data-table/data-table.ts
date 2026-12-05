@@ -23,6 +23,7 @@ import {
   toneClass,
 } from '../../../core/format/format';
 import { HelpTip } from '../help-tip';
+import { ValueText } from '../value-text';
 
 export type CellFormat =
   'text' | 'number' | 'money' | 'signedMoney' | 'percent' | 'signedPercent' | 'date' | 'datetime';
@@ -134,7 +135,7 @@ const NUMERIC: readonly CellFormat[] = [
 @Component({
   selector: 'app-data-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, HelpTip],
+  imports: [NgTemplateOutlet, HelpTip, ValueText],
   templateUrl: './data-table.html',
   styleUrl: './data-table.scss',
 })

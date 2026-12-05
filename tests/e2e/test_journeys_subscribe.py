@@ -27,15 +27,15 @@ def test_a_trader_opens_a_portfolio_and_follows_a_strategy(browse, stack, viewpo
     v: Visit = browse(person)
     page = v.page
 
-    # A paper portfolio of their own, from the profile.
-    v.go("/profile")
+    # A paper portfolio of their own, from Portfolio > Portfolios.
+    v.go("/portfolios")
     panel = page.locator("app-portfolios-panel")
     expect(panel).to_contain_text("No portfolio yet")
     name = f"Swing {viewport}"
     panel.get_by_label("Name").fill(name)
     panel.get_by_role("button", name="Open portfolio").click()
     expect(panel.locator(".books li", has_text=name)).to_contain_text("PAPER")
-    v.check_page("profile-portfolios")
+    v.check_page("portfolios")
 
     # Follow an approved strategy from its page.
     sid = ACTIVE_IDS["AAA.US"]

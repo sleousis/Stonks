@@ -10,6 +10,7 @@ import { splitMoney } from '../../core/format/format';
 import { countUp } from './count-up';
 import { FlapFigure } from './flap-figure';
 import { HelpTip } from './help-tip';
+import { ValueText, isMissingText } from './value-text';
 
 export type StatTone = 'gain' | 'loss' | '';
 
@@ -41,7 +42,7 @@ export type StatTone = 'gain' | 'loss' | '';
 @Component({
   selector: 'app-stat-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlapFigure, HelpTip],
+  imports: [FlapFigure, HelpTip, ValueText],
   host: {
     class: 'stat-tile',
     '[class.featured]': 'featured()',
@@ -70,6 +71,9 @@ export type StatTone = 'gain' | 'loss' | '';
             <span [textContent]="sw()"></span><span class="minor" [textContent]="sc()"></span>
           </p>
           <span class="visually-hidden">{{ finalText() }}</span>
+        } @else if (empty()) {
+          <!-- The one empty mark (F115): a dash, read out as Not available. -->
+          <p class="value"><app-value [text]="null" /></p>
         } @else {
           <p class="value">
             <span [textContent]="fw()"></span><span class="minor" [textContent]="fc()"></span>
@@ -205,6 +209,8 @@ export class StatTile {
   protected readonly board = computed(
     () => this.featured() && !this.isText() && !!this.finalText(),
   );
+  /** Nothing to show: no value, the dash, or an old "n/a". */
+  protected readonly empty = computed(() => !this.counting() && isMissingText(this.finalText()));
   protected readonly finalText = computed(() => {
     const fmt = this.format();
     const amount = this.amount();

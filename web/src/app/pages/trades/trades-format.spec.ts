@@ -3,10 +3,10 @@ import { humanize } from '../../shared/ui/param-form/param-spec';
 import { book } from '../../../testing/portfolio-fixtures';
 
 describe('trades-format', () => {
-  it('formats basis points with a sign, n/a while unknown', () => {
+  it('formats basis points with a sign, the empty mark while unknown', () => {
     expect(formatBps(12.34)).toBe('+12.3 bps');
     expect(formatBps(-3)).toBe('-3 bps');
-    expect(formatBps(null)).toBe('n/a');
+    expect(formatBps(null)).toBe('–');
     expect(bps1(12.36)).toBe(12.4);
     expect(bps1(undefined)).toBeNull();
   });

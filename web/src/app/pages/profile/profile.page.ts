@@ -23,7 +23,6 @@ import { OneTimeSecret } from '../../shared/ui/one-time-secret';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { PortfoliosPanel } from './portfolios-panel';
 import { ProfileDisplay } from './profile-display';
 
 interface ScopeOption {
@@ -90,7 +89,6 @@ const ROLE_LABELS: Record<string, string> = {
     LoadingState,
     EmptyState,
     ErrorState,
-    PortfoliosPanel,
     ProfileDisplay,
   ],
   templateUrl: './profile.page.html',
@@ -118,7 +116,7 @@ export class ProfilePage {
   /** One sentence from the account: who, and how well the sign-in is guarded. */
   protected readonly standfirst = computed(() => {
     const m = this.me();
-    if (!m) return 'Your account, security, portfolios and API tokens.';
+    if (!m) return 'Your account, security, display and API tokens.';
     const guard = m.mfa_enrolled ? 'Authenticator set up' : 'Authenticator not set up';
     if (!this.tokens.hasValue())
       return `${m.display_name}, ${this.roleLabel().toLowerCase()}. ${guard}.`;
@@ -131,7 +129,6 @@ export class ProfilePage {
   protected readonly sections = computed(() => [
     { id: 'account', label: 'Account' },
     ...(this.me() ? [{ id: 'security', label: 'Security' }] : []),
-    { id: 'portfolios', label: 'Portfolios' },
     { id: 'display', label: 'Display' },
     { id: 'tokens', label: 'API tokens' },
   ]);

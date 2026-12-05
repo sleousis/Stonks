@@ -32,6 +32,7 @@ import {
   parseLabels,
   sleeveLabel,
 } from './journal-format';
+import { ValueText } from '../../shared/ui/value-text';
 
 type Plan = 'followed' | 'broke' | 'unsaid';
 
@@ -55,6 +56,7 @@ const STOP_SOURCES: Record<string, string> = {
   selector: 'app-journal-trade-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ValueText,
     PageHeader,
     PermissionNote,
     Segmented,
@@ -122,7 +124,7 @@ const STOP_SOURCES: Record<string, string> = {
                   </div>
                   <div>
                     <dt>Held</dt>
-                    <dd>{{ holding(l.holding_days) }}</dd>
+                    <dd><app-value [text]="holding(l.holding_days)" /></dd>
                   </div>
                   <div>
                     <dt>P&amp;L</dt>
@@ -130,7 +132,7 @@ const STOP_SOURCES: Record<string, string> = {
                   </div>
                   <div>
                     <dt>R multiple</dt>
-                    <dd class="num">{{ r(l.r_multiple) }}</dd>
+                    <dd class="num"><app-value [text]="r(l.r_multiple)" /></dd>
                   </div>
                   <div>
                     <dt>Worst move</dt>

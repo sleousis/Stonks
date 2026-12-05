@@ -35,6 +35,8 @@ export const routes: Routes = [
   },
   { path: '', pathMatch: 'full', loadChildren: () => import('./pages/home/home.routes') },
   { path: 'profile', loadChildren: () => import('./pages/profile/profile.routes') },
+  // Your portfolios, moved from Profile to the Portfolio workspace (F3).
+  { path: 'portfolios', loadChildren: () => import('./pages/portfolios/portfolios.routes') },
   { path: 'insights', loadChildren: () => import('./pages/insights/insights.routes') },
   // 13: the first-run guide, watchlists and price charts
   { path: 'welcome', loadChildren: () => import('./pages/welcome/welcome.routes') },

@@ -8,6 +8,7 @@ import { StatTile } from '../ui/stat-tile';
 import { humanize } from '../ui/param-form/param-spec';
 import { StatusPill } from '../ui/status-pill';
 import { numOrNa } from './result-figures';
+import { ValueText } from '../ui/value-text';
 
 /** A sweep row with its rank (1 is best) and survival tests passed. */
 export interface RankedSweepRow extends SweepRowView {
@@ -52,7 +53,7 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
 @Component({
   selector: 'app-sweep-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, StatTile, StatusPill],
+  imports: [ValueText, DataTable, TableCell, StatTile, StatusPill],
   template: `
     @let r = result();
     <div class="summary">
@@ -93,10 +94,14 @@ export function rankSweepRows(rows: readonly SweepRowView[]): RankedSweepRow[] {
           }
         </ng-template>
         <ng-template appCell="best_score" [appCellOf]="rows()" let-row>
-          <span class="num" [class.na]="na(row.best_score)">{{ score(row.best_score) }}</span>
+          <span class="num" [class.na]="na(row.best_score)"
+            ><app-value [text]="score(row.best_score)"
+          /></span>
         </ng-template>
         <ng-template appCell="tests" [appCellOf]="rows()" let-row>
-          <span class="num" [class.na]="row.testsRun === 0">{{ testsText(row) }}</span>
+          <span class="num" [class.na]="row.testsRun === 0"
+            ><app-value [text]="testsText(row)"
+          /></span>
         </ng-template>
       </app-data-table>
     }
@@ -172,7 +177,7 @@ export class SweepResult {
     { key: 'n_trials', label: 'Settings tried', format: 'number', help: 'trials' },
   ];
 
-  /** Not computable: shown as n/a in a muted colour. */
+  /** Not computable: shown as the empty mark in a muted colour. */
   protected na(v: number | null | undefined): boolean {
     return typeof v !== 'number' || !Number.isFinite(v);
   }

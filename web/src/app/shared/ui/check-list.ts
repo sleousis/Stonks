@@ -4,6 +4,17 @@ import { RouterLink } from '@angular/router';
 import { CHECK_STATE_PILL, type CheckState } from '../check-status';
 import { StatusPill, type PillTone } from './status-pill';
 
+/** One failure behind a failed check: when, what, and its page when it has one. */
+export interface CheckFailure {
+  key: string;
+  /** When it happened, already formatted. */
+  when: string;
+  /** What failed and why, in plain words. */
+  text: string;
+  /** The failure's own page. */
+  link?: string | null;
+}
+
 /** One row of a check list. */
 export interface CheckListItem {
   /** Stable id for tracking. */
@@ -23,13 +34,18 @@ export interface CheckListItem {
   label?: string | null;
   /** Overrides the state's tone (a failure that only needs a look soon is warn). */
   tone?: PillTone | null;
+  /** A failed check's failures, folded inside its row (F82). */
+  failures?: readonly CheckFailure[] | null;
+  /** The fold's summary (default "Show the N failures"). */
+  failuresLabel?: string | null;
 }
 
 /**
  * A list of checks on the one status model (F4): title first with the pill
  * inline, so the eye meets what was checked before its outcome (F97), then
  * what it found, then its limit in muted meta. Passed, failed or not run:
- * the pill carries the word, never colour alone.
+ * the pill carries the word, never colour alone. A failed check's failures
+ * fold inside its row, so the page lists them once (F82).
  *
  *   <app-check-list label="System checks" [items]="rows()" />
  */
@@ -63,6 +79,26 @@ export interface CheckListItem {
           @if (c.limit) {
             <p class="limit"><span class="visually-hidden">Limit: </span>{{ c.limit }}</p>
           }
+          @if (c.state === 'failed' && c.failures?.length) {
+            <details class="failures">
+              <summary>
+                <span class="disclosure-chev" aria-hidden="true"></span>
+                {{ c.failuresLabel ?? 'Show the ' + c.failures!.length + ' failures' }}
+              </summary>
+              <ul>
+                @for (f of c.failures; track f.key) {
+                  <li>
+                    @if (f.link) {
+                      <a class="text-link when num" [routerLink]="f.link">{{ f.when }}</a>
+                    } @else {
+                      <span class="when num">{{ f.when }}</span>
+                    }
+                    <span class="visually-hidden">, </span><span class="text">{{ f.text }}</span>
+                  </li>
+                }
+              </ul>
+            </details>
+          }
           @if (c.state === 'failed' && c.action; as a) {
             <a class="text-link action" [routerLink]="a.link">{{ a.label }}</a>
           }
@@ -71,6 +107,8 @@ export interface CheckListItem {
     </ul>
   `,
   styles: `
+    @use 'breakpoints' as bp;
+
     :host {
       display: block;
     }
@@ -123,6 +161,52 @@ export interface CheckListItem {
       color: var(--ink-2);
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
+    }
+    /* The failures fold under the row: a quiet summary, then one line each,
+       time first in figures, the error after it. */
+    .failures {
+      margin-top: var(--space-1);
+      font-size: var(--text-sm);
+    }
+    .failures summary {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--touch-min);
+      color: var(--ink-2);
+      font-weight: var(--weight-semibold);
+      cursor: pointer;
+    }
+    .failures ul {
+      display: grid;
+      gap: var(--space-2);
+      margin: var(--space-1) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .failures li {
+      display: grid;
+      grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+      gap: var(--space-1) var(--space-3);
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .failures .when {
+      white-space: nowrap;
+    }
+    .failures span.when {
+      color: var(--muted);
+    }
+    .failures .text {
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    @include bp.phone {
+      .failures li {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+      }
     }
     .action {
       justify-self: start;

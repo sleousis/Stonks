@@ -28,7 +28,7 @@ describe('nav items', () => {
       'Model versions',
       'Assistant',
     ]);
-    expect(tabs('Portfolio')).toEqual(['Overview', 'Going live', 'Stop and resume']);
+    expect(tabs('Portfolio')).toEqual(['Overview', 'Portfolios', 'Going live', 'Stop and resume']);
     expect(tabs('System')).toEqual([
       'Overview',
       'Schedule',
@@ -54,6 +54,7 @@ describe('nav items', () => {
     expect(workspaceForUrl('/ops/models')).toBe('Strategies');
     expect(workspaceForUrl('/insights/tax')).toBe('Portfolio');
     expect(workspaceForUrl('/ops/halts')).toBe('Portfolio');
+    expect(workspaceForUrl('/portfolios')).toBe('Portfolio');
     expect(workspaceForUrl('/ops/halts/all')).toBe('System');
     expect(workspaceForUrl('/ops/schedule')).toBe('System');
     expect(workspaceForUrl('/ops/settings')).toBe('System');

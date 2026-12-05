@@ -34,7 +34,7 @@ export function chartTime(timestamp: string, interval: string): string {
 /**
  * One backtest: headline tiles, the equity curve (against its benchmark,
  * both rebased to 100, when there is one) with drawdown below, then risk,
- * trade and benchmark figures. Non-finite figures read "n/a".
+ * trade and benchmark figures. Non-finite figures read as the empty mark.
  */
 @Component({
   selector: 'app-backtest-result',

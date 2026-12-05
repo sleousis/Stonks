@@ -87,6 +87,26 @@ describe('StageBar (UX-64)', () => {
     expect(lab.getAttribute('href')).toBe('/lab?strategy=mom_1a2b3c4d&preset=promotion');
   });
 
+  it('marks a check that only waits for data Not yet, never Failed in red (F51)', () => {
+    const report = goLiveReport('mom_1a2b3c4d', false);
+    report.checks.push(
+      { name: 'within_mc_band', passed: false, value: 0, limit: null, detail: 'no report' },
+      { name: 'max_drawdown', passed: false, value: 0.3, limit: 0.15, detail: 'fell 30%' },
+    );
+    const el = render('shadow', { passed: false, report });
+    const row = (label: string) =>
+      [...el.querySelectorAll('.check-list li')].find((li) =>
+        li.querySelector('app-status-pill')?.textContent?.includes(label),
+      )!;
+    const band = row('Drops as the backtest expects');
+    expect(band.querySelector('app-status-pill')!.getAttribute('data-tone')).toBe('neutral');
+    expect(band.classList.contains('failed')).toBe(false);
+    expect(band.textContent).not.toContain('0.00%');
+    const drop = row('Trial drawdown');
+    expect(drop.querySelector('app-status-pill')!.getAttribute('data-tone')).toBe('negative');
+    expect(drop.classList.contains('failed')).toBe(true);
+  });
+
   it('draws the steps alone when compact', () => {
     const el = render('shadow', { compact: true, report: goLiveReport('mom_1a2b3c4d', false) });
     expect(el.querySelectorAll('.stages li').length).toBe(4);

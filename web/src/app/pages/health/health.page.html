@@ -133,7 +133,7 @@
             failedIngestCount() ?? '–'
           }}</span>
         </li>
-        <li>
+        <li class="failed-ticks">
           <span class="row-main">
             Failed trading runs
             <span class="row-meta">All time</span>
@@ -141,6 +141,25 @@
           <span class="row-figure" [class.loss]="!!failedTickCount()">{{
             failedTickCount() ?? '–'
           }}</span>
+          <!-- The latest failures open inline, never as a section of their own (F82). -->
+          @if (failedTicks.error()) {
+            <p class="fold-note muted">Could not load the failed runs.</p>
+          } @else if (tickFailures().length) {
+            <details class="fold">
+              <summary>
+                <span class="disclosure-chev" aria-hidden="true"></span>
+                {{ tickFailuresLabel() }}
+              </summary>
+              <ul>
+                @for (f of tickFailures(); track f.key) {
+                  <li>
+                    <a class="text-link when num" [routerLink]="f.link">{{ f.when }}</a>
+                    <span class="visually-hidden">, </span><span class="text">{{ f.text }}</span>
+                  </li>
+                }
+              </ul>
+            </details>
+          }
         </li>
       </ul>
     </section>
@@ -230,90 +249,6 @@
       </app-data-table>
     }
   </section>
-
-  <!-- Recent failures: only when there are some (F82). ------------------->
-  @if (failedIngestCount() || failedTickCount() || failedIngest.error() || failedTicks.error()) {
-    <div class="cols failures">
-      @if (failedIngest.error(); as err) {
-        <section class="page-section" aria-labelledby="ingest-fail-title">
-          <div class="section-head">
-            <h2 id="ingest-fail-title">Recent data update failures</h2>
-          </div>
-          <app-error-state
-            title="Could not load data updates"
-            [error]="err"
-            (retry)="failedIngest.reload()"
-          />
-        </section>
-      } @else if (failedIngest.hasValue() && failedIngest.value().items.length) {
-        <section class="page-section" aria-labelledby="ingest-fail-title">
-          <div class="section-head">
-            <h2 id="ingest-fail-title">Recent data update failures</h2>
-            @if (failedIngest.value().total > failedIngest.value().items.length) {
-              <span class="muted num-text">
-                Latest {{ failedIngest.value().items.length }} of {{ failedIngest.value().total }}
-              </span>
-            }
-          </div>
-          <app-data-table
-            caption="Most recent failed data updates"
-            [rows]="failedIngest.value().items"
-            [columns]="ingestColumns"
-            [rowKey]="ingestKey"
-            [pageSize]="0"
-          >
-            <ng-template appCell="error" [appCellOf]="failedIngest.value().items" let-run>
-              @if (run.error) {
-                <span class="error-text">{{ run.error }}</span>
-              } @else {
-                <span class="muted">No message recorded.</span>
-              }
-            </ng-template>
-          </app-data-table>
-        </section>
-      }
-
-      @if (failedTicks.error(); as err) {
-        <section class="page-section" aria-labelledby="tick-fail-title">
-          <div class="section-head">
-            <h2 id="tick-fail-title">Recent trading run failures</h2>
-          </div>
-          <app-error-state
-            title="Could not load trading runs"
-            [error]="err"
-            (retry)="failedTicks.reload()"
-          />
-        </section>
-      } @else if (failedTicks.hasValue() && failedTicks.value().items.length) {
-        <section class="page-section" aria-labelledby="tick-fail-title">
-          <div class="section-head">
-            <h2 id="tick-fail-title">Recent trading run failures</h2>
-          </div>
-          <app-data-table
-            caption="Most recent failed trading runs"
-            [rows]="failedTicks.value().items"
-            [columns]="tickColumns"
-            [rowKey]="tickKey"
-            [pageSize]="0"
-          >
-            <ng-template appCell="started_at" [appCellOf]="failedTicks.value().items" let-t>
-              <a class="num cell-link" [routerLink]="['/orders/ticks', t.id]">{{
-                dateTime(t.started_at)
-              }}</a>
-            </ng-template>
-            <ng-template appCell="status" [appCellOf]="failedTicks.value().items" let-t>
-              <app-status-pill [status]="t.status" [label]="runWord(t.status)" />
-            </ng-template>
-            <ng-template appCell="error" [appCellOf]="failedTicks.value().items" let-t>
-              <span class="error-text">{{
-                t.summary?.error || t.summary?.reason || 'No reason recorded.'
-              }}</span>
-            </ng-template>
-          </app-data-table>
-        </section>
-      }
-    </div>
-  }
 
   @if (server(); as v) {
     <p class="server muted">

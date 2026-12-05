@@ -1,8 +1,8 @@
-import { formatNumber } from '../../../core/format/format';
+import { MISSING, formatNumber } from '../../../core/format/format';
 
 /** 5400 seconds -> "90 min"; under a minute -> "under 1 min". */
 export function minutesText(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds)) return 'n/a';
+  if (seconds == null || !Number.isFinite(seconds)) return MISSING;
   if (seconds > 0 && seconds < 60) return 'under 1 min';
   return `${formatNumber(Math.round(seconds / 60), { digits: 0 })} min`;
 }
