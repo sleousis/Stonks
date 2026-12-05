@@ -178,4 +178,12 @@ The long run prints one line, for example `62 sessions, 62 ticks, 61 orders, 61 
 
 ## In CI
 
-`.github/workflows/e2e.yml` builds the console, caches the Playwright browsers, runs the suite headless in Chromium and uploads `test-results/` when it fails. It is not a required check yet.
+`.github/workflows/e2e.yml` runs the journeys in 4 parallel shards. Each shard builds the console, caches the Playwright browsers, starts its own stack and runs its share of the files headless in Chromium. When a shard fails it uploads its `test-results/` as `e2e-results-shard-N`.
+
+`tools/ci_shards.py` makes the split, the same one the unit shards use. It works by file and is deterministic: the largest files go first, each to the shard with the fewest bytes so far. A new `tests/e2e/test_*.py` file joins a shard on its own, with no list to edit. So keep each journey file self-contained: never rely on state another file left on the stack. See a shard's files with:
+
+```bash
+uv run python -m tools.ci_shards 2 4 tests/e2e
+```
+
+The job `e2e` waits for every shard and fails if any shard failed. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count, edit the `shard` list and `E2E_SHARDS` together.

@@ -197,16 +197,16 @@ function runTime(iso: string, now: number): string {
               <span class="gap"></span>
             }
             @if (next(); as n) {
-              <a
-                class="rail-chip next"
-                [routerLink]="schedulePath()"
-                [attr.aria-label]="nextLabel()"
-                [attr.title]="n.trigger"
-              >
+              <a class="rail-chip next" [routerLink]="schedulePath()" [attr.title]="n.trigger">
+                <!-- The name comes from the visible text plus hidden words, never an
+                     aria-label (axe label-content-name-mismatch). -->
+                <span class="visually-hidden">Next: </span>
                 <span class="job">{{ n.label }}</span>
+                <span class="visually-hidden"> at </span>
                 <span class="at num meta">{{ n.at }}</span>
                 <span class="in" aria-hidden="true">in</span>
                 <span class="clock num" aria-hidden="true">{{ n.in }}</span>
+                <span class="visually-hidden">. {{ nextHint() }}</span>
               </a>
             } @else if (noRun()) {
               <a class="rail-chip next none" [routerLink]="schedulePath()"
@@ -603,11 +603,10 @@ export class SessionStrip {
   protected readonly schedulePath = computed(() => (this.isAdmin() ? '/ops/schedule' : '/'));
 
   /** Screen readers get a stable label; the ticking clock is hidden from them. */
-  protected readonly nextLabel = computed(() => {
-    const n = this.next();
-    if (!n) return null;
-    return `Next trading run at ${n.at}. ${this.isAdmin() ? 'Open the schedule.' : 'Open Today.'}`;
-  });
+  /** Where the next-run chip leads, read out after its visible text. */
+  protected readonly nextHint = computed(() =>
+    this.isAdmin() ? 'Open the schedule.' : 'Open Today.',
+  );
 
   constructor() {
     // Nothing is asked of the API before sign-in (BUG-1).

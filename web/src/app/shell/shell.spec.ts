@@ -78,9 +78,7 @@ describe('Shell', () => {
       'Trade pages',
     );
     expect(
-      chrome
-        .querySelector('app-account-menu button[data-account-button]')!
-        .getAttribute('aria-label'),
+      chrome.querySelector('app-account-menu button[data-account-button]')!.textContent,
     ).toContain('Ann');
     expect(chrome.querySelector('app-session-strip')).not.toBeNull();
     expect(el.querySelector('app-bottom-nav nav.bottom-nav')).not.toBeNull();

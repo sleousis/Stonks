@@ -63,10 +63,12 @@ export function initials(name: string): string {
         aria-haspopup="dialog"
         aria-controls="account-menu"
         [attr.aria-expanded]="open()"
-        [attr.aria-label]="me.display_name + ', ' + role() + '. Account menu'"
         (click)="toggle()"
       >
+        <!-- The name is hidden text, not aria-label, so it never mismatches the
+             visible initials (axe label-content-name-mismatch). -->
         <span class="avatar" aria-hidden="true">{{ letters() }}</span>
+        <span class="visually-hidden">{{ me.display_name }}, {{ role() }}. Account menu</span>
       </button>
       @if (open()) {
         <div id="account-menu" class="chrome-sheet account" role="dialog" aria-label="Account">

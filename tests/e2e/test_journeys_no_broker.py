@@ -122,7 +122,9 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     ship = page.locator("app-draft-ship")
     ship.get_by_role("button", name="Put on trial").click()
     page.get_by_role("dialog").get_by_role("button", name="Put on trial").click()
-    expect(ship).to_contain_text("on trial")
+    # Wait for the shipped state. The draft state already says "Put the saved
+    # rules on trial", so a bare "on trial" passes before the POST lands.
+    expect(ship).to_contain_text("It is on trial")
     sid = next(
         d["registered_strategy_id"]
         for d in v.api("GET", "/api/studio/drafts").json()["items"]
