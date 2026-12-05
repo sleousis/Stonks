@@ -476,7 +476,7 @@ def _tell(run: _Run, pid: str, title: str, body: str, key: str, *, level: str = 
         body=body,
         audience=Audience.owner_of(pid),
         dedupe_key=f"options:{key}:{pid}:{run.as_of.isoformat()}",
-        deep_link="/tickets",
+        deep_link="/orders/approvals",
         portfolio_id=pid,
     )
     try:
