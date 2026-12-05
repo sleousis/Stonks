@@ -150,8 +150,8 @@ interface Group {
                       </h3>
                       <p class="meta">
                         Decided {{ date(group.asOf) }}. Send by
-                        <span class="num">{{ dateTime(group.expiresAt) }}</span
-                        >, unapproved tickets then expire.
+                        <span class="num">{{ dateTime(group.expiresAt) }}</span>, unapproved tickets
+                        then expire.
                       </p>
                     </div>
                     @if (group.tickets.length > 1) {

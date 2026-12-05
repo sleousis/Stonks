@@ -28,8 +28,7 @@
         <app-error-state title="Could not preview the orders" [error]="err" (retry)="run()" />
       } @else if (result(); as p) {
         <p class="outcome" data-testid="preview-outcome">
-          <span class="num">{{ date(p.as_of) }}</span
-          >, {{ words(p.stage).label }}.
+          <span class="num">{{ date(p.as_of) }}</span>, {{ words(p.stage).label }}.
           {{ outcome(p) }}
         </p>
         @if (p.account; as a) {
