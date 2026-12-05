@@ -27,7 +27,7 @@ import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 
 import numpy as np
 import pandas as pd
@@ -129,7 +129,8 @@ def vectorized_backtest(
         mask = returns.index >= pd.Timestamp(as_datetime(start))
         returns, trades = returns[mask], trades[mask]
     turnover = float(trades.to_numpy().sum()) if len(trades) else 0.0
-    return VectorizedResult(returns=returns.astype(float), turnover=turnover)
+    # row sums of frames are Series; pandas types the arithmetic more widely
+    return VectorizedResult(returns=cast(pd.Series, returns.astype(float)), turnover=turnover)
 
 
 def load_closes(

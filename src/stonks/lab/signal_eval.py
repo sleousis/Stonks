@@ -200,7 +200,7 @@ def sampled_timeline(bars: Mapping[str, TickerBars], every_bars: int) -> pd.Date
     union = bars[next(iter(bars))].timestamps
     for tb in list(bars.values())[1:]:
         union = union.union(tb.timestamps)
-    return union.sort_values()[::every_bars]
+    return pd.DatetimeIndex(union.sort_values()[::every_bars])
 
 
 # ---- scoring over the process pool ------------------------------------------
@@ -303,7 +303,7 @@ def scores_on(
             continue
         rows = np.nonzero(_positions(tb, timeline) >= 0)[0]
         if rows.size:
-            tasks.append((ticker, [timeline[r].to_pydatetime() for r in rows]))
+            tasks.append((ticker, list(timeline[rows].to_pydatetime())))
             where.append((j, rows))
     values = np.full((len(timeline), len(columns)), np.nan)
     if tasks:

@@ -44,6 +44,7 @@ from stonks.factors.sql import compile_sql
 from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.logging import get_logger
 from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.duck import registered
 from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import as_datetime, visible_cutoff
 
@@ -208,8 +209,8 @@ def evaluate_long(node: Node, prepared: pd.DataFrame) -> pd.DataFrame:
     :func:`prepare_bars` frame."""
     con = duckdb.connect()
     try:
-        con.register("factor_bars", prepared)
-        long = con.execute(compile_sql(node, "factor_bars")).fetchdf()
+        with registered(con, "factor_bars", prepared):
+            long = con.execute(compile_sql(node, "factor_bars")).fetchdf()
     finally:
         con.close()
     long["timestamp"] = pd.to_datetime(long["timestamp"])

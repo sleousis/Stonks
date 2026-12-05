@@ -101,6 +101,7 @@ from stonks.core.protocols import Strategy
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.logging import get_logger
 from stonks.store.bars import ParquetBarStore
+from stonks.store.duck import registered
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.lab.parallel")
@@ -437,11 +438,8 @@ def _copy_bars(
     if frame.empty:
         return
     cols = ", ".join(f'"{c}"' for c in frame.columns)
-    target.con.register("_snapshot_bars", frame)
-    try:
+    with registered(target.con, "_snapshot_bars", frame):
         target.con.execute(f"INSERT INTO bars ({cols}) SELECT {cols} FROM _snapshot_bars")
-    finally:
-        target.con.unregister("_snapshot_bars")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -556,13 +554,10 @@ class PortableLake:
             lake.migrate()
             for table, frame in self._frames.items():
                 cols = ", ".join(f'"{c}"' for c in frame.columns)
-                lake.con.register("_handle_src", frame)
-                try:
+                with registered(lake.con, "_handle_src", frame):
                     lake.con.execute(
                         f'INSERT INTO "{table}" ({cols}) SELECT {cols} FROM _handle_src'
                     )
-                finally:
-                    lake.con.unregister("_handle_src")
         except Exception:
             lake.close()
             raise

@@ -43,13 +43,14 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.ingest.quality_config import DataQualityConfig
+from stonks.store.duck import registered
 
 if TYPE_CHECKING:
     from stonks.store.lake import DuckDBLake
@@ -298,7 +299,7 @@ class BarQualityChecker:
         cfg = self.config
         if clean.empty:
             return
-        volume = clean["volume"]
+        volume = cast(pd.Series, clean["volume"])
         zero_run = _longest_run((volume == 0) & volume.notna())
         if zero_run >= cfg.zero_volume_streak:
             warnings.append(
@@ -442,14 +443,11 @@ def quarantine_bars(
     frame["timestamp"] = pd.to_datetime(frame["timestamp"])
     frame = frame[list(_QUARANTINE_COLS)]
     name = "_quarantine_in"
-    lake.con.register(name, frame)
-    try:
+    with registered(lake.con, name, frame):
         lake.con.execute(
             f"INSERT INTO quarantined_bars ({', '.join(_QUARANTINE_COLS)}) "
             f"SELECT {', '.join(_QUARANTINE_COLS)} FROM {name}"
         )
-    finally:
-        lake.con.unregister(name)
     return len(frame)
 
 
@@ -516,7 +514,8 @@ def _returns(series: pd.DataFrame, splits: pd.DataFrame | None) -> np.ndarray:
     split-corrected, or measured on ``adj_close`` inside the batch when
     that explains the move better."""
     close = series["close"].astype(float).to_numpy()
-    adj = pd.to_numeric(series["adj_close"], errors="coerce").to_numpy(dtype=float)
+    # to_numeric keeps a Series a Series; its typing covers every input kind
+    adj = cast(pd.Series, pd.to_numeric(series["adj_close"], errors="coerce")).to_numpy(dtype=float)
     in_batch = series["_idx"].notna().to_numpy()
     days = [ts.date() for ts in series["_ts"]]
     split_events = []

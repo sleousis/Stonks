@@ -70,6 +70,9 @@ def create_app(
         svc.schedule.start_hosted()
         # The Telegram bot polls when [telegram].enabled and the token is set.
         svc.telegram.start_hosted()
+        # The full backfill when [ingest.backfill] run_in_app (and auto_start,
+        # or it was running when the app stopped); stopped by svc.shutdown.
+        svc.backfill.start_hosted()
         _log.info("api.started", host=cfg.host, port=cfg.port)
         try:
             yield

@@ -33,6 +33,7 @@ from stonks.factors.engine import (
 from stonks.factors.expression import next_open_label
 from stonks.factors.panels import FactorEngine
 from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.duck import registered
 
 __all__ = ["LABEL", "factor_dataset", "write_dataset"]
 
@@ -99,8 +100,8 @@ def write_dataset(frame: pd.DataFrame, path: str | Path) -> None:
         raise ValueError(f"write a .csv or .parquet file, not {target.name!r}")
     con = duckdb.connect()
     try:
-        con.register("dataset", flat)
         quoted = str(target).replace("'", "''")
-        con.execute(f"COPY dataset TO '{quoted}' (FORMAT PARQUET)")
+        with registered(con, "dataset", flat):
+            con.execute(f"COPY dataset TO '{quoted}' (FORMAT PARQUET)")
     finally:
         con.close()

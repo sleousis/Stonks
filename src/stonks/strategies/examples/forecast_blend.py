@@ -42,6 +42,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
+import numpy as np
 import pandas as pd
 
 from stonks.backtest.costs import CostModelSettings
@@ -311,7 +312,7 @@ class ForecastBlend(ForecastTrendStrategy):
     def _ticker_forecast(self, ticker: str, bars: pd.DataFrame, asset_class: str) -> float | None:
         stamps = pd.DatetimeIndex(pd.to_datetime(bars["timestamp"]))
         start = period_start(cast(pd.Timestamp, stamps[-1]), str(self.params["refit"]))
-        fit = self._fit(ticker, bars.iloc[: int((stamps < start).sum())], asset_class)
+        fit = self._fit(ticker, bars.iloc[: int(np.count_nonzero(stamps < start))], asset_class)
         self._fits[ticker] = fit
         weights = fit.weights
         if not weights:

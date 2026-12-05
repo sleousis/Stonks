@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -314,39 +315,41 @@ class ScreenData:
         if known.empty:
             return pd.DataFrame()
         con = self.lake.con.cursor()
-        con.register("known_income", known)
-        df = con.execute(
-            f"""WITH s AS (
-                    SELECT ticker, period_end, frequency,
-                           {_nan_null("revenue")} AS revenue,
-                           {_nan_null("net_income")} AS net_income,
-                           row_number() OVER (
-                               PARTITION BY ticker, frequency ORDER BY period_end DESC) AS rn
-                      FROM known_income
-                ),
-                q AS (
-                    SELECT ticker, {whole(1)} AS now_ok, {whole(5)} AS prior_ok,
-                           {four("revenue", 1)} AS revenue,
-                           {four("net_income", 1)} AS net_income,
-                           {four("revenue", 5)} AS revenue_prior
-                      FROM s WHERE frequency = 'Q' GROUP BY ticker
-                ),
-                a AS (
-                    SELECT ticker,
-                           max(revenue) FILTER (WHERE rn = 1) AS revenue,
-                           max(net_income) FILTER (WHERE rn = 1) AS net_income,
-                           max(revenue) FILTER (WHERE rn = 2) AS revenue_prior
-                      FROM s WHERE frequency = 'A' GROUP BY ticker
-                )
-                SELECT COALESCE(q.ticker, a.ticker) AS ticker,
-                       CASE WHEN q.now_ok THEN q.revenue ELSE a.revenue END AS revenue,
-                       CASE WHEN q.now_ok THEN q.net_income ELSE a.net_income END AS net_income,
-                       CASE WHEN q.now_ok THEN (CASE WHEN q.prior_ok THEN q.revenue_prior END)
-                            ELSE a.revenue_prior END AS revenue_prior
-                  FROM q FULL JOIN a ON a.ticker = q.ticker
-                 WHERE COALESCE(q.now_ok, FALSE) OR a.ticker IS NOT NULL"""
-        ).df()
-        con.close()
+        try:
+            with registered(con, "known_income", known):
+                df = con.execute(
+                    f"""WITH s AS (
+                            SELECT ticker, period_end, frequency,
+                                   {_nan_null("revenue")} AS revenue,
+                                   {_nan_null("net_income")} AS net_income,
+                                   row_number() OVER (
+                                       PARTITION BY ticker, frequency ORDER BY period_end DESC) AS rn
+                              FROM known_income
+                        ),
+                        q AS (
+                            SELECT ticker, {whole(1)} AS now_ok, {whole(5)} AS prior_ok,
+                                   {four("revenue", 1)} AS revenue,
+                                   {four("net_income", 1)} AS net_income,
+                                   {four("revenue", 5)} AS revenue_prior
+                              FROM s WHERE frequency = 'Q' GROUP BY ticker
+                        ),
+                        a AS (
+                            SELECT ticker,
+                                   max(revenue) FILTER (WHERE rn = 1) AS revenue,
+                                   max(net_income) FILTER (WHERE rn = 1) AS net_income,
+                                   max(revenue) FILTER (WHERE rn = 2) AS revenue_prior
+                              FROM s WHERE frequency = 'A' GROUP BY ticker
+                        )
+                        SELECT COALESCE(q.ticker, a.ticker) AS ticker,
+                               CASE WHEN q.now_ok THEN q.revenue ELSE a.revenue END AS revenue,
+                               CASE WHEN q.now_ok THEN q.net_income ELSE a.net_income END AS net_income,
+                               CASE WHEN q.now_ok THEN (CASE WHEN q.prior_ok THEN q.revenue_prior END)
+                                    ELSE a.revenue_prior END AS revenue_prior
+                          FROM q FULL JOIN a ON a.ticker = q.ticker
+                         WHERE COALESCE(q.now_ok, FALSE) OR a.ticker IS NOT NULL"""
+                ).df()
+        finally:
+            con.close()
         return df.set_index("ticker") if not df.empty else pd.DataFrame()
 
     @cached_property

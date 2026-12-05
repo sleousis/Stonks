@@ -53,6 +53,14 @@ class BackfillSettings(BaseModel):
     #: Days before the exchanges and their symbol lists are listed again.
     symbols_relist_days: int = Field(default=7, ge=1)
 
+    #: Run the full backfill inside the app (``stonks serve``), so the app
+    #: stays the lake's one writer while people use it. Off: the backfill runs
+    #: as its own process (``stonks ingest backfill run``), with the app stopped.
+    run_in_app: bool = False
+    #: With ``run_in_app``, start the backfill when the app starts. A backfill
+    #: that was running (or paused) when the app stopped comes back as it was.
+    auto_start: bool = False
+
     #: Days the bulk top-up looks back at most.
     topup_days: int = Field(default=10, ge=1, le=60)
 

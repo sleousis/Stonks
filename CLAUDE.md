@@ -39,12 +39,14 @@ uv run stonks ingest all-intervals --tickers AAPL.US
 uv run stonks audit statements [--tickers AAPL.US]   # statement audit (also runs after ingest fundamentals)
 uv run stonks ingest backfill run [--phases ... --exchanges US,LSE --max-calls N --budget N --until-budget]   # resumable full EODHD backfill plus free EDGAR, borrow and TVL phases (docs/backfill.md)
 uv run stonks ingest backfill status [--json] | retry [--phases ...]   # progress per phase, calls today, ETA
+uv run stonks ingest backfill start|pause|resume [--server URL]   # the backfill inside `stonks serve` ([ingest.backfill] run_in_app, STONKS_BACKFILL_IN_APP)
 
 # Universes and on-demand data (docs/universes.md)
 uv run stonks universe list | show ID | members ID --as-of YYYY-MM-DD
 uv run stonks universe create ID [--kind list|exchange|rule|index] [--tickers ...|--csv FILE|--spec JSON]
 uv run stonks universe refresh ID | delete ID --yes | import-index INDEX FILE
 uv run stonks universe ensure ID --start ... --end ... [--interval 1d --source eodhd]
+# Index sources: prefer `eodhd`. `wikipedia_sp500` is only a fallback: Wikipedia dropped the S&P 500 changes table in Aug 2026, so it fails on today's page.
 
 # Screener and calendars (docs/universes.md#screener, docs/calendars.md)
 uv run stonks screener metrics | run --spec JSON [--as-of ...] | save NAME --spec JSON | list | delete ID
@@ -176,6 +178,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - **Bars.** `bars (ticker, timestamp, interval, ...)` holds every interval. `prices` is a read-only view of `interval='1d'`. Bars sit behind the `BarStore` seam: the DuckDB table or hive-partitioned Parquet under `<lake dir>/bars`, recorded in `lake_settings.bars_backend`.
 - **Instruments.** `instruments` (renamed from `tickers`) carries `asset_class` and the domain identifiers. The EODHD ticker (`AAPL.US`) is one access key among many.
 - **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events` and `option_events` are never updated in place.
+- **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry` resets it.
 - **Error columns.** `jobs.error` and `lab_runs.error` hold a plain sentence for everyone. `*.error_detail` holds the raw error and is returned to admins only.
 
 ## Conventions to match
@@ -192,4 +195,6 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - EODHD free tier: prices only, 1-year window at most.
 - EODHD paid plans: set `[ensure.plans] eodhd = "all_in_one"` (or `STONKS_EODHD_PLAN`) in local config, never in the shipped default. Measured costs per request: 1 for EOD, splits, dividends, symbol lists and calendars, 5 for intraday, news and sentiment, 10 for fundamentals, market cap, insiders and macro, 100 for a bulk day, 0 for `/user`. The daily counter resets at midnight UTC, HTTP 402 means it is used up.
 - Treat any ticker-level vendor failure as a soft fail (log and continue); the run row records `tickers_ok` / `tickers_failed`.
-- DuckDB allows one writing process per lake file; while `stonks serve` runs, other writers go through the API.
+- DuckDB 2.0 (`duckdb>=2.0.1,<3`). It allows one writing process per lake file; while `stonks serve` runs, other writers go through the API. The full backfill can run inside the app as a job (`app/backfill_job.py`, writes through the `lake_write` lane) so the app stays the only writer.
+- DuckDB 2.0 streams `execute()` results: an unread result blocks `register`, `unregister` and `append` on that connection. Use `store/duck.py` (`registered`, `append_frame`, `finish_pending`). Never share one connection across threads; give each thread its own `con.cursor()`.
+- A lake file DuckDB 2.0 creates (fresh `db init`, backups, lab snapshots) is storage version 2.0 and cannot be opened by 1.5. Existing 1.5 files stay readable by both.

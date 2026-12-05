@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Literal
 import pandas as pd
 
 from stonks.logging import get_logger
+from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -259,8 +260,7 @@ def find_flags(
     scope = "" if tickers is None else f"AND s.ticker IN (SELECT ticker FROM {_SCOPE})"
     now = datetime.now(UTC).replace(tzinfo=None)
     frames: list[pd.DataFrame] = []
-    lake.con.register(_SCOPE, pd.DataFrame({"ticker": list(tickers or [])}, dtype=object))
-    try:
+    with registered(lake.con, _SCOPE, pd.DataFrame({"ticker": list(tickers or [])}, dtype=object)):
         for check in checks:
             df = lake.con.execute(check.sql.replace("{scope}", scope)).fetchdf()
             if df.empty:
@@ -271,8 +271,6 @@ def find_flags(
                 .assign(check_id=check.check_id, severity=check.severity, flagged_at=now)
             )
             frames.append(df[list(FLAG_COLUMNS)])
-    finally:
-        lake.con.unregister(_SCOPE)
     if not frames:
         return pd.DataFrame(columns=list(FLAG_COLUMNS))
     return pd.concat(frames, ignore_index=True)

@@ -33,6 +33,7 @@ import pandas as pd
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, QuoteTick, StreamBar, StreamEvent, TradeTick
+from stonks.store.duck import registered
 
 #: The columns of a recording, with their Parquet (DuckDB) types.
 RECORD_COLUMNS: tuple[tuple[str, str], ...] = (
@@ -193,10 +194,10 @@ class StreamRecorder:
         con = duckdb.connect()
         try:
             con.execute("SET TimeZone = 'UTC'")
-            con.register("events", frame)
-            con.execute(
-                f"COPY (SELECT {_TYPED} FROM events) TO '{_sql_path(tmp)}' (FORMAT PARQUET)"
-            )
+            with registered(con, "events", frame):
+                con.execute(
+                    f"COPY (SELECT {_TYPED} FROM events) TO '{_sql_path(tmp)}' (FORMAT PARQUET)"
+                )
         finally:
             con.close()
         os.replace(tmp, target)
