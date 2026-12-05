@@ -19,6 +19,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.logging import get_logger
 from stonks.universes.base import (
     IndexHistory,
     Materialized,
@@ -29,13 +30,16 @@ from stonks.universes.base import (
 
 STORED = "stored"
 
+_log = get_logger("stonks.universes.providers.index")
+
 
 class IndexSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     #: Canonical index code, e.g. ``sp500``.
     index_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")
-    #: ``stored`` or an index source id (e.g. ``wikipedia_sp500``).
+    #: ``stored`` or an index source id (``eodhd``, or ``wikipedia_sp500`` as a
+    #: fallback for pages from before August 2026).
     source: str = STORED
     #: First day of membership for names the history never saw join.
     start_date: date | None = None
@@ -62,6 +66,19 @@ class IndexProvider(UniverseProvider):
                 "(CSV or JSON) or pick an index source"
             )
         spans, warnings = spans_from_index_history(history, spec.start_date)
+        if not history.changes:
+            # today's members only: never let a survivorship-biased refresh pass quietly
+            _log.warning(
+                "universe.index.no_changes",
+                index_id=spec.index_id,
+                source=history.source or spec.source,
+                members=len(history.constituents),
+            )
+            warnings.insert(
+                0,
+                f"index {spec.index_id!r} has members but no dated changes: every name "
+                "counts as a member over the whole history, which is survivorship biased",
+            )
         return Materialized(spans=spans, warnings=warnings, index_history=fetched)
 
 

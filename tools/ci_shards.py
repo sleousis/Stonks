@@ -6,7 +6,8 @@ largest files go first, each to the shard with the least bytes so far. File
 size stands in for run time, which keeps the shards roughly even without a
 timing file to maintain. Every test module lands in exactly one shard.
 
-    uv run python -m tools.ci_shards 1 4    # the files of shard 1 of 4
+    uv run python -m tools.ci_shards 1 4             # shard 1 of 4 of tests/
+    uv run python -m tools.ci_shards 2 4 tests/e2e   # shard 2 of 4 of the e2e journeys
 """
 
 from __future__ import annotations
@@ -41,10 +42,15 @@ def shard(tests: Path, root: Path, index: int, total: int) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     try:
-        index, total = (int(a) for a in args)
-        files = shard(Path("tests"), Path("."), index, total)
+        if len(args) not in (2, 3):
+            raise ValueError("expected INDEX TOTAL [TESTS_DIR]")
+        index, total = int(args[0]), int(args[1])
+        tests = Path(args[2] if len(args) == 3 else "tests")
+        if not tests.is_dir():
+            raise ValueError(f"{tests} is not a folder")
+        files = shard(tests, Path("."), index, total)
     except ValueError as exc:
-        print(f"usage: python -m tools.ci_shards INDEX TOTAL ({exc})", file=sys.stderr)
+        print(f"usage: python -m tools.ci_shards INDEX TOTAL [TESTS_DIR] ({exc})", file=sys.stderr)
         return 2
     print("\n".join(files))
     return 0

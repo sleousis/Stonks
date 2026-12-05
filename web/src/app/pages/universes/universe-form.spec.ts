@@ -73,7 +73,7 @@ describe('universe form', () => {
     });
     expect(specFromFields('index', f)).toEqual({
       index_id: 'sp500',
-      source: 'wikipedia_sp500',
+      source: 'eodhd',
       start_date: '2020-01-01',
     });
   });

@@ -232,6 +232,8 @@ flowchart LR
 - The tick decides on lake closes, as today. Live data is only needed for the fat-finger bands, the pre-open gap check and approval tickets.
 - Quotes come from snapshot requests for the tickers of the day's orders only, a few dozen at most. This fits IBKR's default of 100 simultaneous market data lines.
 - Without a subscription IBKR returns delayed data or an error. The adapter reports which one it got. A band check never uses a delayed quote as if it were live. It falls back to the lake close and marks the quote as `delayed`, and the band tightens (section 4).
+- Option quotes follow the same rule. Without the OPRA add-on IBKR sends delayed option quotes. They carry `delayed`, and a live option order is never priced from one.
+- IBKR's `Inactive` status means the order was rejected or cancelled. It maps to `rejected`, or to `cancelled` once part of it filled, so reconciliation settles it and the portfolio's submits are not blocked.
 - The TWS API allows about 50 messages a second. `ib_async` throttles requests on its own. We add our own token bucket per gateway in `session.py` for the sync and the health checks, so a burst never starves the submit path.
 - Historical bars are never pulled from IBKR. The lake stays the one source of prices (EODHD and Yahoo).
 

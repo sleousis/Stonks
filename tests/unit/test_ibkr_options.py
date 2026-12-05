@@ -284,6 +284,24 @@ def test_option_quotes_carry_ibkrs_greeks():
     assert (q.mid, q.delta, q.iv, q.underlying_price) == (pytest.approx(5.1), 0.55, 0.31, 203.0)
 
 
+def test_delayed_option_quotes_are_labelled_and_never_priced_for_a_live_order():
+    # review item (a): without OPRA, IBKR sends delayed option quotes (type 3
+    # or 4). They must say so, and a live limit is never set from them.
+    from dataclasses import replace
+
+    from stonks.options.live.pricing import leg_limit
+
+    broker, gw = make()
+    gw.option_snapshot_data[1001] = replace(_snap(1001, 5.0, 5.2, 0.55), market_data_type=3)
+    gw.option_snapshot_data[1002] = _snap(1002, 2.0, 2.2, 0.35)
+    quotes = broker.option_quotes([CALL_200.contract_id, CALL_210.contract_id], date(2026, 9, 28))
+    delayed, live = quotes[CALL_200.contract_id], quotes[CALL_210.contract_id]
+    assert delayed.delayed is True and live.delayed is False
+    price, why = leg_limit(delayed, "buy", collar_share=0.0, max_spread_pct=1.0)
+    assert price is None and why is not None and "delayed" in why
+    assert leg_limit(live, "buy", collar_share=0.0, max_spread_pct=1.0)[0] == pytest.approx(2.1)
+
+
 def test_option_quotes_without_the_data_add_on_are_empty():
     broker, gw = make()
     gw.no_market_data = True

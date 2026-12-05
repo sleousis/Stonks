@@ -161,7 +161,9 @@ def test_a_fill_moves_the_state_through_the_table(state):
         ("Cancelled", 2.0, "opg", "cancelled"),
         ("ApiCancelled", 0.0, None, "cancelled"),
         ("Filled", 10.0, None, "filled"),
-        ("Inactive", 0.0, None, "unknown"),
+        # IBKR: received but no longer active (rejected or held back): dead
+        ("Inactive", 0.0, None, "rejected"),
+        ("Inactive", 3.0, None, "cancelled"),
         ("SomethingNew", 0.0, None, "unknown"),
     ],
 )
@@ -206,3 +208,23 @@ def test_ibkr_cancel_origin_decides_cancelled_or_expired(origin, filled, tif, ex
 )
 def test_ibkr_cancel_origin_from_the_completed_status(text, expected):
     assert cancel_origin(text) == expected
+
+
+def test_an_ibkr_order_left_inactive_resolves_and_unblocks_the_submit(state):
+    # review item (c): IBKR rejects an order as Inactive after our submit
+    # timed out. Reconciliation must settle it, not leave it unknown forever.
+    from tests.fakes.ib_gateway import FakeIbGateway
+    from tests.unit.test_ibkr_broker import buy, make
+
+    broker, gw = make(FakeIbGateway())
+    gw.reject_next = (201, "Order rejected - reason: insufficient funds")
+    insert_order(state, "t1-s1-AAPL.US-buy")
+    write_state(state, "t1-s1-AAPL.US-buy", "submitted", clock=CLOCK)
+    try:
+        broker.place_order(buy())
+    except Exception:  # the rejection; the ledger only knows the outcome is open
+        mark_unknown(state, "t1-s1-AAPL.US-buy", "submit outcome unknown", clock=CLOCK)
+    report = startup_reconcile(broker, state, clock=CLOCK)
+    assert report.ok and report.unresolved == ()
+    assert row(state, "t1-s1-AAPL.US-buy")["state"] == "rejected"
+    require_reconciled(state, "pf_default")

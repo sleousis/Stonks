@@ -21,6 +21,15 @@ import {
 import { ScreenerPage } from './screener.page';
 import { DataCoverageService } from '../../shared/ui/data-plan-note';
 
+/** The text a screen reader reads: the aria-label, or the text without aria-hidden parts. */
+function spoken(node: Element): string {
+  const label = node.getAttribute('aria-label');
+  if (label) return label;
+  const copy = node.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
+
 describe('ScreenerPage', () => {
   let http: HttpTestingController;
   const confirm = vi.fn();
@@ -83,7 +92,7 @@ describe('ScreenerPage', () => {
 
   /** A saved screen pill's button, found by its accessible name. */
   function labelled(root: HTMLElement, name: string): HTMLButtonElement {
-    const b = root.querySelector<HTMLButtonElement>(`button[aria-label^="${name}"]`);
+    const b = [...root.querySelectorAll('button')].find((x) => spoken(x).startsWith(name));
     if (!b) throw new Error(`no "${name}" button`);
     return b;
   }
@@ -287,9 +296,8 @@ describe('ScreenerPage', () => {
     const pill = labelled(root, 'Open Cheap payers');
     const when = `Changed ${formatDate(SAVED.updated_at)}`;
     expect(pill.querySelector('.pill-when')?.textContent?.trim()).toBe(when);
-    expect(pill.getAttribute('aria-label')).toBe(
-      `Open Cheap payers, changed ${formatDate(SAVED.updated_at)}`,
-    );
+    expect(pill.getAttribute('aria-label')).toBeNull();
+    expect(spoken(pill)).toBe(`Open Cheap payers, changed ${formatDate(SAVED.updated_at)}`);
   });
 
   it('opens a saved screen into the form', async () => {

@@ -6,8 +6,8 @@ spread (0 keeps it at the mid, 1 puts it at the touch). A combo's net
 limit is the sum of its legs' limits times their ratios, positive for a
 debit and negative for a credit, the way the broker quotes it.
 
-A leg with no two-sided quote, or a spread wider than ``max_spread_pct``
-of its mid, is not priced: the combo is not made and the caller says why.
+A leg with no two-sided quote, a delayed quote, or a spread wider than
+``max_spread_pct`` of its mid, is not priced: the combo is not made and the caller says why.
 """
 
 from __future__ import annotations
@@ -35,6 +35,8 @@ def leg_limit(
     """The limit of one leg, or ``None`` and the reason."""
     if quote is None:
         return None, "no live quote"
+    if quote.delayed:
+        return None, f"only a delayed quote for {quote.contract_id}"
     mid, half = quote.mid, quote.half_spread
     if mid is None or half is None or mid <= 0:
         return None, f"no two-sided quote for {quote.contract_id}"

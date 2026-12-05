@@ -124,10 +124,14 @@ def test_every_backend_runs_the_builtin_actions(registry):
 
 
 def test_default_jobs_validate_against_every_backend():
-    expected = {job.name for job in SchedulerConfig().jobs}
+    jobs = SchedulerConfig().jobs
+    # a job that ships off (backfill_topup) builds no spec, but its action
+    # must still exist on every backend so turning it on works anywhere
+    expected = {job.name for job in jobs if job.enabled}
     for registry in (LOCAL_ACTIONS, API_ACTIONS, IN_PROCESS_ACTIONS):
         specs = build_job_specs(SchedulerConfig(), env={}, actions=registry.names())
         assert {s.name for s in specs} == expected
+        assert {job.action for job in jobs} <= set(registry.names())
 
 
 def test_duplicate_job_names_rejected():

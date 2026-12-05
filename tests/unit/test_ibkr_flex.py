@@ -203,7 +203,9 @@ def test_option_eae_rows_become_option_events():
     [statement] = parse_flex_statements(EAE)
     kinds = [(e.kind, e.con_id, e.put_call, e.quantity) for e in statement.option_events]
     assert kinds == [("assignment", 1003, "P", 2.0), ("expiry", 1009, "C", -1.0)]
-    assert statement.option_events[0].event_id == "flex:U1:1003:2026-10-16:assignment"
+    # review item (b): the account id never goes into an id we store and show
+    assert statement.option_events[0].event_id == "flex:1003:2026-10-16:assignment"
+    assert all("U1" not in e.event_id for e in statement.option_events)
 
 
 def test_the_event_source_reads_the_removed_position():

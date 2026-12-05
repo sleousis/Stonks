@@ -15,7 +15,7 @@ calls a data vendor, so it needs ``lab.run``.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel
@@ -275,4 +275,6 @@ def _stored_counts(lake: Any, day: date) -> dict[str, tuple[int, str | None]]:
 
 
 def _as_date(value: Any) -> date:
-    return value.date() if hasattr(value, "date") and callable(value.date) else value
+    if isinstance(value, datetime):
+        return value.date()
+    return value

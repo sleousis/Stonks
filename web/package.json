@@ -43,7 +43,13 @@
     "typescript-eslint": "8.71.0",
     "vitest": "^5.0.3"
   },
+  "overrides": {
+    "zod": "^4.6.6"
+  },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
   }
 }

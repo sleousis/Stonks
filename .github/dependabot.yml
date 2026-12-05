@@ -26,15 +26,19 @@ updates:
       time: "06:00"
       timezone: Etc/UTC
     open-pull-requests-limit: 5
+    # The Angular packages move together in one group only: compiler-cli pins
+    # an exact @angular/compiler peer, so a split bump breaks npm ci.
     groups:
       angular:
         patterns: ["@angular/*", "@angular-devkit/*", "angular-eslint"]
       npm-dev:
         dependency-type: development
         update-types: [minor, patch]
+        exclude-patterns: ["@angular/*", "@angular-devkit/*", "angular-eslint"]
       npm-prod:
         dependency-type: production
         update-types: [minor, patch]
+        exclude-patterns: ["@angular/*", "@angular-devkit/*", "angular-eslint"]
     commit-message:
       prefix: "Bump"
 

@@ -22,7 +22,7 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "scipy>=1.14",
     "cryptography>=50.0.2",
-    "exchange-calendars>=4.13.2",
+    "exchange-calendars>=4.13.2,!=4.13.3",  # 4.13.3 cannot build XTAE (Tel Aviv)
     "filelock>=4.0.9",
     "pywebpush>=2.5.0",
     "argon2-cffi>=25.1.0",
