@@ -123,7 +123,7 @@ describe('SweepsPage', () => {
     expect(names).toEqual(['Momentum', 'Buy and hold', 'Economy filter']);
     const text = el.querySelector('app-sweep-result')!.textContent!;
     expect(text).toContain('2 of 2');
-    expect(text).toContain('n/a');
+    expect(text).toContain('Not available');
     expect(text).toContain('needs an inner strategy');
   });
 

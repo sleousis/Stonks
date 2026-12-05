@@ -67,7 +67,8 @@ describe('DataTable', () => {
       [...el.querySelectorAll('tbody tr')].map((tr) =>
         tr.querySelectorAll('td')[1].textContent?.trim(),
       );
-    expect(valueCells()).toEqual(['2 units', '10 units', '–']);
+    // An empty cell is the dash, read out as Not available (F115).
+    expect(valueCells()).toEqual(['2 units', '10 units', '–Not available']);
     el.querySelectorAll<HTMLButtonElement>('th button')[1].click();
     await fixture.whenStable();
     // Numbers sort high first: 10 before 2, not "2 units" before "10 units".

@@ -5,6 +5,7 @@ import type { GoLiveReport } from '../../api/models';
 import { checklistItems, traderChecks } from '../../shared/golive-checks';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { ValueText } from '../../shared/ui/value-text';
 
 /** Where the approval check read the trial result from, in plain words. */
 export function sourceWords(source: GoLiveReport['source']): string {
@@ -22,7 +23,7 @@ export function sourceWords(source: GoLiveReport['source']): string {
 @Component({
   selector: 'app-golive-check-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, HelpTip, StatusPill],
+  imports: [RouterLink, HelpTip, StatusPill, ValueText],
   template: `
     <p class="summary">
       @if (checks().failing.length === 0) {
@@ -78,7 +79,13 @@ export function sourceWords(source: GoLiveReport['source']): string {
                 <app-help-tip [term]="item.help" />
               }
             </dt>
-            <dd [class.num]="!item.text">{{ item.value }}</dd>
+            <dd [class.num]="!item.text">
+              @if (item.text) {
+                {{ item.value }}
+              } @else {
+                <app-value [text]="item.value" />
+              }
+            </dd>
           </div>
         }
       </dl>

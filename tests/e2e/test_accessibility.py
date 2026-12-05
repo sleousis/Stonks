@@ -20,6 +20,8 @@ pytestmark = pytest.mark.e2e
 ADMIN_PAGES = (
     "/",
     "/profile",
+    "/portfolios",
+    "/data/backfill",
     "/insights",
     "/insights/risk",
     "/lab/ledger",
@@ -75,6 +77,7 @@ TRADER_PAGES = (
     "/insights",
     "/insights/risk",
     "/profile",
+    "/portfolios",
     "/strategies",
     "/strategies?view=ranked",
     "/strategies?view=on-trial",

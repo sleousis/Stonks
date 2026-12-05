@@ -28,6 +28,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { humanize } from '../../shared/ui/param-form/param-spec';
 import { orderStatusView } from '../orders/order-status';
 import { formatBps, portfolioLive, portfolioName, triggerLabel } from './trades-format';
+import { ValueText } from '../../shared/ui/value-text';
 
 const NOTE_MAX = 4000;
 
@@ -48,6 +49,7 @@ interface CostLine {
   selector: 'app-trade-order-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ValueText,
     RouterLink,
     PageHeader,
     SideTag,

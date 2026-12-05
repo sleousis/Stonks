@@ -210,7 +210,8 @@ describe('OrdersListPage', () => {
       td.textContent?.trim(),
     );
     expect(costs[0]).toContain('1.25');
-    expect(costs[1]).toBe('–');
+    // The one empty mark, read out as Not available (F115).
+    expect(costs[1]).toBe('–Not available');
     expect(
       oldestDay([{ created_at: '2026-09-25T20:45:00Z' }, { created_at: '2026-09-20T01:00:00Z' }]),
     ).toBe('2026-09-20');

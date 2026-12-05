@@ -13,7 +13,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LabService } from '../../api/lab.service';
 import type { LedgerRunView } from '../../api/models';
 import { SystemService } from '../../api/system.service';
-import { formatDateTime, formatNumber } from '../../core/format/format';
+import { MISSING, formatDateTime, formatNumber } from '../../core/format/format';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { ExportButton } from '../../shared/ui/export-button';
@@ -33,9 +33,9 @@ export function className(classPath: string | null | undefined): string {
   return classPath.split(':').at(-1) ?? classPath;
 }
 
-/** A score for a table cell: 2 decimals, or n/a when the run has none. */
+/** A score for a table cell: 2 decimals, or the empty mark when the run has none. */
 export function scoreText(score: number | null | undefined): string {
-  return score == null || !Number.isFinite(score) ? 'n/a' : formatNumber(score, { digits: 2 });
+  return score == null || !Number.isFinite(score) ? MISSING : formatNumber(score, { digits: 2 });
 }
 
 /**

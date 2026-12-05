@@ -4,6 +4,26 @@ How to run Stonks every day and know when something breaks. Server setup, update
 
 Stonks needs no broker. To get a strategy's signals on Telegram with no broker at all, follow [without-a-broker.md](without-a-broker.md).
 
+## Local PC
+
+Stonks 1.0.0 runs on the owner's Windows PC, not on a server. A hidden scheduled task named `Stonks app` runs `stonks serve` on `127.0.0.1:8001`, with `STONKS_DATA_DIR` on the full EODHD lake and the backfill running inside the app. Setup, the start script and upgrades: [deploy.md](deploy.md#local-pc-without-docker). There is no GitHub deploy, so the Deploy workflow skips after each release.
+
+| Task | Command (PowerShell, from `C:\Git\Stonks`) |
+|------|-------------------------------------------|
+| Is the app up? | `curl http://127.0.0.1:8001/api/health` |
+| Start or stop it | `Start-ScheduledTask -TaskName 'Stonks app'`, `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Backfill progress | `uv run stonks ingest backfill status --server http://127.0.0.1:8001` |
+| Pause or resume the backfill | `uv run stonks ingest backfill pause --server http://127.0.0.1:8001`, then `resume` |
+| Backup while it runs | `uv run stonks backup backup --server http://127.0.0.1:8001` |
+| Run a job now | The console's Schedule page, or `POST /api/schedule/{job}/run-now` with the `in_process` scheduler backend |
+
+Rules for this setup:
+
+- The app is the lake's only writer, and DuckDB lets no other process open the lake while it runs. CLI commands that use the lake go through `--server` or the API, or wait until the task is stopped.
+- Commands for this app need `$env:STONKS_DATA_DIR` set to the same folder, and an admin `STONKS_API_TOKEN` when they call the app.
+- Pause the backfill before stopping the task. A hard stop is safe (the crash guard retries a unit left in flight), but a pause stops between two write batches.
+- The task starts at sign-in, so the PC must stay on and signed in for the daily jobs.
+
 ## The daily loop
 
 ```mermaid
@@ -303,7 +323,7 @@ A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet
 
 ## Full backfill
 
-On an EODHD All-in-one plan, `uv run stonks ingest backfill run` fills the lake with every exchange, every symbol (delisted too), daily history, splits and dividends, fundamentals, index members, exchange hours and holidays, Treasury rates, IPO and split calendars, identifiers, calendars, macro, FX, news and intraday bars. Free sources (SEC EDGAR, IBKR borrow rates, DefiLlama TVL) run outside the EODHD budget. It runs for days inside a daily call budget and resumes where it stopped. `stonks ingest backfill status` shows the progress. Set `STONKS_EODHD_PLAN=all_in_one` first and stop `stonks serve` while it runs. Details: [backfill.md](backfill.md).
+On an EODHD All-in-one plan, `uv run stonks ingest backfill run` fills the lake with every exchange, every symbol (delisted too), daily history, splits and dividends, fundamentals, index members, exchange hours and holidays, Treasury rates, IPO and split calendars, identifiers, calendars, macro, FX, news and intraday bars. Free sources (SEC EDGAR, IBKR borrow rates, DefiLlama TVL) run outside the EODHD budget. It runs for days inside a daily call budget and resumes where it stopped. `stonks ingest backfill status` shows the progress. Set `STONKS_EODHD_PLAN=all_in_one` first. Run it as its own process only while `stonks serve` is stopped, or let the app run it (`STONKS_BACKFILL_IN_APP=true`, then `stonks ingest backfill start`), as the [local PC](#local-pc) setup does. Details: [backfill.md](backfill.md#running-it-inside-the-app).
 
 ## Data quality
 
@@ -734,7 +754,7 @@ PUT /api/portfolios/{id}/live/allocation        {"amount": 2500, "currency": "US
 PUT /api/portfolios/{id}/live/account-profile   {"jurisdiction": "us", "account_type": "cash"}
 ```
 
-- In the console: Profile, then Real-money settings next to the broker portfolio. The page also lists which safeguards and account rules act on it (`GET /api/portfolios/{id}/live/rules`). Gateway health and the reconcile reports show on Health (`GET /api/brokers/gateways`, `GET /api/reconcile/reports`).
+- In the console: Portfolio, then Portfolios, then Real-money settings next to the broker portfolio. The page also lists which safeguards and account rules act on it (`GET /api/portfolios/{id}/live/rules`). Gateway health and the reconcile reports show on Health (`GET /api/brokers/gateways`, `GET /api/reconcile/reports`).
 - The allocation is the most Stonks may hold in the book. There are no automatic steps. A bad week alerts but never changes it.
 - The profile picks the account rules: `us`, `eu` or `uk`, `cash` (default) or `margin`, `retail` (default) or `professional`. Shorts need a margin account.
 - The jurisdiction and base currency are stored once, in the tax settings and the portfolio (see [tax.md](tax.md)). Saving the profile updates them, and the tax settings page shows the same values.

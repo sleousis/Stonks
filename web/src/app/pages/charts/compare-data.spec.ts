@@ -85,6 +85,6 @@ describe('compare data', () => {
       sharpe: '1.2',
       tone: 'gain',
     });
-    expect(rows[1]).toMatchObject({ sharpe: 'n/a', tone: 'loss' });
+    expect(rows[1]).toMatchObject({ sharpe: '–', tone: 'loss' });
   });
 });

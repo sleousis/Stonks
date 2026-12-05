@@ -126,7 +126,7 @@ describe('ResearchSessionPage', () => {
     expect(cards[0].querySelector('details')?.textContent).toContain('momentum');
 
     expect(cards[1].textContent).toContain('The test window starts before the model cutoff.');
-    expect(cards[1].textContent).toContain('n/a');
+    expect(cards[1].textContent).toContain('Not available');
     expect(cards[1].querySelector('a[href^="/lab/ledger/"]')).toBeNull();
     expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/lab/research');
   });

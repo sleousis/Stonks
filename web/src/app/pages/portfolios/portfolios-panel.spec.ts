@@ -71,7 +71,8 @@ describe('PortfoliosPanel', () => {
     const el = await render();
     const links = [...el.querySelectorAll<HTMLAnchorElement>('.books li a')];
     expect(links.map((a) => a.textContent?.trim())).toEqual(['Real-money settings']);
-    expect(links[0].getAttribute('href')).toBe('/profile/live/pf_2');
+    // Straight to its Going live page, not through the old address (F3).
+    expect(links[0].getAttribute('href')).toBe('/going-live?portfolio=pf_2');
   });
 
   it('opens a paper portfolio and reloads the picker', async () => {

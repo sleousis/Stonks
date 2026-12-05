@@ -26,6 +26,7 @@ import { commonIntervals, kindLabel, runStatusLabel, updateOutcome } from './dat
 import { type CoveragePick, CoveragePanel } from './coverage-panel';
 import { IngestPanel } from './ingest-panel';
 import { IngestRunsPanel } from './ingest-runs-panel';
+import { DataTabs } from './data-tabs';
 import { priceFreshnessLine } from './freshness';
 import { InstrumentSearch } from './instrument-search';
 import { PricePanel } from './price-panel';
@@ -53,6 +54,7 @@ const FRESHNESS_LIMIT = 500;
     PricePanel,
     IngestPanel,
     IngestRunsPanel,
+    DataTabs,
   ],
   templateUrl: './data.page.html',
   styleUrl: './data.page.scss',

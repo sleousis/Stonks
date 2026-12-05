@@ -112,7 +112,7 @@ describe('GoliveCheckList', () => {
     );
   });
 
-  it('shows the checklist a reviewer reads, nulls as n/a, in trader words', () => {
+  it('shows the checklist a reviewer reads, nulls as a dash read as Not available', () => {
     const el = render(report(true));
     const items = Array.from(el.querySelectorAll('.checklist-grid > div')).map((d) =>
       d.textContent!.replace(/\s+/g, ' ').trim(),
@@ -120,13 +120,17 @@ describe('GoliveCheckList', () => {
     expect(items).toEqual([
       'Trials of this class 140',
       'Deflated Sharpe 0.972',
-      'PBO n/a',
+      'PBO –Not available',
       'Excess CAGR +3.10%',
       'Minimum capital $4.2K',
-      'Skipped by whole shares n/a',
+      'Skipped by whole shares –Not available',
       'Hypothesis Recent winners keep winning for a while.',
       'Premortem Not recorded',
     ]);
+    const pbo = el.querySelectorAll('.checklist-grid dd')[2];
+    expect(pbo.querySelector('[aria-hidden="true"]')?.textContent).toBe('–');
+    expect(pbo.querySelector('.visually-hidden')?.textContent).toBe('Not available');
+    expect(el.textContent).not.toContain('n/a');
     expect(el.textContent).toContain('Before you approve');
     expect(el.textContent).not.toMatch(/shadow|promot|regist|go live/i);
   });
@@ -154,6 +158,38 @@ describe('GoliveCheckList', () => {
     expect(labels.length).toBe(4);
     expect(pill(labels[0])).toBe('Failed');
     for (const l of labels.slice(1)) expect(pill(l)).toBe('Not yet');
+  });
+
+  it('reads a neutral Not yet, never a red 0.00%, while check data is missing (F51)', () => {
+    const missing = checkRow({
+      name: 'within_mc_band',
+      passed: false,
+      value: 0,
+      limit: null,
+      detail: 'no Monte Carlo report',
+    });
+    expect(missing.value).toBe('Not yet');
+    expect(missing.failed).toBe(false);
+    const noDays = checkRow({
+      name: 'max_drawdown',
+      passed: false,
+      value: 0,
+      limit: 0.15,
+      detail: 'no paper results yet',
+    });
+    expect(noDays.value).toBe('Not yet');
+    expect(noDays.failed).toBe(false);
+    const measured = checkRow({
+      name: 'max_drawdown',
+      passed: false,
+      value: 0.22,
+      limit: 0.15,
+      detail: 'max drawdown 22%',
+    });
+    expect(measured.value).toBe('22.00%');
+    expect(measured.failed).toBe(true);
+    // A passing flat trial still reads its figure.
+    expect(checkRow({ ...report(true).checks[2], value: 0 }).value).toBe('0.00%');
   });
 
   it('names where the trial result came from', () => {

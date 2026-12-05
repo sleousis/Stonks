@@ -7,10 +7,11 @@ Run with ``uv run pytest -m e2e tests/e2e`` (see docs/testing.md).
 from __future__ import annotations
 
 import re
+import secrets
 
 import pyotp
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import Page, expect
 
 from tests.e2e.conftest import Visit
 from tests.e2e.ticker_field import add_tickers, ticker_field
@@ -19,12 +20,15 @@ pytestmark = pytest.mark.e2e
 
 
 def test_first_sign_in_enrols_totp_then_signs_in_with_a_code(browse, stack, viewport):
-    person = stack.add_person("trader", f"new-{viewport}@e2e.test", f"New {viewport.title()}")
+    # A new address per run, so the journey can repeat on one stack (--count).
+    email = f"new-{viewport}-{secrets.token_hex(4)}@e2e.test"
+    person = stack.add_person("trader", email, f"New {viewport.title()}")
     v: Visit = browse()
     page = v.go("/")
     # Signed out, the console opens on the landing page, which takes the
     # password and hands the second factor to /login.
     expect(page).to_have_url(re.compile(r"/landing"))
+    wait_for_landing_replay(page)
     v.check_page("landing")
 
     page.get_by_label("Email").fill(person.email)
@@ -106,6 +110,7 @@ def test_sign_in_from_the_landing_ticket_through_the_second_factor(browse, stack
     ticket.get_by_role("button", name="Sign in").click()
     expect(ticket.get_by_role("alert")).to_be_visible()
     expect(page).to_have_url(re.compile(r"/landing"))
+    wait_for_landing_replay(page)
     v.check_page("landing-refused")
 
     page.get_by_label("Password").fill(person.password)
@@ -180,6 +185,18 @@ def test_old_addresses_land_on_their_new_pages(browse, stack, viewport):
     expect(page.get_by_role("heading", level=1)).to_have_text("Strategies")
     expect(page.locator("main")).not_to_contain_text("No access")
     trader.check_page("moved-review-for-a-trader")
+
+
+def wait_for_landing_replay(page: Page) -> None:
+    """Wait until the landing page's sample day has printed to the end.
+
+    The replay runs about 8 s after load (longer on slow frames, its clock
+    never jumps more than 0.1 s a frame), and each tape row flashes as it
+    prints. The page check waits only 5 s for animations to rest, which the
+    replay overran on a busy CI runner. When the day is done the flow layer
+    gets ``settled`` and nothing finite moves any more.
+    """
+    expect(page.locator(".flow")).to_have_class(re.compile(r"\bsettled\b"), timeout=30_000)
 
 
 def sign_out(v: Visit) -> None:

@@ -142,7 +142,7 @@ describe('factor display helpers', () => {
     expect(warmupText(0)).toBe('None');
     expect(warmupText(1)).toBe('1 bar');
     expect(warmupText(252)).toBe('252 bars');
-    expect(warmupText(null)).toBe('n/a');
+    expect(warmupText(null)).toBe('–');
     expect(historyText(252)).toBe('1 year of history');
     expect(historyText(63)).toBe('3 months of history');
     expect(historyText(5)).toBe('5 days of history');

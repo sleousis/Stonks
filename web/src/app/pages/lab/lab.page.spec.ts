@@ -625,7 +625,7 @@ describe('LabPage', () => {
       n.textContent!.trim(),
     );
     expect(names).toEqual(['Momentum', 'Buy and hold', 'Economy filter']);
-    expect(el.querySelector('app-sweep-result')!.textContent).toContain('n/a');
+    expect(el.querySelector('app-sweep-result')!.textContent).toContain('Not available');
   });
 
   it('shows a note instead of Run to someone without lab access', async () => {

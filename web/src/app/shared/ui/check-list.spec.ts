@@ -41,4 +41,44 @@ describe('CheckList', () => {
     ]);
     expect(el.textContent).toContain('Not enough data yet');
   });
+
+  it('opens the failures behind a failed check inline (F82)', () => {
+    const el = render([
+      {
+        key: 'f',
+        title: 'Recent data update failures',
+        state: 'failed',
+        failures: [
+          { key: '7', when: '26 Sep 06:00', text: 'Daily prices: HTTP 402', link: null },
+          { key: '8', when: '26 Sep 07:00', text: 'Splits: timeout', link: '/data' },
+        ],
+      },
+      { key: 'p', title: 'Prices fresh', state: 'passed', failures: [] },
+    ]);
+    const more = el.querySelector('li details')!;
+    expect(more.hasAttribute('open')).toBe(false);
+    expect(more.querySelector('summary')!.textContent).toContain('Show the 2 failures');
+    const items = [...more.querySelectorAll('li')].map((li) =>
+      li.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(items).toEqual([
+      '26 Sep 06:00, Daily prices: HTTP 402',
+      '26 Sep 07:00, Splits: timeout',
+    ]);
+    expect(more.querySelector('a')!.getAttribute('href')).toBe('/data');
+    expect(el.querySelectorAll('details').length).toBe(1);
+  });
+
+  it('takes a custom summary for the failures', () => {
+    const el = render([
+      {
+        key: 'f',
+        title: 'Recent data update failures',
+        state: 'failed',
+        failuresLabel: 'Show the failed update',
+        failures: [{ key: '7', when: 'now', text: 'x' }],
+      },
+    ]);
+    expect(el.querySelector('summary')!.textContent).toContain('Show the failed update');
+  });
 });

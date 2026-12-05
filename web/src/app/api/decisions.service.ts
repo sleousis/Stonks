@@ -7,6 +7,8 @@ export interface DecisionQuery {
   portfolioId?: string | null;
   ticker?: string | null;
   strategyId?: string | null;
+  /** One trading run. */
+  tickId?: string | null;
   limit?: number;
 }
 
@@ -24,6 +26,7 @@ export class DecisionsService {
           portfolio_id: q.portfolioId || undefined,
           ticker: q.ticker || undefined,
           strategy_id: q.strategyId || undefined,
+          tick_id: q.tickId || undefined,
           limit: q.limit ?? 20,
         },
       }),

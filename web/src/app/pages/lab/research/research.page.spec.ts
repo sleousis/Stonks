@@ -54,7 +54,7 @@ describe('research helpers', () => {
   it('formats budgets and data in plain words', () => {
     expect(minutesText(600)).toBe('10 min');
     expect(minutesText(20)).toBe('under 1 min');
-    expect(minutesText(null)).toBe('n/a');
+    expect(minutesText(null)).toBe('–');
     expect(usedOf(40, 200)).toBe('40 of 200');
     expect(universeText('sp500', [])).toBe('The sp500 universe');
     expect(universeText(null, ['AAA.US'])).toBe('1 ticker: AAA.US');

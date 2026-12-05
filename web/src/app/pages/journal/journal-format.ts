@@ -1,17 +1,17 @@
 import { strategyDisplayName } from '../../shared/strategy-names';
-import { formatNumber, formatPercent } from '../../core/format/format';
+import { MISSING, formatNumber, formatPercent } from '../../core/format/format';
 
-/** An R multiple ("+2.0R"), or "n/a" when no stop is known. */
+/** An R multiple ("+2.0R"), or the empty mark when no stop is known. */
 export function formatR(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return 'n/a';
+  if (value === null || value === undefined || !Number.isFinite(value)) return MISSING;
   // Round first, so a tiny loss reads 0.0R, never -0.0R.
   const r = Math.round(value * 10) / 10 || 0;
   return `${r > 0 ? '+' : ''}${r.toFixed(1)}R`;
 }
 
-/** An excursion or efficiency as a percent, or "n/a". */
+/** An excursion or efficiency as a percent, or the empty mark. */
 export function formatShare(value: number | null | undefined, signed = false): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return 'n/a';
+  if (value === null || value === undefined || !Number.isFinite(value)) return MISSING;
   return formatPercent(value, { digits: 1, signed });
 }
 
@@ -22,7 +22,7 @@ export function formatRate(value: number | null | undefined): string {
 
 /** A profit factor with two decimals: "2.85". */
 export function formatProfitFactor(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return 'n/a';
+  if (value === null || value === undefined || !Number.isFinite(value)) return MISSING;
   return formatNumber(value, { digits: 2 });
 }
 
@@ -33,7 +33,7 @@ export function plural(n: number, word: string): string {
 
 /** Holding time in plain words. */
 export function formatHolding(days: number): string {
-  if (!Number.isFinite(days) || days < 0) return 'n/a';
+  if (!Number.isFinite(days) || days < 0) return MISSING;
   if (days < 1) {
     const hours = Math.round(days * 24);
     return hours <= 1 ? 'Under an hour' : `${hours} hours`;

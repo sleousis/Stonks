@@ -59,6 +59,8 @@ describe('DataQualityPage', () => {
     expect(el.textContent).toContain('assets differ');
     const link = el.querySelector<HTMLAnchorElement>('app-data-table a')!;
     expect(link.getAttribute('href')).toBe('/data?instrument=AAPL.US');
+    // A view of System > Data, beside Prices and Backfill.
+    expect(el.querySelector('app-data-tabs a[href="/data/backfill"]')).not.toBeNull();
   });
 
   it('filters by ticker and severity and says when nothing matches', async () => {

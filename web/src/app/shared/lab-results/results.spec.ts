@@ -111,22 +111,22 @@ describe('BacktestResultView with Phase 9 figures', () => {
     return { el: fixture.nativeElement as HTMLElement, engine };
   }
 
-  it('shows risk and trade figures, nulls as n/a', async () => {
+  it('shows risk and trade figures, nulls as the empty mark', async () => {
     const { el } = await render();
     expect(tiles(el)['Trades']).toBe('12');
     expect(figures(el.querySelector('[aria-labelledby="bt-risk-title"]'))).toEqual({
       Sortino: '2.1',
-      Calmar: 'n/a',
+      Calmar: '–Not available',
       'Ulcer index': '0.012',
       'VaR 95%': '-2.10%',
-      'ES 95%': 'n/a',
+      'ES 95%': '–Not available',
       'Longest drawdown': '3 bars',
     });
     expect(figures(el.querySelector('[aria-labelledby="bt-trades-title"]'))).toEqual({
       Trades: '12 + 1 open',
       'Win rate': '58.33%',
       Expectancy: '+$36.67',
-      'Payoff ratio': 'n/a',
+      'Payoff ratio': '–Not available',
       'Avg holding time': '4.5 bars',
       Turnover: '6.2×',
       'Cost drag': '0.31%',
@@ -139,7 +139,7 @@ describe('BacktestResultView with Phase 9 figures', () => {
     expect(bench['Excess CAGR']).toBe('+3.10%');
     expect(bench['Alpha']).toBe('+5.20%');
     expect(bench['Beta']).toBe('0.8');
-    expect(bench['Information ratio']).toBe('n/a');
+    expect(bench['Information ratio']).toBe('–Not available');
     expect(bench['Up capture']).toBe('1.1×');
     expect(bench['Down capture']).toBe('0.7×');
     expect(el.textContent).toContain('SPY.US');
@@ -164,7 +164,9 @@ describe('BacktestResultView with Phase 9 figures', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('No benchmark for this run');
     expect(el.textContent).toContain('No trade statistics');
-    expect(figures(el.querySelector('[aria-labelledby="bt-risk-title"]'))['Sortino']).toBe('n/a');
+    expect(figures(el.querySelector('[aria-labelledby="bt-risk-title"]'))['Sortino']).toBe(
+      '–Not available',
+    );
   });
 });
 
@@ -182,8 +184,8 @@ describe('LabRunResultView', () => {
     expect(tiles(el)).toEqual({
       'Best score': '1.12',
       // Older results carry no counts.
-      'Settings tried': 'n/a',
-      'Settings tried in all runs': 'n/a',
+      'Settings tried': '–Not available',
+      'Settings tried in all runs': '–Not available',
     });
     // One plain verdict, naming what failed. No Status tile repeats it.
     const plain = el.querySelector('.plain')!.textContent!;
@@ -265,7 +267,7 @@ describe('LabRunResultView', () => {
     expect(formatMetric('oos_return', 0.1)).toBe('10.00%');
     expect(formatMetric('p_value', 0.01234)).toBe('0.012');
     expect(formatMetric('n_splits', 4)).toBe('4');
-    expect(formatMetric('score', null)).toBe('n/a');
+    expect(formatMetric('score', null)).toBe('–');
     expect(formatMetric('p95_max_dd', 0.18)).toBe('18.00%');
     expect(formatMetric('return_to_dd', 2.4)).toBe('2.4×');
     expect(formatMetric('break_even_multiple', 4.5)).toBe('4.5×');
@@ -290,7 +292,7 @@ describe('LabRunResultView', () => {
     expect(rows[1].querySelector(':scope > dl')!.textContent).toContain(
       'Chance the best setting was luck',
     );
-    expect(rows[1].querySelector(':scope > dl')!.textContent).toContain('n/a');
+    expect(rows[1].querySelector(':scope > dl')!.textContent).toContain('Not available');
     expect(rows[2].querySelector(':scope > dl')!.textContent).toContain('Bad case worst drop');
     expect(rows[2].querySelector(':scope > dl')!.textContent).toContain('18.00%');
     expect(rows[3].querySelector(':scope > dl')!.textContent).toContain('Costs it can bear');

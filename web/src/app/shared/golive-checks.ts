@@ -41,6 +41,11 @@ export interface CheckRow {
   name: GoLiveCheckName;
   label: string;
   passed: boolean;
+  /**
+   * A measured bad result (red Failed). An open check that only waits for
+   * data or time is not failed: it reads a neutral Not yet (F51).
+   */
+  failed: boolean;
   measures: string;
   value: string;
   limit: string;
@@ -62,8 +67,12 @@ function drawdown(v: number | null): string {
   return formatPercent(v === 0 ? 0 : v);
 }
 
+/** The value of an open check that waits for data, never a red 0.00% (F51). */
+export const NOT_YET = 'Not yet';
+
 /** A check's value and limit as the gate compares them. */
 export function checkRow(c: GoLiveCheckView, strategyId?: string): CheckRow {
+  const failed = isFailedCheck(c);
   let value = MISSING;
   let limit = MISSING;
   switch (c.name) {
@@ -100,10 +109,13 @@ export function checkRow(c: GoLiveCheckView, strategyId?: string): CheckRow {
     case 'status':
       break;
   }
+  // A measured check that failed without a measurement: its data is missing.
+  if (!c.passed && !failed && MEASURED_CHECKS.has(c.name)) value = NOT_YET;
   return {
     name: c.name,
     label: CHECK_LABELS[c.name] ?? c.name,
     passed: c.passed,
+    failed,
     measures: CHECK_MEASURES[c.name] ?? '',
     value,
     limit,
@@ -198,7 +210,8 @@ export interface ChecklistItem {
 
 /**
  * The checklist a reviewer reads before approving (it never
- * changes the verdict). Nothing recorded shows as "Not recorded".
+ * changes the verdict). A missing figure is the en dash, read out as "Not
+ * available"; missing text shows as "Not recorded".
  */
 export function checklistItems(c: PromotionChecklistView | undefined): ChecklistItem[] {
   const list = c ?? {};
@@ -210,7 +223,7 @@ export function checklistItems(c: PromotionChecklistView | undefined): Checklist
   ): ChecklistItem => {
     const v = list[key];
     const recorded = typeof v === 'number' && Number.isFinite(v);
-    return { key, label, help, value: recorded ? format(v) : 'n/a', text: false, recorded };
+    return { key, label, help, value: recorded ? format(v) : MISSING, text: false, recorded };
   };
   const text = (key: 'hypothesis' | 'premortem', label: string): ChecklistItem => {
     const v = (list[key] ?? '').trim();

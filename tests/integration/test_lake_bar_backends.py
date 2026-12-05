@@ -318,3 +318,56 @@ def test_export_database_can_switch_the_copy_to_parquet(tmp_path):
     with DuckDBLake(tmp_path / "copy" / "lake.duckdb", read_only=True) as copy:
         assert copy.bar_backend == "parquet"
         pd.testing.assert_frame_equal(_everything(copy), expected)
+
+
+# ---- opening a Parquet lake is cheap -------------------------------------------
+#
+# Binding a view over ``read_parquet(<glob>)`` lists every partition file.
+# On the full EODHD lake (330,000 tickers, millions of files) that took
+# minutes on every lake open, app startup included. The ``bars`` view
+# binds against one file and only reads the glob when a query runs.
+
+
+def _view_sql(con: duckdb.DuckDBPyConnection, name: str) -> str:
+    row = con.execute("SELECT sql FROM duckdb_views() WHERE view_name = ?", [name]).fetchone()
+    assert row is not None, f"no {name} view"
+    return row[0]
+
+
+def test_opening_a_parquet_lake_does_not_list_the_bar_partitions(tmp_path):
+    path = tmp_path / "lake.duckdb"
+    with DuckDBLake(path, bar_backend="parquet") as lk:
+        lk.migrate()
+        _fill(lk)
+    with DuckDBLake(path) as lk:
+        sql = _view_sql(lk.con, "bars")
+        # the view names no glob: it resolves the file pattern per query
+        assert "*" not in sql
+        assert "getvariable" in sql
+        # and still sees every bar, including bars written after the open
+        assert lk.count_rows("bars") == 90 * 2 + 60 + 10
+        lk.upsert_prices(_daily("C.US", date(2024, 1, 1), 5))
+        assert lk.count_rows("prices") == 185
+
+
+def test_open_bar_reader_does_not_list_the_bar_partitions(tmp_path):
+    with DuckDBLake(tmp_path / "lake.duckdb", bar_backend="parquet") as lk:
+        lk.migrate()
+        _fill(lk)
+    reader = open_bar_reader(tmp_path / "bars")
+    try:
+        assert "*" not in _view_sql(reader, "bars")
+        assert reader.execute("SELECT COUNT(*) FROM prices").fetchone()[0] == 180
+    finally:
+        reader.close()
+
+
+def test_a_parquet_lake_without_its_sentinel_still_opens(tmp_path):
+    path = tmp_path / "lake.duckdb"
+    with DuckDBLake(path, bar_backend="parquet") as lk:
+        lk.migrate()
+        _fill(lk)
+    sentinel = tmp_path / "bars" / "interval=_" / "ticker=_" / "year=0" / "part-0.parquet"
+    sentinel.unlink()
+    with DuckDBLake(path, read_only=True) as ro:
+        assert ro.count_rows("bars") == 90 * 2 + 60 + 10

@@ -268,7 +268,7 @@ describe('OptionsPage', () => {
     expect(bt.textContent).toContain('Checks failed');
     expect(bt.textContent).toContain('never evidence');
     expect(bt.textContent).toContain('1.20%');
-    expect(bt.textContent).toContain('n/a');
+    expect(bt.textContent).toContain('Not available');
     const checks = [...bt.querySelectorAll('.checks li')].map((li) => li.textContent!);
     expect(checks[0]).toContain('Out of sample');
     expect(checks[1]).toContain('Doubled fees');

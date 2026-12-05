@@ -55,6 +55,10 @@ def _status_dialog_reason(dialog):
 
 
 def test_strategies_views_all_ranked_on_trial_and_to_review(browse, stack, viewport):
+    # Its own strategy on trial: the promote journey in test_journeys.py
+    # approves the seeded shadow ones, and it may run first on another worker.
+    shadow = f"bah_trial_{viewport}"
+    _register_shadow(stack, shadow)
     admin: Visit = browse(stack.admin)
     page = admin.go("/strategies")
     expect(page.get_by_role("heading", level=1)).to_have_text("Strategies")
@@ -78,12 +82,12 @@ def test_strategies_views_all_ranked_on_trial_and_to_review(browse, stack, viewp
     page.get_by_role("group", name="Status").get_by_role("button").filter(
         has_text=re.compile(r"^\s*On trial")
     ).click()
-    expect(table.locator(f"a[href='/strategies/{SHADOW_IDS[viewport]}']")).to_be_visible()
+    expect(table.locator(f"a[href='/strategies/{shadow}']")).to_be_visible()
     expect(table.locator(f"a[href='/strategies/{sid}']")).to_have_count(0)
     page.locator("#strategy-search").fill("no strategy is called this")
     expect(page.get_by_text("No matches")).to_be_visible()
     page.get_by_role("button", name="Clear search").click()
-    expect(table.locator(f"a[href='/strategies/{SHADOW_IDS[viewport]}']")).to_be_visible()
+    expect(table.locator(f"a[href='/strategies/{shadow}']")).to_be_visible()
 
     # Ranked: nothing has trial days on a fresh stack, so nothing has a rank yet.
     _view_tab(page, "Ranked").click()
@@ -107,7 +111,6 @@ def test_strategies_views_all_ranked_on_trial_and_to_review(browse, stack, viewp
     expect(page).to_have_url(re.compile(r"[?&]view=review"))
     review = page.locator("app-review-view")
     queue = review.locator("section.queue")
-    shadow = SHADOW_IDS[viewport]
     expect(queue.locator(f"a[href='/strategies/{shadow}?tab=review']")).to_be_visible()
     expect(review.locator("details.approved-group")).not_to_have_attribute("open", "")
     # Paper money only on this stack: the stamp says so (F116).

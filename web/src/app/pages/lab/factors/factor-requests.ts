@@ -1,3 +1,4 @@
+import { MISSING } from '../../../core/format/format';
 import type {
   FactorTearSheetRequest,
   FactorValuesRequest,
@@ -226,7 +227,7 @@ export function directionText(direction: number): string {
 
 /** "252 bars" of warm-up, or "none". */
 export function warmupText(bars: number | null | undefined): string {
-  if (bars == null) return 'n/a';
+  if (bars == null) return MISSING;
   if (bars === 0) return 'None';
   return `${bars} ${bars === 1 ? 'bar' : 'bars'}`;
 }

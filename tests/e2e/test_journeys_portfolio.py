@@ -93,14 +93,14 @@ def lift_halts_after(stack):
         )
 
 
-# ---- Profile: portfolios -------------------------------------------------------------
+# ---- Portfolio > Portfolios -------------------------------------------------------------
 
 
-def test_profile_opens_and_renames_a_paper_portfolio(browse, stack, viewport):
+def test_portfolios_opens_and_renames_a_paper_portfolio(browse, stack, viewport):
     person = fresh_person(stack, "trader", f"books-{viewport}@e2e.test", "Bo Oks")
     v = sign_in(browse, person)
-    page = v.go("/profile#portfolios")
-    panel = page.locator("#portfolios")
+    page = v.go("/portfolios")
+    panel = page.locator("app-portfolios-panel")
     form = panel.locator("form", has=page.get_by_role("heading", name="New paper portfolio"))
 
     # A starting amount below 1 is refused before anything is sent.
@@ -114,7 +114,7 @@ def test_profile_opens_and_renames_a_paper_portfolio(browse, stack, viewport):
     form.get_by_role("button", name="Open portfolio").click()
     expect(toast(page, f"Opened {name}")).to_be_visible()
     expect(panel).to_contain_text(name)
-    v.check_page("profile-portfolios")
+    v.check_page("portfolios")
 
     panel.get_by_role("button", name=f"Rename {name}").click()
     sheet = page.get_by_role("dialog", name=f"Rename {name}?")

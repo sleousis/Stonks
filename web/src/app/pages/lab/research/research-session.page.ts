@@ -13,7 +13,7 @@ import { RouterLink } from '@angular/router';
 import type { ResearchProposalView } from '../../../api/models';
 import { ResearchService } from '../../../api/research.service';
 import { ApiError } from '../../../core/http/api-error';
-import { formatDate, formatDateTime, formatNumber } from '../../../core/format/format';
+import { MISSING, formatDate, formatDateTime, formatNumber } from '../../../core/format/format';
 import { autoRefresh } from '../../../shared/auto-refresh';
 import { testLabel } from '../../../shared/lab-results/survival-tests';
 import { PageHeader } from '../../../shared/ui/page-header';
@@ -22,6 +22,7 @@ import { StatusPill } from '../../../shared/ui/status-pill';
 import { LabNav } from '../lab-nav';
 import { className, scoreText } from '../ledger.page';
 import { argText, minutesText, universeText, usedOf } from './research-format';
+import { ValueText } from '../../../shared/ui/value-text';
 
 interface TestLine {
   id: string;
@@ -49,7 +50,16 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
 @Component({
   selector: 'app-research-session-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PageHeader, LabNav, StatusPill, EmptyState, ErrorState, LoadingState],
+  imports: [
+    ValueText,
+    RouterLink,
+    PageHeader,
+    LabNav,
+    StatusPill,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+  ],
   template: `
     <app-page-header
       [title]="heading()"
@@ -166,7 +176,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
                     </div>
                     <div>
                       <dt>Test window starts</dt>
-                      <dd>{{ p.validation }}</dd>
+                      <dd><app-value [text]="p.validation" /></dd>
                     </div>
                     <div>
                       <dt>Settings tried</dt>
@@ -174,11 +184,11 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
                     </div>
                     <div>
                       <dt>Best score</dt>
-                      <dd class="num">{{ p.score }}</dd>
+                      <dd class="num"><app-value [text]="p.score" /></dd>
                     </div>
                     <div>
                       <dt>Compute</dt>
-                      <dd class="num">{{ p.compute }}</dd>
+                      <dd class="num"><app-value [text]="p.compute" /></dd>
                     </div>
                   </dl>
                   @if (p.tests.length) {
@@ -430,7 +440,7 @@ export class ResearchSessionPage {
     return {
       ...p,
       name: className(p.class_path) || 'No strategy named',
-      validation: p.validation_start ? formatDate(p.validation_start) : 'n/a',
+      validation: p.validation_start ? formatDate(p.validation_start) : MISSING,
       trialsText:
         p.budget != null ? usedOf(p.trials, p.budget) : formatNumber(p.trials, { digits: 0 }),
       score: scoreText(p.best_score),

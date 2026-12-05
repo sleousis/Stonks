@@ -13,6 +13,7 @@ import { numOrNa, pctOrNa } from '../../../shared/lab-results/result-figures';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { StatTile } from '../../../shared/ui/stat-tile';
 import { directionText, divergingColor, maxMagnitude } from './factor-requests';
+import { ValueText } from '../../../shared/ui/value-text';
 
 export const MONTHS = [
   'Jan',
@@ -64,7 +65,7 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 @Component({
   selector: 'app-factor-tearsheet-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, StatTile, TimeSeriesChart],
+  imports: [ValueText, DataTable, TableCell, StatTile, TimeSeriesChart],
   template: `
     @let r = result();
     <div class="tiles tile-grid">
@@ -113,19 +114,25 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
             <span class="num">{{ bars(h.horizon) }}</span>
           </ng-template>
           <ng-template appCell="mean_ic" [appCellOf]="horizons()" let-h>
-            <span class="num" [class.na]="na(h.mean_ic)">{{ ic(h.mean_ic) }}</span>
+            <span class="num" [class.na]="na(h.mean_ic)"><app-value [text]="ic(h.mean_ic)" /></span>
           </ng-template>
           <ng-template appCell="icir" [appCellOf]="horizons()" let-h>
-            <span class="num" [class.na]="na(h.icir)">{{ num(h.icir) }}</span>
+            <span class="num" [class.na]="na(h.icir)"><app-value [text]="num(h.icir)" /></span>
           </ng-template>
           <ng-template appCell="hit_rate" [appCellOf]="horizons()" let-h>
-            <span class="num" [class.na]="na(h.hit_rate)">{{ pct(h.hit_rate) }}</span>
+            <span class="num" [class.na]="na(h.hit_rate)"
+              ><app-value [text]="pct(h.hit_rate)"
+            /></span>
           </ng-template>
           <ng-template appCell="t_stat_hac" [appCellOf]="horizons()" let-h>
-            <span class="num" [class.na]="na(h.t_stat_hac)">{{ num(h.t_stat_hac) }}</span>
+            <span class="num" [class.na]="na(h.t_stat_hac)"
+              ><app-value [text]="num(h.t_stat_hac)"
+            /></span>
           </ng-template>
           <ng-template appCell="spread_mean" [appCellOf]="horizons()" let-h>
-            <span class="num" [class.na]="na(h.spread_mean)">{{ pct(h.spread_mean, true) }}</span>
+            <span class="num" [class.na]="na(h.spread_mean)"
+              ><app-value [text]="pct(h.spread_mean, true)"
+            /></span>
           </ng-template>
         </app-data-table>
       </section>
@@ -202,10 +209,14 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
               [pageSize]="0"
             >
               <ng-template appCell="mean_ic" [appCellOf]="g.rows" let-row>
-                <span class="num" [class.na]="na(row.mean_ic)">{{ ic(row.mean_ic) }}</span>
+                <span class="num" [class.na]="na(row.mean_ic)"
+                  ><app-value [text]="ic(row.mean_ic)"
+                /></span>
               </ng-template>
               <ng-template appCell="t_stat_hac" [appCellOf]="g.rows" let-row>
-                <span class="num" [class.na]="na(row.t_stat_hac)">{{ num(row.t_stat_hac) }}</span>
+                <span class="num" [class.na]="na(row.t_stat_hac)"
+                  ><app-value [text]="num(row.t_stat_hac)"
+                /></span>
               </ng-template>
             </app-data-table>
           }
@@ -256,19 +267,19 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
         <dl class="facts">
           <div>
             <dt>Alpha a year</dt>
-            <dd class="num">{{ pct(ab.alpha_annual, true) }}</dd>
+            <dd class="num"><app-value [text]="pct(ab.alpha_annual, true)" /></dd>
           </div>
           <div>
             <dt>Alpha t-stat</dt>
-            <dd class="num">{{ num(ab.alpha_t) }}</dd>
+            <dd class="num"><app-value [text]="num(ab.alpha_t)" /></dd>
           </div>
           <div>
             <dt>Beta</dt>
-            <dd class="num">{{ num(ab.beta) }}</dd>
+            <dd class="num"><app-value [text]="num(ab.beta)" /></dd>
           </div>
           <div>
             <dt>R squared</dt>
-            <dd class="num">{{ num(ab.r_squared) }}</dd>
+            <dd class="num"><app-value [text]="num(ab.r_squared)" /></dd>
           </div>
           <div>
             <dt>Periods</dt>
@@ -276,11 +287,11 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
           </div>
           <div>
             <dt>Turnover of the ranking</dt>
-            <dd class="num">{{ pct(r.score_turnover) }}</dd>
+            <dd class="num"><app-value [text]="pct(r.score_turnover)" /></dd>
           </div>
           <div>
             <dt>Turnover of the top bucket</dt>
-            <dd class="num">{{ pct(r.top_quantile_turnover) }}</dd>
+            <dd class="num"><app-value [text]="pct(r.top_quantile_turnover)" /></dd>
           </div>
         </dl>
       </section>

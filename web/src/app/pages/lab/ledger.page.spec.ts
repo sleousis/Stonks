@@ -43,7 +43,7 @@ function run(i: number, over: Partial<LedgerRunView> = {}): LedgerRunView {
 describe('ledger helpers', () => {
   it('names classes, scores and parameters in plain words', () => {
     expect(className('a.b.momentum:Momentum')).toBe('Momentum');
-    expect(scoreText(null)).toBe('n/a');
+    expect(scoreText(null)).toBe('–');
     expect(scoreText(0.8123)).toBe('0.81');
     expect(paramsText({ lookback_days: 20, mode: 'fast' })).toBe('Lookback days 20, mode "fast"');
     expect(paramsText({})).toBe('No settings');

@@ -132,6 +132,11 @@ describe('DataPage', () => {
     expect(header.querySelector('app-updated-ago')).not.toBeNull();
   });
 
+  it('opens the Prices, Backfill and Data quality views from one tab row', () => {
+    const tabs = [...el.querySelectorAll('app-data-tabs a')].map((a) => a.getAttribute('href'));
+    expect(tabs).toEqual(['/data', '/data/backfill', '/ops/data-quality']);
+  });
+
   it('leads with price freshness and warns when tickers failed', () => {
     expect(el.querySelector('.standfirst')?.textContent).toMatch(/fresh daily prices/);
     expect(el.querySelector('.standfirst')?.textContent).not.toContain('The last update of');

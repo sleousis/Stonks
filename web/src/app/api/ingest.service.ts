@@ -1,10 +1,21 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { getIngestResult, listDataSources, listIngestRuns, startIngest } from './generated/sdk.gen';
+import {
+  getBackfillStatus,
+  getIngestResult,
+  listDataSources,
+  listIngestRuns,
+  pauseBackfill,
+  resumeBackfill,
+  startIngest,
+} from './generated/sdk.gen';
 import type { IngestRequest, ListIngestRunsData } from './models';
 
-/** Ingest runs, data sources, and triggering an ingest (a background job). */
+/**
+ * Ingest runs, data sources, triggering an ingest (a background job), and
+ * the full backfill that runs inside the app (docs/backfill.md).
+ */
 @Injectable({ providedIn: 'root' })
 export class IngestService {
   runs(query?: ListIngestRunsData['query']) {
@@ -21,5 +32,20 @@ export class IngestService {
 
   sources() {
     return unwrap(listDataSources());
+  }
+
+  /** Per phase progress, calls today against the budget, running or paused. */
+  backfillStatus() {
+    return unwrap(getBackfillStatus());
+  }
+
+  /** Pause once the batch in flight is stored. */
+  pauseBackfill() {
+    return unwrap(pauseBackfill());
+  }
+
+  /** Resume with the phases it was started with. */
+  resumeBackfill() {
+    return unwrap(resumeBackfill());
   }
 }

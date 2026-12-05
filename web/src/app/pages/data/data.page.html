@@ -3,6 +3,8 @@
 <app-page-header title="Data" [description]="standfirst()">
   <app-updated-ago [at]="auto.updatedAt()" />
 </app-page-header>
+<!-- Prices, the in-app backfill and data quality (System > Data). -->
+<app-data-tabs />
 
 @if (troubled(); as n) {
   <div class="band-warn trouble" role="status">
