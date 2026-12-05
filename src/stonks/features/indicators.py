@@ -8,7 +8,7 @@ value at bar ``i`` only uses bars ``<= i``.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -40,10 +40,12 @@ def atr(
     if lookback < 1:
         raise ValueError(f"lookback must be >= 1, got {lookback}")
     tr = true_range(high, low, close)
+    # pandas leaves window aggregations unannotated: the result of a
+    # Series window is a Series.
     if method == "rma":
-        return tr.ewm(alpha=1.0 / lookback, min_periods=lookback).mean()
+        return cast("pd.Series", tr.ewm(alpha=1.0 / lookback, min_periods=lookback).mean())
     if method == "sma":
-        return tr.rolling(lookback).mean()
+        return cast("pd.Series", tr.rolling(lookback).mean())
     raise ValueError(f"method must be 'rma' or 'sma', got {method!r}")
 
 
@@ -55,7 +57,7 @@ def efficiency_ratio(close: pd.Series, period: int = 10) -> pd.Series:
         raise ValueError(f"period must be >= 1, got {period}")
     close = close.astype(float)
     change = (close - close.shift(period)).abs()
-    path = close.diff().abs().rolling(period, min_periods=period).sum()
+    path = cast("pd.Series", close.diff().abs().rolling(period, min_periods=period).sum())
     return (change / path.where(path > 0)).astype(float)
 
 

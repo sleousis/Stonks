@@ -52,19 +52,16 @@ def _validate_asset_class(value: str | None) -> str | None:
     )
 
 
-def _validate_iso_date(
-    ctx: typer.Context, param: typer.CallbackParam, value: str | None
-) -> str | None:
+def _validate_iso_date(value: str | None) -> str | None:
     """Reject malformed date options at parse time with a usage error
-    instead of letting ``date.fromisoformat`` raise a traceback later."""
+    instead of letting ``date.fromisoformat`` raise a traceback later.
+    Typer attaches the context and the option to the error itself."""
     if value is None:
         return value
     try:
         date.fromisoformat(value)
     except ValueError:
-        raise typer.BadParameter(
-            f"expected a date in YYYY-MM-DD format, got {value!r}", ctx=ctx, param=param
-        ) from None
+        raise typer.BadParameter(f"expected a date in YYYY-MM-DD format, got {value!r}") from None
     return value
 
 

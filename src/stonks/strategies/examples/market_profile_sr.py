@@ -37,7 +37,7 @@ Deliberate deviations from the original:
 from __future__ import annotations
 
 import weakref
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -127,9 +127,10 @@ class MarketProfileSRStrategy(SingleTickerLongFlat):
     def _levels_for(self, window: pd.DataFrame) -> list[float]:
         """Levels for the last bar of ``window`` (its trailing 2*lookback bars)."""
         lookback = int(self.params["lookback"])
-        highs = window["high"].astype(float)
-        lows = window["low"].astype(float)
-        closes = window["close"].astype(float)
+        # one column of a frame is a Series (pandas types [] more widely)
+        highs = cast(pd.Series, window["high"].astype(float))
+        lows = cast(pd.Series, window["low"].astype(float))
+        closes = cast(pd.Series, window["close"].astype(float))
         if (highs <= 0).any() or (lows <= 0).any() or (closes <= 0).any():
             return []
         log_c = np.log(closes)

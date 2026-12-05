@@ -153,8 +153,11 @@ describe('DataPage', () => {
     )!;
     expect(prices.classList).not.toContain('hide-phone');
     // Charts is the price viewer: each row opens there (F64).
-    const open = coverage.querySelector('a[aria-label="Open AAPL.US in Charts"]');
+    const open = [...coverage.querySelectorAll('a')].find(
+      (a) => a.textContent?.replace(/\s+/g, ' ').trim() === 'Open AAPL.US in Charts',
+    );
     expect(open?.getAttribute('href')).toBe('/charts/AAPL.US');
+    expect(open?.getAttribute('aria-label')).toBeNull();
   });
 
   it('shows data updates with status and error text in trader words', () => {

@@ -40,7 +40,7 @@ from __future__ import annotations
 import math
 import weakref
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -182,7 +182,8 @@ class FeatureRegimeFilter(InnerStrategyWrapper):
         window = int(self.params["window"])
         d = int(self.params["d"])
         column = "volume" if feature == "perm_entropy_volume" else "close"
-        arr = pd.to_numeric(bars[column], errors="coerce").to_numpy(dtype=float)
+        # to_numeric keeps a Series a Series; its typing covers every input kind
+        arr = cast(pd.Series, pd.to_numeric(bars[column], errors="coerce")).to_numpy(dtype=float)
         if np.any(np.isnan(arr)):
             return None
         value = float("nan")

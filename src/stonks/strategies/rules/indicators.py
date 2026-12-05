@@ -11,6 +11,7 @@ multiple of their period, so their value depends only on that window.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import cast
 
 import pandas as pd
 
@@ -48,12 +49,15 @@ def _volume(ind: VolumeIndicator, bars: pd.DataFrame) -> pd.Series:
 
 
 def _sma(ind: SmaIndicator, bars: pd.DataFrame) -> pd.Series:
-    return _col(bars, ind.source).rolling(ind.period, min_periods=ind.period).mean()
+    # pandas leaves window aggregations unannotated; a Series' is a Series
+    return cast(
+        pd.Series, _col(bars, ind.source).rolling(ind.period, min_periods=ind.period).mean()
+    )
 
 
 def _ema(ind: EmaIndicator, bars: pd.DataFrame) -> pd.Series:
     src = _col(bars, ind.source)
-    return src.ewm(span=ind.period, adjust=False, min_periods=ind.period).mean()
+    return cast(pd.Series, src.ewm(span=ind.period, adjust=False, min_periods=ind.period).mean())
 
 
 def _rsi(ind: RsiIndicator, bars: pd.DataFrame) -> pd.Series:
@@ -66,7 +70,7 @@ def _roc(ind: RocIndicator, bars: pd.DataFrame) -> pd.Series:
 
 def _zscore(ind: ZScoreIndicator, bars: pd.DataFrame) -> pd.Series:
     z = rolling_zscore(_col(bars, ind.source), ind.period)
-    return pd.to_numeric(z, errors="coerce").astype(float)
+    return cast(pd.Series, pd.to_numeric(z, errors="coerce")).astype(float)
 
 
 def _atr(ind: AtrIndicator, bars: pd.DataFrame) -> pd.Series:
@@ -75,17 +79,19 @@ def _atr(ind: AtrIndicator, bars: pd.DataFrame) -> pd.Series:
     true_range = pd.concat([high - low, (high - prev).abs(), (low - prev).abs()], axis=1).max(
         axis=1
     )
-    return true_range.rolling(ind.period, min_periods=ind.period).mean()
+    return cast(pd.Series, true_range.rolling(ind.period, min_periods=ind.period).mean())
 
 
 def _donchian_high(ind: DonchianHighIndicator, bars: pd.DataFrame) -> pd.Series:
     # shift(1): the channel is built from the bars before the current one,
     # so a close can break out of it.
-    return _col(bars, "high").rolling(ind.period, min_periods=ind.period).max().shift(1)
+    channel = cast(pd.Series, _col(bars, "high").rolling(ind.period, min_periods=ind.period).max())
+    return cast(pd.Series, channel.shift(1))
 
 
 def _donchian_low(ind: DonchianLowIndicator, bars: pd.DataFrame) -> pd.Series:
-    return _col(bars, "low").rolling(ind.period, min_periods=ind.period).min().shift(1)
+    channel = cast(pd.Series, _col(bars, "low").rolling(ind.period, min_periods=ind.period).min())
+    return cast(pd.Series, channel.shift(1))
 
 
 def _efficiency_ratio(ind: EfficiencyRatioIndicator, bars: pd.DataFrame) -> pd.Series:

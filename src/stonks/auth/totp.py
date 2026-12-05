@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 
 import pyotp
+from pyotp.totp import TOTP
 
 _DRIFT_STEPS = 1
 
@@ -36,7 +37,7 @@ class Totp(SecondFactor):
         return pyotp.random_base32()
 
     def provisioning_uri(self, secret: str, account: str) -> str:
-        return pyotp.TOTP(secret).provisioning_uri(name=account, issuer_name=self.issuer)
+        return TOTP(secret).provisioning_uri(name=account, issuer_name=self.issuer)
 
     def verify(
         self, secret: str, code: str, *, last_step: int | None, at: datetime | None = None
@@ -44,7 +45,7 @@ class Totp(SecondFactor):
         code = (code or "").strip().replace(" ", "")
         if len(code) != 6 or not code.isdigit():
             return None
-        totp = pyotp.TOTP(secret)
+        totp = TOTP(secret)
         now = at or datetime.now(UTC)
         current = totp.timecode(now)
         for step in range(current - _DRIFT_STEPS, current + _DRIFT_STEPS + 1):

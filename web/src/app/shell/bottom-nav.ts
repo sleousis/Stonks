@@ -13,7 +13,7 @@ import { RouterLink } from '@angular/router';
 import { SessionService } from '../core/auth/session.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
 import { type ThemeMode, ThemeService } from '../core/theme/theme.service';
-import { Nav, NavState, spokenCount } from './nav';
+import { Nav, NavState, ticketWords } from './nav';
 import type { TabWorkspace } from './nav-items';
 
 interface Tab {
@@ -70,7 +70,6 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
           class="tab"
           [routerLink]="t.path"
           [attr.aria-current]="activePath() === t.path ? 'page' : null"
-          [attr.aria-label]="t.path === '/orders' ? ordersSpoken() : null"
         >
           <span class="glyph">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -81,6 +80,10 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
             }
           </span>
           {{ t.label }}
+          @if (t.path === '/orders' && state.waiting(); as n) {
+            <!-- spoken after the label, so the name starts with the visible text -->
+            <span class="visually-hidden">, {{ waitingWords(n) }}</span>
+          }
         </a>
       }
       <button
@@ -357,8 +360,8 @@ export class BottomNav {
   /** More is marked for a known page no tab holds (Markets, Journal, System, Account). */
   protected readonly moreCurrent = computed(() => !!this.state.activeItem() && !this.activePath());
 
-  /** "Orders, 3 tickets waiting" while tickets wait, else null (its text). */
-  protected readonly ordersSpoken = computed(() => spokenCount('Orders', this.state.waiting()));
+  /** "3 tickets waiting", read after "Orders" while tickets wait. */
+  protected readonly waitingWords = ticketWords;
 
   constructor() {
     // The sheet is phone only: if the screen grows past it (a large phone
