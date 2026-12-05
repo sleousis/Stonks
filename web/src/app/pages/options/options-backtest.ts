@@ -7,6 +7,7 @@ import {
   inject,
   input,
   signal,
+  viewChildren,
 } from '@angular/core';
 
 import type {
@@ -33,6 +34,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { settleTickerFields } from '../ticker-settle';
 import { JobFollower } from '../lab/job-follower';
 import {
   type BacktestForm,
@@ -442,8 +444,12 @@ export class OptionsBacktest {
     return `Equity of ${optionsStrategyName(r.strategy)} over ${r.days} days, ending at a return of ${this.pct(r.final_return)}.`;
   }
 
+  /** The ticker fields, so a submit waits for typed codes to be checked first. */
+  private readonly tickerFields = viewChildren(TickerInput);
+
   async start(): Promise<void> {
     if (!this.canRun()) return;
+    await settleTickerFields(this.tickerFields());
     this.tried.set(true);
     if (Object.keys(this.allErrors()).length) return;
     const s = this.strategy();

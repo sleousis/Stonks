@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { SessionService } from '../core/auth/session.service';
-import { NoAccessPage } from './no-access.page';
+import { NoAccessPage, whoMayOpen } from './no-access.page';
 import { NotFoundPage } from './not-found.page';
 
 describe('Not found and No access', () => {
@@ -52,5 +52,32 @@ describe('Not found and No access', () => {
     expect(el.textContent).not.toContain('signed in as');
     expect(el.textContent).toContain('Ask your admin if you need what it shows.');
     role.set('trader');
+  });
+
+  it('No access never shows its own address as the one asked for', () => {
+    setup('/no-access');
+    const fixture = TestBed.createComponent(NoAccessPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.address')).toBeNull();
+  });
+
+  it('No access tells an admin to reload, not to ask an admin', () => {
+    role.set('admin');
+    setup('/ops/health');
+    const fixture = TestBed.createComponent(NoAccessPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Reload the page');
+    expect(el.textContent).not.toContain('This page is for admins.');
+    expect(el.textContent).not.toContain('Ask your admin');
+    role.set('trader');
+  });
+
+  it('names who may open a page from the permission a guard checked', () => {
+    expect(whoMayOpen(undefined)).toBe('admins');
+    expect(whoMayOpen('lab.run')).toBe('traders and admins');
+    expect(whoMayOpen('data.read')).toBe('viewers, traders and admins');
+    expect(whoMayOpen('nonsense')).toBe('admins');
   });
 });

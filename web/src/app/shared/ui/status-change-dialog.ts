@@ -114,7 +114,7 @@ let nextId = 0;
               <p class="golive-head">
                 <app-status-pill
                   [status]="g.passed ? 'pass' : 'fail'"
-                  [label]="g.passed ? 'Go-live check passed' : 'Go-live check failed'"
+                  [label]="g.passed ? 'Approval check passed' : 'Approval check failed'"
                 />
                 <span class="golive-count">
                   @if (g.passed) {
@@ -127,7 +127,7 @@ let nextId = 0;
               @if (failing().length) {
                 <!-- A short list first, so the reason and the confirm button
                      stay in view (m13); the rest fold under "Show all". -->
-                <ul class="failing" aria-label="Failing go-live checks">
+                <ul class="failing" aria-label="Failing approval checks">
                   @for (c of failingFirst(); track c.name) {
                     <li>
                       <span class="check-label">{{ c.label }}</span>
@@ -138,7 +138,7 @@ let nextId = 0;
                 @if (failingRest().length) {
                   <details class="more-checks">
                     <summary>Show all {{ failing().length }} failed checks</summary>
-                    <ul class="failing" aria-label="More failing go-live checks">
+                    <ul class="failing" aria-label="More failing approval checks">
                       @for (c of failingRest(); track c.name) {
                         <li>
                           <span class="check-label">{{ c.label }}</span>

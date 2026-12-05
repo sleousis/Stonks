@@ -64,13 +64,16 @@ describe('FactorsPage', () => {
     return [...el.querySelectorAll('app-data-table tbody tr')].map((r) => r.textContent!);
   }
 
-  it('lists every factor with a link, its set, family and direction', () => {
+  it('lists every factor by its name, the id muted, with its family and direction (F59)', () => {
     expect(queries[0]).toEqual({});
     const r = rows();
     expect(r.length).toBe(3);
     expect(r.join()).toContain('Lower'); // low_vol_60
     const link = el.querySelector<HTMLAnchorElement>('a[href="/lab/factors/mom_12_1"]');
-    expect(link?.textContent).toContain('mom_12_1');
+    expect(link?.textContent).not.toContain('mom_12_1');
+    expect(link?.closest('tr')?.querySelector('.factor-id')?.textContent).toBe('mom_12_1');
+    const headers = [...el.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+    expect(headers.join('|')).not.toMatch(/\bSet\b/);
     expect(el.querySelector('.count')!.textContent).toContain('3');
     expect(el.querySelector('a[href="/lab/factors/formula"]')?.textContent).toContain(
       'Write a formula',

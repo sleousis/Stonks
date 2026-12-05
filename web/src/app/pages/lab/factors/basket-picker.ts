@@ -7,8 +7,9 @@ import { parseTickers } from '../lab-requests';
 import type { Basket, BasketKind } from './factor-requests';
 
 /**
- * Which names a factor is measured on: a stored universe, one of your
- * watchlists, or typed tickers. The parent owns the value.
+ * Which names a factor is measured on: a stored universe, or the shared
+ * ticker field (Add from offers My lists). A basket that names one of your
+ * lists (an older link) shows as that list's tickers. The parent owns the value.
  *
  *   <app-basket-picker idPrefix="fv" [basket]="b()" [universes]="u" [watchlists]="w"
  *     [error]="errors()['basket']" (basketChange)="b.set($event)" />
@@ -28,20 +29,20 @@ import type { Basket, BasketKind } from './factor-requests';
               type="radio"
               [name]="idPrefix() + '-basket'"
               [value]="k.id"
-              [checked]="b.kind === k.id"
+              [checked]="shownKind() === k.id"
               (change)="set({ kind: k.id })"
             />
             {{ k.label }}
           </label>
         }
       </div>
-      @switch (b.kind) {
+      @switch (shownKind()) {
         @case ('universe') {
           @if (universesReady() && universes().length === 0) {
             <p class="none" [id]="idPrefix() + '-universe-none'">
               No universes yet.
-              <a routerLink="/universes">Make one on the Universes page</a>, or pick a watchlist or
-              tickers.
+              <a routerLink="/universes">Make one on the Universes page</a>, or pick Tickers and add
+              from My lists.
             </p>
           } @else {
             <div class="field">
@@ -63,25 +64,6 @@ import type { Basket, BasketKind } from './factor-requests';
             </div>
           }
         }
-        @case ('watchlist') {
-          <div class="field">
-            <label [for]="idPrefix() + '-watchlist'">Watchlist</label>
-            <select
-              class="input"
-              [id]="idPrefix() + '-watchlist'"
-              [attr.aria-invalid]="!!error()"
-              [attr.aria-describedby]="idPrefix() + '-basket-hint'"
-              (change)="set({ watchlistId: $any($event.target).value })"
-            >
-              <option value="" [selected]="!b.watchlistId">Pick a watchlist</option>
-              @for (w of watchlists(); track w.id) {
-                <option [value]="w.id" [selected]="w.id === b.watchlistId">
-                  {{ w.name }}, {{ w.tickers.length }} tickers
-                </option>
-              }
-            </select>
-          </div>
-        }
         @case ('tickers') {
           <app-ticker-input
             label="Tickers"
@@ -90,15 +72,15 @@ import type { Basket, BasketKind } from './factor-requests';
             [tickers]="tickerList()"
             [error]="error() || null"
             [hint]="error() ? null : hint()"
-            (tickersChange)="set({ tickers: $event.join(', ') })"
+            (tickersChange)="set({ kind: 'tickers', tickers: $event.join(', ') })"
           />
         }
       }
       <!-- The ticker field shows its own hint and error. -->
-      @if (b.kind !== 'tickers') {
+      @if (shownKind() !== 'tickers') {
         @if (error(); as e) {
           <span class="error" [id]="idPrefix() + '-basket-hint'">{{ e }}</span>
-        } @else if (!(b.kind === 'universe' && universesReady() && universes().length === 0)) {
+        } @else if (!(shownKind() === 'universe' && universesReady() && universes().length === 0)) {
           <span class="hint" [id]="idPrefix() + '-basket-hint'">{{ hint() }}</span>
         }
       }
@@ -160,11 +142,26 @@ export class BasketPicker {
   readonly error = input<string | null | undefined>(null);
   readonly basketChange = output<Basket>();
 
-  protected readonly tickerList = computed(() => parseTickers(this.basket().tickers));
+  /** The field's tickers; a list basket shows its list's tickers. */
+  protected readonly tickerList = computed(() => {
+    const b = this.basket();
+    if (b.kind === 'watchlist') {
+      return [...(this.watchlists().find((w) => w.id === b.watchlistId)?.tickers ?? [])];
+    }
+    return parseTickers(b.tickers);
+  });
+  /** A list basket reads as Tickers: the list's names fill the field. */
+  protected readonly shownKind = computed<BasketKind>(() =>
+    this.basket().kind === 'watchlist' ? 'tickers' : this.basket().kind,
+  );
 
+  /**
+   * Two choices, as on every lab form (F54): a stored universe read point in
+   * time, or the shared ticker field, whose Add from offers My lists, an
+   * index or a universe's members today.
+   */
   protected readonly kinds: readonly { id: BasketKind; label: string }[] = [
     { id: 'universe', label: 'Universe' },
-    { id: 'watchlist', label: 'Watchlist' },
     { id: 'tickers', label: 'Tickers' },
   ];
 
@@ -174,13 +171,11 @@ export class BasketPicker {
   }
 
   protected hint(): string {
-    switch (this.basket().kind) {
+    switch (this.shownKind()) {
       case 'universe':
         return 'Point in time: a name counts only while it was a member.';
-      case 'watchlist':
-        return 'Today’s tickers of the list. Past members are not included.';
-      case 'tickers':
-        return 'Rankings need about 10 names or more. Add from a list or an index to start fast.';
+      default:
+        return 'Rankings need about 10 names or more. Add a list or index to start fast.';
     }
   }
 

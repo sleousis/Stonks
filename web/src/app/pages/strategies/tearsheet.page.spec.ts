@@ -151,7 +151,9 @@ describe('TearsheetPage', () => {
     expect(el.querySelectorAll('.months tbody tr').length).toBe(2);
     expect(el.querySelector('app-side-tag')).not.toBeNull();
     expect(engine.last?.map((s) => s.id)).toEqual(['value', 'drawdown']);
-    const backtest = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('Backtest'));
+    const backtest = [...el.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('Test in the lab'),
+    );
     expect(backtest?.getAttribute('href')).toBe('/lab?strategy=mom_v2');
   });
 

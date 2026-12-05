@@ -6,7 +6,9 @@ import type { OrderView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers } from '../../../testing/ticker-field';
-import { OrdersListPage } from './orders-list.page';
+import { TcaService } from '../../api/tca.service';
+import { SessionService } from '../../core/auth/session.service';
+import { OrdersListPage, oldestDay } from './orders-list.page';
 import { pageThrough } from './server-paging.testing';
 
 function order(i: number): OrderView {
@@ -29,10 +31,22 @@ function order(i: number): OrderView {
 
 describe('OrdersListPage', () => {
   let controller: HttpTestingController;
+  let journal: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    journal = vi.fn(async () => ({
+      items: [{ client_id: '2026-09-25:momentum-v3:T0.US:buy', shortfall: { is_cost: 1.25 } }],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    }));
     TestBed.configureTestingModule({
-      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: TcaService, useValue: { journal } },
+      ],
     });
     controller = TestBed.inject(HttpTestingController);
   });
@@ -78,7 +92,8 @@ describe('OrdersListPage', () => {
     expect(headers.join(' ')).not.toContain('Client id');
     const link = el.querySelector<HTMLAnchorElement>('td.cell-title a')!;
     expect(link.textContent?.trim()).toBe('T0.US');
-    expect(link.getAttribute('href')).toBe('/trades/orders/2026-09-25:momentum-v3:T0.US:buy');
+    // The order opens under Orders, so the nav keeps its place (F17).
+    expect(link.getAttribute('href')).toBe('/orders/2026-09-25:momentum-v3:T0.US:buy');
     const tags = [...el.querySelectorAll('app-side-tag')].map((t) => t.textContent?.trim());
     expect(tags).toEqual(['BBuy', 'SSell']);
     expect(el.querySelector('td a[href="/orders/ticks/t1"]')?.textContent).toContain('View run');
@@ -125,7 +140,8 @@ describe('OrdersListPage', () => {
     expect(text).toContain('No orders yet');
     expect(text).toContain('or when you place one by hand');
     expect(text).not.toMatch(/stonks |tick runs/);
-    expect(el.querySelector('a[href="/orders/ticks"]')?.textContent).toContain('See trading runs');
+    // The tabs and the header already lead to runs and New order: no repeats (F36).
+    expect(el.querySelector('a[href="/orders/ticks"]')).toBeNull();
     // No box to type a run id in (PO-09).
     expect(el.querySelector('#f-tick')).toBeNull();
   });
@@ -183,6 +199,58 @@ describe('OrdersListPage', () => {
       [],
       expect.objectContaining({ queryParams: { tick: null } }),
     );
+  });
+
+  it('shows what each order cost, from the journal since the oldest one shown (F16)', async () => {
+    const { el } = await render([order(0), order(1)]);
+    expect(journal).toHaveBeenCalledWith(
+      expect.objectContaining({ since: '2026-09-25', limit: 200 }),
+    );
+    const costs = [...el.querySelectorAll('td[data-label="Cost"]')].map((td) =>
+      td.textContent?.trim(),
+    );
+    expect(costs[0]).toContain('1.25');
+    expect(costs[1]).toBe('–');
+    expect(
+      oldestDay([{ created_at: '2026-09-25T20:45:00Z' }, { created_at: '2026-09-20T01:00:00Z' }]),
+    ).toBe('2026-09-20');
+  });
+
+  it('offers four status pills that filter by groups (F130)', async () => {
+    const { el } = await render([order(0)]);
+    const pills = [...el.querySelectorAll('.filter-pill')].map((b) => b.textContent?.trim());
+    expect(pills).toEqual(['All', 'Working', 'Filled', 'Not filled']);
+  });
+
+  it('asks the server for a status group and an origin from the URL', async () => {
+    const fixture = TestBed.createComponent(OrdersListPage);
+    fixture.componentRef.setInput('status', 'working');
+    fixture.componentRef.setInput('origin', 'manual');
+    fixture.detectChanges();
+    const req = await nextRequest(controller, '/api/orders');
+    const url = decodeURIComponent(req.request.urlWithParams);
+    expect(url).toContain('status=pending,submitted,partially_filled');
+    expect(url).toContain('origin=manual');
+    req.flush({ items: [], total: 0, limit: 50, offset: 0 });
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#orders-title')?.textContent).toContain('Your orders by hand');
+    expect(el.querySelector<HTMLSelectElement>('#f-origin')?.value).toBe('manual');
+  });
+
+  it('offers Change and Cancel on working orders placed by hand only', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
+    const { el } = await render([
+      { ...order(0), origin: 'manual', status: 'pending', strategy_id: null, tick_id: null },
+      { ...order(1), status: 'pending' },
+    ]);
+    const buttons = [...el.querySelectorAll('td[data-label="Actions"] button')].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(buttons).toEqual(['Change the order for T0.US', 'Cancel the order for T0.US']);
   });
 
   it('writes a filter to the URL', async () => {

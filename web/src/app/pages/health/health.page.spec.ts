@@ -51,6 +51,37 @@ const FAILED_INGEST: Page<IngestRunView> = {
 };
 
 const NO_TICKS: Page<TickRun> = { items: [], total: 0, limit: 10, offset: 0 };
+const LAST_RUN: Page<TickRun> = {
+  items: [
+    {
+      id: 't-last',
+      as_of: '2026-09-25',
+      started_at: '2026-09-25T20:45:00Z',
+      finished_at: '2026-09-25T20:46:00Z',
+      status: 'ok',
+      summary: null,
+    },
+  ],
+  total: 1,
+  limit: 1,
+  offset: 0,
+};
+const RUNNING = {
+  backend: 'api',
+  hosted: false,
+  running: true,
+  recent: [],
+  jobs: [
+    {
+      name: 'tick',
+      action: 'tick',
+      trigger: 'daily',
+      next_as_of: null,
+      next_run_at: '2099-09-28T20:45:00Z',
+    },
+  ],
+};
+const STOPPED = { ...RUNNING, running: false };
 const FAILED_TICKS: Page<TickRun> = {
   items: [
     {
@@ -74,15 +105,21 @@ describe('HealthPage', () => {
   async function flushAll(
     report: HealthReportView = REPORT,
     ticksPage: Page<TickRun> = NO_TICKS,
+    schedule: object = RUNNING,
   ): Promise<void> {
     (await nextRequest(http, '/api/health/report')).flush(report);
     (await nextRequest(http, '/api/health')).flush({ status: 'ok', version: '1.2.3' });
     const ingest = await nextRequest(http, '/api/ingest/runs');
     expect(ingest.request.urlWithParams).toContain('status=error');
     ingest.flush(FAILED_INGEST);
-    const ticks = await nextRequest(http, '/api/ticks');
-    expect(ticks.request.urlWithParams).toContain('status=error');
-    ticks.flush(ticksPage);
+    await flushTicks(ticksPage);
+    (await nextRequest(http, '/api/schedule')).flush(schedule);
+    (await nextRequest(http, '/api/strategies/summary')).flush({
+      active: 3,
+      shadow: 2,
+      retired: 1,
+      total: 6,
+    });
     // The system alerts panel loads on its own, once.
     http
       .match((r) => r.url.split('?')[0] === '/api/alerts')
@@ -101,6 +138,18 @@ describe('HealthPage', () => {
     fixture.detectChanges();
   }
 
+  /** The failed runs (status=error) and the newest run (limit=1) load together. */
+  async function flushTicks(failed: Page<TickRun>): Promise<void> {
+    for (let i = 0; i < 50; i++) {
+      const pending = http.match((r) => r.url.split('?')[0] === '/api/ticks');
+      for (const r of pending) {
+        r.flush(r.request.urlWithParams.includes('status=error') ? failed : LAST_RUN);
+      }
+      if (pending.length >= 2) return;
+      await tick(1);
+    }
+  }
+
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
@@ -111,19 +160,52 @@ describe('HealthPage', () => {
     fixture.detectChanges();
   });
 
-  it('shows the overall warning state with counts', async () => {
+  it('leads with the verdict sentence and keeps the counts in muted meta (F96)', async () => {
     await flushAll();
     const overall = el.querySelector('.overall')!;
     expect(overall.getAttribute('data-level')).toBe('warning');
-    expect(overall.textContent).toContain('2 of 5 checks failed');
-    // The urgency words sit beside the headline again (old health.page.html:46).
-    expect(overall.querySelector('h2 .overall-count')?.textContent).toBe('Needs a look soon');
-    expect(overall.textContent).toContain('needs a look soon');
-    expect(overall.textContent).toContain('API 1.2.3');
-    // The headline counts every check; the note says where they sit.
-    expect(overall.querySelector('.overall-groups')?.textContent).toBe(
-      'Counted: 3 system checks and 2 tickers in Data freshness.',
+    expect(overall.querySelector('h2')?.textContent).toContain('Something needs a look soon');
+    // Five server checks and the scheduler check.
+    const meta = overall.querySelector('.overall-meta')!.textContent!.replace(/\s+/g, ' ');
+    expect(meta).toContain('2 of 6 checks failed.');
+    expect(meta).toContain('Counted: 3 system checks and 2 tickers in Data freshness.');
+    // The server version left the band for a muted footnote.
+    expect(overall.textContent).not.toContain('1.2.3');
+    expect(el.querySelector('.server')?.textContent).toContain('Server version 1.2.3');
+  });
+
+  it('checks that a scheduler runs, first in the list (F6)', async () => {
+    await flushAll();
+    const first = el.querySelector('app-check-list li')!;
+    expect(first.textContent).toContain('Scheduler running');
+    expect(first.textContent).toContain('Passed');
+    expect(first.textContent).toContain('The next trading run is at');
+  });
+
+  it('lets a stopped scheduler drive the verdict (F6)', async () => {
+    await flushAll(
+      { ...REPORT, healthy: true, checks: [{ name: 'stuck_ticks', ok: true, detail: 'none' }] },
+      NO_TICKS,
+      STOPPED,
     );
+    const overall = el.querySelector('.overall')!;
+    expect(overall.getAttribute('data-level')).toBe('critical');
+    expect(overall.querySelector('h2')?.textContent).toMatch(
+      /Scheduler stopped: the .+ trading run will not fire/,
+    );
+    expect(overall.textContent).not.toContain('All good');
+    const first = el.querySelector('app-check-list li')!;
+    expect(first.getAttribute('data-state')).toBe('failed');
+    expect(first.textContent).toContain('Stopped');
+  });
+
+  it('shows strategy counts and the last run with its age (F22, F39)', async () => {
+    await flushAll();
+    const glance = el.querySelector('[aria-labelledby="glance-title"]')!.textContent!;
+    expect(glance).toContain('3 approved, 2 on trial');
+    expect(glance).toContain('2026-09-25');
+    expect(glance).toContain('days ago');
+    expect(glance).toContain('More than a trading day ago.');
   });
 
   it('shows the price check panel once', async () => {
@@ -153,12 +235,11 @@ describe('HealthPage', () => {
     expect(panel.querySelector('app-data-table')).toBeNull();
   });
 
-  it('keeps one summary tile per thing, in sentences', async () => {
+  it('drops the stat strip and the empty failure sections (F82)', async () => {
     await flushAll();
-    const tiles = el.querySelector('.tiles')!.textContent!;
-    expect(tiles).not.toContain('Stuck runs');
-    expect(tiles).toContain('All time. Latest below.');
-    expect(tiles).not.toContain(';');
+    expect(el.querySelector('.summary-strip')).toBeNull();
+    expect(el.querySelector('[aria-labelledby="tick-fail-title"]')).toBeNull();
+    expect(el.textContent).not.toContain('No failed trading runs');
   });
 
   it('names every system check in words with what it watches', async () => {
@@ -184,7 +265,7 @@ describe('HealthPage', () => {
     // Failing checks come first.
     expect(text.indexOf('Recent data update failures')).toBeLessThan(text.indexOf('Lab workers'));
     // Actions are for admins; this reader is not one.
-    expect(el.querySelector('.check-action')).toBeNull();
+    expect(el.querySelector('app-check-list .action')).toBeNull();
   });
 
   it('shows recent data update failures with their error text in trader words', async () => {
@@ -192,7 +273,6 @@ describe('HealthPage', () => {
     const section = el.querySelector('[aria-labelledby="ingest-fail-title"]')!;
     expect(section.textContent).toContain('HTTP 402 payment required');
     expect(section.textContent).toContain('Daily prices');
-    expect(el.textContent).toContain('No failed trading runs');
   });
 
   it('links each failed trading run to its page', async () => {
@@ -225,8 +305,8 @@ describe('HealthPage', () => {
     });
     expect(el.querySelector('.overall')!.getAttribute('data-level')).toBe('critical');
     expect(el.textContent).toContain('1 trading run running over 30 minutes.');
-    expect(el.textContent).toContain('Act now');
-    expect(el.querySelector('.check-limit')?.textContent).toContain(
+    expect(el.querySelector('.overall h2')?.textContent).toContain('Act now');
+    expect(el.querySelector('app-check-list .limit')?.textContent).toContain(
       'Stuck when running over 30 min',
     );
   });
@@ -238,7 +318,8 @@ describe('HealthPage', () => {
       checks: [{ name: 'stuck_ticks', ok: true, detail: 'none' }],
     });
     expect(el.querySelector('.overall')!.getAttribute('data-level')).toBe('good');
-    expect(el.textContent).toContain('The check passed');
+    expect(el.querySelector('.overall h2')?.textContent).toContain('All good');
+    expect(el.querySelector('.overall-meta')?.textContent).toContain('All 2 checks passed');
   });
 
   it('shows the recent system alerts panel (UI-07)', async () => {
@@ -255,7 +336,7 @@ describe('HealthPage', () => {
       ],
     });
     expect(el.querySelector('app-gateway-panel')).not.toBeNull();
-    expect(el.querySelector('.checks')?.textContent).not.toContain('broker:live');
+    expect(el.querySelector('app-check-list')?.textContent).not.toContain('broker:live');
     expect(el.querySelector('.overall')!.getAttribute('data-level')).toBe('critical');
   });
 
@@ -369,12 +450,13 @@ describe('HealthPage run checks now (admin)', () => {
     await tick();
     fixture.detectChanges();
     const fresh = el.querySelector('[aria-labelledby="fresh-title"]')!;
-    expect(fresh.textContent).toContain('choose it as the trading universe in Settings');
+    expect(fresh.textContent).toContain('choose it as the trading universe in System settings');
     expect(el.textContent).not.toContain('Ask your admin');
-    const links = [...el.querySelectorAll<HTMLAnchorElement>('.check-action')].map((a) => [
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('app-check-list .action')].map((a) => [
       a.textContent?.trim(),
       a.getAttribute('href'),
     ]);
+    // The scheduler check has not loaded here, so only the server checks act.
     expect(links).toEqual([
       ['Open trading runs', '/orders/ticks'],
       ['Open halts', '/ops/halts'],

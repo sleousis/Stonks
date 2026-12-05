@@ -136,11 +136,16 @@ describe('LoginPage', () => {
     expect(el.querySelector('#login-email-error')?.textContent).toContain('Enter your email.');
   });
 
-  it('links to the landing page on the first step, keeping where it was heading', () => {
+  it('is the sign-in ticket with no money stamp and no loop back to the landing page', () => {
     const el = render({ next: '/lab' });
-    const link = el.querySelector<HTMLAnchorElement>('.foot a')!;
-    expect(link.textContent?.trim()).toBe('About Stonks');
-    expect(link.getAttribute('href')).toBe('/landing?next=%2Flab');
+    // F26: the ticket head holds the title and a neutral stamp.
+    expect(el.querySelector('.card-head h1')?.textContent?.trim()).toBe('Sign in');
+    expect(el.querySelector('.door-stamp')?.textContent?.trim()).toBe('Private');
+    // F27: signing in moves no money, so no PAPER or LIVE stamp.
+    expect(el.querySelector('app-mode-stamp')).toBeNull();
+    // F106: one sign-in design, so no "About Stonks" loop.
+    expect(el.querySelector('.foot a')).toBeNull();
+    expect(el.querySelector('.foot')?.textContent).toContain('No public sign-up.');
   });
 
   it('first login: QR code, confirm, recovery codes once, then the push offer', async () => {

@@ -24,6 +24,8 @@ import {
   FORMULA_ROUTE,
   RESEARCH_SETS,
   directionText,
+  factorName,
+  familyName,
   historyText,
   matchesQuery,
 } from './factor-requests';
@@ -31,17 +33,15 @@ import {
 type Kind = 'expression' | 'fundamental';
 
 const COLUMNS: readonly TableColumn<FactorView>[] = [
-  { key: 'id', label: 'Factor', mobile: 'title', help: false },
+  // The human name leads, the id sits muted under it (F59).
+  { key: 'id', label: 'Factor', mobile: 'title', value: (f) => factorName(f), help: false },
   {
-    key: 'description',
-    label: 'What it measures',
-    sortable: false,
+    key: 'family',
+    label: 'Family',
+    value: (f) => familyName(f.family),
     mobile: 'inline',
-    wrap: true,
     help: false,
   },
-  { key: 'set', label: 'Set', value: (f) => f.set ?? 'Formula', help: false },
-  { key: 'family', label: 'Family', help: false },
   {
     key: 'direction',
     label: 'Better when',
@@ -120,20 +120,34 @@ function mediaSignal(query: string): Signal<boolean> {
           A factor is a number per name per day that should rank the returns that follow. Each one
           says whether higher or lower is better and how much history it needs first.
         </p>
+        <button
+          type="button"
+          class="btn btn-compact filters-toggle"
+          aria-controls="factor-more-filters"
+          [attr.aria-expanded]="filtersOpen()"
+          (click)="filtersOpen.set(!filtersOpen())"
+        >
+          {{ filtersOpen() ? 'Hide filters' : 'Filters' }}
+          @if (filterCount()) {
+            <span class="num">({{ filterCount() }})</span>
+          }
+        </button>
         <form
           class="filters"
+          id="factor-more-filters"
+          [class.open]="filtersOpen()"
           role="search"
           aria-label="Filter the factor library"
           (submit)="$event.preventDefault()"
         >
-          <div class="field">
+          <div class="field search-field">
             <label for="factor-search">Search</label>
             <input
               id="factor-search"
               class="input"
               type="search"
               autocomplete="off"
-              placeholder="mom, volatility, piotroski"
+              placeholder="Momentum, volatility, Piotroski"
               [value]="query()"
               (input)="query.set($any($event.target).value)"
             />
@@ -216,9 +230,12 @@ function mediaSignal(query: string): Signal<boolean> {
             [busy]="catalog.isLoading()"
           >
             <ng-template appCell="id" [appCellOf]="shown()" let-f>
-              <a class="table-link cell-link mono" [routerLink]="['/lab/factors', f.id]">{{
-                f.id
-              }}</a>
+              <span class="name-cell">
+                <a class="table-link cell-link" [routerLink]="['/lab/factors', f.id]">{{
+                  name(f)
+                }}</a>
+                <span class="factor-id mono">{{ f.id }}</span>
+              </span>
             </ng-template>
           </app-data-table>
         }
@@ -248,6 +265,28 @@ function mediaSignal(query: string): Signal<boolean> {
       .field {
         margin: 0;
       }
+    }
+    /* Phones: the search shows, the set, family and kind sit behind Filters. */
+    .filters-toggle {
+      display: none;
+    }
+    @include bp.phone {
+      .filters-toggle {
+        display: inline-flex;
+        margin-bottom: var(--space-3);
+      }
+      .filters:not(.open) > :not(.search-field) {
+        display: none;
+      }
+    }
+    .name-cell {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+    .factor-id {
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
     .research {
       grid-column: 1 / -1;
@@ -311,10 +350,16 @@ export class FactorsPage {
   protected readonly visibleCount = computed(() => this.visible().length);
 
   protected readonly key = (f: FactorView) => f.id;
-  /** Tablets (768 to 1099px): the table drops Set and Family, which the filters above carry. */
+  protected readonly name = factorName;
+  /** Phones: the set, family and kind filters open on demand. */
+  protected readonly filtersOpen = signal(false);
+  protected readonly filterCount = computed(
+    () => [this.set(), this.family(), this.kind()].filter(Boolean).length,
+  );
+  /** Tablets (768 to 1099px): the table drops Family, which the filter above carries. */
   private readonly tablet = mediaSignal('(min-width: 768px) and (max-width: 1099.98px)');
   protected readonly columns = computed(() =>
-    this.tablet() ? COLUMNS.filter((c) => c.key !== 'set' && c.key !== 'family') : COLUMNS,
+    this.tablet() ? COLUMNS.filter((c) => c.key !== 'family') : COLUMNS,
   );
 
   protected setFilter(name: 'set' | 'family' | 'kind', value: string): void {

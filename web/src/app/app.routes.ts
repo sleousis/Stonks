@@ -1,6 +1,16 @@
-import type { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { type Params, type RedirectFunction, Router, type Routes } from '@angular/router';
 
 import { adminGuard } from './core/auth/auth.guards';
+
+/**
+ * A redirect for a page that moved: to `path` with `extra` query values,
+ * keeping the old address's own query (a strategy filter, a portfolio).
+ */
+export function movedTo(path: string, extra: Params = {}): RedirectFunction {
+  return ({ queryParams }) =>
+    inject(Router).createUrlTree([path], { queryParams: { ...queryParams, ...extra } });
+}
 
 /**
  * One lazy route file per page (`pages/<name>/<name>.routes.ts`). Page agents
@@ -33,21 +43,41 @@ export const routes: Routes = [
   { path: 'watchlists', loadChildren: () => import('./pages/watchlists/watchlists.routes') },
   { path: 'charts', loadChildren: () => import('./pages/charts/charts.routes') },
   {
-    path: 'leaderboard',
-    title: 'Leaderboard',
-    loadComponent: () =>
-      import('./pages/strategies/leaderboard.page').then((m) => m.LeaderboardPage),
-  },
-  {
     path: 'admin/users',
     canActivate: [adminGuard],
     loadChildren: () => import('./pages/admin-users/admin-users.routes'),
   },
   // ---------------------------------------------------------------------------
+  // Pages that moved in the 2026-12-05 information architecture. Old links,
+  // bookmarks and notifications keep working.
+  // The Dashboard folded into System > Overview (F22).
+  { path: 'dashboard', pathMatch: 'full', redirectTo: movedTo('/health') },
+  // Leaderboard, Trial results and Strategy review are views of Strategies (F2, F13).
   {
-    path: 'dashboard',
-    canActivate: [adminGuard],
-    loadChildren: () => import('./pages/dashboard/dashboard.routes'),
+    path: 'leaderboard',
+    pathMatch: 'full',
+    redirectTo: movedTo('/strategies', { view: 'ranked' }),
+  },
+  { path: 'paper', pathMatch: 'full', redirectTo: movedTo('/strategies', { view: 'on-trial' }) },
+  { path: 'shadow', pathMatch: 'full', redirectTo: movedTo('/strategies', { view: 'on-trial' }) },
+  {
+    // An old `/go-live?strategy=<id>` link opens that strategy's Review tab.
+    path: 'go-live',
+    pathMatch: 'full',
+    redirectTo: ({ queryParams }) => {
+      const { strategy, ...rest } = queryParams;
+      const router = inject(Router);
+      return typeof strategy === 'string' && strategy
+        ? router.createUrlTree(['/strategies', strategy], { queryParams: { tab: 'review' } })
+        : router.createUrlTree(['/strategies'], { queryParams: { ...rest, view: 'review' } });
+    },
+  },
+  // Trade costs is the Journal's Costs tab, and an order opens under Orders (F16, F17).
+  { path: 'trades', pathMatch: 'full', redirectTo: movedTo('/journal', { tab: 'costs' }) },
+  {
+    path: 'trades/orders/:clientId',
+    redirectTo: ({ params, queryParams }) =>
+      inject(Router).createUrlTree(['/orders', params['clientId']], { queryParams }),
   },
   { path: 'strategies', loadChildren: () => import('./pages/strategies/strategies.routes') },
   // Signal notifications written before 2026-09-29 link to /signals, which
@@ -63,7 +93,12 @@ export const routes: Routes = [
   // Older notifications link to pages that never existed: open the page
   // the notify layer links to now.
   { path: 'alerts', pathMatch: 'full', redirectTo: '/notifications/price-alerts' },
-  { path: 'approvals', pathMatch: 'full', redirectTo: '/tickets' },
+  // Approvals is a tab of Orders (F1, F36).
+  {
+    path: 'approvals',
+    pathMatch: 'full',
+    redirectTo: movedTo('/orders', { tab: 'approvals' }),
+  },
   { path: 'subscriptions', pathMatch: 'full', redirectTo: '/' },
   { path: 'studio', loadChildren: () => import('./pages/studio/studio.routes') },
   { path: 'lab', loadChildren: () => import('./pages/lab/lab.routes') },
@@ -73,11 +108,6 @@ export const routes: Routes = [
   { path: 'tickets', loadChildren: () => import('./pages/tickets/tickets.routes') },
   // F52: the checklist of every step from paper to real money, per portfolio
   { path: 'going-live', loadChildren: () => import('./pages/going-live/going-live.routes') },
-  // The Paper trading page (UX-09). Old /shadow links land on it.
-  { path: 'paper', loadChildren: () => import('./pages/shadow/shadow.routes') },
-  { path: 'shadow', redirectTo: 'paper' },
-  // The admin's approval queue: go-live.routes.ts guards it for admins.
-  { path: 'go-live', loadChildren: () => import('./pages/go-live/go-live.routes') },
   {
     path: 'health',
     canActivate: [adminGuard],
@@ -90,17 +120,16 @@ export const routes: Routes = [
     loadChildren: () => import('./pages/live/live.routes'),
   },
   { path: 'settings', loadChildren: () => import('./pages/settings/settings.routes') },
-  // ops: halts, schedule and backups, data quality, universes
+  // ops: halts, schedule and backups, data quality, model versions, system settings
   { path: 'ops', loadChildren: () => import('./pages/ops/ops.routes') },
   { path: 'universes', loadChildren: () => import('./pages/universes/universes.routes') },
   { path: 'help', loadChildren: () => import('./pages/help/help.routes') },
-  // 18.2: broker connections, the notification feed, trade costs and journal
+  // 18.2: broker connections, the notification feed and the journal
   { path: 'connections', loadChildren: () => import('./pages/connections/connections.routes') },
   {
     path: 'notifications',
     loadChildren: () => import('./pages/notifications/notifications.routes'),
   },
-  { path: 'trades', loadChildren: () => import('./pages/trades/trades.routes') },
   { path: 'journal', loadChildren: () => import('./pages/journal/journal.routes') },
   // 20: the AI assistant
   { path: 'assistant', loadChildren: () => import('./pages/assistant/assistant.routes') },

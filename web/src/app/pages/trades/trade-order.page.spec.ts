@@ -161,8 +161,12 @@ describe('TradeOrderPage', () => {
       { status: 404, statusText: 'Not Found' },
     );
     await settle();
-    expect(el.textContent).toContain('This order is not in your trade costs');
+    expect(el.textContent).toContain('We could not find this order');
     expect(el.querySelector('app-error-state')).toBeNull();
-    expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/trades');
+    expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/orders');
+    // The order lives under Orders: the way back leads there (F17).
+    const back = el.querySelector('app-page-header a.back');
+    expect(back?.getAttribute('href')).toBe('/orders');
+    expect(back?.textContent).toContain('Orders');
   });
 });

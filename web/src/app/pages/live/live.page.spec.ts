@@ -1,10 +1,12 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { StreamStatusView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { StreamService } from '../../api/stream.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { LivePage } from './live.page';
 import { engine, pnlRow, status, statusWithPnl } from './live-test-fixtures';
@@ -34,7 +36,14 @@ describe('LivePage', () => {
   it('shows a running engine with its stream and speed', async () => {
     const el = await render(status());
     const card = el.querySelector('.engine')!;
-    expect(card.querySelector('h2')!.textContent).toContain('intraday');
+    // It leads with what it serves, its id on a quiet line (F123).
+    expect(card.querySelector('h2')!.textContent).toContain('Real-money books, US market');
+    expect(card.querySelector('.engine-id')!.textContent).toContain('intraday');
+    // An engine that drives real money: the LIVE stamp and the brass frame (F9).
+    expect(card.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
+    expect(card.classList).toContain('live-frame');
+    expect(card.textContent).toContain('Minutes processed');
+    expect(card.textContent).not.toContain('Bars closed');
     expect(card.textContent).toContain('Running');
     expect(card.textContent).toContain('Price stream');
     expect(card.textContent).toContain('Connected');
@@ -134,6 +143,33 @@ describe('LivePage', () => {
     expect(line.querySelector('.problem')!.textContent).toContain('2 held names');
   });
 
+  it('marks a real-money portfolio with the LIVE stamp, brass figures and frame (F9)', async () => {
+    const ctx = TestBed.inject(PortfolioContextService);
+    Object.defineProperty(ctx, 'options', {
+      value: signal([
+        { id: 'pf_live', name: 'Real book', trading: 'live', live_stage: 'live_small' },
+        { id: 'pf_paper', name: 'Practice', trading: 'paper' },
+      ]),
+    });
+    const el = await render(statusWithPnl());
+    let pending = http.match((r) => r.url.includes('/api/risk/intraday'));
+    for (let i = 0; i < 5 && pending.length < 2; i++) {
+      await tick();
+      pending = [...pending, ...http.match((r) => r.url.includes('/api/risk/intraday'))];
+    }
+    expect(pending.length).toBe(2);
+    for (const req of pending) req.flush(page([pnlRow()]));
+    await tick();
+    fixture.detectChanges();
+    const [live, paper] = [...el.querySelectorAll('.pnl-line')];
+    expect(live.classList).toContain('live');
+    expect(live.querySelector('h3 app-mode-stamp')!.textContent).toContain('LIVE');
+    expect(live.querySelector('.pnl-facts dd')!.classList).toContain('brass');
+    expect(paper.classList).not.toContain('live');
+    expect(paper.querySelector('h3 app-mode-stamp')!.textContent).toContain('PAPER');
+    expect(paper.querySelector('.pnl-facts dd')!.classList).not.toContain('brass');
+  });
+
   it('says when a portfolio has no intraday rows yet', async () => {
     const el = await render(statusWithPnl());
     (await nextRequest(http, '/api/risk/intraday')).flush(page([]));
@@ -142,11 +178,18 @@ describe('LivePage', () => {
     expect(el.querySelector('.pnl-line')!.textContent).toContain('No intraday rows yet');
   });
 
-  it('labels each engine section by its heading', async () => {
-    const el = await render(status());
+  it('labels each engine section by its heading and its id', async () => {
+    const el = await render(status({ engines: [engine({ live: false })] }));
     const section = el.querySelector('.engine > section')!;
-    const id = section.getAttribute('aria-labelledby')!;
-    expect(el.querySelector(`#${id}`)!.textContent).toContain('intraday');
+    const name = section
+      .getAttribute('aria-labelledby')!
+      .split(' ')
+      .map((id) => el.querySelector(`#${id}`)!.textContent?.trim())
+      .join(' ');
+    expect(name).toContain('Paper books, US market');
+    expect(name).toContain('intraday');
+    expect(el.querySelector('.engine')!.classList).not.toContain('live-frame');
+    expect(el.querySelector('.engine app-mode-stamp')!.textContent).toContain('PAPER');
   });
 
   it('refreshes on demand', async () => {

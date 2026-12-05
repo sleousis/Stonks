@@ -6,9 +6,13 @@ import {
   checkMeaning,
   checkOutcome,
   checkPill,
+  checkState,
   checkThreshold,
   checkTitle,
+  lastRunAge,
   overallLevel,
+  schedulerCheck,
+  weekdaysBetween,
   plainDetail,
   splitChecks,
   worstLevel,
@@ -278,5 +282,77 @@ describe('checkGroups', () => {
     expect(checkGroupsText({ system: 0, freshness: 1, broker: 0, hidden: 0 })).toBe(
       'Counted: 1 ticker in Data freshness.',
     );
+  });
+});
+
+describe('checkState (F4)', () => {
+  it('maps checks onto passed, failed and not run', () => {
+    expect(checkState({ name: 'stuck_ticks', ok: true, detail: 'none' })).toBe('passed');
+    expect(checkState({ name: 'stuck_ticks', ok: false, detail: 'running > 30m: t9' })).toBe(
+      'failed',
+    );
+    expect(checkState({ name: 'price_check', ok: true, detail: 'not run yet' })).toBe('not_run');
+    expect(checkState({ name: 'var_violations', ok: true, detail: 'not enough days yet' })).toBe(
+      'not_run',
+    );
+  });
+});
+
+describe('schedulerCheck (F6)', () => {
+  const when = (iso: string) => `at:${iso.slice(11, 16)}`;
+  const now = Date.parse('2026-09-28T12:00:00Z');
+  const tick = { action: 'tick', next_run_at: '2026-09-28T20:45:00Z' };
+
+  it('passes while a scheduler runs, naming the next trading run', () => {
+    const c = schedulerCheck({ hosted: false, running: true, jobs: [tick] }, when, now);
+    expect(c.state).toBe('passed');
+    expect(c.detail).toBe('Running. The next trading run is at at:20:45.');
+    expect(c.headline).toBeNull();
+  });
+
+  it('passes when the server hosts it', () => {
+    expect(schedulerCheck({ hosted: true, jobs: [tick] }, when, now).state).toBe('passed');
+  });
+
+  it('fails critically when no scheduler runs and a trading run waits', () => {
+    const c = schedulerCheck({ hosted: false, running: false, jobs: [tick] }, when, now);
+    expect(c).toMatchObject({ state: 'failed', level: 'critical', label: 'Stopped' });
+    expect(c.headline).toBe('Scheduler stopped: the at:20:45 trading run will not fire');
+  });
+
+  it('only warns when no trading run is scheduled', () => {
+    const c = schedulerCheck({ hosted: false, running: false, jobs: [] }, when, now);
+    expect(c).toMatchObject({ state: 'failed', level: 'warning' });
+  });
+
+  it('is not run when the schedule could not be read or says nothing', () => {
+    expect(schedulerCheck(null, when, now).state).toBe('not_run');
+    expect(schedulerCheck({ hosted: false, jobs: [tick] }, when, now).state).toBe('not_run');
+  });
+});
+
+describe('lastRunAge (F39)', () => {
+  const day = (iso: string) => iso.slice(0, 10);
+
+  it('states the age and warns after more than one trading day', () => {
+    const run = { as_of: '2026-11-09', started_at: '2026-11-09T21:00:00Z' };
+    const r = lastRunAge(run, day, new Date('2026-12-05T12:00:00Z'));
+    expect(r.text).toBe('2026-11-09, 25 days ago');
+    expect(r.late).toBe(true);
+  });
+
+  it('does not warn over a weekend', () => {
+    const run = { started_at: '2026-12-04T21:00:00Z' };
+    expect(lastRunAge(run, day, new Date('2026-12-06T12:00:00Z')).late).toBe(false);
+  });
+
+  it('says when there is no run yet', () => {
+    expect(lastRunAge(null, day).text).toBe('No trading run yet');
+  });
+
+  it('counts weekdays only', () => {
+    expect(
+      weekdaysBetween(new Date('2026-12-04T00:00:00Z'), new Date('2026-12-07T00:00:00Z')),
+    ).toBe(1);
   });
 });

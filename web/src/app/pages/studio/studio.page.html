@@ -129,6 +129,20 @@
       </ul>
     }
   } @else {
+    @if (!creating() && canLab() && starters().length) {
+      <div class="template-strip">
+        <span class="strip-label" id="strip-label">Start from</span>
+        <ul class="strip" aria-labelledby="strip-label">
+          @for (o of starters(); track o.id) {
+            <li>
+              <button type="button" class="btn btn-compact" (click)="startFrom(o)">
+                {{ o.title }}
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+    }
     <ul class="drafts">
       @for (d of drafts.value().items; track d.id) {
         <li class="draft">
@@ -158,11 +172,10 @@
                 <span>edited {{ d.updated_at | ago }}</span>
               </p>
             </div>
+            <!-- A pill only when it says something: every row here is a draft (F113). -->
             <div class="draft-status">
               @if (d.status === 'registered') {
                 <app-status-pill [status]="d.strategy_status ?? 'shadow'" />
-              } @else {
-                <app-status-pill status="draft" />
               }
               @if (d.kind === 'code') {
                 <app-status-pill
@@ -173,10 +186,9 @@
               }
             </div>
             <div class="draft-actions">
-              <a class="btn btn-compact" [routerLink]="['/studio', d.id]">Open</a>
               <button
                 type="button"
-                class="btn btn-ghost"
+                class="btn btn-ghost btn-compact"
                 [attr.data-rename-for]="d.id"
                 [disabled]="!canLab()"
                 (click)="startRename(d)"
@@ -185,7 +197,7 @@
               </button>
               <button
                 type="button"
-                class="btn btn-ghost danger"
+                class="btn btn-ghost btn-compact danger"
                 [disabled]="deletingId() === d.id || !canLab()"
                 (click)="remove(d)"
               >

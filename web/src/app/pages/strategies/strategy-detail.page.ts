@@ -68,13 +68,13 @@ import { FollowPanel } from './follow-panel';
 import { GoliveCheckList } from './golive-check-list';
 import { ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
-import { formatParam, strategyDisplayName, strategyKindName, verdictTone } from './strategy-format';
+import { formatParam, strategyDisplayName, strategyKindName } from './strategy-format';
 import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearsheet-data';
 
 /**
  * The strategy page's tabs (F27): one place to judge a strategy.
  * Overview (verdict, trial result, follow), Results (the tear sheet's
- * figures), Review (the go-live check and status changes), Details (why it
+ * figures), Review (the approval check and status changes), Details (why it
  * should work, parameters, robustness tests, history) and Model versions.
  */
 export type DetailTab = 'overview' | 'results' | 'review' | 'details' | 'versions';
@@ -102,7 +102,7 @@ function button(key: DetailAction, label: string, primary = false): ActionButton
  * The header's one forward step (UX-23, M9):
  * - retired: Put on trial;
  * - approved: nothing (stepping back lives on the Review tab);
- * - on trial: Approve (primary) once the go-live check passed, otherwise an
+ * - on trial: Approve (primary) once the approval check passed, otherwise an
  *   "Override..." for those who may approve.
  * Retire is never here: it is a quiet button on the Review tab, far from the
  * kill switch at the top of every page.
@@ -226,10 +226,10 @@ function metricList(report: SurvivalReportView): { key: string; label: string; v
 
 const NA = 'n/a';
 
-/** Checks the trader does not need to read in the verdict (kept in the go-live check). */
+/** Checks the trader does not need to read in the verdict (kept in the approval check). */
 const QUIET_CHECKS = new Set(['status', 'hypothesis_recorded']);
 
-/** The verdict's check rows: each go-live check with its value and a pass or fail glyph. */
+/** The verdict's check rows: each approval check with its value and a pass or fail glyph. */
 export function verdictCheckRows(report: GoLiveReport | null, strategyId: string): CheckRow[] {
   if (!report) return [];
   return report.checks.filter((c) => !QUIET_CHECKS.has(c.name)).map((c) => checkRow(c, strategyId));
@@ -348,7 +348,7 @@ export class StrategyDetailPage {
 
   /**
    * Its trial record, whatever its status (F28): the test book's figures,
-   * value curve, monthly returns, recent trades and the go-live check. An
+   * value curve, monthly returns, recent trades and the approval check. An
    * approved strategy keeps showing the record it earned on trial.
    */
   protected readonly sheet = resource({
@@ -370,6 +370,10 @@ export class StrategyDetailPage {
       name: this.detail()?.name,
     }),
   );
+  /** One verb (F53): back to the draft it came from, else into the lab. */
+  protected readonly testAgainLabel = computed(() =>
+    this.detail()?.draft_id ? 'Test the draft' : 'Test in the lab',
+  );
   /** "Test again": the Studio draft it came from, else the Lab (NB-09). */
   protected readonly testAgain = computed(() => {
     const draft = this.detail()?.draft_id;
@@ -390,17 +394,29 @@ export class StrategyDetailPage {
     () => this.broker.hasValue() && isRealMoneyBroker(this.broker.value()),
   );
 
-  /** The go-live check, from the same read as the trial record. */
+  /** The approval check, from the same read as the trial record. */
   protected readonly goliveReport = computed(() => this.sheetValue()?.golive ?? null);
   protected readonly golivePassed = computed(() => this.goliveReport()?.passed ?? null);
-  /** Trial days the go-live check needs, for the follow panel's one line on day counts. */
+  /**
+   * Days on trial, as the approval check counts them, so the strip and the
+   * verdict say the same number (F11); the test book's days until it ran.
+   */
+  protected readonly trialDays = computed(() => {
+    const check = this.goliveReport()?.checks.find((c) => c.name === 'min_days');
+    if (check?.value != null) return Math.round(check.value);
+    return this.performance()?.days ?? 0;
+  });
+  /** Approved by an admin's override: the last move to Approved says so (F10). */
+  protected readonly approvedByOverride = computed(() => {
+    if (this.detail()?.status !== 'active') return false;
+    return this.timeline().find((h) => h.to === 'active')?.override ?? false;
+  });
+  /** Trial days the approval check needs, for the follow panel's one line on day counts. */
   protected readonly trialDaysNeeded = computed(
     () => this.goliveReport()?.checks.find((c) => c.name === 'min_days')?.limit ?? null,
   );
 
   /** One plain verdict (F33): worth following, promising, or not good enough yet. */
-  /** The verdict callout's tone, shared with the tear sheet. */
-  protected readonly tone = verdictTone;
   protected readonly verdict = computed<Verdict | null>(() => {
     const s = this.detail();
     const sheet = this.sheetValue();
@@ -419,7 +435,7 @@ export class StrategyDetailPage {
         : null,
     });
   });
-  /** The verdict's Details fold: how many go-live checks pass (R13). */
+  /** The verdict's Details fold: how many approval checks pass (R13). */
   protected readonly verdictChecks = computed(() => {
     const g = this.goliveReport();
     return g ? traderChecks(g) : null;
@@ -507,8 +523,6 @@ export class StrategyDetailPage {
     const s = this.detail();
     return s ? STATUS_WORDS[s.status] : '';
   });
-  /** The verdict's check rows, pass or fail. */
-  protected readonly checkRows = computed(() => verdictCheckRows(this.goliveReport(), this.id()));
   protected readonly meaning = computed(() => {
     const s = this.detail();
     return s ? STATUS_MEANING[s.status] : '';

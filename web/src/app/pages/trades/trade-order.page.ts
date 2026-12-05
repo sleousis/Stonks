@@ -19,6 +19,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DateTimePipe, MoneyPipe, NumPipe } from '../../shared/format.pipes';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { SideTag } from '../../shared/ui/side-tag';
@@ -59,12 +60,13 @@ interface CostLine {
     MoneyPipe,
     NumPipe,
     DateTimePipe,
+    WhyNotPanel,
   ],
   templateUrl: './trade-order.page.html',
   styleUrl: './trade-order.page.scss',
 })
 export class TradeOrderPage {
-  /** From the route `/trades/orders/:clientId`. */
+  /** From the route `/orders/:clientId` (the old /trades/orders/:clientId redirects). */
   readonly clientId = input.required<string>();
 
   private readonly tca = inject(TcaService);

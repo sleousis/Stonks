@@ -106,10 +106,21 @@
           />
         } @else {
           @let c = chain.value();
-          <p class="summary">
-            {{ chainTitle(c.as_of, c.spot) }}. Expiry {{ c.expiry }}, {{ c.days_to_expiry }} days
-            out.
-          </p>
+          <div class="chain-tools">
+            <p class="summary">
+              {{ chainTitle(c.as_of, c.spot) }}. Expiry {{ c.expiry }}, {{ c.days_to_expiry }} days
+              out.
+            </p>
+            <button
+              type="button"
+              class="btn btn-compact more-cols"
+              aria-controls="op-chain"
+              [attr.aria-pressed]="allColumns()"
+              (click)="allColumns.set(!allColumns())"
+            >
+              More columns
+            </button>
+          </div>
           <!-- Calls and puts mirrored around the strike. Shaded cells are in the money. -->
           <div
             class="chain-wrap"
@@ -118,7 +129,7 @@
             aria-label="Option chain by strike, scrollable table"
           >
             <p class="visually-hidden" aria-live="polite">{{ sortMessage() }}</p>
-            <table class="chain" [attr.data-side]="side()">
+            <table id="op-chain" class="chain" [attr.data-side]="side()">
               <caption class="visually-hidden">
                 Option chain by strike
               </caption>
@@ -272,8 +283,8 @@
           <p class="hint prose">
             Shaded cells are in the money. IV is the implied volatility we work out from the price.
             Theta is money per share per day and vega money per share per point of volatility, from
-            {{ modelsText(c.models) }}. With both sides showing, phones keep bid, ask and delta and
-            tablets add IV. Pick Calls or Puts for more columns.
+            {{ modelsText(c.models) }}. Bid, ask, IV and delta show first; More columns adds the
+            Greeks and open interest. With both sides showing, phones keep bid, ask and delta.
           </p>
         }
       </div>
@@ -375,7 +386,7 @@
                     <summary>
                       <span class="name-line">
                         <h3>{{ strategyName(s.id) }}</h3>
-                        <span class="structures">{{ structureList(s.structures) }}</span>
+                        <span class="structures">{{ purpose(s.id, s.structures) }}</span>
                       </span>
                       <span class="disclosure-chev" aria-hidden="true"></span>
                     </summary>

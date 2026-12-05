@@ -8,34 +8,55 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
+import type { OrderView } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
+import { TcaService } from '../../api/tca.service';
+import { SessionService } from '../../core/auth/session.service';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
-import { ORDER_STATUS_OPTIONS } from './order-status';
+import { ManualOrderActions } from './manual-order-actions';
+import { ORDER_STATUS_OPTIONS, statusQuery } from './order-status';
 import { OrdersTable } from './orders-table';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 
 const PAGE_SIZE = 50;
+/** The journal read that carries the costs of one page of orders. */
+const COSTS_LIMIT = 200;
+
+/** Who placed an order: every order, the trading runs', or yours by hand. */
+export const ORIGIN_OPTIONS = [
+  { value: '', label: 'Anyone' },
+  { value: 'strategy', label: 'Trading runs' },
+  { value: 'manual', label: 'By hand' },
+] as const;
+
+/** The day (YYYY-MM-DD) of the oldest order on a page, for the costs read. */
+export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): string | null {
+  const days = orders.map((o) => o.created_at.slice(0, 10)).filter(Boolean);
+  return days.length ? days.reduce((a, b) => (a < b ? a : b)) : null;
+}
 
 /**
- * Orders from trading runs and by hand, filtered from the server. Filters
- * live in the URL (`?ticker=&strategy=&tick=&status=`) so other pages can
- * link to a filtered view and the back button restores it. Strategy picks
- * from the followed strategies by name. A run (`?tick=`, from a run's page)
- * shows as a chip to clear, never a box to type an id in (PO-09). Status is a
- * row of filter pills. On phones the ticker and strategy fold behind a
- * Filter button.
+ * Orders (F16): the one list of every order, from trading runs and by hand,
+ * filtered from the server. Filters live in the URL
+ * (`?ticker=&strategy=&origin=&tick=&status=`) so other pages link to a
+ * filtered view and the back button restores it. Status is four pills
+ * (All, Working, Filled, Not filled). Placed by narrows to the trading runs
+ * or to your orders by hand, where a working one can be changed or
+ * cancelled. Each order shows what it cost against its decision price. A run
+ * (`?tick=`, from a run's page) shows as a chip to clear (PO-09). On phones
+ * the fields fold behind a Filter button.
  */
 @Component({
   selector: 'app-orders-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, OrdersTable, LoadingState, EmptyState, ErrorState, TickerInput],
+  imports: [OrdersTable, ManualOrderActions, LoadingState, EmptyState, ErrorState, TickerInput],
   template: `
     <section class="page-section section-flush" aria-labelledby="orders-title">
       <!-- Status as filter pills, the other filters on the right. -->
@@ -97,6 +118,21 @@ const PAGE_SIZE = 50;
             (tickersChange)="setFilter('ticker', $event[0] ?? '')"
           />
           <div class="field">
+            <label for="f-origin">Placed by</label>
+            <select
+              id="f-origin"
+              class="input"
+              [value]="origin() ?? ''"
+              (change)="setFilter('origin', $any($event.target).value)"
+            >
+              @for (o of originOptions; track o.value) {
+                <option [value]="o.value" [selected]="o.value === (origin() ?? '')">
+                  {{ o.label }}
+                </option>
+              }
+            </select>
+          </div>
+          <div class="field">
             <label for="f-strategy">Strategy</label>
             <select
               id="f-strategy"
@@ -120,7 +156,7 @@ const PAGE_SIZE = 50;
 
       <header class="section-head">
         <h2 id="orders-title">
-          Orders
+          {{ origin() === 'manual' ? 'Your orders by hand' : 'Orders' }}
           @if (page(); as p) {
             <span class="count">{{ p.total }} matching</span>
           }
@@ -146,7 +182,6 @@ const PAGE_SIZE = 50;
             </button>
           </span>
         }
-        <a class="text-link head-link" routerLink="/orders/ticks">See trading runs</a>
       </header>
 
       <div class="section-body">
@@ -168,11 +203,8 @@ const PAGE_SIZE = 50;
             <app-empty-state
               icon="orders"
               title="No orders yet"
-              message="Orders appear here after a trading run, or when you place one by hand."
-            >
-              <a class="btn btn-primary" routerLink="/orders/new">New order</a>
-              <a class="btn" routerLink="/orders/ticks">See trading runs</a>
-            </app-empty-state>
+              message="Orders appear here after a trading run, or when you place one by hand with New order."
+            />
           }
         } @else {
           <!-- Re-created per filter set so paging restarts on page one. -->
@@ -183,18 +215,26 @@ const PAGE_SIZE = 50;
               [offset]="p.offset"
               [busy]="orders.isLoading()"
               [pageSize]="pageSize"
+              [costs]="costs()"
+              [canTrade]="canTrade()"
+              [busyId]="actions.busy()"
               (pageChange)="offset.set($event.offset)"
+              (changeOrder)="actions.change($event)"
+              (cancelOrder)="actions.cancel($event)"
             />
           }
         }
       </div>
     </section>
+    <app-manual-order-actions #actions (changed)="orders.reload()" />
   `,
   styleUrl: './orders-views.scss',
 })
 export class OrdersListPage {
   private readonly ordersApi = inject(OrdersService);
+  private readonly tca = inject(TcaService);
   private readonly subscriptionsApi = inject(SubscriptionsService);
+  private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -203,16 +243,25 @@ export class OrdersListPage {
   readonly strategy = input<string>();
   readonly tick = input<string>();
   readonly status = input<string>();
+  readonly origin = input<string>();
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly statusOptions = ORDER_STATUS_OPTIONS;
+  protected readonly originOptions = ORIGIN_OPTIONS;
+  protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
 
-  private readonly filters = computed(() => ({
-    ticker: this.ticker() || null,
-    strategy_id: this.strategy() || null,
-    tick_id: this.tick() || null,
-    status: this.status() || null,
-  }));
+  private readonly filters = computed(() => {
+    const raw = this.origin();
+    const origin: 'manual' | 'strategy' | null =
+      raw === 'manual' || raw === 'strategy' ? raw : null;
+    return {
+      ticker: this.ticker() || null,
+      strategy_id: this.strategy() || null,
+      tick_id: this.tick() || null,
+      status: statusQuery(this.status()),
+      origin,
+    };
+  });
   private readonly portfolioCtx = inject(PortfolioContextService);
   protected readonly filterKey = computed(() =>
     JSON.stringify({ ...this.filters(), portfolio: this.portfolioCtx.selectedId() }),
@@ -220,7 +269,7 @@ export class OrdersListPage {
   protected readonly hasFilters = computed(() => Object.values(this.filters()).some(Boolean));
   /** Filters set in the folded phone form, shown on its button. */
   protected readonly filterCount = computed(
-    () => [this.ticker(), this.strategy()].filter(Boolean).length,
+    () => [this.ticker(), this.strategy(), this.filters().origin].filter(Boolean).length,
   );
   protected readonly filtersOpen = signal(false);
 
@@ -255,7 +304,35 @@ export class OrdersListPage {
   protected readonly page = keepLatest(this.orders);
   protected readonly auto = autoRefresh(() => [this.orders]);
 
-  protected setFilter(name: 'ticker' | 'strategy' | 'tick' | 'status', raw: string): void {
+  /**
+   * What the page's orders cost (F16), from the trade journal since the
+   * oldest one shown. Quiet: without it the Cost column shows a dash.
+   */
+  private readonly costRead = resource({
+    params: () => {
+      const p = this.page();
+      const since = p ? oldestDay(p.items) : null;
+      return since
+        ? { since, ticker: this.filters().ticker, strategy_id: this.filters().strategy_id }
+        : undefined;
+    },
+    loader: async ({ params }) => {
+      try {
+        return (await this.tca.journal({ ...params, limit: COSTS_LIMIT })).items;
+      } catch {
+        return [];
+      }
+    },
+  });
+  protected readonly costs = computed<ReadonlyMap<string, number | null>>(() => {
+    const items = this.costRead.hasValue() ? (this.costRead.value() ?? []) : [];
+    return new Map(items.map((e) => [e.client_id, e.shortfall?.is_cost ?? null]));
+  });
+
+  protected setFilter(
+    name: 'ticker' | 'strategy' | 'tick' | 'status' | 'origin',
+    raw: string,
+  ): void {
     let value: string | null = raw.trim() || null;
     if (value && name === 'ticker') value = value.toUpperCase();
     void this.router.navigate([], {

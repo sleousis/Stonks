@@ -133,16 +133,6 @@ tr.open .avatar {
   font-size: var(--text-xs);
   font-weight: var(--weight-label);
   white-space: nowrap;
-
-  &[data-role='trader'] {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  &[data-role='admin'] {
-    background: var(--ink);
-    color: var(--bg);
-  }
 }
 
 .more-button svg {
@@ -262,7 +252,6 @@ tr.open .avatar {
 
     .role-cell,
     .status-cell,
-    .mfa-cell,
     .seen {
       order: 2;
     }

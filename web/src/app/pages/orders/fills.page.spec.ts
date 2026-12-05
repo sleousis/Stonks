@@ -5,7 +5,8 @@ import { provideRouter } from '@angular/router';
 import type { FillView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
-import { FillsPage } from './fills.page';
+import { TicksService } from '../../api/ticks.service';
+import { FillsPage, runChoiceLabel } from './fills.page';
 import { pageThrough } from './server-paging.testing';
 
 function fill(i: number): FillView {
@@ -27,7 +28,27 @@ describe('FillsPage', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: TicksService,
+          useValue: {
+            list: vi.fn(async () => ({
+              items: [
+                {
+                  id: 't1',
+                  as_of: '2026-09-25',
+                  started_at: '2026-09-25T20:45:00Z',
+                  status: 'ok',
+                  summary: { dry_run: false, broker_mode: 'paper' },
+                },
+              ],
+            })),
+          },
+        },
+      ],
     });
     controller = TestBed.inject(HttpTestingController);
   });
@@ -51,9 +72,22 @@ describe('FillsPage', () => {
       fixture.detectChanges();
     }
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('label[for="ff-order"]')?.textContent?.trim()).toBe('Order');
+    // The run is picked from the recent runs by day and mode, never typed as an id (F70).
+    const run = el.querySelector<HTMLSelectElement>('select#ff-tick')!;
+    expect([...run.options].map((o) => o.textContent?.trim())).toEqual([
+      'Any run',
+      runChoiceLabel({
+        id: 't1',
+        as_of: '2026-09-25',
+        started_at: '2026-09-25T20:45:00Z',
+        status: 'ok',
+        summary: { dry_run: false, broker_mode: 'paper' },
+      } as never),
+    ]);
+    expect(run.options[1].textContent).toContain('paper');
+    expect(el.querySelector('#ff-order')).toBeNull();
     expect(el.textContent).not.toContain('client id');
-    const orderLink = el.querySelector(`a[href="/trades/orders/${fill(0).order_client_id}"]`);
+    const orderLink = el.querySelector(`a[href="/orders/${fill(0).order_client_id}"]`);
     expect(orderLink?.textContent?.trim()).toBe('View order');
     expect(el.querySelector('a[href="/orders/ticks/t1"]')?.textContent?.trim()).toBe('View run');
     expect(el.textContent).not.toContain('2026-09-25:momentum-v3');

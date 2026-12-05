@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { SubscriptionView } from '../../api/subscriptions.service';
@@ -6,8 +6,10 @@ import { formatPercent, toneClass } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FollowControl } from '../../shared/follow/follow-control';
 import { isGatedMode, lockedModesLine } from '../../shared/follow/follow-rules';
+import { modeLabel } from '../../shared/governance-labels';
 import { rowStrategyName, strategyDisplayName } from '../../shared/strategy-names';
 import { HelpTip } from '../../shared/ui/help-tip';
+import { Sheet } from '../../shared/ui/sheet';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -17,28 +19,24 @@ import { Sparkline } from '../../shared/chart/sparkline';
 interface Row {
   sub: SubscriptionView;
   name: string;
+  /** How it is followed, in words ("Paper", "Alerts only, paused"). */
+  mode: string;
   /** The portfolio it trades, when the follows sit in more than one. */
   portfolio: string | null;
   /** The strategy's paper return so far, signed, or null without a record. */
   ret: string | null;
   tone: string;
   points: readonly number[];
-  /**
-   * "Paper day 5 of 20" for an alerts-only follow while the paper days still
-   * run. Other modes say it in the control's own visible line.
-   */
-  day: string | null;
 }
 
 /**
- * Strategies I follow: one row per strategy, its paper return and the last
- * 30 days as a small line, then `<app-follow-control>` (M8), the same
- * control as the strategy page: an on and off switch, the follow modes
- * (Alerts only, Paper, Approve each trade, Automatic), and why the gated
- * modes are closed. The unlock rule is said once under the list; each row
- * says only how far it has come ("Your paper days: 4 of 20."). Turning a
- * gated mode on, or switching an automatic follow back on, asks for a fresh
- * code and a ticket, and Automatic asks for the strategy's name as shown.
+ * Strategies I follow: one read-only row per strategy (F42): its name, how
+ * it is followed in words, its paper return and the last 30 days as a small
+ * line, and Change. Change opens `<app-follow-control>` (M8) in a sheet, the
+ * same control as the strategy page: the on and off switch, the follow modes
+ * and why the gated modes are closed. Turning a gated mode on asks for a
+ * fresh code and a ticket there. Paper days are said once, on the portfolio
+ * overview (F41); the unlock rule once under the list.
  */
 @Component({
   selector: 'app-strategies-card',
@@ -53,6 +51,7 @@ interface Row {
     ErrorState,
     PermissionNote,
     Sparkline,
+    Sheet,
   ],
   template: `
     <section class="page-section" aria-labelledby="home-strategies">
@@ -89,40 +88,37 @@ interface Row {
       } @else {
         <ul class="list">
           @for (row of rows(); track row.sub.id) {
-            <li>
-              <app-follow-control
-                [sub]="row.sub"
-                [strategyName]="row.name"
-                [compact]="true"
-                (changed)="store.replaceFollow($event)"
-              >
-                <span class="who">
-                  <a class="strategy" [routerLink]="['/strategies', row.sub.strategy_id]">{{
-                    row.name
-                  }}</a>
-                  @if (row.sub.strategy_status !== 'active' || row.portfolio || row.day) {
-                    <span class="meta">
-                      @if (row.sub.strategy_status !== 'active') {
-                        <app-status-pill [status]="row.sub.strategy_status" />
-                      }
-                      @if (row.day; as day) {
-                        <span class="where">{{ day }}</span>
-                      }
-                      @if (row.portfolio) {
-                        <span class="where">In {{ row.portfolio }}</span>
-                      }
-                    </span>
+            <!-- A read-only row: how it is followed, its return, and Change (F42). -->
+            <li class="row">
+              <span class="who">
+                <a class="strategy" [routerLink]="['/strategies', row.sub.strategy_id]">{{
+                  row.name
+                }}</a>
+                <span class="meta">
+                  @if (row.sub.strategy_status !== 'active') {
+                    <app-status-pill [status]="row.sub.strategy_status" />
+                  }
+                  <span class="mode" [class.off]="!row.sub.enabled">{{ row.mode }}</span>
+                  @if (row.portfolio) {
+                    <span class="where">In {{ row.portfolio }}</span>
                   }
                 </span>
-                @if (row.points.length > 1) {
-                  <app-sparkline class="spark" [values]="row.points" />
-                }
-                @if (row.ret; as r) {
-                  <span class="ret num" [class]="row.tone"
-                    ><span class="visually-hidden">Paper return </span>{{ r }}</span
-                  >
-                }
-              </app-follow-control>
+              </span>
+              @if (row.points.length > 1) {
+                <app-sparkline class="spark" [values]="row.points" />
+              }
+              @if (row.ret; as r) {
+                <span class="ret num" [class]="row.tone"
+                  ><span class="visually-hidden">Paper return </span>{{ r }}</span
+                >
+              }
+              <button
+                type="button"
+                class="btn btn-ghost btn-compact change"
+                (click)="editing.set(row.sub.id)"
+              >
+                Change<span class="visually-hidden"> how you follow {{ row.name }}</span>
+              </button>
             </li>
           }
         </ul>
@@ -136,6 +132,23 @@ interface Row {
         </div>
       }
     </section>
+
+    <!-- The follow editor opens on Change: the same control as the strategy page. -->
+    <app-sheet [open]="!!editingRow()" labelledBy="follow-edit-title" (dismiss)="editing.set(null)">
+      @if (editingRow(); as row) {
+        <div class="sheet-form">
+          <h2 id="follow-edit-title">Follow {{ row.name }}</h2>
+          <app-follow-control
+            [sub]="row.sub"
+            [strategyName]="row.name"
+            (changed)="store.replaceFollow($event)"
+          />
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-primary" (click)="editing.set(null)">Done</button>
+          </div>
+        </div>
+      }
+    </app-sheet>
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -209,38 +222,23 @@ interface Row {
       font-weight: var(--weight-semibold);
       text-align: right;
     }
-    /* Desktop: one row per strategy. The name, its line and return, then the
-       modes and the switch on the same line, the helper lines under the name.
-       The follow control is shared, so its parts are placed from here. */
-    @include bp.from-desktop {
-      :host ::ng-deep app-follow-control {
-        grid-template-columns: minmax(0, 1fr) 17rem auto;
-        column-gap: var(--space-5);
-        row-gap: var(--space-1);
-        align-items: center;
-
-        > .head {
-          display: contents;
-        }
-        > .head > .name {
-          grid-column: 1;
-          grid-row: 1;
-          flex-wrap: nowrap;
-          gap: var(--space-5);
-        }
-        > .modes {
-          grid-column: 2;
-          grid-row: 1;
-        }
-        > .head > .switch {
-          grid-column: 3;
-          grid-row: 1;
-        }
-        > p {
-          grid-column: 1;
-          margin: 0;
-        }
-      }
+    /* One row per strategy: name and how it is followed, the 30-day line,
+       the return, then Change. */
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-5);
+    }
+    .mode {
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .mode.off {
+      color: var(--muted);
+    }
+    .change {
+      flex: none;
     }
     .foot {
       display: grid;
@@ -252,19 +250,25 @@ interface Row {
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
-    /* Phones: the name and return on one line, the line under at full width. */
+    /* Phones: the name, the return and Change on one line, the 30-day line under. */
     @include bp.phone {
-      .who {
-        flex-basis: calc(100% - 6rem);
+      .row {
+        column-gap: var(--space-3);
       }
-      .spark {
-        order: 3;
-        width: 100%;
+      .who {
+        flex: 1 1 0;
       }
       .ret {
         order: 2;
         min-width: 0;
         font-size: var(--text-lead);
+      }
+      .change {
+        order: 3;
+      }
+      .spark {
+        order: 4;
+        flex-basis: 100%;
       }
     }
   `,
@@ -272,6 +276,11 @@ interface Row {
 export class StrategiesCard {
   protected readonly store = inject(HomeStore);
   private readonly portfolios = inject(PortfolioContextService);
+  /** The follow whose editor is open, by id. */
+  protected readonly editing = signal<string | null>(null);
+  protected readonly editingRow = computed(
+    () => this.rows().find((r) => r.sub.id === this.editing()) ?? null,
+  );
 
   constructor() {
     this.store.need('follows', 'paper');
@@ -292,10 +301,7 @@ export class StrategiesCard {
         ret: value == null ? null : formatPercent(value, { signed: true, digits: 2 }),
         tone: toneClass(value),
         points: record?.points ?? [],
-        day:
-          sub.mode === 'notify' && sub.paper_days_completed < sub.paper_days_required
-            ? `Paper day ${sub.paper_days_completed} of ${sub.paper_days_required}`
-            : null,
+        mode: sub.enabled ? modeLabel(sub.mode) : `${modeLabel(sub.mode)}, paused`,
       };
     });
   });

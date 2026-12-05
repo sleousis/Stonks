@@ -42,71 +42,29 @@ app-stage-bar {
 
 // Verdict ------------------------------------------------------------------
 // The same callout as the tear sheet, toned by the verdict (data-tone), with
-// the go-live checks as hairline rows under it: two columns from tablets so
+// the approval checks as hairline rows under it: two columns from tablets so
 // the panel stays short and leaves no empty half.
-.verdict-panel.callout {
+.verdict-panel {
   display: grid;
-  gap: var(--space-4);
-  padding: var(--space-5);
-
-  > * {
-    max-width: none;
-  }
-
-  > * + * {
-    margin-top: 0;
-  }
-
-  @include bp.phone {
-    padding: var(--space-4);
-  }
+  gap: var(--space-3);
+  min-width: 0;
 }
 
-.verdict-details {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: start;
+.check-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
   color: var(--ink-2);
   font-size: var(--text-sm);
-}
 
-.verdict-checks {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--rule);
+  .btn-link {
+    min-height: 32px;
 
-  @include bp.from-tablet {
-    columns: 2;
-    column-gap: var(--space-7);
-  }
-
-  li {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 40px;
-    border-bottom: 1px solid var(--rule);
-    font-size: var(--text-md);
-  }
-
-  li {
-    break-inside: avoid;
-  }
-
-  .check-name {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .check-value {
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-  }
-
-  li.fail .check-value {
-    color: var(--down);
+    @include bp.coarse {
+      min-height: var(--touch-min);
+    }
   }
 }
 
@@ -170,6 +128,22 @@ app-stage-bar {
 
 // Follow first on phones and tablets, then the results, then About it. From
 // desktop the results take the wide column and Follow sits above About it.
+// Phones: Follow, the one action here, comes before the verdict (F50).
+@include bp.below-desktop {
+  .overview-stack {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .overview-cols {
+    display: contents;
+  }
+
+  .follow-slot {
+    order: -1;
+  }
+}
+
 .overview-cols {
   @include bp.from-desktop {
     grid-template-areas:

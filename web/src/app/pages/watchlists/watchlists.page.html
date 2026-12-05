@@ -19,7 +19,7 @@
         icon="doc"
         compact
         title="No lists yet"
-        message="Save the tickers you follow, by hand or from an index or a universe. Today and the charts can then show only them."
+        message="Use New list to save tickers by hand, or from an index, a universe or another list. Today and the charts can then show only them."
       />
     } @else {
       <div class="tab-row">
@@ -222,9 +222,17 @@
         </div>
       </form>
     </section>
-    <p class="callout">
-      Today and the charts can show one list at a time. Pick it from the list filter there. Any
-      ticker field can add a whole list with Add from.
-    </p>
+    <!-- Price alerts are a market tool: reach them from the lists they watch (F37). -->
+    <section class="page-section alerts-link" aria-labelledby="alerts-title">
+      <header class="section-head">
+        <h2 id="alerts-title">Price alerts</h2>
+      </header>
+      <div class="section-body">
+        <p class="muted">
+          Get a message when a ticker, or every ticker in a list, crosses a price or moves sharply.
+        </p>
+        <a class="btn" routerLink="/notifications/price-alerts">Set price alerts</a>
+      </div>
+    </section>
   </aside>
 </div>

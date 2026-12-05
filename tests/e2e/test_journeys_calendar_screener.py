@@ -58,6 +58,8 @@ def test_a_trader_reads_the_calendar_and_news(browse, stack, viewport):
     show.get_by_role("radio", name=re.compile(r"^Ex-dividend")).click()
     expect(page.get_by_role("heading", name="Ex-dividend dates")).to_be_visible()
     show.get_by_role("radio", name=re.compile(r"^Economic")).click()
+    # F78: below 1100px the filters fold behind one Filters row.
+    v.open_filters()
     expect(page.get_by_label("Countries")).to_be_visible()
     page.get_by_label("Countries").fill("us")
     page.get_by_label("Countries").press("Enter")
@@ -65,8 +67,8 @@ def test_a_trader_reads_the_calendar_and_news(browse, stack, viewport):
 
     # A watchlist, then typed tickers.
     whose = page.get_by_role("radiogroup", name="Whose events")
-    whose.get_by_role("radio", name="Watchlists").click()
-    page.get_by_label("Watchlist", exact=True).select_option(label=f"Cal {viewport}")
+    whose.get_by_role("radio", name="My lists").click()
+    page.get_by_label("List", exact=True).select_option(label=f"Cal {viewport}")
     whose.get_by_role("radio", name="Tickers").click()
     expect(page.get_by_text("Name some tickers")).to_be_visible()
     add_tickers(ticker_field(page), ["aaa.us", "bbb.us"])

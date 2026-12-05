@@ -19,7 +19,7 @@ import {
   signalIcErrors,
 } from './research-requests';
 import { StrategyPicker } from './strategy-picker';
-import { WindowFields } from './window-fields';
+import { WindowFields, barUnit } from './window-fields';
 
 /** Pick a strategy and tickers to measure how well its scores rank the next moves. */
 @Component({
@@ -28,15 +28,8 @@ import { WindowFields } from './window-fields';
   imports: [StrategyPicker, WindowFields, PermissionNote],
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
-      <app-strategy-picker
-        idPrefix="ic"
-        [classes]="classes()"
-        [value]="form().classPath"
-        [error]="errors()['strategy'] ?? null"
-        (valueChange)="patch({ classPath: $event })"
-      />
       <fieldset class="group">
-        <legend>Data</legend>
+        <legend>What to check it on</legend>
         <app-window-fields
           idPrefix="ic"
           [value]="form()"
@@ -48,7 +41,21 @@ import { WindowFields } from './window-fields';
           (unresolved)="unresolved.set($event)"
         />
         <div class="field">
-          <label for="ic-horizons">Look ahead (bars)</label>
+          <label for="ic-horizons">Look ahead ({{ unit() }})</label>
+          @if (presets(); as ps) {
+            <div class="presets" role="group" aria-label="Look ahead presets">
+              @for (p of ps; track p.label) {
+                <button
+                  type="button"
+                  class="btn btn-compact btn-ghost"
+                  [attr.aria-pressed]="form().horizons === p.value"
+                  (click)="patch({ horizons: p.value })"
+                >
+                  {{ p.label }}
+                </button>
+              }
+            </div>
+          }
           <input
             id="ic-horizons"
             class="input num"
@@ -65,11 +72,18 @@ import { WindowFields } from './window-fields';
             <span class="error" id="ic-horizons-hint">{{ e }}</span>
           } @else {
             <span class="hint" id="ic-horizons-hint">
-              How far ahead to check each score, in bars. Blank checks the usual spread.
+              How far ahead to check each score, in {{ unit() }}. Blank checks the usual spread.
             </span>
           }
         </div>
       </fieldset>
+      <app-strategy-picker
+        idPrefix="ic"
+        [classes]="classes()"
+        [value]="form().classPath"
+        [error]="errors()['strategy'] ?? null"
+        (valueChange)="patch({ classPath: $event })"
+      />
       <div class="form-actions">
         @if (errorCount(); as n) {
           <p class="error summary" role="alert">
@@ -90,6 +104,13 @@ import { WindowFields } from './window-fields';
     </form>
   `,
   styleUrls: ['./lab-form.scss'],
+  styles: `
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-2);
+    }
+  `,
 })
 export class SignalIcFormView {
   readonly classes = input.required<readonly StrategyClassInfo[]>();
@@ -109,6 +130,19 @@ export class SignalIcFormView {
   );
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);
+
+  /** The look-ahead unit for the picked bars: "days" for daily (F60). */
+  protected readonly unit = computed(() => barUnit(this.form().interval));
+  /** Quick picks on daily bars: next day, week and month. */
+  protected readonly presets = computed(() =>
+    this.form().interval === '1d'
+      ? [
+          { label: 'Next day', value: '1' },
+          { label: 'Day, week, month', value: '1, 5, 21' },
+          { label: 'Up to a quarter', value: '1, 5, 21, 63' },
+        ]
+      : null,
+  );
 
   protected patch(p: Partial<SignalIcForm> | Partial<WindowForm>): void {
     this.form.update((f) => ({ ...f, ...p }));

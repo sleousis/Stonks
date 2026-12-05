@@ -62,11 +62,11 @@
             {{
               enabled()
                 ? 'People can no longer follow it for trades. You will be asked for a reason.'
-                : 'You will see the go-live check, give a reason and hold to confirm.'
+                : 'You will see the approval check, give a reason and hold to confirm.'
             }}
           </p>
         } @else if (!enabled()) {
-          <p class="hint">An admin approves it after the go-live check.</p>
+          <p class="hint">An admin approves it after the approval check.</p>
         }
         <div class="links">
           <a

@@ -14,11 +14,12 @@ import { WorkspaceIcon } from './workspace-icon';
 
 /**
  * The workspace switcher in the chrome bar: a button with the current
- * workspace, and a sheet with every workspace in a 2x2 grid (its icon,
- * name, a blurb and links to its pages). Picking a workspace goes to its
- * first page. Arrow keys move between workspaces, Enter opens one, Escape
- * closes and gives focus back to the button. With three workspaces the
- * third spans both columns, so no cell is left empty.
+ * workspace, and a sheet with every workspace in a two-column grid (its
+ * icon, name, a blurb and links to its pages). Picking a workspace goes to
+ * its first page. Arrow keys move between workspaces, Enter opens one,
+ * Escape closes and gives focus back to the button. With an odd count the
+ * last workspace spans both columns, so no cell is left empty. On a phone
+ * the button opens the More sheet instead, the one site map there (F25).
  */
 @Component({
   selector: 'app-workspace-menu',
@@ -244,6 +245,10 @@ export class WorkspaceMenu {
   protected readonly open = signal(false);
 
   protected toggle(): void {
+    if (globalThis.matchMedia?.('(max-width: 767.98px)').matches) {
+      this.state.moreOpen.set(true);
+      return;
+    }
     if (this.open()) {
       this.close();
       return;

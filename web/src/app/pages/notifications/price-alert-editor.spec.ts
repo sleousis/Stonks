@@ -111,7 +111,7 @@ describe('PriceAlertEditor', () => {
   });
 
   it('makes a move alert on a watchlist', async () => {
-    pick('Watch', 'A watchlist');
+    pick('Watch', 'One of my lists');
     const select = el().querySelector<HTMLSelectElement>('#pa-watchlist')!;
     select.value = 'wl_1';
     select.dispatchEvent(new Event('change'));
@@ -176,7 +176,7 @@ describe('price alert words', () => {
       'Every ticker in Tech',
     );
     expect(targetText(alert({ target_kind: 'watchlist', watchlist_id: 'gone' }), [])).toBe(
-      'Every ticker in a watchlist',
+      'Every ticker in a list',
     );
   });
 });

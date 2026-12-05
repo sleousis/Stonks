@@ -1,0 +1,221 @@
+<div class="toolbar">
+  <p class="yours">Your portfolio <app-mode-stamp size="sm" [live]="live()" /></p>
+  <app-updated-ago [at]="auto.updatedAt()" />
+</div>
+
+@if (summaries.error(); as err) {
+  <app-error-state
+    title="Could not load the test books"
+    [error]="err"
+    (retry)="summaries.reload()"
+  />
+} @else if (!summaries.hasValue()) {
+  <app-loading-state label="Loading the test books" [rows]="6" />
+} @else if (empty()) {
+  <!-- One empty state for the whole view, no empty scaffolding (F56). -->
+  <app-empty-state
+    title="No test book results yet"
+    message="A strategy on trial gets its own paper test book. Its result shows here after the next trading run."
+  >
+    <button type="button" class="btn" (click)="showAll.emit()">See all strategies</button>
+  </app-empty-state>
+} @else {
+  <div class="section-stack">
+    <!-- Chart ---------------------------------------------------------------->
+    <section class="page-section" aria-labelledby="compare-title">
+      <header class="section-head">
+        <h2 id="compare-title">Test books against your portfolio</h2>
+        @if ((strategyIds()?.length ?? 0) > 1) {
+          <div class="head-tools">
+            <label for="compare-focus">Show</label>
+            <select
+              id="compare-focus"
+              class="input"
+              [value]="focus()"
+              (change)="focus.set($any($event.target).value)"
+            >
+              <option value="">All strategies</option>
+              @for (id of strategyIds(); track id) {
+                <option [value]="id" [selected]="id === focus()">{{ name(id) }}</option>
+              }
+            </select>
+          </div>
+        }
+      </header>
+      <div class="section-body">
+        @if (real.error(); as err) {
+          <app-error-state
+            title="Could not load your portfolio's P&L"
+            [error]="err"
+            (retry)="real.reload()"
+          />
+        } @else if (series.error(); as err) {
+          <app-error-state
+            title="Could not load the test books"
+            [error]="err"
+            (retry)="series.reload()"
+          />
+        } @else if (!real.hasValue() || !seriesReady()) {
+          <app-loading-state label="Loading the test books" [rows]="6" />
+        } @else if (chartSeries().length === 0) {
+          <p class="muted">
+            Nothing to draw yet: the test books have no days in common with your portfolio. The
+            table below lists them.
+          </p>
+        } @else {
+          <app-time-series-chart
+            [ariaLabel]="
+              focus()
+                ? 'Your portfolio and ' + name(focus()) + ', with its drawdown below'
+                : 'Your portfolio and the test books'
+            "
+            [summary]="chartSummary()"
+            [series]="chartSeries()"
+            [height]="320"
+          />
+          <p class="chart-note">
+            Your portfolio starts at 100 on {{ baseDayText() }}. Each strategy starts on its own
+            first day at your portfolio's value that day, so the gap is how far it is ahead or
+            behind since it started.
+            @if (hiddenCount()) {
+              The chart shows the {{ strategyIds()?.length }} with the best return. The table below
+              lists all of them.
+            }
+          </p>
+          @if (failedSeries().length) {
+            <p class="chart-note warn callout" data-tone="warn" role="status">
+              Could not load {{ failedNames() }}. It tries again within a minute.
+            </p>
+          }
+        }
+      </div>
+    </section>
+
+    <!-- Summary table ---------------------------------------------------------->
+    <section class="page-section section-flush" aria-labelledby="summary-title">
+      <header class="section-head">
+        <h2 id="summary-title">Strategies and their test books</h2>
+      </header>
+      <app-data-table
+        caption="Test books against your portfolio over the same days"
+        [rows]="rows()"
+        [columns]="summaryColumns"
+        [rowKey]="summaryKey"
+        [initialSort]="{ key: 'excess', dir: 'desc' }"
+        [pageSize]="0"
+      >
+        <ng-template appCell="strategy_id" [appCellOf]="rows()" let-r>
+          <a class="cell-link" [routerLink]="['/strategies', r.strategy_id]">{{ r.name }}</a>
+        </ng-template>
+        <ng-template appCell="status" [appCellOf]="rows()" let-r>
+          <app-status-pill [status]="r.status ?? 'shadow'" />
+        </ng-template>
+        <ng-template appCell="days" [appCellOf]="rows()" let-r>
+          <app-trial-meter [days]="r.days" />
+        </ng-template>
+        <ng-template appCell="go_live" [appCellOf]="rows()" let-r>
+          <a
+            class="btn btn-ghost btn-compact go-live"
+            [routerLink]="['/strategies', r.strategy_id]"
+            [queryParams]="{ tab: 'review' }"
+            [attr.aria-label]="'Review ' + r.name"
+            >Review
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 3.5 4.5 4.5L6 12.5" /></svg
+          ></a>
+        </ng-template>
+      </app-data-table>
+    </section>
+
+    <!-- Decisions -------------------------------------------------------------->
+    <section class="page-section section-flush" aria-labelledby="decisions-title">
+      <header class="section-head">
+        <h2 id="decisions-title">Test book decisions</h2>
+        @if (decisionsPageShown(); as dp) {
+          <span class="count">{{ dp.total }} matching</span>
+        }
+      </header>
+      <form
+        class="filters"
+        role="search"
+        aria-label="Filter test book decisions"
+        (submit)="$event.preventDefault()"
+      >
+        <div class="field">
+          <label for="d-strategy">Strategy</label>
+          <select
+            id="d-strategy"
+            class="input"
+            [value]="decisionStrategy()"
+            (change)="decisionStrategy.set($any($event.target).value)"
+          >
+            <option value="">All strategies</option>
+            @for (s of summaries.value().items; track s.strategy_id) {
+              <option [value]="s.strategy_id" [selected]="s.strategy_id === decisionStrategy()">
+                {{ name(s.strategy_id) }}
+              </option>
+            }
+          </select>
+        </div>
+        <app-ticker-input
+          class="ticker"
+          label="Ticker"
+          idPrefix="d-ticker"
+          [single]="true"
+          [tickers]="decisionTicker() ? [decisionTicker()] : []"
+          (tickersChange)="decisionTicker.set($event[0] ?? '')"
+        />
+      </form>
+      @let dp = decisionsPageShown();
+      @if (decisions.error(); as err) {
+        <app-error-state
+          title="Could not load test book decisions"
+          [error]="err"
+          (retry)="decisions.reload()"
+        />
+      } @else if (!dp) {
+        <app-loading-state label="Loading test book decisions" [rows]="5" />
+      } @else if (dp.items.length === 0) {
+        <app-empty-state
+          icon="inbox"
+          title="No test book decisions yet"
+          message="Each trading run records what every test book would have traded. They appear here after the next run."
+          compact
+        />
+      } @else {
+        @for (k of [decisionKey()]; track k) {
+          <app-data-table
+            caption="What the test books would have traded, newest first"
+            [rows]="dp.items"
+            [columns]="decisionColumns"
+            [rowKey]="decisionRowKey"
+            [total]="dp.total"
+            [offset]="dp.offset"
+            [busy]="decisions.isLoading()"
+            [pageSize]="decisionsPage"
+            [initialSort]="{ key: 'as_of', dir: 'desc' }"
+            (pageChange)="decisionOffset.set($event.offset)"
+          >
+            <ng-template appCell="side" [appCellOf]="dp.items" let-d>
+              <app-side-tag [side]="d.side" />
+            </ng-template>
+            <ng-template appCell="status" [appCellOf]="dp.items" let-d>
+              <app-status-pill [status]="d.status" />
+            </ng-template>
+            <ng-template appCell="tick_id" [appCellOf]="dp.items" let-d>
+              <a class="cell-link" [routerLink]="['/orders/ticks', d.tick_id]">View run</a>
+            </ng-template>
+          </app-data-table>
+        }
+      }
+    </section>
+  </div>
+}

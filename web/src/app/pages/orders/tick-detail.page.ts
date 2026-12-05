@@ -224,9 +224,7 @@ export const TICK_FILLS_LIMIT = 200;
                 <app-side-tag [side]="f.side" />
               </ng-template>
               <ng-template appCell="order_client_id" [appCellOf]="fills.value().items" let-f>
-                <a class="cell-link" [routerLink]="['/trades/orders', f.order_client_id]"
-                  >View order</a
-                >
+                <a class="cell-link" [routerLink]="['/orders', f.order_client_id]">View order</a>
               </ng-template>
             </app-data-table>
           }

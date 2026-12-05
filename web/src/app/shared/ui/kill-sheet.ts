@@ -49,8 +49,8 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
           </div>
           <p id="kill-sheet-message" class="sheet-message">
             New orders stop at once. No position is closed. Approved tickets not yet sent are held,
-            and orders still working at your broker are cancelled. You can resume from the red bar
-            at the top.
+            and orders still working at your broker are cancelled. Resume from the red bar or from
+            Stop and resume.
           </p>
 
           @if (showScope()) {
@@ -282,6 +282,7 @@ export class KillSheet {
       this.toasts.success(
         body.buys_only ? `${target}: new buys are stopped.` : `${target}: new orders are stopped.`,
         'Trading stopped',
+        { label: 'View halts', link: '/ops/halts' },
       );
       this.busy.set(false);
       this.open.set(false);

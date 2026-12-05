@@ -81,7 +81,7 @@ const ROW_STEP = 120;
 
 const SCOPES: SegmentOption<CalendarScope>[] = [
   { value: 'holdings', label: 'Your holdings' },
-  { value: 'watchlists', label: 'Watchlists' },
+  { value: 'watchlists', label: 'My lists' },
   { value: 'tickers', label: 'Tickers' },
   { value: 'all', label: 'Everything' },
 ];
@@ -134,6 +134,13 @@ export class CalendarPage implements OnInit {
 
   protected readonly scopes = SCOPES;
   protected readonly scope = signal<CalendarScope>('holdings');
+  /** Below 1100px the filters start folded (F78); from 1100px they always show. */
+  protected readonly filtersOpen = signal(false);
+  /** What the folded filters are set to, on their one row: "Your holdings, 5 Dec to 4 Jan". */
+  protected readonly filterSummary = computed(() => {
+    const who = SCOPES.find((s) => s.value === this.scope())?.label ?? '';
+    return `${who}, ${formatDate(this.start())} to ${formatDate(this.end())}`;
+  });
   protected readonly watchlistId = signal<string | null>(null);
   /** The ticker field's value; `tickers` is what was last shown. */
   protected readonly tickerDraft = signal<string[]>([]);

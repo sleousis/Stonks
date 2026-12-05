@@ -13,7 +13,9 @@ import { RouterLink } from '@angular/router';
 import type { FeedItemView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatAgo, formatDateTime } from '../../core/format/format';
+import { formatAgo, formatDateTime, formatTime, formatWeekday } from '../../core/format/format';
+import { nextTradingRun } from '../../core/schedule/job-labels';
+import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { levelPill } from '../../shared/ui/alerts-panel';
@@ -64,8 +66,9 @@ export function categoryLabel(category: string | null): string {
   template: `
     <section class="page-section" aria-labelledby="feed-title">
       <header class="section-head head">
-        <h2 id="feed-title">
-          Inbox
+        <!-- The Inbox tab names this already; the heading stays for screen readers (F49). -->
+        <h2 id="feed-title" class="feed-title">
+          <span class="visually-hidden">Inbox</span>
           @if (unread() > 0) {
             <span class="count">{{ unread() }} unread</span>
           }
@@ -115,12 +118,9 @@ export function categoryLabel(category: string | null): string {
               <button type="button" class="btn" (click)="setShow('all')">Show all</button>
             </app-empty-state>
           } @else {
-            <app-empty-state
-              icon="inbox"
-              title="No notifications yet"
-              message="Signals from the strategies you follow, order fills, risk alerts and system news land here. They stay here even when push is off or you missed one on your phone."
-            >
-              <a class="btn" routerLink="/strategies">Find strategies to follow</a>
+            <!-- Says when the first ones come, not "find strategies" to someone who follows some (F112). -->
+            <app-empty-state icon="inbox" title="No notifications yet" [message]="emptyMessage()">
+              <a class="btn" routerLink="/strategies">See strategies</a>
             </app-empty-state>
           }
         </div>
@@ -311,6 +311,17 @@ export class NotificationFeed {
   private readonly counter = inject(NotificationFeedService);
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
+  private readonly day = inject(TradingDayService);
+
+  /** When the first notifications come: after the next trading run, named when known. */
+  protected readonly emptyMessage = computed(() => {
+    const run = nextTradingRun(this.day.jobs(), Date.now());
+    const at =
+      run?.next_run_at && !this.day.schedulerStopped()
+        ? ` ${formatWeekday(run.next_run_at)} ${formatTime(run.next_run_at)}`
+        : '';
+    return `Signals from the strategies you follow arrive after the next trading run${at}, with fills, risk alerts and system news. They stay here even when push is off.`;
+  });
 
   protected readonly filters: readonly SegmentOption<'all' | 'unread'>[] = [
     { value: 'all', label: 'All' },

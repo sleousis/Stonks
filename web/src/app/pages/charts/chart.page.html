@@ -1,5 +1,5 @@
 <app-page-header [title]="symbol() || 'Charts'" [description]="standfirst()">
-  <app-watchlist-filter actions ariaLabel="Watchlist to jump between" />
+  <app-watchlist-filter actions ariaLabel="List to jump between" />
 </app-page-header>
 
 @if (quote(); as q) {
@@ -46,7 +46,27 @@
         </button>
       }
     </div>
-    <div class="toggles" role="group" aria-label="What to draw">
+    <!-- Phones: the six drawing toggles fold behind Layers, so the chart
+         starts in the first screen (F66). From tablet they sit in the row. -->
+    <button
+      type="button"
+      class="btn layers-toggle"
+      aria-controls="chart-layers"
+      [attr.aria-expanded]="layersOpen()"
+      (click)="layersOpen.set(!layersOpen())"
+    >
+      Layers <span class="layers-count num">{{ layersOn() }} on</span>
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
+      </svg>
+    </button>
+    <div
+      id="chart-layers"
+      class="toggles"
+      [class.open]="layersOpen()"
+      role="group"
+      aria-label="What to draw"
+    >
       @for (a of averages; track a.length) {
         <label class="toggle">
           <input
@@ -79,7 +99,7 @@
 </div>
 
 @if (listTickers().length) {
-  <nav class="jump" aria-label="Tickers in your watchlist">
+  <nav class="jump" aria-label="Tickers in your list">
     @for (t of listTickers(); track t) {
       <a
         class="chip num"
@@ -95,15 +115,15 @@
   <app-empty-state
     icon="search"
     title="Pick a ticker"
-    message="Type a ticker above, or pick a watchlist to jump between its tickers."
+    message="Type a ticker above, or pick one of your lists to jump between its tickers."
   >
-    <a routerLink="/watchlists" class="btn">Your watchlists</a>
+    <a routerLink="/watchlists" class="btn">My lists</a>
   </app-empty-state>
   <!-- With a watchlist picked its tickers are the row above already. -->
   @if (quickTickers().length && !listTickers().length) {
     <section class="page-section quick" aria-labelledby="quick-title">
       <header class="section-head">
-        <h2 id="quick-title">From your watchlists</h2>
+        <h2 id="quick-title">From your lists</h2>
       </header>
       <ul class="quick-list">
         @for (t of quickTickers(); track t) {
@@ -145,7 +165,7 @@
           title="No prices yet"
           message="Stonks has no prices for this ticker. Check the spelling: tickers name their market, such as AAPL.US or VOD.LSE. If it is right, your admin can load its prices on the Data page."
         >
-          <a routerLink="/watchlists" class="btn">Your watchlists</a>
+          <a routerLink="/watchlists" class="btn">My lists</a>
         </app-empty-state>
       }
     } @else {
@@ -177,7 +197,7 @@
         <app-ticker-input
           label="Ticker to compare"
           idPrefix="compare-ticker"
-          placeholder="Add a ticker, e.g. SPY"
+          placeholder="Ticker or name, e.g. SPY"
           [max]="maxCompared"
           [tickers]="compared()"
           [hint]="
@@ -199,6 +219,8 @@
           />
         } @else if (!comparison.hasValue()) {
           <app-loading-state label="Loading the comparison" [rows]="4" />
+        } @else if (compared().length === 0) {
+          <!-- One ticker alone would draw its own line twice (F65). -->
         } @else if (compareLines().length === 0) {
           <p class="muted">No prices to compare in this range.</p>
         } @else {
@@ -240,7 +262,7 @@
 
     <section class="page-section" aria-labelledby="perf-title">
       <header class="section-head">
-        <h2 id="perf-title">Rolling Sharpe and drawdown</h2>
+        <h2 id="perf-title">Rolling Sharpe and drawdown <app-help-tip term="sharpe" /></h2>
         <div class="segmented small" role="group" aria-label="Sharpe window">
           @for (w of sharpeWindows; track w.bars) {
             <button

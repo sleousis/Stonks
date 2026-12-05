@@ -28,7 +28,9 @@
         } @else if (limitsLoading()) {
           <app-loading-state label="Loading the limits" [rows]="6" />
         } @else {
+          <!-- The limits that apply lead (F19); what is not limited comes last. -->
           @if (limited().length) {
+            <p class="section-body limits-lead">System limits apply:</p>
             <ul class="limits" aria-label="Each measure against its limit">
               @for (r of limited(); track r.key) {
                 <li [class]="'limit limit-' + r.status">
@@ -53,16 +55,22 @@
               }
             </ul>
           }
-          <p class="section-body hint">
+          <p class="section-body mine">
+            @if (anyYours()) {
+              Rows marked Your limit follow your own limits, stricter than the system's.
+              <a class="touch-link" routerLink="/going-live" fragment="limits"
+                >Change your limits</a
+              >
+            } @else {
+              You have set none of your own.
+              <a class="touch-link" routerLink="/going-live" fragment="limits"
+                >Set a stricter limit</a
+              >
+            }
+          </p>
+          <p class="hint">
             @if (noLimit(); as text) {
               {{ text }}
-            }
-            @if (anyYours()) {
-              Rows marked Your limit follow your own risk limits, stricter than the system's. The
-              others are the system limits every portfolio trades under.
-            } @else {
-              The system limits every portfolio trades under. You have set none of your own that are
-              stricter.
             }
             @if (smallestOrder(); as min) {
               Buys worth less than {{ min }} are skipped.
@@ -73,9 +81,6 @@
             @if (insights.error() || live.error()) {
               Some readings are missing because a panel below failed to load.
             }
-            <a class="touch-link" routerLink="/settings" [queryParams]="{ tab: 'risk' }"
-              >Change your risk limits</a
-            >
           </p>
         }
       </section>

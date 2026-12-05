@@ -10,13 +10,7 @@
 
 import { RESEARCH_GLOSSARY, RESEARCH_KEYS, type ResearchKey } from './research-glossary';
 
-/** The in-app glossary page. Each term has an anchor named after its key. */
-export const GLOSSARY_PATH = '/help/glossary';
-
-/** `/help/glossary#max_drawdown`, or the page itself without a key. */
-export function glossaryUrl(key?: string): string {
-  return key ? `${GLOSSARY_PATH}#${key}` : GLOSSARY_PATH;
-}
+export { GLOSSARY_PATH, glossaryUrl } from './glossary-path';
 
 export const METRIC_KEYS = [
   // Returns
@@ -39,6 +33,7 @@ export const METRIC_KEYS = [
   // Trades
   'profit_factor',
   'expectancy',
+  'r_multiple',
   'win_rate',
   'trades',
   'turnover',
@@ -332,7 +327,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   approved: {
     term: 'Approved',
     short:
-      'A strategy status: it passed the go-live check, so people can follow it. It does not mean real money. Also called active.',
+      'A strategy status: it passed the approval check, so people can follow it. It does not mean real money. Also called active.',
     aliases: ['Active', 'Approve a strategy', 'Approved strategy'],
   },
   retired: {
@@ -348,15 +343,15 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     aliases: ['Model book', 'Shadow book', 'Paper book', 'Test books'],
   },
   go_live_check: {
-    term: 'Go-live check',
+    term: 'Approval check',
     short:
       'The checks a strategy on trial must pass before it can be approved: enough days and trades, small drops, robustness tests.',
-    aliases: ['Go-live', 'Go-live gate', 'Go-live checks'],
+    aliases: ['Go-live check', 'Go-live', 'Go-live gate', 'Go-live checks', 'Approval checks'],
   },
   strategy_review: {
     term: 'Strategy review',
     short:
-      'The admin page listing strategies on trial and whether each passes the go-live check and is ready to approve.',
+      'The admin page listing strategies on trial and whether each passes the approval check and is ready to approve.',
     aliases: ['Go-live review'],
   },
   trial_results: {
@@ -513,6 +508,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     term: 'Expectancy',
     short: 'The average profit or loss per trade, winners and losers together.',
     aliases: ['Avg trade', 'Average trade'],
+  },
+  r_multiple: {
+    term: 'R',
+    short:
+      'The result in the risk you took to your first stop: +2R made twice what you risked, -1R lost what you risked.',
+    aliases: ['R multiple', 'R-multiple'],
   },
   win_rate: {
     term: 'Win rate',

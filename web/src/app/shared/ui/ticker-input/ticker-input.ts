@@ -45,7 +45,7 @@ type SaveMode = 'new' | 'existing';
 /**
  * The one ticker field of the console. The value is a list of canonical ids
  * (AAPL.US). Type for ranked suggestions, paste or type a list ("aapl, msft
- * nvda"), add a whole list, index or universe with "Add from", and save the
+ * nvda"), add a whole list, index or universe with "Add a list or index", and save the
  * field as a list of your own with "Save as list".
  *
  *   <app-ticker-input [tickers]="value()" (tickersChange)="value.set($event)"
@@ -221,7 +221,7 @@ type SaveMode = 'new' | 'existing';
             [attr.aria-haspopup]="'dialog'"
             (click)="pickerOpen.set(true)"
           >
-            Add from
+            Add a list or index
           </button>
           @if (canSave() && value().length >= 2) {
             <button
@@ -391,6 +391,8 @@ export class TickerInput {
   protected readonly focused = signal(false);
   protected readonly unknown = signal<string[]>([]);
   protected readonly checking = signal(0);
+  /** How many typed codes the field is still checking (0 once settled). */
+  readonly pendingChecks = this.checking.asReadonly();
   protected readonly notice = signal<string | null>(null);
   private readonly undoValue = signal<string[] | null>(null);
   protected readonly undoable = computed(() => this.undoValue() !== null);

@@ -31,7 +31,6 @@ export function asStatus(value: string | null | undefined): StrategyStatus | nul
  */
 export function verdictTone(level: VerdictLevel): 'gain' | 'warn' | 'loss' | 'info' {
   if (level === 'worth') return 'gain';
-  if (level === 'promising') return 'warn';
   if (level === 'not_yet') return 'loss';
   return 'info';
 }

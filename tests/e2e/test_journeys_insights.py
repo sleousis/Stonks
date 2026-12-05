@@ -33,7 +33,9 @@ def _investor(stack: Stack, viewport: str) -> Person:
     person.totp_secret = pyotp.random_base32()
     box = SecretBox.from_env(stack.env)
     sealed = box.seal(person.totp_secret.encode(), aad=f"users.totp_secret:{person.user_id}")
-    day = stack.market_end - timedelta(days=1)
+    # Before the stack's tick days: a seeded run counts as a real trading
+    # run, and the run form refuses a real run dated behind the last one.
+    day = stack.market_end - timedelta(days=21)
     while day.weekday() >= 5:
         day -= timedelta(days=1)
     with SqliteState(stack.data_dir / "state.sqlite") as state:
@@ -75,8 +77,8 @@ def test_a_trader_reads_insights_on_their_own_book(browse, stack, viewport):
     person = _investor(stack, viewport)
     v = browse(person)
     page = v.page
-    _open(v, "Insights")
-    expect(page.get_by_role("heading", level=1)).to_have_text("Insights")
+    _open(v, "Overview")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Portfolio overview")
 
     alloc = page.locator(".slices")
     expect(alloc).to_contain_text("Equity")
@@ -114,9 +116,10 @@ def test_a_trader_reads_insights_on_their_own_book(browse, stack, viewport):
     # there is no list and one line names them all.
     expect(limits).to_have_count(0)
     against = page.locator("section", has=page.get_by_role("heading", name="Against the limits"))
-    expect(against).to_contain_text("No limit on the largest holding")
+    # F19: system limits first, then your own, then what nothing limits.
+    expect(against).to_contain_text("Not limited by the system: the largest holding")
     expect(against).not_to_contain_text("No limit set")
-    expect(page.get_by_role("link", name="Change your risk limits")).to_be_visible()
+    expect(page.get_by_role("link", name="Set a stricter limit")).to_be_visible()
     expect(page.get_by_role("heading", name="On a bad day")).to_be_visible()
     expect(page.get_by_text("No risk readings yet")).to_be_visible()
     v.check_page("insights-risk")
@@ -125,13 +128,15 @@ def test_a_trader_reads_insights_on_their_own_book(browse, stack, viewport):
 def test_an_admin_sees_totals_across_every_book(browse, stack, viewport):
     v = browse(stack.admin)
     page = v.go("/insights")
-    expect(page.get_by_role("heading", name="All portfolios")).to_be_visible()
-    # With fewer than three other owners the sums are held back and the card
-    # says so. Other journeys open portfolios, so which one shows depends on
-    # the order: either is right, zeros never are.
-    totals = page.locator("section", has=page.get_by_role("heading", name="All portfolios"))
-    held = "Totals across traders appear once three or more of them trade real money."
-    shown = "Sums only. Admins never see anyone's holdings."
-    expect(totals.get_by_text(held).or_(totals.get_by_text(shown))).to_be_visible()
-    expect(totals).not_to_contain_text("$0.00")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Portfolio overview")
+    page.wait_for_load_state("networkidle")
+    # F125: "All portfolios" shows only when there are sums to show. With
+    # fewer than three other owners trading real money the sums are held
+    # back and the section is left out. Other journeys open portfolios, so
+    # either is right; zeros never are.
+    heading = page.get_by_role("heading", name="All portfolios")
+    if heading.count():
+        totals = page.locator("section", has=heading)
+        expect(totals).to_contain_text("Sums only. Admins never see anyone's holdings.")
+        expect(totals).not_to_contain_text("$0.00")
     v.check_page("insights-admin")

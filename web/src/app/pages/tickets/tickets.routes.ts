@@ -1,9 +1,7 @@
 import type { Routes } from '@angular/router';
 
-export default [
-  {
-    path: '',
-    title: 'Approvals',
-    loadComponent: () => import('./tickets.page').then((m) => m.TicketsPage),
-  },
-] satisfies Routes;
+/**
+ * Approvals is a tab of Orders now (F36). Old /tickets links, including the
+ * ones the server writes into alerts, land there.
+ */
+export default [{ path: '**', redirectTo: '/orders/approvals' }] satisfies Routes;

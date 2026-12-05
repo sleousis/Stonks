@@ -26,6 +26,7 @@ import {
   type Basket,
   FORMULA_ROUTE,
   defaultBasket,
+  factorName,
   directionText,
   historyText,
 } from './factor-requests';
@@ -296,7 +297,7 @@ export class FactorDetailPage {
     if (this.isFormula()) return 'Your formula';
     if (!this.info.hasValue()) return 'Lab';
     const f = this.info.value();
-    return f.description ? f.description.charAt(0).toUpperCase() + f.description.slice(1) : f.id;
+    return factorName(f);
   });
 
   protected readonly info = resource({

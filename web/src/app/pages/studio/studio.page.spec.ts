@@ -96,6 +96,11 @@ describe('StudioPage', () => {
     expect(cards[0].textContent).toContain('RSI dip buyer');
     expect(cards[0].textContent).toContain('3 indicators');
     expect(cards[1].textContent).toContain('Approved');
+    // No "Draft" pill on every row, and the row itself opens the draft (F113).
+    expect(cards[0].querySelector('app-status-pill')).toBeNull();
+    expect([...cards[0].querySelectorAll('a')].map((a) => a.textContent?.trim())).toEqual([
+      'RSI dip buyer',
+    ]);
   });
 
   it('shows an empty state that explains drafts', async () => {

@@ -42,8 +42,9 @@ def test_a_trader_places_an_order_by_hand(browse, stack, viewport):
     v = _trader(browse, stack, "ticket", viewport)
     page = v.page
     v.go("/orders/new")
-    expect(page.get_by_role("heading", name="New order")).to_be_visible()
-    expect(page.get_by_role("link", name="New order")).to_have_attribute("aria-current", "page")
+    # F36: New order is a sub-page of Orders with a back link, not a tab.
+    expect(page.get_by_role("heading", level=1)).to_have_text("New order")
+    expect(page.get_by_role("link", name=re.compile(r"Orders$")).first).to_be_visible()
 
     add_tickers(ticker_field(page, "Ticker"), ["aaa.us"])
     page.get_by_label("Quantity").fill("3")
@@ -57,8 +58,7 @@ def test_a_trader_places_an_order_by_hand(browse, stack, viewport):
     v.check_page("order-ticket")
     dialog.get_by_role("button", name="Place order").click()
     expect(page.locator(".result")).to_contain_text("Filled")
-    listed = page.locator("app-manual-orders-list")
-    expect(listed).to_contain_text("AAA.US")
+    expect(page.locator(".result")).to_contain_text("AAA.US")
 
     # The ledger has it as a manual order.
     orders = v.api("GET", "/api/orders?origin=manual").json()["items"]
@@ -91,10 +91,13 @@ def test_a_trader_approves_a_suggested_order(browse, stack, viewport):
     )
     assert made.status == 201, made.text()
 
-    # F9: the old Drafts address lands on the one Approvals inbox.
+    # F9, F36: the old Drafts address lands on the Approvals view of Orders.
     v.go("/orders/drafts")
-    expect(page).to_have_url(re.compile(r"/tickets$"))
-    expect(page.get_by_role("heading", level=1)).to_have_text("Approvals")
+    expect(page).to_have_url(re.compile(r"/orders/approvals$"))
+    expect(page.get_by_role("heading", level=1)).to_have_text("Orders")
+    expect(page.get_by_role("link", name=re.compile(r"^Approvals")).first).to_have_attribute(
+        "aria-current", "page"
+    )
     card = page.locator("app-suggested-orders article.ticket", has_text="e2e draft")
     expect(card).to_contain_text("AAA.US")
     expect(card).to_contain_text("Suggested by")
@@ -119,7 +122,7 @@ def test_a_trader_approves_a_suggested_order(browse, stack, viewport):
 
 
 def test_a_trader_keeps_price_alerts(browse, stack, viewport):
-    v = _trader(browse, stack, "alerts", viewport)
+    v = _trader(browse, stack, "price-alerts", viewport)
     page = v.page
     v.go("/notifications")
     page.get_by_role("link", name="Price alerts").click()
@@ -141,8 +144,8 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     )
     assert made.status == 201, made.text()
     page.reload()
-    page.get_by_role("radio", name="A watchlist").click()
-    page.get_by_label("Watchlist", exact=True).select_option(label=f"Swing {viewport} (1)")
+    page.get_by_role("radio", name="One of my lists").click()
+    page.get_by_label("List", exact=True).select_option(label=f"Swing {viewport} (1)")
     page.get_by_role("radio", name="Moves by").click()
     page.get_by_label("Percent move").fill("8")
     page.get_by_label("Over how many days").fill("5")

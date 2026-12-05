@@ -32,19 +32,53 @@
   line-height: 1;
 }
 
-// The sheet: --raise, a hairline, radius 10, the overlay shadow. 420px for
-// one column of fields; the authenticator set-up widens it for two columns.
+// The ticket, as on the landing page: --raise, a strong hairline, radius 10,
+// the overlay shadow, a head over a hairline. 440px for one column of
+// fields; the authenticator set-up widens it for two columns.
 .card {
-  display: grid;
-  gap: var(--space-5);
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   min-width: 0;
-  padding: var(--space-7);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-strong);
   border-radius: var(--r-sheet);
   background: var(--raise);
   box-shadow: var(--shadow-overlay);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) 22px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.card-id {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+// A stamp that names the door, not money: muted ink, never PAPER or LIVE.
+.door-stamp {
+  flex: none;
+  padding: 2px var(--space-2);
+  border: 1.5px dashed var(--muted);
+  border-radius: var(--r-tag);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+}
+
+.card-body {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-5) 22px 22px;
 }
 
 // Sign-in fields are 44px everywhere: a form people fill on any device.
@@ -114,7 +148,8 @@ li[data-state='done'] .flow-mark {
 }
 
 h1 {
-  font-size: var(--text-2xl);
+  margin: 0;
+  font-size: var(--text-stat);
   font-weight: var(--weight-title);
   letter-spacing: -0.03em;
   line-height: 1.15;
@@ -291,16 +326,13 @@ h1 {
   text-align: center;
 }
 
-// One quiet line under the sheet on the first step; the link drops to its
-// own line on phones rather than wrapping mid-phrase.
+// One quiet line under the ticket on the first step.
 .foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-1) var(--space-2);
-  max-width: 420px;
+  max-width: 440px;
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
+  text-align: center;
 }
 
 // Tablet and wider: the set-up sheet widens to two columns, the key panel
@@ -336,7 +368,11 @@ h1 {
 
   .card {
     max-width: none;
-    padding: var(--space-5);
+  }
+
+  .card-head,
+  .card-body {
+    padding-inline: var(--space-4);
   }
 
   .app-link {
@@ -348,7 +384,6 @@ h1 {
   }
 
   .foot {
-    flex-direction: column;
-    align-items: flex-start;
+    text-align: left;
   }
 }

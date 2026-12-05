@@ -300,8 +300,18 @@
   font-size: var(--text-xs);
 }
 
-.stamp {
-  --stamp-ink: var(--accent);
+// A stamp that names the door, not money: muted ink, never PAPER or LIVE.
+.door-stamp {
+  flex: none;
+  padding: 2px var(--space-2);
+  border: 1.5px dashed var(--muted);
+  border-radius: var(--r-tag);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   transform: rotate(-4deg);
 }
 
@@ -321,19 +331,11 @@
 }
 
 .next-step {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
   margin: 0;
   padding-top: var(--space-3);
   border-top: 1px dashed var(--rule);
   color: var(--muted);
-  font-size: var(--text-xs);
-
-  b {
-    color: var(--ink);
-    font-weight: var(--weight-medium);
-  }
+  font-size: var(--text-sm);
 }
 
 .form-error {
@@ -682,15 +684,6 @@
     font-size: var(--text-body);
     line-height: var(--leading-body);
   }
-}
-
-// Close -------------------------------------------------------------------
-.foot {
-  display: flex;
-  align-items: center;
-  padding: var(--space-6) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--rule);
-  color: var(--muted);
 }
 
 // Signature: the tape prints once, in time order, while the session bar

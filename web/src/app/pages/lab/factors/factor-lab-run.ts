@@ -107,7 +107,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           </select>
         </div>
         <div class="field">
-          <label for="fr-budget">Trials</label>
+          <label for="fr-budget">Settings to try</label>
           <input
             id="fr-budget"
             class="input num"

@@ -11,6 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { ExecutionService } from '../../api/execution.service';
+import { PortfolioService } from '../../api/portfolio.service';
 import type {
   AlgoSettingView,
   PlanLineView,
@@ -27,6 +28,7 @@ import { type TableColumn, DataTable } from '../../shared/ui/data-table/data-tab
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 
 type Source = 'targets' | 'strategy';
 type AlgoChoice = 'plain' | 'adaptive' | 'twap' | 'vwap';
@@ -36,21 +38,48 @@ const SOURCES: SegmentOption<Source>[] = [
   { value: 'strategy', label: 'A strategy' },
 ];
 
-/** Parses `AAPL.US=0.3` lines (commas or new lines). Weights may be percents. */
-export function parseTargets(text: string): { ticker: string; weight: number }[] | string {
+/** One row of the target editor: a ticker and its weight in percent, as typed. */
+export interface TargetRow {
+  id: number;
+  ticker: string;
+  weight: string;
+}
+
+/**
+ * The editor's rows as the API's targets (weights as fractions), or what is
+ * wrong. Empty rows are skipped; a ticker may appear once.
+ */
+export function rowsToTargets(
+  rows: readonly Pick<TargetRow, 'ticker' | 'weight'>[],
+): { ticker: string; weight: number }[] | string {
   const out: { ticker: string; weight: number }[] = [];
-  for (const raw of text.split(/[\n,]/)) {
-    const part = raw.trim();
-    if (!part) continue;
-    const [ticker, weightText] = part.split('=').map((s) => s.trim());
-    const pct = weightText?.endsWith('%');
-    const weight = Number(pct ? weightText.slice(0, -1) : weightText);
-    if (!ticker || !weightText || !Number.isFinite(weight) || weight < 0) {
-      return `"${part}" is not TICKER=WEIGHT`;
+  for (const row of rows) {
+    const ticker = row.ticker.trim().toUpperCase();
+    const text = row.weight.trim();
+    if (!ticker && !text) continue;
+    if (!ticker) return 'Pick a ticker for every weight.';
+    const weight = Number(text);
+    if (!text || !Number.isFinite(weight) || weight < 0 || weight > 100) {
+      return `Give ${ticker} a weight from 0 to 100%.`;
     }
-    out.push({ ticker: ticker.toUpperCase(), weight: pct ? weight / 100 : weight });
+    if (out.some((t) => t.ticker === ticker)) return `${ticker} is listed twice.`;
+    out.push({ ticker, weight: weight / 100 });
   }
+  if (!out.length) return 'Add at least one ticker and its weight.';
+  const total = out.reduce((sum, t) => sum + t.weight, 0);
+  if (total > 1 + 1e-9) return 'The weights add up to more than 100%.';
   return out;
+}
+
+/** "Targets add up to 80%. 20% stays in cash." */
+export function totalLine(rows: readonly Pick<TargetRow, 'weight'>[]): string {
+  const total = rows.reduce((sum, r) => {
+    const w = Number(r.weight);
+    return sum + (r.weight.trim() && Number.isFinite(w) ? w : 0);
+  }, 0);
+  const shown = (v: number) => `${Math.round(v * 10) / 10}%`;
+  if (total > 100 + 1e-9) return `Targets add up to ${shown(total)}, more than 100%.`;
+  return `Targets add up to ${shown(total)}. ${shown(Math.max(0, 100 - total))} stays in cash.`;
 }
 
 /** Plain words for why a line has no trade. */
@@ -99,6 +128,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     Segmented,
     DataTable,
     PermissionNote,
+    TickerInput,
     LoadingState,
     EmptyState,
     ErrorState,
@@ -111,18 +141,70 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       </div>
       <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); preview()">
         @if (source() === 'targets') {
-          <div class="field wide">
-            <label for="rb-targets">Target weights</label>
-            <textarea
-              id="rb-targets"
-              class="input"
-              rows="4"
-              name="targets"
-              placeholder="AAPL.US=30%&#10;MSFT.US=0.2"
-              [(ngModel)]="targetsText"
-            ></textarea>
-            <small class="hint">One per line. The rest stays in cash.</small>
-          </div>
+          <!-- One row per ticker: the ticker field and its weight (F71). -->
+          <fieldset class="wide targets">
+            <legend>Target weights</legend>
+            <ol class="target-rows">
+              @for (row of rows(); track row.id; let i = $index) {
+                <li class="target-row">
+                  <app-ticker-input
+                    [label]="'Ticker ' + (i + 1)"
+                    [idPrefix]="'rb-ticker-' + row.id"
+                    [single]="true"
+                    [tickers]="row.ticker ? [row.ticker] : []"
+                    (tickersChange)="setRow(row.id, { ticker: $event[0] ?? '' })"
+                  />
+                  <div class="field weight">
+                    <label [for]="'rb-weight-' + row.id">Weight {{ i + 1 }}</label>
+                    <span class="with-unit">
+                      <input
+                        class="input num"
+                        type="number"
+                        inputmode="decimal"
+                        min="0"
+                        max="100"
+                        step="any"
+                        placeholder="0"
+                        [id]="'rb-weight-' + row.id"
+                        [value]="row.weight"
+                        (input)="setRow(row.id, { weight: $any($event.target).value })"
+                      />
+                      <span class="unit" aria-hidden="true">%</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-icon remove"
+                    [attr.aria-label]="'Remove row ' + (i + 1)"
+                    [disabled]="rows().length === 1"
+                    (click)="removeRow(row.id)"
+                  >
+                    <svg
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 3l6 6M9 3l-6 6" />
+                    </svg>
+                  </button>
+                </li>
+              }
+            </ol>
+            <p class="total num" aria-live="polite">{{ total() }}</p>
+            <div class="row-tools">
+              <button type="button" class="btn btn-compact" (click)="addRow()">Add a ticker</button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-compact"
+                [disabled]="holdingsBusy()"
+                (click)="fromHoldings()"
+              >
+                Start from my holdings
+              </button>
+            </div>
+          </fieldset>
         } @else {
           <div class="field wide">
             <label for="rb-strategy">Strategy id</label>
@@ -147,30 +229,38 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
             [(ngModel)]="minTrade"
           />
         </div>
-        <div class="field">
-          <label for="rb-short">Tax on short-term gains (%)</label>
-          <input
-            id="rb-short"
-            class="input num"
-            type="number"
-            min="0"
-            max="100"
-            name="short"
-            [(ngModel)]="shortRate"
-          />
-        </div>
-        <div class="field">
-          <label for="rb-long">Tax on long-term gains (%)</label>
-          <input
-            id="rb-long"
-            class="input num"
-            type="number"
-            min="0"
-            max="100"
-            name="long"
-            [(ngModel)]="longRate"
-          />
-        </div>
+        <details class="wide tax" [open]="shortRate !== null || longRate !== null">
+          <summary>
+            <span class="disclosure-chev" aria-hidden="true"></span>Tax rates for the estimate
+          </summary>
+          <p class="hint">Optional. Leave them empty to plan without a tax estimate.</p>
+          <div class="form-grid form-grid-2">
+            <div class="field">
+              <label for="rb-short">Tax on short-term gains (%)</label>
+              <input
+                id="rb-short"
+                class="input num"
+                type="number"
+                min="0"
+                max="100"
+                name="short"
+                [(ngModel)]="shortRate"
+              />
+            </div>
+            <div class="field">
+              <label for="rb-long">Tax on long-term gains (%)</label>
+              <input
+                id="rb-long"
+                class="input num"
+                type="number"
+                min="0"
+                max="100"
+                name="long"
+                [(ngModel)]="longRate"
+              />
+            </div>
+          </div>
+        </details>
         <div class="actions wide">
           <button type="submit" class="btn btn-primary" [disabled]="busy() || !portfolioId()">
             Preview trades
@@ -231,7 +321,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           </button>
         </div>
         <p class="note">
-          Tickets wait on <a routerLink="/tickets">Approvals</a> for your code before they are sent.
+          Tickets wait on <a routerLink="/orders/approvals">Approvals</a> for your code before they
+          are sent.
         </p>
         <div class="note-row"><app-permission-note permission="portfolio.trade" /></div>
       }
@@ -290,13 +381,14 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           </div>
         </form>
         <p class="note">
-          IBKR runs these algos itself. At other brokers Stonks sends TWAP and VWAP as small orders
-          through the window, and Adaptive goes out plain.
+          This setting is for the whole portfolio, not only this plan. IBKR runs these itself. At
+          other brokers Stonks sends TWAP and VWAP in smaller parts through the window, and Adaptive
+          goes out as a plain order.
         </p>
         <div class="note-row"><app-permission-note permission="portfolio.manage" /></div>
       }
       @if (parents.hasValue() && parents.value().items.length > 0) {
-        <h3 class="body">Orders Stonks is slicing</h3>
+        <h3 class="body">Orders sent in parts</h3>
         <ul class="parents body">
           @for (p of parents.value().items; track p.client_id) {
             <li>
@@ -308,8 +400,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       } @else if (parents.hasValue()) {
         <app-empty-state
           icon="orders"
-          title="No sliced orders"
-          message="Parent orders Stonks works show here."
+          title="No orders sent in parts"
+          message="A large order Stonks sends in smaller parts through the day shows here."
         />
       }
     </section>
@@ -341,6 +433,79 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     }
     .wide {
       grid-column: 1 / -1;
+    }
+    /* The target editor: ticker, weight and remove on one line per row. */
+    .targets {
+      display: grid;
+      gap: var(--space-3);
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .targets legend {
+      margin-bottom: var(--space-2);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-label);
+    }
+    .target-rows {
+      display: grid;
+      gap: var(--space-3);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .target-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 7.5rem auto;
+      align-items: end;
+      gap: var(--space-3);
+    }
+    .with-unit {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .with-unit .input {
+      min-width: 0;
+    }
+    .unit {
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .remove {
+      min-width: var(--touch-min);
+      min-height: var(--input-h);
+    }
+    .remove svg {
+      width: 12px;
+      height: 12px;
+    }
+    .total {
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .row-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+    .tax summary {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--touch-min);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+      cursor: pointer;
+      list-style: none;
+    }
+    .tax summary::-webkit-details-marker {
+      display: none;
+    }
+    .tax .hint {
+      margin-bottom: var(--space-3);
     }
     .algo form.body {
       grid-template-columns: minmax(0, 1fr);
@@ -427,6 +592,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
 })
 export class RebalancePage {
   private readonly api = inject(ExecutionService);
+  private readonly portfolioApi = inject(PortfolioService);
   private readonly ctx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
   private readonly confirmer = inject(ConfirmService);
@@ -434,7 +600,10 @@ export class RebalancePage {
 
   protected readonly sources = SOURCES;
   protected readonly source = signal<Source>('targets');
-  protected targetsText = '';
+  private nextRow = 1;
+  protected readonly rows = signal<TargetRow[]>([{ id: 0, ticker: '', weight: '' }]);
+  protected readonly total = computed(() => totalLine(this.rows()));
+  protected readonly holdingsBusy = signal(false);
   protected strategyId = '';
   protected minTrade = 0;
   protected shortRate: number | null = null;
@@ -521,9 +690,49 @@ export class RebalancePage {
       if (!this.strategyId.trim()) return 'Name the strategy.';
       return { ...base, source: 'strategy', strategy_id: this.strategyId.trim() };
     }
-    const targets = parseTargets(this.targetsText);
+    const targets = rowsToTargets(this.rows());
     if (typeof targets === 'string') return targets;
     return { ...base, source: 'targets', targets };
+  }
+
+  protected setRow(id: number, change: Partial<Omit<TargetRow, 'id'>>): void {
+    this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...change } : r)));
+  }
+
+  protected addRow(): void {
+    this.rows.update((rows) => [...rows, { id: this.nextRow++, ticker: '', weight: '' }]);
+  }
+
+  protected removeRow(id: number): void {
+    this.rows.update((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : rows));
+  }
+
+  /** The rows from what the portfolio holds now, at today's weights. */
+  protected async fromHoldings(): Promise<void> {
+    this.holdingsBusy.set(true);
+    try {
+      const view = await this.portfolioApi.get();
+      const worth = (p: { market_value_base?: number | null; market_value: number | null }) =>
+        p.market_value_base ?? p.market_value ?? 0;
+      const total = view.cash + view.positions.reduce((sum, p) => sum + worth(p), 0);
+      const held = view.positions.filter((p) => p.quantity > 0 && worth(p) > 0);
+      if (!held.length || total <= 0) {
+        this.problem.set('This portfolio holds nothing yet. Add the tickers you want.');
+        return;
+      }
+      this.problem.set(null);
+      this.rows.set(
+        held.map((p) => ({
+          id: this.nextRow++,
+          ticker: p.ticker,
+          weight: String(Math.round((worth(p) / total) * 1000) / 10),
+        })),
+      );
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.holdingsBusy.set(false);
+    }
   }
 
   protected async preview(): Promise<void> {

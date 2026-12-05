@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  afterRenderEffect,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
+  linkedSignal,
   model,
   signal,
 } from '@angular/core';
@@ -14,15 +16,17 @@ import type { StrategyClassInfo } from '../../api/models';
 import { assetClassWords, groupStrategies, strategyTitle } from './lab-requests';
 
 /**
- * Pick a strategy from the catalog: a search box over its plain name and
- * description, then radio buttons grouped by the kind of idea, each with
- * one plain line on what it does. Native radios keep keyboard and screen-reader
- * behaviour for free. The list grows with the form (no inner scroll box):
- * the first six show, plus the picked one, and "Show all strategies" opens
- * the rest. A search always shows every match.
+ * Pick a strategy from the catalog, compactly (F57, F145). With nothing
+ * picked it shows a search box over the plain names and descriptions and
+ * three suggestions, Buy and hold first, as native radios grouped by the
+ * kind of idea, plus "Show all strategies" for the rest. Once one is picked
+ * the list folds to that strategy's card and a "Change" button, so the
+ * basket and the dates fit in the first screen. The picked radio stays the
+ * same element while the list folds, so keyboard focus and screen readers
+ * keep their place.
  */
-/** Strategies shown before Show all strategies. */
-const FIRST_SHOWN = 6;
+/** Suggestions shown before Show all strategies. */
+const FIRST_SHOWN = 3;
 
 @Component({
   selector: 'app-strategy-picker',
@@ -30,20 +34,23 @@ const FIRST_SHOWN = 6;
   template: `
     <fieldset
       class="picker"
+      [class.folded]="folded()"
       [attr.aria-describedby]="error() ? idPrefix() + '-strategy-error' : null"
     >
       <legend>Strategy</legend>
-      <input
-        class="input search"
-        type="search"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Search by name or description"
-        [attr.aria-label]="'Search ' + classes().length + ' strategies'"
-        [attr.aria-controls]="idPrefix() + '-strategy-list'"
-        [value]="query()"
-        (input)="query.set($any($event.target).value)"
-      />
+      @if (!folded()) {
+        <input
+          class="input search"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Search by name or description"
+          [attr.aria-label]="'Search ' + classes().length + ' strategies'"
+          [attr.aria-controls]="idPrefix() + '-strategy-list'"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      }
       <div class="list" [id]="idPrefix() + '-strategy-list'" tabindex="-1">
         @for (g of shownGroups(); track g.label) {
           <div class="group" role="group" [attr.aria-label]="g.label">
@@ -55,7 +62,7 @@ const FIRST_SHOWN = 6;
                   [name]="idPrefix() + '-strategy'"
                   [value]="c.class_path"
                   [checked]="value() === c.class_path"
-                  (change)="value.set(c.class_path)"
+                  (change)="pick(c.class_path)"
                 />
                 <span class="text">
                   <span class="name">{{ title(c) }}</span>
@@ -75,11 +82,29 @@ const FIRST_SHOWN = 6;
           <p class="muted none">No strategy matches “{{ query() }}”.</p>
         }
       </div>
-      @if (hiddenCount() > 0) {
-        <button type="button" class="btn btn-tertiary more" (click)="showAll.set(true)">
-          Show all {{ classes().length }} strategies
-        </button>
-      }
+      <div class="actions">
+        @if (folded()) {
+          <button
+            type="button"
+            class="btn btn-compact"
+            [attr.aria-label]="'Change strategy, ' + pickedTitle() + ' picked'"
+            (click)="browse()"
+          >
+            Change
+          </button>
+        } @else {
+          @if (hiddenCount() > 0) {
+            <button type="button" class="btn btn-tertiary more" (click)="showAll.set(true)">
+              Show all {{ classes().length }} strategies
+            </button>
+          }
+          @if (value()) {
+            <button type="button" class="btn btn-ghost btn-compact" (click)="fold()">
+              Keep {{ pickedTitle() }}
+            </button>
+          }
+        }
+      </div>
       @if (error()) {
         <span class="error" [id]="idPrefix() + '-strategy-error'">{{ error() }}</span>
       }
@@ -114,6 +139,7 @@ const FIRST_SHOWN = 6;
       border: 1px solid var(--rule-control);
       border-radius: var(--r-ctl);
       background: var(--raise);
+      overflow: hidden;
     }
     .group + .group {
       border-top: 1px solid var(--rule);
@@ -126,7 +152,25 @@ const FIRST_SHOWN = 6;
       color: var(--muted);
       background: var(--sunk);
     }
+    /* Folded: the picked strategy alone, as its card. */
+    .folded .group-label {
+      display: none;
+    }
+    .folded .option {
+      cursor: default;
+    }
+    .folded input[type='radio'] {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .folded .option.selected {
+      grid-template-columns: minmax(0, 1fr);
+      background: var(--raise);
+      box-shadow: none;
+    }
     .option {
+      position: relative;
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       gap: var(--space-2);
@@ -180,8 +224,14 @@ const FIRST_SHOWN = 6;
       padding: var(--space-3);
       font-size: var(--text-sm);
     }
-    .more {
-      justify-self: start;
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .actions:empty {
+      display: none;
     }
     .error {
       font-size: var(--text-xs);
@@ -199,12 +249,24 @@ export class StrategyPicker {
   protected readonly groups = computed(() => groupStrategies(this.classes(), this.query()));
   /** Every strategy shows once asked, or while a search is typed. */
   protected readonly showAll = signal(false);
-  /** The first few strategies and the picked one, unless all are shown. */
+  /**
+   * Folded to the picked strategy's card. A new pick folds it; Change opens
+   * the list again.
+   */
+  protected readonly folded = linkedSignal(
+    () => !!this.value() && this.classes().some((c) => c.class_path === this.value()),
+  );
+  /** The suggestions and the picked one, all of them, or the picked one alone. */
   protected readonly shownGroups = computed(() => {
     const groups = this.groups();
+    const picked = this.value();
+    if (this.folded()) {
+      return groupStrategies(this.classes())
+        .map((g) => ({ ...g, classes: g.classes.filter((c) => c.class_path === picked) }))
+        .filter((g) => g.classes.length > 0);
+    }
     if (this.showAll() || this.query().trim()) return groups;
     let left = FIRST_SHOWN;
-    const picked = this.value();
     return groups
       .map((g) => ({
         ...g,
@@ -218,26 +280,38 @@ export class StrategyPicker {
     const shown = this.shownGroups().reduce((n, g) => n + g.classes.length, 0);
     return all - shown;
   });
+  protected readonly pickedTitle = computed(() => {
+    const c = this.classes().find((x) => x.class_path === this.value());
+    return c ? strategyTitle(c) : '';
+  });
   protected readonly title = strategyTitle;
   protected readonly assets = assetClassWords;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
-  constructor() {
-    // A strategy picked from outside ("Test again in Lab") scrolls into view
-    // inside the list, never moving the page.
-    afterRenderEffect(() => {
-      const value = this.value();
-      if (!value) return;
-      const list = this.host.nativeElement.querySelector<HTMLElement>('.list');
-      const option = list
-        ?.querySelector<HTMLInputElement>(`input[type="radio"]:checked`)
-        ?.closest<HTMLElement>('.option');
-      if (!list || !option) return;
-      const top = option.offsetTop - list.offsetTop;
-      if (top < list.scrollTop || top + option.offsetHeight > list.scrollTop + list.clientHeight) {
-        list.scrollTop = Math.max(0, top - list.clientHeight / 3);
-      }
-    });
+  protected pick(classPath: string): void {
+    this.value.set(classPath);
+    this.query.set('');
+    this.folded.set(true);
+  }
+
+  /** Change: open the list with the search focused. */
+  protected browse(): void {
+    this.folded.set(false);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLInputElement>('input.search')?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** Keep the picked one: fold the list again, focus back on Change. */
+  protected fold(): void {
+    this.query.set('');
+    this.folded.set(true);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLButtonElement>('.actions .btn')?.focus(),
+      { injector: this.injector },
+    );
   }
 }

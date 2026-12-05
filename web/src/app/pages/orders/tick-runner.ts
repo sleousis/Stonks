@@ -39,7 +39,8 @@ import { tickStatusLabel } from './tick-summary';
 /**
  * Starts a trading run. Dry run is on by default and needs one click to
  * confirm; a real run shows an order ticket with the broker's PAPER or LIVE
- * stamp and needs the broker label typed, and cannot go behind the last real
+ * stamp (a real-money one asks for the broker label typed, and its button
+ * is brass), and cannot go behind the last real
  * run (the server refuses that, so Start waits). Both need
  * `operations.run` (admins). Progress follows the run's background job in
  * <app-job-progress>; the result links to the run, and a failed result read
@@ -90,7 +91,9 @@ import { tickStatusLabel } from './tick-summary';
               } @else {
                 Paper run on the <strong>{{ brokerText() }}</strong> broker. No real money moves.
               }
-              You will be asked to type <strong>{{ brokerText() }}</strong> to confirm.
+              @if (live()) {
+                You will be asked to type <strong>{{ brokerText() }}</strong> to confirm.
+              }
             } @else {
               Loading the broker…
             }
@@ -137,7 +140,7 @@ import { tickStatusLabel } from './tick-summary';
             type="submit"
             class="btn"
             [class.btn-primary]="dryRun() || !live()"
-            [class.btn-danger]="!dryRun() && live()"
+            [class.btn-live]="!dryRun() && live()"
             [disabled]="!canRun()"
             [attr.aria-busy]="running()"
           >

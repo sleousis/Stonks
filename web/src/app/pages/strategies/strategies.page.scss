@@ -1,10 +1,10 @@
 @use 'breakpoints' as bp;
 
-// Strategies: the reference table page. Summary strip, then a toolbar of
-// filter pills and a search, then one row per strategy. No boxes.
+// Strategies: view tabs (All, Ranked, On trial, To review), then for All a
+// toolbar of filter pills and a search, then one row per strategy. No boxes.
 
 .list {
-  margin-top: var(--section-gap);
+  min-width: 0;
 }
 
 .toolbar {
@@ -60,6 +60,11 @@
   gap: var(--space-1) var(--space-4);
   margin: var(--space-4) 0 0;
   padding-bottom: var(--space-2);
+
+  app-updated-ago {
+    margin-left: auto;
+  }
+
   border-bottom: 2px solid var(--rule-strong);
   color: var(--muted);
   font-size: var(--text-xs);

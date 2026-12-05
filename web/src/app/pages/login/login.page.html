@@ -1,202 +1,114 @@
 <div class="wrap">
   <p class="brand" aria-hidden="true"><app-brand-mark [size]="22" />Stonks</p>
+  <!-- The sign-in ticket, as on the landing page (F26): a head with the title
+       and a neutral stamp, a hairline, then the step. No PAPER or LIVE stamp:
+       signing in moves no money (F27). -->
   <section class="card" [attr.data-step]="current()" aria-labelledby="login-title">
-    @if (flowStep(); as f) {
-      <ol class="flow" aria-label="Sign-in steps">
-        <li
-          [attr.data-state]="f === 1 ? 'current' : 'done'"
-          [attr.aria-current]="f === 1 ? 'step' : null"
-        >
-          <span class="flow-mark num" aria-hidden="true">
+    <header class="card-head">
+      <div>
+        <h1 id="login-title" #headingRef tabindex="-1">{{ heading() }}</h1>
+        <p class="card-id">Your private Stonks console</p>
+      </div>
+      <span class="door-stamp" aria-hidden="true">Private</span>
+    </header>
+    <div class="card-body">
+      @if (flowStep(); as f) {
+        <ol class="flow" aria-label="Sign-in steps">
+          <li
+            [attr.data-state]="f === 1 ? 'current' : 'done'"
+            [attr.aria-current]="f === 1 ? 'step' : null"
+          >
+            <span class="flow-mark num" aria-hidden="true">
+              @if (f > 1) {
+                <svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
+              } @else {
+                1
+              }
+            </span>
+            Password
             @if (f > 1) {
-              <svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
-            } @else {
-              1
+              <span class="visually-hidden">, done</span>
             }
-          </span>
-          Password
-          @if (f > 1) {
-            <span class="visually-hidden">, done</span>
-          }
-        </li>
-        <li
-          [attr.data-state]="f === 2 ? 'current' : f > 2 ? 'done' : 'todo'"
-          [attr.aria-current]="f === 2 ? 'step' : null"
-        >
-          <span class="flow-mark num" aria-hidden="true">
+          </li>
+          <li
+            [attr.data-state]="f === 2 ? 'current' : f > 2 ? 'done' : 'todo'"
+            [attr.aria-current]="f === 2 ? 'step' : null"
+          >
+            <span class="flow-mark num" aria-hidden="true">
+              @if (f > 2) {
+                <svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
+              } @else {
+                2
+              }
+            </span>
+            Code
             @if (f > 2) {
-              <svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
-            } @else {
-              2
+              <span class="visually-hidden">, done</span>
             }
-          </span>
-          Code
-          @if (f > 2) {
-            <span class="visually-hidden">, done</span>
-          }
-        </li>
-      </ol>
-    }
-    <h1 id="login-title" #headingRef tabindex="-1">{{ heading() }}</h1>
-
-    @if (error(); as err) {
-      <p class="callout" data-tone="error" role="alert">{{ err }}</p>
-    }
-
-    @switch (current()) {
-      @case ('loading') {
-        <div class="waiting">
-          <app-brand-mark mode="loading" [size]="24" />
-          <p class="lead" role="status">One moment…</p>
-        </div>
+          </li>
+        </ol>
       }
 
-      @case ('password') {
-        <form class="form" [formGroup]="passwordForm" (ngSubmit)="signIn()" novalidate>
-          <div class="field">
-            <label for="login-email">Email</label>
-            <input
-              id="login-email"
-              class="input"
-              type="email"
-              formControlName="email"
-              autocomplete="username"
-              autocapitalize="off"
-              spellcheck="false"
-              enterkeyhint="next"
-              [attr.aria-invalid]="
-                passwordForm.controls.email.touched && passwordForm.controls.email.invalid
-              "
-              [attr.aria-describedby]="
-                passwordForm.controls.email.touched && passwordForm.controls.email.invalid
-                  ? 'login-email-error'
-                  : null
-              "
-            />
-            @if (passwordForm.controls.email.touched && passwordForm.controls.email.invalid) {
-              <span id="login-email-error" class="error">Enter your email.</span>
-            }
-          </div>
-          <div class="field">
-            <label for="login-password">Password</label>
-            <input
-              id="login-password"
-              class="input"
-              type="password"
-              formControlName="password"
-              autocomplete="current-password"
-              enterkeyhint="go"
-              [attr.aria-invalid]="
-                passwordForm.controls.password.touched && passwordForm.controls.password.invalid
-              "
-              [attr.aria-describedby]="
-                passwordForm.controls.password.touched && passwordForm.controls.password.invalid
-                  ? 'login-password-error'
-                  : null
-              "
-            />
-            @if (passwordForm.controls.password.touched && passwordForm.controls.password.invalid) {
-              <span id="login-password-error" class="error">Enter your password.</span>
-            }
-          </div>
-          <button
-            type="submit"
-            class="btn btn-primary wide"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-          >
-            {{ busy() ? 'Signing in…' : 'Sign in' }}
-          </button>
-          <p class="forgot">{{ forgotLine }}</p>
-        </form>
+      @if (error(); as err) {
+        <p class="callout" data-tone="error" role="alert">{{ err }}</p>
+      }
 
-        <!-- Only while the server runs open for local work and scripts (FR-15). -->
-        @if (tokenPathOpen()) {
-          <details class="alt scripts" open>
-            <summary>For scripts</summary>
-            <form
-              id="token-form"
-              class="form"
-              [formGroup]="tokenForm"
-              (ngSubmit)="useToken()"
-              novalidate
-            >
-              <div class="field">
-                <label for="login-token">API token</label>
-                <input
-                  id="login-token"
-                  class="input"
-                  type="password"
-                  formControlName="token"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  aria-describedby="login-token-hint"
-                />
-                <span id="login-token-hint" class="hint">
-                  For local work and scripts. Kept in this tab only.
-                </span>
-              </div>
-              <button type="submit" class="btn wide" [disabled]="busy()">Use token</button>
-            </form>
-          </details>
+      @switch (current()) {
+        @case ('loading') {
+          <div class="waiting">
+            <app-brand-mark mode="loading" [size]="24" />
+            <p class="lead" role="status">One moment…</p>
+          </div>
         }
-      }
 
-      @case ('enrol') {
-        <!-- Phones: steps, the add button and key, then the code. Wider: the QR code
-             and key on the left, the steps and the code on the right. -->
-        <div class="enrol">
-          <ol class="steps">
-            <li>Get an authenticator app, such as Google Authenticator or 1Password.</li>
-            <li>
-              On this phone, tap Add to authenticator app. On a computer, scan the code with your
-              phone, or copy the key.
-            </li>
-            <li>Enter the six digit code the app shows.</li>
-          </ol>
-          @if (enrolment(); as e) {
-            <div class="key">
-              <a class="btn app-link" [href]="e.otpauth_uri">Add to authenticator app</a>
-              <app-qr-code [value]="e.otpauth_uri" label="QR code for your authenticator app" />
-              <div class="secret">
-                <span class="secret-label">Key</span>
-                <code>{{ groupedSecret() }}</code>
-                <app-copy-button
-                  [text]="e.secret"
-                  label="key"
-                  blockedText="Copy is blocked here. Select the key and copy it, or type it."
-                />
-              </div>
-            </div>
-          }
-          <form
-            class="form enrol-form"
-            [formGroup]="codeForm"
-            (ngSubmit)="confirmEnrolment()"
-            novalidate
-          >
+        @case ('password') {
+          <form class="form" [formGroup]="passwordForm" (ngSubmit)="signIn()" novalidate>
             <div class="field">
-              <label for="enrol-code">Code from the app</label>
+              <label for="login-email">Email</label>
               <input
-                id="enrol-code"
-                class="input code"
-                formControlName="code"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                enterkeyhint="go"
-                maxlength="8"
+                id="login-email"
+                class="input"
+                type="email"
+                formControlName="email"
+                autocomplete="username"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="next"
                 [attr.aria-invalid]="
-                  codeForm.controls.code.touched && codeForm.controls.code.invalid
+                  passwordForm.controls.email.touched && passwordForm.controls.email.invalid
                 "
                 [attr.aria-describedby]="
-                  codeForm.controls.code.touched && codeForm.controls.code.invalid
-                    ? 'enrol-code-error'
+                  passwordForm.controls.email.touched && passwordForm.controls.email.invalid
+                    ? 'login-email-error'
                     : null
                 "
               />
-              @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
-                <span id="enrol-code-error" class="error">Enter the code from the app.</span>
+              @if (passwordForm.controls.email.touched && passwordForm.controls.email.invalid) {
+                <span id="login-email-error" class="error">Enter your email.</span>
+              }
+            </div>
+            <div class="field">
+              <label for="login-password">Password</label>
+              <input
+                id="login-password"
+                class="input"
+                type="password"
+                formControlName="password"
+                autocomplete="current-password"
+                enterkeyhint="go"
+                [attr.aria-invalid]="
+                  passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+                "
+                [attr.aria-describedby]="
+                  passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+                    ? 'login-password-error'
+                    : null
+                "
+              />
+              @if (
+                passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+              ) {
+                <span id="login-password-error" class="error">Enter your password.</span>
               }
             </div>
             <button
@@ -205,158 +117,256 @@
               [disabled]="busy()"
               [attr.aria-busy]="busy()"
             >
-              {{ busy() ? 'Checking…' : 'Confirm' }}
+              {{ busy() ? 'Signing in…' : 'Sign in' }}
+            </button>
+            <p class="forgot">{{ forgotLine }}</p>
+          </form>
+
+          <!-- Only while the server runs open for local work and scripts (FR-15). -->
+          @if (tokenPathOpen()) {
+            <details class="alt scripts" open>
+              <summary>For scripts</summary>
+              <form
+                id="token-form"
+                class="form"
+                [formGroup]="tokenForm"
+                (ngSubmit)="useToken()"
+                novalidate
+              >
+                <div class="field">
+                  <label for="login-token">API token</label>
+                  <input
+                    id="login-token"
+                    class="input"
+                    type="password"
+                    formControlName="token"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    aria-describedby="login-token-hint"
+                  />
+                  <span id="login-token-hint" class="hint">
+                    For local work and scripts. Kept in this tab only.
+                  </span>
+                </div>
+                <button type="submit" class="btn wide" [disabled]="busy()">Use token</button>
+              </form>
+            </details>
+          }
+        }
+
+        @case ('enrol') {
+          <!-- Phones: steps, the add button and key, then the code. Wider: the QR code
+             and key on the left, the steps and the code on the right. -->
+          <div class="enrol">
+            <ol class="steps">
+              <li>Get an authenticator app, such as Google Authenticator or 1Password.</li>
+              <li>
+                On this phone, tap Add to authenticator app. On a computer, scan the code with your
+                phone, or copy the key.
+              </li>
+              <li>Enter the six digit code the app shows.</li>
+            </ol>
+            @if (enrolment(); as e) {
+              <div class="key">
+                <a class="btn app-link" [href]="e.otpauth_uri">Add to authenticator app</a>
+                <app-qr-code [value]="e.otpauth_uri" label="QR code for your authenticator app" />
+                <div class="secret">
+                  <span class="secret-label">Key</span>
+                  <code>{{ groupedSecret() }}</code>
+                  <app-copy-button
+                    [text]="e.secret"
+                    label="key"
+                    blockedText="Copy is blocked here. Select the key and copy it, or type it."
+                  />
+                </div>
+              </div>
+            }
+            <form
+              class="form enrol-form"
+              [formGroup]="codeForm"
+              (ngSubmit)="confirmEnrolment()"
+              novalidate
+            >
+              <div class="field">
+                <label for="enrol-code">Code from the app</label>
+                <input
+                  id="enrol-code"
+                  class="input code"
+                  formControlName="code"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  enterkeyhint="go"
+                  maxlength="8"
+                  [attr.aria-invalid]="
+                    codeForm.controls.code.touched && codeForm.controls.code.invalid
+                  "
+                  [attr.aria-describedby]="
+                    codeForm.controls.code.touched && codeForm.controls.code.invalid
+                      ? 'enrol-code-error'
+                      : null
+                  "
+                />
+                @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
+                  <span id="enrol-code-error" class="error">Enter the code from the app.</span>
+                }
+              </div>
+              <button
+                type="submit"
+                class="btn btn-primary wide"
+                [disabled]="busy()"
+                [attr.aria-busy]="busy()"
+              >
+                {{ busy() ? 'Checking…' : 'Confirm' }}
+              </button>
+            </form>
+          </div>
+          <div class="links">
+            <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
+          </div>
+        }
+
+        @case ('verify') {
+          <p class="lead">
+            {{
+              useRecovery()
+                ? 'Enter one of your recovery codes. Each works once.'
+                : 'Open your authenticator app and enter the code for Stonks.'
+            }}
+          </p>
+          <form class="form" [formGroup]="codeForm" (ngSubmit)="verify()" novalidate>
+            <div class="field">
+              @if (useRecovery()) {
+                <label for="verify-recovery">Recovery code</label>
+                <input
+                  id="verify-recovery"
+                  class="input code"
+                  formControlName="code"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  enterkeyhint="go"
+                  [attr.aria-invalid]="
+                    codeForm.controls.code.touched && codeForm.controls.code.invalid
+                  "
+                  [attr.aria-describedby]="
+                    codeForm.controls.code.touched && codeForm.controls.code.invalid
+                      ? 'verify-code-error'
+                      : null
+                  "
+                />
+              } @else {
+                <label for="verify-code">Code</label>
+                <input
+                  id="verify-code"
+                  class="input code"
+                  formControlName="code"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  enterkeyhint="go"
+                  maxlength="8"
+                  [attr.aria-invalid]="
+                    codeForm.controls.code.touched && codeForm.controls.code.invalid
+                  "
+                  [attr.aria-describedby]="
+                    codeForm.controls.code.touched && codeForm.controls.code.invalid
+                      ? 'verify-code-error'
+                      : null
+                  "
+                />
+              }
+              @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
+                <span id="verify-code-error" class="error">
+                  {{ useRecovery() ? 'Enter a recovery code.' : 'Enter the code from the app.' }}
+                </span>
+              }
+            </div>
+            <button
+              type="submit"
+              class="btn btn-primary wide"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+            >
+              {{ busy() ? 'Checking…' : 'Continue' }}
             </button>
           </form>
-        </div>
-        <div class="links">
-          <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
-        </div>
-      }
-
-      @case ('verify') {
-        <p class="lead">
-          {{
-            useRecovery()
-              ? 'Enter one of your recovery codes. Each works once.'
-              : 'Open your authenticator app and enter the code for Stonks.'
-          }}
-        </p>
-        <form class="form" [formGroup]="codeForm" (ngSubmit)="verify()" novalidate>
-          <div class="field">
-            @if (useRecovery()) {
-              <label for="verify-recovery">Recovery code</label>
-              <input
-                id="verify-recovery"
-                class="input code"
-                formControlName="code"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                enterkeyhint="go"
-                [attr.aria-invalid]="
-                  codeForm.controls.code.touched && codeForm.controls.code.invalid
-                "
-                [attr.aria-describedby]="
-                  codeForm.controls.code.touched && codeForm.controls.code.invalid
-                    ? 'verify-code-error'
-                    : null
-                "
-              />
-            } @else {
-              <label for="verify-code">Code</label>
-              <input
-                id="verify-code"
-                class="input code"
-                formControlName="code"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                enterkeyhint="go"
-                maxlength="8"
-                [attr.aria-invalid]="
-                  codeForm.controls.code.touched && codeForm.controls.code.invalid
-                "
-                [attr.aria-describedby]="
-                  codeForm.controls.code.touched && codeForm.controls.code.invalid
-                    ? 'verify-code-error'
-                    : null
-                "
-              />
-            }
-            @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
-              <span id="verify-code-error" class="error">
-                {{ useRecovery() ? 'Enter a recovery code.' : 'Enter the code from the app.' }}
-              </span>
-            }
+          <div class="links">
+            <button type="button" class="text-link" (click)="toggleRecovery()">
+              {{ useRecovery() ? 'Use the app code' : 'Lost your phone? Use a recovery code' }}
+            </button>
+            <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
           </div>
-          <button
-            type="submit"
-            class="btn btn-primary wide"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
-          >
-            {{ busy() ? 'Checking…' : 'Continue' }}
-          </button>
-        </form>
-        <div class="links">
-          <button type="button" class="text-link" (click)="toggleRecovery()">
-            {{ useRecovery() ? 'Use the app code' : 'Lost your phone? Use a recovery code' }}
-          </button>
-          <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
-        </div>
-      }
+        }
 
-      @case ('codes') {
-        <p class="lead">
-          If you lose your phone, each code signs you in once. Keep them somewhere safe, like a
-          password manager.
-        </p>
-        <app-one-time-secret
-          [values]="recoveryCodes()"
-          label="Recovery codes"
-          filename="stonks-recovery-codes.txt"
-          warning="Shown once. You cannot see these again."
-        />
-        <label class="check">
-          <input
-            type="checkbox"
-            [checked]="savedCodes()"
-            (change)="savedCodes.set(!savedCodes())"
-          />
-          I saved my recovery codes
-        </label>
-        <button
-          type="button"
-          class="btn btn-primary wide"
-          [disabled]="!savedCodes()"
-          (click)="afterCodes()"
-        >
-          Continue
-        </button>
-      }
-
-      @case ('push') {
-        <p class="lead">
-          Get a message when a strategy has a signal, an order fills or a risk limit trips. Messages
-          carry no amounts. You can change this later in Notifications, Alert settings.
-        </p>
-        @if (push.state() === 'install-first') {
-          <p class="callout">
-            On iPhone and iPad, alerts only reach the installed app. In Safari, tap Share, then Add
-            to Home Screen, and turn alerts on from Alert settings there.
+        @case ('codes') {
+          <p class="lead">
+            If you lose your phone, each code signs you in once. Keep them somewhere safe, like a
+            password manager.
           </p>
+          <app-one-time-secret
+            [values]="recoveryCodes()"
+            label="Recovery codes"
+            filename="stonks-recovery-codes.txt"
+            warning="Shown once. You cannot see these again."
+          />
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="savedCodes()"
+              (change)="savedCodes.set(!savedCodes())"
+            />
+            I saved my recovery codes
+          </label>
+          <button
+            type="button"
+            class="btn btn-primary wide"
+            [disabled]="!savedCodes()"
+            (click)="afterCodes()"
+          >
+            Continue
+          </button>
         }
-        @if (push.error(); as err) {
-          <p class="callout" data-tone="error" role="alert">{{ err }}</p>
-        }
-        @if (pushProblem(); as problem) {
-          <p class="callout" data-tone="warn" role="status">{{ problem }}</p>
-          <button type="button" class="btn btn-primary wide" (click)="skipPush()">Continue</button>
-        } @else {
-          <div class="choices">
-            @if (push.state() !== 'install-first') {
-              <button
-                type="button"
-                class="btn btn-primary wide"
-                [disabled]="push.busy()"
-                [attr.aria-busy]="push.busy()"
-                (click)="enablePush()"
-              >
-                {{ push.busy() ? 'Asking…' : 'Turn on alerts' }}
-              </button>
-            }
-            <button type="button" class="btn wide" (click)="skipPush()">Not now</button>
-          </div>
+
+        @case ('push') {
+          <p class="lead">
+            Get a message when a strategy has a signal, an order fills or a risk limit trips.
+            Messages carry no amounts. You can change this later in Notifications, Alert settings.
+          </p>
+          @if (push.state() === 'install-first') {
+            <p class="callout">
+              On iPhone and iPad, alerts only reach the installed app. In Safari, tap Share, then
+              Add to Home Screen, and turn alerts on from Alert settings there.
+            </p>
+          }
+          @if (push.error(); as err) {
+            <p class="callout" data-tone="error" role="alert">{{ err }}</p>
+          }
+          @if (pushProblem(); as problem) {
+            <p class="callout" data-tone="warn" role="status">{{ problem }}</p>
+            <button type="button" class="btn btn-primary wide" (click)="skipPush()">
+              Continue
+            </button>
+          } @else {
+            <div class="choices">
+              @if (push.state() !== 'install-first') {
+                <button
+                  type="button"
+                  class="btn btn-primary wide"
+                  [disabled]="push.busy()"
+                  [attr.aria-busy]="push.busy()"
+                  (click)="enablePush()"
+                >
+                  {{ push.busy() ? 'Asking…' : 'Turn on alerts' }}
+                </button>
+              }
+              <button type="button" class="btn wide" (click)="skipPush()">Not now</button>
+            </div>
+          }
         }
       }
-    }
+    </div>
   </section>
   @if (current() === 'password') {
-    <p class="foot">
-      <span>A private console. Your admin creates every account.</span>
-      <a class="text-link touch-link" routerLink="/landing" [queryParams]="landingParams()"
-        >About Stonks</a
-      >
-    </p>
+    <p class="foot">No public sign-up. Your admin creates every account.</p>
   }
 </div>

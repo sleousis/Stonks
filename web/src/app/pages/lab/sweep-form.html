@@ -132,7 +132,7 @@
                 [checked]="form().strategies.includes(c.class_path)"
                 (change)="toggleStrategy(c.class_path, $any($event.target).checked)"
               />
-              {{ c.name }}
+              {{ title(c) }}
             </label>
           </li>
         }

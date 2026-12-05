@@ -285,3 +285,12 @@ textarea.input {
   padding-block: var(--space-2);
   resize: vertical;
 }
+
+// The why-not panel spans the layout under the ticket and the notes (F68).
+.why-not {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.why-not-hold {
+  min-height: 12rem;
+}

@@ -230,7 +230,7 @@ describe('TickRunner', () => {
     expect(el.querySelector('.result')?.textContent).toContain('momentum-v3');
   });
 
-  it('makes a real run show an order ticket and require typing the broker label', async () => {
+  it('makes a paper run show an order ticket confirmed with one click (F79)', async () => {
     dryRunBox().click();
     await settle();
     expect(el.querySelector('.alert')?.textContent).toContain('alpaca paper');
@@ -245,18 +245,9 @@ describe('TickRunner', () => {
     expect(ticketEl().textContent).toContain('Trading run ticket');
     expect(ticketEl().querySelector('app-mode-stamp')?.textContent).toContain('PAPER');
     expect(ticketEl().textContent).toContain('All in the universe');
-    const typed = ticketEl().querySelector<HTMLInputElement>('#confirm-typed')!;
-    expect(typed).not.toBeNull();
-    expect(ticketButton('Start paper run')!.disabled).toBe(true);
-
-    typed.value = 'alpaca';
-    typed.dispatchEvent(new Event('input'));
-    await settle();
-    expect(ticketButton('Start paper run')!.disabled).toBe(true);
-
-    typed.value = 'alpaca paper';
-    typed.dispatchEvent(new Event('input'));
-    await settle();
+    // Typing the broker is for real money only.
+    expect(ticketEl().querySelector('#confirm-typed')).toBeNull();
+    expect(ticketButton('Start paper run')!.disabled).toBe(false);
     ticketButton('Start paper run')!.click();
 
     const post = await nextRequest(controller, '/api/ticks', 'POST');

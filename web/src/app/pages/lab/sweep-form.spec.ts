@@ -75,8 +75,12 @@ describe('SweepFormView', () => {
       'Full',
     ]);
     type('#sw-suite', 'promotion', 'change');
-    const box = [...el.querySelectorAll<HTMLLabelElement>('details label.check')]
-      .find((l) => l.textContent!.includes(MOMENTUM.name))!
+    const labels = [...el.querySelectorAll<HTMLLabelElement>('details label.check')];
+    // Plain titles, never the code id (R04).
+    expect(labels.map((l) => l.textContent!.trim())).toContain(MOMENTUM.title);
+    expect(labels.map((l) => l.textContent!.trim())).not.toContain(MOMENTUM.name);
+    const box = labels
+      .find((l) => l.textContent!.trim() === MOMENTUM.title)!
       .querySelector('input')!;
     box.click();
     fixture.detectChanges();

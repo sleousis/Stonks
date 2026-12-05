@@ -14,11 +14,13 @@ import {
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import {
   type PnlLine,
+  engineServes,
   engineState,
   errorLines,
   latencySummary,
@@ -40,7 +42,16 @@ export const LIVE_REFRESH_MS = 15_000;
 @Component({
   selector: 'app-live-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PageHeader, StatusPill, EmptyState, ErrorState, LoadingState, UpdatedAgo],
+  imports: [
+    RouterLink,
+    PageHeader,
+    StatusPill,
+    ModeStamp,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    UpdatedAgo,
+  ],
   templateUrl: './live.page.html',
   styleUrl: './live.page.scss',
 })
@@ -84,6 +95,19 @@ export class LivePage {
   protected readonly percent = (n: number | null | undefined) =>
     formatPercent(n ?? null, { signed: true });
 
+  /** Engines lead with what they serve: paper or real-money books, and the market (F123). */
+  protected readonly serves = engineServes;
+
+  /** A portfolio trades real money: its line gets the LIVE stamp and brass (F9). */
+  protected isLive(id: string): boolean {
+    return this.portfolios.options().find((p) => p.id === id)?.trading === 'live';
+  }
+
+  /** The portfolio's stage, for the stamp's words (BROKER PAPER). */
+  protected stageOf(id: string): string | null {
+    return this.portfolios.options().find((p) => p.id === id)?.live_stage ?? null;
+  }
+
   /** One sentence from the data under the title. */
   protected readonly standfirst = computed(() => {
     if (!this.status.hasValue()) return 'Its price stream and how fast it decides.';
@@ -105,8 +129,8 @@ export class LivePage {
       .sort()
       .at(-1);
     return last
-      ? `${lead} The last bar closed ${formatAgo(last)}.`
-      : `${lead} No bar has closed yet.`;
+      ? `${lead} The last minute was processed ${formatAgo(last)}.`
+      : `${lead} No minute has been processed yet.`;
   });
 
   /** P&L today per portfolio as bars either side of zero, scaled to the largest. */

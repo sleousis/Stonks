@@ -9,7 +9,7 @@ describe('STATUS_FILTERS', () => {
 describe('verdictTone', () => {
   it('gives every verdict level one callout tone', () => {
     expect(verdictTone('worth')).toBe('gain');
-    expect(verdictTone('promising')).toBe('warn');
+    expect(verdictTone('promising')).toBe('info');
     expect(verdictTone('not_yet')).toBe('loss');
     expect(verdictTone('on_trial')).toBe('info');
   });

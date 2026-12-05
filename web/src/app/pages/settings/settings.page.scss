@@ -13,6 +13,15 @@
   }
 }
 
+// /ops/settings shows one section: no section list, the body takes the row.
+.settings-layout.single {
+  grid-template-columns: minmax(0, 1fr);
+
+  > .section-list {
+    display: none;
+  }
+}
+
 @media (min-width: 1024px) {
   // A vertical list: the current section on --sunk in ink, the rest muted.
   :host ::ng-deep .section-list {
@@ -132,6 +141,23 @@
   margin-left: var(--space-2);
   font-family: var(--font-sans);
   font-weight: var(--weight-label);
+}
+
+// Cost presets are lab assumptions: one line, the tables folded away (F90).
+.presets-intro {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+  max-width: 68ch;
+}
+
+.presets-fold > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  cursor: pointer;
 }
 
 // Each preset: a name and a sentence, then its costs as a table.

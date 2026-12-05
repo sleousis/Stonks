@@ -146,6 +146,15 @@ describe('AssistantPage', () => {
     expect(api.conversations).not.toHaveBeenCalled();
   });
 
+  it('keeps the model to admins and offers no second New conversation on an empty chat (F46, F47)', async () => {
+    await render();
+    // The empty chat is the new conversation: no header button to start another.
+    expect(button('New conversation')).toBeUndefined();
+    expect(el.querySelector('#chat-title')?.textContent?.trim()).toBe('New conversation');
+    expect(el.textContent).not.toContain('steps per answer');
+    expect(el.textContent).not.toContain('cannot draft orders');
+  });
+
   it('lists your conversations and opens one from the address', async () => {
     await render('c1');
     expect(el.querySelector('.convo-list')?.textContent).toContain('How am I doing?');

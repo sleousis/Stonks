@@ -105,6 +105,12 @@ describe('WatchlistsPage', () => {
     );
     expect(lab?.getAttribute('href')).toBe('/lab?tickers=AAPL.US,MSFT.US');
     expect(labLink(TECH)).toEqual({ tickers: 'AAPL.US,MSFT.US' });
+    // F37: price alerts are reached from the lists, and no callout repeats the empty state (F128).
+    const alerts = [...el.querySelectorAll('a')].find(
+      (a) => a.textContent?.trim() === 'Set price alerts',
+    );
+    expect(alerts?.getAttribute('href')).toBe('/notifications/price-alerts');
+    expect(el.querySelector('aside .callout')).toBeNull();
   });
 
   it('shows each ticker with its last close, day change and a sparkline', async () => {

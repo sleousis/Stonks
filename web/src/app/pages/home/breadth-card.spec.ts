@@ -68,10 +68,13 @@ describe('BreadthCard', () => {
     expect(text).toContain('300 of 500');
     // Rises against falls, as a split bar with words for screen readers.
     expect(el.querySelector('.split')?.getAttribute('aria-label')).toBe('320 up, 160 down');
-    // The up per down ratio is visible again (old breadth-card.ts:46).
-    expect(el.querySelector('.split-labels .ratio')?.textContent).toBe('2 up per down');
+    // One plain sentence leads; the figures wait behind Details, without jargon (F43).
+    expect(el.querySelector('.lead-line')?.textContent).toContain('More stocks rose than fell');
+    expect(el.querySelector('details.more summary')?.textContent).toContain('Details');
+    expect(el.querySelector('details.more .figures')).not.toBeNull();
+    expect(text).not.toContain('up per down');
     expect(text).toContain('25 highs, 4 lows');
-    expect(text).toContain('Distribution days');
+    expect(text).toContain('Heavy selling days');
     expect(text).toContain('Down days on heavy volume on SPY');
     // Never our storage word (FR-18).
     expect(text).toContain('Measured over every stock Stonks tracks.');
@@ -80,8 +83,8 @@ describe('BreadthCard', () => {
     expect(text).toContain('More stocks rose than fell');
     expect(text).toContain('nothing trades on it');
     const lines = el.querySelectorAll('ul[aria-label="What the numbers mean"] li');
-    expect(lines.length).toBe(2);
-    expect(lines[0].classList).toContain('good');
+    expect(lines.length).toBe(1);
+    expect(lines[0].classList).toContain('neutral');
   });
 
   it('hides the tiles and explains an empty lake', async () => {

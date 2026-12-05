@@ -10,6 +10,7 @@ import { TicketCountService } from '../core/tickets/ticket-count.service';
 import { ADMIN, TRADER } from '../../testing/auth-fixtures';
 import { tick } from '../../testing/http';
 import { Nav, NavState } from './nav';
+import { StopTradingVisibility } from './stop-visibility';
 import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
 
@@ -30,11 +31,13 @@ describe('navigation', () => {
 
   const waiting = signal(0);
   const off = signal<ReadonlySet<Feature>>(new Set());
+  const stopShown = signal(true);
   let watch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     waiting.set(0);
     off.set(new Set());
+    stopShown.set(true);
     watch = vi.fn();
     TestBed.configureTestingModule({
       providers: [
@@ -42,6 +45,7 @@ describe('navigation', () => {
         { provide: SessionService, useValue: session },
         { provide: TicketCountService, useValue: { waiting, watch } },
         { provide: FeatureFlagsService, useValue: { on: (f: Feature) => !off().has(f) } },
+        { provide: StopTradingVisibility, useValue: { show: stopShown } },
       ],
     });
   });
@@ -54,54 +58,59 @@ describe('navigation', () => {
   }
 
   function group(el: HTMLElement, title: string): string[] {
-    const h = [...el.querySelectorAll<HTMLElement>('h2')].find((x) => x.textContent === title);
-    if (!h) return [];
-    return [...h.parentElement!.querySelectorAll('a span')].map((s) => s.textContent ?? '');
+    const g = [...el.querySelectorAll<HTMLElement>('details.group')].find(
+      (d) => d.querySelector('.name')?.textContent === title,
+    );
+    if (!g) return [];
+    return [...g.querySelectorAll('ul a span')].map((s) => s.textContent ?? '');
+  }
+
+  function groups(el: HTMLElement): string[] {
+    return [...el.querySelectorAll('details.group .name')].map((n) => n.textContent ?? '');
   }
 
   function all(el: HTMLElement): string[] {
-    return [...el.querySelectorAll('a span')].map((s) => s.textContent ?? '');
+    return [...el.querySelectorAll('ul a span')].map((s) => s.textContent ?? '');
   }
 
   describe('All pages (the More sheet)', () => {
-    it('lists a trader the workspaces Trade, Research and Portfolio, in tab order', () => {
+    it('lists a trader the workspaces Trade, Markets, Strategies and Portfolio, in tab order', () => {
       const el = render(TRADER);
-      expect([...el.querySelectorAll('h2')].map((h) => h.textContent)).toEqual([
-        'Trade',
-        'Research',
-        'Portfolio',
-      ]);
-      expect(group(el, 'Trade')).toEqual([
-        'Today',
-        'Orders',
-        'Approvals',
-        'Charts',
-        'My lists',
-        'Calendar',
-        'Trade costs',
-        'Journal',
-      ]);
-      expect(group(el, 'Research')).toEqual([
+      expect(groups(el)).toEqual(['Trade', 'Markets', 'Strategies', 'Portfolio']);
+      expect(group(el, 'Trade')).toEqual(['Today', 'Orders', 'Journal']);
+      expect(group(el, 'Markets')).toEqual(['Charts', 'Lists', 'Calendar', 'Screener', 'Options']);
+      expect(group(el, 'Strategies')).toEqual([
         'Strategies',
-        'Build a strategy',
+        'Build',
         'Lab',
-        'Trial results',
-        'Leaderboard',
-        'Screener',
-        'Options',
+        'Universes',
         'Assistant',
       ]);
-      expect(group(el, 'Portfolio')).toEqual([
-        'Insights',
-        'Going live',
-        'Halts',
-        'Broker connections',
-      ]);
+      expect(group(el, 'Portfolio')).toEqual(['Overview', 'Going live', 'Stop and resume']);
+    });
+
+    it('opens only the group of the page on screen (F25)', async () => {
+      me.set(TRADER);
+      await TestBed.inject(Router).navigateByUrl('/charts');
+      const fixture = TestBed.createComponent(Nav);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const open = [...el.querySelectorAll<HTMLDetailsElement>('details.group')]
+        .filter((d) => d.open)
+        .map((d) => d.querySelector('.name')!.textContent);
+      expect(open).toEqual(['Markets']);
+      expect(el.querySelectorAll('summary').length).toBe(4);
     });
 
     it('never links a trader to an admin page (F11)', () => {
       const hrefs = [...render(TRADER).querySelectorAll('a')].map((a) => a.getAttribute('href'));
-      for (const path of ['/ops/schedule', '/universes', '/data', '/health', '/go-live']) {
+      for (const path of [
+        '/ops/schedule',
+        '/data',
+        '/health',
+        '/strategies/models',
+        '/ops/settings',
+      ]) {
         expect(hrefs).not.toContain(path);
       }
     });
@@ -112,61 +121,64 @@ describe('navigation', () => {
       expect(all(el)).not.toContain('Assistant');
       expect(all(el)).not.toContain('Options');
       expect(group(el, 'System')).not.toContain('Intraday engine');
-      expect(group(el, 'System')).not.toContain('Model versions');
+      expect(group(el, 'Strategies')).not.toContain('Model versions');
     });
 
-    it('a viewer does not see Schedule or Data quality, nor the build tools', () => {
+    it('a viewer does not see Schedule, nor the build tools or Universes', () => {
       const labels = all(render(VIEWER));
-      for (const hidden of ['Schedule', 'Data quality', 'Users', 'Build a strategy', 'Lab']) {
+      for (const hidden of ['Schedule', 'Users', 'Build', 'Lab', 'Universes']) {
         expect(labels).not.toContain(hidden);
       }
-      expect(labels).not.toContain('Approvals');
       expect(labels).toContain('Strategies');
     });
 
-    it('gives admins the System workspace, with Halts once', () => {
+    it('gives admins the System workspace, and Model versions under Strategies', () => {
       const el = render(ADMIN);
+      expect(groups(el)).toEqual(['Trade', 'Markets', 'Strategies', 'Portfolio', 'System']);
       expect(group(el, 'System')).toEqual([
-        'Dashboard',
-        'Health',
-        'Intraday engine',
+        'Overview',
         'Schedule',
         'Data',
-        'Data quality',
-        'Universes',
-        'Model versions',
+        'Intraday engine',
         'Halts',
         'Users',
+        'System settings',
       ]);
-      expect(all(el).filter((l) => l === 'Halts')).toHaveLength(1);
+      expect(group(el, 'Strategies')).toContain('Model versions');
+      expect(group(el, 'Portfolio')).toContain('Stop and resume');
     });
 
-    it('gives admins Strategy review in Research, after Trial results', () => {
-      const research = group(render(ADMIN), 'Research');
-      expect(research.indexOf('Strategy review')).toBe(research.indexOf('Trial results') + 1);
+    it('hides Stop and resume while there is nothing to stop (F101)', () => {
+      stopShown.set(false);
+      expect(group(render(TRADER), 'Portfolio')).toEqual(['Overview', 'Going live']);
     });
 
     it('shows everything under open reads (dev, nobody signed in)', () => {
       expect(group(render(null), 'System')).toContain('Schedule');
     });
 
-    it('badges Approvals with the tickets that wait, with a spoken label (22.10)', () => {
+    it('badges Orders and the Trade group with the tickets that wait, in words (F1)', () => {
       waiting.set(3);
-      const link = render(TRADER).querySelector<HTMLAnchorElement>('a[href="/tickets"]')!;
+      const el = render(TRADER);
+      const link = el.querySelector<HTMLAnchorElement>('a[href="/orders"]')!;
       expect(link.querySelector('.count-badge')?.textContent?.trim()).toBe('3');
       expect(link.querySelector('.count-badge')?.getAttribute('aria-hidden')).toBe('true');
-      expect(link.getAttribute('aria-label')).toBe('Approvals, 3 tickets waiting');
+      expect(link.getAttribute('aria-label')).toBe('Orders, 3 tickets waiting');
+      const trade = el.querySelector('details.group summary')!;
+      expect(trade.getAttribute('aria-label')).toBe('Trade, 3 tickets waiting');
       expect(watch).toHaveBeenCalled();
     });
 
     it('shows no badge when nothing waits', () => {
-      const link = render(TRADER).querySelector<HTMLAnchorElement>('a[href="/tickets"]')!;
+      const link = render(TRADER).querySelector<HTMLAnchorElement>('a[href="/orders"]')!;
       expect(link.querySelector('.count-badge')).toBeNull();
       expect(link.getAttribute('aria-label')).toBeNull();
     });
 
-    it('does not poll tickets for a viewer, who has no Approvals item', () => {
-      render(VIEWER);
+    it('does not poll tickets for a viewer, who cannot approve', () => {
+      waiting.set(2);
+      const link = render(VIEWER).querySelector<HTMLAnchorElement>('a[href="/orders"]')!;
+      expect(link.querySelector('.count-badge')).toBeNull();
       expect(watch).not.toHaveBeenCalled();
     });
   });
@@ -183,7 +195,7 @@ describe('navigation', () => {
       await go('/strategies/momentum_1');
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
-      expect(el.querySelector('nav')!.getAttribute('aria-label')).toBe('Research pages');
+      expect(el.querySelector('nav')!.getAttribute('aria-label')).toBe('Strategies pages');
       const current = el.querySelector('a[aria-current="page"]')!;
       expect(current.textContent).toContain('Strategies');
       await go('/orders/fills');
@@ -211,7 +223,7 @@ describe('navigation', () => {
       expect(hints.every((h) => /^g \w$/.test(h ?? ''))).toBe(true);
     });
 
-    it('keeps the last workspace on an account page', async () => {
+    it('keeps the last workspace on an account page, with no tab row (avatar menu only)', async () => {
       me.set(TRADER);
       const state = TestBed.inject(NavState);
       await go('/insights');
@@ -220,9 +232,34 @@ describe('navigation', () => {
       await go('/profile');
       TestBed.tick();
       expect(state.current()).toBe('Portfolio');
+      expect(state.label()).toBe('Account');
+      expect(state.tabView()).toBeNull();
     });
 
-    it('opens the switcher with every workspace, the third spanning for a trader', async () => {
+    it('marks no tab on an entry page such as Not found (F84)', async () => {
+      me.set(TRADER);
+      const fixture = TestBed.createComponent(WorkspaceTabs);
+      await go('/charts');
+      fixture.detectChanges();
+      TestBed.tick();
+      await go('/nowhere');
+      TestBed.tick();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('nav')!.getAttribute('aria-label')).toBe('Markets pages');
+      expect(el.querySelector('a[aria-current="page"]')).toBeNull();
+    });
+
+    it('marks Orders for an order opened from anywhere (F17)', async () => {
+      me.set(TRADER);
+      const fixture = TestBed.createComponent(WorkspaceTabs);
+      await go('/orders/c-123');
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('a[aria-current="page"]')!.textContent).toContain('Orders');
+    });
+
+    it('opens the switcher with every workspace for a trader', async () => {
       me.set(TRADER);
       const fixture = TestBed.createComponent(WorkspaceMenu);
       await go('/');
@@ -237,12 +274,13 @@ describe('navigation', () => {
       const cells = [...el.querySelectorAll('.cell')];
       expect(cells.map((c) => c.querySelector('.name')!.textContent)).toEqual([
         'Trade',
-        'Research',
+        'Markets',
+        'Strategies',
         'Portfolio',
       ]);
       expect(cells[0].classList).toContain('current');
-      const research = cells[1].querySelector<HTMLAnchorElement>('a.head')!;
-      expect(research.getAttribute('href')).toBe('/strategies');
+      const strategies = cells[2].querySelector<HTMLAnchorElement>('a.head')!;
+      expect(strategies.getAttribute('href')).toBe('/strategies');
       el.querySelector('.ws-menu')!.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
       );

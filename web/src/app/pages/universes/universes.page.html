@@ -16,7 +16,6 @@
       <app-permission-note permission="lab.run" />
     </ng-container>
   }
-  <a actions class="btn btn-ghost" routerLink="/data">Data</a>
 </app-page-header>
 
 <div class="section-stack">
@@ -119,8 +118,9 @@
     </div>
   </section>
 
-  <!-- Index history (admins, Advanced) ---------------------------------------->
-  @if (isAdmin()) {
+  <!-- Index history (admins). Not under the empty state: the empty page is one
+       clear next step (F118). -->
+  @if (isAdmin() && universes.hasValue() && universes.value().length) {
     <details class="page-section advanced" aria-labelledby="index-title">
       <summary class="section-head">
         <span class="disclosure-chev" aria-hidden="true"></span>

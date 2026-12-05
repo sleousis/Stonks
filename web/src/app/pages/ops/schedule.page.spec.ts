@@ -235,7 +235,13 @@ describe('SchedulePage', () => {
 
     it('shows jobs, recent runs and backups', () => {
       const jobs = el.querySelector('[aria-labelledby="jobs-title"]')!;
-      expect(jobs.textContent).toContain('The scheduler runs inside the server.');
+      // A running scheduler needs no band: the standfirst says it runs.
+      expect(el.querySelector('.stopped')).toBeNull();
+      expect(el.querySelector('app-page-header')?.textContent).toContain(
+        'The scheduler is running',
+      );
+      // Run now is grouped above the table (F94), never a button per row.
+      expect(jobs.querySelectorAll('tbody button').length).toBe(0);
       expect(jobs.textContent).toContain('45 minutes after the New York market closes');
       expect(jobs.textContent).not.toContain('XNYS close +45m');
       expect(jobs.textContent).toContain('Never');
@@ -274,7 +280,11 @@ describe('SchedulePage', () => {
     });
 
     it('asks a plain confirm in trader words for jobs that place no orders', async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="Run now: Health check"]')!.click();
+      const picker = el.querySelector<HTMLSelectElement>('#run-job')!;
+      picker.value = 'health';
+      picker.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      button('Run now')!.click();
       const post = await nextRequest(http, '/api/schedule/health/run-now', 'POST');
       const options = confirm.mock.calls[0][0];
       expect(options.title).toBe('Run the health check now?');
@@ -393,7 +403,10 @@ describe('SchedulePage', () => {
 
     it('folds jobs whose feature is off away from Run now', () => {
       const jobs = el.querySelector('[aria-labelledby="jobs-title"]')!;
-      expect(jobs.querySelector('button[aria-label="Run now: Intraday engine start"]')).toBeNull();
+      const options = [...jobs.querySelectorAll<HTMLOptionElement>('#run-job option')].map((o) =>
+        o.textContent?.trim(),
+      );
+      expect(options).not.toContain('Intraday engine start');
       const off = jobs.querySelector('details.off-jobs')!;
       expect(off.textContent).toContain('Not in use yet (1)');
       expect(off.textContent).toContain('Intraday engine start');
@@ -401,12 +414,16 @@ describe('SchedulePage', () => {
       expect(jobs.textContent).not.toContain('engine_start');
     });
 
-    it('says when no scheduler is running and what the admin can do', () => {
-      const state = el.querySelector('.scheduler-state')!;
-      expect(state.getAttribute('data-running')).toBe('false');
-      expect(state.textContent).toContain('No scheduler is running');
-      expect(state.textContent).toContain('Start the scheduler service');
+    it('puts a stopped scheduler in a warn band at the top, with the command and the docs (F93)', () => {
+      const band = el.querySelector('.stopped')!;
+      expect(band.classList).toContain('band-warn');
+      expect(band.querySelector('h2')?.textContent).toContain('Scheduler stopped');
+      expect(band.textContent).toContain('No scheduler is running');
+      expect(band.querySelector('code')?.textContent).toBe('uv run stonks schedule run');
+      expect(band.querySelector('app-copy-button')).not.toBeNull();
+      expect(band.querySelector('a')?.getAttribute('href')).toContain('operations.md#scheduler');
       expect(el.textContent).not.toContain('Ask your admin');
+      expect(el.textContent).not.toContain('see Operations in the docs');
     });
   });
 
@@ -414,7 +431,9 @@ describe('SchedulePage', () => {
     beforeEach(() => setup(ADMIN, ALPACA_LIVE));
 
     it('Run now on a tick job with a live broker shows the LIVE stamp and needs the broker label', async () => {
-      el.querySelector<HTMLButtonElement>('button[aria-label="Run now: Trading run"]')!.click();
+      // The trading run row and its Run button wear the LIVE stamp (F94).
+      expect(el.querySelector('.run-trading app-mode-stamp')?.textContent).toContain('LIVE');
+      button('Run trading now…')!.click();
       const post = await nextRequest(http, '/api/schedule/tick/run-now', 'POST');
       const options = confirm.mock.calls[0][0];
       expect(options.ticket.live).toBe(true);
@@ -430,7 +449,7 @@ describe('SchedulePage', () => {
 
     it('sends nothing when the ticket is closed', async () => {
       confirm.mockResolvedValue(false);
-      el.querySelector<HTMLButtonElement>('button[aria-label="Run now: Trading run"]')!.click();
+      button('Run trading now…')!.click();
       await settle();
       expect(http.match('/api/schedule/tick/run-now')).toEqual([]);
     });

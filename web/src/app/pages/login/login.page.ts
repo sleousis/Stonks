@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 
 import type { EnrolStartView } from '../../api/models';
 import { safeNext } from '../../core/auth/auth.guards';
@@ -66,7 +66,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
 @Component({
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, QrCode, OneTimeSecret, CopyButton, BrandMark],
+  imports: [ReactiveFormsModule, QrCode, OneTimeSecret, CopyButton, BrandMark],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
 })
@@ -92,11 +92,6 @@ export class LoginPage implements OnInit {
    * both are done (recovery codes, alerts). Null while loading.
    */
   protected readonly flowStep = computed(() => FLOW_STEP[this.current()]);
-  /** The landing page keeps where the visitor was going, so its sign-in comes back here. */
-  protected readonly landingParams = computed(() => {
-    const next = this.next();
-    return next ? { next } : {};
-  });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 

@@ -185,7 +185,7 @@ class Visit:
         page.get_by_role("button", name="Sign in").click()
         page.get_by_role("textbox", name="Code").fill(person.code())
         page.get_by_role("button", name="Continue").click()
-        expect(page.get_by_role("heading", level=1)).to_contain_text("Hello")
+        expect(page.get_by_role("heading", level=1)).to_have_text("Today")
         self.person = person
 
     def api(self, method: str, path: str, **kwargs: Any) -> Response:
@@ -207,9 +207,28 @@ class Visit:
         inside it, so a page's tab in the chrome bar never doubles a match."""
         if self.phone:
             self.page.locator("app-bottom-nav button[data-open-nav]").click()
-            return self.page.locator("#more-sheet")
+            sheet = self.page.locator("#more-sheet")
+            expect(sheet).to_be_visible()
+            # Only the current workspace's group starts open: open the rest.
+            # Each click opens one group, so the closed list shrinks as we go:
+            # take the first closed one each time instead of a fixed snapshot.
+            closed = sheet.locator("details:not([open]) > summary")
+            for _ in range(closed.count()):
+                closed.first.click()
+            expect(closed).to_have_count(0)
+            return sheet
         self.page.locator("app-workspace-menu button[data-open-nav]").click()
         return self.page.locator("#workspace-menu")
+
+    def open_filters(self) -> None:
+        """Open a page's folded filters (F59, F78): on narrow screens the
+        filters sit behind one button named "Filters ...". A no-op where the
+        filters show in full."""
+        toggle = self.page.get_by_role("button", name=re.compile(r"^Filters"))
+        if not toggle.count() or not toggle.first.is_visible():
+            return
+        if toggle.first.get_attribute("aria-expanded") != "true":
+            toggle.first.click()
 
     def check_page(self, name: str) -> None:
         """What every page must pass: no sideways scroll on phones and no

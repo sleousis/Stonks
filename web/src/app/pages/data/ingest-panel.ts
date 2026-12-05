@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { IngestService } from '../../api/ingest.service';
 import { JobsApiService } from '../../api/jobs-api.service';
@@ -46,7 +47,7 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
 @Component({
   selector: 'app-ingest-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, JobProgress, PermissionNote, TickerInput],
+  imports: [ReactiveFormsModule, RouterLink, JobProgress, PermissionNote, TickerInput],
   styleUrl: './ingest-panel.scss',
   template: `
     <section class="page-section" aria-labelledby="ingest-title">
@@ -87,6 +88,11 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
           (tickersChange)="setTickers($event)"
           (unresolvedChange)="unresolved.set($event)"
         />
+        <!-- The universes behind "Add a list or index" live under Strategies (F63). -->
+        <p class="wide basket-note">
+          Save a set of tickers to reuse it in
+          <a class="text-link" routerLink="/universes">Universes</a>.
+        </p>
         @if (kind() === 'prices') {
           <div class="field">
             <label for="ingest-exchange">Or a whole exchange</label>

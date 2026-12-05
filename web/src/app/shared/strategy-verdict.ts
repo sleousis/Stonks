@@ -24,7 +24,7 @@ export type VerdictTone = 'positive' | 'warn' | 'info' | 'negative';
  */
 export const VERDICT_TONES: Readonly<Record<VerdictLevel, VerdictTone>> = {
   worth: 'positive',
-  promising: 'warn',
+  promising: 'info',
   on_trial: 'info',
   not_yet: 'negative',
 };
@@ -65,7 +65,7 @@ const BAD_SIGNS = new Set<GoLiveCheckView['name']>([
 ]);
 
 const NO_TESTS = 'No robustness tests yet. Run a Lab test to add them.';
-const APPROVAL = 'Approval comes after the go-live check.';
+const APPROVAL = 'Approval comes after the approval check.';
 
 function count(v: number | null | undefined): string {
   return formatNumber(v, { digits: 0 });
@@ -178,7 +178,7 @@ export function strategyVerdict(input: VerdictInput): Verdict {
     }
     if (g.passed && !lost) {
       return verdict('worth', [
-        `It passed all ${g.checks.length} checks of the go-live check.`,
+        `It passed all ${g.checks.length} checks of the approval check.`,
         ...(trial ? [trialLine(trial)] : []),
       ]);
     }
@@ -209,7 +209,10 @@ export function strategyVerdict(input: VerdictInput): Verdict {
     ]);
   }
   if (input.golivePassed === true && !lost) {
-    return verdict('worth', ['It passed the go-live check.', ...(trial ? [trialLine(trial)] : [])]);
+    return verdict('worth', [
+      'It passed the approval check.',
+      ...(trial ? [trialLine(trial)] : []),
+    ]);
   }
   const onTrial = input.status === 'shadow';
   const reasons: string[] = onTrial ? [`On trial. ${APPROVAL}`] : [];
@@ -218,7 +221,7 @@ export function strategyVerdict(input: VerdictInput): Verdict {
   if (tests && tests.total > 0) reasons.push(`It passed all ${tests.total} robustness tests.`);
   else reasons.push(NO_TESTS);
   if (input.golivePassed === false && !onTrial) {
-    reasons.push('It has not passed the go-live check yet.');
+    reasons.push('It has not passed the approval check yet.');
   }
   return verdict(onTrial ? 'on_trial' : 'promising', reasons);
 }

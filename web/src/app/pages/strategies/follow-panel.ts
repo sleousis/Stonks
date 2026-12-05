@@ -293,7 +293,7 @@ export class FollowPanel {
   readonly strategyName = input<string | null>(null);
   /** The strategy's status, to say that one not yet approved trades only once it is. */
   readonly status = input<StrategyStatus | null>(null);
-  /** Trial days the go-live check needs before approval, when known. */
+  /** Trial days the approval check needs before approval, when known. */
   readonly trialDaysNeeded = input<number | null>(null);
 
   private readonly api = inject(SubscriptionsService);

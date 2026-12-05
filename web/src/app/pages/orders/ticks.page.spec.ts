@@ -88,9 +88,13 @@ describe('TicksPage', () => {
     const rows = [...el.querySelectorAll('tbody tr')];
     const rowOf = (id: string) =>
       rows.find((r) => r.querySelector(`a[href="/orders/ticks/${id}"]`))!;
-    expect(rowOf('t1').textContent).toContain('Dry run');
+    expect(rowOf('t1').textContent).toContain('Dry run, nothing sent');
     expect(rowOf('t2').querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
     expect(rowOf('t3').textContent).not.toContain('Dry run');
+    // F69: Result replaces "Winner or exit".
+    const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent?.trim());
+    expect(heads).toContain('Result');
+    expect(heads).not.toContain('Winner or exit');
     expect(rowOf('t3').querySelector('app-mode-stamp')).toBeNull();
   });
 

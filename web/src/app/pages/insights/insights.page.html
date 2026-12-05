@@ -1,4 +1,4 @@
-<app-page-header title="Insights" [description]="description()">
+<app-page-header title="Portfolio overview" [description]="description()">
   <app-updated-ago [at]="auto.updatedAt()" />
   <app-export-button actions kind="pnl" label="P&amp;L CSV" [ghost]="true" />
   <app-export-button actions kind="snapshots" label="Snapshots CSV" [ghost]="true" />
@@ -257,10 +257,11 @@
       </section>
     </div>
     <aside class="side section-stack">
-      <!-- Returns ------------------------------------------------------------->
+      <!-- Returns: one help tip covers the two kinds of return (F20). -->
       <section class="page-section" aria-labelledby="returns-title">
         <header class="section-head">
           <h2 id="returns-title">Returns</h2>
+          <span class="muted head-note">Time-weighted <app-help-tip term="twr" /></span>
         </header>
         <div class="section-body">
           @if (insights.error()) {
@@ -301,90 +302,11 @@
               </div>
             </dl>
             <p class="hint">
-              The money change counts deposits and withdrawals. The return under it is time-weighted
-              <app-help-tip term="twr" />, so they are left out.
-            </p>
-            <p class="hint-links">
-              <a
-                class="text-link touch-link"
-                routerLink="/insights/cash-flows"
-                fragment="two-returns"
-                >Why two returns?</a
-              >
+              Each change counts deposits and withdrawals. The percent beside it leaves them out.
               <a class="text-link touch-link" routerLink="/insights/cash-flows"
                 >Record a deposit or withdrawal</a
               >
             </p>
-          }
-        </div>
-      </section>
-
-      <!-- Risk summary -------------------------------------------------------->
-      <section class="page-section" aria-labelledby="risk-title">
-        <header class="section-head">
-          <h2 id="risk-title">Risk</h2>
-          <a routerLink="/insights/risk" class="text-link panel-link">Against your limits</a>
-        </header>
-        <div class="section-body">
-          @if (insights.error()) {
-            <p class="muted">Risk shows once insights load.</p>
-          } @else if (!insights.hasValue()) {
-            <app-loading-state label="Loading risk" [rows]="4" />
-          } @else {
-            @let r = insights.value().risk;
-            @let stats = r.holdings ?? r.history;
-            @if (!stats) {
-              <app-empty-state
-                compact
-                title="Not enough history yet"
-                message="Risk needs a few days of prices or portfolio values."
-              />
-            } @else {
-              <dl class="figures fact-rows">
-                <div>
-                  <dt>Volatility <app-help-tip term="volatility" /></dt>
-                  <dd class="num">{{ pct(stats.volatility) }}</dd>
-                </div>
-                <div>
-                  <dt>Likely worst day (1 in 20) <app-help-tip term="var" /></dt>
-                  <dd>
-                    Could lose <span class="num">{{ loss(stats.var_95) }}</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Average of the worst days <app-help-tip term="expected_shortfall" /></dt>
-                  <dd>
-                    Could lose <span class="num">{{ loss(stats.expected_shortfall_95) }}</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Max drawdown <app-help-tip term="max_drawdown" /></dt>
-                  <dd class="num">{{ pct(stats.max_drawdown) }}</dd>
-                </div>
-                <div>
-                  <dt>Drawdown now <app-help-tip term="drawdown" /></dt>
-                  <dd class="num">{{ pct(stats.current_drawdown) }}</dd>
-                </div>
-              </dl>
-            }
-            <dl class="figures fact-rows">
-              <div>
-                <dt>Effective holdings <app-help-tip term="concentration" /></dt>
-                <dd class="num">{{ num(r.concentration.effective_holdings) }}</dd>
-              </div>
-              <div>
-                <dt>Top 5 weight <app-help-tip term="concentration" /></dt>
-                <dd class="num">{{ pct(r.concentration.top5_weight) }}</dd>
-              </div>
-            </dl>
-            @if (stats) {
-              <p class="hint">
-                @if (r.holdings) {
-                  Today's weights over the last year of prices.
-                }
-                On 19 days out of 20 a day's loss should be smaller than the likely worst day.
-              </p>
-            }
           }
         </div>
       </section>
@@ -442,55 +364,44 @@
   </section>
 }
 
-<!-- Admin totals -------------------------------------------------------->
-@if (canSeeTotals()) {
+<!-- Admin totals: only when there are sums to show (F125). -->
+@if (canSeeTotals() && totals.hasValue() && !totals.value().suppressed) {
+  @let t = totals.value();
   <div class="totals-grid">
     <section class="page-section" aria-labelledby="totals-title">
       <header class="section-head">
         <h2 id="totals-title">All portfolios</h2>
       </header>
       <div class="section-body">
-        @if (totals.error(); as err) {
-          <app-error-state title="Could not load totals" [error]="err" (retry)="totals.reload()" />
-        } @else if (!totals.hasValue()) {
-          <app-loading-state label="Loading totals" [rows]="3" />
-        } @else if (totals.value().suppressed) {
-          <p class="totals-held muted">
-            Totals across traders appear once three or more of them trade real money. Paper
-            portfolios are left out, and sums of fewer people would show theirs.
-          </p>
-        } @else {
-          @let t = totals.value();
-          <dl class="figures totals-strip">
+        <dl class="figures totals-strip">
+          <div>
+            <dt>Total value</dt>
+            <dd class="num">{{ money(t.total_value) }}</dd>
+          </div>
+          <div>
+            <dt>Cash</dt>
+            <dd class="num">{{ money(t.cash) }}</dd>
+          </div>
+          <div>
+            <dt>Portfolios</dt>
+            <dd class="num">{{ t.portfolios }}</dd>
+          </div>
+          <div>
+            <dt>People</dt>
+            <dd class="num">{{ t.owners }}</dd>
+          </div>
+          <div>
+            <dt>Gross exposure</dt>
+            <dd class="num">{{ pct(t.exposure.gross) }}</dd>
+          </div>
+          @for (s of t.asset_class; track s.key) {
             <div>
-              <dt>Total value</dt>
-              <dd class="num">{{ money(t.total_value) }}</dd>
+              <dt>{{ sliceLabel(s) }}</dt>
+              <dd class="num">{{ pct(s.weight) }}</dd>
             </div>
-            <div>
-              <dt>Cash</dt>
-              <dd class="num">{{ money(t.cash) }}</dd>
-            </div>
-            <div>
-              <dt>Portfolios</dt>
-              <dd class="num">{{ t.portfolios }}</dd>
-            </div>
-            <div>
-              <dt>People</dt>
-              <dd class="num">{{ t.owners }}</dd>
-            </div>
-            <div>
-              <dt>Gross exposure</dt>
-              <dd class="num">{{ pct(t.exposure.gross) }}</dd>
-            </div>
-            @for (s of t.asset_class; track s.key) {
-              <div>
-                <dt>{{ sliceLabel(s) }}</dt>
-                <dd class="num">{{ pct(s.weight) }}</dd>
-              </div>
-            }
-          </dl>
-          <p class="hint">Sums only. Admins never see anyone's holdings.</p>
-        }
+          }
+        </dl>
+        <p class="hint">Sums only. Admins never see anyone's holdings.</p>
       </div>
     </section>
   </div>

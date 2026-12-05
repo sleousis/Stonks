@@ -25,18 +25,17 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
 import { type Verdict, strategyVerdict } from '../../shared/strategy-verdict';
-import { goliveLabel } from './leaderboard.page';
+import { goliveLabel } from './views/ranked-view';
 import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearsheet-data';
 import { testLabel } from '../../shared/lab-results/survival-tests';
 import { strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
-import { verdictTone } from './strategy-format';
 
 const NA = 'n/a';
 
 /**
  * One strategy on one page, printable: its verdict, its trial result (figures, value curve and
  * drawdown, monthly returns), recent test book trades, the robustness
- * tests from its lab run, the go-live check and its status history. The
+ * tests from its lab run, the approval check and its status history. The
  * strategy page shows the same on its tabs; this is the version to print.
  * "Download PDF" prints it through the browser (Save as PDF) with the print
  * stylesheet: content only, on white.
@@ -135,8 +134,6 @@ export class TearsheetPage {
   protected readonly golive = computed(() =>
     goliveLabel(this.sheet.hasValue() ? this.sheet.value().golive?.passed : null),
   );
-  /** The verdict callout's tone, shared with the strategy page. */
-  protected readonly tone = verdictTone;
   /** One plain verdict on top, like the strategy page (F33). */
   protected readonly verdict = computed<Verdict | null>(() => {
     if (!this.sheet.hasValue()) return null;

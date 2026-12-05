@@ -1,17 +1,17 @@
 <app-page-header
   [title]="heading()"
   description="What this order cost, why it was placed and your notes."
-  backPath="/trades"
-  backLabel="Trade costs"
+  backPath="/orders"
+  backLabel="Orders"
 />
 
 @if (missing()) {
   <app-empty-state
     icon="search"
-    title="This order is not in your trade costs"
+    title="We could not find this order"
     message="The link may be wrong, or the order belongs to another portfolio."
   >
-    <a class="btn" routerLink="/trades">Open Trade costs</a>
+    <a class="btn" routerLink="/orders">Open Orders</a>
   </app-empty-state>
 } @else if (order.error(); as err) {
   <app-error-state title="Could not load this order" [error]="err" (retry)="order.reload()" />
@@ -231,5 +231,14 @@
         }
       </div>
     </section>
+
+    <!-- Why the ticker traded or not on its run, starting on this order's ticker (F68). -->
+    <div class="why-not">
+      @defer (on viewport) {
+        <app-why-not-panel [startTicker]="e.ticker" [portfolioId]="e.portfolio_id" />
+      } @placeholder {
+        <div class="why-not-hold" aria-hidden="true"></div>
+      }
+    </div>
   </div>
 }

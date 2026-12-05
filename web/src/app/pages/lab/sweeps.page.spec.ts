@@ -105,7 +105,7 @@ describe('SweepsPage', () => {
     await create();
     setTickers(fixture, 'sw-tickers', ['SPY.US', 'QQQ.US']);
     const pick = [...el.querySelectorAll<HTMLLabelElement>('.tests label.check')].find((l) =>
-      l.textContent!.includes('momentum'),
+      l.textContent!.includes('Momentum'),
     )!;
     pick.querySelector('input')!.click();
     submitButton(el).click();

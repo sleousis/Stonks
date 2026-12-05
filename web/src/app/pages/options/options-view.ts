@@ -97,11 +97,26 @@ function chainCells(side: 'call' | 'put', prefix: string): ChainCell[] {
  * nearest it), the strike in the middle, puts on the right. One side shows
  * its columns in the usual order after the strike.
  */
-export function chainLayout(side: ChainSide): { calls: ChainCell[]; puts: ChainCell[] } {
-  if (side === 'calls') return { calls: [], puts: chainCells('call', '') };
-  if (side === 'puts') return { calls: [], puts: chainCells('put', '') };
-  return { calls: chainCells('call', 'Call').reverse(), puts: chainCells('put', 'Put') };
+export function chainLayout(
+  side: ChainSide,
+  all = true,
+): { calls: ChainCell[]; puts: ChainCell[] } {
+  // F74: bid, ask, IV and delta first; the Greeks and open interest on request.
+  const cells = (s: 'call' | 'put', prefix: string) =>
+    chainCells(s, prefix).filter((c) => all || c.tablet);
+  if (side === 'calls') return { calls: [], puts: cells('call', '') };
+  if (side === 'puts') return { calls: [], puts: cells('put', '') };
+  return { calls: cells('call', 'Call').reverse(), puts: cells('put', 'Put') };
 }
+
+/** One line on what an options strategy is for, in place of its own name again (F132). */
+export const STRATEGY_PURPOSE: Readonly<Record<string, string>> = {
+  cash_secured_put: 'Earn premium by offering to buy shares lower.',
+  covered_call: 'Earn premium on shares you hold.',
+  protective_put: 'Insure shares, buying puts only in a downtrend.',
+  vertical_spread: 'Bet on direction with the loss capped.',
+  vol_premium_condor: 'Earn premium while the price stays in a range.',
+};
 
 /**
  * The explained columns a phone keeps (both sides: bid, ask, delta; one

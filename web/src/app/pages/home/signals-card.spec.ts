@@ -10,9 +10,14 @@ import { formatWeekday } from '../../core/format/format';
 import { NotificationFeedService } from '../../core/notify/notification-feed.service';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
+import type { FillView } from '../../api/models';
+import type { TicketView } from '../../api/tickets.service';
 import {
   SignalsCard,
+  groupTickets,
+  latestFills,
   nextTickDelay,
+  priceCheckWords,
   ownRunCounts,
   quietRunsTitle,
   runDetail,
@@ -176,8 +181,10 @@ describe('SignalsCard', () => {
     await tick();
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelectorAll('li')).toHaveLength(2);
+    expect(el.querySelectorAll('li.row[data-kind="signal"]')).toHaveLength(2);
     expect(el.querySelectorAll('li.unread')).toHaveLength(1);
+    // Now is marked on the tape (F21).
+    expect(el.querySelector('li.row[data-kind="now"]')?.textContent).toContain('Now');
     expect(el.querySelector('a.title')?.getAttribute('href')).toBe('/strategies/momentum-v3');
 
     [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Mark all'))!.click();
@@ -222,7 +229,7 @@ describe('SignalsCard', () => {
     await tick();
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelectorAll('li')).toHaveLength(1);
+    expect(el.querySelectorAll('li.row[data-kind="signal"]')).toHaveLength(1);
     expect(el.textContent).toContain('sell some GLD.US');
     expect(el.textContent).not.toContain('MSFT.US');
   });
@@ -284,7 +291,7 @@ describe('SignalsCard', () => {
     expect(time.querySelector('.weekday')?.textContent?.trim()).toBe(formatWeekday(at));
   });
 
-  it('puts runs and signals in one time line, newest first', async () => {
+  it('puts runs and signals on one tape in time order, then Now (F21)', async () => {
     const fixture = TestBed.createComponent(SignalsCard);
     fixture.detectChanges();
     (await nextRequest(controller, '/api/notifications')).flush({
@@ -301,11 +308,11 @@ describe('SignalsCard', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const rows = [...el.querySelectorAll('li.row')];
-    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['run', 'signal']);
-    expect(rows[0].querySelector('a.title')?.getAttribute('href')).toBe('/orders/ticks/tk9');
+    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['signal', 'run', 'now']);
+    expect(rows[1].querySelector('a.title')?.getAttribute('href')).toBe('/orders/ticks/tk9');
     // One word per state from the vocabulary: Done, not "succeeded" or "ok" (M5).
-    expect(rows[0].querySelector('app-status-pill')?.textContent?.trim()).toBe('Done');
-    expect(rows[0].textContent).toContain('3 orders, 1 fill in your portfolios.');
+    expect(rows[1].querySelector('app-status-pill')?.textContent?.trim()).toBe('Done');
+    expect(rows[1].textContent).toContain('3 orders, 1 fill in your portfolios.');
   });
 
   it('folds runs that did nothing for you into one line (FR-04)', async () => {
@@ -332,6 +339,37 @@ describe('SignalsCard', () => {
     expect(titles).toContain('Trading run finished');
   });
 
+  it('says no run will fire while the scheduler is stopped (F5)', async () => {
+    const day = TestBed.inject(TradingDayService);
+    day['jobsSignal'].set([
+      {
+        action: 'tick',
+        name: 'tick',
+        next_run_at: new Date(Date.now() + 3_600_000).toISOString(),
+        next_as_of: null,
+        trigger: 'daily',
+      },
+    ]);
+    day['loadedSignal'].set(true);
+    day['runningSignal'].set(false);
+    const fixture = TestBed.createComponent(SignalsCard);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/notifications')).flush({ items: [], unread_count: 0 });
+    (await nextRequest(controller, '/api/ticks')).flush({
+      items: [],
+      total: 0,
+      limit: 10,
+      offset: 0,
+    });
+    await tick();
+    fixture.detectChanges();
+    const next = (fixture.nativeElement as HTMLElement).querySelector('.row.next')!;
+    expect(next.getAttribute('data-tone')).toBe('warn');
+    expect(next.textContent).toContain('Scheduler stopped');
+    expect(next.textContent).toContain('No trading run will fire');
+    expect(next.textContent).not.toContain('Runs in');
+  });
+
   it('shows the latest 8 signals and links to the rest (FR-23)', async () => {
     const fixture = TestBed.createComponent(SignalsCard);
     fixture.detectChanges();
@@ -352,5 +390,63 @@ describe('SignalsCard', () => {
     const more = el.querySelector<HTMLAnchorElement>('li.more a')!;
     expect(more.textContent?.trim()).toBe('See all 11 in Notifications');
     expect(more.getAttribute('href')).toBe('/notifications');
+  });
+});
+
+describe('tape helpers', () => {
+  const fill = (id: number, at: string, over: Partial<FillView> = {}): FillView => ({
+    id,
+    order_client_id: `o${id}`,
+    tick_id: 't1',
+    ticker: 'AAA.US',
+    side: 'buy',
+    quantity: 10,
+    price: 20,
+    fee: 0,
+    filled_at: at,
+    ...over,
+  });
+
+  it('keeps the latest session with fills, oldest first, and nothing older than a week', () => {
+    const now = new Date('2026-09-28T09:00:00Z');
+    const fills = [
+      fill(1, '2026-09-25T20:46:00Z'),
+      fill(2, '2026-09-25T20:45:00Z'),
+      fill(3, '2026-09-24T20:45:00Z'),
+    ];
+    expect(latestFills(fills, now).map((f) => f.id)).toEqual([2, 1]);
+    expect(latestFills([fill(4, '2026-09-10T20:45:00Z')], now)).toEqual([]);
+  });
+
+  it('says a price check in words, with a tone (23.6)', () => {
+    expect(priceCheckWords({ status: 'clean', held: [] })).toEqual({
+      text: 'Prices agree with a second source.',
+      tone: 'default',
+    });
+    expect(priceCheckWords({ status: 'gaps', held: ['A.US', 'B.US'] }).text).toBe(
+      '2 tickers differ from a second source. New orders in them wait.',
+    );
+    expect(priceCheckWords({ status: 'systematic', held: [] }).tone).toBe('halt');
+  });
+
+  it('groups waiting tickets by portfolio and day, at the first one', () => {
+    const t = (id: string, pf: string, created: string) =>
+      ({
+        id,
+        portfolio_id: pf,
+        portfolio_name: pf === 'p1' ? 'Main' : 'Other',
+        as_of: '2026-09-25',
+        created_at: created,
+        status: 'awaiting_approval',
+      }) as TicketView;
+    const groups = groupTickets([
+      t('a', 'p1', '2026-09-25T21:00:00Z'),
+      t('b', 'p1', '2026-09-25T20:50:00Z'),
+      t('c', 'p2', '2026-09-25T21:05:00Z'),
+    ]);
+    expect(groups.map((g) => [g.name, g.tickets.length, g.at])).toEqual([
+      ['Main', 2, '2026-09-25T20:50:00Z'],
+      ['Other', 1, '2026-09-25T21:05:00Z'],
+    ]);
   });
 });

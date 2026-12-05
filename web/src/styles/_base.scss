@@ -160,20 +160,22 @@ textarea {
   white-space: nowrap;
 }
 
-// The headline figure: 52px mono (40px on phones). Wrap cents and the
-// currency in `.minor` to set them in the muted ink.
+// The headline figure: 52px (40px on phones) in the condensed figure face,
+// tabular digits. Wrap cents in `.minor`: smaller, in the same ink, so a
+// round figure does not look unfinished and brass stays brass.
 .headline-figure {
-  font-family: var(--font-mono);
+  font-family: var(--font-figure);
   font-size: var(--text-figure);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums slashed-zero;
-  letter-spacing: var(--tracking-figure);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-synthesis: none;
+  letter-spacing: var(--tracking-figure-condensed);
   line-height: 1.08;
   white-space: nowrap;
 
   .minor {
-    color: var(--muted);
-    font-weight: var(--weight-medium);
+    color: inherit;
+    font-size: 0.6em;
   }
 }
 

@@ -69,6 +69,17 @@ describe('LandingPage', () => {
     expect(el.querySelectorAll('.stamp[data-mode="live"]')).toHaveLength(1);
   });
 
+  it('stamps the sign-in ticket as private, not as paper or live money (F27, F104)', () => {
+    const el = render();
+    const ticket = el.querySelector('.signin')!;
+    expect(ticket.querySelector('app-mode-stamp')).toBeNull();
+    expect(ticket.querySelector('.door-stamp')?.textContent?.trim()).toBe('Private');
+    expect(ticket.textContent).not.toContain('session request');
+    expect(ticket.querySelector('.next-step')?.textContent).toContain(
+      'a code from your authenticator app',
+    );
+  });
+
   it('keeps the sample tape in time order', () => {
     const times = SAMPLE_TAPE.map((r) => r.time);
     expect([...times].sort()).toEqual(times);

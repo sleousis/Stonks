@@ -124,9 +124,7 @@ describe('TcaSummary', () => {
     }
     await settle();
     // One empty state for the page: it names the journal too and links to orders.
-    expect(el.textContent).toContain(
-      'Costs and the trade journal appear after the first filled order.',
-    );
+    expect(el.textContent).toContain('Costs show here after the first filled order.');
     expect(el.querySelectorAll('app-empty-state').length).toBe(1);
     expect(el.querySelector('a[href="/orders"]')?.textContent).toContain('See orders');
     expect(fixture.componentInstance.noTrades()).toBe(true);

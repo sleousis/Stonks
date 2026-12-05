@@ -110,9 +110,7 @@ export function draftSource(source: OrderDraftView['source']): string {
               <p class="failure callout" data-tone="loss" role="alert">{{ p }}</p>
             }
             @if (d.client_id) {
-              <a class="btn btn-ghost" [routerLink]="['/trades/orders', d.client_id]"
-                >Open the order</a
-              >
+              <a class="btn btn-ghost" [routerLink]="['/orders', d.client_id]">Open the order</a>
             }
             @if (d.status === 'pending') {
               <div class="actions">

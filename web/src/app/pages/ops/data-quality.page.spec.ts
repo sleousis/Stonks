@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { Page, StatementFlagView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
 import { DataQualityPage } from './data-quality.page';
 
 const FLAGS: Page<StatementFlagView> = {
@@ -53,7 +54,7 @@ describe('DataQualityPage', () => {
     expect(req.request.urlWithParams).toContain('limit=50');
     req.flush(FLAGS);
     await settle();
-    expect(el.textContent).toContain('1 report period fails a check');
+    expect(el.textContent).toContain('1 report period has figures that do not add up');
     expect(el.textContent).toContain('Balance identity');
     expect(el.textContent).toContain('assets differ');
     const link = el.querySelector<HTMLAnchorElement>('app-data-table a')!;
@@ -64,10 +65,11 @@ describe('DataQualityPage', () => {
     (await nextRequest(http, '/api/statements/flags')).flush(FLAGS);
     await settle();
 
-    const input = el.querySelector<HTMLInputElement>('#flag-ticker')!;
-    input.value = 'msft.us';
-    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
+    // The shared ticker field applies at once: no Filter button (F89).
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Filter')).toBe(
+      false,
+    );
+    setTickers(fixture, 'flag-ticker', ['MSFT.US']);
     const byTicker = await nextRequest(http, '/api/statements/flags');
     expect(byTicker.request.urlWithParams).toContain('ticker=MSFT.US');
     byTicker.flush({ ...FLAGS, items: [], total: 0 });
@@ -123,6 +125,9 @@ describe('DataQualityPage', () => {
     (await nextRequest(http, '/api/statements/flags')).flush({ ...FLAGS, items: [], total: 0 });
     await settle();
     expect(el.textContent).toContain('No statement flags');
+    // Nothing to filter yet: no filters (F89).
+    expect(el.querySelector('#flag-severity')).toBeNull();
+    expect(el.textContent).toContain('Every company report we hold adds up.');
     expect(el.textContent).toContain('checked each time their figures are updated');
     expect(el.textContent).not.toContain('stonks');
     // The next step: update company reports on the Data page.

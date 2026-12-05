@@ -88,7 +88,8 @@ describe('UniversesPage', () => {
     expect(link).not.toBeNull();
     // Changed after its last refresh: the members are behind.
     expect(list.textContent).toContain('Changed since');
-    expect(el.querySelector('a[href="/data"]')).not.toBeNull();
+    // No lone Data link in the header (F118).
+    expect(el.querySelector('app-page-header a[href="/data"]')).toBeNull();
     // The Id column is back and sortable, as before the redesign.
     const id = [...list.querySelectorAll('thead th')].find((th) => th.textContent?.includes('Id'))!;
     expect(id.querySelector('button.sort')).not.toBeNull();

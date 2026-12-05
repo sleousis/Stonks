@@ -46,7 +46,7 @@ describe('TradeJournal', () => {
 
     const link = el.querySelector<HTMLAnchorElement>('table a')!;
     expect(link.textContent?.trim()).toBe('AAPL.US');
-    expect(link.getAttribute('href')).toBe('/trades/orders/2026-09-25:momentum-v3:AAPL.US:buy');
+    expect(link.getAttribute('href')).toBe('/orders/2026-09-25:momentum-v3:AAPL.US:buy');
     const row = el.querySelector('tbody tr')!;
     expect(row.querySelector('app-side-tag')?.textContent).toContain('Buy');
     expect(row.textContent).toContain('$200.00');

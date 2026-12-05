@@ -169,8 +169,9 @@ export { splitMoney } from '../../core/format/format';
           </dl>
           @if (meter(); as m) {
             <div class="meter">
+              <!-- The one place Today says it (F41), in the vocabulary's words (F102). -->
               <p class="meter-head">
-                <span>Paper days</span>
+                <span>Your paper days</span>
                 <span class="num">{{ m.done }} of {{ m.required }}</span>
               </p>
               @if (m.ticks.length) {
@@ -180,7 +181,10 @@ export { splitMoney } from '../../core/format/format';
                   }
                 </ol>
               }
-              <p class="meter-text">{{ m.text }}</p>
+              <p class="meter-text">
+                {{ m.text }}
+                <a class="text-link" routerLink="/going-live">Going live</a>
+              </p>
             </div>
           }
         </aside>

@@ -2,10 +2,9 @@
   [title]="displayName()"
   [description]="sheet.hasValue() ? cls() + '. ' + statusWord() + '.' : 'Tear sheet'"
 >
-  <a actions class="btn btn-tertiary" routerLink="/leaderboard">Compare</a>
   <a actions class="btn btn-tertiary" [routerLink]="['/strategies', id()]">Strategy page</a>
   <a actions class="btn btn-tertiary" routerLink="/lab" [queryParams]="{ strategy: id() }"
-    >Backtest it</a
+    >Test in the lab</a
   >
   <button
     actions
@@ -30,7 +29,7 @@
   @let s = sheet.value();
 
   @if (verdict(); as v) {
-    <section class="callout verdict-card" aria-label="Verdict" [attr.data-tone]="tone(v.level)">
+    <section class="verdict-card" aria-label="Verdict">
       <app-strategy-verdict [verdict]="v" />
     </section>
   }
@@ -79,7 +78,7 @@
 
     <section class="page-section" aria-labelledby="golive-title">
       <header class="section-head">
-        <h2 id="golive-title">Go-live check</h2>
+        <h2 id="golive-title">Approval check</h2>
         <app-status-pill
           [status]="
             s.golive?.passed === true ? 'pass' : s.golive?.passed === false ? 'fail' : 'not_yet'
@@ -90,25 +89,17 @@
       @if (!s.golive) {
         <p class="section-body muted">A retired strategy is not checked.</p>
       } @else {
+        <!-- The full check lives once, on the strategy's Review tab (F12). -->
         @if (checks(); as gc) {
-          <p class="section-body muted">{{ gc.passed }} of {{ gc.total }} checks pass.</p>
-          @if (gc.failing.length) {
-            <ul class="rows">
-              @for (c of gc.failing; track c.name) {
-                <li class="row">
-                  @if (c.failed) {
-                    <app-status-pill status="failed" label="Failed" />
-                  } @else {
-                    <app-status-pill status="not_yet" />
-                  }
-                  <div class="row-text">
-                    <span class="row-title">{{ c.label }}</span>
-                    <span class="row-detail">{{ c.sentence }}</span>
-                  </div>
-                </li>
-              }
-            </ul>
-          }
+          <p class="section-body muted">
+            <span class="num">{{ gc.passed }} of {{ gc.total }}</span> checks pass.
+            <a
+              class="text-link print-hide"
+              [routerLink]="['/strategies', id()]"
+              [queryParams]="{ tab: 'review' }"
+              >See every check</a
+            >
+          </p>
         }
       }
     </section>

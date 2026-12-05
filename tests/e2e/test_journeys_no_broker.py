@@ -192,7 +192,6 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     page.get_by_label("As of").fill(stack.market_end.isoformat())
     page.get_by_role("button", name="Start paper run", exact=True).click()
     dialog = page.get_by_role("dialog", name="Trading run ticket")
-    dialog.get_by_role("textbox").fill("simulated")
     dialog.get_by_role("button", name="Start paper run").click()
     expect(page.locator(".result")).to_contain_text("Orders", timeout=90_000)
 

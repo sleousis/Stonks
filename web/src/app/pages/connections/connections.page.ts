@@ -1,12 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   inject,
   resource,
   signal,
-  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -35,6 +33,7 @@ import {
   providerGives,
   providerName,
   providerReach,
+  withTestLabels,
 } from './connection-labels';
 
 /** A connection with how many accounts it found (null when that read failed). */
@@ -51,7 +50,8 @@ export const CALLBACK_PATH = '/connections/callback';
  * and the providers an admin turned on. Connecting takes API keys typed
  * here, a gateway picked from a list (IBKR), or a hosted sign-in on the
  * provider's site. Two sentences say exactly when a connection that can
- * trade gets orders (F53), with Going live for the details.
+ * trade gets orders (F53). It sits under Going live (F3); files from
+ * brokers with no connection come in through the one import at the end.
  */
 @Component({
   selector: 'app-connections-page',
@@ -79,9 +79,9 @@ export class ConnectionsPage {
   private readonly redirect = inject(BROWSER_REDIRECT);
   protected readonly session = inject(SessionService);
 
-  private readonly providersHeading = viewChild<ElementRef<HTMLElement>>('providersHeading');
-
-  protected readonly providers = resource({ loader: () => this.api.providers() });
+  protected readonly providers = resource({
+    loader: async () => withTestLabels(await this.api.providers()),
+  });
   protected readonly connections = resource({
     loader: async (): Promise<ConnectionRow[]> =>
       (await this.api.list()).map((connection) => ({
@@ -176,12 +176,6 @@ export class ConnectionsPage {
 
   protected providerName(name: string): string {
     return providerName(this.providers.hasValue() ? this.providers.value() : undefined, name);
-  }
-
-  protected showProviders(): void {
-    const heading = this.providersHeading()?.nativeElement;
-    heading?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    heading?.focus();
   }
 
   protected toggleKeys(p: ProviderView): void {

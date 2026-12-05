@@ -46,15 +46,6 @@ export function retrainSummary(r: RetrainResultView): string {
   imports: [JobProgress, PermissionNote, StatusPill],
   template: `
     <form class="retrain" (submit)="$event.preventDefault(); start()">
-      <div class="check-line">
-        <input
-          type="checkbox"
-          [id]="id + '-force'"
-          [checked]="force()"
-          (change)="force.set($any($event.target).checked)"
-        />
-        <label [for]="id + '-force'">Refit even when fitted in the last few days</label>
-      </div>
       <button
         type="submit"
         class="btn"
@@ -63,6 +54,21 @@ export function retrainSummary(r: RetrainResultView): string {
       >
         {{ running() ? 'Retraining…' : label() }}
       </button>
+      <!-- The one option folds away beside the button (F139). -->
+      <details class="options" [open]="force()">
+        <summary class="text-link">
+          <span class="disclosure-chev" aria-hidden="true"></span>Options
+        </summary>
+        <div class="check-line">
+          <input
+            type="checkbox"
+            [id]="id + '-force'"
+            [checked]="force()"
+            (change)="force.set($any($event.target).checked)"
+          />
+          <label [for]="id + '-force'">Refit even when fitted in the last few days</label>
+        </div>
+      </details>
     </form>
     @if (!canRun()) {
       <app-permission-note permission="lab.run" />
@@ -107,6 +113,13 @@ export function retrainSummary(r: RetrainResultView): string {
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2) var(--space-4);
+    }
+    .options summary {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--touch-min);
+      cursor: pointer;
     }
     .check-line {
       display: flex;

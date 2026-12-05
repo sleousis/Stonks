@@ -105,40 +105,6 @@
   }
 }
 
-// The kill switch is the one red control on the page. When one of the
-// user's portfolios trades real money, a brass ring sits around the button
-// (brass means real money, and only then).
-.kill-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-8);
-  padding-top: var(--space-4);
-}
-
-.kill-text {
-  flex: 1 1 28rem;
-  min-width: 0;
-}
-
-.kill.live .btn-danger {
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 4px var(--brass-fill);
-}
-
-.form-actions {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-
-  @include bp.phone {
-    width: 100%;
-    justify-items: stretch;
-  }
-}
-
 // While a kill switch is on, the page head carries the same red as the
 // session rail (UX-51).
 app-page-header.kill-on {
@@ -147,8 +113,7 @@ app-page-header.kill-on {
   border-bottom: 2px solid var(--halt);
 }
 
-// The folded Stop trading card while a kill switch already covers the
-// portfolio on screen.
+// Stop trading as one line (F86): the red Stop lives in the bar on every page.
 .kill-more {
   display: flex;
   flex-wrap: wrap;
@@ -156,6 +121,14 @@ app-page-header.kill-on {
   gap: var(--space-2);
   margin: 0;
   font-size: var(--text-sm);
+}
+
+.quiet-line {
+  margin: 0;
+  padding-top: var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  max-width: 68ch;
 }
 
 .past-note {

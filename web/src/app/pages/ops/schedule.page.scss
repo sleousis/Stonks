@@ -22,56 +22,86 @@
   color: var(--muted);
 }
 
-// Is a scheduler running: a lamp and a sentence, never colour alone.
-.scheduler-state {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--rule);
-  color: var(--ink-2);
-  font-size: var(--text-sm);
+// No scheduler: the warn band at the top (F93). Title, sentence, the start
+// command with Copy, and the docs.
+.stopped {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
 
-  .lamp {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--up);
+  > * {
+    margin: 0;
   }
 
-  // No scheduler: a warning band, the mark in its own column and the two
-  // sentences stacked beside it.
-  &[data-running='false'] {
-    display: grid;
-    grid-template-columns: 8px minmax(0, 1fr);
-    column-gap: var(--space-3);
-    row-gap: var(--space-1);
-    margin: var(--space-4) 0;
-    padding: var(--space-3) var(--space-4);
-    border-bottom: 0;
+  h2 {
+    font-size: var(--text-section);
+    font-weight: var(--weight-bold);
+  }
 
-    > * + * {
-      margin-top: 0;
-    }
-
-    .lamp {
-      border-radius: 2px;
-      background: var(--warn);
-      transform: translateY(-1px);
-    }
-
-    .muted {
-      grid-column: 2;
-      color: var(--ink-2);
-    }
+  p {
+    max-width: 68ch;
+    color: var(--ink);
   }
 }
 
-.btn-run {
-  white-space: nowrap;
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  code {
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--r-ctl);
+    background: var(--raise);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+}
+
+// Run now, grouped above the table (F94): the trading run with its stamp,
+// then one picker for every other job.
+.run-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-4) 0;
+}
+
+.run-trading,
+.job-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.run-other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+
+  .field {
+    flex: 0 1 18rem;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .btn {
+    min-height: var(--input-h);
+  }
+
+  @include bp.phone {
+    width: 100%;
+
+    .field,
+    .btn {
+      flex: 1 1 100%;
+    }
+  }
 }
 
 // Jobs whose feature is off: folded away, no Run now.

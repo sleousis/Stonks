@@ -34,9 +34,66 @@ app-data-plan-note {
   }
 }
 
+// The fold for the filters below 1100px: one row naming what they are set
+// to, the filters under it once opened. From 1100px the column always shows.
+.filters-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--touch-min);
+  justify-content: flex-start;
+  text-align: left;
+
+  svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  @include bp.from-desktop {
+    display: none;
+  }
+}
+
+.filters-toggle-label {
+  font-weight: var(--weight-semibold);
+}
+
+.filters-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filters-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  min-width: 0;
+
+  @include bp.below-desktop {
+    &:not(.open) {
+      display: none;
+    }
+  }
+}
+
 .main,
 .filters {
   display: grid;
+  // One column the width of the aside: without it the auto track grows to
+  // the folded summary's one-line text and the page scrolls sideways.
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-5);
   min-width: 0;

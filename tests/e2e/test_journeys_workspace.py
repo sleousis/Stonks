@@ -62,14 +62,14 @@ def test_a_new_trader_walks_the_first_run_guide(browse, stack, viewport):
     expect(page.locator(".step.open")).to_contain_text("Choose what to watch")
     step = page.locator(".step.open")
     add_tickers(ticker_field(step), ["aaa.us", "bbb.us"])
-    step.get_by_role("button", name="Save watchlist").click()
+    step.get_by_role("button", name="Save list").click()
     expect(page.locator(".step.open")).to_have_count(0)
 
     # The server kept it: Today no longer offers the guide, and shows the watchlist filter.
     guide = v.api("GET", "/api/onboarding").json()
     assert guide["complete"] is True and guide["show"] is False
     v.go("/")
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Hello")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Today")
     expect(page.locator("app-setup-card section")).to_have_count(0)
     expect(page.get_by_label("Show fills and signals for")).to_be_visible()
     v.guard.assert_clean()
@@ -106,7 +106,7 @@ def test_a_trader_charts_a_ticker_from_a_watchlist(browse, stack, viewport):
 
     v.go("/charts")
     expect(page.get_by_text("Pick a ticker")).to_be_visible()
-    page.get_by_label("Watchlist to jump between").select_option(wid)
+    page.get_by_label("List to jump between").select_option(wid)
     page.get_by_role("link", name="BBB.US").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("BBB.US")
 
@@ -123,7 +123,9 @@ def test_a_trader_charts_a_ticker_from_a_watchlist(browse, stack, viewport):
     add_tickers(ticker_field(page, "Ticker to compare"), ["aaa.us"])
     expect(page).to_have_url(re.compile(r"vs=AAA\.US"))
     figures = page.locator(".figures-table")
-    expect(figures).to_contain_text("BBB.US")
+    # The comparison reads both price histories; under a parallel run it can
+    # take longer than the default wait.
+    expect(figures).to_contain_text("BBB.US", timeout=45_000)
     expect(figures).to_contain_text("AAA.US")
     expect(page.get_by_role("button", name="Remove AAA.US")).to_be_visible()
     perf = page.locator("section", has=page.get_by_role("heading", name="Rolling Sharpe"))

@@ -291,16 +291,16 @@
         } @else {
           <app-empty-state
             title="No run open"
-            message="Test a strategy, or open a finished job from the list below. Progress shows here while it runs, and a plain verdict when it is done."
+            message="Test a strategy, or open a finished run from the list below. Progress shows here while it runs, and a plain verdict when it is done."
           />
         }
       </div>
     </section>
 
-    <!-- History -------------------------------------------------------------->
+    <!-- Your recent runs: the ledger keeps them all (F55) ------------------>
     <section class="panel" aria-labelledby="lab-history-title">
       <div class="panel-head">
-        <h2 id="lab-history-title">Recent lab jobs</h2>
+        <h2 id="lab-history-title">Your recent runs</h2>
         <span class="head-tools">
           @if (history.hasValue() && history.value().length) {
             <app-columns-picker
@@ -309,15 +309,7 @@
               (hiddenChange)="hiddenColumns.set($event)"
             />
           }
-          <button
-            type="button"
-            class="btn btn-compact"
-            [disabled]="history.isLoading()"
-            [attr.aria-busy]="history.isLoading()"
-            (click)="history.reload()"
-          >
-            {{ history.isLoading() ? 'Refreshing…' : 'Refresh' }}
-          </button>
+          <a class="text-link" routerLink="/lab/ledger">All in Lab history</a>
         </span>
       </div>
       @if (history.error(); as err) {
@@ -326,12 +318,12 @@
         <app-loading-state label="Loading lab jobs" [rows]="5" />
       } @else if (history.value().length === 0) {
         <app-empty-state
-          title="No lab jobs yet"
-          message="Backtests, lab runs, sweeps and signal checks you start are listed here with their status."
+          title="No runs yet"
+          message="Tests, sweeps and signal checks you start show here with their status, newest first. Lab history keeps every one."
         />
       } @else {
         <app-data-table
-          caption="Recent lab jobs, newest first"
+          caption="Your recent runs, newest first"
           [rows]="history.value()"
           [columns]="shownHistoryColumns()"
           [rowKey]="jobKey"

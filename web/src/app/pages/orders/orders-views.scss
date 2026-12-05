@@ -308,3 +308,10 @@
 .toolbar > .filter-toggle:first-child + .filters:last-child {
   margin-left: 0;
 }
+
+// Change and Cancel on a working order placed by hand.
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

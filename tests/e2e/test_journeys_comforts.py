@@ -42,8 +42,8 @@ def test_the_demo_and_privacy_mode(browse, stack, viewport):
     page = v.page
     v.go("/welcome")
     page.get_by_role("link", name="Open the demo portfolio").click()
+    # F45: the welcome link opens the demo straight away.
     expect(page.get_by_role("heading", level=1)).to_have_text("Demo portfolio")
-    page.get_by_role("button", name="Open the demo").click()
     expect(page.get_by_role("note")).to_contain_text("Sample data")
     expect(page.get_by_text("ACME.DEMO").first).to_be_visible()
     v.check_page("demo")
@@ -126,15 +126,16 @@ def test_a_degiro_export_needs_no_mapping(browse, stack, viewport):
     expect(panel.get_by_role("heading", name="Brokers without a connection")).to_be_visible()
     expect(panel).to_contain_text("Reads only")
     # PB-14: the files in order, then one button that starts with the first.
-    expect(panel.locator("ol.exports li").first).to_contain_text("Transactions")
     panel.get_by_role("link", name="Import DEGIRO files").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Import a CSV statement")
+    # F95: the export steps sit on the import page, the files in order.
+    expect(page.locator("app-export-steps ol.exports li").first).to_contain_text("Transactions")
     expect(page.get_by_label("What file is it?")).to_have_value("degiro_transactions")
     page.get_by_label("CSV file").set_input_files(
         {"name": "Transactions.csv", "mimeType": "text/csv", "buffer": fixture.read_bytes()}
     )
     page.get_by_label("Portfolio name").fill(f"DEGIRO {viewport}")
-    page.get_by_label("Currency").fill("EUR")
+    page.get_by_label("Currency").select_option("EUR")
     page.get_by_role("button", name="Preview").click()
     status = page.get_by_role("status").filter(has_text="Read as DEGIRO Transactions, Dutch.")
     expect(status).to_contain_text("2 new")

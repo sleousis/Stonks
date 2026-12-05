@@ -25,12 +25,13 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { PctPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { rowStrategyName } from '../../shared/strategy-names';
-import { activeFormat, formatPercent } from '../../core/format/format';
+import { activeFormat, formatDate } from '../../core/format/format';
 import { SideTag } from '../../shared/ui/side-tag';
 import { NoBook } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
+import { HelpTip } from '../../shared/ui/help-tip';
 import {
   AVERAGES,
   type ChartOptions,
@@ -86,6 +87,7 @@ const SIGNAL_WORDS: Record<string, string> = {
     NoBook,
     PctPipe,
     TickerInput,
+    HelpTip,
   ],
   templateUrl: './chart.page.html',
   styleUrl: './chart.page.scss',
@@ -221,21 +223,36 @@ export class ChartPage {
   );
 
   /** "Up 12.40% over 1Y, with 3 of your fills and 2 strategy signals marked." */
+  /**
+   * The range and the last close date, never the move again: the figure
+   * right under the title already says it (F120).
+   */
   protected readonly standfirst = computed(() => {
     const q = this.quote();
     const d = this.data();
     if (!this.symbol() || !q || !d || q.range === null) {
       return 'Daily candles with volume, moving averages, your fills and strategy signals.';
     }
-    const dir = q.range >= 0 ? 'Up' : 'Down';
-    const move = `${dir} ${formatPercent(Math.abs(q.range))} over ${this.rangeLabel()}`;
+    const last = d.candles.at(-1)?.time;
+    const span = `Daily candles over ${this.rangeLabel()}${typeof last === 'string' ? `, last close ${formatDate(last)}` : ''}`;
     const fills = d.markers.filter((m) => m.kind === 'buy' || m.kind === 'sell').length;
     const signals = d.markers.length - fills;
     const marks: string[] = [];
     if (fills) marks.push(`${fills} of your ${fills === 1 ? 'fill' : 'fills'}`);
     if (signals) marks.push(`${signals} strategy ${signals === 1 ? 'signal' : 'signals'}`);
-    return marks.length ? `${move}, with ${marks.join(' and ')} marked.` : `${move}.`;
+    return marks.length ? `${span}, with ${marks.join(' and ')} marked.` : `${span}.`;
   });
+
+  /** Phones: the drawing toggles fold behind Layers (F66). */
+  protected readonly layersOpen = signal(false);
+  /** How many layers are drawn, for the folded Layers button. */
+  protected readonly layersOn = computed(
+    () =>
+      this.shownAverages().length +
+      Number(this.showFills()) +
+      Number(this.showSignals()) +
+      Number(this.showVolume()),
+  );
 
   protected readonly fills = computed<ChartFillView[]>(() =>
     this.chart.hasValue() ? [...this.chart.value().fills].reverse() : [],

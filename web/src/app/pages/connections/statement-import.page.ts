@@ -27,6 +27,8 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { currencyChoices } from '../insights/currencies';
+import { ExportSteps, groupByBroker } from './broker-exports-panel';
 import {
   MAPPED_FIELDS,
   type MappedField,
@@ -122,7 +124,16 @@ const MAX_FILE_BYTES = 5_000_000;
 @Component({
   selector: 'app-statement-import-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, PermissionNote, Segmented, DataTable, EmptyState, ErrorState, LoadingState],
+  imports: [
+    PageHeader,
+    PermissionNote,
+    Segmented,
+    DataTable,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    ExportSteps,
+  ],
   template: `
     <app-page-header
       title="Import a CSV statement"
@@ -136,15 +147,47 @@ const MAX_FILE_BYTES = 5_000_000;
       <div class="panel-body form form-narrow">
         <div class="field">
           <label for="imp-file">CSV file</label>
-          <input
-            id="imp-file"
-            class="input"
-            type="file"
-            accept=".csv,text/csv"
-            aria-describedby="imp-file-hint"
-            (change)="pickFile($any($event.target).files)"
-          />
-          <span id="imp-file-hint" class="hint">
+          <!-- A drop zone (F140): the real file input covers it, so a click, a
+               keyboard press or a dropped file all reach the input itself. -->
+          <div class="drop" [class.over]="dragOver()" [class.picked]="!!filename()">
+            <svg class="drop-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M6 3.5h8l4 4V20.5H6z"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+              />
+              <path d="M14 3.5v4h4" stroke="currentColor" stroke-width="1.5" />
+              <path
+                d="M12 11v6m-2.5-2.5L12 17l2.5-2.5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="drop-text" aria-hidden="true">
+              @if (filename(); as name) {
+                <strong>{{ name }}</strong>
+                <span>{{ lineCount() }} lines. Drop or choose another file to replace it.</span>
+              } @else {
+                <strong>Drop the CSV file here</strong>
+                <span>or choose one. It stays in your browser until you preview it.</span>
+              }
+            </span>
+            <input
+              id="imp-file"
+              class="drop-input"
+              type="file"
+              accept=".csv,text/csv"
+              aria-describedby="imp-file-hint"
+              (dragenter)="dragOver.set(true)"
+              (dragleave)="dragOver.set(false)"
+              (drop)="dragOver.set(false)"
+              (change)="pickFile($any($event.target).files)"
+            />
+          </div>
+          <span id="imp-file-hint" class="visually-hidden">
             @if (filename()) {
               {{ filename() }}, {{ lineCount() }} lines.
             } @else {
@@ -170,7 +213,17 @@ const MAX_FILE_BYTES = 5_000_000;
               Another broker: I map the columns
             </option>
           </select>
-          <span id="imp-preset-hint" class="hint">{{ presetHint() }}</span>
+          @if (exportSteps(); as e) {
+            <!-- The broker's files in order, here once it is picked (F95). -->
+            <app-export-steps
+              id="imp-preset-hint"
+              [brokerName]="e.broker"
+              [presets]="e.presets"
+              [current]="choice()"
+            />
+          } @else {
+            <span id="imp-preset-hint" class="hint">{{ presetHint() }}</span>
+          }
         </div>
         @if (holdings()) {
           <div class="field">
@@ -188,12 +241,15 @@ const MAX_FILE_BYTES = 5_000_000;
             >
           </div>
         }
-        <app-segmented
-          label="Import into"
-          [options]="targets"
-          [value]="target()"
-          (valueChange)="target.set($event)"
-        />
+        <div class="field">
+          <span class="label" aria-hidden="true">Import into</span>
+          <app-segmented
+            label="Import into"
+            [options]="targets"
+            [value]="target()"
+            (valueChange)="target.set($event)"
+          />
+        </div>
         @if (target() === 'new') {
           <div class="grid-2">
             <div class="field">
@@ -209,14 +265,13 @@ const MAX_FILE_BYTES = 5_000_000;
             </div>
             <div class="field">
               <label for="imp-ccy">Currency</label>
-              <input
-                id="imp-ccy"
-                class="input"
-                maxlength="3"
-                autocapitalize="characters"
-                [value]="currency()"
-                (input)="currency.set($any($event.target).value.toUpperCase())"
-              />
+              <select id="imp-ccy" class="input" (change)="currency.set($any($event.target).value)">
+                @for (c of currencies(); track c.code) {
+                  <option [value]="c.code" [selected]="c.code === currency()">
+                    {{ c.code }} {{ c.name }}
+                  </option>
+                }
+              </select>
             </div>
           </div>
         } @else {
@@ -341,6 +396,7 @@ const MAX_FILE_BYTES = 5_000_000;
         class="btn"
         [class.btn-primary]="!ready"
         [disabled]="!canPreview() || busy()"
+        [attr.aria-describedby]="previewWhy() ? 'imp-preview-why' : null"
         (click)="preview()"
       >
         {{ busy() === 'preview' ? 'Reading…' : result() ? 'Preview again' : 'Preview' }}
@@ -354,6 +410,10 @@ const MAX_FILE_BYTES = 5_000_000;
         >
           {{ busy() === 'commit' ? 'Importing…' : 'Import ' + rowsText(ready) }}
         </button>
+      }
+      @if (previewWhy(); as why) {
+        <!-- A disabled Preview says what is missing (F140). -->
+        <span id="imp-preview-why" class="why">{{ why }}</span>
       }
     </div>
     <app-permission-note permission="portfolio.manage" />
@@ -467,29 +527,73 @@ const MAX_FILE_BYTES = 5_000_000;
     .history {
       margin-top: calc(var(--section-gap) - var(--space-4));
     }
-    /* The file picker's button drawn like the console's buttons. */
-    input[type='file'].input {
-      height: auto;
-      min-height: var(--input-h);
-      padding: var(--space-1);
+    /* The file drop zone: a dashed well; the real input lies over it. */
+    .drop {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-height: 88px;
+      padding: var(--space-4);
+      border: 1px dashed var(--rule-control);
+      border-radius: var(--r-sheet);
+      background: var(--sunk);
       color: var(--ink-2);
+      transition:
+        border-color var(--dur-fast) var(--ease-out),
+        background-color var(--dur-fast) var(--ease-out);
+    }
+    .drop:hover,
+    .drop.over {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .drop.picked {
+      border-style: solid;
+    }
+    .drop:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .drop-mark {
+      flex: none;
+      width: 28px;
+      height: 28px;
+      color: var(--muted);
+    }
+    .drop.picked .drop-mark,
+    .drop.over .drop-mark {
+      color: var(--accent);
+    }
+    .drop-text {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-size: var(--text-sm);
+
+      strong {
+        color: var(--ink);
+        font-size: var(--text-md);
+        font-weight: var(--weight-semibold);
+      }
+    }
+    .drop-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
       cursor: pointer;
     }
-    input[type='file'].input::file-selector-button {
-      height: calc(var(--input-h) - 10px);
-      margin-right: var(--space-3);
-      padding: 0 var(--space-3);
-      border: 1px solid var(--rule-control);
-      border-radius: var(--r-ctl);
-      background: var(--raise);
-      color: var(--ink);
-      font: inherit;
-      font-weight: var(--weight-label);
-      cursor: pointer;
-      transition: background-color var(--dur-fast) var(--ease-out);
+    .label {
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
     }
-    input[type='file'].input:hover::file-selector-button {
-      background: var(--hover);
+    .why {
+      align-self: center;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
     }
     .grid-2,
     .grid-3 {
@@ -602,6 +706,10 @@ export class StatementImportPage {
   protected readonly target = signal<Target>('new');
   protected readonly newName = signal('');
   protected readonly currency = signal('USD');
+  /** A select of currencies (F140), never a free three-letter box. */
+  protected readonly currencies = computed(() => currencyChoices(this.currency()));
+  /** A file is dragged over the drop zone. */
+  protected readonly dragOver = signal(false);
   protected readonly portfolioId = signal('');
   protected readonly headers = signal<string[]>([]);
   protected readonly guessed = signal(false);
@@ -657,9 +765,20 @@ export class StatementImportPage {
     }
     return [...seen].map(([id, name]) => ({ id, name }));
   });
-  protected readonly canPreview = computed(() => {
-    if (!this.content() || !this.canImport()) return false;
-    return this.target() === 'new' ? !!this.newName().trim() : !!this.portfolioId();
+  protected readonly canPreview = computed(() => !this.previewWhy() && this.canImport());
+  /** What Preview still needs, said beside it while it is off (F140). */
+  protected readonly previewWhy = computed(() => {
+    if (!this.canImport()) return null; // The permission note says why.
+    if (!this.content()) return 'Pick a CSV file first.';
+    if (this.target() === 'new' && !this.newName().trim()) return 'Name the new portfolio.';
+    if (this.target() === 'existing' && !this.portfolioId())
+      return 'Choose the portfolio to add to.';
+    return null;
+  });
+  /** The picked broker export's files in order, when the file is one of them. */
+  protected readonly exportSteps = computed(() => {
+    const p = this.chosenPreset();
+    return p ? (groupByBroker(this.presetList()).find((b) => b.broker === p.broker) ?? null) : null;
   });
 
   protected localeName(code: string): string {

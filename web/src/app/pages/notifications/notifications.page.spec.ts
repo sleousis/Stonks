@@ -172,7 +172,10 @@ describe('NotificationsPage', () => {
   it('explains what lands here when the feed is empty', async () => {
     const { el } = await render({ items: [], unread_count: 0 });
     expect(el.textContent).toContain('No notifications yet');
-    expect(el.textContent).toContain('order fills');
+    // F112: when the first ones come, not a nudge to find strategies.
+    expect(el.textContent).toContain('arrive after the next trading run');
+    expect(el.textContent).not.toContain('Find strategies to follow');
+    expect(el.textContent).toContain('fills, risk alerts');
     // Nothing to filter or mark yet: the inbox tools stay out of the way.
     expect(button(el, 'Mark all read')).toBeFalsy();
     expect(button(el, 'Unread only')).toBeFalsy();

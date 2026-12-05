@@ -1,5 +1,5 @@
 """Journey for the roadmap 17.6 options research page: a trader opens
-Options under Research, sees that nothing trades options, reads the chain
+Options under Markets, sees that nothing trades options, reads the chain
 of AAA.US (generated chains the stack seeds), switches to puts, draws the
 payoff of a bull call spread and runs an options backtest.
 

@@ -29,7 +29,9 @@ def test_a_trader_reads_a_factor_and_checks_a_formula(browse, stack, viewport):
     expect(table).to_contain_text("mom_12_1")
     v.check_page("factors")
 
-    # Narrow to the classic set, then search.
+    # Narrow to the classic set, then search. F59: on phones the filters
+    # sit behind one Filters button.
+    v.open_filters()
     page.locator("#factor-set").select_option("classic")
     expect(page).to_have_url(re.compile(r"set=classic"))
     page.locator("#factor-search").fill("reversal")
@@ -38,7 +40,8 @@ def test_a_trader_reads_a_factor_and_checks_a_formula(browse, stack, viewport):
 
     # One factor: what it measures, then its values on the last market day.
     page.locator("#factor-search").fill("")
-    page.get_by_role("link", name="mom_12_1", exact=True).click()
+    # F59: the human name leads the row, the id is muted below it.
+    page.get_by_role("row", name=re.compile(r"\bmom_12_1\b")).get_by_role("link").first.click()
     # R23: the description is the page title (first letter capitalised), the
     # id a small tag under it in the page header.
     about = v.api("GET", "/api/factors/mom_12_1").json()

@@ -5,6 +5,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   resource,
   signal,
   untracked,
@@ -40,9 +41,15 @@ import { countdown } from '../../shared/ui/session-strip';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { tickTicket } from '../orders/tick-confirm';
+import { CopyButton } from '../../shared/ui/copy-button';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { isLiveBroker, tickTicket } from '../orders/tick-confirm';
 
 const RECENT_RUNS = 30;
+/** How an admin starts the scheduler (docs/operations.md, Scheduler). */
+export const SCHEDULER_START = 'uv run stonks schedule run';
+export const SCHEDULER_DOCS =
+  'https://github.com/sleousis/Stonks/blob/main/docs/operations.md#scheduler';
 /** How long after a job's next run the page reloads, so the scheduler has fired it. */
 export const DUE_GRACE_MS = 2_000;
 
@@ -202,6 +209,8 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
     PermissionNote,
     UpdatedAgo,
     StatTile,
+    CopyButton,
+    ModeStamp,
   ],
   templateUrl: './schedule.page.html',
   styleUrl: './schedule.page.scss',
@@ -257,6 +266,22 @@ export class SchedulePage {
   protected readonly scheduler = computed(() =>
     this.schedule.hasValue() ? schedulerState(this.schedule.value()) : null,
   );
+  /** The trading run, run by hand through its own ticket (F94). */
+  protected readonly tradingJob = computed(
+    () => this.jobRows().find((j) => j.action === TRADING_RUN_ACTION) ?? null,
+  );
+  /** Every other job, picked by name for one Run now. */
+  protected readonly otherJobs = computed(() =>
+    this.jobRows().filter((j) => j.action !== TRADING_RUN_ACTION),
+  );
+  protected readonly pickedJob = linkedSignal(() => this.otherJobs()[0]?.name ?? '');
+  /** Where a trading run sends: PAPER or LIVE beside it, once the broker is read. */
+  protected readonly brokerLive = computed(() =>
+    this.broker.hasValue() ? { live: isLiveBroker(this.broker.value()) } : null,
+  );
+  protected readonly tradingAction = TRADING_RUN_ACTION;
+  protected readonly startCommand = SCHEDULER_START;
+  protected readonly schedulerDocs = SCHEDULER_DOCS;
   protected readonly offReason = (j: JobRow) => OFF_REASONS[j.off_reason ?? ''] ?? 'Turned off.';
   protected readonly origin = (r: ScheduledRunView) => RUN_ORIGINS[r.origin ?? 'schedule'];
   protected readonly runWord = runWord;
@@ -325,23 +350,8 @@ export class SchedulePage {
     { key: 'next_run_at', label: 'Next run' },
     { key: 'last_status', label: 'Last run', value: (j) => runWord(j.last_status) },
   ];
-  /** Run now only for those who may use it. */
-  protected readonly jobColumns = computed<TableColumn<JobRow>[]>(() =>
-    this.canRun()
-      ? [
-          ...this.baseJobColumns,
-          {
-            key: 'run',
-            label: 'Run now',
-            sortable: false,
-            value: () => '',
-            help: false,
-            // Phones: the button sits on the right of the job's name.
-            mobile: 'figure',
-          },
-        ]
-      : this.baseJobColumns,
-  );
+  /** Run now sits above the table, grouped (F94), never in every row. */
+  protected readonly jobColumns = computed<TableColumn<JobRow>[]>(() => this.baseJobColumns);
 
   protected readonly jobName = (j: Pick<JobRow, 'action' | 'name'>) => jobLabel(j);
   protected readonly when = (iso: string | null | undefined) => formatDateTime(iso);
@@ -446,6 +456,12 @@ export class SchedulePage {
       message: `Runs now, outside the schedule. ${ticket.message}`,
       cancelLabel: 'Cancel',
     };
+  }
+
+  /** Run the job picked in "Run another job now". */
+  async runPicked(): Promise<void> {
+    const job = this.otherJobs().find((j) => j.name === this.pickedJob());
+    if (job) await this.runNow(job);
   }
 
   async runNow(job: JobRow): Promise<void> {

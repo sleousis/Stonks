@@ -9,10 +9,21 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { FeedItemView, TickRun } from '../../api/models';
+import type { FeedItemView, FillView, HaltView, TickRun } from '../../api/models';
+import { HealthService } from '../../api/health.service';
 import { NotificationsService } from '../../api/notifications.service';
 import { TicksService } from '../../api/ticks.service';
-import { formatTime, formatWeekday, isoDay } from '../../core/format/format';
+import type { TicketView } from '../../api/tickets.service';
+import { SessionService } from '../../core/auth/session.service';
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatTime,
+  formatWeekday,
+  isoDay,
+} from '../../core/format/format';
+import { HaltStateService } from '../../core/halts/halt-state.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
 import { jobLabel, nextTradingRun } from '../../core/schedule/job-labels';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
@@ -21,10 +32,12 @@ import {
   signalTicker,
 } from '../../core/watchlists/watchlist-context.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { RUN_WORDS } from '../../shared/status-words';
 import { countdown } from '../../shared/ui/session-strip';
+import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { RUN_WORDS } from '../../shared/status-words';
+import { HomeStore } from './home-store';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FEED_LIMIT = 100;
@@ -33,15 +46,14 @@ const TICKS_LIMIT = 10;
 export const SIGNALS_SHOWN = 8;
 
 /**
- * Signals from the last 24 hours, newest first. Ticks run after the close,
- * so "today" is a rolling day: last night's signals still count this morning.
+ * Signals from the last 24 hours. Ticks run after the close, so "today" is
+ * a rolling day: last night's signals still count this morning.
  */
 export function todaysSignals(items: readonly FeedItemView[], now = new Date()): FeedItemView[] {
   const since = now.getTime() - DAY_MS;
   return items.filter((i) => i.category === 'signal' && new Date(i.created_at).getTime() >= since);
 }
 
-/** Trading runs started in the last 24 hours. */
 /**
  * How long until the countdown's text can change: a second in the run's last
  * hour (it shows seconds there), else until the next whole minute left. With
@@ -59,6 +71,7 @@ export function nextTickDelay(
   return (left % 60_000) + 1;
 }
 
+/** Trading runs started in the last 24 hours. */
 export function todaysRuns(runs: readonly TickRun[], now = new Date()): TickRun[] {
   const since = now.getTime() - DAY_MS;
   return runs.filter((r) => new Date(r.started_at).getTime() >= since);
@@ -108,6 +121,48 @@ export function quietRunsTitle(n: number): string {
   return `${n} trading ${n === 1 ? 'run' : 'runs'} finished, nothing for you`;
 }
 
+/**
+ * The fills of the latest trading day that had any (within a week), oldest
+ * first, like a tape reads. A daily run fills at its session's date, so on
+ * Monday morning the tape still shows Friday's fills.
+ */
+export function latestFills(fills: readonly FillView[], now = new Date()): FillView[] {
+  const since = now.getTime() - 7 * DAY_MS;
+  const recent = fills.filter((f) => Date.parse(f.filled_at) >= since);
+  if (!recent.length) return [];
+  const latest = recent.reduce((a, b) =>
+    Date.parse(b.filled_at) > Date.parse(a.filled_at) ? b : a,
+  );
+  const day = formatDate(latest.filled_at);
+  return recent
+    .filter((f) => formatDate(f.filled_at) === day)
+    .sort((a, b) => Date.parse(a.filled_at) - Date.parse(b.filled_at));
+}
+
+/** A second-source price check's result in words (roadmap 23.6). */
+export function priceCheckWords(check: { status: string; held: readonly string[] }): {
+  text: string;
+  tone: 'default' | 'warn' | 'halt';
+} {
+  switch (check.status) {
+    case 'clean':
+      return { text: 'Prices agree with a second source.', tone: 'default' };
+    case 'gaps': {
+      const n = check.held.length;
+      return {
+        text: n
+          ? `${n} ${n === 1 ? 'ticker differs' : 'tickers differ'} from a second source. New orders in ${n === 1 ? 'it wait' : 'them wait'}.`
+          : 'Some prices differ from a second source.',
+        tone: 'warn',
+      };
+    }
+    case 'systematic':
+      return { text: 'Prices differ across the board. Trading is halted.', tone: 'halt' };
+    default:
+      return { text: 'The second source could not be read.', tone: 'warn' };
+  }
+}
+
 const RUN_TITLE: Record<TickRun['status'], string> = {
   running: 'Trading run going',
   ok: 'Trading run finished',
@@ -115,33 +170,62 @@ const RUN_TITLE: Record<TickRun['status'], string> = {
   error: 'Trading run failed',
 };
 
-interface BlotterRow {
+const HALT_TITLE: Record<HaltView['kind'], string> = {
+  kill: 'Trading stopped',
+  month_loss: 'Monthly loss breaker',
+  week_loss: 'Weekly loss breaker',
+  drawdown: 'Drawdown breaker',
+  operational: 'Operational halt',
+  runaway: 'Runaway order halt',
+  broker_drift: 'Broker drift halt',
+  intraday_loss: 'Intraday loss halt',
+};
+
+type RowKind = 'signal' | 'run' | 'fill' | 'waiting' | 'halt' | 'check' | 'quiet' | 'now' | 'next';
+
+/** One line of the tape, the landing tape's columns (F21). */
+export interface TapeRow {
   key: string;
-  kind: 'signal' | 'run';
-  at: string;
+  kind: RowKind;
+  at: number;
+  /** "14:32", or "Fri 15:31" for another day. */
   time: string;
+  /** The weekday, shown before the time, for a row on another day. */
+  weekday: string | null;
   title: string;
   message: string;
   link: string | null;
   unread: boolean;
+  tone: 'default' | 'warn' | 'halt';
   status: { status: string; label: string } | null;
-  /** The ticker a signal names, shown as a tag. */
-  ticker?: string | null;
+  side: string | null;
+  ticker: string | null;
+  qty: string | null;
+  price: string | null;
+}
+
+/** The weekday for a time on another day than `now`, else null. */
+function weekdayOf(at: string | number, now: number): string | null {
+  const iso = new Date(at).toISOString();
+  return isoDay(new Date(at)) === isoDay(new Date(now)) ? null : formatWeekday(iso);
 }
 
 /**
- * Today, in time order like a trader's blotter: the next scheduled run on
- * top, then what ran (trading runs, with their orders and fills) and what
- * it decided (the signals from the strategies you follow), newest first.
+ * Today's tape (F21): the day as one clock-ordered list, oldest first like
+ * the landing page's sample tape. It reads what ran (trading runs, the
+ * price check), what it decided (signals from the strategies you follow,
+ * tickets waiting for you), what filled, any halt in red, then Now and the
+ * next run (or that no run will fire while the scheduler is stopped).
+ * Phones read it as two lines per row; from tablet the columns line up.
  */
 @Component({
   selector: 'app-signals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LoadingState, EmptyState, ErrorState, StatusPill],
+  imports: [RouterLink, SideTag, LoadingState, EmptyState, ErrorState, StatusPill],
   template: `
-    <section class="page-section" aria-labelledby="home-signals">
+    <section class="page-section" aria-labelledby="home-tape">
       <header class="section-head">
-        <h2 id="home-signals">Signals and runs</h2>
+        <h2 id="home-tape">Today's tape</h2>
         <span class="head-links">
           @if (unread().length) {
             <button
@@ -163,7 +247,7 @@ interface BlotterRow {
       } @else if (!feed.hasValue() || !day.settled()) {
         <!-- Waits for the schedule too, so the next run does not push the list down. -->
         <div class="section-body">
-          <app-loading-state label="Loading signals" [rows]="3" />
+          <app-loading-state label="Loading today's tape" [rows]="4" />
         </div>
       } @else if (rows().length === 0 && !next()) {
         <div class="section-body">
@@ -175,29 +259,23 @@ interface BlotterRow {
           </app-empty-state>
         </div>
       } @else {
-        <ol class="blotter">
-          @if (next(); as n) {
-            <li class="row next">
+        <ol class="tape" aria-label="Today, in time order">
+          @for (r of tape(); track r.key) {
+            <li
+              class="row"
+              [attr.data-kind]="r.kind"
+              [attr.data-tone]="r.tone"
+              [class.unread]="r.unread"
+              [class.next]="r.kind === 'next'"
+              [class.no-time]="!r.time"
+            >
               <span class="time num">
-                @if (n.day) {
-                  <span class="weekday">{{ n.day }}</span>
+                @if (r.weekday) {
+                  <span class="weekday">{{ r.weekday }}</span>
                 }
-                {{ n.time }}</span
+                {{ r.time }}</span
               >
-              <span class="node" aria-hidden="true"></span>
-              <div class="text">
-                <span class="title">Next: {{ n.label }}</span>
-                <p class="message">
-                  Runs in <span class="num">{{ n.in }}</span>
-                </p>
-              </div>
-            </li>
-          }
-          @for (r of rows(); track r.key) {
-            <li class="row" [attr.data-kind]="r.kind" [class.unread]="r.unread">
-              <span class="time num">{{ r.time }}</span>
-              <span class="node" aria-hidden="true"></span>
-              <div class="text">
+              <span class="event">
                 @if (r.unread) {
                   <span class="visually-hidden">New.</span>
                 }
@@ -206,32 +284,34 @@ interface BlotterRow {
                 } @else {
                   <span class="title">{{ r.title }}</span>
                 }
-                @if (r.message) {
-                  <p class="message">{{ r.message }}</p>
-                }
-                @if (r.ticker; as t) {
-                  <span class="ticker-tag">{{ t }}</span>
-                }
                 @if (r.status; as st) {
                   <app-status-pill class="status" [status]="st.status" [label]="st.label" />
                 }
-              </div>
+              </span>
+              <span class="instr">
+                @if (r.side) {
+                  <app-side-tag [side]="r.side" />
+                }
+                @if (r.ticker) {
+                  <span class="ticker-tag">{{ r.ticker }}</span>
+                }
+              </span>
+              <span class="figs">
+                @if (r.qty) {
+                  <span class="num">{{ r.qty }}</span>
+                  <span class="at">at</span>
+                  <span class="num">{{ r.price }}</span>
+                }
+              </span>
+              <span class="detail">{{ r.message }}</span>
             </li>
           }
           @if (signals().length > shownLimit) {
             <li class="row more">
               <span class="time"></span>
-              <span class="node" aria-hidden="true"></span>
               <a routerLink="/notifications" class="title"
                 >See all {{ signals().length }} in Notifications</a
               >
-            </li>
-          }
-          @if (signals().length === 0) {
-            <li class="row quiet">
-              <span class="time"></span>
-              <span class="node" aria-hidden="true"></span>
-              <p class="message">No signals today.</p>
             </li>
           }
         </ol>
@@ -239,6 +319,7 @@ interface BlotterRow {
     </section>
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: block;
       min-width: 0;
@@ -248,102 +329,70 @@ interface BlotterRow {
       align-items: center;
       gap: var(--space-3);
     }
-    /* A timeline: mono times on the left, a 1px rail with 8px nodes. */
-    .blotter {
-      display: grid;
+    /* The landing tape's rows (F21): two lines per row on phones, columns from tablet. */
+    .tape {
+      --cols: 5.5rem minmax(9rem, 14rem) 9rem 8rem minmax(0, 1fr);
       margin: 0;
-      padding: var(--space-4) 0 0;
+      padding: 0;
       list-style: none;
     }
     .row {
       position: relative;
       display: grid;
-      grid-template-columns: 4.25rem 8px minmax(0, 1fr);
-      gap: 0 var(--space-4);
-      align-items: start;
-      padding-bottom: var(--space-5);
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        'time event instr'
+        'detail detail figs';
+      align-items: center;
+      gap: 2px var(--space-3);
+      min-height: var(--row-h);
+      padding: 10px 0;
+      border-bottom: 1px solid var(--rule);
+      font-size: var(--text-md);
+
+      @include bp.from-tablet {
+        grid-template-columns: var(--cols);
+        grid-template-areas: 'time event instr figs detail';
+        padding-block: 6px;
+      }
     }
-    .row::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: calc(4.25rem + var(--space-4) + 3.5px);
-      width: 1px;
-      background: var(--rule);
+    .time {
+      grid-area: time;
+      color: var(--muted);
+      font-size: var(--text-sm);
+      white-space: nowrap;
     }
-    .row:first-child::before {
-      top: 8px;
-    }
-    .row:last-child::before {
-      bottom: calc(100% - 8px);
-    }
-    .row:last-child {
-      padding-bottom: 0;
+    /* Phones: a row with no time starts at the edge. */
+    @include bp.phone {
+      .row.no-time {
+        grid-template-areas:
+          'event event instr'
+          'detail detail figs';
+      }
+      .row.no-time .time {
+        display: none;
+      }
     }
     .weekday {
       margin-right: 4px;
     }
-    .time {
-      padding-top: 2px;
-      color: var(--muted);
-      font-size: var(--text-xs);
-      white-space: nowrap;
-    }
-    .node {
-      position: relative;
-      z-index: 1;
-      width: 8px;
-      height: 8px;
-      margin-top: 6px;
-      border-radius: 50%;
-      background: var(--ink-2);
-      box-shadow: 0 0 0 3px var(--bg);
-    }
-    .row[data-kind='signal'] .node {
-      background: var(--bg);
-      box-shadow:
-        inset 0 0 0 1.5px var(--accent),
-        0 0 0 3px var(--bg);
-    }
-    .row.unread .node {
-      background: var(--accent);
-    }
-    /* The next run: an accent ring. */
-    .next .node {
-      background: var(--bg);
-      box-shadow:
-        inset 0 0 0 2px var(--accent),
-        0 0 0 3px var(--bg);
-    }
-    .next .title {
-      color: var(--accent);
-    }
-    .quiet .node,
-    .more .node {
-      background: var(--rule-control);
-    }
-    .text {
-      display: grid;
-      justify-items: start;
-      gap: 2px;
+    .event {
+      grid-area: event;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-2);
       min-width: 0;
     }
     .title {
-      display: inline-flex;
-      align-items: center;
-      min-height: 20px;
-      font-size: var(--text-md);
       font-weight: var(--weight-semibold);
       overflow-wrap: anywhere;
     }
-    /* A 44px target that still lays out as one 20px line (FR-23). */
     a.title {
-      min-height: var(--touch-min);
-      margin-block: calc((20px - var(--touch-min)) / 2);
       color: var(--ink);
       text-decoration: none;
     }
+    /* The whole row is the link's target, 44px tall at least (FR-23). */
     a.title::after {
       content: '';
       position: absolute;
@@ -353,21 +402,99 @@ interface BlotterRow {
     a.title:focus-visible {
       text-decoration: underline;
     }
-    .more a.title {
-      color: var(--accent);
-      font-weight: var(--weight-medium);
+    .instr {
+      grid-area: instr;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+
+      @include bp.from-tablet {
+        justify-content: flex-start;
+      }
     }
-    .row:has(a.title) {
-      min-height: var(--touch-min);
+    .instr:empty,
+    .figs:empty,
+    .detail:empty {
+      display: none;
+
+      @include bp.from-tablet {
+        display: block;
+      }
     }
-    .message {
+    .figs {
+      grid-area: figs;
+      display: inline-flex;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+    .at {
       color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .detail {
+      grid-area: detail;
+      min-width: 0;
+      color: var(--ink-2);
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
-    .ticker-tag,
-    .status {
-      margin-top: var(--space-1);
+    /* A new signal: an accent dot before its time. */
+    .row.unread .time::before {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: var(--space-1);
+      border-radius: 50%;
+      background: var(--accent);
+      vertical-align: middle;
+    }
+    /* Waiting for you and a price check gap: orange words, never brass. */
+    .row[data-tone='warn'] .title {
+      color: var(--warn);
+    }
+    /* A halt: the one red band on the tape, as on the landing page. */
+    .row[data-tone='halt'] {
+      border-bottom-color: var(--halt-band);
+      background: var(--halt-band);
+
+      .time,
+      .detail {
+        color: var(--on-halt);
+      }
+      .title,
+      a.title {
+        color: var(--on-halt);
+      }
+    }
+    /* Now: a 2px accent rule across the tape, the time in accent. */
+    .row[data-kind='now'] {
+      min-height: 0;
+      padding-block: var(--space-1);
+      border-bottom: 2px solid var(--accent);
+
+      .time,
+      .title {
+        color: var(--accent);
+      }
+    }
+    /* The next run waits below Now, in muted ink. */
+    .row.next .title {
+      color: var(--accent);
+    }
+    .row.next[data-tone='warn'] .title {
+      color: var(--warn);
+    }
+    .row.more {
+      grid-template-areas: 'time event';
+      border-bottom: 0;
+
+      .title {
+        grid-area: event;
+        color: var(--accent);
+        font-weight: var(--weight-medium);
+      }
     }
   `,
 })
@@ -377,6 +504,11 @@ export class SignalsCard {
   protected readonly day = inject(TradingDayService);
   private readonly watch = inject(WatchlistContextService);
   private readonly counter = inject(NotificationFeedService);
+  private readonly halts = inject(HaltStateService);
+  private readonly health = inject(HealthService);
+  private readonly session = inject(SessionService);
+  /** Fills and waiting tickets come from Today's store; on its own the tape shows neither. */
+  private readonly store = inject(HomeStore, { optional: true });
 
   protected readonly feed = resource({ loader: () => this.api.feed({ limit: FEED_LIMIT }) });
   /** Runs are the second half of the story; if they fail, signals still show. */
@@ -390,11 +522,40 @@ export class SignalsCard {
       }
     },
   });
+  /** The newest second-source price check; without it the tape just leaves it out. */
+  protected readonly priceCheck = resource({
+    params: () => (this.session.canRead() ? {} : undefined),
+    loader: async () => {
+      try {
+        return await this.health.priceCheck();
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  constructor() {
+    this.store?.need('fills', 'waiting');
+    // The countdown shows seconds only in its last hour, so the clock ticks
+    // every second then and on the next minute before that: no needless redraws.
+    let clock: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const now = Date.now();
+      this.now.set(now);
+      clock = setTimeout(tick, nextTickDelay(nextTradingRun(this.day.jobs(), now), now));
+    };
+    clock = setTimeout(
+      tick,
+      nextTickDelay(nextTradingRun(this.day.jobs(), Date.now()), Date.now()),
+    );
+    inject(DestroyRef).onDestroy(() => clearTimeout(clock));
+  }
 
   /** Fresh through the session: every minute, and when a trading run starts (UX-12). */
-  protected readonly auto = autoRefresh(() => [this.feed, this.ticks], {
-    triggers: [this.day.runsPassed],
-  });
+  protected readonly auto = autoRefresh(
+    () => [this.feed, this.ticks, ...(this.store ? [this.store.fills] : [])],
+    { triggers: [this.day.runsPassed] },
+  );
 
   private readonly now = signal(Date.now());
 
@@ -411,86 +572,163 @@ export class SignalsCard {
   protected readonly shownLimit = SIGNALS_SHOWN;
   protected readonly marking = signal(false);
 
-  protected readonly rows = computed<BlotterRow[]>(() => {
+  private row(
+    key: string,
+    kind: RowKind,
+    at: string,
+    title: string,
+    rest: Partial<TapeRow> = {},
+  ): TapeRow {
+    const now = this.now();
+    return {
+      key,
+      kind,
+      at: Date.parse(at),
+      time: formatTime(at),
+      weekday: weekdayOf(at, now),
+      title,
+      message: '',
+      link: null,
+      unread: false,
+      tone: 'default',
+      status: null,
+      side: null,
+      ticker: null,
+      qty: null,
+      price: null,
+      ...rest,
+    };
+  }
+
+  /** What happened, oldest first (Now and the next run come after). */
+  protected readonly rows = computed<TapeRow[]>(() => {
+    const now = this.now();
+    const since = now - DAY_MS;
+    const out: TapeRow[] = [];
+
     const latest = [...this.signals()]
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
       .slice(0, SIGNALS_SHOWN);
-    const signals: BlotterRow[] = latest.map((s) => ({
-      key: `s${s.id}`,
-      kind: 'signal',
-      at: s.created_at,
-      time: formatTime(s.created_at),
-      title: s.title,
-      message: s.message,
-      link: appLink(s.deep_link),
-      unread: !s.read_at,
-      status: null,
-      ticker: signalTicker(s.title),
-    }));
+    for (const s of latest) {
+      out.push(
+        this.row(`s${s.id}`, 'signal', s.created_at, s.title, {
+          message: s.message,
+          link: appLink(s.deep_link),
+          unread: !s.read_at,
+          ticker: signalTicker(s.title),
+        }),
+      );
+    }
+
     const today = todaysRuns(this.ticks.hasValue() ? this.ticks.value() : []);
-    const runs: BlotterRow[] = today.filter(runIsOwnRow).map((r) => ({
-      key: `t${r.id}`,
-      kind: 'run',
-      at: r.finished_at ?? r.started_at,
-      time: formatTime(r.finished_at ?? r.started_at),
-      title: RUN_TITLE[r.status],
-      message: runDetail(r),
-      link: `/orders/ticks/${r.id}`,
-      unread: false,
-      status: RUN_WORDS[r.status],
-    }));
+    for (const r of today.filter(runIsOwnRow)) {
+      out.push(
+        this.row(`t${r.id}`, 'run', r.finished_at ?? r.started_at, RUN_TITLE[r.status], {
+          message: runDetail(r),
+          link: `/orders/ticks/${r.id}`,
+          status: RUN_WORDS[r.status],
+        }),
+      );
+    }
     const quiet = today.filter((r) => !runIsOwnRow(r));
     if (quiet.length) {
       const at = quiet
         .map((r) => r.finished_at ?? r.started_at)
         .reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b));
-      runs.push({
-        key: 'quiet-runs',
-        kind: 'run',
-        at,
-        time: formatTime(at),
-        title: quietRunsTitle(quiet.length),
-        message: '',
-        link: '/orders/ticks',
-        unread: false,
-        status: null,
-      });
+      out.push(
+        this.row('quiet-runs', 'run', at, quietRunsTitle(quiet.length), { link: '/orders/ticks' }),
+      );
     }
-    return [...signals, ...runs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
+    const fills = this.store?.fills.hasValue() ? (this.store.fills.value() ?? []) : [];
+    for (const f of latestFills(fills, new Date(now)).filter((x) => this.watch.keeps(x.ticker))) {
+      out.push(
+        this.row(`f${f.id}`, 'fill', f.filled_at, 'Fill', {
+          link: `/orders/${f.order_client_id}`,
+          side: f.side ?? null,
+          ticker: f.ticker,
+          qty: formatNumber(Math.abs(f.quantity)),
+          price: formatMoney(f.price),
+        }),
+      );
+    }
+
+    const tickets = this.store?.tickets.hasValue() ? (this.store.tickets.value() ?? []) : [];
+    for (const group of groupTickets(tickets)) {
+      const n = group.tickets.length;
+      out.push(
+        this.row(`w${group.key}`, 'waiting', group.at, 'Waiting for you', {
+          message: `${n} ${n === 1 ? 'order waits' : 'orders wait'} for your OK in ${group.name}.`,
+          link: '/orders/approvals',
+          tone: 'warn',
+        }),
+      );
+    }
+
+    for (const h of this.halts.active()) {
+      if (!h.active || Date.parse(h.tripped_at) < since) continue;
+      out.push(
+        this.row(`h${h.id}`, 'halt', h.tripped_at, HALT_TITLE[h.kind] ?? 'Trading halted', {
+          message: h.reason,
+          link: '/ops/halts',
+          tone: 'halt',
+        }),
+      );
+    }
+
+    const check = this.priceCheck.hasValue() ? this.priceCheck.value() : null;
+    if (check && Date.parse(check.checked_at) >= since) {
+      const words = priceCheckWords(check);
+      out.push(
+        this.row(`c${check.id}`, 'check', check.checked_at, 'Price check', {
+          message: words.text,
+          tone: words.tone,
+        }),
+      );
+    }
+
+    return out.sort((a, b) => a.at - b.at);
   });
 
-  protected readonly next = computed(() => {
+  /** The next trading run, or the stopped scheduler that means none will fire (F5). */
+  protected readonly next = computed<TapeRow | null>(() => {
     const now = this.now();
+    if (this.day.schedulerStopped()) {
+      return {
+        ...this.row('next', 'next', new Date(now).toISOString(), 'Scheduler stopped', {
+          message: 'No trading run will fire until it starts again.',
+          link: this.session.isAdmin() ? '/ops/schedule' : null,
+          tone: 'warn',
+        }),
+        time: '',
+        weekday: null,
+      };
+    }
     // The run that trades, never the earliest system job (UX-08).
     const job = nextTradingRun(this.day.jobs(), now);
     if (!job?.next_run_at) return null;
-    return {
-      label: jobLabel(job),
-      time: formatTime(job.next_run_at),
-      // A run on another day carries its weekday, so 22:45 never reads as tonight.
-      day:
-        isoDay(new Date(job.next_run_at)) === isoDay(new Date(now))
-          ? null
-          : formatWeekday(job.next_run_at),
-      in: countdown(Date.parse(job.next_run_at) - now),
-    };
+    return this.row('next', 'next', job.next_run_at, `Next: ${jobLabel(job)}`, {
+      message: `Runs in ${countdown(Date.parse(job.next_run_at) - now)}`,
+    });
   });
 
-  constructor() {
-    // The countdown shows seconds only in its last hour, so the clock ticks
-    // every second then and on the next minute before that: no needless redraws.
-    let clock: ReturnType<typeof setTimeout> | undefined;
-    const tick = () => {
-      const now = Date.now();
-      this.now.set(now);
-      clock = setTimeout(tick, nextTickDelay(nextTradingRun(this.day.jobs(), now), now));
-    };
-    clock = setTimeout(
-      tick,
-      nextTickDelay(nextTradingRun(this.day.jobs(), Date.now()), Date.now()),
-    );
-    inject(DestroyRef).onDestroy(() => clearTimeout(clock));
-  }
+  /** The rows, then Now, then the next run. */
+  protected readonly tape = computed<TapeRow[]>(() => {
+    const nowAt = new Date(this.now()).toISOString();
+    const rows = [...this.rows()];
+    if (rows.length === 0) {
+      rows.push({
+        ...this.row('quiet', 'quiet', nowAt, 'Nothing yet today', {
+          message: 'Signals, runs and fills show here as they happen.',
+        }),
+        time: '',
+      });
+    }
+    rows.push(this.row('now', 'now', nowAt, 'Now'));
+    const next = this.next();
+    if (next) rows.push(next);
+    return rows;
+  });
 
   protected async markRead(): Promise<void> {
     this.marking.set(true);
@@ -504,4 +742,23 @@ export class SignalsCard {
       this.marking.set(false);
     }
   }
+}
+
+/** Waiting tickets by portfolio and trading day, each at its first ticket's time. */
+export function groupTickets(
+  tickets: readonly TicketView[],
+): { key: string; name: string; at: string; tickets: TicketView[] }[] {
+  const groups = new Map<
+    string,
+    { key: string; name: string; at: string; tickets: TicketView[] }
+  >();
+  for (const t of tickets) {
+    if (t.status !== 'awaiting_approval') continue;
+    const key = `${t.portfolio_id}-${t.as_of}`;
+    const group = groups.get(key) ?? { key, name: t.portfolio_name, at: t.created_at, tickets: [] };
+    group.tickets.push(t);
+    if (Date.parse(t.created_at) < Date.parse(group.at)) group.at = t.created_at;
+    groups.set(key, group);
+  }
+  return [...groups.values()];
 }

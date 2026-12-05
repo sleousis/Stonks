@@ -36,15 +36,15 @@
     max-width: 68ch;
   }
 
-  .version {
-    grid-column: 1 / -1;
-    font-size: var(--text-sm);
+  .overall-action {
+    grid-column: 2;
+    justify-self: start;
   }
 
   @include bp.from-tablet {
     grid-template-columns: auto minmax(0, 1fr) auto;
 
-    .version {
+    .overall-action {
       grid-column: auto;
     }
   }
@@ -90,21 +90,20 @@
   transform: rotate(45deg);
 }
 
-// Where the counted checks live, so the headline and the lists add up.
-.overall .overall-groups {
-  color: var(--ink-2);
+// The counts and where the counted checks live: muted meta under the verdict (F96).
+.overall .overall-meta {
+  color: var(--muted);
   font-size: var(--text-sm);
 }
 
-.overall-count {
-  margin-left: var(--space-2);
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-label);
+// Strategies and runs: a run more than a trading day old reads as a warning.
+.glance .late .row-meta {
+  color: var(--warn);
 }
 
-.tiles {
-  margin-bottom: var(--section-gap);
+.server {
+  margin: 0;
+  font-size: var(--text-sm);
 }
 
 // A section component that has nothing to show leaves an empty host: keep
@@ -167,107 +166,12 @@
   }
 }
 
-// System checks: one row each under the section rule. The name, what it
-// means and the detail on the left, the state chip and its limit on the right.
-.checks {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-5);
-    align-items: start;
-    padding: var(--space-4) 0;
-    border-bottom: 1px solid var(--rule);
-  }
-
-  // A failing check: the row tinted in its tone. The pill carries the word.
-  li[data-level='critical'],
-  li[data-level='warning'] {
-    padding-inline: var(--space-3);
-  }
-
-  li[data-level='critical'] {
-    background: var(--down-soft);
-  }
-
-  li[data-level='warning'] {
-    background: var(--warn-soft);
-  }
-
-  @include bp.phone {
-    li {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-}
-
-.check-main {
-  min-width: 0;
-}
-
-.check-state {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-  text-align: right;
-
-  @include bp.phone {
-    grid-row: 1;
-    justify-items: start;
-    text-align: left;
-  }
-}
-
-.check-name {
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-}
-
-.check-detail {
-  margin-top: var(--space-1);
-  font-size: var(--text-sm);
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-
-.check-limit {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.check-meaning,
-.panel-intro {
-  margin-top: 2px;
-  font-size: var(--text-xs);
-  color: var(--muted);
-  max-width: 70ch;
-}
-
 .panel-intro {
   margin: 0;
   padding: var(--space-4) 0 0;
-}
-
-.check-action {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h);
-  margin-top: var(--space-1);
-  font-size: var(--text-sm);
-
-  @include bp.phone {
-    min-height: var(--touch-min);
-  }
-
-  @include bp.coarse {
-    min-height: var(--touch-min);
-  }
+  font-size: var(--text-xs);
+  color: var(--muted);
+  max-width: 70ch;
 }
 
 .cell-link {

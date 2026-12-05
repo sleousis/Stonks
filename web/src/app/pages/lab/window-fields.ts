@@ -7,6 +7,38 @@ import { type FormErrors, type WindowForm, parseTickers } from './lab-requests';
 /** The bar sizes most research needs; the rest stay in the full lab forms. */
 export const COMMON_INTERVALS: readonly string[] = ['1d', '1w', '1h', '15m', '5m'];
 
+const UNIT_WORDS: Readonly<Record<string, [string, string]>> = {
+  m: ['Every minute', 'Every {n} minutes'],
+  h: ['Hourly', 'Every {n} hours'],
+  d: ['Daily', 'Every {n} days'],
+  w: ['Weekly', 'Every {n} weeks'],
+  mo: ['Monthly', 'Every {n} months'],
+};
+
+/** A bar size in words (F60): "1d" reads "Daily", "15m" "Every 15 minutes". */
+export function intervalWords(code: string): string {
+  const m = /^(\d+)(mo|m|h|d|w)$/.exec(code);
+  if (!m) return code;
+  const n = Number(m[1]);
+  const [one, many] = UNIT_WORDS[m[2]];
+  return n === 1 ? one : many.replace('{n}', String(n));
+}
+
+const UNIT_NAMES: Readonly<Record<string, string>> = {
+  m: 'minutes',
+  h: 'hours',
+  d: 'days',
+  w: 'weeks',
+  mo: 'months',
+};
+
+/** What one step of a bar size is called, for "Look ahead (days)". */
+export function barUnit(code: string): string {
+  const m = /^(\d+)(mo|m|h|d|w)$/.exec(code);
+  if (!m) return 'bars';
+  return m[1] === '1' ? UNIT_NAMES[m[2]] : `bars of ${intervalWords(code).replace('Every ', '')}`;
+}
+
 /** Tickers, date window and bar interval: the inputs both lab forms share. */
 @Component({
   selector: 'app-window-fields',
@@ -58,7 +90,7 @@ export const COMMON_INTERVALS: readonly string[] = ['1d', '1w', '1h', '15m', '5m
       </div>
       @if (showInterval()) {
         <div class="field">
-          <label [for]="p + '-interval'">Interval</label>
+          <label [for]="p + '-interval'">Price bars</label>
           <select
             class="input"
             [id]="p + '-interval'"
@@ -66,7 +98,7 @@ export const COMMON_INTERVALS: readonly string[] = ['1d', '1w', '1h', '15m', '5m
           >
             @for (i of intervalOptions(); track i.code) {
               <option [value]="i.code" [selected]="i.code === value().interval">
-                {{ i.code }}{{ i.is_intraday ? ' (intraday)' : '' }}
+                {{ words(i.code) }}
               </option>
             }
           </select>
@@ -136,6 +168,8 @@ export class WindowFields {
   protected readonly tickerList = computed(() => parseTickers(this.value().tickers), {
     equal: sameList,
   });
+
+  protected readonly words = intervalWords;
 
   /** Falls back to daily bars while the catalog loads (or if it failed). */
   protected intervalOptions(): readonly IntervalInfo[] {

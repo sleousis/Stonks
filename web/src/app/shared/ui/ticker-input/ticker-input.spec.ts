@@ -367,7 +367,7 @@ describe('TickerInput', () => {
 
   it('single mode keeps one ticker, replaces it, and hides the list actions', async () => {
     const s = await setup({ single: true, tickers: ['AAPL.US'] });
-    expect(button(s.el, 'Add from')).toBeUndefined();
+    expect(button(s.el, 'Add a list or index')).toBeUndefined();
     expect(button(s.el, 'Save as list')).toBeUndefined();
     await type(s, 'msft');
     key(s, 'Enter');
@@ -412,7 +412,7 @@ describe('TickerInput', () => {
 
   it('adds a whole stored index from the picker and reports the merge', async () => {
     const s = await setup({ tickers: ['AAPL.US'] });
-    button(s.el, 'Add from').click();
+    button(s.el, 'Add a list or index').click();
     s.fixture.detectChanges();
     button(s.el, 'Index').click();
     await settle(s, 5);
@@ -434,7 +434,7 @@ describe('TickerInput', () => {
 
   it('notes the vendor calls before fetching an index that is not stored', async () => {
     const s = await setup();
-    button(s.el, 'Add from').click();
+    button(s.el, 'Add a list or index').click();
     s.fixture.detectChanges();
     button(s.el, 'Index').click();
     await settle(s, 5);
@@ -446,7 +446,7 @@ describe('TickerInput', () => {
 
   it('blocks fetching an index without lab rights, saying why', async () => {
     const s = await setup({}, { can: (p) => p !== 'lab.run' });
-    button(s.el, 'Add from').click();
+    button(s.el, 'Add a list or index').click();
     s.fixture.detectChanges();
     button(s.el, 'Index').click();
     await settle(s, 5);
@@ -461,7 +461,7 @@ describe('TickerInput', () => {
     s.market.indexMembers.mockRejectedValueOnce(
       Object.assign(new Error('The data vendor did not answer.'), { status: 502 }),
     );
-    button(s.el, 'Add from').click();
+    button(s.el, 'Add a list or index').click();
     s.fixture.detectChanges();
     button(s.el, 'Index').click();
     await settle(s, 5);
@@ -483,7 +483,7 @@ describe('TickerInput', () => {
         ],
       },
     );
-    button(s.el, 'Add from').click();
+    button(s.el, 'Add a list or index').click();
     await settle(s);
     expect(s.loadLists).toHaveBeenCalled();
     const rows = [...s.el.querySelectorAll('.src-row .src-name')].map((r) => r.textContent!.trim());
@@ -498,7 +498,7 @@ describe('TickerInput', () => {
 
   it('adds a universe from the picker', async () => {
     const s = await setup();
-    button(s.el, 'Add from').click();
+    button(s.el, 'Add a list or index').click();
     s.fixture.detectChanges();
     button(s.el, 'Universe').click();
     await settle(s, 5);

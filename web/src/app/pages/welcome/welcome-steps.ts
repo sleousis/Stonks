@@ -15,8 +15,8 @@ export const STEP_COPY: Record<OnboardingStepId, { title: string; lead: string; 
   },
   data: {
     title: 'Choose what to watch',
-    lead: 'Save the tickers you care about as a watchlist. Today and the charts can show only them.',
-    done: 'You have a watchlist.',
+    lead: 'Save the tickers you care about as a list. Today and the charts can show only them.',
+    done: 'You have a list.',
   },
   follow: {
     title: 'Follow a strategy',
@@ -96,7 +96,10 @@ export function progressText(steps: readonly OnboardingStepView[]): string {
   const done = counted.filter((s) => s.state === 'done').length;
   const skipped = counted.filter((s) => s.state === 'skipped').length;
   const base = `${done} of ${counted.length} done`;
-  return skipped ? `${base}, ${skipped} skipped` : base;
+  // Optional steps done count apart, so three ticks never read as "2 of 3" (F107).
+  const extra = steps.filter((s) => s.optional && s.state === 'done').length;
+  const withExtra = extra ? `${base}, plus ${extra} optional` : base;
+  return skipped ? `${withExtra}, ${skipped} skipped` : withExtra;
 }
 
 /** Split typed tickers on commas, spaces or new lines, upper-cased, once each. */

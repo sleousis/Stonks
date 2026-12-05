@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   linkedSignal,
   resource,
@@ -10,6 +11,7 @@ import { RouterLink } from '@angular/router';
 
 import type { TickRun } from '../../api/models';
 import { TicksService } from '../../api/ticks.service';
+import { SessionService } from '../../core/auth/session.service';
 import { formatDuration } from '../../core/format/format';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
@@ -17,7 +19,7 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { DateTimePipe, DayPipe } from '../../shared/format.pipes';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { TickModeTag } from './tick-mode';
+import { TickModeTag, tickMode } from './tick-mode';
 import { TickRunner } from './tick-runner';
 import { TICK_STATUSES, tickOutcome, tickStatusLabel } from './tick-summary';
 
@@ -50,6 +52,10 @@ export { tickStatusLabel } from './tick-summary';
       <section class="panel panel-flush span-8 history" aria-labelledby="ticks-title">
         <div class="panel-head">
           <h2 id="ticks-title">Trading runs</h2>
+          @if (canRun()) {
+            <!-- Phones list the runs first; the runner sits below them (F121). -->
+            <a class="text-link to-runner" href="#run" (click)="toRunner($event)">Start a run</a>
+          }
           <div class="head-tools">
             <label class="visually-hidden" for="tick-status">Status</label>
             <select
@@ -107,10 +113,10 @@ export { tickStatusLabel } from './tick-summary';
                 }}</a>
               </ng-template>
               <ng-template appCell="status" [appCellOf]="p.items" let-t>
-                <span class="status-cell">
-                  <app-status-pill [status]="t.status" [label]="statusLabel(t.status)" />
-                  <app-tick-mode [summary]="t.summary" />
-                </span>
+                <app-status-pill [status]="t.status" [label]="statusLabel(t.status)" />
+              </ng-template>
+              <ng-template appCell="mode" [appCellOf]="p.items" let-t>
+                <app-tick-mode [summary]="t.summary" />
               </ng-template>
               <ng-template appCell="outcome" [appCellOf]="p.items" let-t>
                 <span
@@ -135,15 +141,13 @@ export { tickStatusLabel } from './tick-summary';
     .head-tools select {
       min-width: 9rem;
     }
-    .status-cell {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2);
+    .to-runner {
+      display: none;
+      margin-left: auto;
     }
     @include bp.phone {
-      .runner {
-        order: -1;
+      .to-runner {
+        display: inline-flex;
       }
     }
     @include bp.from-desktop {
@@ -155,6 +159,8 @@ export { tickStatusLabel } from './tick-summary';
 })
 export class TicksPage {
   private readonly ticksApi = inject(TicksService);
+  private readonly session = inject(SessionService);
+  protected readonly canRun = computed(() => this.session.can('operations.run'));
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly statuses = TICK_STATUSES;
@@ -179,6 +185,14 @@ export class TicksPage {
     },
     { key: 'started_at', label: 'Ran at', format: 'datetime', mobile: 'hide' },
     { key: 'status', label: 'Status', mobile: 'inline' },
+    // Dry run, PAPER or LIVE: whether the run sent anything, and where (F69).
+    {
+      key: 'mode',
+      label: 'Ran as',
+      sortable: false,
+      mobile: 'inline',
+      value: (t) => tickMode(t.summary),
+    },
     {
       key: 'orders',
       label: 'Orders',
@@ -186,7 +200,7 @@ export class TicksPage {
       value: (t) => t.summary?.orders_placed ?? null,
     },
     { key: 'fills', label: 'Fills', format: 'number', value: (t) => t.summary?.fills ?? null },
-    { key: 'outcome', label: 'Winner or exit', value: (t) => tickOutcome(t.summary).text },
+    { key: 'outcome', label: 'Result', value: (t) => tickOutcome(t.summary).text },
     {
       key: 'duration',
       label: 'Took',
@@ -199,4 +213,12 @@ export class TicksPage {
   protected readonly key = (t: TickRun) => t.id;
   protected readonly statusLabel = tickStatusLabel;
   protected readonly outcome = (t: TickRun) => tickOutcome(t.summary);
+
+  /** Jump to the runner below the list, and put focus in it. */
+  protected toRunner(event: Event): void {
+    event.preventDefault();
+    const runner = document.getElementById('run');
+    runner?.scrollIntoView({ block: 'start' });
+    runner?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true });
+  }
 }

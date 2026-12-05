@@ -4,8 +4,8 @@
 <div class="welcome" [class.cols]="session.isAdmin()">
   <div class="main">
     <p class="demo-note callout">
-      Just looking? <a routerLink="/demo">Open the demo portfolio</a>: sample holdings and prices,
-      never mixed with your own portfolios.
+      Just looking? <a routerLink="/demo" [queryParams]="{ open: 1 }">Open the demo portfolio</a>:
+      sample holdings and prices, never mixed with your own portfolios.
     </p>
     @if (guide.error(); as err) {
       <app-error-state title="Could not load your steps" [error]="err" (retry)="guide.reload()" />
@@ -170,7 +170,7 @@
                       @if (session.can('portfolio.manage')) {
                         <form class="form-grid inline-form" (submit)="createWatchlist($event)">
                           <div class="field">
-                            <label for="wd-name">Watchlist name</label>
+                            <label for="wd-name">List name</label>
                             <input
                               id="wd-name"
                               class="input"
@@ -190,7 +190,7 @@
                           />
                           <div class="actions">
                             <button type="submit" class="btn btn-primary" [disabled]="!!busy()">
-                              Save watchlist
+                              Save list
                             </button>
                             <!-- Universes is an admin page: traders keep to their watchlists (F11). -->
                             @if (session.isAdmin()) {

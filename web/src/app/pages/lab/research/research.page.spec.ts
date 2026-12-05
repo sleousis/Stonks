@@ -198,6 +198,12 @@ describe('ResearchPage', () => {
     expect(el.textContent).toContain('Say what to look for');
 
     type('#rs-goal', 'A trend rule that holds up after costs');
+    // Tickers or a universe: the same two choices as the other lab forms (F54).
+    const universe = [...el.querySelectorAll<HTMLLabelElement>('label.kind')].find((l) =>
+      l.textContent?.includes('A universe'),
+    )!;
+    universe.querySelector('input')!.click();
+    fixture.detectChanges();
     const select = el.querySelector<HTMLSelectElement>('#rs-universe')!;
     select.value = 'sp500';
     select.dispatchEvent(new Event('change'));

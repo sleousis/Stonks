@@ -10,10 +10,71 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { GLOSSARY, GLOSSARY_GROUPS } from '../../core/help/glossary';
 import { PageHeader } from '../../shared/ui/page-header';
+
+/** One "How do I" answer: the question, two lines and the page that does it. */
+export interface HelpTask {
+  id: string;
+  question: string;
+  answer: string;
+  action: string;
+  link: string;
+  query?: Record<string, string>;
+}
+
+export const HELP_TASKS: readonly HelpTask[] = [
+  {
+    id: 'stop',
+    question: 'Stop trading at once',
+    answer:
+      'Tap Stop in the bar at the top of any page. New orders stop at once and nothing starts again until someone resumes.',
+    action: 'Open Stop and resume',
+    link: '/ops/halts',
+  },
+  {
+    id: 'approve',
+    question: 'Approve or reject a trade',
+    answer:
+      'Portfolios on Approve each trade make a ticket for every order. Tickets wait under Orders, Approvals, with a count on Orders.',
+    action: 'Open Approvals',
+    link: '/orders',
+    query: { tab: 'approvals' },
+  },
+  {
+    id: 'halt',
+    question: 'Read a halt and resume',
+    answer:
+      'A halt turns the bar red and says why. Resume checks your broker first and asks you to confirm.',
+    action: 'See halts',
+    link: '/ops/halts',
+  },
+  {
+    id: 'follow',
+    question: 'Follow a strategy',
+    answer:
+      'Open a strategy and pick how to follow it: alerts only, on paper, approve each trade or automatic.',
+    action: 'Open Strategies',
+    link: '/strategies',
+  },
+  {
+    id: 'live',
+    question: 'Trade with real money',
+    answer:
+      'After enough paper days, link a broker and pass each stage check. Going live lists every step and what it asks.',
+    action: 'Open Going live',
+    link: '/going-live',
+  },
+  {
+    id: 'alerts',
+    question: 'Get alerts on my phone',
+    answer: 'Turn on alerts on this device, or link Telegram or email, in Notifications, Delivery.',
+    action: 'Set up alerts',
+    link: '/notifications/settings',
+  },
+];
 
 /**
  * Every term the console explains, in one list with an anchor per term
@@ -26,11 +87,62 @@ import { PageHeader } from '../../shared/ui/page-header';
 @Component({
   selector: 'app-glossary-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader],
+  imports: [PageHeader, RouterLink],
   template: `
     <app-page-header title="Help" [description]="standfirst" />
 
-    <!-- Search on top: it filters the glossary below as you type. -->
+    <!-- Task help first (F23): the things people come here to do, each one tap into the console. -->
+    <section class="page-section tasks" aria-labelledby="tasks-title">
+      <div class="section-head">
+        <h2 id="tasks-title">How do I</h2>
+      </div>
+      <ul class="task-list">
+        @for (t of tasks; track t.id) {
+          <li class="task" [attr.data-task]="t.id">
+            <h3>{{ t.question }}</h3>
+            <p>{{ t.answer }}</p>
+            <a class="text-link" [routerLink]="t.link" [queryParams]="t.query ?? null">{{
+              t.action
+            }}</a>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <!-- The product in five sentences (F21), in the words of docs/design/vocabulary.md. -->
+    <section class="page-section intro" aria-labelledby="how-title">
+      <div class="section-head">
+        <h2 id="how-title">Stonks in five steps</h2>
+      </div>
+      <ol class="steps">
+        <li>
+          Stonks runs <strong>strategies</strong>: rules that read prices after each close and
+          decide what to buy and sell.
+        </li>
+        <li>
+          You <strong>follow</strong> a strategy in one of your <strong>portfolios</strong>, first
+          as alerts only or on paper, so you see how it does without risk.
+        </li>
+        <li>
+          After enough paper days you may let it trade <strong>real money</strong> at your broker,
+          approving each trade yourself or letting it trade automatically, always within the amount
+          you set.
+        </li>
+        <li>
+          <strong>Today</strong> shows what your money is doing, what your strategies want next and
+          anything waiting for you.
+        </li>
+        <li>
+          If anything looks wrong, <strong>Stop trading</strong> at the top of every page stops new
+          orders at once, and nothing starts again until you say so.
+        </li>
+      </ol>
+    </section>
+
+    <!-- The glossary: search on top filters it as you type. -->
+    <div class="section-head words-head">
+      <h2 id="words-title">Words and figures</h2>
+    </div>
     <div class="finder">
       <div class="field search">
         <label for="glossary-filter">Find a term</label>
@@ -60,36 +172,6 @@ import { PageHeader } from '../../shared/ui/page-header';
         {{ entries().length === 1 ? 'term' : 'terms' }}
       </p>
     </div>
-
-    <!-- The product in five sentences (F21), in the words of docs/design/vocabulary.md. -->
-    <section class="page-section intro" aria-labelledby="how-title">
-      <div class="section-head">
-        <h2 id="how-title">How Stonks works</h2>
-      </div>
-      <ol class="steps">
-        <li>
-          Stonks runs <strong>strategies</strong>: rules that read prices after each close and
-          decide what to buy and sell.
-        </li>
-        <li>
-          You <strong>follow</strong> a strategy in one of your <strong>portfolios</strong>, first
-          as alerts only or on paper, so you see how it does without risk.
-        </li>
-        <li>
-          After enough paper days you may let it trade <strong>real money</strong> at your broker,
-          approving each trade yourself or letting it trade automatically, always within the amount
-          you set.
-        </li>
-        <li>
-          <strong>Today</strong> shows what your money is doing, what your strategies want next and
-          anything waiting for you.
-        </li>
-        <li>
-          If anything looks wrong, <strong>Stop trading</strong> at the top of every page stops new
-          orders at once, and nothing starts again until you say so.
-        </li>
-      </ol>
-    </section>
 
     @if (entries().length === 0) {
       <p class="empty callout" data-tone="neutral">
@@ -202,8 +284,49 @@ import { PageHeader } from '../../shared/ui/page-header';
       margin: 0 0 var(--space-3);
       font-size: var(--text-sm);
     }
-    .intro {
+    .intro,
+    .tasks {
       margin-bottom: var(--section-gap);
+    }
+    /* How do I: question, two lines of answer, one link into the console.
+       Hairline rows, two columns from tablet, never boxes. */
+    .task-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      column-gap: var(--column-gap);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      @include bp.from-tablet {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      @include bp.from-desktop {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .task {
+      display: grid;
+      align-content: start;
+      gap: var(--space-1);
+      padding: var(--space-4) 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .task h3 {
+      margin: 0;
+      font-size: var(--text-body);
+      font-weight: var(--weight-semibold);
+    }
+    .task p {
+      margin: 0 0 var(--space-1);
+      color: var(--ink-2);
+      font-size: var(--text-md);
+      line-height: var(--leading-body);
+    }
+    .task .text-link {
+      justify-self: start;
+    }
+    .words-head {
+      margin-bottom: var(--space-4);
     }
     /* Five sentences on a numbered strip, hairlines between them. */
     .steps {
@@ -225,10 +348,10 @@ import { PageHeader } from '../../shared/ui/page-header';
       counter-increment: step;
     }
     .steps li::before {
-      content: counter(step, decimal-leading-zero);
+      content: counter(step);
       display: block;
       margin-bottom: var(--space-2);
-      color: var(--accent);
+      color: var(--muted);
       font-family: var(--font-mono);
       font-size: var(--text-xs);
       font-weight: var(--weight-semibold);
@@ -408,7 +531,8 @@ export class GlossaryPage {
   protected readonly target = signal<string | null>(this.route.snapshot.fragment);
 
   private readonly all = GLOSSARY_GROUPS.map((g) => ({
-    title: g.title,
+    // The five-step intro is "Stonks in five steps"; its words are the core ones (F105).
+    title: g.title === 'How Stonks works' ? 'Core words' : g.title,
     entries: [...g.keys]
       .map((key) => ({
         key,
@@ -440,10 +564,13 @@ export class GlossaryPage {
   protected readonly active = signal(0);
 
   /** One sentence, counted from the glossary. */
-  protected readonly standfirst = `How Stonks works, and what each of the ${this.all.reduce(
+  protected readonly standfirst = `How to do the common things, and what each of the ${this.all.reduce(
     (n, g) => n + g.entries.length,
     0,
   )} words and figures in the console means.`;
+
+  /** The tasks people come to Help for (F23), each with the page that does it. */
+  protected readonly tasks = HELP_TASKS;
 
   /** Jump to a glossary section or term and put focus on it. */
   protected jump(event: Event, id: string): void {

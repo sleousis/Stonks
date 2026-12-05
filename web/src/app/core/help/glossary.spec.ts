@@ -235,6 +235,7 @@ describe('glossary', () => {
       'Real money, full',
       'Test book',
       'Go-live check',
+      'Approval check',
       'Robustness tests',
       'Verdict',
       'Follow',

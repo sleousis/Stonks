@@ -192,6 +192,16 @@ describe('LabPage', () => {
   }
 
   /** Switch the form panel to Advanced (every setting). */
+  /** The simple test starts folded on Buy and hold: Change, then pick (F57). */
+  function pickInSimple(simple: Element, classPath: string): void {
+    [...simple.querySelectorAll<HTMLButtonElement>('app-strategy-picker button')]
+      .find((b) => b.textContent?.trim() === 'Change')
+      ?.click();
+    fixture.detectChanges();
+    simple.querySelector<HTMLInputElement>(`input[value="${classPath}"]`)!.click();
+    fixture.detectChanges();
+  }
+
   function advanced(): void {
     el.querySelector<HTMLButtonElement>('#lab-view-advanced')!.click();
     fixture.detectChanges();
@@ -205,7 +215,7 @@ describe('LabPage', () => {
     expect(groups).toEqual(['Yardsticks', 'Trend following', 'Add-ons for another strategy']);
     expect(el.textContent).toContain('Buys the strongest trailing returns.');
     // Plain names, never class names or ids.
-    const names = [...el.querySelectorAll('#lab-simple .option .name')].map((n) =>
+    const names = [...el.querySelectorAll('#lab-panel-backtest .option .name')].map((n) =>
       n.textContent!.trim(),
     );
     expect(names).toEqual(['Buy and hold', 'Momentum', 'Economy filter']);
@@ -237,12 +247,21 @@ describe('LabPage', () => {
   it('a simple test runs the Standard tests with default settings and never goes on trial', async () => {
     await settle();
     const simple = el.querySelector('#lab-simple')!;
+    // It starts on the yardstick, Buy and hold, folded to its card (F57).
+    expect(simple.querySelector('app-strategy-picker .option.selected .name')?.textContent).toBe(
+      'Buy and hold',
+    );
+    expect(simple.querySelector('app-strategy-picker input.search')).toBeNull();
     submitButton(simple).click();
     await settle(2);
     expect(posted).toEqual([]);
-    expect(simple.textContent).toContain('Pick a strategy.');
+    expect(simple.textContent).not.toContain('Pick a strategy.');
     expect(simple.textContent).toContain('Enter at least one ticker.');
 
+    [...simple.querySelectorAll<HTMLButtonElement>('app-strategy-picker button')]
+      .find((b) => b.textContent?.trim() === 'Change')!
+      .click();
+    fixture.detectChanges();
     simple.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
     setTickers(fixture, 'st-tickers', ['SPY.US']);
     jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
@@ -265,7 +284,7 @@ describe('LabPage', () => {
   it('a crashed run reads as one plain sentence, with no raw details for a trader (R02)', async () => {
     await settle();
     const simple = el.querySelector('#lab-simple')!;
-    simple.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    pickInSimple(simple, MOMENTUM.class_path);
     setTickers(fixture, 'st-tickers', ['SPY.US']);
     jobStatus['new-lr'] = job({
       id: 'new-lr',
@@ -291,7 +310,7 @@ describe('LabPage', () => {
     await create({ ...TRADER, role: 'admin' });
     await settle();
     const simple = el.querySelector('#lab-simple')!;
-    simple.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    pickInSimple(simple, MOMENTUM.class_path);
     setTickers(fixture, 'st-tickers', ['SPY.US']);
     jobStatus['new-lr'] = job({
       id: 'new-lr',

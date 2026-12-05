@@ -24,6 +24,8 @@ colors:
   muted-ink: "#59616e"
   gain-green: "#0a7a52"
   gain-soft: "#dff3ea"
+  buy-fill: "#0a7a52"
+  on-buy: "#ffffff"
   loss-red: "#c22d2d"
   loss-soft: "#fbe5e5"
   warn-orange: "#a14a00"
@@ -35,6 +37,7 @@ colors:
   halt-band: "#7a1a1f"
   halt-rule: "#9b2a30"
   on-halt-muted: "#f2c4c6"
+  chrome-warn: "#ffa05a"
   chart-violet: "#6a3fa0"
 typography:
   display:
@@ -76,12 +79,12 @@ typography:
     fontWeight: 550
     lineHeight: 1.3
   figure-headline:
-    fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+    fontFamily: "Archivo Narrow, Arial Narrow, Roboto Condensed, sans-serif"
     fontSize: "3.25rem"
     fontWeight: 600
     lineHeight: 1.08
-    letterSpacing: "-0.04em"
-    fontFeature: "tnum, zero"
+    letterSpacing: "-0.01em"
+    fontFeature: "tnum"
   figure-stat:
     fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
     fontSize: "1.375rem"
@@ -182,12 +185,12 @@ components:
     height: "22px"
     typography: "{typography.stamp}"
   side-tag-buy:
-    backgroundColor: "{colors.gain-soft}"
-    textColor: "{colors.gain-green}"
+    backgroundColor: "{colors.buy-fill}"
+    textColor: "{colors.on-buy}"
     rounded: "{rounded.tag}"
     size: "18px"
   side-tag-sell:
-    backgroundColor: "{colors.loss-soft}"
+    backgroundColor: "transparent"
     textColor: "{colors.loss-red}"
     rounded: "{rounded.tag}"
     size: "18px"
@@ -202,6 +205,10 @@ components:
     textColor: "{colors.on-brass}"
     rounded: "{rounded.stamp}"
     padding: "3px 6px 2px"
+    typography: "{typography.stamp}"
+  mode-stamp-sm:
+    rounded: "{rounded.stamp}"
+    padding: "1px 4px"
     typography: "{typography.stamp}"
   status-pill:
     rounded: "{rounded.pill}"
@@ -225,6 +232,10 @@ components:
     backgroundColor: "{colors.sunk-well}"
     rounded: "{rounded.sheet}"
     padding: "16px"
+  scheduler-stopped-chip:
+    backgroundColor: "{colors.ink-chrome}"
+    textColor: "{colors.chrome-warn}"
+    typography: "{typography.label}"
   chrome-bar:
     backgroundColor: "{colors.ink-chrome}"
     textColor: "{colors.chrome-ink}"
@@ -264,9 +275,11 @@ A cool grey ledger under an ink bar, with cobalt for action and brass held back 
 - **Brass** (`brass-fill`, `brass-text`, `brass-soft`, `on-brass`): real money only. The solid LIVE stamp, the live confirm button, the 2px live frame on a live portfolio, broker or ticket, live headline figures in brass text, the Stop trading ring when live.
 
 ### Tertiary (state)
-- **Gain Green** and **Loss Red** (`gain-green`, `gain-soft`, `loss-red`, `loss-soft`): signed figures, buy and sell side tags, positive and negative status pills, danger buttons.
+- **Gain Green** and **Loss Red** (`gain-green`, `gain-soft`, `loss-red`, `loss-soft`): signed figures, positive and negative status pills, the outlined sell tag, danger buttons.
+- **Buy Fill** (`buy-fill`, `on-buy`; CSS `--up-fill`, `--on-up`): the solid B side tag only, a white letter on deep green. In dark it is a deeper green than the gain text so white still passes.
 - **Warn Orange** (`warn-orange`, `warn-soft`): warnings and warn callouts. Deliberately orange so it is never mistaken for brass.
 - **Halt Band** (`halt-band`, `halt-rule`, `on-halt-muted`): the deep red band a halt draws across the session rail, and the one red row on the sample tape.
+- **Chrome Warn** (`chrome-warn`): orange on the ink rail, the same in both themes. Only the "Scheduler stopped" chip uses it.
 - **Chart Violet** (`chart-violet`): a categorical chart line when cobalt is already taken; never brass or amber.
 
 ### Neutral
@@ -287,6 +300,7 @@ A cool grey ledger under an ink bar, with cobalt for action and brass held back 
 **Display Font:** Geist (with system-ui, Segoe UI)
 **Body Font:** Geist
 **Label/Mono Font:** Geist Mono (with ui-monospace, Cascadia Mono, Menlo, Consolas)
+**Headline Figure Font:** Archivo Narrow 600 (OFL, self-hosted, tabular digits), token `--font-figure`, with a size-adjusted Arial or Roboto fallback so the figure keeps its width while the font loads. Used ONLY for the page's headline figure (`.headline-figure` and the featured `app-stat-tile`).
 
 **Character:** A tight, modern grotesk for words and a mono for every number. Titles are heavy and tightly tracked; figures sit in fixed-width columns so prices and quantities line up down a tape.
 
@@ -297,15 +311,19 @@ A cool grey ledger under an ink bar, with cobalt for action and brass held back 
 - **Lead** (400, 15px, 1.47, max 68ch): the one standfirst sentence under a page title, built from data.
 - **Body** (400, 14px, 1.5) and **Cell** (13.5px): running text, table cells and controls. Phone inputs go to 16px so iOS does not zoom.
 - **Label** (550, 12px): field labels, table headers, meta, chips. Sentence case.
-- **Figure headline** (mono 600, 52px, 40px on phones, -0.04em): the page's headline figure, with cents and currency in muted ink.
+- **Figure headline** (Archivo Narrow 600, 52px, 40px on phones, tabular): the page's headline figure, the one condensed display face in the console. Cents are smaller in the same ink, so a live figure stays brass throughout.
 - **Figure stat** (mono 600, 22px): summary strip figures, shrinking inside narrow cells rather than breaking.
 - **Figure** (mono, inherits size): every price, quantity, percent, time and countdown.
-- **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY.
+- **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
 
 ### Named Rules
-**The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Geist Mono with tabular, slashed-zero digits. A proportional figure in a column is a defect.
+**The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Geist Mono with tabular, slashed-zero digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
+
+**The One Condensed Face Rule.** Archivo Narrow appears only on the headline figure. Never on headings, labels, buttons or table figures.
 
 **The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
+
+**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it.
 
 ## Layout
 
@@ -367,22 +385,36 @@ There are no cards. The only boxes are:
 ### Navigation
 - **Chrome bar:** ink in both themes. Brand mark, workspace menu, workspace tabs with a cobalt underline on the current one (scrolling with arrow buttons on overflow), search (full field from 1440), bell, theme, account.
 - **Session rail:** portfolio picker with its mode stamp, the session phase, the day spine with open, now and close (desktop), the next trading run countdown and Stop trading. A halt turns the rail red and adds the halt band. Pages never draw their own session or halt strip.
-- **Phones:** a 52px bar, a 64px bottom nav (Today, Strategies, Orders, Charts, More), and a two-row rail: picker plus red Stop, then one quiet status line.
+- **Workspaces (2026-12-05):** Trade (Today, Orders, Journal), Markets (Charts, Lists, Calendar, Screener, Options), Strategies (Strategies, Build, Lab, Universes, Model versions, Assistant), Portfolio (Overview, Going live, Stop and resume), System for admins, and Account in the avatar menu only. A nav item lists the old addresses it holds (`also`); the longest match marks the tab.
+- **Scheduler stopped:** when no scheduler is alive the rail shows the orange "Scheduler stopped: no run will fire" chip (`chrome-warn`) instead of the countdown, and Health's verdict names the run that will not fire. Orange, never brass and never red.
+- **Phones:** a 52px bar, a 64px bottom nav (Today, Orders with the waiting-tickets badge, Strategies, Portfolio, More), and a two-row rail: picker plus red Stop, then one quiet status line. More is the site map, one group per workspace.
 
 ### Mode Stamp (signature)
-The text stamp that tells paper from real money. Mono capitals, 3px corners. PAPER (and BROKER PAPER) is dashed in secondary ink; LIVE is solid brass; READ ONLY is solid and muted. A 10px `sm` size sits in table rows. Used for every broker, portfolio and ticket mode, never a pill.
+The text stamp that tells paper from real money. Mono capitals, 3px corners. PAPER (and BROKER PAPER) is dashed in secondary ink; LIVE is solid brass; READ ONLY is solid and muted. The `sm` size for table rows keeps the 11px type and tightens the box (1px 4px). Used for every broker, portfolio and ticket mode, never a pill.
 
 ### Order Ticket (signature)
 Every money confirmation is an order ticket: a sunk 10px box with a head row (kind, side tag and ticker on the left, the mode stamp at the right) over a dashed rule, then label and value lines with mono values. A live ticket gets a 2px brass border and confirms with the live button. The landing sign-in is the same ticket idea: a raised sheet with an ink edge, stamped PAPER.
 
-### Side Tag (signature, open conflict)
-An 18px mono letter tag with 4px corners: B for buy, S for sell, with "Buy" or "Sell" for screen readers. The shipped component fills both softly: B in gain green on gain soft, S in loss red on loss soft. PRODUCT.md commits to a solid B and an outlined S. This conflict is recorded, not resolved; until it is, new surfaces use the shared side tag component and never draw a third form.
+### Side Tag (signature)
+An 18px mono letter tag with 4px corners: B for buy, S for sell, with "Buy" or "Sell" for screen readers. B is solid: the buy fill with a white letter (`buy-fill`, `on-buy`). S is outlined: transparent, a 1.5px loss-red border and a red letter. Every surface uses the shared `<app-side-tag>`; never draw a third form.
+
+### Ticker Pill
+Every ticker a person can remove carries a tiny x named "Remove <ticker>", with a 44px hit area on touch. No ticker field is plain text: every one is the shared `<app-ticker-input>` (one ticker with `[single]="true"`), whose list action reads "Add a list or index". Read-only ticker labels and links have no x.
 
 ### Tape
 The time-ordered row list of a trading day: mono time, event, side tag and ticker tag, mono quantity and price, a muted detail. Rows are hairline separated; a halt row is the one deep red band. On the landing page rows print once in time order with a short cobalt flash (red for the halt) while the session track fills to now; reduced motion shows them settled.
 
 ### Headline Figure and Summary Strip
-The page's headline figure is 52px mono with muted cents, counting up over 700ms once, in brass text only when live. It leads a summary strip of stat cells under the ink rule.
+The page's headline figure is 52px Archivo Narrow with smaller cents in the same ink, counting up over 700ms once, in brass text only when live. It leads a summary strip of stat cells under the ink rule.
+
+### Check List and Status Model
+Every list of checks uses `<app-check-list>` over `shared/check-status`: each check is passed, failed or not run. The title leads with the pill inline. One sentence sums the list everywhere ("All 12 checks passed", "10 passed, 2 not run yet"), and "All good" shows only when every check ran and passed.
+
+### Resume Ticket
+`<app-resume-sheet>` is the one ticket for resuming a kill switch (`resume`) and clearing a breaker (`clear`), from the red bar for every role and from Stop and resume. A paper resume goes in one tap with the reason filled in. A live book gets the LIVE stamp, the 2px brass frame and the brass button, never red, and asks for a reason, the typed words RESUME TRADING and the resume checks above them. A stale code is asked inside the ticket, which sends itself at the sixth digit. A clear asks for a reason only. From the red bar it also links "See all halts".
+
+### Toasts
+`success`, `info` and `error` take one optional action (a label plus a link or a function, such as "View halts", "Undo", "Reload"). A toast with an action stays at least 10 seconds. A small leading icon marks the tone, never a bar down one side.
 
 ## Do's and Don'ts
 

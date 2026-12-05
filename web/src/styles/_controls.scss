@@ -177,12 +177,12 @@
       flex: none;
       display: inline-grid;
       place-items: center;
-      width: 14px;
-      height: 14px;
+      width: 15px;
+      height: 15px;
       border-radius: 50%;
       background: var(--down);
       color: var(--raise);
-      font-size: 10px;
+      font-size: var(--text-2xs);
       font-weight: var(--weight-bold);
       line-height: 1;
       transform: translateY(2px);

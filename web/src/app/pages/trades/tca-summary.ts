@@ -89,11 +89,11 @@ const KEY_LABELS: Record<Grouping, string> = {
           />
         </div>
       } @else {
-        <!-- One empty state for the page: the journal below stays hidden until a trade. -->
+        <!-- One empty state for the page: the cost per order below stays hidden until a trade. -->
         <app-empty-state
           icon="orders"
           title="No trades yet"
-          message="Costs and the trade journal appear after the first filled order."
+          message="Costs show here after the first filled order."
         >
           <a class="btn" routerLink="/orders">See orders</a>
         </app-empty-state>

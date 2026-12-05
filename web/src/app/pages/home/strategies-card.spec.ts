@@ -31,7 +31,14 @@ describe('StrategiesCard', () => {
 
   afterEach(() => controller.verify());
 
-  async function render(list: object | null, status = 200, summaries: object[] = []) {
+  /** Opens the follow editor of row `i` (F42): the shared control in a sheet. */
+  async function openEditor(el: HTMLElement, i = 0) {
+    el.querySelectorAll<HTMLButtonElement>('.row .change')[i].click();
+    await tick();
+    fixture.detectChanges();
+  }
+
+  async function render(list: object | null, status = 200, summaries: object[] = [], open = true) {
     fixture = TestBed.createComponent(StrategiesCard);
     fixture.detectChanges();
     const req = await nextRequest(controller, '/api/subscriptions');
@@ -49,6 +56,7 @@ describe('StrategiesCard', () => {
       });
       await tick();
       fixture.detectChanges();
+      if (open) await openEditor(fixture.nativeElement as HTMLElement);
     }
     return fixture.nativeElement as HTMLElement;
   }
@@ -73,9 +81,21 @@ describe('StrategiesCard', () => {
     radio.dispatchEvent(new Event('change'));
   }
 
-  it('shows each strategy with its switch and mode', async () => {
+  it('shows each strategy as a read-only row with its mode and Change (F42)', async () => {
+    const el = await render([sub({ paper_days_completed: 12 })], 200, [], false);
+    const row = el.querySelector('.row')!;
+    expect(row.querySelector('.strategy')?.textContent).toContain('momentum-v3');
+    expect(row.querySelector('.mode')?.textContent?.trim()).toBe('Paper');
+    // No switch or mode radios on the glance page: one Change per row.
+    expect(el.querySelector('[role="switch"]')).toBeNull();
+    expect(el.querySelector('input[type="radio"]')).toBeNull();
+    expect(row.querySelector('.change')?.textContent).toContain('Change how you follow');
+    expect(el.querySelector('app-follow-control')).toBeNull();
+  });
+
+  it('opens the follow editor on Change, with its switch and mode', async () => {
     const el = await render([sub({ paper_days_completed: 12 })]);
-    expect(el.textContent).toContain('momentum-v3');
+    expect(el.querySelector('#follow-edit-title')?.textContent).toContain('Follow momentum-v3');
     expect(el.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true');
     expect(modeValue(el)).toBe('paper');
   });
@@ -89,8 +109,8 @@ describe('StrategiesCard', () => {
     const rule = 'More modes unlock after 20 paper days.';
     expect(el.querySelectorAll('.rule').length).toBe(1);
     expect(el.querySelector('.rule')!.textContent).toContain(rule);
-    expect(el.textContent).toContain('Your paper days: 12 of 20.');
-    expect(el.textContent).toContain('Your paper days: 3 of 20.');
+    // Paper days are said once, on the portfolio overview, never per row (F41).
+    expect(el.querySelector('.list')!.textContent).not.toContain('paper days');
   });
 
   it('switches notify and paper straight away', async () => {
@@ -102,6 +122,8 @@ describe('StrategiesCard', () => {
     await tick();
     fixture.detectChanges();
     expect(modeValue(el)).toBe('paper');
+    // The row follows the change.
+    expect(el.querySelector('.row .mode')?.textContent?.trim()).toBe('Paper');
     // As before the redesign: the mode's line and how far it has come show on the row.
     const help = el.querySelector('app-follow-control .help')!;
     expect(help.textContent).toContain(MODES[1].help);
@@ -254,26 +276,28 @@ describe('StrategiesCard', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('two toggles: after A resolves, B stays disabled (UX-59)', async () => {
-    const el = await render([sub(), sub({ id: 'sub_2', strategy_id: 'value_1a2b3c4d' })]);
-    const [a, b] = [...el.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
-    a.click();
-    const reqA = await nextRequest(controller, '/api/subscriptions/sub_1', 'PATCH');
-    b.click();
-    const reqB = await nextRequest(controller, '/api/subscriptions/sub_2', 'PATCH');
-    reqA.flush(sub({ enabled: false }));
+  it('edits one strategy at a time, and Done closes the editor', async () => {
+    const el = await render(
+      [sub(), sub({ id: 'sub_2', strategy_id: 'value_1a2b3c4d', mode: 'notify' })],
+      200,
+      [],
+      false,
+    );
+    await openEditor(el, 1);
+    expect(el.querySelector('#follow-edit-title')?.textContent).toContain('Value 1a2b');
+    expect(el.querySelectorAll('app-follow-control')).toHaveLength(1);
+    expect(modeValue(el)).toBe('notify');
+    [...el.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('Done'))!
+      .click();
     await tick();
     fixture.detectChanges();
-    expect(b.disabled).toBe(true);
-    reqB.flush(sub({ id: 'sub_2', strategy_id: 'value_1a2b3c4d', enabled: false }));
-    await tick();
-    fixture.detectChanges();
-    expect(b.disabled).toBe(false);
+    expect(el.querySelector('app-follow-control')).toBeNull();
   });
 
   it('names strategies and modes in trader words (UX-27, UX-31)', async () => {
     const el = await render([sub({ strategy_id: 'value_1a2b3c4d', strategy_status: 'shadow' })]);
-    expect(el.querySelector('.name a')!.textContent!.trim()).toBe('Value 1a2b');
+    expect(el.querySelector('.row .strategy')!.textContent!.trim()).toBe('Value 1a2b');
     expect(el.textContent).toContain('On trial');
     expect(el.textContent).not.toMatch(/shadow/i);
     const labels = [...el.querySelectorAll('app-follow-control .mode')].map((m) =>

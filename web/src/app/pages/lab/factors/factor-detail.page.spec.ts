@@ -7,7 +7,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { TRADER } from '../../../../testing/auth-fixtures';
-import { submitButton } from '../../../../testing/ticker-field';
+import { setTickers, submitButton } from '../../../../testing/ticker-field';
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { nextRequest, page, tick } from '../../../../testing/http';
 import { CATALOG, LAB_RUN_VIEW } from '../../../../testing/lab-fixtures';
@@ -214,12 +214,15 @@ describe('FactorDetailPage', () => {
     expect(values.textContent).toContain('No value for 1 name: CCC.US');
   });
 
-  it('runs a tear sheet on a watchlist and shows the result', async () => {
+  it('runs a tear sheet on typed tickers and shows the result', async () => {
     await open('mom_12_1');
     const sheet = panel('Tear sheet');
-    basket().querySelector<HTMLInputElement>('input[name="fd-basket"][value="watchlist"]')!.click();
+    // Two choices only, as on every lab form: lists come in through Add from (F54).
+    const kinds = [...basket().querySelectorAll<HTMLInputElement>('input[name="fd-basket"]')];
+    expect(kinds.map((k) => k.value)).toEqual(['universe', 'tickers']);
+    basket().querySelector<HTMLInputElement>('input[name="fd-basket"][value="tickers"]')!.click();
     fixture.detectChanges();
-    pick(basket(), '#fd-watchlist', 'wl1');
+    setTickers(fixture, 'fd-tickers', ['AAA.US', 'BBB.US']);
     submit(sheet);
     await settle();
     expect(posted['/api/factors/tearsheets']).toMatchObject({

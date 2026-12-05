@@ -6,6 +6,7 @@ import {
   linkedSignal,
   resource,
   signal,
+  viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -24,6 +25,7 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { settleTickerFields } from '../ticker-settle';
 import { Sparkline } from '../../shared/chart/sparkline';
 
 /** A ticker's last close, its day change and the last 60 closes. */
@@ -185,9 +187,12 @@ export class WatchlistsPage {
   protected readonly saving = signal(false);
 
   protected readonly labLink = labLink;
+  /** The ticker fields, so a submit waits for typed codes to be checked first. */
+  private readonly tickerFields = viewChildren(TickerInput);
 
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
+    await settleTickerFields(this.tickerFields());
     const name = this.newName().trim();
     const tickers = this.newTickers();
     if (!name) return this.newError.set('Give the list a name.');
@@ -220,6 +225,7 @@ export class WatchlistsPage {
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
+    await settleTickerFields(this.tickerFields());
     const e = this.editing();
     if (!e) return;
     const name = e.name.trim();

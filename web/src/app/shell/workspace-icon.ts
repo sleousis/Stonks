@@ -17,9 +17,18 @@ import type { TabWorkspace } from './nav-items';
           <path d="M3 14.5 7.5 10l3 3L17 6.5" stroke-linecap="round" stroke-linejoin="round" />
           <path d="M12.5 6.5H17V11" stroke-linecap="round" stroke-linejoin="round" />
         }
-        @case ('Research') {
-          <circle cx="8.5" cy="8.5" r="5" />
-          <path d="m12.5 12.5 4 4" stroke-linecap="round" />
+        @case ('Markets') {
+          <path d="M6 3v3M6 13v4M14 3v4M14 14v3" stroke-linecap="round" />
+          <rect x="4" y="6" width="4" height="7" rx="1" />
+          <rect x="12" y="7" width="4" height="7" rx="1" />
+        }
+        @case ('Strategies') {
+          <path
+            d="M8 2.5h4M9 2.5v5L4.4 15.2A1.5 1.5 0 0 0 5.7 17.5h8.6a1.5 1.5 0 0 0 1.3-2.3L11 7.5v-5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path d="M6.5 12.5h7" stroke-linecap="round" />
         }
         @case ('Portfolio') {
           <rect x="2.5" y="5" width="15" height="11" rx="2" />

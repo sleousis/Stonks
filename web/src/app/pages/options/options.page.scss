@@ -76,6 +76,19 @@
 }
 
 // The chain: a dense table, calls and puts mirrored around the strike.
+// The chain's one line of context and the More columns switch beside it.
+.chain-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+
+  .summary {
+    margin: 0;
+  }
+}
+
 .chain-wrap {
   min-width: 0;
   overflow-x: auto;

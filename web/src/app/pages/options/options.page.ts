@@ -22,6 +22,7 @@ import {
   type ChainSort,
   chainLayout,
   phoneColumnTerms,
+  STRATEGY_PURPOSE,
   inTheMoney,
   optionsStrategyName,
   paramLabel,
@@ -104,7 +105,9 @@ export class OptionsPage {
   });
 
   /** The mirrored chain's columns: calls, the strike, puts. */
-  protected readonly layout = computed(() => chainLayout(this.side()));
+  protected readonly layout = computed(() => chainLayout(this.side(), this.allColumns()));
+  /** Bid, ask, IV and delta by default; More columns adds the Greeks and open interest (F74). */
+  protected readonly allColumns = signal(false);
   /** The explained columns a phone keeps, listed under the chain. */
   protected readonly phoneTerms = computed(() => phoneColumnTerms(this.side()));
   /** Columns each side keeps on phones (bid, ask, delta). */
@@ -240,6 +243,11 @@ export class OptionsPage {
 
   protected structureList(names: readonly string[]): string {
     return names.map(structureLabel).join(', ');
+  }
+
+  /** What a strategy is for in one line; the structures it uses when no line is known. */
+  protected purpose(id: string, structures: readonly string[]): string {
+    return STRATEGY_PURPOSE[id] ?? this.structureList(structures);
   }
 
   protected isDte(name: string): boolean {

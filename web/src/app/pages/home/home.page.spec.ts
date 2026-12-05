@@ -11,7 +11,7 @@ import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { HomePage } from './home.page';
+import { HomePage, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
   taken_at: '2026-09-25T21:00:00Z',
@@ -85,6 +85,11 @@ describe('HomePage', () => {
     (await nextRequest(controller, '/api/notifications')).flush({ items: [], unread_count: 0 });
     (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
     (await nextRequest(controller, '/api/ticks')).flush(page([]));
+    // What waits for the person (F1) and the second-source price check, both quiet.
+    (await nextRequest(controller, '/api/tickets')).flush(page([]));
+    (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
+    (await nextRequest(controller, '/api/health/price-check')).flush(null);
+    // Breadth loads once the page is idle (context only, below the day).
     (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
   }
 
@@ -146,21 +151,22 @@ describe('HomePage', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
 
-    // The greeting and the long date are back (old home.page.ts:172-178).
-    expect(el.querySelector('h1')?.textContent).toBe('Hello, Ann');
+    // The page is called Today, and so is its title (F110); the long date leads the standfirst.
+    expect(el.querySelector('h1')?.textContent).toBe('Today');
     expect(el.querySelector('.standfirst')?.textContent).toContain(
       `${formatLongDay(new Date())}. Your paper portfolio fell 1.60% last session.`,
     );
-    expect(el.querySelector('app-fills-tape')?.textContent).toContain('No fills this week');
+    // The day is one tape in time order, after the headline figure (F21, F38).
     const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent?.trim());
     expect(headings).toEqual([
       'My portfolio',
-      'Fills',
-      'Strategies I follow',
+      "Today's tape",
       'Holdings 2',
-      'Signals and runs',
+      'Strategies I follow',
       'Market breadth',
     ]);
+    // Nothing waits: no Waiting for you block.
+    expect(el.querySelector('app-waiting-block section')).toBeNull();
     expect(el.textContent).toContain('$76,750.00');
     expect(el.textContent).toContain('-$1,250.00');
     // Biggest holding first.
@@ -194,10 +200,9 @@ describe('HomePage', () => {
     expect(headings).toEqual([
       'My portfolio',
       'All traders',
-      'Fills',
-      'Strategies I follow',
+      "Today's tape",
       'Holdings 2',
-      'Signals and runs',
+      'Strategies I follow',
       'Market breadth',
     ]);
     expect(el.textContent).toContain('$76,750.00');
@@ -222,7 +227,6 @@ describe('HomePage', () => {
     await tick();
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    // No name to greet: the title falls back to Today.
     expect(el.querySelector('h1')?.textContent).toBe('Today');
     expect(el.querySelector('.banner a')?.getAttribute('href')).toBe('/login');
   });
@@ -242,7 +246,6 @@ describe('HomePage', () => {
     controller.expectNone('/api/portfolio');
     controller.expectNone('/api/pnl');
     controller.expectNone('/api/orders/fills');
-    expect(el.querySelector('app-fills-tape section')).toBeNull();
   });
 
   describe('during the session (UX-12)', () => {
@@ -285,6 +288,7 @@ describe('HomePage', () => {
         if (path === '/api/portfolio') r.flush(PORTFOLIO);
         else if (path === '/api/pnl') r.flush(PNL);
         else if (path === '/api/notifications') r.flush({ items: [], unread_count: 0 });
+        else if (path === '/api/health/price-check') r.flush(null);
         else r.flush(page([]));
       }
       await tick();
@@ -341,5 +345,17 @@ describe('HomePage', () => {
       expect(paths).toContain('/api/orders/fills');
       expect(paths).toContain('/api/portfolio');
     });
+  });
+});
+
+describe('standfirst', () => {
+  it('says no run will fire while the scheduler is stopped, never a time (F5)', () => {
+    const base = { mode: 'paper' as const, dayReturn: null, dayPhrase: 'today' };
+    expect(standfirst({ ...base, nextRun: 'Mon 22:45' })).toBe(
+      'Your paper portfolio has not moved yet. The next run is at Mon 22:45.',
+    );
+    expect(standfirst({ ...base, nextRun: 'Mon 22:45', stopped: true })).toBe(
+      'Your paper portfolio has not moved yet. No trading run will fire while the scheduler is stopped.',
+    );
   });
 });

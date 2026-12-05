@@ -49,6 +49,10 @@ describe('welcome steps', () => {
       '1 of 3 done, 1 skipped',
     );
     expect(currentStep(guide(Object.fromEntries(IDS.map((i) => [i, 'done']))))).toBeNull();
+    // F107: optional steps done are named apart, so the ticks add up.
+    expect(progressText(guide({ account: 'done', follow: 'done', portfolio: 'done' }).steps)).toBe(
+      '2 of 3 done, plus 1 optional',
+    );
   });
 
   it('reads typed tickers once each, upper-cased', () => {
@@ -215,12 +219,12 @@ describe('WelcomePage', () => {
       'Mark as done',
     );
     setTickers(fixture, 'wd-tickers', ['AAPL.US', 'MSFT.US']);
-    buttonNamed(el, 'Save watchlist').click();
+    buttonNamed(el, 'Save list').click();
     const req = await nextRequest(http, '/api/watchlists', 'POST');
-    expect(req.request.body).toEqual({ name: 'My watchlist', tickers: ['AAPL.US', 'MSFT.US'] });
+    expect(req.request.body).toEqual({ name: 'My list', tickers: ['AAPL.US', 'MSFT.US'] });
     req.flush({
       id: 'wl_1',
-      name: 'My watchlist',
+      name: 'My list',
       tickers: ['AAPL.US', 'MSFT.US'],
       created_at: '2026-09-27T00:00:00Z',
       updated_at: '2026-09-27T00:00:00Z',
@@ -239,7 +243,7 @@ describe('WelcomePage', () => {
     const el: HTMLElement = fixture.nativeElement;
     setTickers(fixture, 'wd-tickers', ['AAPL.US']);
     setUnresolved(fixture, 'wd-tickers', ['ZZZQ']);
-    buttonNamed(el, 'Save watchlist').click();
+    buttonNamed(el, 'Save list').click();
     await tick();
     fixture.detectChanges();
     expect(el.textContent).toContain('No instrument matches ZZZQ. Fix the spelling or remove it.');

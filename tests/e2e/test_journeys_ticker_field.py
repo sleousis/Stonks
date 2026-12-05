@@ -51,7 +51,7 @@ def test_a_trader_picks_a_suggestion_then_adds_a_whole_index(browse, stack, view
     field.press("Tab")
 
     # Add from, Index: the S&P 500 holds the three canned equities.
-    host.get_by_role("button", name="Add from").click()
+    host.get_by_role("button", name="Add a list or index").click()
     sheet = page.get_by_role("dialog", name="Add tickers from")
     expect(sheet).to_be_visible()
     sheet.get_by_role("tab", name="Index").click()
@@ -89,7 +89,7 @@ def test_a_trader_saves_a_list_and_adds_it_into_another_form(browse, stack, view
     page = v.go("/universes")
     page.get_by_role("button", name="New universe").click()
     other = ticker_field(page)
-    field_host(other).get_by_role("button", name="Add from").click()
+    field_host(other).get_by_role("button", name="Add a list or index").click()
     sheet = page.get_by_role("dialog", name="Add tickers from")
     expect(sheet.get_by_role("tab", name="My lists")).to_have_attribute("aria-selected", "true")
     sheet.get_by_role("radio", name=re.compile(rf"^{re.escape(name)}")).click()

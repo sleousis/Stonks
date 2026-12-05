@@ -152,7 +152,17 @@ describe('ChartPage', () => {
     expect(el.querySelector('h1')?.textContent).toContain('UP.US');
     // The last close as the headline figure, and a standfirst from the data.
     expect(el.querySelector('.quote .price')?.textContent?.trim()).toMatch(/^[\d,]+\.\d{2}$/);
-    expect(el.querySelector('.standfirst')?.textContent).toMatch(/^(Up|Down) [\d.]+% over 1Y/);
+    // F120: the range and the last close date, not the move the figure shows.
+    expect(el.querySelector('.standfirst')?.textContent).toMatch(
+      /^Daily candles over 1Y, last close /,
+    );
+    // F66: on phones the drawing toggles fold behind Layers, which counts what is drawn.
+    const layers = el.querySelector<HTMLButtonElement>('.layers-toggle')!;
+    expect(layers.getAttribute('aria-expanded')).toBe('false');
+    expect(layers.textContent).toContain('5 on');
+    layers.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#chart-layers')?.classList).toContain('open');
     expect(el.textContent).toContain('trend is up');
     // Strategies by name, never by raw id (UX-27).
     expect(el.textContent).toContain('Momentum 3fa9');

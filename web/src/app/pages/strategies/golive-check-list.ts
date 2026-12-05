@@ -6,7 +6,7 @@ import { checklistItems, traderChecks } from '../../shared/golive-checks';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { StatusPill } from '../../shared/ui/status-pill';
 
-/** Where the go-live check read the trial result from, in plain words. */
+/** Where the approval check read the trial result from, in plain words. */
 export function sourceWords(source: GoLiveReport['source']): string {
   if (source === 'shadow') return 'its own test book';
   if (source === 'portfolio') return 'the shared portfolio';
@@ -14,7 +14,7 @@ export function sourceWords(source: GoLiveReport['source']): string {
 }
 
 /**
- * The go-live check of one strategy as a trader reads it (R13): how many
+ * The approval check of one strategy as a trader reads it (R13): how many
  * checks pass, then each failing check in one plain sentence with how to fix
  * it. The checklist a reviewer reads before approving folds away below (it
  * never changes the verdict). The strategy page's Review tab.

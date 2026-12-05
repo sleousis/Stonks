@@ -56,7 +56,7 @@ def test_first_sign_in_enrols_totp_then_signs_in_with_a_code(browse, stack, view
     expect(heading.or_(not_now).first).to_be_visible()
     if not_now.is_visible():
         not_now.click()
-    expect(heading).to_contain_text(f"Hello, New {viewport.title()}")
+    expect(heading).to_have_text("Today")
 
     sign_out(v)
     expect(page).to_have_url(re.compile(r"/login"))
@@ -67,8 +67,112 @@ def test_first_sign_in_enrols_totp_then_signs_in_with_a_code(browse, stack, view
     v.check_page("login-verify")
     page.get_by_role("textbox", name="Code").fill(person.code())
     page.get_by_role("button", name="Continue").click()
-    expect(page.get_by_role("heading", level=1)).to_contain_text("Hello")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Today")
     assert pyotp.TOTP(person.totp_secret).now()
+
+
+def test_sign_in_from_the_landing_ticket_through_the_second_factor(browse, stack, viewport):
+    """F26, F27: the landing page's ticket takes the password, names the next
+    step in words, and hands the code to /login, which lands on Today."""
+    person = stack.add_person("trader", f"door-{viewport}@e2e.test", "Door Trader")
+    person.totp_secret = pyotp.random_base32()
+    enrol(stack, person)
+    v: Visit = browse()
+    page = v.go("/")
+    expect(page).to_have_url(re.compile(r"/landing"))
+    ticket = page.locator("section.signin")
+    expect(ticket.get_by_role("heading", name="Sign in")).to_be_visible()
+    # A sign-in door is neither paper nor live money: no mode stamp on it.
+    expect(ticket.locator("app-mode-stamp")).to_have_count(0)
+    expect(ticket).to_contain_text("asked for a code from your authenticator app next")
+
+    # Required fields: nothing is sent, both fields say what is missing.
+    ticket.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_label("Email")).to_have_attribute("aria-invalid", "true")
+    expect(page.get_by_label("Password")).to_have_attribute("aria-invalid", "true")
+    expect(page).to_have_url(re.compile(r"/landing"))
+
+    # A wrong password is refused on the ticket, in words.
+    v.guard.expect_refusal(401, r"/api/auth/login$", "a wrong password is refused")
+    page.get_by_label("Email").fill(person.email)
+    page.get_by_label("Password").fill("not-the-password")
+    ticket.get_by_role("button", name="Sign in").click()
+    expect(ticket.get_by_role("alert")).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/landing"))
+    v.check_page("landing-refused")
+
+    page.get_by_label("Password").fill(person.password)
+    ticket.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(re.compile(r"/login\?.*step=code"))
+    code = page.get_by_role("textbox", name="Code")
+    expect(code).to_be_visible()
+    expect(page.locator("app-mode-stamp")).to_have_count(0)
+    v.check_page("login-code-from-landing")
+    code.fill(person.code())
+    page.get_by_role("button", name="Continue").click()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Today")
+    expect(page).not_to_have_url(re.compile(r"/(login|landing)"))
+    v.check_page("today-after-landing")
+
+
+#: Old addresses (bookmarks, links in notifications) and where they land now.
+MOVED_FOR_ADMINS: tuple[tuple[str, str, str], ...] = (
+    ("/dashboard", r"/health$", "Health"),
+    ("/leaderboard", r"/strategies\?view=ranked$", "Strategies"),
+    ("/paper", r"/strategies\?view=on-trial$", "Strategies"),
+    ("/shadow", r"/strategies\?view=on-trial$", "Strategies"),
+    ("/go-live", r"/strategies\?view=review$", "Strategies"),
+    ("/trades", r"/journal\?tab=costs$", "Journal"),
+    ("/tickets", r"/orders/approvals$", "Orders"),
+    ("/approvals", r"/orders/approvals$", "Orders"),
+    ("/orders/drafts", r"/orders/approvals$", "Orders"),
+    ("/settings", r"/profile#display$", "Profile"),
+    ("/settings?tab=system", r"/ops/settings$", "System settings"),
+    ("/settings?tab=risk", r"/going-live#limits$", "Going live"),
+    ("/profile/live/pf_default", r"/going-live\?portfolio=pf_default$", "Going live"),
+)
+MOVED_FOR_TRADERS: tuple[tuple[str, str, str], ...] = (
+    ("/settings", r"/profile#display$", ""),
+    ("/leaderboard", r"/strategies\?view=ranked$", "Strategies"),
+    ("/trades", r"/journal\?tab=costs$", "Journal"),
+    ("/tickets", r"/orders/approvals$", "Orders"),
+)
+
+
+def test_old_addresses_land_on_their_new_pages(browse, stack, viewport):
+    """The simpler structure moved pages; every old address still works."""
+    from tests.e2e.stack import ACTIVE_IDS
+
+    admin = browse(stack.admin)
+    admin.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
+    for old, lands, title in MOVED_FOR_ADMINS:
+        page = admin.go(old)
+        expect(page, f"{old} for an admin").to_have_url(re.compile(lands))
+        heading = page.get_by_role("heading", level=1)
+        expect(heading, f"{old} for an admin").to_have_text(title)
+    sid = ACTIVE_IDS["AAA.US"]
+    page = admin.go(f"/go-live?strategy={sid}")
+    expect(page).to_have_url(re.compile(rf"/strategies/{sid}\?tab=review$"))
+    # Model versions moved under Strategies; the old address still opens it.
+    page = admin.go("/ops/models")
+    expect(page).to_have_url(re.compile(r"/strategies/models$"))
+    expect(page.get_by_role("heading", level=1)).to_be_visible()
+    admin.check_page("moved-model-versions")
+
+    trader = browse(stack.trader)
+    for old, lands, title in MOVED_FOR_TRADERS:
+        page = trader.go(old)
+        expect(page, f"{old} for a trader").to_have_url(re.compile(lands))
+        heading = page.get_by_role("heading", level=1)
+        if title:
+            expect(heading, f"{old} for a trader").to_have_text(title)
+        else:
+            expect(heading).to_be_visible()
+    # To review is for admins: a trader asking for it gets the All view.
+    page = trader.go("/go-live")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Strategies")
+    expect(page.locator("main")).not_to_contain_text("No access")
+    trader.check_page("moved-review-for-a-trader")
 
 
 def sign_out(v: Visit) -> None:
@@ -180,14 +284,17 @@ def test_lab_opens_on_a_simple_test_in_plain_words(browse, stack, viewport):
     # Plain names and summaries, never code docstrings or class names.
     expect(simple).not_to_contain_text(":meth:")
     expect(simple).not_to_contain_text("BuyAndHold")
-    # Six strategies show first; Show all opens the rest of the catalog.
-    more = simple.get_by_role("button", name=re.compile(r"^Show all \d+ strategies"))
-    if more.count():
-        more.click()
+    # F57: the basket comes first, and the picker starts folded on Buy and
+    # hold. Change opens it; Show all opens the rest of the catalog.
+    simple.get_by_role("button", name=re.compile(r"^Change strategy")).click()
+    expect(
+        simple.get_by_role("searchbox", name=re.compile(r"^Search \d+ strategies"))
+    ).to_be_visible()
+    simple.get_by_role("button", name=re.compile(r"^Show all \d+ strategies")).click()
     expect(simple.get_by_role("radio", name=re.compile(r"^Moving average trend\b"))).to_be_visible()
     # One button; a missing choice is named in plain words.
     simple.get_by_role("button", name="Test it").click()
-    expect(simple).to_contain_text("Pick a strategy.")
+    expect(simple).to_contain_text("Enter at least one ticker.")
     v.check_page("lab-simple-test")
 
 
@@ -307,7 +414,8 @@ def run_real_tick(v: Visit, as_of: str, ticker: str) -> None:
     add_tickers(ticker_field(page), [ticker])
     page.get_by_role("button", name="Start paper run", exact=True).click()
     dialog = page.get_by_role("dialog", name="Trading run ticket")
-    dialog.get_by_role("textbox").fill("simulated")
+    # F79: a paper run is one click on its PAPER ticket, nothing typed.
+    expect(dialog.get_by_role("textbox")).to_have_count(0)
     dialog.get_by_role("button", name="Start paper run").click()
 
 
@@ -403,14 +511,12 @@ def test_kill_switch_blocks_orders_until_resumed_with_a_fresh_code(
     # phrase, the reason filled in. The server still asks for a fresh code.
     expect(dialog.locator("#resume-typed")).to_have_count(0)
     expect(dialog.locator("#resume-reason")).to_have_count(0)
-    # The stale code comes back as 403 step_up_required, and the console asks.
-    v.guard.expect_refusal(403, r"/api/halts/\d+/resume$", "a stale code asks for a fresh one")
-    dialog.get_by_role("button", name="Resume trading").click()
-    step_up = page.locator(
-        "dialog[open]", has=page.get_by_role("heading", name="Confirm it is you")
-    )
-    step_up.get_by_label("Code from your authenticator app").fill(stack.admin.code())
-    step_up.get_by_role("button", name=re.compile("^(Confirm|Continue|Verify)")).click()
+    # F138: with a stale code the code field sits inside the ticket, and the
+    # ticket sends itself at the sixth digit. No separate code dialog.
+    code = dialog.get_by_label("Code from your authenticator app")
+    expect(code).to_be_visible()
+    v.check_page("halts-resume-ticket")
+    code.fill(stack.admin.code())
     expect(page.locator("main")).to_contain_text("Trading is not halted")
     expect(page.locator("app-session-strip .strip")).to_have_attribute("data-tone", "calm")
 

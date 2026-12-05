@@ -103,7 +103,7 @@ describe('DraftShip', () => {
     // Saving failed, so no register request went out (verify() checks it).
   });
 
-  it('approves with a reason and a hold after the go-live check', async () => {
+  it('approves with a reason and a hold after the approval check', async () => {
     setup(registered('shadow'));
     expect(el.querySelector('[role="switch"]')).toBeNull();
 
@@ -121,7 +121,7 @@ describe('DraftShip', () => {
     (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
     await tick(5);
     fixture.detectChanges();
-    expect(dialogForm(el)?.textContent).toContain('Go-live check passed');
+    expect(dialogForm(el)?.textContent).toMatch(/(Go-live|Approval) check passed/);
     expect(el.querySelector('app-mode-stamp')?.textContent).toContain('PAPER');
     expect(isHoldDialog(el)).toBe(true);
     answerDialog(fixture, { reason: 'Shadow run looked right' });
@@ -197,7 +197,7 @@ describe('DraftShip', () => {
       setup(registered('shadow'), true, 'trader');
       const labels = [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
       expect(labels).not.toContain(LIFECYCLE.live.label);
-      expect(el.textContent).toContain('An admin approves it after the go-live check.');
+      expect(el.textContent).toContain('An admin approves it after the approval check.');
       expect(el.textContent).toContain('Follow it');
     });
 

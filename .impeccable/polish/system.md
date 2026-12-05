@@ -5,8 +5,9 @@ Derived from the shipped code (web/src/styles/*, shell/, shared/ui/). Operate su
 ## Rules that never bend
 - Read tokens only (`styles/_tokens.scss`). No raw hex, px font sizes, shadows or z-index in a page.
 - Brass (`--brass`, `--brass-fill`, `--brass-soft`, `.btn-live`, `.live-frame`, LIVE stamp) means real money only. Paper and research stay grey and blue.
-- Every figure (price, qty, %, time, countdown) is `.num` (Geist Mono, tabular). Headline figure: `.headline-figure`, cents in `.minor`.
-- Sides: `<app-side-tag [side]>` (solid B, outlined S). Money mode: `<app-mode-stamp [live] [stage] size="sm|md">`, never a pill.
+- Every figure (price, qty, %, time, countdown) is `.num` (Geist Mono, tabular). Headline figure: `.headline-figure` (Archivo Narrow 600 via `--font-figure`, the only place that face appears), cents in `.minor` (smaller, same ink).
+- Sides: `<app-side-tag [side]>` (solid B: `--up-fill` with `--on-up` letter; outlined S: 1.5px loss border). Money mode: `<app-mode-stamp [live] [stage] size="sm|md">`, never a pill.
+- Tickers: every ticker field is `<app-ticker-input>` (`[single]="true"` for one), never a plain text box. Removable pills carry "Remove <ticker>" with a 44px touch target. Its list action is "Add a list or index"; a submit that reads it awaits `settleTickerFields` (reads the public `pendingChecks`).
 - No cards as page structure, no nested boxes, no eyebrow above a heading, no bar down one side of a box, no gradient text, no modal for a task that needs no protected focus.
 - Copy: plain short English, no em dashes. Keep accessible names the e2e journeys select by (grep tests/e2e first).
 
@@ -18,7 +19,8 @@ Derived from the shipped code (web/src/styles/*, shell/, shared/ui/). Operate su
 | Text: main, secondary, muted | `--ink`, `--ink-2`, `--muted` |
 | You or Stonks acting (primary, current, focus) | `--accent`, `--accent-soft`, `--accent-line`, `--on-accent` |
 | Gain, loss | `--up`/`--up-soft`, `--down`/`--down-soft` (classes `.gain`, `.loss`) |
-| Warning (orange, never brass) | `--warn`, `--warn-soft` |
+| Warning (orange, never brass) | `--warn`, `--warn-soft`; on the ink chrome `--chrome-warn` (Scheduler stopped) |
+| Solid buy side tag | `--up-fill`, `--on-up` |
 | Halt | `--halt`, `--halt-band`, `--halt-rule`, `--on-halt` |
 | Row hover, press | `--hover`, `--pressed` |
 | Overlay depth (only overlays have shadows) | `--shadow-overlay`, `--scrim` |
@@ -38,7 +40,7 @@ Motion: `--dur-fast` 150 (hover, toggles), `--dur-menu` 160 (menus, sheets), `--
 `bp.phone` < 768 (one column, bottom nav, tables become cards), `bp.from-tablet` >= 768, `bp.below-desktop` < 1100, `bp.from-desktop` >= 1100 (two-column bodies, day spine), `bp.from-wide` >= 1280, `bp.coarse` (touch at any width: grow targets to 44). Never write raw media queries.
 
 ## Page frame (the shell gives you this)
-- Sticky ink chrome bar: brand mark (wordmark from 1100px), workspace menu, workspace tabs (scroll with arrow buttons on overflow), search (full field from 1440, icon below), bell, theme, account. Phones: 52px bar pinned, rail scrolls away, bottom nav (Today, Strategies, Orders, Charts, More sheet).
+- Sticky ink chrome bar: brand mark (wordmark from 1100px), workspace menu, workspace tabs (scroll with arrow buttons on overflow), search (full field from 1440, icon below), bell, account. Workspaces: Trade, Markets, Strategies, Portfolio, System (admins); Account lives in the avatar menu. A nav item's `also` lists old addresses it holds. Phones: 52px bar pinned, rail scrolls away, bottom nav (Today, Orders with badge, Strategies, Portfolio, More sheet = the site map).
 - Session rail on every page: portfolio picker with PAPER/LIVE stamp, session phase, day spine (desktop), next trading run countdown, Stop trading (brass ring when live). Phones: row 1 picker + red Stop, row 2 one quiet status line. Halts turn it red and add the halt band. Pages never draw their own session or halt strip.
 - `main` is max 1440 wide with the gutter and safe areas; on phones it clears the bottom nav. Do not add page-level horizontal padding or max-width again.
 
@@ -68,19 +70,22 @@ The only three boxes: `.sheet-box` (raise, radius 10), `.callout` (sunk; `data-t
 - Data sets: `<app-data-table [rows] [columns] caption="..." [rowKey] [pageSize] [initialSort] [total] [offset] [busy] emptyMessage>` with `<ng-template appCell="key" [appCellOf]="rows" let-row>`. Column `mobile`: `title` (card name), `figure` (right of name), `inline` (under name, no label), `show` (labelled pair, default), `hide`. Every table must set one `title` column and pick `figure`/`hide` deliberately: phones get cards, not a squeezed table. `wrap: true` for long text. Column picker: `<app-columns-picker [columns] storageKey [defaultHidden] (hiddenChange)>`.
 - Hand-built tables: `table.table` (headers 36px, rows `--row-h`, `.num`/`.end` cells right aligned). Wrap in `<div class="table-scroll" tabindex="0" role="region" aria-label="...">` so it scrolls inside itself on phones, never the page. Both `.table-scroll` and the data table fade their edges while they scroll sideways (a scroll-driven mask in `_tables.scss`). A `wrap: true` column drops its two-line height in phone cards. Header help tips follow their label in every column.
 - Simple rows: `ul.row-list > li` with `.row-main`, `.row-meta`, `.row-figure`. Label/value facts: `dl.fact-list`. Links inside tables: `.table-link` (ink, underline on hover; on touch a quiet `--rule-control` underline and a 44px hit area that keeps the row height).
-- Filters: `.filter-pills > .filter-pill` (scroll in one row on phones), `<app-segmented label [options] [(value)] emphasis>`, `<app-watchlist-filter>`. In-page tabs: `<app-page-tabs [tabs] label [(selected)] variant="main|sub">`.
+- Filters: `.filter-pills > .filter-pill` (scroll in one row on phones), `<app-segmented label [options] [(value)] emphasis>`, `<app-watchlist-filter>`. In-page tabs: `<app-page-tabs [tabs] label [(selected)] variant="main|sub">`. Link tabs match by path (exact, or prefix with `exact: false`) and ignore query params unless the tab names some; any tab can carry a `badge` count.
 
 ## States
 - Loading: `<app-loading-state label="Loading positions" [rows]="5" />` (skeleton in final shape; spinners only inside a working button). Keep the final height to avoid layout shift.
 - Empty: `<app-empty-state title message icon="chart|orders|inbox|check|search|plug|pause|doc" tone="default|good" compact>` with a next action projected inside. Teach the next step; never "Nothing here".
 - Error: `<app-error-state [error] title (retry)>` names the problem and offers retry. Job errors: `<app-job-failure [text] [detail]>`. Long jobs: `<app-job-progress [handle] label [result]>`.
 - Permission: `<app-permission-note permission="...">`. No portfolio: `<app-no-book>`. Offline: the shell swaps in `app-offline-page`.
+- Checks: `<app-check-list label [items]>` over `shared/check-status` (passed, failed, not run). Sum a list with its one sentence; "All good" only when every check ran and passed.
+- Toasts: `toasts.success|info|error(text, { action: { label, link | run } })`; an action keeps the toast 10s or more. Use it for Undo, View, Reload.
 
 ## Forms
 `.form-grid` (`.form-grid-2` two columns from 1024) of `.field` (label, `.input`, hint, error). Inputs are 40px (44 and 16px text on phones, so iOS does not zoom). `.check`, `.switch-control`. Strategy parameters: `<app-param-form [params] [(values)] idPrefix [showErrors]>`. Validate inline next to the field, keep input on error, disable submit while busy.
 
 ## Dialogs and confirmations
 - `<app-sheet [open] labelledBy describedBy [wide] (dismiss)>` with `form.sheet-form`, `h2`, `.sheet-message`, `.sheet-actions`: centred on wide screens, full-screen on phones with actions pinned at the bottom.
+- Halts: `<app-resume-sheet>` (`resume` or `clear`) is the one ticket to end a halt, from the red bar for every role (`[allHaltsLink]="true"` adds "See all halts") and on Stop and resume.
 - Global confirm: `ConfirmService` renders `<app-confirm-dialog>` (shell owns it). Typed phrase: `<app-typed-confirm phrase inputId [(value)]>`. Hold to confirm: `<app-hold-button label tone [disabled] (confirmed)>`. Money confirmations use `.ticket` with a mode stamp; the live confirm is `.btn-live`.
 - Prefer inline disclosure over a modal when the task needs no protected focus.
 

@@ -149,4 +149,11 @@ describe('options view helpers', () => {
       validation: false,
     });
   });
+
+  it('keeps bid, ask, IV and delta when not every column is asked for (F74)', () => {
+    const { calls, puts } = chainLayout('both', false);
+    expect(puts.map((c) => c.short)).toEqual(['Bid', 'Ask', 'IV', 'Delta']);
+    expect(calls.map((c) => c.short)).toEqual(['Delta', 'IV', 'Ask', 'Bid']);
+    expect(chainLayout('calls', false).puts).toHaveLength(4);
+  });
 });

@@ -343,6 +343,10 @@ def build_stack(
         # A second factor counts as fresh for 15 s only, so the kill switch
         # journey sees the step-up prompt without waiting ten minutes.
         "STONKS_AUTH_STEP_UP_MINUTES": "0.25",
+        # Every journey signs in from 127.0.0.1, and several refuse a wrong
+        # password or code on purpose. The per-IP limit of 5 would lock out
+        # later journeys on the same stack; the limit itself has unit tests.
+        "STONKS_AUTH_MAX_FAILURES": "100",
     }
     for name, value in (env or {}).items():
         if value is None:

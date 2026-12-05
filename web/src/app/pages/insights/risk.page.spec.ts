@@ -113,7 +113,15 @@ describe('RiskPage', () => {
     expect(text).not.toContain('No limit set');
     expect(text).not.toContain('VaR misses');
     expect(limits.querySelectorAll('.limit-over').length).toBeGreaterThan(0);
-    expect(el.textContent).toContain('No limit on sector');
+    // F19: the limits that apply lead, then your own, then what is not limited.
+    const text2 = el.textContent ?? '';
+    expect(text2).toContain('System limits apply:');
+    expect(text2.indexOf('System limits apply:')).toBeLessThan(
+      text2.indexOf('Not limited by the system: sector'),
+    );
+    expect(text2).toContain('You have set none of your own.');
+    const link = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('stricter'));
+    expect(link?.getAttribute('href')).toBe('/going-live#limits');
   });
 
   it('shows no empty list when no limit is set, only the one line (PB-02)', async () => {
@@ -126,7 +134,8 @@ describe('RiskPage', () => {
     } as unknown as typeof POLICY;
     await flushAll();
     expect(el.querySelector('.limits')).toBeNull();
-    expect(el.textContent).toContain('No limit on the largest holding');
+    expect(el.textContent).not.toContain('System limits apply:');
+    expect(el.textContent).toContain('Not limited by the system: the largest holding');
   });
 
   it('keeps the strategy table short enough to fit', async () => {
@@ -193,10 +202,14 @@ describe('RiskPage', () => {
     expect(largest.querySelector('.yours')?.textContent).toContain('Your limit');
     const positions = rows.find((r) => r.textContent?.includes('Open positions'))!;
     expect(positions.querySelector('.yours')).toBeNull();
-    const hint = el.querySelector('.limits + .hint')?.textContent ?? '';
-    expect(hint).toContain('Rows marked Your limit');
-    expect(hint).toContain('Buys worth less than $250.00 are skipped');
-    expect(el.querySelector('a[href="/settings?tab=risk"]')?.textContent).toContain('risk limits');
+    expect(el.querySelector('.limits + .mine')?.textContent).toContain('Rows marked Your limit');
+    expect(el.querySelector('.mine + .hint')?.textContent).toContain(
+      'Buys worth less than $250.00 are skipped',
+    );
+    // Your own limits live on Going live now (F3).
+    expect(el.querySelector('a[href="/going-live#limits"]')?.textContent).toContain(
+      'Change your limits',
+    );
   });
 
   it('names each strategy part in words, not by id', async () => {

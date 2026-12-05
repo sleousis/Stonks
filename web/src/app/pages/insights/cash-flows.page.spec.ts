@@ -106,13 +106,12 @@ describe('CashFlowsPage', () => {
     fixture.detectChanges();
   }
 
-  it('shows the returns without flows and every deposit and withdrawal, newest first', async () => {
+  it('is a ledger of every deposit and withdrawal, newest first (F20)', async () => {
     await render();
-    const tiles = el.querySelector('.tiles')!.textContent!;
-    expect(tiles).toContain('Time-weighted return');
-    expect(tiles).toContain('Money-weighted return');
-    expect(tiles).toContain('+8.5%');
-    expect(tiles).toContain('+$5,000.00');
+    // The two returns live on Overview: no repeated figures or worked example here.
+    expect(el.querySelector('.tiles')).toBeNull();
+    expect(el.querySelector('#two-returns')).toBeNull();
+    expect(el.querySelector('app-page-header')!.textContent).toContain('in net');
     const rows = [...el.querySelectorAll('tbody tr')].map((r) => r.textContent ?? '');
     expect(rows[0]).toContain('Withdrawal');
     expect(rows[0]).toContain('-$250.00');

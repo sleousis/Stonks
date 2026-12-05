@@ -42,7 +42,9 @@ def _trader(stack: Stack, viewport: str, tag: str) -> Person:
     person.totp_secret = pyotp.random_base32()
     box = SecretBox.from_env(stack.env)
     sealed = box.seal(person.totp_secret.encode(), aad=f"users.totp_secret:{person.user_id}")
-    day = stack.market_end - timedelta(days=1)
+    # Before the stack's tick days: a seeded run counts as a real trading
+    # run, and the run form refuses a real run dated behind the last one.
+    day = stack.market_end - timedelta(days=21)
     while day.weekday() >= 5:
         day -= timedelta(days=1)
     with SqliteState(stack.data_dir / "state.sqlite") as state:
@@ -144,13 +146,16 @@ def test_a_trader_records_a_deposit_and_sets_up_tax(browse, stack, viewport):
     # The money format follows the browser's locale ("+$500.00", "+US$500.00").
     expect(flows).to_contain_text(DEPOSIT)
     expect(flows).to_contain_text("Recorded here")
-    expect(page.locator(".tiles")).to_contain_text(DEPOSIT)
+    # F20: a ledger, no stat tiles. The standfirst says the net once.
+    expect(page.locator("app-page-header")).to_contain_text("1 deposit or withdrawal")
+    expect(page.locator("app-page-header")).to_contain_text(DEPOSIT)
     v.check_page("cash-flows")
 
     page.get_by_role("link", name="Tax", exact=True).click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Tax")
     # A paper portfolio: nothing is locked, so no lock note.
-    expect(page.get_by_role("textbox", name="Base currency")).to_have_value("USD")
+    # F80: the base currency is a select, never free text.
+    expect(page.get_by_role("combobox", name="Base currency")).to_have_value("USD")
     expect(page.locator(".locked")).to_have_count(0)
     page.get_by_role("radio", name="Specific lots").click()
     page.get_by_role("button", name="Save settings").click()

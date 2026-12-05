@@ -8,6 +8,7 @@ import { provideRouter } from '@angular/router';
 
 import type { TaxSettingsView, TaxYearView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
@@ -118,6 +119,8 @@ describe('TaxPage', () => {
     expect(radio('United States').getAttribute('aria-checked')).toBe('true');
     expect(el.textContent).toContain('Wash sale adjustment');
     expect(saveButton().disabled).toBe(true);
+    // F127: a disabled Save says why.
+    expect(el.textContent).toContain('No changes to save.');
 
     radio('Specific lots').click();
     fixture.detectChanges();
@@ -142,7 +145,7 @@ describe('TaxPage', () => {
     const note = el.querySelector('.locked')!;
     expect(note.textContent).toContain('locked while this portfolio trades real money');
     expect(note.textContent).toContain('Broker paper');
-    expect(note.querySelector('a[href="/profile/live/pf_1"]')).not.toBeNull();
+    expect(note.querySelector('a[href="/going-live?portfolio=pf_1"]')).not.toBeNull();
     expect(el.querySelector<HTMLInputElement>('#tax-base')!.disabled).toBe(true);
     // Where you file shows as text, not as choices; the lot method can still change.
     expect(radio('European Union')).toBeUndefined();
@@ -156,18 +159,28 @@ describe('TaxPage', () => {
     expect(el.querySelector<HTMLInputElement>('#tax-base')!.disabled).toBe(false);
   });
 
-  it('hides wash sales outside the US and checks the currency code', async () => {
+  it('hides wash sales outside the US', async () => {
     await render();
     radio('European Union').click();
     fixture.detectChanges();
     expect(el.textContent).not.toContain('Wash sale adjustment');
-    const base = el.querySelector<HTMLInputElement>('#tax-base')!;
-    base.value = 'eu';
-    base.dispatchEvent(new Event('input'));
+  });
+
+  it('picks the base currency from a list and asks before changing it (F80)', async () => {
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    await render();
+    const base = el.querySelector<HTMLSelectElement>('select#tax-base')!;
+    expect([...base.options].map((o) => o.value)).toContain('EUR');
+    base.value = 'EUR';
+    base.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
-    expect(el.textContent).toContain('Enter a three-letter currency code');
+    await tick();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect((confirm.mock.calls[0][0] as { message: string }).message).toContain(
+      'show in EUR instead of USD',
+    );
+    // Declined: nothing is sent.
     http.expectNone({ method: 'PUT' });
   });
 

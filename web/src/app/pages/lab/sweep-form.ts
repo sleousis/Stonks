@@ -13,7 +13,7 @@ import type { IntervalInfo, StrategyClassInfo, SweepRequest, UniverseView } from
 import { SessionService } from '../../core/auth/session.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
-import { SUITES, parseTickers, withUnresolved } from './lab-requests';
+import { SUITES, parseTickers, strategyTitle, withUnresolved } from './lab-requests';
 import { COMMON_INTERVALS } from './window-fields';
 import {
   type SweepForm,
@@ -38,6 +38,8 @@ export class SweepFormView {
   readonly submitted = output<SweepRequest>();
 
   private readonly session = inject(SessionService);
+  /** Each strategy by its plain title ("Buy and hold"), never its code id. */
+  protected readonly title = strategyTitle;
   protected readonly canRun = computed(() => this.session.can('lab.run'));
 
   protected readonly suites = SUITES.filter((s) => s.id !== 'custom');

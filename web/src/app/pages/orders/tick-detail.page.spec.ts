@@ -224,9 +224,7 @@ describe('TickDetailPage', () => {
     const link = fills.querySelector<HTMLAnchorElement>('.panel-head a')!;
     expect(link.textContent).toContain('200 of 340');
     expect(link.getAttribute('href')).toBe('/orders/fills?tick=t1');
-    expect(fills.querySelector('td a[href="/trades/orders/o0"]')?.textContent).toContain(
-      'View order',
-    );
+    expect(fills.querySelector('td a[href="/orders/o0"]')?.textContent).toContain('View order');
   });
 
   it('shows no cap link when every fill fits', async () => {

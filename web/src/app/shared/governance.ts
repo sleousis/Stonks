@@ -9,7 +9,7 @@ import {
   type StatusChangeTicket,
 } from './ui/status-change-dialog';
 
-/** The go-live check refused the approval (the API answers 409). */
+/** The approval check refused the approval (the API answers 409). */
 export function isGoLiveRefusal(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 409;
 }
@@ -144,7 +144,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
     if (gate.status === 'fulfilled') report = gate.value;
     else {
       note =
-        `Could not run the go-live check first (${errorMessage(gate.reason)}). ` +
+        `Could not run the approval check first (${errorMessage(gate.reason)}). ` +
         'The server still applies it when you approve it.';
     }
     if (steps.broker) {
@@ -192,7 +192,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
   const override = await dialog.open({
     title: steps.overrideFirst
       ? `Approve ${name} without passing the check?`
-      : `The go-live check refused ${name}`,
+      : `The approval check refused ${name}`,
     message:
       `${refusal ? `${refusal} ` : ''}Approving anyway lets people follow it without the ` +
       'evidence the check asks for. ' +

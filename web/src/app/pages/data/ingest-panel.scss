@@ -62,3 +62,9 @@
 :host > .page-section {
   height: 100%;
 }
+
+.basket-note {
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

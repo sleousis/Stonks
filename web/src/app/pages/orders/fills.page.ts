@@ -10,8 +10,10 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { FillView } from '../../api/models';
+import type { FillView, TickRun } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
+import { TicksService } from '../../api/ticks.service';
+import { formatDate } from '../../core/format/format';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -19,6 +21,19 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SideTag } from '../../shared/ui/side-tag';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { tickMode } from './tick-mode';
+
+/** How many recent runs the Trading run filter lists. */
+const RUN_CHOICES = 30;
+
+/** "Mon 30 Nov, paper": a run as its trading day and where its orders went. */
+export function runChoiceLabel(run: TickRun): string {
+  const day = formatDate(run.as_of ?? run.started_at);
+  const mode = tickMode(run.summary);
+  const where =
+    mode === 'dry' ? 'dry run' : mode === 'live' ? 'live' : mode === 'paper' ? 'paper' : '';
+  return where ? `${day}, ${where}` : day;
+}
 
 const PAGE_SIZE = 50;
 
@@ -41,7 +56,11 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
   { key: 'filled_at', label: 'Filled', format: 'datetime' },
 ];
 
-/** Fills received for orders, filtered from the server; filters live in the URL. */
+/**
+ * Fills received for orders, filtered from the server; filters live in the
+ * URL. The run is picked from the recent runs by day and mode, never typed
+ * as an id (F70); an order's fills come from its page (`?order=`, a chip).
+ */
 @Component({
   selector: 'app-fills-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -97,23 +116,17 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
           />
           <div class="field">
             <label for="ff-tick">Trading run</label>
-            <input
+            <select
               id="ff-tick"
               class="input"
-              placeholder="Any run"
               [value]="tick() ?? ''"
               (change)="setFilter('tick', $any($event.target).value)"
-            />
-          </div>
-          <div class="field">
-            <label for="ff-order">Order</label>
-            <input
-              id="ff-order"
-              class="input"
-              placeholder="Any order"
-              [value]="order() ?? ''"
-              (change)="setFilter('order', $any($event.target).value)"
-            />
+            >
+              <option value="">Any run</option>
+              @for (r of runOptions(); track r.value) {
+                <option [value]="r.value" [selected]="r.value === tick()">{{ r.label }}</option>
+              }
+            </select>
           </div>
           @if (hasFilters()) {
             <button type="button" class="btn btn-ghost clear" (click)="clearFilters()">
@@ -130,6 +143,28 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
             <span class="count">{{ p.total }} matching</span>
           }
         </h2>
+        @if (order()) {
+          <!-- From an order's page: one order's fills, as a chip to clear. -->
+          <span class="chip">
+            One order
+            <button
+              type="button"
+              class="chip-clear"
+              aria-label="Show fills of every order"
+              (click)="setFilter('order', '')"
+            >
+              <svg
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M3 3l6 6M9 3l-6 6" />
+              </svg>
+            </button>
+          </span>
+        }
       </header>
 
       @let p = page();
@@ -143,7 +178,7 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
           [title]="hasFilters() ? 'No fills match these filters' : 'No fills yet'"
           [message]="
             hasFilters()
-              ? 'Clear a filter. Ids must match exactly.'
+              ? 'Clear a filter or pick another run.'
               : 'Fills are recorded when a real trading run (not a dry run) sends orders the broker fills.'
           "
         >
@@ -178,9 +213,7 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
               }
             </ng-template>
             <ng-template appCell="order_client_id" [appCellOf]="p.items" let-f>
-              <a class="cell-link" [routerLink]="['/trades/orders', f.order_client_id]"
-                >View order</a
-              >
+              <a class="cell-link" [routerLink]="['/orders', f.order_client_id]">View order</a>
             </ng-template>
           </app-data-table>
         }
@@ -191,6 +224,7 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
 })
 export class FillsPage {
   private readonly ordersApi = inject(OrdersService);
+  private readonly ticksApi = inject(TicksService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -212,9 +246,9 @@ export class FillsPage {
     JSON.stringify({ ...this.filters(), portfolio: this.portfolioCtx.selectedId() }),
   );
   protected readonly hasFilters = computed(() => Object.values(this.filters()).some(Boolean));
-  /** How many filters are set, on the phone Filter button. */
+  /** How many of the folded fields are set, on the phone Filter button. */
   protected readonly filterCount = computed(
-    () => Object.values(this.filters()).filter(Boolean).length,
+    () => [this.ticker(), this.tick()].filter(Boolean).length,
   );
   /** Phones: the filter fields stay folded until Filter is tapped. */
   protected readonly filtersOpen = signal(false);
@@ -232,6 +266,27 @@ export class FillsPage {
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepLatest(this.fills);
   protected readonly auto = autoRefresh(() => [this.fills]);
+
+  /** Recent runs for the Trading run filter; quiet, the filter just lists fewer. */
+  private readonly runs = resource({
+    loader: async () => {
+      try {
+        return (await this.ticksApi.list({ limit: RUN_CHOICES })).items;
+      } catch {
+        return [] as TickRun[];
+      }
+    },
+  });
+  protected readonly runOptions = computed(() => {
+    const list = this.runs.hasValue() ? this.runs.value() : [];
+    const options = list.map((r) => ({ value: r.id, label: runChoiceLabel(r) }));
+    const picked = this.tick();
+    // A run from a link that is not among the recent ones stays listed.
+    if (picked && !options.some((o) => o.value === picked)) {
+      options.push({ value: picked, label: 'An older run' });
+    }
+    return options;
+  });
 
   protected setFilter(name: 'ticker' | 'tick' | 'order', raw: string): void {
     let value: string | null = raw.trim() || null;

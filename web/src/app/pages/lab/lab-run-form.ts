@@ -109,7 +109,7 @@ export class LabRunFormView {
   readonly tickers = input<string | null>(null);
   /**
    * Fields to start from, over the defaults: a prefilled re-run of a finished
-   * run, or `?preset=promotion` from a go-live check. A new object refills the form.
+   * run, or `?preset=promotion` from a approval check. A new object refills the form.
    */
   readonly prefill = input<Partial<LabRunForm> | null>(null);
   readonly busy = input(false);
