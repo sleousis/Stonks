@@ -47,6 +47,15 @@ cli = "stonks schedule run-now"
 mcp = { limited = "operator job, run by the backfill_topup scheduler job" }
 
 [[capability]]
+id = "ingest.backfill_app"
+domain = "data"
+title = "Run the full backfill inside the app: start, pause, resume and read its progress"
+routes = ["GET /api/ingest/backfill/status", "POST /api/ingest/backfill/start", "POST /api/ingest/backfill/pause", "POST /api/ingest/backfill/resume"]
+console = { limited = "operator job for admins, run from the CLI or started with the app (run_in_app, auto_start)" }
+cli = ["stonks ingest backfill start", "stonks ingest backfill pause", "stonks ingest backfill resume"]
+mcp = "backfill_status"
+
+[[capability]]
 id = "ingest.runs"
 domain = "data"
 title = "Ingest run history"

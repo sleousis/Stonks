@@ -8,6 +8,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | Tool | Kind | Needs confirm |
 |------|------|---------------|
 | [`add_journal_note`](#add_journal_note) | job | no |
+| [`backfill_status`](#backfill_status) | read | no |
 | [`backtest_draft`](#backtest_draft) | job | no |
 | [`cancel_job`](#cancel_job) | job | no |
 | [`cancel_order`](#cancel_order) | guarded | yes |
@@ -211,6 +212,14 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 ## Read tools
 
 Only issue GETs. Safe to call any time.
+
+### `backfill_status`
+
+Progress of the full EODHD backfill (admins): per phase units done, failed, waiting to retry and left, today's calls, the days left at the daily budget, and whether the backfill inside the app is running or paused.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
 
 ### `check_factor_expression`
 

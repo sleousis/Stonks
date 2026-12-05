@@ -203,6 +203,10 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| POST | `/api/ingest/backfill/pause` | Pause Backfill | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
+| POST | `/api/ingest/backfill/resume` | Resume Backfill | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
+| POST | `/api/ingest/backfill/start` | Start Backfill | `operations.run` | [BackfillStartRequest](#backfillstartrequest) | [BackfillStatusView](#backfillstatusview) |
+| GET | `/api/ingest/backfill/status` | Get Backfill Status | `operations.run` |  | [BackfillStatusView](#backfillstatusview) |
 | POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupRequest](#backfilltopuprequest) | [Job](#job) |
 | GET | `/api/ingest/backfill/topup/{job_id}/result` | Get Backfill Topup Result | sign-in |  | [BackfillTopupView](#backfilltopupview) |
 | GET | `/api/ingest/jobs/{job_id}/result` | Get Ingest Result | sign-in |  | [IngestResultView](#ingestresultview) |
@@ -886,6 +890,63 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `authenticated` | true | no |  |
+
+### BackfillDayView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calls` | integer | yes |  |
+| `day` | date | yes |  |
+| `vendor_limit` | integer \| null | yes |  |
+| `vendor_used` | integer \| null | yes |  |
+
+### BackfillPhaseView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calls` | integer | yes |  |
+| `calls_left` | integer \| null | yes |  |
+| `done` | integer | yes |  |
+| `failed` | integer | yes |  |
+| `listed` | boolean | yes |  |
+| `phase` | string | yes |  |
+| `remaining` | integer | yes |  |
+| `retry` | integer | yes |  |
+| `rows` | integer | yes |  |
+| `title` | string | yes |  |
+
+### BackfillStartRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `budget` | integer \| null | no |  |
+| `exchanges` | list[string] \| null | no |  |
+| `phases` | list[string] \| null | no |  |
+
+### BackfillStatusView
+
+What ``stonks ingest backfill status --json`` prints, plus the job.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calls` | integer | no |  |
+| `calls_left` | integer | yes |  |
+| `daily_budget` | integer | yes |  |
+| `detail` | string \| null | no |  |
+| `error` | string \| null | no |  |
+| `eta_days` | number \| null | yes |  |
+| `last_stop` | string \| null | no |  |
+| `paused` | boolean | yes |  |
+| `phases` | list[[BackfillPhaseView](#backfillphaseview)] | yes |  |
+| `request` | [BackfillStartRequest](#backfillstartrequest) \| null | no |  |
+| `run_in_app` | boolean | yes |  |
+| `running` | boolean | yes |  |
+| `started_at` | date-time \| null | no |  |
+| `state` | "off" \| "idle" \| "running" \| "pausing" \| "paused" \| "finished" \| "stopped" \| "failed" | yes |  |
+| `stopped_at` | date-time \| null | no |  |
+| `today` | [BackfillDayView](#backfilldayview) | yes |  |
+| `units_done` | integer | no |  |
+| `units_failed` | integer | no |  |
 
 ### BackfillTopupRequest
 

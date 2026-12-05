@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from stonks.app.alerts import AlertService
 from stonks.app.assistant import AssistantService
 from stonks.app.assistant_research import ResearchService
+from stonks.app.backfill_job import BackfillJobService
 from stonks.app.backfill_topup import BackfillTopupService
 from stonks.app.backups import BackupService
 from stonks.app.briefings import BriefingService
@@ -238,6 +239,9 @@ class Services:
     briefings: BriefingService
     #: The backfill's daily top-up on the lake-writer lane (``backfill_topup``).
     backfill_topup: BackfillTopupService
+    #: The full backfill as a long-running job of the app (``[ingest.backfill]
+    #: run_in_app``), writing through the lake-writer lane batch by batch.
+    backfill: BackfillJobService
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -337,6 +341,7 @@ class Services:
             calendars=CalendarService(context, runner),
             screener=ScreenerService(context, universes, runner),
             backfill_topup=BackfillTopupService(context, runner),
+            backfill=BackfillJobService(context, runner),
         )
         services.schedule.bind(services)
         return services
@@ -356,6 +361,8 @@ class Services:
             self._user_finder = install(user_strategies_dir(settings))
 
     def shutdown(self, wait: bool = True) -> None:
+        # the backfill stores its batch in flight first, through the lane
+        self.backfill.stop_hosted()
         self.runner.shutdown(wait=wait)
         if self._user_finder is not None:
             uninstall(self._user_finder)

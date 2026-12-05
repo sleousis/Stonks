@@ -90,3 +90,116 @@ def test_run_asks_for_db_init_when_the_reference_tables_are_missing(runner, cli_
     result = runner.invoke(app, ["ingest", "backfill", "run", "--until-budget"])
     assert result.exit_code == 2, result.output
     assert "stonks db init" in result.output
+
+
+# ---- start, pause, resume and status through the running app -----------------------------
+
+_STATUS = {
+    "state": "running",
+    "running": True,
+    "paused": False,
+    "run_in_app": True,
+    "request": {"phases": ["daily"], "exchanges": None, "budget": None},
+    "phases": [
+        {
+            "phase": "daily",
+            "title": "Daily bars",
+            "listed": True,
+            "done": 3,
+            "failed": 0,
+            "retry": 0,
+            "remaining": 7,
+            "calls": 3,
+            "rows": 30,
+            "calls_left": 7,
+        }
+    ],
+    "today": {"day": "2026-12-05", "calls": 3, "vendor_used": None, "vendor_limit": None},
+    "daily_budget": 95_000,
+    "calls_left": 7,
+    "eta_days": 0.0,
+}
+
+
+@pytest.fixture
+def server(monkeypatch):
+    """A fake running app: records each request and answers ``_STATUS``."""
+    import httpx2
+
+    import stonks.cli_backfill as cli_backfill
+    from stonks.scheduling.api_client import SchedulerApiClient
+
+    seen: list[tuple[str, str, bytes]] = []
+    answer: dict = {"status": 200, "body": _STATUS}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append((request.method, request.url.path, request.content))
+        return httpx2.Response(answer["status"], json=answer["body"])
+
+    def client(url: str, token: str | None) -> SchedulerApiClient:
+        return SchedulerApiClient(url, token=token, transport=httpx2.MockTransport(handler))
+
+    monkeypatch.setattr(cli_backfill, "_client", client)
+    monkeypatch.setenv("STONKS_API_TOKEN", "admin-token")
+    return {"seen": seen, "answer": answer}
+
+
+def test_start_asks_the_running_app(runner, cli_env, server):
+    result = runner.invoke(
+        app,
+        ["ingest", "backfill", "start", "--phases", "daily,fx", "--budget", "50000"],
+    )
+    assert result.exit_code == 0, result.output
+    method, path, body = server["seen"][0]
+    assert (method, path) == ("POST", "/api/ingest/backfill/start")
+    assert json.loads(body) == {"phases": ["daily", "fx"], "budget": 50000}
+    assert "running" in result.output
+
+
+def test_pause_and_resume_ask_the_running_app(runner, cli_env, server):
+    assert runner.invoke(app, ["ingest", "backfill", "pause"]).exit_code == 0
+    assert runner.invoke(app, ["ingest", "backfill", "resume"]).exit_code == 0
+    paths = [(m, p) for m, p, _ in server["seen"]]
+    assert paths == [
+        ("POST", "/api/ingest/backfill/pause"),
+        ("POST", "/api/ingest/backfill/resume"),
+    ]
+
+
+def test_an_api_refusal_is_shown(runner, cli_env, server):
+    server["answer"].update(
+        status=409, body={"title": "Conflict", "detail": "set run_in_app = true"}
+    )
+    result = runner.invoke(app, ["ingest", "backfill", "start"])
+    assert result.exit_code == 2
+    assert "run_in_app" in result.output
+
+
+def test_start_needs_the_token(runner, cli_env, server, monkeypatch):
+    monkeypatch.delenv("STONKS_API_TOKEN")
+    result = runner.invoke(app, ["ingest", "backfill", "pause"])
+    assert result.exit_code == 2
+    assert "STONKS_API_TOKEN" in result.output
+
+
+def test_status_with_a_server_reads_the_app(runner, cli_env, server):
+    result = runner.invoke(
+        app, ["ingest", "backfill", "status", "--json", "--server", "http://127.0.0.1:8001"]
+    )
+    assert result.exit_code == 0, result.output
+    assert server["seen"][0][:2] == ("GET", "/api/ingest/backfill/status")
+    assert json.loads(result.output)["state"] == "running"
+    table = runner.invoke(
+        app, ["ingest", "backfill", "status", "--server", "http://127.0.0.1:8001"]
+    )
+    assert table.exit_code == 0, table.output
+    assert "running" in table.output
+
+
+def test_status_without_a_server_reads_the_state_file(runner, cli_env, server, monkeypatch):
+    monkeypatch.delenv("STONKS_API_URL", raising=False)
+    with SqliteState(cli_env / "data" / "state.sqlite") as sqlite:
+        sqlite.migrate()
+    result = runner.invoke(app, ["ingest", "backfill", "status", "--json"])
+    assert result.exit_code == 0, result.output
+    assert server["seen"] == []

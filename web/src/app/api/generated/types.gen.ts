@@ -704,6 +704,166 @@ export type AuthCheck = {
 };
 
 /**
+ * BackfillDayView
+ */
+export type BackfillDayView = {
+    /**
+     * Calls
+     */
+    calls: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Vendor Limit
+     */
+    vendor_limit: number | null;
+    /**
+     * Vendor Used
+     */
+    vendor_used: number | null;
+};
+
+/**
+ * BackfillPhaseView
+ */
+export type BackfillPhaseView = {
+    /**
+     * Calls
+     */
+    calls: number;
+    /**
+     * Calls Left
+     */
+    calls_left: number | null;
+    /**
+     * Done
+     */
+    done: number;
+    /**
+     * Failed
+     */
+    failed: number;
+    /**
+     * Listed
+     */
+    listed: boolean;
+    /**
+     * Phase
+     */
+    phase: string;
+    /**
+     * Remaining
+     */
+    remaining: number;
+    /**
+     * Retry
+     */
+    retry: number;
+    /**
+     * Rows
+     */
+    rows: number;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * BackfillStartRequest
+ */
+export type BackfillStartRequest = {
+    /**
+     * Budget
+     */
+    budget?: number | null;
+    /**
+     * Exchanges
+     */
+    exchanges?: Array<string> | null;
+    /**
+     * Phases
+     */
+    phases?: Array<string> | null;
+};
+
+/**
+ * BackfillStatusView
+ *
+ * What ``stonks ingest backfill status --json`` prints, plus the job.
+ */
+export type BackfillStatusView = {
+    /**
+     * Calls
+     */
+    calls?: number;
+    /**
+     * Calls Left
+     */
+    calls_left: number;
+    /**
+     * Daily Budget
+     */
+    daily_budget: number;
+    /**
+     * Detail
+     */
+    detail?: string | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Eta Days
+     */
+    eta_days: number | null;
+    /**
+     * Last Stop
+     */
+    last_stop?: string | null;
+    /**
+     * Paused
+     */
+    paused: boolean;
+    /**
+     * Phases
+     */
+    phases: Array<BackfillPhaseView>;
+    request?: BackfillStartRequest | null;
+    /**
+     * Run In App
+     */
+    run_in_app: boolean;
+    /**
+     * Running
+     */
+    running: boolean;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * State
+     */
+    state: 'off' | 'idle' | 'running' | 'pausing' | 'paused' | 'finished' | 'stopped' | 'failed';
+    /**
+     * Stopped At
+     */
+    stopped_at?: string | null;
+    today: BackfillDayView;
+    /**
+     * Units Done
+     */
+    units_done?: number;
+    /**
+     * Units Failed
+     */
+    units_failed?: number;
+};
+
+/**
  * BackfillTopupRequest
  */
 export type BackfillTopupRequest = {
@@ -23276,6 +23436,170 @@ export type RunHealthChecksResponses = {
 };
 
 export type RunHealthChecksResponse = RunHealthChecksResponses[keyof RunHealthChecksResponses];
+
+export type PauseBackfillData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ingest/backfill/pause';
+};
+
+export type PauseBackfillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PauseBackfillError = PauseBackfillErrors[keyof PauseBackfillErrors];
+
+export type PauseBackfillResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillStatusView;
+};
+
+export type PauseBackfillResponse = PauseBackfillResponses[keyof PauseBackfillResponses];
+
+export type ResumeBackfillData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ingest/backfill/resume';
+};
+
+export type ResumeBackfillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResumeBackfillError = ResumeBackfillErrors[keyof ResumeBackfillErrors];
+
+export type ResumeBackfillResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillStatusView;
+};
+
+export type ResumeBackfillResponse = ResumeBackfillResponses[keyof ResumeBackfillResponses];
+
+export type StartBackfillData = {
+    body: BackfillStartRequest;
+    path?: never;
+    query?: never;
+    url: '/api/ingest/backfill/start';
+};
+
+export type StartBackfillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartBackfillError = StartBackfillErrors[keyof StartBackfillErrors];
+
+export type StartBackfillResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillStatusView;
+};
+
+export type StartBackfillResponse = StartBackfillResponses[keyof StartBackfillResponses];
+
+export type GetBackfillStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ingest/backfill/status';
+};
+
+export type GetBackfillStatusErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetBackfillStatusError = GetBackfillStatusErrors[keyof GetBackfillStatusErrors];
+
+export type GetBackfillStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: BackfillStatusView;
+};
+
+export type GetBackfillStatusResponse = GetBackfillStatusResponses[keyof GetBackfillStatusResponses];
 
 export type StartBackfillTopupData = {
     body: BackfillTopupRequest;

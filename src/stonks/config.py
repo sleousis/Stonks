@@ -810,6 +810,16 @@ def _overlay_env(data: dict) -> None:
         ensure = data.setdefault("ensure", {})
         ensure.setdefault("plans", {})["eodhd"] = eodhd_plan.strip().lower()
 
+    # The full backfill inside the app (docs/backfill.md), from .env.
+    for env, key in (
+        ("STONKS_BACKFILL_IN_APP", "run_in_app"),
+        ("STONKS_BACKFILL_AUTO_START", "auto_start"),
+    ):
+        flag = os.environ.get(env)
+        if flag is not None and flag.strip():
+            backfill = data.setdefault("ingest", {}).setdefault("backfill", {})
+            backfill[key] = flag.strip().lower() in ("1", "true", "yes", "on")
+
     edgar_agent = os.environ.get("STONKS_EDGAR_USER_AGENT")
     if edgar_agent:
         data.setdefault("sources", {}).setdefault("edgar", {})["user_agent"] = edgar_agent

@@ -240,6 +240,10 @@ Sign-in lives in `auth/`: passwords, sessions, mandatory TOTP 2FA with recovery 
 
 DuckDB allows one writer per file. While `stonks serve` runs, the scheduler (`api` backend) and MCP go through the API. `STONKS_DATA_DIR` moves all three stores.
 
+Stonks runs on DuckDB 2. A DuckDB 2 connection keeps the result of `execute()` open until it is read to the end, and while one is open it refuses `register`, `unregister` and `append`. So code never calls those directly: it uses `registered` and `append_frame` from `store/duck.py`, which finish the open result first. One connection also refuses calls from two threads at once, so give each thread its own `con.cursor()`.
+
+A lake file written by DuckDB 1.5 keeps its 1.5 storage format when DuckDB 2 opens and writes it, so DuckDB 1.5 can still read it. A file DuckDB 2 creates (a new lake, a backup, a lab snapshot) uses the 2.0 format, which DuckDB 1.5 cannot open.
+
 ## Bar store: DuckDB table or Parquet
 
 The lake reads and writes bars through the `BarStore` seam (`store/bars.py`):

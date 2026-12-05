@@ -86,6 +86,7 @@ READ_TOOLS = {
     "get_universe_history",
     "list_universe_exchanges",
     "get_api_health",
+    "backfill_status",
     "health",
     "get_portfolio",
     "get_portfolio_totals",

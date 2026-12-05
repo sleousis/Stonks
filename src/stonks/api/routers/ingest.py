@@ -5,6 +5,7 @@ from fastapi import APIRouter, Response
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.app.backfill_job import BackfillStartRequest, BackfillStatusView
 from stonks.app.backfill_topup import (
     BACKFILL_TOPUP_JOB,
     BackfillTopupRequest,
@@ -75,3 +76,52 @@ def get_backfill_topup_result(
 ) -> BackfillTopupView:
     """The result of a succeeded top-up job (409 until it has succeeded)."""
     return services.jobs.typed_result(job_id, BACKFILL_TOPUP_JOB, BackfillTopupView, principal)
+
+
+# ---- the full backfill inside the app (docs/backfill.md) ------------------------------
+
+
+@router.get(
+    "/backfill/status",
+    response_model=BackfillStatusView,
+    operation_id="getBackfillStatus",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def get_backfill_status(services: ServicesDep) -> BackfillStatusView:
+    """Per phase progress, today's calls, the days left at the budget, and
+    whether the in-app backfill is running or paused."""
+    return services.backfill.status()
+
+
+@router.post(
+    "/backfill/start",
+    response_model=BackfillStatusView,
+    operation_id="startBackfill",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def start_backfill(body: BackfillStartRequest, services: ServicesDep) -> BackfillStatusView:
+    """Start the full backfill inside the app (needs ``[ingest.backfill]
+    run_in_app``). It resumes where the last run stopped."""
+    return services.backfill.start(body)
+
+
+@router.post(
+    "/backfill/pause",
+    response_model=BackfillStatusView,
+    operation_id="pauseBackfill",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def pause_backfill(services: ServicesDep) -> BackfillStatusView:
+    """Pause the in-app backfill once its batch in flight is stored."""
+    return services.backfill.pause()
+
+
+@router.post(
+    "/backfill/resume",
+    response_model=BackfillStatusView,
+    operation_id="resumeBackfill",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def resume_backfill(services: ServicesDep) -> BackfillStatusView:
+    """Resume a paused in-app backfill with the phases it was started with."""
+    return services.backfill.resume()
