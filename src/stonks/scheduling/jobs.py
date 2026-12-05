@@ -429,3 +429,36 @@ def briefing_outcome(view: dict[str, Any]) -> JobOutcome:
     if view.get("skipped"):
         return JobOutcome("skipped", {"reason": view["skipped"], **detail})
     return JobOutcome("succeeded", detail)
+
+
+# ---- backfill top-up (docs/runbooks/switch-lake.md) -------------------------------
+
+#: Phases the ``backfill_topup`` job runs when its params name none.
+TOPUP_PHASES = ("daily_topup",)
+
+
+def backfill_topup_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``backfill_topup`` job's request: ``params.phases`` (default
+    ``daily_topup``), and ``exchanges`` and ``max_calls`` when set."""
+    body: dict[str, Any] = {"phases": [str(p) for p in ctx.params.get("phases") or TOPUP_PHASES]}
+    if ctx.params.get("exchanges"):
+        body["exchanges"] = [str(e) for e in ctx.params["exchanges"]]
+    if ctx.params.get("max_calls"):
+        body["max_calls"] = int(ctx.params["max_calls"])
+    return body
+
+
+def backfill_topup_outcome(
+    status: str, error: str | None, result: Mapping[str, Any] | None, job_id: str | None = None
+) -> JobOutcome:
+    """A top-up run as a job outcome. Stopping at the budget or the call
+    cap is fine (the next run resumes); a unit that gave up fails the run,
+    so the scheduler alerts."""
+    detail: dict[str, Any] = {"job_id": job_id, "job_status": status}
+    if error:
+        detail["error"] = error
+    if status != "succeeded" or result is None:
+        return JobOutcome("failed", detail)
+    keys = ("stopped", "detail", "phases", "units_done", "units_failed", "units_retry", "calls")
+    detail |= {k: result.get(k) for k in keys if k in result}
+    return JobOutcome("failed" if result.get("units_failed") else "succeeded", detail)

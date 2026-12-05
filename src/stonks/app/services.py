@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from stonks.app.alerts import AlertService
 from stonks.app.assistant import AssistantService
 from stonks.app.assistant_research import ResearchService
+from stonks.app.backfill_topup import BackfillTopupService
 from stonks.app.backups import BackupService
 from stonks.app.briefings import BriefingService
 from stonks.app.brokers import BrokerConnector, BrokerService
@@ -235,6 +236,8 @@ class Services:
     calendars: CalendarService
     screener: ScreenerService
     briefings: BriefingService
+    #: The backfill's daily top-up on the lake-writer lane (``backfill_topup``).
+    backfill_topup: BackfillTopupService
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -333,6 +336,7 @@ class Services:
             options=OptionsService(context, runner),
             calendars=CalendarService(context, runner),
             screener=ScreenerService(context, universes, runner),
+            backfill_topup=BackfillTopupService(context, runner),
         )
         services.schedule.bind(services)
         return services

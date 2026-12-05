@@ -392,6 +392,8 @@ def _quote(contract_id: str, s: IbOptionSnapshot, as_of: date) -> OptionQuote:
         gamma=_greek(s.gamma),
         theta=_greek(s.theta),
         vega=_greek(s.vega),
+        # IBKR market data type 3 or 4: delayed (no OPRA subscription)
+        delayed=s.market_data_type in (3, 4),
     )
 
 

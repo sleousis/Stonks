@@ -458,6 +458,24 @@ def in_process_calendars_refresh(ctx: RunContext) -> JobOutcome:
     return calendar_job_outcome(status, error, result, job_id)
 
 
+@IN_PROCESS_ACTIONS.register("backfill_topup")
+def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
+    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    from stonks.app.backfill_topup import (
+        BACKFILL_TOPUP_JOB,
+        BackfillTopupRequest,
+        BackfillTopupView,
+    )
+    from stonks.scheduling.jobs import backfill_topup_body, backfill_topup_outcome
+
+    ex = _executor(ctx)
+    job = ex.services.backfill_topup.submit(
+        BackfillTopupRequest.model_validate(backfill_topup_body(ctx))
+    )
+    status, error, result, job_id = ex.run_job(job, BACKFILL_TOPUP_JOB, BackfillTopupView)
+    return backfill_topup_outcome(status, error, result, job_id)
+
+
 @IN_PROCESS_ACTIONS.register("live_submit")
 def in_process_live_submit(ctx: RunContext) -> JobOutcome:
     """Order tickets live in the state DB only, so every backend sends them

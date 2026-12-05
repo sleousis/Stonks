@@ -1,6 +1,7 @@
-"""Backfill progress in the state database (migration 061): each unit's
-status, attempts, cursor and calls, when each phase last listed its units,
-and the API calls spent per UTC day.
+"""Backfill progress in the state database (migrations 061 and 063): each
+unit's status, attempts, cursor and calls, when each phase last listed its
+units, the API calls spent per UTC day, and the in-flight guard that
+survives a native crash while a unit is written.
 
 Only the thread that runs the backfill touches it (SQLite connections stay
 on the thread that opened them); fetch threads report back to it."""
@@ -19,6 +20,10 @@ _CHUNK = 5000
 _ERROR_CHARS = 500
 
 UNIT_STATUSES: tuple[str, ...] = ("pending", "retry", "done", "failed")
+#: Runs a unit may crash the process in before it is marked failed.
+MAX_CRASHES = 2
+#: The error a unit that crashed the process twice is failed with.
+CRASH_ERROR = "the process crashed while writing this unit"
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,21 @@ class Unit:
     priority: int
     cursor: str | None
     attempts: int
+    #: Runs that died while this unit was being written (the runner writes
+    #: such a unit on its own, so it cannot take a batch down with it).
+    crashes: int = 0
+
+
+@dataclass(frozen=True)
+class CrashedUnit:
+    """A unit found in flight when a run starts: the last run died while
+    writing it. ``status`` is ``retry`` after one crash, ``failed`` after
+    ``MAX_CRASHES``."""
+
+    phase: str
+    key: str
+    crashes: int
+    status: str
 
 
 @dataclass(frozen=True)
@@ -170,6 +190,7 @@ class BackfillState:
                 priority=r["priority"],
                 cursor=r["cursor"],
                 attempts=r["attempts"],
+                crashes=r["crashes"],
             )
             for r in self._state.sql(sql, params)
         ]
@@ -196,10 +217,10 @@ class BackfillState:
 
     def mark_done(self, unit: Unit, *, calls: int, rows: int, note: str | None = None) -> None:
         self._state.execute(
-            "UPDATE backfill_units SET status = 'done', calls = calls + ?, rows = rows + ?, "
-            "last_error = ?, next_attempt_at = NULL, updated_at = ? "
+            "UPDATE backfill_units SET status = 'done', attempts = ?, calls = calls + ?, rows = rows + ?, "
+            "last_error = ?, next_attempt_at = NULL, in_flight_at = NULL, updated_at = ? "
             "WHERE phase = ? AND unit_key = ?",
-            [calls, rows, note, _iso(self._clock()), unit.phase, unit.key],
+            [unit.attempts, calls, rows, note, _iso(self._clock()), unit.phase, unit.key],
         )
 
     def mark_progress(self, unit: Unit, *, cursor: str, calls: int, rows: int) -> None:
@@ -208,7 +229,7 @@ class BackfillState:
         self._state.execute(
             "UPDATE backfill_units SET status = 'pending', cursor = ?, attempts = 0, "
             "calls = calls + ?, rows = rows + ?, last_error = NULL, next_attempt_at = NULL, "
-            "updated_at = ? WHERE phase = ? AND unit_key = ?",
+            "in_flight_at = NULL, updated_at = ? WHERE phase = ? AND unit_key = ?",
             [cursor, calls, rows, _iso(self._clock()), unit.phase, unit.key],
         )
 
@@ -233,7 +254,7 @@ class BackfillState:
             retry_at = _iso(now + backoff * (2 ** (attempts - 1)))
         self._state.execute(
             "UPDATE backfill_units SET status = ?, attempts = ?, calls = calls + ?, "
-            "last_error = ?, next_attempt_at = ?, updated_at = ? "
+            "last_error = ?, next_attempt_at = ?, in_flight_at = NULL, updated_at = ? "
             "WHERE phase = ? AND unit_key = ?",
             [
                 status,
@@ -259,14 +280,83 @@ class BackfillState:
     def retry_failed(self, phases: Collection[str] | None = None) -> int:
         """Give failed units a fresh set of attempts. Returns how many."""
         sql = (
-            "UPDATE backfill_units SET status = 'retry', attempts = 0, next_attempt_at = NULL "
-            "WHERE status = 'failed'"
+            "UPDATE backfill_units SET status = 'retry', attempts = 0, crashes = 0, "
+            "next_attempt_at = NULL WHERE status = 'failed'"
         )
         params: list[object] = []
         if phases:
             sql += f" AND phase IN ({','.join('?' * len(phases))})"
             params.extend(phases)
         return self._state.execute(sql, params).rowcount
+
+    # ---- the in-flight guard ---------------------------------------------------
+
+    def begin_write(self, units: Iterable[Unit]) -> None:
+        """Mark ``units`` as being written and count the attempt, in its own
+        commit, before the lake write starts. A native crash (no Python
+        exception, nothing after it runs) leaves the mark for the next run."""
+        now = _iso(self._clock())
+        rows = [(now, now, u.phase, u.key) for u in units]
+        if not rows:
+            return
+        with self._state.transaction():
+            self._state.con.executemany(
+                "UPDATE backfill_units SET in_flight_at = ?, attempts = attempts + 1, "
+                "updated_at = ? WHERE phase = ? AND unit_key = ?",
+                rows,
+            )
+
+    def end_write(self, units: Iterable[Unit]) -> None:
+        """Clear the mark of ``units`` (the write returned or raised)."""
+        rows = [(u.phase, u.key) for u in units]
+        if not rows:
+            return
+        with self._state.transaction():
+            self._state.con.executemany(
+                "UPDATE backfill_units SET in_flight_at = NULL "
+                "WHERE phase = ? AND unit_key = ? AND in_flight_at IS NOT NULL",
+                rows,
+            )
+
+    def in_flight(self, phase: str) -> list[str]:
+        """Keys of the units of ``phase`` marked as being written."""
+        rows = self._state.sql(
+            "SELECT unit_key FROM backfill_units WHERE phase = ? AND in_flight_at IS NOT NULL "
+            "ORDER BY unit_key",
+            [phase],
+        )
+        return [r["unit_key"] for r in rows]
+
+    def recover_crashed(self, max_crashes: int = MAX_CRASHES) -> list[CrashedUnit]:
+        """Call when a run starts, before any unit is picked. Every unit
+        still marked in flight was being written when the last run died:
+        count the crash, then let it run again (written on its own) or,
+        after ``max_crashes``, mark it failed so the run moves past it."""
+        rows = self._state.sql(
+            "SELECT phase, unit_key, crashes FROM backfill_units "
+            "WHERE in_flight_at IS NOT NULL ORDER BY phase, unit_key"
+        )
+        if not rows:
+            return []
+        now = _iso(self._clock())
+        out: list[CrashedUnit] = []
+        updates: list[tuple[object, ...]] = []
+        for r in rows:
+            crashes = int(r["crashes"]) + 1
+            if crashes >= max_crashes:
+                status, error = "failed", CRASH_ERROR
+            else:
+                status, error = "retry", f"{CRASH_ERROR} (it is written on its own next)"
+            out.append(CrashedUnit(r["phase"], r["unit_key"], crashes, status))
+            updates.append((status, crashes, error, now, r["phase"], r["unit_key"]))
+        with self._state.transaction():
+            self._state.con.executemany(
+                "UPDATE backfill_units SET status = ?, crashes = ?, last_error = ?, "
+                "in_flight_at = NULL, next_attempt_at = NULL, updated_at = ? "
+                "WHERE phase = ? AND unit_key = ?",
+                updates,
+            )
+        return out
 
     def done_since(self, phase: str) -> dict[str, date]:
         """Each done unit of ``phase`` and the UTC day it finished."""

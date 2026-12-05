@@ -121,8 +121,8 @@ New behaviour plugs in behind a seam. Most are registries, so a new one is one n
 | `DataSource` | `ingest/sources/base.py` | eodhd, yahoo, defillama |
 | `BarStore` | `store/bars.py` | DuckDB table, Parquet files |
 | `UniverseProvider` | `universes/providers/` (registry) | list, exchange, rule, index |
-| `IndexSource` | `universes/index_sources/` (registry) | wikipedia_sp500 |
-| `Strategy` | `core/protocols.py`, `strategies/base.py` | 46 catalogued: 40 strategies and 6 wrappers |
+| `IndexSource` | `universes/index_sources/` (registry) | eodhd, wikipedia_sp500 |
+| `Strategy` | `core/protocols.py`, `strategies/base.py` | 47 catalogued: 41 strategies and 6 wrappers |
 | `Factor` | `factors/base.py`, `factors/library/` (registry) | alpha158, classic, fundamentals |
 | `Tuner`, `Objective` | `lab/tuning/registry.py`, `lab/objectives.py` (registries, plus `stonks.tuners` and `stonks.objectives` entry points) | Tuners grid, random, optuna, prescreen. Objectives Sharpe, CAGR, final return, Sortino, Calmar, drawdown Sharpe, multi-metric, purged CV |
 | `SurvivalTest` | `lab/survival/` (registry, plus `stonks.survival_tests` entry points) | 24 tests, presets `quick`, `standard`, `promotion` |

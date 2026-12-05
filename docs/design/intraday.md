@@ -359,7 +359,9 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Scheduler jobs.** `engine_start` (open minus 15 minutes) starts a detached `python -m stonks.engine run`. `engine_stop` (close plus 10 minutes) writes the stop file and waits `stop_timeout_seconds`. Both work the same on the `api`, `in_process` and `local` backends, since they only touch the control files. Both skip while the engine is off, `engine_start` also on closed days and while an engine runs.
 
-**Entry point.** `python -m stonks.engine run [--session D]`, `replay PATH [--session D --speed S --write-bars]`, `status` and `stop [--timeout S]`.
+**Entry point.** `python -m stonks.engine run [--session D]`, `replay PATH [--session D --speed S --write-bars --state F]`, `status` and `stop [--timeout S]`.
+
+**Replays use scratch state** (`engine/replay_state.py`). A replay trades the real portfolio ids of `[[engine.books]]`, so it never runs on the live state DB. It copies it (SQLite online backup) to `engine_replays/<session>-<time>/state.sqlite` beside it and writes orders, fills, snapshots, intraday P&L, run rows and halts there. Its lock and stop files sit in that folder too, so a replay never blocks the live engine. `--state F` reuses a scratch DB, for example to resume a crashed replay. The live state DB is refused. The lake opens read only unless `--write-bars` is set. The JSON summary names the scratch DB under `state`. `status` and `stop` speak about the live engine only.
 
 **Settings** (`engine/settings.py`, `[engine]`): `enabled`, `interval`, `calendar`, `source`, `universe`, `stale_after_seconds`, `threshold`, `control_dir`, the job times, and `[[engine.books]]` with `id`, `portfolio_id`, `strategies` (registry ids or catalog names), `broker` (`simulated` or `ibkr`), `initial_cash`, `construction` and `sessions`.
 

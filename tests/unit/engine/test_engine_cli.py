@@ -41,6 +41,11 @@ def last_json(out: str) -> dict:
     return json.loads(out[out.rindex("\n{\n") + 1 :] if "\n{\n" in out else out[out.index("{") :])
 
 
+def _count(path, table: str) -> int:
+    with SqliteState(path) as state:
+        return state.sql(f"SELECT count(*) AS n FROM {table}")[0]["n"]
+
+
 def test_replay_trades_a_recording_through_the_engine(settings, tmp_path, capsys) -> None:
     rec = record(day_frame(DAYS[0]), tmp_path / "rec")
     code = cli.main(
@@ -51,11 +56,99 @@ def test_replay_trades_a_recording_through_the_engine(settings, tmp_path, capsys
     assert code == 0
     summary = last_json(capsys.readouterr().out)
     assert summary["orders_sent"] > 20
-    with SqliteState(settings.state.path) as state:
+    with SqliteState(summary["state"]) as state:
         rows = state.sql("SELECT status FROM engine_runs")
         assert [r["status"] for r in rows] == ["stopped"]
         assert state.sql("SELECT count(*) AS n FROM orders")[0]["n"] == summary["orders_sent"]
     assert not EngineControl(control_dir_for(settings.engine, settings.state.path)).running()
+
+
+def test_a_replay_never_writes_the_live_ledger(settings, tmp_path, capsys) -> None:
+    """A replay trades the real portfolio ids of ``[engine.books]``. Its
+    orders, fills, snapshots, run rows, status row and halts land in a
+    scratch copy of the state DB, never in the live one the tick and the
+    live engine read."""
+    settings.production.intraday_pnl.enabled = True
+    rec = record(day_frame(DAYS[0]), tmp_path / "rec")
+    code = cli.main(
+        ["replay", str(rec), "--session", DAYS[0].isoformat()],
+        settings=settings,
+        strategies=strategies(),
+    )
+    assert code == 0
+    summary = last_json(capsys.readouterr().out)
+    assert summary["orders_sent"] > 0
+    live = settings.state.path
+    for table in (
+        "orders",
+        "fills",
+        "portfolio_snapshots",
+        "engine_runs",
+        "engine_status",
+        "intraday_snapshots",
+        "risk_halts",
+    ):
+        assert _count(live, table) == 0, table
+    from pathlib import Path
+
+    scratch = Path(summary["state"])
+    assert scratch.resolve() != Path(live).resolve()
+    assert _count(scratch, "orders") == summary["orders_sent"]
+    assert _count(scratch, "intraday_snapshots") > 0
+
+
+def test_the_scratch_state_starts_as_a_copy_of_the_live_one(settings, tmp_path, capsys) -> None:
+    """Strategies, portfolios and halts in force are the live ones, so the
+    replay decides as the live engine would."""
+    with SqliteState(settings.state.path) as state:
+        before = state.sql("SELECT count(*) AS n FROM portfolios")[0]["n"]
+    assert before > 0
+    rec = record(day_frame(DAYS[0]), tmp_path / "rec")
+    cli.main(["replay", str(rec), "--session", DAYS[0].isoformat()], settings=settings,
+             strategies=strategies())  # fmt: skip
+    summary = last_json(capsys.readouterr().out)
+    assert _count(summary["state"], "portfolios") == before
+
+
+def test_a_replay_can_resume_on_its_own_scratch_state(settings, tmp_path, capsys) -> None:
+    rec = record(day_frame(DAYS[0]), tmp_path / "rec")
+    scratch = tmp_path / "replays" / "one.sqlite"
+    args = ["replay", str(rec), "--session", DAYS[0].isoformat(), "--state", str(scratch)]
+    assert cli.main(args, settings=settings, strategies=strategies()) == 0
+    first = last_json(capsys.readouterr().out)
+    assert first["state"] == str(scratch)
+    assert cli.main(args, settings=settings, strategies=strategies()) == 0
+    capsys.readouterr()
+    # the second run continued on the same scratch ledger
+    assert _count(scratch, "orders") >= first["orders_sent"]
+    assert _count(scratch, "engine_runs") == 2
+    assert _count(settings.state.path, "orders") == 0
+
+
+def test_a_replay_refuses_the_live_state_as_its_scratch(settings, tmp_path, capsys) -> None:
+    rec = record(day_frame(DAYS[0]), tmp_path / "rec")
+    code = cli.main(
+        ["replay", str(rec), "--session", DAYS[0].isoformat(), "--state", str(settings.state.path)],
+        settings=settings,
+        strategies=strategies(),
+    )
+    assert code == 2
+    assert "live state" in capsys.readouterr().err
+    assert _count(settings.state.path, "orders") == 0
+
+
+def test_a_replay_runs_beside_the_live_engine(settings, tmp_path, capsys) -> None:
+    """The replay keeps its own control files, so it neither waits for the
+    live engine's lock nor blocks the scheduler's ``engine_start``."""
+    control = EngineControl(control_dir_for(settings.engine, settings.state.path))
+    lock = control.acquire()
+    try:
+        rec = record(day_frame(DAYS[0]), tmp_path / "rec")
+        code = cli.main(["replay", str(rec), "--session", DAYS[0].isoformat()],
+                        settings=settings, strategies=strategies())  # fmt: skip
+    finally:
+        lock.release()
+    assert code == 0
 
 
 def test_run_is_refused_while_the_engine_is_off(settings, capsys) -> None:
@@ -64,10 +157,13 @@ def test_run_is_refused_while_the_engine_is_off(settings, capsys) -> None:
 
 
 def test_a_second_engine_is_refused(settings, tmp_path, capsys) -> None:
+    settings.engine.enabled = True
     control = EngineControl(control_dir_for(settings.engine, settings.state.path))
     lock = control.acquire()
     try:
-        code = cli.main(["replay", str(tmp_path)], settings=settings, strategies=strategies())
+        code = cli.main(
+            ["run", "--session", DAYS[0].isoformat()], settings=settings, strategies=strategies()
+        )
     finally:
         lock.release()
     assert code == 3
@@ -85,6 +181,8 @@ def test_run_on_a_closed_day_does_nothing(settings, capsys) -> None:
 
 
 def test_status_and_stop(settings, tmp_path, capsys) -> None:
+    """``status`` and ``stop`` speak about the live engine: a replay on its
+    scratch state leaves no run row behind in the live ledger."""
     rec = record(day_frame(DAYS[0]), tmp_path / "rec")
     cli.main(["replay", str(rec), "--session", DAYS[0].isoformat()], settings=settings,
              strategies=strategies())  # fmt: skip
@@ -92,8 +190,7 @@ def test_status_and_stop(settings, tmp_path, capsys) -> None:
     assert cli.main(["status"], settings=settings) == 0
     status = json.loads(capsys.readouterr().out)
     assert status["running"] is False
-    assert status["latest"]["status"] == "stopped"
-    assert status["latest"]["mode"] == "replay"
+    assert "latest" not in status
     assert cli.main(["stop"], settings=settings) == 0
     assert "no engine" in capsys.readouterr().out
 
@@ -117,7 +214,7 @@ def test_a_replay_writes_the_engine_status_and_intraday_pnl(settings, tmp_path, 
                     strategies=strategies())  # fmt: skip
     assert code == 0
     summary = last_json(capsys.readouterr().out)
-    with SqliteState(settings.state.path) as state:
+    with SqliteState(summary["state"]) as state:
         status = state.sql("SELECT calendar, stopped_at, snapshot_json FROM engine_status")
         assert len(status) == 1 and status[0]["stopped_at"] is not None
         latency = json.loads(status[0]["snapshot_json"])["latency"]["event_to_order"]

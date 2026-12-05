@@ -38,6 +38,15 @@ cli = ["stonks ingest macro", "stonks ingest tvl", "stonks ingest funds", "stonk
 mcp = { limited = "operator bulk jobs, run by the scheduler" }
 
 [[capability]]
+id = "ingest.backfill_topup"
+domain = "data"
+title = "Top up the backfill lake with the latest days through the running server"
+routes = ["POST /api/ingest/backfill/topup", "GET /api/ingest/backfill/topup/{job_id}/result"]
+console = { limited = "operator job, run by the backfill_topup scheduler job" }
+cli = "stonks schedule run-now"
+mcp = { limited = "operator job, run by the backfill_topup scheduler job" }
+
+[[capability]]
 id = "ingest.runs"
 domain = "data"
 title = "Ingest run history"
