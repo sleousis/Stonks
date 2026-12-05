@@ -43,7 +43,10 @@ describe('AccountMenu', () => {
   it('sits behind the avatar, with the account pages, the theme and Sign out (UX-10)', () => {
     const fixture = render(TRADER);
     const button = (fixture.nativeElement as HTMLElement).querySelector('button')!;
-    expect(button.getAttribute('aria-label')).toBe('Ann, Trader. Account menu');
+    expect(button.getAttribute('aria-label')).toBeNull();
+    expect(button.querySelector('.visually-hidden')!.textContent!.trim()).toBe(
+      'Ann, Trader. Account menu',
+    );
     expect(button.getAttribute('aria-expanded')).toBe('false');
     const el = open(fixture);
     expect(button.getAttribute('aria-expanded')).toBe('true');

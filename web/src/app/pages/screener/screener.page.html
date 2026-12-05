@@ -18,12 +18,15 @@
           <button
             type="button"
             class="pill-open"
-            [attr.aria-label]="'Open ' + s.name + ', changed ' + day(s.updated_at)"
             [attr.aria-pressed]="open()?.id === s.id"
             [disabled]="!metrics.hasValue()"
             (click)="openScreen(s)"
           >
+            <!-- Hidden words around the visible name, never an aria-label
+                 (axe label-content-name-mismatch). -->
+            <span class="visually-hidden">Open </span>
             <span class="pill-name">{{ s.name }}</span>
+            <span class="visually-hidden">, changed {{ day(s.updated_at) }}</span>
             <span class="pill-when" aria-hidden="true">Changed {{ day(s.updated_at) }}</span>
           </button>
           <button
