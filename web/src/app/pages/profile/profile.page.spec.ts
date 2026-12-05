@@ -66,6 +66,12 @@ describe('ProfilePage', () => {
     return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(text))!;
   }
 
+  /** The password and token forms open from a secondary button (F48). */
+  function openForm(el: HTMLElement, text: 'Change password…' | 'New token…'): void {
+    button(el, text).click();
+    fixture.detectChanges();
+  }
+
   it('shows the account and the tokens', async () => {
     const el = await render();
     expect(el.textContent).toContain('ann@example.com');
@@ -80,17 +86,49 @@ describe('ProfilePage', () => {
     const scopes = (el: HTMLElement) =>
       [...el.querySelectorAll('.scopes strong')].map((i) => i.textContent?.trim());
     const viewer = await render({ ...TRADER, role: 'viewer', scopes: ['read'] });
+    openForm(viewer, 'New token…');
     expect(scopes(viewer)).toEqual(['Read']);
+    expect(viewer.querySelector('.more-scopes')).toBeNull();
   });
 
-  it('offers a trader read, trade and lab scopes', async () => {
+  it('keeps the forms closed until asked, with one primary each (F48, F109)', async () => {
     const el = await render();
+    expect(el.querySelector('#pw-current')).toBeNull();
+    expect(el.querySelector('#token-name')).toBeNull();
+    expect(el.querySelector('#security .btn-primary')).toBeNull();
+    expect(el.querySelector('#tokens .btn-primary')).toBeNull();
+    // The account row names the person once; no "Get set up" button in the header.
+    expect(el.textContent).not.toContain('Get set up');
+    expect(
+      [...el.querySelectorAll('.fact-list dt')].map((d) => d.textContent?.trim()),
+    ).not.toContain('Email');
+    openForm(el, 'Change password…');
+    expect(el.querySelector('#pw-current')).not.toBeNull();
+    button(el, 'Cancel').click();
+    fixture.detectChanges();
+    expect(el.querySelector('#pw-current')).toBeNull();
+  });
+
+  it('shows Display on Profile, moved from Settings (F24)', async () => {
+    const el = await render();
+    expect(el.querySelector('#display h2')?.textContent?.trim()).toBe('Display');
+    expect(el.querySelector('app-display-prefs')).not.toBeNull();
+    expect([...el.querySelectorAll('.section-link')].map((a) => a.textContent?.trim())).toContain(
+      'Display',
+    );
+  });
+
+  it('offers a trader read, trade and lab scopes, lab under More permissions (F44)', async () => {
+    const el = await render();
+    openForm(el, 'New token…');
+    expect(el.querySelector('.more-scopes strong')?.textContent?.trim()).toBe('Lab');
     const values = [...el.querySelectorAll('.scopes strong')].map((i) => i.textContent?.trim());
     expect(values).toEqual(['Read', 'Trade', 'Lab']);
   });
 
   it('checks the new password before sending', async () => {
     const el = await render();
+    openForm(el, 'Change password…');
     type(el, '#pw-current', 'old-password');
     type(el, '#pw-next', 'short');
     type(el, '#pw-repeat', 'other');
@@ -110,6 +148,7 @@ describe('ProfilePage', () => {
 
   it('changes the password, asking for a code when the API wants one', async () => {
     const el = await render();
+    openForm(el, 'Change password…');
     const stepUp = TestBed.inject(StepUpService);
     type(el, '#pw-current', 'old-password-123');
     type(el, '#pw-next', 'a much longer phrase');
@@ -152,6 +191,7 @@ describe('ProfilePage', () => {
 
   it('creates a token and shows it once', async () => {
     const el = await render();
+    openForm(el, 'New token…');
     type(el, '#token-name', 'ci');
     el.querySelector('#token-name')!.closest('form')!.dispatchEvent(new Event('submit'));
     const req = await nextRequest(controller, '/api/auth/tokens', 'POST');
@@ -173,6 +213,7 @@ describe('ProfilePage', () => {
 
   it('limits a token to the MCP tool groups you pick', async () => {
     const el = await render();
+    openForm(el, 'New token…');
     type(el, '#token-name', 'mcp');
     const details = el.querySelector('details.toolsets') as HTMLDetailsElement;
     details.open = true;
@@ -205,8 +246,9 @@ describe('ProfilePage', () => {
 
   it('asks for at least one scope', async () => {
     const el = await render();
+    openForm(el, 'New token…');
     type(el, '#token-name', 'ci');
-    const read = el.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const read = el.querySelector<HTMLInputElement>('#token-form input[type="checkbox"]')!;
     read.click();
     el.querySelector('#token-name')!.closest('form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();

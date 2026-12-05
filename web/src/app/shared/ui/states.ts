@@ -254,14 +254,15 @@ export type EmptyIcon =
     </div>
   `,
   styles: `
-    /* The error band: --down-soft with a 3px red left edge. */
+    /* The error band: --down-soft with a red hairline all round, like
+       .callout[data-tone='error']. */
     .error {
       display: grid;
       align-items: start;
       min-height: calc(9.5rem - 2 * var(--space-3));
       margin: var(--space-3) 0;
       padding: var(--space-4);
-      border-left: 3px solid var(--down);
+      border: 1px solid color-mix(in srgb, var(--down) 45%, transparent);
       border-radius: var(--r-sheet);
       background: var(--down-soft);
     }

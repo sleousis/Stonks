@@ -3,108 +3,117 @@
 
 <div class="layout">
   <aside class="filters" aria-labelledby="cal-filter-title">
-    <section class="page-section">
-      <header class="section-head">
-        <h2 id="cal-filter-title">Whose events</h2>
-      </header>
-      <form class="section-body form" novalidate (submit)="$event.preventDefault(); apply()">
-        <app-segmented
-          label="Whose events"
-          [options]="scopes"
-          [value]="scope()"
-          (valueChange)="scope.set($any($event))"
-        />
+    <!-- Below 1100px the filters fold behind one row that says what they are
+         set to, so events come first on a phone (F78). -->
+    <button
+      type="button"
+      class="btn filters-toggle"
+      aria-controls="cal-filters"
+      [attr.aria-expanded]="filtersOpen()"
+      (click)="filtersOpen.set(!filtersOpen())"
+    >
+      <span class="filters-toggle-label">Filters</span>
+      <span class="filters-summary">{{ filterSummary() }}</span>
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
+      </svg>
+    </button>
+    <div id="cal-filters" class="filters-body" [class.open]="filtersOpen()">
+      <section class="page-section">
+        <header class="section-head">
+          <h2 id="cal-filter-title">Whose events</h2>
+        </header>
+        <form class="section-body form" novalidate (submit)="$event.preventDefault(); apply()">
+          <app-segmented
+            label="Whose events"
+            [options]="scopes"
+            [value]="scope()"
+            (valueChange)="scope.set($any($event))"
+          />
 
-        @if (scope() === 'watchlists') {
-          <div class="field">
-            <label for="cal-watchlist">Watchlist</label>
-            <select
-              id="cal-watchlist"
-              class="input"
-              (change)="watchlistId.set($any($event.target).value || null)"
-            >
-              <option value="" [selected]="!watchlistId()">All your watchlists</option>
-              @for (w of watchlists.lists(); track w.id) {
-                <option [value]="w.id" [selected]="watchlistId() === w.id">{{ w.name }}</option>
-              }
-            </select>
+          @if (scope() === 'watchlists') {
+            <div class="field">
+              <label for="cal-watchlist">List</label>
+              <select
+                id="cal-watchlist"
+                class="input"
+                (change)="watchlistId.set($any($event.target).value || null)"
+              >
+                <option value="" [selected]="!watchlistId()">All your lists</option>
+                @for (w of watchlists.lists(); track w.id) {
+                  <option [value]="w.id" [selected]="watchlistId() === w.id">{{ w.name }}</option>
+                }
+              </select>
+            </div>
+          } @else if (scope() === 'tickers') {
+            <app-ticker-input
+              label="Tickers"
+              idPrefix="cal-tickers"
+              hint="Type to search, paste a list, or add one of your lists or an index."
+              [tickers]="tickerDraft()"
+              (tickersChange)="setTickers($event)"
+            />
+          } @else if (scope() === 'holdings') {
+            <p class="hint">What your portfolios hold now.</p>
+          } @else {
+            <p class="hint">Every event we have. Economic releases show for every choice.</p>
+          }
+
+          <div class="dates">
+            <div class="field">
+              <label for="cal-start">From</label>
+              <input
+                id="cal-start"
+                class="input num"
+                type="date"
+                [value]="start()"
+                (change)="setRange({ start: $any($event.target).value })"
+              />
+            </div>
+            <div class="field">
+              <label for="cal-end">To</label>
+              <input
+                id="cal-end"
+                class="input num"
+                type="date"
+                [value]="end()"
+                (change)="setRange({ end: $any($event.target).value })"
+              />
+            </div>
           </div>
-        } @else if (scope() === 'tickers') {
+          @if (rangeError(); as e) {
+            <p class="form-error" role="alert">{{ e }}</p>
+          }
+          @if (scope() === 'tickers') {
+            <div class="actions">
+              <button type="submit" class="btn">Show events</button>
+            </div>
+          }
+        </form>
+      </section>
+
+      @if (tab() === 'economic' || tab() === 'all') {
+        <form class="countries" novalidate (submit)="$event.preventDefault(); applyCountries()">
           <div class="field">
-            <label for="cal-tickers">Tickers</label>
+            <label for="cal-countries">Countries</label>
             <input
-              id="cal-tickers"
+              id="cal-countries"
               class="input num"
               autocapitalize="characters"
               spellcheck="false"
-              placeholder="AAPL.US, MSFT.US"
-              aria-describedby="cal-tickers-hint"
-              [value]="tickersText()"
-              (input)="tickersText.set($any($event.target).value)"
-              (change)="apply()"
+              placeholder="US, DE, EU"
+              aria-describedby="cal-countries-hint"
+              [value]="countriesText()"
+              (input)="countriesText.set($any($event.target).value)"
+              (change)="applyCountries()"
             />
-            <span id="cal-tickers-hint" class="hint">Separate with commas or spaces.</span>
+            <span id="cal-countries-hint" class="hint"
+              >Two-letter codes for economic releases. Leave empty for every country.</span
+            >
           </div>
-        } @else if (scope() === 'holdings') {
-          <p class="hint">What your portfolios hold now.</p>
-        } @else {
-          <p class="hint">Every event we have. Economic releases show for every choice.</p>
-        }
-
-        <div class="dates">
-          <div class="field">
-            <label for="cal-start">From</label>
-            <input
-              id="cal-start"
-              class="input num"
-              type="date"
-              [value]="start()"
-              (change)="setRange({ start: $any($event.target).value })"
-            />
-          </div>
-          <div class="field">
-            <label for="cal-end">To</label>
-            <input
-              id="cal-end"
-              class="input num"
-              type="date"
-              [value]="end()"
-              (change)="setRange({ end: $any($event.target).value })"
-            />
-          </div>
-        </div>
-        @if (rangeError(); as e) {
-          <p class="form-error" role="alert">{{ e }}</p>
-        }
-        @if (scope() === 'tickers') {
-          <div class="actions">
-            <button type="submit" class="btn">Show events</button>
-          </div>
-        }
-      </form>
-    </section>
-
-    @if (tab() === 'economic' || tab() === 'all') {
-      <form class="countries" novalidate (submit)="$event.preventDefault(); applyCountries()">
-        <div class="field">
-          <label for="cal-countries">Countries</label>
-          <input
-            id="cal-countries"
-            class="input num"
-            autocapitalize="characters"
-            spellcheck="false"
-            placeholder="US, DE, EU"
-            aria-describedby="cal-countries-hint"
-            [value]="countriesText()"
-            (input)="countriesText.set($any($event.target).value)"
-            (change)="applyCountries()"
-          />
-          <span id="cal-countries-hint" class="hint"
-            >Two-letter codes for economic releases. Leave empty for every country.</span
-          >
-        </div>
-      </form>
-    }
+        </form>
+      }
+    </div>
   </aside>
 
   <div class="main">

@@ -59,7 +59,7 @@ export function alertBody(when: string): ScreenAlertSet {
         <p class="hint intro">
           A saved screen can tell you when new names start to match. It runs after each data
           refresh. The first run only notes today's matches. Choose where alerts go in
-          <a routerLink="/settings">Settings</a>.
+          <a routerLink="/notifications/settings">Alert settings</a>.
         </p>
         @if (alerts.error(); as err) {
           <app-error-state

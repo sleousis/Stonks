@@ -1,0 +1,193 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  type ActivatedRouteSnapshot,
+  type CanActivateFn,
+  Router,
+  type RouterStateSnapshot,
+  UrlTree,
+  convertToParamMap,
+  provideRouter,
+} from '@angular/router';
+
+import { provideApi } from '../../api/provide-api';
+import { SessionService, type SessionStatus } from '../../core/auth/session.service';
+import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
+import { nextRequest, tick } from '../../../testing/http';
+import { LandingPage, SAMPLE_TAPE } from './landing.page';
+import { landingGuard } from './landing.routes';
+
+describe('LandingPage', () => {
+  let fixture: ComponentFixture<LandingPage>;
+  let controller: HttpTestingController;
+  let navigate: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    controller = TestBed.inject(HttpTestingController);
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  });
+
+  afterEach(() => controller.verify());
+
+  function render(next?: string) {
+    fixture = TestBed.createComponent(LandingPage);
+    if (next) fixture.componentRef.setInput('next', next);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function type(el: HTMLElement, selector: string, value: string) {
+    const input = el.querySelector<HTMLInputElement>(selector)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  function submit(el: HTMLElement) {
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+  }
+
+  async function settle() {
+    await tick();
+    fixture.detectChanges();
+  }
+
+  it('renders the thesis, the sign-in ticket and the labelled sample tape', () => {
+    const el = render();
+    expect(el.querySelector('h1')?.textContent).toContain('From idea to live trade');
+    expect(el.querySelector('#ticket-title')?.textContent?.trim()).toBe('Sign in');
+    expect(el.querySelector('#tape-title')?.textContent).toContain('Sample day');
+    expect(el.querySelector('#tape-title')?.textContent).toContain('Not real orders');
+    const rows = el.querySelectorAll('.tape .row');
+    expect(rows).toHaveLength(SAMPLE_TAPE.length);
+    expect(rows[0].textContent).toContain('15:12:04');
+    expect(el.querySelectorAll('.tape .row.halt')).toHaveLength(1);
+    // One LIVE mark on the page, the only brass.
+    expect(el.querySelectorAll('.stamp[data-mode="live"]')).toHaveLength(1);
+  });
+
+  it('stamps the sign-in ticket as private, not as paper or live money (F27, F104)', () => {
+    const el = render();
+    const ticket = el.querySelector('.signin')!;
+    expect(ticket.querySelector('app-mode-stamp')).toBeNull();
+    expect(ticket.querySelector('.door-stamp')?.textContent?.trim()).toBe('Private');
+    expect(ticket.textContent).not.toContain('session request');
+    expect(ticket.querySelector('.next-step')?.textContent).toContain(
+      'a code from your authenticator app',
+    );
+  });
+
+  it('keeps the sample tape in time order', () => {
+    const times = SAMPLE_TAPE.map((r) => r.time);
+    expect([...times].sort()).toEqual(times);
+  });
+
+  it('asks for both fields before it calls the API', () => {
+    const el = render();
+    submit(el);
+    fixture.detectChanges();
+    expect(el.querySelector('#landing-email-error')?.textContent).toContain('Enter your email');
+    expect(el.querySelector('#landing-password-error')).not.toBeNull();
+    controller.expectNone('/api/auth/login');
+  });
+
+  it('signs in with the password, then hands off to the second-factor step', async () => {
+    const el = render('/lab');
+    type(el, '#landing-email', ' ann@example.com ');
+    type(el, '#landing-password', 'secret');
+    submit(el);
+
+    const login = await nextRequest(controller, '/api/auth/login', 'POST');
+    expect(login.request.body).toEqual({ email: 'ann@example.com', password: 'secret' });
+    login.flush({ user_id: 'usr_1', display_name: 'Ann', next_step: 'verify', csrf_token: 'c' });
+    await settle();
+
+    const session = TestBed.inject(SessionService);
+    expect(session.status()).toBe('mfa-pending');
+    expect(session.step()).toBe('verify');
+    expect(navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { step: 'code', next: '/lab' },
+    });
+  });
+
+  it('never hands off to an outside address', async () => {
+    const el = render('https://evil.example');
+    type(el, '#landing-email', 'ann@example.com');
+    type(el, '#landing-password', 'secret');
+    submit(el);
+    const login = await nextRequest(controller, '/api/auth/login', 'POST');
+    login.flush({ user_id: 'usr_1', display_name: 'Ann', next_step: 'enrol', csrf_token: 'c' });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { step: 'code', next: '/' } });
+  });
+
+  it('shows a refused password and points to the admin after two tries', async () => {
+    const el = render();
+    type(el, '#landing-email', 'ann@example.com');
+    type(el, '#landing-password', 'wrong');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush(
+      problem(401, 'Wrong email or password.'),
+      UNAUTHORIZED,
+    );
+    await settle();
+    const alert = () => el.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert()).toContain('Wrong email or password.');
+    expect(alert()).not.toContain('Ask your admin');
+
+    type(el, '#landing-password', 'wrong again');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush(
+      problem(401, 'Wrong email or password.'),
+      UNAUTHORIZED,
+    );
+    await settle();
+    expect(alert()).toContain('Ask your admin to reset it.');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('landingGuard', () => {
+  function run(status: SessionStatus, next: string | null = null) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: SessionService,
+          useValue: { load: async () => status, status: () => status, me: () => TRADER },
+        },
+      ],
+    });
+    const route = {
+      queryParamMap: convertToParamMap(next ? { next } : {}),
+    } as unknown as ActivatedRouteSnapshot;
+    const guard: CanActivateFn = landingGuard;
+    return TestBed.runInInjectionContext(() =>
+      guard(route, { url: '/landing' } as RouterStateSnapshot),
+    );
+  }
+
+  function serialize(result: unknown): string {
+    expect(result).toBeInstanceOf(UrlTree);
+    return TestBed.inject(Router).serializeUrl(result as UrlTree);
+  }
+
+  it('sends a signed-in visitor straight to the console home', async () => {
+    expect(serialize(await run('signed-in'))).toBe('/');
+  });
+
+  it('sends a signed-in visitor on to where they were heading', async () => {
+    expect(serialize(await run('signed-in', '/lab'))).toBe('/lab');
+  });
+
+  it('sends a half-done sign-in to the second factor', async () => {
+    expect(serialize(await run('mfa-pending', '/lab'))).toBe('/login?step=code&next=%2Flab');
+  });
+
+  it('shows the page to everyone signed out', async () => {
+    expect(await run('signed-out')).toBe(true);
+  });
+});

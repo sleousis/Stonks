@@ -70,7 +70,7 @@ import { RouterLink } from '@angular/router';
       min-height: 24px;
       margin-bottom: var(--space-1);
       color: var(--muted);
-      font-size: 0.8125rem;
+      font-size: var(--text-sm);
       font-weight: var(--weight-label);
       text-decoration: none;
     }

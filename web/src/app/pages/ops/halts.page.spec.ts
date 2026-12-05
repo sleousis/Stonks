@@ -13,7 +13,6 @@ import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
-import { answerDialog, confirmButton, dialogForm } from '../../../testing/status-dialog';
 import { HaltsPage, actorText, endedText, sortHalts } from './halts.page';
 import { book } from '../../../testing/portfolio-fixtures';
 
@@ -125,7 +124,8 @@ describe('HaltsPage', () => {
     });
     http = TestBed.inject(HttpTestingController);
     const signingIn = TestBed.inject(SessionService).load();
-    (await nextRequest(http, '/api/auth/me')).flush(me);
+    // A fresh code: the resume ticket asks for none (the stale case is in resume-sheet.spec.ts).
+    (await nextRequest(http, '/api/auth/me')).flush({ ...me, mfa_fresh: true });
     await signingIn;
     fixture = TestBed.createComponent(HaltsPage);
     el = fixture.nativeElement;
@@ -304,13 +304,23 @@ describe('HaltsPage', () => {
       expect(TestBed.inject(HaltStateService).kills()).toEqual([]);
     });
 
-    it('clears a breaker halt with a reason', async () => {
+    it('clears a breaker halt with a reason, on the same ticket as a resume (F8)', async () => {
       button('Clear')!.click();
       await settle();
-      // No real-money portfolio under this halt: no red button.
-      const form = dialogForm(fixture.nativeElement as HTMLElement)!;
-      expect(confirmButton(form).classList).not.toContain('btn-danger');
-      answerDialog(fixture, { reason: 'Reviewed the drawdown' });
+      const form = el.querySelector<HTMLFormElement>('app-resume-sheet form')!;
+      const ticket = form.querySelector('.ticket')!;
+      expect(ticket.textContent).toContain('Drawdown');
+      expect(ticket.querySelector('.stamp')!.textContent).toContain('PAPER');
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      // No real-money portfolio under this halt: the primary button, never red.
+      expect(submit.classList).toContain('btn-primary');
+      expect(submit.classList).not.toContain('btn-danger');
+      const reason = form.querySelector<HTMLTextAreaElement>('#resume-reason')!;
+      reason.value = 'Reviewed the drawdown';
+      reason.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      submit.click();
+      await settle();
       const post = await nextRequest(http, '/api/halts/2/clear', 'POST');
       expect(post.request.body).toEqual({ reason: 'Reviewed the drawdown' });
       post.flush({ ...BREAKER, active: false });
@@ -323,6 +333,22 @@ describe('HaltsPage', () => {
     beforeEach(() =>
       setup(ADMIN, [book({ id: 'pf_live', name: 'Live book', is_default: true, trading: 'live' })]),
     );
+
+    it('restarts real money on the live ticket: brass, never red (F8)', async () => {
+      button('Resume trading')!.click();
+      await settle();
+      (await nextRequest(http, '/api/halts/1/resume-checks')).flush({
+        halt_id: 1,
+        passed: true,
+        checks: [],
+      });
+      await settle();
+      const form = el.querySelector<HTMLFormElement>('app-resume-sheet form')!;
+      expect(form.querySelector('.ticket')!.classList).toContain('live');
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      expect(submit.classList).toContain('btn-live');
+      expect(submit.classList).not.toContain('btn-danger');
+    });
 
     it('resumes only with a reason, the typed words and after a step-up', async () => {
       button('Resume trading')!.click();
@@ -395,15 +421,22 @@ describe('HaltsPage', () => {
       ),
     );
 
-    it('says where the sheet starts in short sentences, with a red Stop trading button', () => {
-      const panel = el.querySelector('[aria-labelledby="kill-title"]')!;
-      expect(panel.textContent).toContain(
-        "It starts on Jamie's paper portfolio. You pick the scope, what stops and the reason.",
-      );
-      expect(panel.textContent).not.toContain(';');
+    it('keeps Stop trading to one line pointing at the bar, no second red Stop (F86)', () => {
+      const line = el.querySelector('.kill-more')!;
+      expect(line.textContent).toContain("It starts on Jamie's paper portfolio.");
+      expect(line.textContent).toContain('also in the bar at the top of every page');
+      expect(line.textContent).not.toContain(';');
       // No real money here: no word about typed phrases.
-      expect(panel.textContent).not.toContain('RESUME TRADING');
-      expect(button('Stop trading…')!.classList).toContain('btn-danger');
+      expect(line.textContent).not.toContain('RESUME TRADING');
+      expect(el.querySelector('[aria-labelledby="kill-title"]')).toBeNull();
+      expect(button('Stop trading…')!.classList).not.toContain('btn-danger');
+    });
+
+    it('says not halted once: no empty past section, no Refresh (F87)', () => {
+      expect(el.querySelector('app-page-header')?.textContent).toContain('Stop and resume');
+      expect(button('Refresh')).toBeUndefined();
+      expect(el.textContent).not.toContain('None active');
+      expect(el.textContent).not.toContain('No past halts');
     });
   });
 

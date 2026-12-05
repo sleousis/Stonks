@@ -1,8 +1,13 @@
 @use 'breakpoints' as bp;
 
 :host {
-  display: grid;
-  gap: var(--section-gap);
+  display: block;
+}
+
+// The page header already leaves 28px below it: the add form and the list
+// only need the section gap between each other.
+.add + .page-section {
+  margin-top: var(--section-gap);
 }
 
 // Add a person: a form edited in place, so a sheet.
@@ -128,16 +133,6 @@ tr.open .avatar {
   font-size: var(--text-xs);
   font-weight: var(--weight-label);
   white-space: nowrap;
-
-  &[data-role='trader'] {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  &[data-role='admin'] {
-    background: var(--ink);
-    color: var(--bg);
-  }
 }
 
 .more-button svg {
@@ -257,7 +252,6 @@ tr.open .avatar {
 
     .role-cell,
     .status-cell,
-    .mfa-cell,
     .seen {
       order: 2;
     }

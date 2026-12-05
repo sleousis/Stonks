@@ -6,7 +6,7 @@ import { checklistItems, traderChecks } from '../../shared/golive-checks';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { StatusPill } from '../../shared/ui/status-pill';
 
-/** Where the go-live check read the trial result from, in plain words. */
+/** Where the approval check read the trial result from, in plain words. */
 export function sourceWords(source: GoLiveReport['source']): string {
   if (source === 'shadow') return 'its own test book';
   if (source === 'portfolio') return 'the shared portfolio';
@@ -14,7 +14,7 @@ export function sourceWords(source: GoLiveReport['source']): string {
 }
 
 /**
- * The go-live check of one strategy as a trader reads it (R13): how many
+ * The approval check of one strategy as a trader reads it (R13): how many
  * checks pass, then each failing check in one plain sentence with how to fix
  * it. The checklist a reviewer reads before approving folds away below (it
  * never changes the verdict). The strategy page's Review tab.
@@ -51,7 +51,7 @@ export function sourceWords(source: GoLiveReport['source']): string {
                   <p>{{ f.text }}</p>
                   @if (f.link; as l) {
                     <a
-                      class="btn btn-tertiary"
+                      class="text-link fix-link"
                       [routerLink]="l.commands"
                       [queryParams]="l.query ?? null"
                       >{{ l.label }}</a
@@ -147,8 +147,20 @@ export function sourceWords(source: GoLiveReport['source']): string {
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
-    .check-fix .btn {
-      margin-inline-start: calc(-1 * var(--space-3));
+    /* The fix is a link in accent, so it reads as the next step, with a
+       44px hit box on touch. */
+    .fix-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 32px;
+      font-weight: var(--weight-label);
+
+      @include bp.phone {
+        min-height: var(--touch-min);
+      }
+      @include bp.coarse {
+        min-height: var(--touch-min);
+      }
     }
     .checklist {
       display: grid;

@@ -10,27 +10,139 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { GLOSSARY, GLOSSARY_GROUPS } from '../../core/help/glossary';
 import { PageHeader } from '../../shared/ui/page-header';
+
+/** One "How do I" answer: the question, two lines and the page that does it. */
+export interface HelpTask {
+  id: string;
+  question: string;
+  answer: string;
+  action: string;
+  link: string;
+  query?: Record<string, string>;
+}
+
+export const HELP_TASKS: readonly HelpTask[] = [
+  {
+    id: 'stop',
+    question: 'Stop trading at once',
+    answer:
+      'Tap Stop in the bar at the top of any page. New orders stop at once and nothing starts again until someone resumes.',
+    action: 'Open Stop and resume',
+    link: '/ops/halts',
+  },
+  {
+    id: 'approve',
+    question: 'Approve or reject a trade',
+    answer:
+      'Portfolios on Approve each trade make a ticket for every order. Tickets wait under Orders, Approvals, with a count on Orders.',
+    action: 'Open Approvals',
+    link: '/orders',
+    query: { tab: 'approvals' },
+  },
+  {
+    id: 'halt',
+    question: 'Read a halt and resume',
+    answer:
+      'A halt turns the bar red and says why. Resume checks your broker first and asks you to confirm.',
+    action: 'See halts',
+    link: '/ops/halts',
+  },
+  {
+    id: 'follow',
+    question: 'Follow a strategy',
+    answer:
+      'Open a strategy and pick how to follow it: alerts only, on paper, approve each trade or automatic.',
+    action: 'Open Strategies',
+    link: '/strategies',
+  },
+  {
+    id: 'live',
+    question: 'Trade with real money',
+    answer:
+      'After enough paper days, link a broker and pass each stage check. Going live lists every step and what it asks.',
+    action: 'Open Going live',
+    link: '/going-live',
+  },
+  {
+    id: 'alerts',
+    question: 'Get alerts on my phone',
+    answer: 'Turn on alerts on this device, or link Telegram or email, in Notifications, Delivery.',
+    action: 'Set up alerts',
+    link: '/notifications/settings',
+  },
+];
 
 /**
  * Every term the console explains, in one list with an anchor per term
  * (`/help/glossary#sharpe`). Help tips link here. Built from
  * `core/help/glossary.ts`, so a new metric shows up without touching this page.
- * From 1024px a sticky contents column sits on the left: the sections, the
+ * From 1100px a sticky contents column sits on the left: the sections, the
  * one in view marked and opened to its terms. Narrower screens get the
- * section pills on top instead.
+ * section pills instead, pinned under the header with the one in view marked.
  */
 @Component({
   selector: 'app-glossary-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader],
+  imports: [PageHeader, RouterLink],
   template: `
     <app-page-header title="Help" [description]="standfirst" />
 
-    <!-- Search on top: it filters the glossary below as you type. -->
+    <!-- Task help first (F23): the things people come here to do, each one tap into the console. -->
+    <section class="page-section tasks" aria-labelledby="tasks-title">
+      <div class="section-head">
+        <h2 id="tasks-title">How do I</h2>
+      </div>
+      <ul class="task-list">
+        @for (t of tasks; track t.id) {
+          <li class="task" [attr.data-task]="t.id">
+            <h3>{{ t.question }}</h3>
+            <p>{{ t.answer }}</p>
+            <a class="text-link" [routerLink]="t.link" [queryParams]="t.query ?? null">{{
+              t.action
+            }}</a>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <!-- The product in five sentences (F21), in the words of docs/design/vocabulary.md. -->
+    <section class="page-section intro" aria-labelledby="how-title">
+      <div class="section-head">
+        <h2 id="how-title">Stonks in five steps</h2>
+      </div>
+      <ol class="steps">
+        <li>
+          Stonks runs <strong>strategies</strong>: rules that read prices after each close and
+          decide what to buy and sell.
+        </li>
+        <li>
+          You <strong>follow</strong> a strategy in one of your <strong>portfolios</strong>, first
+          as alerts only or on paper, so you see how it does without risk.
+        </li>
+        <li>
+          After enough paper days you may let it trade <strong>real money</strong> at your broker,
+          approving each trade yourself or letting it trade automatically, always within the amount
+          you set.
+        </li>
+        <li>
+          <strong>Today</strong> shows what your money is doing, what your strategies want next and
+          anything waiting for you.
+        </li>
+        <li>
+          If anything looks wrong, <strong>Stop trading</strong> at the top of every page stops new
+          orders at once, and nothing starts again until you say so.
+        </li>
+      </ol>
+    </section>
+
+    <!-- The glossary: search on top filters it as you type. -->
+    <div class="section-head words-head">
+      <h2 id="words-title">Words and figures</h2>
+    </div>
     <div class="finder">
       <div class="field search">
         <label for="glossary-filter">Find a term</label>
@@ -61,47 +173,19 @@ import { PageHeader } from '../../shared/ui/page-header';
       </p>
     </div>
 
-    <!-- The product in five sentences (F21), in the words of docs/design/vocabulary.md. -->
-    <section class="page-section intro" aria-labelledby="how-title">
-      <div class="section-head">
-        <h2 id="how-title">How Stonks works</h2>
-      </div>
-      <ol class="steps">
-        <li>
-          Stonks runs <strong>strategies</strong>: rules that read prices after each close and
-          decide what to buy and sell.
-        </li>
-        <li>
-          You <strong>follow</strong> a strategy in one of your <strong>portfolios</strong>, first
-          as alerts only or on paper, so you see how it does without risk.
-        </li>
-        <li>
-          After enough paper days you may let it trade <strong>real money</strong> at your broker,
-          approving each trade yourself or letting it trade automatically, always within the amount
-          you set.
-        </li>
-        <li>
-          <strong>Today</strong> shows what your money is doing, what your strategies want next and
-          anything waiting for you.
-        </li>
-        <li>
-          If anything looks wrong, <strong>Stop trading</strong> at the top of every page stops new
-          orders at once, and nothing starts again until you say so.
-        </li>
-      </ol>
-    </section>
-
     @if (entries().length === 0) {
       <p class="empty callout" data-tone="neutral">
         No term matches "{{ query() }}". Try a shorter word.
       </p>
     } @else {
-      <nav class="filter-pills jump" aria-label="Glossary sections">
-        @for (g of groups(); track g.title) {
+      <nav #pills class="filter-pills jump" aria-label="Glossary sections">
+        @for (g of groups(); track g.title; let gi = $index) {
           <a
             class="filter-pill"
-            [href]="'/help/glossary#glossary-' + $index"
-            (click)="jump($event, 'glossary-' + $index)"
+            [class.on]="gi === active()"
+            [attr.aria-current]="gi === active() ? 'true' : null"
+            [href]="'/help/glossary#glossary-' + gi"
+            (click)="jump($event, 'glossary-' + gi)"
             >{{ g.title }} <span class="count">{{ g.entries.length }}</span></a
           >
         }
@@ -200,8 +284,49 @@ import { PageHeader } from '../../shared/ui/page-header';
       margin: 0 0 var(--space-3);
       font-size: var(--text-sm);
     }
-    .intro {
+    .intro,
+    .tasks {
       margin-bottom: var(--section-gap);
+    }
+    /* How do I: question, two lines of answer, one link into the console.
+       Hairline rows, two columns from tablet, never boxes. */
+    .task-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      column-gap: var(--column-gap);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      @include bp.from-tablet {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      @include bp.from-desktop {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .task {
+      display: grid;
+      align-content: start;
+      gap: var(--space-1);
+      padding: var(--space-4) 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .task h3 {
+      margin: 0;
+      font-size: var(--text-body);
+      font-weight: var(--weight-semibold);
+    }
+    .task p {
+      margin: 0 0 var(--space-1);
+      color: var(--ink-2);
+      font-size: var(--text-md);
+      line-height: var(--leading-body);
+    }
+    .task .text-link {
+      justify-self: start;
+    }
+    .words-head {
+      margin-bottom: var(--space-4);
     }
     /* Five sentences on a numbered strip, hairlines between them. */
     .steps {
@@ -223,10 +348,10 @@ import { PageHeader } from '../../shared/ui/page-header';
       counter-increment: step;
     }
     .steps li::before {
-      content: counter(step, decimal-leading-zero);
+      content: counter(step);
       display: block;
       margin-bottom: var(--space-2);
-      color: var(--accent);
+      color: var(--muted);
       font-family: var(--font-mono);
       font-size: var(--text-xs);
       font-weight: var(--weight-semibold);
@@ -237,8 +362,25 @@ import { PageHeader } from '../../shared/ui/page-header';
     .empty {
       margin: 0;
     }
+    /* Below 1100px the section pills stay pinned under the header, one
+       sideways-scrolling row, so any section is one tap away deep in the list. */
     .jump {
-      margin-bottom: var(--space-6);
+      position: sticky;
+      top: var(--header-h);
+      z-index: var(--z-sticky);
+      flex-wrap: nowrap;
+      margin: 0 calc(-1 * var(--gutter)) var(--space-6);
+      padding: var(--space-2) var(--gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      border-bottom: 1px solid var(--rule);
+      background: var(--bg);
+      scrollbar-width: none;
+    }
+    @include bp.coarse {
+      .jump .filter-pill {
+        min-height: var(--touch-min);
+      }
     }
     .groups {
       display: grid;
@@ -249,7 +391,7 @@ import { PageHeader } from '../../shared/ui/page-header';
     .toc {
       display: none;
     }
-    @media (min-width: 1024px) {
+    @include bp.from-desktop {
       .jump {
         display: none;
       }
@@ -282,7 +424,7 @@ import { PageHeader } from '../../shared/ui/page-header';
       gap: var(--space-2);
       min-height: 32px;
       padding: 6px var(--space-2) 6px var(--space-3);
-      border-left: 2px solid transparent;
+      border-radius: var(--r-ctl);
       color: var(--ink-2);
       font-size: var(--text-sm);
       text-decoration: none;
@@ -294,8 +436,9 @@ import { PageHeader } from '../../shared/ui/page-header';
     .toc-group {
       font-weight: var(--weight-medium);
     }
+    /* The section in view: an accent tint, never a bar down one side. */
     .toc li.current > .toc-group {
-      border-left-color: var(--accent);
+      background: var(--accent-soft);
       color: var(--ink);
       font-weight: var(--weight-semibold);
     }
@@ -311,9 +454,18 @@ import { PageHeader } from '../../shared/ui/page-header';
       padding-left: var(--space-5);
       color: var(--muted);
     }
+    /* Clear the header and, below 1100px, the pinned pill row. */
     .group h2 {
       outline: none;
-      scroll-margin-top: calc(var(--header-h) + var(--space-4));
+      scroll-margin-top: calc(var(--header-h) + var(--jump-h) + var(--space-4));
+    }
+    :host {
+      --jump-h: calc(var(--touch-min) + 2 * var(--space-2) + 1px);
+    }
+    @include bp.from-desktop {
+      :host {
+        --jump-h: 0px;
+      }
     }
     /* Two columns: the term on the left, what it means on the right. */
     .terms {
@@ -324,7 +476,7 @@ import { PageHeader } from '../../shared/ui/page-header';
       gap: var(--space-1) var(--space-8);
       padding: var(--space-4) 0;
       border-bottom: 1px solid var(--rule);
-      scroll-margin-top: calc(var(--header-h) + var(--space-4));
+      scroll-margin-top: calc(var(--header-h) + var(--jump-h) + var(--space-4));
     }
     @include bp.from-tablet {
       .term {
@@ -340,12 +492,11 @@ import { PageHeader } from '../../shared/ui/page-header';
     .term:last-child {
       border-bottom: 0;
     }
-    /* The term a link pointed at: an accent edge and the soft accent fill. */
+    /* The term a link pointed at: the soft accent fill with an accent hairline all round. */
     .term.target {
       padding-inline: var(--space-4);
+      border: 1px solid var(--accent-line);
       border-radius: var(--r-sheet);
-      border-bottom-color: transparent;
-      box-shadow: inset 3px 0 0 var(--accent);
       background: var(--accent-soft);
     }
     .term:focus-visible {
@@ -374,12 +525,14 @@ import { PageHeader } from '../../shared/ui/page-header';
 export class GlossaryPage {
   private readonly route = inject(ActivatedRoute);
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
+  private readonly pills = viewChild<ElementRef<HTMLElement>>('pills');
 
   protected readonly query = signal('');
   protected readonly target = signal<string | null>(this.route.snapshot.fragment);
 
   private readonly all = GLOSSARY_GROUPS.map((g) => ({
-    title: g.title,
+    // The five-step intro is "Stonks in five steps"; its words are the core ones (F105).
+    title: g.title === 'How Stonks works' ? 'Core words' : g.title,
     entries: [...g.keys]
       .map((key) => ({
         key,
@@ -411,10 +564,13 @@ export class GlossaryPage {
   protected readonly active = signal(0);
 
   /** One sentence, counted from the glossary. */
-  protected readonly standfirst = `How Stonks works, and what each of the ${this.all.reduce(
+  protected readonly standfirst = `How to do the common things, and what each of the ${this.all.reduce(
     (n, g) => n + g.entries.length,
     0,
   )} words and figures in the console means.`;
+
+  /** The tasks people come to Help for (F23), each with the page that does it. */
+  protected readonly tasks = HELP_TASKS;
 
   /** Jump to a glossary section or term and put focus on it. */
   protected jump(event: Event, id: string): void {
@@ -462,6 +618,16 @@ export class GlossaryPage {
       threshold: [0, 1],
     });
     inject(DestroyRef).onDestroy(() => observer.disconnect());
+    // Keep the pinned pill of the section in view inside its row, sideways
+    // only, so the page itself never jumps.
+    afterRenderEffect(() => {
+      const at = this.active();
+      const strip = this.pills()?.nativeElement;
+      const pill = strip?.children.item(at) as HTMLElement | null | undefined;
+      if (!strip || !pill || strip.scrollWidth <= strip.clientWidth) return;
+      const left = pill.offsetLeft - (strip.clientWidth - pill.offsetWidth) / 2;
+      strip.scrollTo?.({ left: Math.max(0, left) });
+    });
     afterRenderEffect(() => {
       this.groups();
       const root = this.list()?.nativeElement;

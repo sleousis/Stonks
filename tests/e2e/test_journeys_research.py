@@ -16,6 +16,7 @@ from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
 from tests.e2e.fake_market import EQUITIES
+from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
 
@@ -28,7 +29,9 @@ def test_a_trader_reads_a_factor_and_checks_a_formula(browse, stack, viewport):
     expect(table).to_contain_text("mom_12_1")
     v.check_page("factors")
 
-    # Narrow to the classic set, then search.
+    # Narrow to the classic set, then search. F59: on phones the filters
+    # sit behind one Filters button.
+    v.open_filters()
     page.locator("#factor-set").select_option("classic")
     expect(page).to_have_url(re.compile(r"set=classic"))
     page.locator("#factor-search").fill("reversal")
@@ -37,17 +40,19 @@ def test_a_trader_reads_a_factor_and_checks_a_formula(browse, stack, viewport):
 
     # One factor: what it measures, then its values on the last market day.
     page.locator("#factor-search").fill("")
-    page.get_by_role("link", name="mom_12_1", exact=True).click()
-    # R23: the description is the title, the id a small tag.
+    # F59: the human name leads the row, the id is muted below it.
+    page.get_by_role("row", name=re.compile(r"\bmom_12_1\b")).get_by_role("link").first.click()
+    # R23: the description is the page title (first letter capitalised), the
+    # id a small tag under it in the page header.
     about = v.api("GET", "/api/factors/mom_12_1").json()
-    title = page.locator("#factor-title")
-    expect(title).to_have_text(about["description"])
-    expect(page.locator(".panel-head", has=title).locator(".tag")).to_have_text("mom_12_1")
+    title = page.get_by_role("heading", level=1)
+    expect(title).to_have_text(re.compile(re.escape(about["description"]), re.I))
+    expect(page.locator("app-page-header .id-tag")).to_have_text("mom_12_1")
     expect(page.get_by_text("Higher is better")).to_be_visible()
     # One basket at the top, shared by Values, Tear sheet and Test as a strategy.
     basket = page.get_by_role("region", name="Tickers to test")
     basket.get_by_role("radio", name="Tickers").check()
-    basket.get_by_role("textbox", name="Tickers").fill(" ".join(EQUITIES))
+    add_tickers(ticker_field(basket), EQUITIES)
     values = page.locator("section", has=page.get_by_role("heading", name="Values on a date"))
     values.get_by_label("On the close of").fill(stack.market_end.isoformat())
     values.get_by_role("button", name="Show values").click()

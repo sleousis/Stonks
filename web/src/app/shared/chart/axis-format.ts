@@ -46,3 +46,28 @@ export function percentDigits(span: number): number {
   const step = (span * 100) / 5;
   return Math.min(3, Math.max(1, Math.ceil(-Math.log10(step))));
 }
+
+/**
+ * The price band for a pane whose values barely move (one day of history, a
+ * value that has not changed), or null when they span a real range. The
+ * library would otherwise autoscale to a hair-thin range whose rounded ticks
+ * all read the same. The band is 1% of the value each side, or 0.01 around
+ * zero, wide enough for distinct rounded ticks.
+ */
+export function flatRange(
+  values: readonly number[],
+): { minValue: number; maxValue: number } | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of values) {
+    if (!Number.isFinite(v)) continue;
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  if (lo === Infinity) return null;
+  const mid = (lo + hi) / 2;
+  const scale = Math.abs(mid);
+  if (hi - lo > Math.max(scale * 1e-3, 1e-9)) return null;
+  const pad = scale === 0 ? 0.01 : scale * 0.01;
+  return { minValue: mid - pad, maxValue: mid + pad };
+}

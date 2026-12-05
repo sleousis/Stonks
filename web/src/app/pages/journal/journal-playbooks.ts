@@ -38,82 +38,86 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
         mean to follow. Archived playbooks keep their trades.
       </p>
 
-      @if (playbooks.error(); as err) {
-        <app-error-state
-          title="Could not load your playbooks"
-          [error]="err"
-          (retry)="playbooks.reload()"
-        />
-      } @else if (!playbooks.hasValue()) {
-        <app-loading-state label="Loading your playbooks" [rows]="3" />
-      } @else if (playbooks.value().length === 0) {
-        <app-empty-state
-          icon="doc"
-          title="No playbooks yet"
-          message="Add the setups you trade, then pick one when you review a trade."
-        />
-      } @else {
-        <ul class="playbooks">
-          @for (p of playbooks.value(); track p.id) {
-            <li [class.archived]="p.archived">
-              <div class="pb-text">
-                <p class="pb-name">
-                  <span class="pb-chip">{{ p.name }}</span>
-                  @if (p.archived) {
-                    <span class="muted">Archived</span>
-                  }
-                </p>
-                @if (p.description) {
-                  <p class="muted pb-rules">{{ p.description }}</p>
-                }
-              </div>
-              @if (canWrite()) {
-                <button
-                  type="button"
-                  class="btn btn-ghost"
-                  [disabled]="busy()"
-                  (click)="toggle(p)"
-                  [attr.aria-label]="(p.archived ? 'Restore ' : 'Archive ') + p.name"
-                >
-                  {{ p.archived ? 'Restore' : 'Archive' }}
-                </button>
-              }
-            </li>
-          }
-        </ul>
-      }
-
-      @if (canWrite()) {
-        <form class="pb-form sheet-box" (submit)="$event.preventDefault(); add()">
-          <h3 class="form-title">New playbook</h3>
-          <div class="field">
-            <label for="pb-name">Name</label>
-            <input
-              id="pb-name"
-              class="input"
-              maxlength="60"
-              [value]="name()"
-              (input)="name.set($any($event.target).value)"
+      <div class="pb-layout">
+        <div class="pb-list">
+          @if (playbooks.error(); as err) {
+            <app-error-state
+              title="Could not load your playbooks"
+              [error]="err"
+              (retry)="playbooks.reload()"
             />
-          </div>
-          <div class="field">
-            <label for="pb-rules">Rules</label>
-            <textarea
-              id="pb-rules"
-              class="input"
-              rows="3"
-              maxlength="2000"
-              [value]="rules()"
-              (input)="rules.set($any($event.target).value)"
-            ></textarea>
-          </div>
-          <button type="submit" class="btn btn-primary" [disabled]="busy() || !name().trim()">
-            Add playbook
-          </button>
-        </form>
-      } @else {
-        <app-permission-note permission="portfolio.manage" />
-      }
+          } @else if (!playbooks.hasValue()) {
+            <app-loading-state label="Loading your playbooks" [rows]="3" />
+          } @else if (playbooks.value().length === 0) {
+            <app-empty-state
+              icon="doc"
+              title="No playbooks yet"
+              message="Add the setups you trade, then pick one when you review a trade."
+            />
+          } @else {
+            <ul class="playbooks">
+              @for (p of playbooks.value(); track p.id) {
+                <li [class.archived]="p.archived">
+                  <div class="pb-text">
+                    <p class="pb-name">
+                      <span class="pb-chip">{{ p.name }}</span>
+                      @if (p.archived) {
+                        <span class="muted">Archived</span>
+                      }
+                    </p>
+                    @if (p.description) {
+                      <p class="muted pb-rules">{{ p.description }}</p>
+                    }
+                  </div>
+                  @if (canWrite()) {
+                    <button
+                      type="button"
+                      class="btn btn-compact"
+                      [disabled]="busy()"
+                      (click)="toggle(p)"
+                      [attr.aria-label]="(p.archived ? 'Restore ' : 'Archive ') + p.name"
+                    >
+                      {{ p.archived ? 'Restore' : 'Archive' }}
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </div>
+
+        @if (canWrite()) {
+          <form class="pb-form sheet-box" (submit)="$event.preventDefault(); add()">
+            <h3 class="form-title">New playbook</h3>
+            <div class="field">
+              <label for="pb-name">Name</label>
+              <input
+                id="pb-name"
+                class="input"
+                maxlength="60"
+                [value]="name()"
+                (input)="name.set($any($event.target).value)"
+              />
+            </div>
+            <div class="field">
+              <label for="pb-rules">Rules</label>
+              <textarea
+                id="pb-rules"
+                class="input"
+                rows="3"
+                maxlength="2000"
+                [value]="rules()"
+                (input)="rules.set($any($event.target).value)"
+              ></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" [disabled]="busy() || !name().trim()">
+              Add playbook
+            </button>
+          </form>
+        } @else {
+          <app-permission-note permission="portfolio.manage" />
+        }
+      </div>
     </section>
   `,
 })

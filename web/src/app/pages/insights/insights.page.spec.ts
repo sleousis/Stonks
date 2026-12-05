@@ -89,11 +89,12 @@ describe('InsightsPage', () => {
     }
   }
 
-  it('shows the value, exposure, allocation, returns and risk of the book', async () => {
+  it('shows the value, exposure, allocation and returns of the book', async () => {
     setup();
     await flushAll();
     const text = el.textContent ?? '';
-    expect(el.querySelector('h1')?.textContent).toContain('Insights');
+    // Portfolio > Overview (F32).
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Portfolio overview');
     expect(text).toContain('$100,000.00');
     expect(text).toContain('1.12');
     expect(text).toContain('Against SPY.US');
@@ -106,7 +107,6 @@ describe('InsightsPage', () => {
     expect(text).toMatch(/\+\$1,000\.00 \(\+[\d.]+%\) (today|on \w+|last session)/);
     expect(el.querySelector('.figures dd.gain')?.textContent).toContain('+$1,000.00');
     expect(text).toContain('n/a');
-    expect(text).toContain('22.0%');
     expect(text).toContain('Beta covers 90% of the holdings.');
     expect(el.querySelector('.tile-value .live, .tile-value.live')).toBeNull();
   });
@@ -187,21 +187,42 @@ describe('InsightsPage', () => {
     expect(explain.textContent).toContain('Gross exposure');
     expect(explain.textContent).toContain('Net exposure');
     expect(explain.textContent).toContain('Beta');
-    // The worked example lives on Cash flows, one link away.
+    // One help tip explains the two returns (F20): no worked example, no link away.
     expect(el.querySelector('.hint.example')).toBeNull();
-    const why = [...el.querySelectorAll('a')].find((a) =>
-      a.textContent?.includes('Why two returns'),
+    expect([...el.querySelectorAll('a')].some((a) => a.textContent?.includes('Why two'))).toBe(
+      false,
     );
-    expect(why?.getAttribute('href')).toBe('/insights/cash-flows#two-returns');
+    const returnsHead = el.querySelector('section[aria-labelledby="returns-title"] .section-head');
+    expect(returnsHead?.querySelector('app-help-tip')).not.toBeNull();
   });
 
-  it('words the risk figures as a positive loss with one decimal', async () => {
+  it('leaves risk to its own tab (F20)', async () => {
     setup();
     await flushAll();
-    const risk = el.querySelector('section[aria-labelledby="risk-title"]')!.textContent ?? '';
-    expect(risk).toContain('Likely worst day (1 in 20)');
-    expect(risk).toMatch(/Could lose \d+\.\d%/);
-    expect(risk).not.toContain('VaR 95%');
+    expect(el.querySelector('section[aria-labelledby="risk-title"]')).toBeNull();
+    expect(el.textContent).not.toContain('Likely worst day');
+  });
+
+  it('says all of it when one class holds 99.5% or more (F126)', async () => {
+    setup();
+    for (let i = 0; i < 6; i++) {
+      http
+        .match(() => true)
+        .forEach((req) => {
+          if (new URL(req.request.url, 'http://localhost').pathname === '/api/insights') {
+            req.flush({
+              ...INSIGHTS,
+              allocation: {
+                ...INSIGHTS.allocation,
+                asset_class: [{ key: 'cash', value: 100000, weight: 1 }],
+              },
+            });
+          } else respond(req);
+        });
+      await tick(5);
+      fixture.detectChanges();
+    }
+    expect(el.querySelector('app-page-header')?.textContent).toContain('All of it sits in cash.');
   });
 
   it('says a missing exchange rate once', async () => {
@@ -276,13 +297,13 @@ describe('InsightsPage', () => {
     expect(el.textContent).toContain('People');
   });
 
-  it('tells admins when totals are held back, not zeros', async () => {
+  it('shows no totals section while the sums are held back, never zeros (F125)', async () => {
     admin = true;
     totalsBody = { ...TOTALS, total_value: 0, cash: 0, suppressed: true };
     try {
       setup();
       await flushAll();
-      expect(el.textContent).toContain('appear once three or more of them trade real money');
+      expect(el.textContent).not.toContain('All portfolios');
       expect(el.textContent).not.toContain('People');
     } finally {
       totalsBody = TOTALS;

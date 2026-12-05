@@ -6,45 +6,16 @@
   </div>
   <div class="panel-body">
     <div class="form-grid form-grid-2 wide">
-      <div class="field span-all">
-        <label for="t-tickers">Tickers</label>
-        <input
-          id="t-tickers"
-          class="input"
-          list="t-ticker-options"
-          placeholder="AAPL.US, MSFT.US, NVDA.US"
-          autocapitalize="characters"
-          spellcheck="false"
-          aria-describedby="t-tickers-hint"
-          [attr.aria-invalid]="submitted() && !!tickersError()"
-          [value]="tickersText()"
-          (input)="tickersText.set($any($event.target).value)"
-        />
-        <datalist id="t-ticker-options">
-          @if (instruments.hasValue()) {
-            @for (i of instruments.value().items; track i.id) {
-              <option [value]="i.id">{{ i.name }}</option>
-            }
-          }
-        </datalist>
-        <p id="t-tickers-hint" class="hint">
-          @if (usesStarterTickers()) {
-            A small starter set of funds to begin with. Change them as you like.
-          } @else {
-            Separate with commas or spaces. Each needs price history for the dates below.
-          }
-        </p>
-        @if (submitted() && tickersError(); as e) {
-          <p class="error">{{ e }}</p>
-        }
-        @if (tickers().length) {
-          <ul class="ticker-chips" aria-label="Tickers to test">
-            @for (t of tickers(); track t) {
-              <li>{{ t }}</li>
-            }
-          </ul>
-        }
-      </div>
+      <app-ticker-input
+        class="span-all"
+        idPrefix="t-tickers"
+        label="Tickers"
+        [tickers]="tickers()"
+        [error]="submitted() ? tickersError() : null"
+        [hint]="tickersHint()"
+        (tickersChange)="tickersText.set($event.join(', '))"
+        (unresolvedChange)="unresolved.set($event)"
+      />
       <div class="field">
         <label for="t-start">From</label>
         <input
@@ -86,7 +57,7 @@
     </div>
     <!-- Costs, candle size and how often it decides: sensible defaults, tucked away (NB-07). -->
     <details class="more">
-      <summary>More options</summary>
+      <summary><span class="disclosure-chev" aria-hidden="true"></span>More options</summary>
       <div class="form-grid form-grid-2 wide">
         <app-cost-field
           idPrefix="t"
@@ -128,7 +99,8 @@
     <h2 id="bt-title">Backtest</h2>
     <button
       type="button"
-      class="btn btn-primary"
+      class="btn"
+      [class.btn-primary]="!btResult()"
       [disabled]="btBusy() || !canLab()"
       [attr.aria-busy]="btBusy()"
       (click)="runBacktest()"
@@ -185,7 +157,8 @@
     <h2 id="lab-title">Lab run</h2>
     <button
       type="button"
-      class="btn btn-primary"
+      class="btn"
+      [class.btn-primary]="!!btResult()"
       [disabled]="labBusy() || !runTests().length || !canLab()"
       [attr.aria-busy]="labBusy()"
       (click)="runLab()"
@@ -246,7 +219,7 @@
       }
     </fieldset>
     <details class="more">
-      <summary>More options</summary>
+      <summary><span class="disclosure-chev" aria-hidden="true"></span>More options</summary>
       <div class="field objective">
         <label for="t-objective">Pick the best settings by</label>
         <select

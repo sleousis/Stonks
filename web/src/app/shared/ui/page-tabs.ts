@@ -12,7 +12,7 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { type IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 
 /** One tab: a page of its own (`path`), or a section of this page (`id`). */
 export interface PageTab {
@@ -64,16 +64,19 @@ export interface PageTab {
         [attr.aria-label]="label()"
         (scroll)="measure()"
       >
-        @for (t of tabs(); track t.path ?? t.id) {
+        @for (t of tabs(); track linkKey(t)) {
           <a
             class="tab"
             [routerLink]="t.path"
             [queryParams]="t.queryParams"
             routerLinkActive="active"
             ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="{ exact: t.exact ?? true }"
-            >{{ t.label }}</a
-          >
+            [routerLinkActiveOptions]="matchOptions(t)"
+            >{{ t.label }}
+            @if (t.badge) {
+              <span class="badge num">{{ t.badge }}</span>
+            }
+          </a>
         }
       </nav>
     } @else {
@@ -266,6 +269,25 @@ export class PageTabs {
       : { start: false, end: false };
     const now = this.edges();
     if (now.start !== next.start || now.end !== next.end) this.edges.set(next);
+  }
+
+  /** A stable key for a link tab: its path plus its query params. */
+  protected linkKey(t: PageTab): string {
+    return `${t.path ?? t.id}?${t.queryParams ? JSON.stringify(t.queryParams) : ''}`;
+  }
+
+  /**
+   * How a link tab matches the address. The path decides (exactly, or as a
+   * prefix with `exact: false`); query params count only when the tab names
+   * some, so `/orders?status=filled` still marks the Orders tab.
+   */
+  protected matchOptions(t: PageTab): IsActiveMatchOptions {
+    return {
+      paths: (t.exact ?? true) ? 'exact' : 'subset',
+      queryParams: t.queryParams ? 'subset' : 'ignored',
+      matrixParams: 'ignored',
+      fragment: 'ignored',
+    };
   }
 
   tabId(id: string): string {

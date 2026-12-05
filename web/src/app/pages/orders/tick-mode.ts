@@ -45,7 +45,7 @@ export function latestRealRunDay(runs: readonly TickRun[]): string | null {
   template: `
     @switch (mode()) {
       @case ('dry') {
-        <span class="dry" title="Decided and sized orders without sending them">Dry run</span>
+        <span class="dry">Dry run, nothing sent</span>
       }
       @case ('live') {
         <app-mode-stamp [live]="true" />

@@ -9,32 +9,47 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { ExportButton } from '../../shared/ui/export-button';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { LoadingState } from '../../shared/ui/states';
+import { TcaSummary } from '../trades/tca-summary';
+import { TradeJournal } from '../trades/trade-journal';
 import { JournalCalendar } from './journal-calendar';
 import { JournalPlaybooks } from './journal-playbooks';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
 
-export type JournalView = 'trades' | 'calendar' | 'results' | 'playbooks';
+export type JournalView = 'trades' | 'calendar' | 'results' | 'playbooks' | 'costs';
 
 const VIEWS: readonly { value: JournalView; label: string }[] = [
   { value: 'trades', label: 'Trades' },
-  { value: 'calendar', label: 'Calendar' },
+  // Not "Calendar": the market calendar is a page of its own (F29).
+  { value: 'calendar', label: 'P&L calendar' },
   { value: 'results', label: 'Results' },
   { value: 'playbooks', label: 'Playbooks' },
+  // What trading cost, folded in from the old Trade costs page (F16).
+  { value: 'costs', label: 'Costs' },
 ];
 
 /** The views as the page's tab row. */
 const VIEW_TABS: readonly PageTab[] = VIEWS.map((v) => ({ id: v.value, label: v.label }));
 
+const STANDFIRST: Record<JournalView, string> = {
+  trades:
+    'Every trade from entry to exit, how far it went for and against you, and what you learned.',
+  calendar: 'What each day made or lost, from the trades that closed on it.',
+  results: 'Your results split by plan, tag and mistake.',
+  playbooks: 'The setups you trade, and how each one does.',
+  costs: 'What your orders cost against the price when they were decided.',
+};
+
 /**
- * The round-trip journal (roadmap 23.3): trades built from fills, the P&L
- * calendar, results split by what you wrote about each trade, and your
- * playbooks, a tab of its own in the Trade workspace with its views as a
- * tab row. The view is kept in `?view=`.
+ * The journal (roadmap 23.3): round trips built from fills, the P&L
+ * calendar, results split by what you wrote about each trade, your
+ * playbooks, and what trading cost (the old Trade costs page, F16). The
+ * view is kept in `?tab=`; the older `?view=` still opens one.
  */
 @Component({
   selector: 'app-journal-page',
@@ -44,10 +59,13 @@ const VIEW_TABS: readonly PageTab[] = VIEWS.map((v) => ({ id: v.value, label: v.
     PageTabs,
     NoBook,
     LoadingState,
+    ExportButton,
     JournalTrades,
     JournalCalendar,
     JournalResults,
     JournalPlaybooks,
+    TcaSummary,
+    TradeJournal,
   ],
   styles: `
     .view {
@@ -56,10 +74,11 @@ const VIEW_TABS: readonly PageTab[] = VIEWS.map((v) => ({ id: v.value, label: v.
     }
   `,
   template: `
-    <app-page-header
-      title="Journal"
-      description="Every trade from entry to exit, how far it went for and against you, and what you learned."
-    />
+    <app-page-header title="Journal" [description]="standfirst()">
+      @if (book() === 'ready' && shown() === 'costs') {
+        <app-export-button actions kind="journal" label="Costs CSV" [ghost]="true" />
+      }
+    </app-page-header>
     @switch (book()) {
       @case ('ready') {
         <app-page-tabs
@@ -89,6 +108,14 @@ const VIEW_TABS: readonly PageTab[] = VIEWS.map((v) => ({ id: v.value, label: v.
             @case ('playbooks') {
               <app-journal-playbooks />
             }
+            @case ('costs') {
+              <div class="section-stack">
+                <app-tca-summary #summary />
+                @if (!summary.noTrades()) {
+                  <app-trade-journal />
+                }
+              </div>
+            }
           }
         </div>
       }
@@ -107,9 +134,14 @@ export class JournalPage {
   protected readonly viewTabs = VIEW_TABS;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  /** `?view=` so a view, such as Playbooks, can be linked to. */
+  /** `?tab=` so a view, such as Costs, can be linked to (/trades lands on `tab=costs`). */
+  readonly tab = input<string | undefined>(undefined);
+  /** The older `?view=`, still read so saved links keep working. */
   readonly view = input<string | undefined>(undefined);
-  protected readonly shown = linkedSignal<JournalView>(() => journalView(this.view()));
+  protected readonly shown = linkedSignal<JournalView>(() =>
+    journalView(this.tab() ?? this.view()),
+  );
+  protected readonly standfirst = computed(() => STANDFIRST[this.shown()]);
 
   protected pickView(id: string | null): void {
     this.setView(journalView(id));
@@ -119,14 +151,14 @@ export class JournalPage {
     this.shown.set(view);
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { view: view === 'trades' ? null : view },
+      queryParams: { tab: view === 'trades' ? null : view, view: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
   }
 }
 
-/** The view a `?view=` names, or Trades. */
+/** The view a `?tab=` (or `?view=`) names, or Trades. */
 export function journalView(param: string | null | undefined): JournalView {
   return VIEWS.some((v) => v.value === param) ? (param as JournalView) : 'trades';
 }

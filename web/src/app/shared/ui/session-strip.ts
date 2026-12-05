@@ -160,7 +160,14 @@ function runTime(iso: string, now: number): string {
     @let day = phase();
     <div aria-live="polite">
       @if (
-        halt || next() || noRun() || day || waiting() || portfolios.options().length || canKill()
+        halt ||
+        next() ||
+        noRun() ||
+        stopped() ||
+        day ||
+        waiting() ||
+        portfolios.options().length ||
+        canKill()
       ) {
         <div class="strip" [attr.data-tone]="halt?.tone ?? 'calm'">
           <div class="rail">
@@ -196,7 +203,24 @@ function runTime(iso: string, now: number): string {
             } @else {
               <span class="gap"></span>
             }
-            @if (next(); as n) {
+            @if (stopped()) {
+              <!-- No scheduler alive: never a countdown the server cannot keep (F5). -->
+              @if (isAdmin()) {
+                <a
+                  class="rail-chip next stopped"
+                  routerLink="/ops/schedule"
+                  aria-label="Scheduler stopped: no run will fire. Open the schedule."
+                >
+                  <span class="stopped-mark" aria-hidden="true"></span>
+                  <span class="job">Scheduler stopped: no run will fire</span>
+                </a>
+              } @else {
+                <p class="rail-chip next stopped" title="An admin needs to start the scheduler">
+                  <span class="stopped-mark" aria-hidden="true"></span>
+                  <span class="job">Scheduler stopped: no run will fire</span>
+                </p>
+              }
+            } @else if (next(); as n) {
               <a class="rail-chip next" [routerLink]="schedulePath()" [attr.title]="n.trigger">
                 <!-- The name comes from the visible text plus hidden words, never an
                      aria-label (axe label-content-name-mismatch). -->
@@ -219,18 +243,7 @@ function runTime(iso: string, now: number): string {
               </span>
             }
             @if (canKill()) {
-              @if (killOn()) {
-                @if (isAdmin()) {
-                  <a
-                    class="stop resume"
-                    routerLink="/ops/halts"
-                    aria-label="Resume trading on the Halts page"
-                  >
-                    <span class="stop-mark" aria-hidden="true"></span>
-                    Resume
-                  </a>
-                }
-              } @else {
+              @if (!killOn()) {
                 <button
                   type="button"
                   class="stop"
@@ -262,9 +275,9 @@ function runTime(iso: string, now: number): string {
                 <strong>{{ halt.title }}</strong> <span>{{ halt.text }}</span>
               </p>
               <span class="halt-actions">
-                @if (isAdmin()) {
-                  <a class="strip-link" routerLink="/ops/halts">Review halts</a>
-                } @else {
+                <!-- One resume ticket for every role (F85). Loaded only while halted,
+                     so the ticket stays out of the first download. -->
+                @defer (on immediate) {
                   <app-strip-halt-actions />
                 }
               </span>
@@ -356,6 +369,23 @@ function runTime(iso: string, now: number): string {
     .next {
       background: none;
     }
+    /* Orange, never brass: the scheduler is stopped, so no run will fire. */
+    .next.stopped {
+      margin: 0;
+      border-color: var(--chrome-warn);
+      color: var(--chrome-warn);
+      font-weight: var(--weight-semibold);
+    }
+    .stopped-mark {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 1px;
+      background: currentColor;
+    }
+    a.next.stopped:hover .job {
+      text-decoration: underline;
+    }
     .next:hover .job,
     .next.none:hover {
       text-decoration: underline;
@@ -415,18 +445,6 @@ function runTime(iso: string, now: number): string {
       border-radius: 2px;
       background: currentColor;
     }
-    .stop.resume {
-      border-color: var(--on-halt);
-      color: var(--on-halt);
-    }
-    .stop.resume .stop-mark {
-      width: 0;
-      height: 0;
-      border-radius: 0;
-      background: none;
-      border-block: 5px solid transparent;
-      border-left: 9px solid currentColor;
-    }
 
     /* The halt band: full width under the rail. */
     .halt {
@@ -460,58 +478,62 @@ function runTime(iso: string, now: number): string {
       display: inline-flex;
       gap: var(--space-2);
     }
-    .strip-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 32px;
-      padding: 0 var(--space-3);
-      border: 1px solid var(--on-halt);
-      border-radius: var(--r-ctl);
-      color: var(--on-halt);
-      font-weight: var(--weight-semibold);
-      text-decoration: none;
-    }
     @include bp.below-desktop {
       .spine {
         display: none;
       }
     }
     @include bp.coarse {
-      .strip-link,
       .stop {
         min-height: var(--touch-min);
       }
     }
-    /* Phones: line 1 the portfolio and a red Stop, line 2 the session and run chips. */
+    /*
+     * Phones: line 1 the portfolio and a red Stop, line 2 one quiet status
+     * line (the session on the left, the next run on the right) as plain
+     * text on the ink, not two more boxes. The run link keeps a 44px target.
+     */
     @include bp.phone {
       .rail {
         flex-wrap: wrap;
-        gap: var(--space-2);
-        padding: var(--space-2) var(--space-4) 10px;
+        gap: 0 var(--space-2);
+        padding: var(--space-2) var(--space-4) 0;
+      }
+      .rail-chip.phase,
+      .rail-chip.next {
+        min-height: var(--touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+      .rail-chip.phase[data-phase='halted'] {
+        padding: 0 var(--space-2);
+        border-radius: var(--r-ctl);
+      }
+      .rail-chip.next {
+        margin-left: auto;
+        padding-left: var(--space-2);
       }
       /* Wide enough that only Stop fits beside it: the chips wrap below. */
       .pick {
         order: 1;
         flex: 1 0 calc(100% - 7rem);
         min-width: 0;
+        margin-bottom: var(--space-1);
       }
       .stop {
         order: 2;
         min-height: var(--touch-min);
         margin-left: auto;
+        margin-bottom: var(--space-1);
       }
-      .stop:not(.resume) {
+      .stop {
         border-color: var(--chrome-stop-line);
         background: #a6242b;
         color: var(--on-halt);
       }
       .stop-long {
         display: none;
-      }
-      /* Resume gets its own full-width row under the portfolio. */
-      .stop.resume {
-        flex: 1 0 100%;
-        justify-content: center;
       }
       .phase {
         order: 3;
@@ -532,13 +554,8 @@ function runTime(iso: string, now: number): string {
         padding: var(--space-3) var(--space-4);
       }
       .halt-actions,
-      .halt-actions > *,
-      .strip-link {
+      .halt-actions > * {
         width: 100%;
-      }
-      .strip-link {
-        justify-content: center;
-        min-height: var(--touch-min);
       }
     }
   `,
@@ -588,11 +605,15 @@ export class SessionStrip {
   /** The day spine: the session's hours over the local day, now and the next run. */
   protected readonly spine = computed(() => {
     const market = this.market();
-    return market ? daySpine(market, this.now(), this.nextRun()?.next_run_at ?? null) : null;
+    // A stopped scheduler fires nothing, so the spine marks no run.
+    const run = this.stopped() ? null : (this.nextRun()?.next_run_at ?? null);
+    return market ? daySpine(market, this.now(), run) : null;
   });
 
+  /** A trading run is scheduled but no scheduler is alive to fire it (F5). */
+  protected readonly stopped = this.day.schedulerStopped;
   /** The schedule loaded and holds no trading run: say so plainly. */
-  protected readonly noRun = computed(() => this.day.loaded() && !this.next());
+  protected readonly noRun = computed(() => this.day.loaded() && !this.next() && !this.stopped());
   /** Signed in and the schedule not read yet: hold the rail's height. */
   protected readonly waiting = computed(() => this.session.canRead() && !this.day.settled());
 

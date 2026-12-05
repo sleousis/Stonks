@@ -9,6 +9,7 @@ import { provideRouter } from '@angular/router';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import type { MeView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -95,5 +96,36 @@ describe('OptionsBacktest', () => {
     expect(el.textContent).not.toContain('never evidence');
     expect(el.querySelector('app-time-series-chart')).not.toBeNull();
     expect(el.querySelector('.checks')).toBeNull();
+  });
+
+  it('backtests the underlyings picked in the ticker field', async () => {
+    await render(TRADER);
+    expect(tickerChips(el, 'obt-underlyings')).toEqual([UNDERLYING.underlying]);
+    const select = el.querySelector<HTMLSelectElement>('#obt-strategy')!;
+    select.value = 'vertical_spread';
+    select.dispatchEvent(new Event('change'));
+    setTickers(fixture, 'obt-underlyings', ['AAPL.US', 'MSFT.US']);
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent!.trim() === 'Run backtest')!
+      .click();
+    await tick(5);
+    const post = await nextRequest(controller, '/api/options/backtests', 'POST');
+    expect(post.request.body.underlyings).toEqual(['AAPL.US', 'MSFT.US']);
+    respond(post);
+    await settle();
+  });
+
+  it('asks for an underlying when the field is empty', async () => {
+    await render(TRADER);
+    setTickers(fixture, 'obt-underlyings', []);
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent!.trim() === 'Run backtest')!
+      .click();
+    await tick(5);
+    fixture.detectChanges();
+    expect(el.querySelector('#obt-underlyings-error')?.textContent).toContain(
+      'Name at least one underlying',
+    );
+    controller.expectNone((r) => r.method === 'POST');
   });
 });

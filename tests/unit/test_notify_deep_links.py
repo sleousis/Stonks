@@ -275,7 +275,7 @@ def test_the_guard_reads_links_and_routes(console_routes):
     assert resolve("/strategies/abc", console_routes)
     assert resolve("/orders/ticks/t1", console_routes)
     assert not resolve("/no-such-page", console_routes)
-    assert not resolve("/orders/no-such-tab", console_routes)
+    assert not resolve("/orders/ticks/t1/no-such-tab", console_routes)
 
 
 def test_the_guard_fails_on_a_link_it_cannot_read():

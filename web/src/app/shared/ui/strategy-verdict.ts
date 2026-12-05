@@ -82,28 +82,17 @@ export const REASONS_SHOWN = 4;
       display: inline-flex;
       max-width: 100%;
     }
-    /* A long verdict wraps in a narrow table cell instead of clipping. */
+    /* The pill keeps its words on one line, centred in the row: its height is
+       fixed, so a wrapped verdict would clip. Tables drop columns instead. */
     :host(.compact) app-status-pill {
-      white-space: normal;
-      align-items: flex-start;
+      align-items: center;
+      white-space: nowrap;
     }
+    /* The full verdict has no frame of its own: the page puts it in a
+       .callout toned by its level (verdictTone). */
     .verdict {
       display: grid;
       gap: var(--space-2);
-      padding: var(--space-4);
-      border-left: 4px solid var(--rule-control);
-    }
-    :host([data-level='worth']) .verdict {
-      border-left-color: var(--up);
-    }
-    :host([data-level='promising']) .verdict {
-      border-left-color: var(--warn);
-    }
-    :host([data-level='on_trial']) .verdict {
-      border-left-color: var(--accent);
-    }
-    :host([data-level='not_yet']) .verdict {
-      border-left-color: var(--down);
     }
     .verdict-head {
       margin: 0;

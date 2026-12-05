@@ -207,7 +207,12 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                   </select>
                 </div>
                 <details class="countries-fold">
-                  <summary>Countries ({{ chosenCount() }} picked)</summary>
+                  <summary>
+                    <span class="disclosure-chev" aria-hidden="true"></span>Countries ({{
+                      chosenCount()
+                    }}
+                    picked)
+                  </summary>
                   <fieldset class="quiet">
                     <legend class="visually-hidden">Countries</legend>
                     <div class="countries">
@@ -390,13 +395,16 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
+
+    /* Each settings group is its own section: they sit a section gap apart. */
     :host {
       display: grid;
-      gap: var(--space-4);
+      gap: var(--section-gap);
       min-width: 0;
     }
-    /* Narrow screens keep the grid short: the Price alerts panel says the same. */
-    @media (max-width: 40rem) {
+    /* Phones keep the grid short: the Price alerts panel says the same. */
+    @include bp.phone {
       .row-hint {
         display: none;
       }
@@ -407,18 +415,11 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
       font-size: var(--text-xs);
       font-weight: var(--weight-regular);
     }
-    .countries-fold summary::before {
-      content: '▸';
-      margin-right: var(--space-2);
-      color: var(--muted);
-      transition: transform 0.15s ease;
-    }
-    .countries-fold[open] summary::before {
-      transform: rotate(90deg);
-    }
     .countries-fold summary {
       display: inline-flex;
       align-items: center;
+      gap: var(--space-2);
+      list-style: none;
       min-height: var(--touch-min);
       font-size: var(--text-sm);
       font-weight: var(--weight-medium);
@@ -438,11 +439,15 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
     .lead {
       color: var(--ink-2);
     }
+    .countries-fold summary::-webkit-details-marker {
+      display: none;
+    }
     .note {
       padding: var(--space-2) var(--space-3);
-      border-left: 3px solid var(--accent);
-      border-radius: var(--radius-sm);
-      background: var(--accent-soft);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-sheet);
+      background: var(--sunk);
+      color: var(--ink-2);
       font-size: var(--text-sm);
     }
     /* Four or more channels are wider than a phone: the table scrolls in its own box. */

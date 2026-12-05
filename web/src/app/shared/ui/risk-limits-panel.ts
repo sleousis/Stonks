@@ -31,7 +31,7 @@ export const LIMIT_FIELDS: readonly LimitField[] = [
   {
     key: 'max_weight_per_ticker',
     label: 'Largest holding',
-    hint: 'Most of your portfolio one ticker may take, in percent.',
+    hint: 'Most of your portfolio one ticker may take, in %.',
     unit: 'percent',
   },
   {
@@ -43,7 +43,7 @@ export const LIMIT_FIELDS: readonly LimitField[] = [
   {
     key: 'cash_buffer_fraction',
     label: 'Cash to keep',
-    hint: 'Part of your portfolio that stays in cash after buys, in percent.',
+    hint: 'Part of your portfolio that stays in cash after buys, in %.',
     unit: 'percent',
   },
   {
@@ -114,7 +114,7 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
   template: `
     <section class="panel" aria-labelledby="limits-title">
       <div class="panel-head">
-        <h3 id="limits-title">Your risk limits</h3>
+        <h2 id="limits-title">My limits</h2>
       </div>
       @if (limits.error(); as err) {
         <app-error-state
@@ -128,8 +128,8 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
         @let v = limits.value();
         <form class="panel-body" (submit)="save($event, v)">
           <p class="lead">
-            Stricter than the system limits, on every portfolio you own. Leave a field blank for no
-            limit of your own.
+            Stricter than the System risk policy an admin sets, on every portfolio you own. Leave a
+            field blank to follow the system limit.
           </p>
           <div class="fields">
             @for (f of fields; track f.key) {
@@ -141,12 +141,13 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
                   [id]="'limit-' + f.key"
                   [attr.aria-describedby]="'limit-' + f.key + '-hint'"
                   [disabled]="!canEdit()"
+                  [placeholder]="systemText(v, f) + ' (system)'"
                   [value]="draft()[f.key]"
                   (input)="patch(f.key, $any($event.target).value)"
                 />
                 <span class="hint" [id]="'limit-' + f.key + '-hint'">
-                  {{ f.hint }} System: <span class="num">{{ systemText(v, f) }}</span>. You follow:
-                  <span class="num">{{ effectiveText(v, f) }}</span>.
+                  {{ f.hint }} You follow
+                  <span [class.num]="isSet(v.effective, f)">{{ effectiveText(v, f) }}</span>.
                 </span>
               </div>
             }
@@ -186,6 +187,14 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    /* A limit is a short figure: the field stops at a readable width, and
+       every input sits at the same height whatever its hint (F141). */
+    .field {
+      display: grid;
+      grid-template-rows: auto var(--input-h) auto;
+      align-content: start;
+      max-width: 32rem;
+    }
     .error {
       color: var(--down);
       font-size: var(--text-sm);
@@ -215,6 +224,11 @@ export class RiskLimitsPanel {
 
   protected patch(key: LimitKey, value: string): void {
     this.draft.update((d) => ({ ...d, [key]: value }));
+  }
+
+  /** Figures are mono; the words "No limit" stay in the text face. */
+  protected isSet(policy: RiskPolicy, f: LimitField): boolean {
+    return policy[f.key] !== null && policy[f.key] !== undefined;
   }
 
   protected systemText(v: RiskLimitsView, f: LimitField): string {

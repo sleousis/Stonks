@@ -11,15 +11,20 @@ import {
 } from '../../shared/ui/data-table/data-table';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { SideTag } from '../../shared/ui/side-tag';
+import { canChange } from './manual-order-actions';
 import { OrderStatus, orderReason, stopWords } from './order-status';
 
 /**
  * Orders as a table (cards on phones): used by the orders list and by the
- * trading run drill-down. The ticker opens the order's detail (costs and
- * fills); the run column links to the run; status shows the rejection reason
- * when the ledger has one. A stop order says so under its ticker in plain
- * words ("Protective stop: sells if the price falls to $90.50"), and its
- * price column shows the stop. Client ids stay on the detail page.
+ * trading run drill-down. The ticker opens the order's own page under
+ * Orders (costs, fills and notes, F17); the run column links to the run;
+ * status shows the rejection reason when the ledger has one. A stop order
+ * says so under its ticker in plain words ("Protective stop: sells if the
+ * price falls to $90.50"), and its price column shows the stop.
+ *
+ * `costs` adds a Cost column (F16): what each filled order cost against its
+ * decision price, by client id. `canTrade` adds Change and Cancel to the
+ * working orders placed by hand, emitted as `changeOrder` and `cancelOrder`.
  */
 @Component({
   selector: 'app-orders-table',
@@ -41,7 +46,7 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
       <ng-template appCell="ticker" [appCellOf]="rows()" let-o>
         <a
           class="cell-link ticker"
-          [routerLink]="['/trades/orders', o.client_id]"
+          [routerLink]="['/orders', o.client_id]"
           [attr.aria-label]="'Order details: ' + o.side + ' ' + o.quantity + ' ' + o.ticker"
           >{{ o.ticker }}</a
         >
@@ -76,6 +81,28 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
           <span class="muted">–</span>
         }
       </ng-template>
+      <ng-template appCell="actions" [appCellOf]="rows()" let-o>
+        @if (changeable(o)) {
+          <span class="row-actions">
+            <button
+              type="button"
+              class="btn btn-ghost btn-compact"
+              [disabled]="busyId() === o.client_id"
+              (click)="changeOrder.emit(o)"
+            >
+              Change<span class="visually-hidden"> the order for {{ o.ticker }}</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-compact"
+              [disabled]="busyId() === o.client_id"
+              (click)="cancelOrder.emit(o)"
+            >
+              Cancel<span class="visually-hidden"> the order for {{ o.ticker }}</span>
+            </button>
+          </span>
+        }
+      </ng-template>
     </app-data-table>
   `,
   styleUrl: './orders-views.scss',
@@ -91,9 +118,17 @@ export class OrdersTable {
   readonly busy = input(false);
   /** Off inside a tick's own drill-down, where the link would point to itself. */
   readonly linkTicks = input(true);
+  /** What each order cost, by client id; null leaves the Cost column out. */
+  readonly costs = input<ReadonlyMap<string, number | null> | null>(null);
+  /** The person may change and cancel their orders by hand. */
+  readonly canTrade = input(false);
+  /** The order a change or cancel is working on. */
+  readonly busyId = input<string | null>(null);
   readonly pageChange = output<PageRequest>();
+  readonly changeOrder = output<OrderView>();
+  readonly cancelOrder = output<OrderView>();
 
-  private readonly allColumns: TableColumn<OrderView>[] = [
+  private readonly baseColumns: TableColumn<OrderView>[] = [
     { key: 'ticker', label: 'Ticker', mobile: 'title' },
     { key: 'side', label: 'Side', mobile: 'inline' },
     { key: 'quantity', label: 'Qty', format: 'number', mobile: 'figure' },
@@ -109,12 +144,34 @@ export class OrdersTable {
     // Phones keep the time an order was placed (UX-57). Limit or stop goes instead.
     { key: 'created_at', label: 'Created', format: 'datetime' },
   ];
-  /** Inside a run's own drill-down the run column would point to itself. */
-  protected readonly columns = computed(() =>
-    this.linkTicks() ? this.allColumns : this.allColumns.filter((c) => c.key !== 'tick_id'),
-  );
+  protected readonly columns = computed<TableColumn<OrderView>[]>(() => {
+    let cols = this.linkTicks()
+      ? this.baseColumns
+      : this.baseColumns.filter((c) => c.key !== 'tick_id');
+    const costs = this.costs();
+    if (costs) {
+      const at = cols.findIndex((c) => c.key === 'status') + 1;
+      cols = [
+        ...cols.slice(0, at),
+        {
+          key: 'cost',
+          label: 'Cost',
+          format: 'money',
+          sortable: false,
+          // Against the price when it was decided; filled orders only.
+          value: (o) => costs.get(o.client_id) ?? null,
+        },
+        ...cols.slice(at),
+      ];
+    }
+    if (this.canTrade() && this.rows().some(canChange)) {
+      cols = [...cols, { key: 'actions', label: 'Actions', sortable: false, value: () => null }];
+    }
+    return cols;
+  });
   protected readonly key = (o: OrderView) => o.client_id;
   protected readonly reason = orderReason;
   protected readonly money = (value: number) => formatMoney(value);
   protected readonly stop = (o: OrderView) => stopWords(o, this.money);
+  protected readonly changeable = (o: OrderView) => this.canTrade() && canChange(o);
 }

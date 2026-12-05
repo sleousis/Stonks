@@ -141,7 +141,6 @@
           <th scope="col">Person</th>
           <th scope="col">Role</th>
           <th scope="col">Status</th>
-          <th scope="col">Authenticator</th>
           <th scope="col">Last seen</th>
           <th scope="col"><span class="visually-hidden">Actions</span></th>
         </tr>
@@ -164,18 +163,15 @@
             <td class="role-cell">
               <span class="role-chip" [attr.data-role]="u.role">{{ roleLabel(u.role) }}</span>
             </td>
+            <!-- One Status column; a pill only for what needs a look (F134). -->
             <td class="status-cell">
-              <app-status-pill
-                [status]="u.status === 'active' ? 'ok' : 'disabled'"
-                [label]="u.status === 'active' ? 'Active' : 'Disabled'"
-              />
-            </td>
-            <td class="mfa-cell">
-              <app-status-pill
-                [status]="u.mfa_enrolled ? 'ok' : 'warn'"
-                [tone]="u.mfa_enrolled ? 'positive' : 'warn'"
-                [label]="u.mfa_enrolled ? 'Authenticator set up' : 'No authenticator'"
-              />
+              @if (u.status !== 'active') {
+                <app-status-pill status="disabled" label="Disabled" />
+              } @else if (!u.mfa_enrolled) {
+                <app-status-pill status="warn" tone="warn" label="No authenticator" />
+              } @else {
+                <span class="muted">Active</span>
+              }
             </td>
             <td class="seen">{{ lastSeen(u) }}</td>
             <td class="more">
@@ -322,7 +318,6 @@
         </div>
         <span id="reset-password-hint" class="hint">At least {{ passwordMin }} characters.</span>
       </div>
-      <app-typed-confirm inputId="reset-typed" [phrase]="resetPhrase()" [(value)]="resetTyped" />
       <div class="sheet-actions">
         <button type="button" class="btn" (click)="closeReset()">Cancel</button>
         <button

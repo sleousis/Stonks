@@ -9,11 +9,15 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { orderStatusView } from '../orders/order-status';
 import { bps1 } from './trades-format';
 
 export const JOURNAL_PAGE_SIZE = 25;
 
-/** The trade journal: every order, newest first, with its cost and notes. */
+/**
+ * Cost per order, on Journal > Costs (F16): every order, newest first, with
+ * its decision and fill prices, its cost and the notes on it.
+ */
 @Component({
   selector: 'app-trade-journal',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -32,25 +36,25 @@ export const JOURNAL_PAGE_SIZE = 25;
     <section class="page-section section-flush" aria-labelledby="journal-title">
       <header class="section-head">
         <h2 id="journal-title">
-          Trade journal
+          Cost per order
           @if (latest(); as p) {
             @if (p.total > 0) {
               <span class="count">{{ p.total }} {{ p.total === 1 ? 'order' : 'orders' }}</span>
             }
           }
         </h2>
-        <a class="text-link" routerLink="/orders">See orders</a>
+        <a class="text-link touch-link" routerLink="/orders">See orders</a>
       </header>
       <div class="section-body">
         @let page = latest();
         @if (journal.error(); as err) {
           <app-error-state
-            title="Could not load the journal"
+            title="Could not load the costs"
             [error]="err"
             (retry)="journal.reload()"
           />
         } @else if (!page) {
-          <app-loading-state label="Loading the journal" [rows]="6" />
+          <app-loading-state label="Loading the costs" [rows]="6" />
         } @else if (page.items.length === 0) {
           <app-empty-state
             icon="orders"
@@ -61,7 +65,7 @@ export const JOURNAL_PAGE_SIZE = 25;
           </app-empty-state>
         } @else {
           <app-data-table
-            caption="Trade journal, newest first. Open an order for its costs and notes."
+            caption="What each order cost, newest first. Open an order for its costs and notes."
             [rows]="page.items"
             [columns]="columns"
             [rowKey]="rowKey"
@@ -74,11 +78,12 @@ export const JOURNAL_PAGE_SIZE = 25;
             <ng-template appCell="ticker" [appCellOf]="page.items" let-o>
               <span class="ticker-cell">
                 <app-side-tag [side]="o.side" />
-                <a [routerLink]="['/trades/orders', o.client_id]">{{ o.ticker }}</a>
+                <a [routerLink]="['/orders', o.client_id]">{{ o.ticker }}</a>
               </span>
             </ng-template>
             <ng-template appCell="status" [appCellOf]="page.items" let-o>
-              <app-status-pill [status]="o.status" />
+              @let st = statusView(o.status);
+              <app-status-pill [status]="st.status" [label]="st.label" [tone]="st.tone" />
             </ng-template>
           </app-data-table>
         }
@@ -115,17 +120,19 @@ export class TradeJournal {
       key: 'cost_bps',
       label: 'Cost (bps)',
       format: 'number',
+      mobile: 'show',
       value: (o) => bps1(o.shortfall?.is_bps),
     },
     {
       key: 'cost',
       label: 'Cost',
       format: 'money',
-      mobile: 'hide',
+      // On phones the money cost is the card's figure: it carries its unit.
+      mobile: 'figure',
       value: (o) => o.shortfall?.is_cost ?? null,
     },
     { key: 'notes', label: 'Notes', format: 'number', value: (o) => o.notes.length },
-    { key: 'status', label: 'Status', mobile: 'hide' },
+    { key: 'status', label: 'Status', mobile: 'inline' },
     {
       key: 'decided_at',
       label: 'Decided',
@@ -136,4 +143,6 @@ export class TradeJournal {
   ];
 
   protected readonly rowKey = (o: JournalEntryView) => o.client_id;
+  /** The Orders table's words and tones for an order's status ("Partially filled"). */
+  protected readonly statusView = orderStatusView;
 }

@@ -48,7 +48,7 @@ export type Stage = 'draft' | 'trial' | 'approved' | 'retired';
 export const STAGES: readonly { id: Stage; label: string; detail: string }[] = [
   { id: 'draft', label: 'Draft', detail: 'Being built. Not tested by the system yet.' },
   { id: 'trial', label: 'On trial', detail: 'Paper-tested on its own test book every run' },
-  { id: 'approved', label: 'Approved', detail: 'Passed the go-live check. People can follow it.' },
+  { id: 'approved', label: 'Approved', detail: 'Passed the approval check. People can follow it.' },
   { id: 'retired', label: 'Retired', detail: 'It no longer decides.' },
 ];
 

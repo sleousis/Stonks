@@ -29,6 +29,7 @@ CATALOGS = {
     "/api/options/strategies",
     "/api/options/structures",
     "/api/statement-imports/presets",
+    "/api/market/indices",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

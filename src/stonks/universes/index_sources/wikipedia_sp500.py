@@ -31,11 +31,11 @@ import csv
 import io
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import requests
 
@@ -62,6 +62,8 @@ _NO_CHANGES = (
 class WikipediaSp500Source(IndexSource):
     source_id = "wikipedia_sp500"
     index_ids = ("sp500",)
+    index_names: ClassVar[Mapping[str, str]] = {"sp500": "S&P 500"}
+    priority: ClassVar[int] = 50
 
     def __init__(self, session: Any = None, timeout_seconds: float = 30.0) -> None:
         self._session = session or requests.Session()

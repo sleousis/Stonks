@@ -80,3 +80,8 @@ def build_index_source(source_id: str, **kwargs: Any) -> Any:
             f"unknown index source {source_id!r}; choose one of {index_source_ids()}"
         ) from None
     return cls(**kwargs)
+
+
+def index_source_classes() -> dict[str, type]:
+    """Every index source class by ``source_id``."""
+    return dict(_index_source_classes())

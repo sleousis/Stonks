@@ -28,7 +28,6 @@ import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
-import { ThemeService } from '../core/theme/theme.service';
 import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
 import { ConfirmDialog } from '../shared/ui/confirm-dialog';
@@ -44,9 +43,9 @@ import { WorkspaceTabs } from './workspace-tabs';
 
 /**
  * App frame: an ink chrome bar across the top (the brand, the workspace
- * switcher, the workspace's page tabs, search, the bell, the theme and the
- * account menu), the session rail under it, and on phones a bottom nav with
- * a More sheet. Also hosts the confirm dialog, toasts, the command palette
+ * switcher, the workspace's page tabs, search, the bell and the account
+ * menu, which holds the theme, F99), the session rail under it, and on
+ * phones a bottom nav with a More sheet. Also hosts the confirm dialog, toasts, the command palette
  * (Ctrl+K) and the shortcut cheat sheet (?), forwards key presses to
  * ShortcutsService, and moves focus to the page heading after each
  * navigation. The palette, the cheat sheet and the step-up prompt load on
@@ -81,7 +80,6 @@ import { WorkspaceTabs } from './workspace-tabs';
   },
 })
 export class Shell {
-  protected readonly theme = inject(ThemeService);
   protected readonly auth = inject(AuthTokenService);
   protected readonly session = inject(SessionService);
   /** The halt state: the rail turns red while a kill switch is on (UX-51). */

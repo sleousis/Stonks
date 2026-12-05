@@ -1,17 +1,22 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+
+import { TicketCountService } from '../../core/tickets/ticket-count.service';
 
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 
 /**
- * The views under Orders: three tabs that fit a phone (PO-11). Rebalance is
- * a header button, trading runs a link above the list, and Trade costs and
- * Journal live in the nav.
+ * The views under Orders (F36): views only, never actions. New order and
+ * Rebalance are header actions. Approvals is the one inbox of orders that
+ * wait for a person, at `/orders/approvals` (the old /tickets, /approvals,
+ * /orders/drafts and `/orders?tab=approvals` addresses land there). Trading
+ * runs is a tab so a run's page keeps its place.
  */
-export const ORDERS_TABS = [
+export const ORDERS_TABS: readonly PageTab[] = [
   { path: '/orders', label: 'Orders', exact: true },
-  { path: '/orders/new', label: 'New order', exact: true },
+  { path: '/orders/approvals', label: 'Approvals', exact: true },
   { path: '/orders/fills', label: 'Fills', exact: false },
-] as const;
+  { path: '/orders/ticks', label: 'Trading runs', exact: false },
+];
 
 /**
  * The tab bar of the Orders views: the console's one tab style
@@ -22,7 +27,7 @@ export const ORDERS_TABS = [
   selector: 'app-orders-tabs',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PageTabs],
-  template: `<app-page-tabs label="Orders views" [tabs]="tabs" />`,
+  template: `<app-page-tabs label="Orders views" [tabs]="tabs()" />`,
   styles: `
     :host {
       display: block;
@@ -31,5 +36,12 @@ export const ORDERS_TABS = [
   `,
 })
 export class OrdersTabs {
-  protected readonly tabs: readonly PageTab[] = ORDERS_TABS;
+  private readonly count = inject(TicketCountService);
+  /** Approvals carries the waiting count the shell keeps fresh for traders. */
+  protected readonly tabs = computed<readonly PageTab[]>(() => {
+    const waiting = this.count.waiting();
+    return ORDERS_TABS.map((t) =>
+      t.path === '/orders/approvals' ? { ...t, badge: waiting || null } : t,
+    );
+  });
 }

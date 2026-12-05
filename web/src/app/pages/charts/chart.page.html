@@ -1,5 +1,5 @@
 <app-page-header [title]="symbol() || 'Charts'" [description]="standfirst()">
-  <app-watchlist-filter actions ariaLabel="Watchlist to jump between" />
+  <app-watchlist-filter actions ariaLabel="List to jump between" />
 </app-page-header>
 
 @if (quote(); as q) {
@@ -22,40 +22,16 @@
 }
 
 <div class="toolbar">
-  <form class="finder" role="search" (submit)="open($event)">
-    <label for="chart-ticker" class="visually-hidden">Ticker</label>
-    <span class="finder-field">
-      <svg
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.6"
-        aria-hidden="true"
-      >
-        <circle cx="7" cy="7" r="4.5" />
-        <path d="m10.5 10.5 3 3" />
-      </svg>
-      <input
-        id="chart-ticker"
-        class="input num"
-        type="search"
-        list="chart-suggestions"
-        placeholder="Ticker, e.g. AAPL.US"
-        autocomplete="off"
-        autocapitalize="characters"
-        spellcheck="false"
-        maxlength="40"
-        [value]="query()"
-        (input)="onQuery($any($event.target).value)"
-      />
-    </span>
-    <datalist id="chart-suggestions">
-      @for (s of suggestions(); track s) {
-        <option [value]="s"></option>
-      }
-    </datalist>
-    <button type="submit" class="btn btn-primary">Open chart</button>
-  </form>
+  <div class="finder" role="search">
+    <app-ticker-input
+      label="Open a chart"
+      idPrefix="chart-ticker"
+      placeholder="Ticker or name, e.g. AAPL"
+      [single]="true"
+      [tickers]="symbol() ? [symbol()] : []"
+      (tickersChange)="open($event)"
+    />
+  </div>
 
   @if (symbol()) {
     <div class="segmented" role="group" aria-label="Range">
@@ -70,7 +46,27 @@
         </button>
       }
     </div>
-    <div class="toggles" role="group" aria-label="What to draw">
+    <!-- Phones: the six drawing toggles fold behind Layers, so the chart
+         starts in the first screen (F66). From tablet they sit in the row. -->
+    <button
+      type="button"
+      class="btn layers-toggle"
+      aria-controls="chart-layers"
+      [attr.aria-expanded]="layersOpen()"
+      (click)="layersOpen.set(!layersOpen())"
+    >
+      Layers <span class="layers-count num">{{ layersOn() }} on</span>
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
+      </svg>
+    </button>
+    <div
+      id="chart-layers"
+      class="toggles"
+      [class.open]="layersOpen()"
+      role="group"
+      aria-label="What to draw"
+    >
       @for (a of averages; track a.length) {
         <label class="toggle">
           <input
@@ -103,7 +99,7 @@
 </div>
 
 @if (listTickers().length) {
-  <nav class="jump" aria-label="Tickers in your watchlist">
+  <nav class="jump" aria-label="Tickers in your list">
     @for (t of listTickers(); track t) {
       <a
         class="chip num"
@@ -119,15 +115,15 @@
   <app-empty-state
     icon="search"
     title="Pick a ticker"
-    message="Type a ticker above, or pick a watchlist to jump between its tickers."
+    message="Type a ticker above, or pick one of your lists to jump between its tickers."
   >
-    <a routerLink="/watchlists" class="btn">Your watchlists</a>
+    <a routerLink="/watchlists" class="btn">My lists</a>
   </app-empty-state>
   <!-- With a watchlist picked its tickers are the row above already. -->
   @if (quickTickers().length && !listTickers().length) {
     <section class="page-section quick" aria-labelledby="quick-title">
       <header class="section-head">
-        <h2 id="quick-title">From your watchlists</h2>
+        <h2 id="quick-title">From your lists</h2>
       </header>
       <ul class="quick-list">
         @for (t of quickTickers(); track t) {
@@ -169,7 +165,7 @@
           title="No prices yet"
           message="Stonks has no prices for this ticker. Check the spelling: tickers name their market, such as AAPL.US or VOD.LSE. If it is right, your admin can load its prices on the Data page."
         >
-          <a routerLink="/watchlists" class="btn">Your watchlists</a>
+          <a routerLink="/watchlists" class="btn">My lists</a>
         </app-empty-state>
       }
     } @else {
@@ -191,67 +187,30 @@
     }
   </section>
 
-  <div class="analysis">
+  <div class="analysis" #analysis>
     <section class="page-section" aria-labelledby="compare-title">
       <header class="section-head">
         <h2 id="compare-title">Compare</h2>
         <span class="muted head-note">Rebased to 100</span>
       </header>
       <div class="section-body compare-body">
-        <form class="compare-form" (submit)="addCompare($event)">
-          <label for="compare-ticker" class="visually-hidden">Ticker to compare</label>
-          <input
-            id="compare-ticker"
-            class="input num"
-            type="search"
-            list="chart-suggestions"
-            placeholder="Add a ticker, e.g. SPY.US"
-            autocomplete="off"
-            autocapitalize="characters"
-            spellcheck="false"
-            maxlength="200"
-            [disabled]="compared().length >= maxCompared"
-            [value]="compareText()"
-            (input)="compareText.set($any($event.target).value)"
-          />
-          <button
-            type="submit"
-            class="btn"
-            [disabled]="compared().length >= maxCompared || !compareText().trim()"
-          >
-            Compare
-          </button>
-        </form>
-        @if (compared().length) {
-          <ul class="compared" aria-label="Tickers compared">
-            @for (t of compared(); track t) {
-              <li class="chip num">
-                {{ t }}
-                <button
-                  type="button"
-                  class="chip-remove"
-                  [attr.aria-label]="'Stop comparing ' + t"
-                  (click)="removeCompare(t)"
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    aria-hidden="true"
-                  >
-                    <path d="m4.5 4.5 7 7m0-7-7 7" />
-                  </svg>
-                </button>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="hint">
-            Add up to {{ maxCompared }} tickers to see how they moved against {{ symbol() }} over
-            the same range.
-          </p>
-        }
+        <app-ticker-input
+          label="Ticker to compare"
+          idPrefix="compare-ticker"
+          placeholder="Ticker or name, e.g. SPY"
+          [max]="maxCompared"
+          [tickers]="compared()"
+          [hint]="
+            compared().length
+              ? null
+              : 'Add up to ' +
+                maxCompared +
+                ' tickers to see how they moved against ' +
+                symbol() +
+                ' over the same range.'
+          "
+          (tickersChange)="compareWith($event)"
+        />
         @if (comparison.error(); as err) {
           <app-error-state
             title="Could not load the comparison"
@@ -260,6 +219,8 @@
           />
         } @else if (!comparison.hasValue()) {
           <app-loading-state label="Loading the comparison" [rows]="4" />
+        } @else if (compared().length === 0) {
+          <!-- One ticker alone would draw its own line twice (F65). -->
         } @else if (compareLines().length === 0) {
           <p class="muted">No prices to compare in this range.</p>
         } @else {
@@ -301,7 +262,7 @@
 
     <section class="page-section" aria-labelledby="perf-title">
       <header class="section-head">
-        <h2 id="perf-title">Rolling Sharpe and drawdown</h2>
+        <h2 id="perf-title">Rolling Sharpe and drawdown <app-help-tip term="sharpe" /></h2>
         <div class="segmented small" role="group" aria-label="Sharpe window">
           @for (w of sharpeWindows; track w.bars) {
             <button

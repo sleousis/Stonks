@@ -45,6 +45,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 
 const HISTORY_PAGE = 20;
+/** A share this large reads as all of it. */
+const ALL_OF_IT = 0.995;
 
 export type AllocationDimension = 'asset_class' | 'sector' | 'currency' | 'ticker';
 export const DIMENSIONS: readonly SegmentOption<AllocationDimension>[] = [
@@ -90,10 +92,11 @@ export function agreementLine(h: HoldingAgreement): string {
 }
 
 /**
- * Insights on the picked portfolio (a synced broker account too): where the
- * money sits, exposure and beta, returns over periods, risk, which active
- * strategies agree with each holding, and the snapshot history. Admins also
- * get totals across every book, never holdings.
+ * Portfolio > Overview of the picked portfolio (a synced broker account
+ * too): its value, where the money sits, returns over periods, monthly
+ * returns, which active strategies agree with each holding, and the
+ * snapshot history. Risk has its own tab (F20). Admins also get totals
+ * across every book, never holdings, once there are sums to show.
  */
 /** The split bar's colours by rank. */
 const SHADES = [
@@ -211,7 +214,11 @@ export class InsightsPage {
     const top = [...i.allocation.asset_class].sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))[0];
     if (!top || !top.weight) return fallback;
     const label = (ASSET_CLASS_LABELS[top.key] ?? top.key).toLowerCase();
-    const lead = `Most of it sits in ${label}, at ${this.pct(top.weight)}.`;
+    // At 99.5% or more it is all of it (F126).
+    const lead =
+      top.weight >= ALL_OF_IT
+        ? `All of it sits in ${label}.`
+        : `Most of it sits in ${label}, at ${this.pct(top.weight)}.`;
     const c = i.risk.concentration;
     // The largest holding's weight is a share of the holdings, cash left out.
     return c.largest && c.top_weight

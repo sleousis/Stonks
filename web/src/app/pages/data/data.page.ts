@@ -3,34 +3,42 @@ import {
   Component,
   ElementRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   resource,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { IngestRunView } from '../../api/models';
+import { MarketService } from '../../api/market.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatAgo } from '../../core/format/format';
+import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { PageHeader } from '../../shared/ui/page-header';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { commonIntervals, kindLabel, runStatusLabel, updateOutcome } from './data-labels';
 import { type CoveragePick, CoveragePanel } from './coverage-panel';
 import { IngestPanel } from './ingest-panel';
 import { IngestRunsPanel } from './ingest-runs-panel';
+import { priceFreshnessLine } from './freshness';
 import { InstrumentSearch } from './instrument-search';
 import { PricePanel } from './price-panel';
 
 const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }];
+/** Daily series read for the freshness lead; more than this says "Of the first". */
+const FRESHNESS_LIMIT = 500;
 
 /**
  * The price data we hold and how fresh it is, plus data updates. The page owns the
  * selected ticker and interval; each panel owns its own resource so one
- * failing route never blanks the rest.
+ * failing route never blanks the rest. It leads with how fresh the daily
+ * prices are (F63) and refreshes itself every minute (F119).
  */
 @Component({
   selector: 'app-data-page',
@@ -38,6 +46,7 @@ const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }]
   imports: [
     PageHeader,
     RouterLink,
+    UpdatedAgo,
     StatTile,
     InstrumentSearch,
     CoveragePanel,
@@ -50,6 +59,7 @@ const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }]
 })
 export class DataPage {
   private readonly system = inject(SystemService);
+  private readonly market = inject(MarketService);
   protected readonly session = inject(SessionService);
   private readonly host = inject(ElementRef<HTMLElement>);
 
@@ -61,6 +71,18 @@ export class DataPage {
   protected readonly refreshKey = signal(0);
 
   private readonly search = viewChild(InstrumentSearch);
+
+  /** Every daily series, for the freshness lead. */
+  protected readonly daily = resource({
+    loader: () => this.market.coverage({ interval: '1d', limit: FRESHNESS_LIMIT }),
+  });
+  protected readonly freshness = computed(() =>
+    this.daily.hasValue()
+      ? priceFreshnessLine(this.daily.value().items, this.daily.value().total)
+      : null,
+  );
+  /** Reloads the lead every minute; each reload refreshes the panels too. */
+  protected readonly auto = autoRefresh(() => [this.daily]);
 
   protected readonly intervalInfo = resource({ loader: () => this.system.intervals() });
   protected readonly intervals = computed(() =>
@@ -84,9 +106,22 @@ export class DataPage {
         .length,
   );
 
-  /** "The last update ran 2h ago. Updated 12 tickers." */
+  /**
+   * Price freshness first (F63): "All 5 tickers have fresh daily prices, to
+   * 2026-12-04 at least." A running update follows it; the last update's
+   * details are in the strip below.
+   */
   protected readonly standfirst = computed(() => {
+    const fresh = this.freshness();
     const last = this.last();
+    const running =
+      last?.status === 'running'
+        ? ` An update of ${kindLabel(last.kind).toLowerCase()} is running now.`
+        : '';
+    if (fresh) return fresh + running;
+    if (this.daily.hasValue()) {
+      return `No daily prices stored yet. Use Update data below to fetch them.${running}`;
+    }
     if (!last) return 'The price data we hold, how fresh it is, and the updates that fill it.';
     const what = kindLabel(last.kind).toLowerCase();
     if (last.status === 'running') return `An update of ${what} is running now.`;
@@ -96,14 +131,18 @@ export class DataPage {
   protected readonly lastStatus = computed(() => runStatusLabel(this.last()?.status));
   protected readonly lastAgo = computed(() => formatAgo(this.last()?.started_at));
 
-  /** Move to the update form and put the cursor in it. */
-  protected goToUpdate(): void {
-    const form = this.host.nativeElement.querySelector('#ingest-title') as HTMLElement | null;
-    form?.scrollIntoView({ block: 'start' });
-    const first = this.host.nativeElement.querySelector(
-      'app-ingest-panel select, app-ingest-panel input, app-ingest-panel textarea',
-    ) as HTMLElement | null;
-    first?.focus({ preventScroll: true });
+  constructor() {
+    // Each timed reload of the lead refreshes every panel, so nothing needs a Refresh button.
+    let seen: number | null = null;
+    effect(() => {
+      const at = this.auto.updatedAt();
+      if (at === null) return;
+      if (seen !== null && at !== seen) {
+        if (this.panelsFresh) this.panelsFresh = false;
+        else untracked(() => this.refreshPanels());
+      }
+      seen = at;
+    });
   }
 
   /** Move to the updates table. */
@@ -114,14 +153,36 @@ export class DataPage {
 
   protected pickTicker(ticker: string): void {
     this.ticker.set(ticker);
+    this.showPrices();
   }
 
   protected pickSeries(pick: CoveragePick): void {
     this.ticker.set(pick.ticker);
     this.interval.set(pick.interval);
+    this.showPrices();
   }
 
+  /**
+   * Below desktop the prices sit under Coverage and Instruments, out of
+   * sight. Picking a ticker brings its prices into view.
+   */
+  private showPrices(): void {
+    if (typeof window === 'undefined' || window.matchMedia?.('(min-width: 1100px)').matches) return;
+    const prices = this.host.nativeElement.querySelector('#price-title') as HTMLElement | null;
+    prices?.scrollIntoView?.({ block: 'start' });
+  }
+
+  /** Set when the panels were just read again, so the lead's reload skips them once. */
+  private panelsFresh = false;
+
+  /** After a data update: the lead and every panel read again. */
   protected refresh(): void {
+    this.refreshPanels();
+    this.panelsFresh = true;
+    this.auto.refresh();
+  }
+
+  private refreshPanels(): void {
     this.refreshKey.update((n) => n + 1);
     this.search()?.reload();
     this.intervalInfo.reload();

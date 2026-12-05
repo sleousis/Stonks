@@ -242,12 +242,14 @@ const NAME_MAX = 80;
       margin-top: 2px;
       font-size: var(--text-sm);
     }
+    /* Same 40rem form column as the password and token forms above and below. */
     .new-fields {
       display: grid;
       gap: var(--space-4);
       align-items: start;
+      max-width: 40rem;
     }
-    @media (min-width: 1024px) {
+    @include bp.from-tablet {
       .new-fields {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }

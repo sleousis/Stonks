@@ -1,11 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import type { UniverseView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { ToastService } from '../../core/notify/toast.service';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
 import { METRICS } from '../../../testing/screener-fixtures';
 import { provideFakeDataCoverage } from '../../../testing/fake-data-coverage';
 import { UniverseEditor } from './universe-editor';
@@ -76,7 +78,12 @@ describe('UniverseEditor', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideFakeDataCoverage(), ...provideApi(), provideHttpClientTesting()],
+      providers: [
+        provideFakeDataCoverage(),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(Host);
@@ -213,9 +220,11 @@ describe('UniverseEditor', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('Enter a name.');
     type('#u-name', 'My Tech names');
+    setTickers(fixture, 'u-tickers', ['AAPL.US', 'MSFT.US']);
     button('Create universe').click();
     const post = await nextRequest(http, '/api/universes', 'POST');
     expect(post.request.body).toMatchObject({ id: 'my-tech-names', name: 'My Tech names' });
+    expect(post.request.body.spec).toMatchObject({ tickers: ['AAPL.US', 'MSFT.US'] });
     post.flush({ id: 'my-tech-names', kind: 'list', spec: {} });
     await settle();
   });

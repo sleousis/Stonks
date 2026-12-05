@@ -19,6 +19,7 @@ import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { baseCurrencyLine } from '../../shared/base-currency';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { countUp } from '../../shared/ui/count-up';
+import { BrandMark } from '../../shared/ui/brand-mark';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { NoBook } from '../../shared/ui/no-book';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
@@ -69,7 +70,16 @@ export { splitMoney } from '../../core/format/format';
 @Component({
   selector: 'app-portfolio-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ModeStamp, NoBook, LoadingState, ErrorState, Segmented, EquityArea],
+  imports: [
+    RouterLink,
+    BrandMark,
+    ModeStamp,
+    NoBook,
+    LoadingState,
+    ErrorState,
+    Segmented,
+    EquityArea,
+  ],
   template: `
     <section class="overview" aria-labelledby="home-portfolio">
       <div class="main">
@@ -128,7 +138,11 @@ export { splitMoney } from '../../core/format/format';
               <app-equity-area [points]="curve()" [live]="live()" [summary]="curveSummary()" />
             </div>
           } @else {
-            <p class="hint">The value curve starts once the portfolio has two days of history.</p>
+            <!-- Holds the curve's place so the page does not jump when the second day lands. -->
+            <div class="curve-empty">
+              <app-brand-mark [size]="24" />
+              <p class="hint">The value curve starts once the portfolio has two days of history.</p>
+            </div>
           }
         }
       </div>
@@ -155,8 +169,9 @@ export { splitMoney } from '../../core/format/format';
           </dl>
           @if (meter(); as m) {
             <div class="meter">
+              <!-- The one place Today says it (F41), in the vocabulary's words (F102). -->
               <p class="meter-head">
-                <span>Paper days</span>
+                <span>Your paper days</span>
                 <span class="num">{{ m.done }} of {{ m.required }}</span>
               </p>
               @if (m.ticks.length) {
@@ -166,7 +181,10 @@ export { splitMoney } from '../../core/format/format';
                   }
                 </ol>
               }
-              <p class="meter-text">{{ m.text }}</p>
+              <p class="meter-text">
+                {{ m.text }}
+                <a class="text-link" routerLink="/going-live">Going live</a>
+              </p>
             </div>
           }
         </aside>
@@ -252,6 +270,35 @@ export { splitMoney } from '../../core/format/format';
     .curve {
       display: grid;
       margin-top: var(--space-4);
+    }
+    /* The curve's footprint as an empty plot: the chart's quarter rules, the mark and why. */
+    .curve-empty {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: var(--space-2);
+      height: 236px;
+      margin-top: var(--space-4);
+      border-bottom: 1px solid var(--rule-control);
+      background: repeating-linear-gradient(
+        to top,
+        transparent 0 calc(25% - 1px),
+        var(--rule) calc(25% - 1px) 25%
+      );
+      color: var(--muted);
+      text-align: center;
+
+      @include bp.phone {
+        height: 176px;
+      }
+    }
+    .curve-empty > * {
+      padding: 0 var(--space-2);
+      background: var(--bg);
+    }
+    .curve-empty .hint {
+      max-width: 36ch;
+      margin: 0;
     }
     .range {
       justify-self: end;

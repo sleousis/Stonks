@@ -152,4 +152,21 @@ describe('TradeOrderPage', () => {
     expect(el.textContent).not.toContain('Edit note');
     expect(el.textContent).toContain('Traders only.');
   });
+
+  it('says the order is not there, with a way back and no retry, when the API knows no such order', async () => {
+    setup(TRADER);
+    const req = await nextRequest(controller, `/api/tca/orders/${encodeURIComponent(CLIENT_ID)}`);
+    req.flush(
+      { title: 'Not Found', status: 404, detail: `order '${CLIENT_ID}' not found` },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await settle();
+    expect(el.textContent).toContain('We could not find this order');
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/orders');
+    // The order lives under Orders: the way back leads there (F17).
+    const back = el.querySelector('app-page-header a.back');
+    expect(back?.getAttribute('href')).toBe('/orders');
+    expect(back?.textContent).toContain('Orders');
+  });
 });

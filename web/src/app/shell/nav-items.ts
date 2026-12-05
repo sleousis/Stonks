@@ -4,22 +4,24 @@ import type { Feature } from '../core/features/feature-flags.service';
 /**
  * The workspaces across the top of the console. Each holds a handful of
  * pages, shown as tabs in the chrome bar:
- * - `Trade`: your day, orders and positions;
- * - `Research`: find, build and test strategies;
- * - `Portfolio`: your money, risk and the road to live;
+ * - `Trade`: your day, your orders and your journal;
+ * - `Markets`: prices, lists, events, screens and options;
+ * - `Strategies`: find, build and test strategies;
+ * - `Portfolio`: your money, the road to real money and Stop and resume;
  * - `System`: the operator pages, admins only;
- * - `Account`: the menu behind the avatar.
+ * - `Account`: the avatar menu only, never a tab row.
  */
-export type Workspace = 'Trade' | 'Research' | 'Portfolio' | 'System' | 'Account';
+export type Workspace = 'Trade' | 'Markets' | 'Strategies' | 'Portfolio' | 'System' | 'Account';
 
 /** The workspaces with tabs, in the switcher's order. */
 export type TabWorkspace = Exclude<Workspace, 'Account'>;
 
 /** The workspaces in the switcher, in order, with a one-line blurb. */
 export const WORKSPACES: readonly { name: TabWorkspace; blurb: string }[] = [
-  { name: 'Trade', blurb: 'Your day, orders and positions' },
-  { name: 'Research', blurb: 'Find, build and test strategies' },
-  { name: 'Portfolio', blurb: 'Your money, risk and the road to live' },
+  { name: 'Trade', blurb: 'Your day, your orders and your journal' },
+  { name: 'Markets', blurb: 'Prices, lists, events and screens' },
+  { name: 'Strategies', blurb: 'Find, build and test strategies' },
+  { name: 'Portfolio', blurb: 'Your money and the road to real money' },
   { name: 'System', blurb: 'Health, schedule, data and people' },
 ];
 
@@ -33,170 +35,183 @@ export interface NavItem {
   permission?: Permission;
   /** Shown to admins only (the route or the API still checks). */
   adminOnly?: boolean;
-  /** Hidden from admins, who reach the same page from the System workspace. */
-  notForAdmins?: boolean;
   /** Hidden while the server has this feature off (F42). */
   feature?: Feature;
+  /** Shown only while the Stop trading control shows (F101: one rule for the strip, the palette and the tab). */
+  stopGated?: boolean;
+  /**
+   * Other addresses this item holds, so the right tab stays marked: pages
+   * that fold into it (Broker connections into Going live) and old
+   * addresses that still open.
+   */
+  also?: readonly string[];
   /** Extra words that find it in the command palette. */
   keywords?: readonly string[];
 }
 
 /**
- * The navigation, by workspace and in tab order. Every page keeps its path,
- * shortcut and words. Words follow docs/design/vocabulary.md.
+ * The navigation, by workspace and in tab order (the critique's simplified
+ * information architecture, 2026-12-05). Words follow
+ * docs/design/vocabulary.md: "live" only for real money.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  // Trade: your day, orders and positions.
-  { path: '/', label: 'Today', key: 'm', workspace: 'Trade', keywords: ['home'] },
-  { path: '/orders', label: 'Orders', key: 'o', workspace: 'Trade', keywords: ['trades', 'fills'] },
+  // Trade: your day, your orders and your journal.
+  { path: '/', label: 'Today', key: 'm', workspace: 'Trade', keywords: ['home', 'day'] },
   {
-    // The inbox only fills for Approve each trade on a broker portfolio.
-    path: '/tickets',
-    label: 'Approvals',
+    // Approvals is an Orders tab now, so the badge for waiting tickets sits here (F1).
+    path: '/orders',
+    label: 'Orders',
+    key: 'o',
     workspace: 'Trade',
-    permission: 'portfolio.trade',
-    keywords: ['tickets', 'approve', 'order tickets'],
-  },
-  { path: '/charts', label: 'Charts', key: 'z', workspace: 'Trade', keywords: ['price'] },
-  { path: '/watchlists', label: 'Watchlists', key: 'x', workspace: 'Trade', keywords: ['tickers'] },
-  {
-    path: '/calendar',
-    label: 'Calendar',
-    workspace: 'Trade',
-    keywords: ['earnings', 'dividends', 'economic', 'news', 'sentiment'],
-  },
-  {
-    path: '/trades',
-    label: 'Trade costs',
-    key: 't',
-    workspace: 'Trade',
-    keywords: ['costs', 'slippage'],
+    also: ['/tickets'],
+    keywords: ['trades', 'fills', 'approvals', 'tickets', 'trading runs'],
   },
   {
     path: '/journal',
     label: 'Journal',
+    key: 't',
     workspace: 'Trade',
-    keywords: ['round trips', 'calendar', 'playbooks', 'review'],
+    also: ['/trades'],
+    keywords: ['round trips', 'playbooks', 'review', 'costs', 'trade costs', 'slippage'],
   },
 
-  // Research: find, build and test strategies.
+  // Markets: prices, lists, events, screens and options (F30).
+  { path: '/charts', label: 'Charts', key: 'z', workspace: 'Markets', keywords: ['price'] },
   {
-    path: '/strategies',
-    label: 'Strategies',
-    key: 's',
-    workspace: 'Research',
-    keywords: ['follow'],
+    path: '/watchlists',
+    label: 'Lists',
+    key: 'x',
+    workspace: 'Markets',
+    keywords: ['tickers', 'watchlists', 'my lists', 'price alerts'],
   },
   {
-    path: '/studio',
-    label: 'Build a strategy',
-    key: 'u',
-    workspace: 'Research',
-    permission: 'lab.run',
-    keywords: ['studio', 'build', 'rules', 'new strategy'],
-  },
-  {
-    path: '/lab',
-    label: 'Lab',
-    key: 'l',
-    workspace: 'Research',
-    permission: 'lab.run',
-    keywords: ['backtest', 'test'],
-  },
-  {
-    path: '/paper',
-    label: 'Trial results',
-    key: 'w',
-    workspace: 'Research',
-    keywords: ['on trial', 'test book', 'paper trading'],
-  },
-  {
-    path: '/go-live',
-    label: 'Strategy review',
-    key: 'g',
-    workspace: 'Research',
-    // The approval queue: approving is for admins (route guarded too).
-    adminOnly: true,
-    keywords: ['checks', 'approve', 'go-live check'],
-  },
-  {
-    path: '/leaderboard',
-    label: 'Leaderboard',
-    key: 'b',
-    workspace: 'Research',
-    keywords: ['rank'],
+    path: '/calendar',
+    label: 'Calendar',
+    workspace: 'Markets',
+    keywords: ['earnings', 'dividends', 'economic', 'news', 'sentiment', 'market calendar'],
   },
   {
     path: '/screener',
     label: 'Screener',
     key: 'f',
-    workspace: 'Research',
+    workspace: 'Markets',
     keywords: ['screen', 'filter', 'fundamentals'],
   },
   {
     path: '/options',
     label: 'Options',
-    workspace: 'Research',
+    workspace: 'Markets',
     feature: 'options',
     keywords: ['chain', 'greeks', 'payoff', 'calls', 'puts', 'implied vol'],
+  },
+
+  // Strategies: find, build and test strategies.
+  {
+    // One list with the views All, Ranked, On trial and To review (F2, F13).
+    path: '/strategies',
+    label: 'Strategies',
+    key: 's',
+    workspace: 'Strategies',
+    also: ['/leaderboard', '/paper', '/shadow', '/go-live'],
+    keywords: ['follow', 'ranked', 'on trial', 'to review'],
+  },
+  {
+    path: '/studio',
+    label: 'Build',
+    key: 'u',
+    workspace: 'Strategies',
+    permission: 'lab.run',
+    keywords: ['studio', 'build a strategy', 'rules', 'new strategy'],
+  },
+  {
+    path: '/lab',
+    label: 'Lab',
+    key: 'l',
+    workspace: 'Strategies',
+    permission: 'lab.run',
+    keywords: ['backtest', 'test in the lab'],
+  },
+  {
+    // Made and used in research (F62, owner's choice): every lab user sees them.
+    path: '/universes',
+    label: 'Universes',
+    key: 'v',
+    workspace: 'Strategies',
+    permission: 'lab.run',
+    keywords: ['universe', 'index', 'baskets'],
+  },
+  {
+    path: '/strategies/models',
+    also: ['/ops/models'],
+    label: 'Model versions',
+    workspace: 'Strategies',
+    adminOnly: true,
+    feature: 'models',
+    keywords: ['retrain', 'candidates', 'swap'],
   },
   {
     path: '/assistant',
     label: 'Assistant',
     key: 'y',
-    workspace: 'Research',
+    workspace: 'Strategies',
     feature: 'assistant',
     keywords: ['chat', 'ask', 'ai'],
   },
 
-  // Portfolio: your money, risk and the road to live.
+  // Portfolio: your money, the road to real money and Stop and resume.
   {
     path: '/insights',
-    label: 'Insights',
+    label: 'Overview',
     key: 'e',
     workspace: 'Portfolio',
-    keywords: ['portfolio', 'risk', 'value'],
+    keywords: ['portfolio', 'insights', 'risk', 'value', 'tax', 'cash flows'],
   },
   {
+    // Broker connections and real-money settings fold into it (F3).
     path: '/going-live',
     label: 'Going live',
     workspace: 'Portfolio',
-    keywords: ['real money', 'broker', 'checklist', 'stage'],
+    also: ['/connections', '/profile/live'],
+    keywords: ['real money', 'broker', 'broker connections', 'checklist', 'stage'],
   },
   {
-    // A trader's kill switches and breakers (F11): the page shows only their own.
+    // The same place for every role (F33); admins also get every scope in System.
     path: '/ops/halts',
-    label: 'Halts',
+    label: 'Stop and resume',
     key: 'k',
     workspace: 'Portfolio',
     permission: 'killswitch.user',
-    notForAdmins: true,
-    keywords: ['kill switch', 'stop trading', 'resume', 'breaker'],
-  },
-  {
-    path: '/connections',
-    label: 'Broker connections',
-    key: 'c',
-    workspace: 'Portfolio',
-    keywords: ['broker'],
+    stopGated: true,
+    keywords: ['halts', 'kill switch', 'stop trading', 'resume', 'breaker'],
   },
 
   // System: the operator pages, admins only.
   {
-    path: '/dashboard',
-    label: 'Dashboard',
-    key: 'd',
-    workspace: 'System',
-    adminOnly: true,
-    keywords: ['overview', 'system'],
-  },
-  {
+    // Health, with what the old Dashboard added (F22).
     path: '/health',
-    label: 'Health',
+    label: 'Overview',
     key: 'h',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['alerts', 'status'],
+    also: ['/dashboard'],
+    keywords: ['health', 'dashboard', 'status', 'checks'],
+  },
+  {
+    path: '/ops/schedule',
+    label: 'Schedule',
+    key: 'j',
+    workspace: 'System',
+    adminOnly: true,
+    keywords: ['backups', 'jobs', 'scheduler'],
+  },
+  {
+    path: '/data',
+    label: 'Data',
+    key: 'a',
+    workspace: 'System',
+    adminOnly: true,
+    also: ['/ops/data-quality'],
+    keywords: ['prices', 'update data', 'data quality'],
   },
   {
     path: '/live',
@@ -207,51 +222,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['intraday', 'stream', 'latency', 'engine'],
   },
   {
-    path: '/ops/schedule',
-    label: 'Schedule',
-    key: 'j',
-    workspace: 'System',
-    adminOnly: true,
-    keywords: ['backups', 'jobs'],
-  },
-  {
-    path: '/data',
-    label: 'Data',
-    key: 'a',
-    workspace: 'System',
-    adminOnly: true,
-    keywords: ['prices', 'update data'],
-  },
-  {
-    path: '/ops/data-quality',
-    label: 'Data quality',
-    key: 'q',
-    workspace: 'System',
-    adminOnly: true,
-  },
-  {
-    path: '/universes',
-    label: 'Universes',
-    key: 'v',
-    workspace: 'System',
-    adminOnly: true,
-    keywords: ['universe', 'index'],
-  },
-  {
-    path: '/ops/models',
-    label: 'Model versions',
-    workspace: 'System',
-    adminOnly: true,
-    feature: 'models',
-    keywords: ['retrain', 'candidates', 'swap'],
-  },
-  {
-    path: '/ops/halts',
+    path: '/ops/halts/all',
     label: 'Halts',
-    key: 'k',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['kill switch', 'stop trading', 'resume'],
+    keywords: ['all halts', 'kill switch', 'stop trading', 'resume', 'breaker'],
   },
   {
     path: '/admin/users',
@@ -259,23 +234,35 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'r',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['people', 'roles'],
+    keywords: ['people', 'roles', 'add person'],
+  },
+  {
+    // Moved from Account > Settings (F24).
+    path: '/ops/settings',
+    label: 'System settings',
+    key: ',',
+    workspace: 'System',
+    adminOnly: true,
+    keywords: ['settings', 'risk policy', 'trading run', 'alert routing', 'cost models'],
   },
 
-  // Account: the avatar menu.
+  // Account: the avatar menu only.
   {
     path: '/profile',
     label: 'Profile',
     key: 'p',
     workspace: 'Account',
-    keywords: ['password', 'portfolios', 'security'],
+    // Old /settings links: Display and the trader's own limits (F24).
+    also: ['/settings'],
+    keywords: ['password', 'portfolios', 'security', 'display', 'settings', 'api tokens'],
   },
   {
-    path: '/settings',
-    label: 'Settings',
-    key: ',',
+    // The bell opens the feed too; the menu, the palette and g n find it.
+    path: '/notifications',
+    label: 'Notifications',
+    key: 'n',
     workspace: 'Account',
-    keywords: ['preferences'],
+    keywords: ['alerts', 'feed', 'bell', 'delivery'],
   },
   {
     path: '/welcome',
@@ -288,15 +275,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Help',
     key: 'i',
     workspace: 'Account',
-    keywords: ['glossary', 'words', 'definitions'],
-  },
-  {
-    // The bell opens the feed too; the menu, the palette and g n find it.
-    path: '/notifications',
-    label: 'Notifications',
-    key: 'n',
-    workspace: 'Account',
-    keywords: ['alerts', 'feed', 'bell'],
+    also: ['/help'],
+    keywords: ['glossary', 'words', 'definitions', 'how do i'],
   },
 ];
 
@@ -306,12 +286,15 @@ export interface NavViewer {
   isAdmin(): boolean;
   /** False when the server has the feature off. Missing: every feature counts as on. */
   hasFeature?(feature: Feature): boolean;
+  /** Whether the Stop trading control shows. Missing: it shows. */
+  stopShown?(): boolean;
 }
 
 /**
  * The viewer the nav, the palette and the shortcuts filter with. Open reads
  * (the dev profile, nobody signed in) show everything, as the server lets
- * every call through there. `features` hides items whose feature is off.
+ * every call through there. `features` hides items whose feature is off,
+ * `stop` hides Stop and resume while there is nothing to stop.
  */
 export function navViewer(
   session: {
@@ -321,54 +304,74 @@ export function navViewer(
     isAdmin(): boolean;
   },
   features?: { on(feature: Feature): boolean },
+  stop?: { show(): boolean },
 ): NavViewer {
   const open = () => session.me() === null && session.canRead();
   return {
     can: (permission) => open() || session.can(permission),
     isAdmin: () => open() || session.isAdmin(),
     hasFeature: (feature) => features?.on(feature) ?? true,
+    stopShown: () => open() || (stop?.show() ?? true),
   };
 }
 
 /** May this user see the item? Reads signals, so it is reactive inside `computed()`. */
 export function navItemVisible(item: NavItem, viewer: NavViewer): boolean {
   if (item.adminOnly && !viewer.isAdmin()) return false;
-  if (item.notForAdmins && viewer.isAdmin()) return false;
   if (item.permission && !viewer.can(item.permission)) return false;
   if (item.feature && viewer.hasFeature && !viewer.hasFeature(item.feature)) return false;
+  if (item.stopGated && viewer.stopShown && !viewer.stopShown()) return false;
   return true;
 }
 
-/** Does `item` hold `path` (the page itself or a page below it)? */
-function holds(item: NavItem, path: string): boolean {
-  return item.path === '/' ? path === '/' : path === item.path || path.startsWith(item.path + '/');
+/** Does `base` hold `path` (the page itself or a page below it)? */
+function under(base: string, path: string): boolean {
+  return base === '/' ? path === '/' : path === base || path.startsWith(base + '/');
 }
 
-/** The item that matches `url` best (the longest path that prefixes it) among `items`. */
+/** How closely `item` holds `path`: the length of its longest matching address, or -1. */
+function reach(item: NavItem, path: string): number {
+  let best = -1;
+  for (const base of [item.path, ...(item.also ?? [])]) {
+    if (under(base, path) && base.length > best) best = base.length;
+  }
+  return best;
+}
+
+function bare(url: string): string {
+  return url.split(/[?#]/)[0] || '/';
+}
+
+/** The item that matches `url` best (the longest address that prefixes it) among `items`. */
 export function itemForUrl(url: string, items: readonly NavItem[] = NAV_ITEMS): NavItem | null {
-  const path = url.split(/[?#]/)[0] || '/';
+  const path = bare(url);
   let best: NavItem | null = null;
+  let length = -1;
   for (const item of items) {
-    if (holds(item, path) && (!best || item.path.length > best.path.length)) best = item;
+    const r = reach(item, path);
+    if (r > length) {
+      best = item;
+      length = r;
+    }
   }
   return best;
 }
 
 /**
- * The workspaces whose item matches `url` best (the longest path that
- * prefixes it). A page listed twice (Halts: Portfolio for traders, System
- * for admins) gives both; each viewer only sees one of them.
+ * The workspaces whose item matches `url` best (the longest address that
+ * prefixes it). Two items that hold the same address give both.
  */
 export function workspacesForUrl(url: string, items: readonly NavItem[] = NAV_ITEMS): Workspace[] {
-  const path = url.split(/[?#]/)[0] || '/';
+  const path = bare(url);
   let best = -1;
   let found: Workspace[] = [];
   for (const item of items) {
-    if (!holds(item, path)) continue;
-    if (item.path.length > best) {
-      best = item.path.length;
+    const r = reach(item, path);
+    if (r < 0) continue;
+    if (r > best) {
+      best = r;
       found = [item.workspace];
-    } else if (item.path.length === best && !found.includes(item.workspace)) {
+    } else if (r === best && !found.includes(item.workspace)) {
       found.push(item.workspace);
     }
   }

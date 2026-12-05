@@ -87,6 +87,32 @@ export const SYNC_STATUS_LABEL: Record<SyncResultView['status'], string> = {
   error: 'Sync failed',
 };
 
+/**
+ * Test providers (`fake`, `fake_portal`, `fake_trading`) only exist when an
+ * admin turns them on for development. They keep working, but say what
+ * they are, so a real console never shows a "Fake broker" (F142).
+ */
+export function isTestProvider(name: string): boolean {
+  return name === 'fake' || name.startsWith('fake_');
+}
+
+const TEST_NAMES: Record<string, string> = {
+  fake: 'Test broker (development only)',
+  fake_portal: 'Test aggregator (development only)',
+  fake_trading: 'Test trading broker (development only)',
+};
+
+/** The providers with test ones named as such. */
+export function withTestLabels<P extends { name: string; display_name: string }>(
+  providers: readonly P[],
+): P[] {
+  return providers.map((p) =>
+    isTestProvider(p.name)
+      ? { ...p, display_name: TEST_NAMES[p.name] ?? `Test provider (development only)` }
+      : p,
+  );
+}
+
 /** The provider's display name, or its short name when the list is not loaded. */
 export function providerName(providers: readonly ProviderView[] | undefined, name: string): string {
   if (name === CSV_PROVIDER) return 'CSV imports';

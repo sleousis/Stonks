@@ -3,12 +3,13 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { MeView } from '../api/models';
+import type { HaltView, MeView } from '../api/models';
 import { provideApi } from '../api/provide-api';
 import { type Permission, allowed } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
 import { CommandRegistry, commandScore } from '../core/commands/command-registry';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
+import { HaltStateService } from '../core/halts/halt-state.service';
 import { StopTradingService } from '../core/halts/stop-trading.service';
 import { ADMIN, TRADER } from '../../testing/auth-fixtures';
 import { registerShellCommands } from './shell-commands';
@@ -59,17 +60,48 @@ describe('registerShellCommands', () => {
     }
   });
 
-  it('uses the nav words: Trial results, Strategy review, Trade costs', () => {
-    expect(labels()).toEqual(
-      expect.arrayContaining(['Trial results', 'Trade costs', 'Strategies']),
-    );
-    // Strategy review is the admin's approval queue: a trader never finds it.
-    const gg = () => shortcuts.allSequences.find((s) => s.prefix === 'g' && s.key === 'g');
-    expect(labels()).not.toContain('Strategy review');
-    expect(gg()).toBeUndefined();
+  it('finds the Strategies views by their old names, keeping g b and g w (F2, F13)', () => {
+    expect(best('leaderboard')).toBe('Ranked strategies');
+    expect(best('trial results')).toBe('On trial');
+    expect(best('trade costs')).toBe('Trade costs');
+    const seq = (key: string) =>
+      shortcuts.allSequences.find((s) => s.prefix === 'g' && s.key === key);
+    expect(seq('b')?.path).toBe('/strategies?view=ranked');
+    expect(seq('w')?.path).toBe('/strategies?view=on-trial');
+    // To review is the admin's approval check: a trader never finds it.
+    expect(labels()).not.toContain('To review');
+    expect(seq('g')).toBeUndefined();
     me.set(ADMIN);
-    expect(labels()).toContain('Strategy review');
-    expect(gg()?.path).toBe('/go-live');
+    expect(labels()).toContain('To review');
+    expect(best('approval check')).toBe('To review');
+    expect(seq('g')?.path).toBe('/strategies?view=review');
+  });
+
+  it('lists every page of the new structure, words without "Research" or "Insights"', () => {
+    me.set(ADMIN);
+    expect(labels()).toEqual(
+      expect.arrayContaining([
+        'Lists',
+        'Build',
+        'Universes',
+        'Model versions',
+        'Stop and resume',
+        'Halts',
+        'System settings',
+        'Approvals',
+        'Broker connections',
+        'Data quality',
+      ]),
+    );
+    for (const old of [
+      'Dashboard',
+      'Leaderboard',
+      'Trial results',
+      'Strategy review',
+      'Insights',
+    ]) {
+      expect(labels()).not.toContain(old);
+    }
   });
 
   it('follows the signed-in user: admin pages and g r appear for an admin, reactively', () => {
@@ -96,9 +128,30 @@ describe('registerShellCommands', () => {
     expect(gn?.path).toBe('/notifications');
   });
 
-  it('keeps g t for Trade costs, now a tab under Orders', () => {
+  it('gives g t to the Journal, which holds Trade costs now (F16)', () => {
     const gt = shortcuts.allSequences.find((s) => s.prefix === 'g' && s.key === 't');
-    expect(gt?.path).toBe('/trades');
+    expect(gt?.path).toBe('/journal');
+  });
+
+  it('offers admins Add person and Back up now (F136)', () => {
+    expect(labels()).not.toContain('Add person');
+    expect(labels()).not.toContain('Back up now');
+    me.set(ADMIN);
+    expect(labels()).toContain('Add person');
+    expect(labels()).toContain('Back up now');
+  });
+
+  it('offers Resume trading only while something is halted (F136)', () => {
+    me.set(ADMIN);
+    expect(labels()).not.toContain('Resume trading');
+    TestBed.inject(HaltStateService).add({
+      id: 1,
+      kind: 'kill',
+      scope: 'global',
+      halt: 'all',
+      active: true,
+    } as HaltView);
+    expect(labels()).toContain('Resume trading');
   });
 
   it("keeps Stop trading out of a new trader's palette, with nothing to stop (NB-15)", () => {

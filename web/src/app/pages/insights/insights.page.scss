@@ -15,6 +15,44 @@
     > .featured:first-child ~ :last-child:nth-child(even) {
       grid-column: 1 / -1;
     }
+
+    // The tile trims its left padding on odd cells, meant for a plain 2x2.
+    // With the value spanning the first row the columns swap parity, so
+    // set the edges here: flush on the left column, padded on the right.
+    > .featured:first-child ~ :nth-child(even) {
+      padding-left: 0;
+    }
+
+    > .featured:first-child ~ :nth-child(odd) {
+      padding-left: var(--space-4);
+    }
+  }
+
+  // Tablets: the value takes the first row and the three small tiles share
+  // the second, so no tile is left alone under half of the value.
+  @include bp.from-tablet {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    > .featured {
+      grid-column: 1 / -1;
+    }
+
+    > .featured:first-child + * {
+      padding-left: 0;
+    }
+  }
+
+  // Desktops: one row, the value on two shares of the width.
+  @include bp.from-desktop {
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+
+    > .featured {
+      grid-column: auto;
+    }
+
+    > .featured:first-child + * {
+      padding-left: var(--space-5);
+    }
   }
 }
 
@@ -36,6 +74,11 @@
 
 .segments {
   max-width: 100%;
+
+  // Phones: the switch takes its own full row under the title.
+  @include bp.phone {
+    flex: 1 1 100%;
+  }
 }
 
 // The split bar: each slice a segment in a shade of the accent, 4px apart.

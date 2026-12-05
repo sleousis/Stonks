@@ -16,19 +16,19 @@ import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { killStopsText } from '../../core/halts/kill-ticket';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { ResumeSheet } from '../../pages/ops/resume-sheet';
-import { StatusChangeDialog } from './status-change-dialog';
+import { ResumeSheet } from './resume-sheet';
+import { HALT_KIND_LABEL } from '../../pages/ops/halt-labels';
 
 /**
- * The trader's way out of a halt, right on the session strip (F11). The
- * Halts page is an admin page, so a trader resumes their own kill switch
- * (the same ticket, typed words and code as on that page) or clears their
- * own breaker here. A halt only an admin may end says so instead.
+ * The way out of a halt, right on the session strip, for every role (F11,
+ * F85): the same ticket, typed words and code as Stop and resume. A trader
+ * resumes their own kill switch or clears their own breaker; an admin may
+ * also end a global one. A halt only an admin may end says so instead.
  */
 @Component({
   selector: 'app-strip-halt-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResumeSheet, StatusChangeDialog],
+  imports: [ResumeSheet],
   template: `
     @if (kills().length) {
       @if (resumable().length) {
@@ -54,8 +54,7 @@ import { StatusChangeDialog } from './status-change-dialog';
         <span class="note">Only an admin can clear it.</span>
       }
     }
-    <app-resume-sheet />
-    <app-status-change-dialog />
+    <app-resume-sheet [allHaltsLink]="true" />
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -124,7 +123,6 @@ export class StripHaltActions {
   private readonly toasts = inject(ToastService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly sheet = viewChild.required(ResumeSheet);
-  private readonly dialog = viewChild.required(StatusChangeDialog);
 
   protected readonly busy = signal(false);
 
@@ -132,12 +130,19 @@ export class StripHaltActions {
   protected readonly breakers = computed(() =>
     this.state.active().filter((h) => h.active && h.kind !== 'kill'),
   );
-  /** Kill switches this person may lift: their own, never a global one. */
+  /**
+   * Kill switches this person may lift: their own, and a global one only
+   * for an admin. One ticket for every role (F85).
+   */
   protected readonly resumable = computed(() =>
-    this.session.can('killswitch.resume') ? this.kills().filter((h) => h.scope !== 'global') : [],
+    this.session.can('killswitch.resume')
+      ? this.kills().filter((h) => h.scope !== 'global' || this.session.isAdmin())
+      : [],
   );
   protected readonly clearable = computed(() =>
-    this.session.can('risk.reset') ? this.breakers().filter((h) => h.scope !== 'global') : [],
+    this.session.can('risk.reset')
+      ? this.breakers().filter((h) => h.scope !== 'global' || this.session.isAdmin())
+      : [],
   );
 
   protected async resume(): Promise<void> {
@@ -171,18 +176,25 @@ export class StripHaltActions {
   protected async clear(): Promise<void> {
     const halts = this.clearable();
     if (!halts.length || this.busy()) return;
-    const body = await this.dialog().open({
-      title: halts.length === 1 ? 'Clear the halt?' : `Clear ${halts.length} halts?`,
-      message:
-        'New orders go out again from the next trading run, unless another halt still applies.',
-      confirmLabel: halts.length === 1 ? 'Clear halt' : 'Clear halts',
-      tone: halts.some((h) => this.isLive(h)) ? 'danger' : 'default',
-      minReason: 1,
-      reasonHint: 'Kept in the audit log and the status history.',
+    // The same ticket as a resume (F8): LIVE stamp and brass when real money trades again.
+    const names = this.state.scopeText();
+    const body = await this.sheet().open({
+      action: 'clear',
+      count: halts.length,
+      live: halts.some((h) => this.isLive(h)),
+      lines: [
+        { label: 'Scope', value: [...new Set(halts.map(names))].join(', ') },
+        {
+          label: 'Halt',
+          value: [...new Set(halts.map((h) => HALT_KIND_LABEL[h.kind]))].join(', '),
+        },
+        { label: 'Stopped since', value: formatDateTime(earliest(halts)) },
+        { label: 'Why it stopped', value: halts[0].reason || 'None given' },
+      ],
     });
     if (!body) return;
     await this.run(async () => {
-      for (const h of halts) await this.api.clear(h.id, { reason: body.reason ?? '' });
+      for (const h of halts) await this.api.clear(h.id, { reason: body.reason });
       this.toasts.success(halts.length === 1 ? 'Cleared the halt.' : 'Cleared the halts.');
     });
   }

@@ -43,11 +43,14 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
     >
       @if (open()) {
         <form class="sheet-form kill-form" novalidate (submit)="$event.preventDefault(); submit()">
-          <h2 id="kill-sheet-title">Stop trading</h2>
+          <div class="kill-head">
+            <h2 id="kill-sheet-title">Stop trading</h2>
+            <app-mode-stamp [live]="live()" />
+          </div>
           <p id="kill-sheet-message" class="sheet-message">
             New orders stop at once. No position is closed. Approved tickets not yet sent are held,
-            and orders still working at your broker are cancelled. You can resume from the red bar
-            at the top.
+            and orders still working at your broker are cancelled. Resume from the red bar or from
+            Stop and resume.
           </p>
 
           @if (showScope()) {
@@ -137,7 +140,6 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
           </div>
 
           <div class="sheet-actions">
-            <app-mode-stamp [live]="live()" />
             <button type="button" class="btn" (click)="close()">Cancel</button>
             <button
               type="submit"
@@ -178,10 +180,19 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
     .check span {
       overflow-wrap: anywhere;
     }
-    .sheet-actions app-mode-stamp {
-      width: auto;
-      margin-inline-end: auto;
-      align-self: center;
+    /* The money mode sits beside the title, before any choice, at every width. */
+    .kill-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2) var(--space-3);
+    }
+    .kill-head h2 {
+      margin: 0;
+    }
+    .kill-head app-mode-stamp {
+      flex: none;
     }
   `,
 })
@@ -271,6 +282,7 @@ export class KillSheet {
       this.toasts.success(
         body.buys_only ? `${target}: new buys are stopped.` : `${target}: new orders are stopped.`,
         'Trading stopped',
+        { label: 'View halts', link: '/ops/halts' },
       );
       this.busy.set(false);
       this.open.set(false);

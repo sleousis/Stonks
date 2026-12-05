@@ -34,6 +34,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
 import { formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
+import { autoRefresh } from '../../shared/auto-refresh';
 import { PctPipe } from '../../shared/format.pipes';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -189,7 +190,7 @@ export class LabPage {
   readonly strategy = input<string | undefined>();
   /**
    * `?preset=promotion` (or quick, standard): open the lab-run form on that
-   * suite, e.g. from a go-live check's fix link.
+   * suite, e.g. from a approval check's fix link.
    */
   readonly preset = input<string | undefined>();
   private readonly suiteParam = computed(() => {
@@ -337,6 +338,8 @@ export class LabPage {
         .slice(0, HISTORY_SIZE);
     },
   });
+  /** Recent runs refresh themselves each minute while the tab is visible (F119). */
+  protected readonly historyRefresh = autoRefresh(() => [this.history]);
 
   /** Job columns the viewer hid with the Columns menu. */
   protected readonly hiddenColumns = signal<string[]>([]);

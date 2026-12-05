@@ -19,9 +19,22 @@ interface NextStep {
   link?: { label: string; commands: string[]; query?: Record<string, string> };
 }
 
+/** The Approved step's line (F10): how it was approved, and how many checks pass now. */
+export function approvedLine(
+  override: boolean,
+  checks: { passed: number; total: number } | null,
+): string {
+  const count = checks ? ` ${checks.passed} of ${checks.total} checks pass.` : '';
+  if (override) return `Approved by an admin override.${count}`;
+  if (checks && checks.passed < checks.total) {
+    return `Passed the approval check when approved.${count.replace(' pass.', ' pass now.')}`;
+  }
+  return 'Passed the approval check. People can follow it.';
+}
+
 /**
  * A strategy's status ladder (Draft, On trial, Approved, Retired), the next
- * step, and the go-live check folded underneath with a fix for each failing
+ * step, and the approval check folded underneath with a fix for each failing
  * check (UX-23, UX-28) when a `report` is given. `golivePassed` is the
  * go-live verdict of a strategy on trial (null while unknown): a pass marks
  * it ready to approve. The Approve button itself sits in the page header.
@@ -66,7 +79,7 @@ interface NextStep {
         @if (checks().length) {
           <details class="checks" [open]="failing().length > 0 && failing().length <= 3">
             <summary>
-              <span>Go-live check</span>
+              <span>Approval check</span>
               <app-status-pill
                 [status]="failing().length ? 'fail' : 'pass'"
                 [label]="
@@ -76,7 +89,7 @@ interface NextStep {
                 "
               />
             </summary>
-            <ul class="check-list" aria-label="Go-live checks">
+            <ul class="check-list" aria-label="Approval checks">
               @for (c of checks(); track c.name) {
                 <li [class.failed]="!c.passed">
                   <app-status-pill [status]="c.passed ? 'pass' : 'fail'" [label]="c.label" />
@@ -237,18 +250,43 @@ interface NextStep {
       align-items: center;
       min-height: var(--touch-min);
     }
-    /* Phones: two by two, each stage keeping its detail line, as before the
-       redesign (old stage-bar.ts:219). The track runs only within a row. */
+    /* Phones: one vertical track, top to bottom, each stage keeping its
+       detail line (old stage-bar.ts:219). A two by two grid broke the track
+       between rows, so the order no longer read as a ladder. */
     @include bp.phone {
       .stages {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-3);
+        grid-template-columns: minmax(0, 1fr);
       }
-      .stages li:nth-child(2n)::before {
-        display: none;
+      .stages li {
+        grid-template-columns: 14px minmax(0, 1fr);
+        gap: 0 var(--space-3);
+        padding: 0 0 var(--space-3);
+      }
+      .stages li:last-child {
+        padding-bottom: 0;
+      }
+      .stages li::before {
+        top: 14px;
+        bottom: 0;
+        left: 6px;
+        right: auto;
+        width: 2px;
+        height: auto;
+      }
+      .dot {
+        margin-top: 2px;
+      }
+      .stage-text {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: baseline;
+        gap: 0 var(--space-2);
       }
       .stage-label {
         font-size: var(--text-sm);
+        white-space: nowrap;
+      }
+      .stage-detail {
+        max-width: none;
       }
       .next .btn {
         width: 100%;
@@ -264,6 +302,10 @@ export class StageBar {
   readonly report = input<GoLiveReport | null>(null);
   /** Steps only: no frame, next step or checks. */
   readonly compact = input(false, { transform: (v: boolean | '') => v !== false });
+  /** Approved by an admin's override rather than a passing check (from its status history). */
+  readonly override = input(false);
+  /** How many approval checks pass now, for the Approved step's line. */
+  readonly checkCount = input<{ passed: number; total: number } | null>(null);
 
   protected readonly stages = STAGES;
   protected readonly stopped = computed(() => this.status() === 'retired');
@@ -283,12 +325,21 @@ export class StageBar {
     return stageState(id, this.current());
   }
 
-  /** On trial with a passing check says it is ready to approve. */
+  /**
+   * On trial with a passing check says it is ready to approve. The Approved
+   * step says how it was approved (F10): never "passed the check" when an
+   * admin approved it by override.
+   */
   protected detailOf(id: Stage, detail: string): string {
-    return id === 'trial' && this.ready() ? 'Passed the go-live check: ready to approve' : detail;
+    if (id === 'trial' && this.ready()) return 'Passed the approval check: ready to approve';
+    if (id === 'approved' && this.status() === 'active') {
+      return approvedLine(this.override(), this.checkCount());
+    }
+    if (id === 'approved') return 'After it passes the approval check. People can follow it.';
+    return detail;
   }
 
-  /** The strategy page's Review tab, where the go-live check lives. */
+  /** The strategy page's Review tab, where the approval check lives. */
   private review(label: string): NextStep['link'] {
     return { label, commands: ['/strategies', this.strategyId()], query: { tab: 'review' } };
   }
@@ -312,14 +363,14 @@ export class StageBar {
       default:
         return this.ready()
           ? {
-              text: `It passed the go-live check. Read the evidence, then use ${LIFECYCLE.live.label} when you are sure.`,
+              text: `It passed the approval check. Read the evidence, then use ${LIFECYCLE.live.label} when you are sure.`,
               link: this.review('Read the evidence'),
             }
           : {
               text:
                 'On trial: the system paper-tests it on its own test book every run. Next: pass ' +
-                'the go-live check with enough trial days and trades.',
-              link: this.review('See the go-live check'),
+                'the approval check with enough trial days and trades.',
+              link: this.review('See the approval check'),
             };
     }
   });

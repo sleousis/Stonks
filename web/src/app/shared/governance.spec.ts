@@ -84,7 +84,7 @@ describe('promoteThroughGate', () => {
     const result = start();
     await settle();
 
-    expect(dialogForm(el)!.textContent).toContain('Go-live check passed');
+    expect(dialogForm(el)!.textContent).toContain('Approval check passed');
     expect(isHoldDialog(el)).toBe(true);
     expect(dialogForm(el)!.querySelector('input')).toBeNull();
 
@@ -107,7 +107,7 @@ describe('promoteThroughGate', () => {
     promote.mockResolvedValue('done');
     const result = start();
     await settle();
-    expect(dialogForm(el)!.textContent).toContain('Could not run the go-live check first (boom)');
+    expect(dialogForm(el)!.textContent).toContain('Could not run the approval check first (boom)');
     answerDialog(fixture, { reason: 'why' });
     await expect(result).resolves.toBe('done');
   });
@@ -120,7 +120,7 @@ describe('promoteThroughGate', () => {
     await settle();
 
     const form = dialogForm(el)!;
-    expect(form.textContent).toContain('The go-live check refused mom');
+    expect(form.textContent).toContain('The approval check refused mom');
     expect(form.textContent).toContain('Go-live gate failed.');
     expect(isHoldDialog(el)).toBe(false);
     expect(form.textContent).toContain('Type override to confirm');

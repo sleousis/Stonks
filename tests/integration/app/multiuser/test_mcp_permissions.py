@@ -288,6 +288,11 @@ CASES: dict[str, Case] = {
         "GET", "/api/strategies/{strategy_id}/history", lambda i: {"strategy_id": "bah_active"}
     ),
     "search_instruments": _c("GET", "/api/market/instruments"),
+    "list_indices": _c("GET", "/api/market/indices"),
+    # an index nothing stores or serves: 404 for everyone, never a vendor call
+    "get_index_members": _c(
+        "GET", "/api/market/indices/{index_id}/members", lambda i: {"index_id": "nope"}
+    ),
     "get_bars": _c("GET", "/api/market/bars", lambda i: {"ticker": "UP.US"}),
     "get_coverage": _c("GET", "/api/market/coverage"),
     "get_market_breadth": _c("GET", "/api/market/breadth"),

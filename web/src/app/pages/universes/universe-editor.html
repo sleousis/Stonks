@@ -118,24 +118,16 @@
         @let k = f.fields;
         @switch (f.kind) {
           @case ('list') {
-            <div class="field span-all">
-              <label for="u-tickers">Tickers</label>
-              <textarea
-                id="u-tickers"
-                class="input"
-                rows="3"
-                spellcheck="false"
-                autocapitalize="characters"
-                aria-describedby="u-tickers-hint"
-                [attr.aria-invalid]="submitted() && !!errors().tickers"
-                [value]="k.tickers"
-                (input)="patchFields({ tickers: $any($event.target).value })"
-              ></textarea>
-              <p id="u-tickers-hint" class="hint">Separate with commas, spaces or new lines.</p>
-              @if (submitted() && errors().tickers; as e) {
-                <p class="error">{{ e }}</p>
-              }
-            </div>
+            <app-ticker-input
+              class="span-all"
+              idPrefix="u-tickers"
+              label="Tickers"
+              placeholder="Ticker or name, e.g. AAPL, or paste a list"
+              [tickers]="listTickers()"
+              [error]="submitted() ? (errors().tickers ?? null) : null"
+              (tickersChange)="patchFields({ tickers: $event.join(', ') })"
+              (unresolvedChange)="unresolved.set($event)"
+            />
             <div class="field">
               <label for="u-start-date">Members since</label>
               <input

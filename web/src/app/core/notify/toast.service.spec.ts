@@ -24,6 +24,15 @@ describe('ToastService', () => {
     expect(ids()).toEqual([]);
   });
 
+  it('keeps a toast with an action long enough to use it (F137)', () => {
+    const id = toasts.success('Disabled Ada.', undefined, { label: 'Undo', run: () => undefined });
+    vi.advanceTimersByTime(6000);
+    expect(ids()).toEqual([id]);
+    expect(toasts.toasts()[0].action?.label).toBe('Undo');
+    vi.advanceTimersByTime(4001);
+    expect(ids()).toEqual([]);
+  });
+
   it('keeps error toasts until they are dismissed', () => {
     const id = toasts.error('The broker refused the order.');
     vi.advanceTimersByTime(10 * 60_000);

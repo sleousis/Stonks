@@ -11,12 +11,43 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { LoadingState } from '../../shared/ui/states';
 import { OrdersTabs } from './orders-tabs';
 
+/** Which Orders view an address shows. */
+export type OrdersView =
+  'orders' | 'approvals' | 'fills' | 'runs' | 'run' | 'new' | 'rebalance' | 'other';
+
+/** The view of an Orders address (query and fragment ignored). */
+export function ordersView(url: string): OrdersView {
+  const path = url.split(/[?#]/)[0].replace(/\/+$/, '');
+  if (path === '/orders') return 'orders';
+  if (path === '/orders/approvals') return 'approvals';
+  if (path.startsWith('/orders/fills')) return 'fills';
+  if (path === '/orders/ticks') return 'runs';
+  if (path.startsWith('/orders/ticks/')) return 'run';
+  if (path === '/orders/new') return 'new';
+  if (path === '/orders/rebalance') return 'rebalance';
+  return 'other';
+}
+
+/** The standfirst under the title, per view. */
+const STANDFIRST: Record<OrdersView, string> = {
+  orders: 'Every order from your trading runs and by hand, with what it cost.',
+  approvals:
+    'Orders that wait for your OK, from strategies and the assistant. Nothing goes out until you approve it.',
+  fills: 'Every fill your orders got, at the price and fee the broker charged.',
+  runs: 'Each daily run: what the strategies decided and the orders it placed.',
+  run: 'Each daily run: what the strategies decided and the orders it placed.',
+  new: 'Place an order by hand. It goes through every check a strategy order does.',
+  rebalance: 'Plan the trades that bring a portfolio to its target weights.',
+  other: 'Every order from your trading runs and by hand, with what it cost.',
+};
+
 /**
- * Orders and the trading runs that produce them. New order is a view tab,
- * so the header keeps Rebalance and the two CSV downloads. The header and view tabs
- * (shared with Trade costs) stay put; the child routes (orders, fills, runs,
- * runs/:id) render below and report their freshness to the header through
- * RefreshStatus. With no portfolio, Orders and Fills point at opening one.
+ * Orders (F36): the tabs are views only (Orders, Approvals, Fills, Trading
+ * runs). New order (primary) and Rebalance are header actions, and each
+ * opens as a sub-page with a way back. Each CSV sits on its own view. The
+ * child routes report their freshness to the header through RefreshStatus.
+ * With no portfolio, Orders and Fills point at opening one; Approvals and
+ * Trading runs do not need one.
  */
 @Component({
   selector: 'app-orders-page',
@@ -34,24 +65,32 @@ import { OrdersTabs } from './orders-tabs';
   providers: [RefreshStatus],
   template: `
     <app-page-header
-      title="Orders"
-      description="Every order from your trading runs and by hand, with the fills it got."
+      [title]="title()"
+      [description]="standfirst()"
+      [backPath]="subPage() ? '/orders' : null"
+      [backLabel]="subPage() ? 'Orders' : null"
     >
       <app-updated-ago [at]="status.updatedAt()" />
       <ng-container ngProjectAs="[actions]">
-        @if (book() !== 'none') {
+        @if (!subPage() && book() !== 'none') {
+          <a class="btn btn-primary" routerLink="/orders/new">New order</a>
           <a class="btn" routerLink="/orders/rebalance">Rebalance</a>
-          @if (showExports()) {
+        }
+        @if (book() === 'ready') {
+          @if (view() === 'orders') {
             <app-export-button kind="orders" label="Orders CSV" [ghost]="true" />
+          } @else if (view() === 'fills') {
             <app-export-button kind="fills" label="Fills CSV" [ghost]="true" />
           }
         }
       </ng-container>
     </app-page-header>
 
-    <app-orders-tabs />
+    @if (!subPage()) {
+      <app-orders-tabs />
+    }
 
-    @if (onRuns() || book() === 'ready') {
+    @if (needsNoBook() || book() === 'ready') {
       <router-outlet />
     } @else if (book() === 'none') {
       <app-no-book
@@ -75,14 +114,18 @@ export class OrdersPage {
     ),
     { initialValue: this.router.url },
   );
-  /** On the runs tab the CSV downloads give way to the runner. */
-  protected readonly onRuns = computed(() => this.url().startsWith('/orders/ticks'));
-  /**
-   * Both CSV downloads on the orders and fills lists, as before the
-   * redesign: a trader on either list can take both files.
-   */
-  protected readonly showExports = computed(() => {
-    const path = this.url().split(/[?#]/)[0];
-    return path === '/orders' || path.startsWith('/orders/fills');
+  protected readonly view = computed(() => ordersView(this.url()));
+  /** New order and Rebalance open as sub-pages with a way back, without the tab row. */
+  protected readonly subPage = computed(() => this.view() === 'new' || this.view() === 'rebalance');
+  /** Approvals and the runs read no portfolio, so they show without one. */
+  protected readonly needsNoBook = computed(() =>
+    ['approvals', 'runs', 'run'].includes(this.view()),
+  );
+  protected readonly title = computed(() => {
+    const v = this.view();
+    if (v === 'new') return 'New order';
+    if (v === 'rebalance') return 'Rebalance';
+    return 'Orders';
   });
+  protected readonly standfirst = computed(() => STANDFIRST[this.view()]);
 }

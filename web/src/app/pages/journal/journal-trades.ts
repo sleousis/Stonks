@@ -45,12 +45,6 @@ const STATUSES: readonly SegmentOption<Status>[] = [
         </h2>
         <app-segmented label="Show trades" [options]="statuses" [(value)]="status" />
       </header>
-      <p class="lead">
-        Each trade runs from the fill that opened it to the fill that closed it. A partial exit is
-        its own line. R is the result measured in the risk you took to your first stop, so +2R made
-        twice what you risked. Open a trade to see how far it moved for and against you.
-      </p>
-
       @let page = latest();
       @if (trades.error(); as err) {
         <app-error-state
@@ -64,13 +58,13 @@ const STATUSES: readonly SegmentOption<Status>[] = [
         <app-empty-state
           icon="orders"
           title="No trades yet"
-          message="Trades show here once an order fills in this portfolio."
+          message="Each trade runs from the fill that opened it to the fill that closed it, and shows here once an order fills. R is the result in the risk you took to your first stop: +2R made twice what you risked."
         >
           <a class="btn" routerLink="/orders">See orders</a>
         </app-empty-state>
       } @else {
         <app-data-table
-          caption="Round trips. Open a trade to review it."
+          caption="Round trips. A partial exit is its own line. Open a trade to see how far it moved for and against you."
           [rows]="page.items"
           [columns]="columns()"
           [rowKey]="rowKey"
@@ -153,6 +147,8 @@ const COLUMNS: TableColumn<JournalTradeView>[] = [
   {
     key: 'r_multiple',
     label: 'R',
+    // The glossary's R: the result in the risk taken to the first stop (F129).
+    help: 'R',
     format: 'number',
     tone: true,
     display: (t) => formatR(t.r_multiple),

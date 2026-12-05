@@ -103,7 +103,8 @@ export function previewLines(preview: unknown): string[] {
       box-shadow: var(--shadow-overlay);
     }
     .confirm.danger {
-      border-left: 3px solid var(--down);
+      outline: 1px solid var(--down);
+      outline-offset: -1px;
     }
     h3 {
       font-size: var(--text-section);

@@ -97,26 +97,49 @@ class MarketDataService:
         *,
         q: str | None = None,
         asset_class: str | None = None,
+        exchange: str | None = None,
+        include_delisted: bool = False,
         limit: int,
         offset: int,
     ) -> Page[InstrumentView]:
+        """Instruments matching ``q`` in the id or name, best match first:
+        the exact id, then the code before the dot (``aapl`` finds
+        ``AAPL.US``), an id prefix, a name word prefix, then any substring.
+        Within a rank listed names come before delisted ones, then by id.
+        Delisted names are left out unless ``include_delisted``."""
         where: list[str] = []
         params: list[Any] = []
-        if q:
+        rank_sql = ""
+        rank_params: list[Any] = []
+        if q and q.strip():
+            text = q.strip()
+            esc = _escape_like(text)
             where.append("(id ILIKE ? ESCAPE '!' OR name ILIKE ? ESCAPE '!')")
-            pattern = f"%{_escape_like(q)}%"
-            params += [pattern, pattern]
+            params += [f"%{esc}%", f"%{esc}%"]
+            rank_sql = (
+                "CASE WHEN lower(id) = lower(?) THEN 0"
+                " WHEN lower(split_part(id, '.', 1)) = lower(?) THEN 1"
+                " WHEN id ILIKE ? ESCAPE '!' THEN 2"
+                " WHEN name ILIKE ? ESCAPE '!' OR name ILIKE ? ESCAPE '!' THEN 3"
+                " ELSE 4 END, "
+            )
+            rank_params = [text, text, f"{esc}%", f"{esc}%", f"% {esc}%"]
         if asset_class:
             where.append("asset_class = ?")
             params.append(asset_class)
+        if exchange:
+            where.append("upper(exchange) = upper(?)")
+            params.append(exchange.strip())
+        if not include_delisted:
+            where.append("NOT coalesce(is_delisted, false)")
         clause = f" WHERE {' AND '.join(where)}" if where else ""
         with self._ctx.lake() as lake:
             total = int(lake.sql(f"SELECT COUNT(*) AS n FROM instruments{clause}", params).n[0])
             df = lake.sql(
                 "SELECT id, name, asset_class, exchange, currency, sector, industry, is_delisted, "
-                "security_type "
-                f"FROM instruments{clause} ORDER BY id LIMIT ? OFFSET ?",
-                [*params, limit, offset],
+                f"security_type FROM instruments{clause} "
+                f"ORDER BY {rank_sql}coalesce(is_delisted, false), id LIMIT ? OFFSET ?",
+                [*params, *rank_params, limit, offset],
             )
         items = [InstrumentView(**_clean(r)) for r in df.to_dict(orient="records")]
         return Page[InstrumentView](items=items, total=total, limit=limit, offset=offset)
