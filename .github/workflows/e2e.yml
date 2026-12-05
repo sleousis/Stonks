@@ -1,8 +1,12 @@
 name: E2E
 
-# Browser journeys over a seeded stack (docs/testing.md). Not a required
-# check yet: it runs on every pull request and push to main, and uploads the
-# Playwright traces, the axe report and the server log when it fails.
+# Browser journeys over a seeded stack (docs/testing.md). The journeys run in
+# parallel shards: tools/ci_shards.py splits tests/e2e/test_*.py by file,
+# deterministically, and every file lands in exactly one shard. Each shard
+# starts its own stack and uploads its Playwright traces, axe report and
+# server log when it fails. The job "e2e" is the one check to require: it
+# fails when any shard failed, whatever the shard count. Keep the shard list
+# below and E2E_SHARDS in step.
 
 on:
   push:
@@ -18,9 +22,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e:
+  e2e-shard:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      E2E_SHARDS: 4
     steps:
       - uses: actions/checkout@v7
 
@@ -57,13 +67,32 @@ jobs:
         if: steps.browsers.outputs.cache-hit == 'true'
         run: uv run playwright install-deps chromium
 
-      - name: Run the e2e suite (headless Chromium)
-        run: uv run pytest -m e2e tests/e2e -q --browser chromium
+      - name: Run e2e shard ${{ matrix.shard }} (headless Chromium)
+        run: |
+          mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$E2E_SHARDS" tests/e2e)
+          [ "${#files[@]}" -gt 0 ]
+          echo "shard ${{ matrix.shard }} of $E2E_SHARDS: ${files[*]}"
+          uv run pytest -m e2e -q --browser chromium "${files[@]}"
 
       - name: Upload traces and reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-results
+          name: e2e-results-shard-${{ matrix.shard }}
           path: test-results/
           retention-days: 14
+
+  # The check to require. It passes only when every shard passed, so its
+  # name stays "e2e" when shards are added or removed.
+  e2e:
+    if: always()
+    needs: [e2e-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          SHARDS: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "shards: $SHARDS"
+          [ "$SHARDS" = success ]
