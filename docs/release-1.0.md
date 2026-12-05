@@ -10,7 +10,25 @@ flowchart LR
   D --> S[Stage 1: IBKR paper, 20 trading days]
 ```
 
+## Re-checked for the tag (2026-12-05)
+
+The tag waited until 2026-12-05. Everything merged since (pull requests #27 to #89) is folded into the `1.0.0` changelog section, now dated 2026-12-05, and its "Upgrading" steps cover SQLite migrations 027 to 063, DuckDB migrations 019 to 026 and the move to DuckDB 2.0.
+
+| Item | Result |
+|------|--------|
+| Main head | `a4899e6a` (pull request #89) |
+| CI | [run 47564398566](https://github.com/sleousis/Stonks/actions/runs/47564398566): success (lint, ui, audit-python, audit-npm, deploy-lint, image, test on all shards) |
+| E2E | [run 47564398483](https://github.com/sleousis/Stonks/actions/runs/47564398483): success (all four shards) |
+| CodeQL | [run 47564398478](https://github.com/sleousis/Stonks/actions/runs/47564398478): success |
+| Docs | [run 47564398511](https://github.com/sleousis/Stonks/actions/runs/47564398511): success |
+| Version | `1.0.0` in `pyproject.toml`, `src/stonks/__init__.py`, `uv.lock`, `web/package.json` and `web/openapi.json` |
+| Changelog | The release workflow's extraction step, run by hand on `CHANGELOG.md`, gives 147 lines for `1.0.0` |
+
+The Docker checks that could not run on the preparing machine in September (`docker compose config` for every profile, and the image build with its smoke test) now run in CI as `deploy-lint` and `image`, and passed on the run above.
+
 ## Prepared (2026-09-28)
+
+The first pass. Its counts (strategies, survival tests, migrations) are from that day. The current ones are in `CLAUDE.md` and `docs/architecture.md`.
 
 | Item | Result |
 |------|--------|
@@ -41,11 +59,11 @@ Docker is not installed on the machine that prepared the release, so `docker com
 
 ## Owner's steps
 
-1. **Merge.** Integrate `feat/roadmap` into `main` and wait for CI to pass, including `deploy-lint` (every profile) and `image` (build and smoke test).
-2. **Tag.** On the merged `main`:
+1. **Merge.** Integrate `feat/roadmap` into `main` and wait for CI to pass, including `deploy-lint` (every profile) and `image` (build and smoke test). Done on 2026-12-05 (see above).
+2. **Tag.** On the merged `main`, after the release pull request (the owner approved this step on 2026-12-05):
 
    ```bash
-   git tag v1.0.0
+   git tag -a v1.0.0 -m "Stonks 1.0.0"
    git push origin v1.0.0
    ```
 
@@ -71,7 +89,7 @@ Docker is not installed on the machine that prepared the release, so `docker com
 
 ## Could not be checked here
 
-- `docker compose config` and the image build (no Docker on this machine). Both run in CI.
+- `docker compose config` and the image build (no Docker on this machine). Both run in CI and passed on 2026-12-05.
 - Terraform (not installed). CI runs it.
 - The release and deploy workflows themselves. They run only on the tag, which is the owner's step.
 - The wiki guides (outside the repository).
