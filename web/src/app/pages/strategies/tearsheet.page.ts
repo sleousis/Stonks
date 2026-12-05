@@ -29,6 +29,7 @@ import { goliveLabel } from './leaderboard.page';
 import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearsheet-data';
 import { testLabel } from '../../shared/lab-results/survival-tests';
 import { strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
+import { verdictTone } from './strategy-format';
 
 const NA = 'n/a';
 
@@ -134,6 +135,8 @@ export class TearsheetPage {
   protected readonly golive = computed(() =>
     goliveLabel(this.sheet.hasValue() ? this.sheet.value().golive?.passed : null),
   );
+  /** The verdict callout's tone, shared with the strategy page. */
+  protected readonly tone = verdictTone;
   /** One plain verdict on top, like the strategy page (F33). */
   protected readonly verdict = computed<Verdict | null>(() => {
     if (!this.sheet.hasValue()) return null;

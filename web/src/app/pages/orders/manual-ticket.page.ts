@@ -25,6 +25,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EarningsWarningLine } from './earnings-warning';
 import { ManualOrdersList } from './manual-orders-list';
@@ -150,6 +151,7 @@ export function orderLines(
     ManualOrdersList,
     EarningsWarningLine,
     TaxPreviewPanel,
+    TickerInput,
   ],
   template: `
     <div class="layout">
@@ -191,23 +193,15 @@ export function orderLines(
           </div>
 
           <div class="pair">
-            <div class="field">
-              <label for="mo-ticker">Ticker</label>
-              <input
-                id="mo-ticker"
-                class="input ticker-input"
-                autocomplete="off"
-                autocapitalize="characters"
-                placeholder="AAPL.US"
-                [value]="tickerField()"
-                [attr.aria-invalid]="!!errors().ticker"
-                [attr.aria-describedby]="errors().ticker ? 'mo-ticker-error' : null"
-                (input)="edit(tickerField, $any($event.target).value.toUpperCase())"
-              />
-              @if (errors().ticker; as e) {
-                <span id="mo-ticker-error" class="hint error">{{ e }}</span>
-              }
-            </div>
+            <app-ticker-input
+              label="Ticker"
+              idPrefix="mo-ticker"
+              placeholder="e.g. AAPL"
+              [single]="true"
+              [tickers]="tickerField() ? [tickerField()] : []"
+              [error]="errors().ticker ?? null"
+              (tickersChange)="edit(tickerField, $event[0] ?? '')"
+            />
             <div class="field">
               <label for="mo-qty">Quantity</label>
               <input
@@ -546,22 +540,19 @@ export function orderLines(
       gap: var(--space-3);
       align-items: start;
     }
-    .ticker-input {
-      font-weight: var(--weight-semibold);
-      text-transform: uppercase;
-    }
-    .ticker-input::placeholder {
-      font-weight: var(--weight-regular);
-      text-transform: none;
-    }
     /* Buy or Sell fills the whole width; the picked side takes the side tag's
        soft green or red with a 1px edge. The solid fill is for the confirm step. */
     .side-seg {
       display: block;
     }
     .side-seg ::ng-deep .segment {
-      min-height: 40px;
+      /* The field height: 40px, 44px on phones and touch screens. */
+      min-height: var(--input-h);
       font-size: var(--text-body);
+
+      @include bp.coarse {
+        min-height: var(--touch-min);
+      }
       font-weight: var(--weight-semibold);
     }
     /* Doubled classes win over the segmented's strong emphasis. */

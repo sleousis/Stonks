@@ -6,8 +6,8 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#16222e" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0e161e" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#07080b" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="Stonks trader console" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="manifest" href="manifest.webmanifest" />
@@ -46,45 +46,65 @@
       } catch (e) {}
     </script>
     <style>
-      /* Shown until the app starts (UX-44): the rail and the brand mark
-         drawing itself, so the first paint does not wait for scripts. */
+      /* Shown until the app starts (UX-44): the same ink chrome bar and
+         session rail the shell draws (styles/_tokens.scss), and the brand's
+         rising line drawing itself, so the first paint does not wait for
+         scripts and nothing moves when the app takes over. */
       .boot {
-        --boot-rail: #16222e;
-        --boot-ink: #e6ecf2;
-        --boot-bg: #eceff2;
-        --boot-muted: #5a6672;
+        --boot-chrome: #0e1116;
+        --boot-rule: #262c36;
+        --boot-bg: #f6f7f9;
+        --boot-muted: #59616e;
+        --boot-accent: #2a3ee0;
         display: grid;
-        grid-template-rows: 48px 1fr;
+        grid-template-rows: 52px 1fr;
         min-height: 100vh;
         margin: 0;
         background: var(--boot-bg);
         font:
-          500 1rem/1.4 system-ui,
+          500 0.875rem/1.5 system-ui,
           -apple-system,
           'Segoe UI',
           sans-serif;
       }
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme='light']) .boot {
-          --boot-rail: #0e161e;
-          --boot-bg: #0b1117;
-          --boot-muted: #8e9aa7;
+          --boot-chrome: #07080b;
+          --boot-rule: #1d222b;
+          --boot-bg: #0f1218;
+          --boot-muted: #9aa3b1;
+          --boot-accent: #8d9bff;
         }
       }
       :root[data-theme='dark'] .boot {
-        --boot-rail: #0e161e;
-        --boot-bg: #0b1117;
-        --boot-muted: #8e9aa7;
+        --boot-chrome: #07080b;
+        --boot-rule: #1d222b;
+        --boot-bg: #0f1218;
+        --boot-muted: #9aa3b1;
+        --boot-accent: #8d9bff;
       }
-      .boot-rail {
+      .boot-bar {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 0 16px;
-        background: var(--boot-rail);
-        color: var(--boot-ink);
-        font-weight: 800;
-        font-size: 1.25rem;
+        padding: 0 12px;
+        padding-top: env(safe-area-inset-top);
+        background: var(--boot-chrome);
+        box-shadow: 0 1px 0 var(--boot-rule);
+      }
+      .boot-mark {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: #4f61ff;
+      }
+      .boot-mark path {
+        fill: none;
+        stroke: #ffffff;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
       .boot-main {
         display: grid;
@@ -93,34 +113,36 @@
         gap: 12px;
         color: var(--boot-muted);
       }
-      .boot svg path {
+      .boot-main path {
         fill: none;
-        stroke: #8db4ea;
-        stroke-width: 3;
+        stroke: var(--boot-accent);
+        stroke-width: 1.6;
         stroke-linecap: round;
         stroke-linejoin: round;
-      }
-      .boot-main path {
-        stroke: #2c64ad;
-        stroke-dasharray: 30;
-        animation: boot-draw 1.2s ease-in-out infinite alternate;
+        stroke-dasharray: 20;
+        animation: boot-draw 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite alternate;
       }
       @keyframes boot-draw {
         from {
-          stroke-dashoffset: 30;
+          stroke-dashoffset: 20;
         }
         to {
           stroke-dashoffset: 0;
         }
       }
+      /* Tablet and up: the 56px bar plus the 48px session rail. */
       @media (min-width: 768px) {
         .boot {
-          grid-template-rows: none;
-          grid-template-columns: 224px 1fr;
+          grid-template-rows: 104px 1fr;
         }
-        .boot-rail {
+        .boot-bar {
           align-items: flex-start;
-          padding: 20px 16px;
+          padding: 14px 24px 0;
+        }
+      }
+      @media (min-width: 1100px) {
+        .boot-bar {
+          padding-inline: 32px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -134,15 +156,17 @@
   <body>
     <app-root>
       <div class="boot" aria-busy="true">
-        <div class="boot-rail">
-          <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
-            <path d="M6 22l6-6 5 4 9-10" />
-          </svg>
-          <span>Stonks</span>
+        <div class="boot-bar">
+          <span class="boot-mark">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M2 11.5 6 7.5l3 3 5-6" />
+              <path d="M10.5 4.5H14V8" />
+            </svg>
+          </span>
         </div>
         <div class="boot-main" role="status">
-          <svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true">
-            <path d="M6 22l6-6 5 4 9-10" />
+          <svg viewBox="0 0 16 16" width="40" height="40" aria-hidden="true">
+            <path d="M2 11.5 6 7.5l3 3 5-6" />
           </svg>
           <span>Opening your trading day</span>
         </div>

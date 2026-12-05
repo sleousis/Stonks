@@ -260,4 +260,33 @@ describe('TickDetailPage', () => {
     expect(el.textContent).toContain('Exited positions of');
     expect(el.textContent).toContain('No candidates');
   });
+
+  it('says the run state in words, splits the start time, and shows no winner in plain words', async () => {
+    (await nextRequest(controller, '/api/ticks/t1')).flush({
+      ...TICK,
+      status: 'ok',
+      summary: { orders_placed: 0, fills: 0 },
+    });
+    (await nextRequest(controller, '/api/orders/fills')).flush({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    });
+    await settle();
+    const pill = el.querySelector('.detail-head app-status-pill');
+    expect(pill?.textContent).toContain('Done');
+    expect(pill?.textContent).not.toContain('ok');
+    const tiles = [...el.querySelectorAll('app-stat-tile')];
+    const started = tiles.find((t) => t.textContent?.includes('Started'))!;
+    expect(started.querySelector('.value')?.textContent?.trim()).not.toContain(':');
+    expect(started.querySelector('.detail')?.textContent).toContain('took');
+    const winner = tiles.find((t) => t.textContent?.includes('Winner'))!;
+    expect(winner.classList.contains('featured')).toBe(false);
+    expect(winner.textContent).toContain('No winner');
+    // The back link draws its chevron, no unicode arrow.
+    const back = el.querySelector('.back-link')!;
+    expect(back.querySelector('svg')).not.toBeNull();
+    expect(back.textContent).not.toContain('←');
+  });
 });

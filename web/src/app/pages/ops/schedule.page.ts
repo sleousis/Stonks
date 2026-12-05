@@ -3,11 +3,14 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 
+import { DOCUMENT } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import type {
@@ -131,6 +134,39 @@ export function jobRows(jobs: readonly ScheduledJobView[], recent: readonly Sche
   });
 }
 
+const SECOND_MS = 1_000;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+/** The slowest the countdowns tick, even with nothing coming up. */
+export const MAX_TICK_MS = MINUTE_MS;
+
+/**
+ * How long until any "Next run" countdown changes its text, so the page
+ * ticks at the countdown's own resolution: seconds in the last hour,
+ * minutes in the last day, hours beyond, and the reload grace once a run
+ * is due. Never more than a minute, never under a quarter second.
+ */
+export function nextTickDelay(jobs: readonly ScheduledJobView[], now: number): number {
+  let delay = MAX_TICK_MS;
+  for (const j of jobs) {
+    const at = j.next_run_at ? Date.parse(j.next_run_at) : NaN;
+    if (!Number.isFinite(at)) continue;
+    const left = at - now;
+    let wait: number;
+    if (left <= 0) {
+      // "due now": wake once the grace passes, so the list reloads.
+      const reloadIn = at + DUE_GRACE_MS - now;
+      if (reloadIn <= 0) continue;
+      wait = reloadIn;
+    } else if (left < HOUR_MS) wait = ((left - 1) % SECOND_MS) + 1;
+    else if (left < DAY_MS) wait = ((left - 1) % MINUTE_MS) + 1;
+    else wait = ((left - 1) % HOUR_MS) + 1;
+    delay = Math.min(delay, wait);
+  }
+  return Math.max(250, delay);
+}
+
 /** The earliest next run that has passed (with the grace), or null. */
 export function passedRun(jobs: readonly ScheduledJobView[], now: number): string | null {
   let best: string | null = null;
@@ -177,6 +213,7 @@ export class SchedulePage {
   private readonly toasts = inject(ToastService);
   private readonly jobs = inject(JobsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
   private readonly stepUp = inject(StepUpService);
   private readonly system = inject(SystemService);
   protected readonly session = inject(SessionService);
@@ -188,7 +225,7 @@ export class SchedulePage {
   /** A restore also needs a fresh second factor, asked for when it starts. */
   protected readonly canRestore = computed(() => this.session.can('backups.restore'));
 
-  /** Ticks every second so "Next run" counts down. */
+  /** Moves only when a "Next run" countdown changes its text (see nextTickDelay). */
   protected readonly now = signal(Date.now());
 
   protected readonly schedule = resource({
@@ -293,7 +330,15 @@ export class SchedulePage {
     this.canRun()
       ? [
           ...this.baseJobColumns,
-          { key: 'run', label: 'Run now', sortable: false, value: () => '', help: false },
+          {
+            key: 'run',
+            label: 'Run now',
+            sortable: false,
+            value: () => '',
+            help: false,
+            // Phones: the button sits on the right of the job's name.
+            mobile: 'figure',
+          },
         ]
       : this.baseJobColumns,
   );
@@ -312,11 +357,31 @@ export class SchedulePage {
   }
 
   constructor() {
-    const timer = setInterval(() => {
+    // One timer, set to the next moment a countdown's text changes, and
+    // stopped while the tab is hidden. New jobs from a reload re-arm it.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      if (this.document.hidden) return;
+      const jobs = this.schedule.hasValue() ? this.schedule.value().jobs : [];
+      timer = setTimeout(tick, nextTickDelay(jobs, Date.now()));
+    };
+    const tick = () => {
       this.now.set(Date.now());
       this.reloadIfDue();
-    }, 1000);
-    this.destroyRef.onDestroy(() => clearInterval(timer));
+      arm();
+    };
+    const onVisibility = () => (this.document.hidden ? arm() : tick());
+    this.document.addEventListener('visibilitychange', onVisibility);
+    effect(() => {
+      if (this.schedule.hasValue()) this.schedule.value();
+      untracked(tick);
+    });
+    this.destroyRef.onDestroy(() => {
+      clearTimeout(timer);
+      this.document.removeEventListener('visibilitychange', onVisibility);
+    });
   }
 
   protected readonly runColumns: TableColumn<ScheduledRunView>[] = [
@@ -347,7 +412,7 @@ export class SchedulePage {
     },
     { key: 'id', label: 'Name', sortable: false, mobile: 'hide' },
     { key: 'size_bytes', label: 'Size', value: (b) => formatSize(b.size_bytes) },
-    { key: 'actions', label: 'Actions', sortable: false, value: () => '' },
+    { key: 'actions', label: 'Actions', sortable: false, value: () => '', mobile: 'inline' },
   ];
 
   /** A job's next run passed: reload once so the list moves on from "due now". */

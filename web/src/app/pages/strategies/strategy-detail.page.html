@@ -115,7 +115,7 @@
                 >Printable tear sheet</a
               >
             </div>
-            <section class="summary-strip tiles" aria-label="Trial ratios">
+            <section class="summary-strip strip-4 tiles" aria-label="Trial ratios">
               @for (t of tiles(); track t.label) {
                 <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
               }
@@ -296,7 +296,19 @@
                           @if (h.shape === 'move') {
                             <span class="move">
                               <app-status-pill [status]="h.from" />
-                              <span class="arrow" aria-label="to">→</span>
+                              <span class="arrow"
+                                ><svg
+                                  viewBox="0 0 16 16"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="1.6"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M3 8h10m-3.5-3.5L13 8l-3.5 3.5" /></svg
+                                ><span class="visually-hidden">to</span></span
+                              >
                               <app-status-pill [status]="h.to" />
                             </span>
                           } @else if (h.shape === 'added') {
@@ -472,7 +484,11 @@
               />
             </section>
           } @else if (verdict(); as v) {
-            <section class="callout verdict-panel" aria-label="Verdict" [attr.data-level]="v.level">
+            <section
+              class="callout verdict-panel"
+              aria-label="Verdict"
+              [attr.data-tone]="tone(v.level)"
+            >
               <app-strategy-verdict [verdict]="v" details>
                 <div details class="verdict-details">
                   @if (verdictChecks(); as vc) {
@@ -507,8 +523,21 @@
             </section>
           }
 
-          <div class="cols">
-            <div class="section-stack">
+          <!-- Follow leads on phones (it is the one action here); from desktop it
+               sits in the side column above About it. -->
+          <div class="cols overview-cols">
+            <div class="follow-slot">
+              @if (s.status !== 'retired') {
+                <app-follow-panel
+                  [strategyId]="s.id"
+                  [strategyName]="displayName()"
+                  [status]="s.status"
+                  [trialDaysNeeded]="trialDaysNeeded()"
+                />
+              }
+            </div>
+
+            <div class="section-stack main-col">
               <section class="page-section" aria-labelledby="perf-title">
                 <header class="section-head">
                   <h2 id="perf-title">Trial results</h2>
@@ -548,7 +577,7 @@
               <section class="page-section section-flush" aria-labelledby="orders-title">
                 <header class="section-head">
                   <h2 id="orders-title">Orders in this portfolio</h2>
-                  <a routerLink="/orders" class="text-link">All orders</a>
+                  <a routerLink="/orders" class="text-link touch-link">All orders</a>
                 </header>
                 <div class="section-body">
                   @if (orders.error(); as err) {
@@ -594,16 +623,7 @@
               </section>
             </div>
 
-            <div class="section-stack side">
-              @if (s.status !== 'retired') {
-                <app-follow-panel
-                  [strategyId]="s.id"
-                  [strategyName]="displayName()"
-                  [status]="s.status"
-                  [trialDaysNeeded]="trialDaysNeeded()"
-                />
-              }
-
+            <div class="about-slot">
               <section class="page-section" aria-labelledby="about-title">
                 <header class="section-head">
                   <h2 id="about-title">About it</h2>
@@ -628,7 +648,6 @@
                     <dd>{{ date(s.created_at) }}</dd>
                   </div>
                 </dl>
-                <p class="quiet meaning">{{ meaning() }}</p>
               </section>
             </div>
           </div>

@@ -294,6 +294,17 @@ describe('DashboardPage', () => {
     flushPending();
   });
 
+  it('says when the curve starts while there is one day of P&L', async () => {
+    (await nextRequest(controller, '/api/portfolio')).flush(PORTFOLIO);
+    (await nextRequest(controller, '/api/pnl')).flush({ ...PNL, rows: PNL.rows.slice(0, 1) });
+    await settle();
+
+    const perf = el.querySelector('section[aria-labelledby="perf-title"]')!;
+    expect(perf.textContent).toContain('One day so far');
+    expect(perf.querySelector('app-time-series-chart')).toBeNull();
+    flushPending();
+  });
+
   it('calls /api/strategies/summary once instead of two list calls', async () => {
     const summary = await nextRequest(controller, '/api/strategies/summary');
     expect(controller.match((r) => r.url.split('?')[0] === '/api/strategies').length).toBe(0);

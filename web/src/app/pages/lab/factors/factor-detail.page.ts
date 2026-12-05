@@ -2,12 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 
 import { FactorsService } from '../../../api/factors.service';
@@ -52,17 +55,21 @@ import { FormulaEditor } from './formula-editor';
   ],
   template: `
     <app-page-header
-      title="Lab"
+      [title]="heading()"
+      backPath="/lab/factors"
+      backLabel="Factor library"
       description="Check a factor on today’s names, test how well it ranked returns, then test it as a strategy."
-    />
+    >
+      @if (!isFormula() && info.hasValue()) {
+        <span class="tag mono id-tag">{{ info.value().id }}</span>
+      }
+    </app-page-header>
     <app-lab-nav />
-
-    <a class="back" routerLink="/lab/factors">Back to the factor library</a>
 
     @if (isFormula()) {
       <section class="panel" aria-labelledby="formula-title">
         <div class="panel-head">
-          <h2 id="formula-title">Your formula</h2>
+          <h2 id="formula-title">Expression</h2>
         </div>
         <div class="panel-body">
           <p class="lead">
@@ -80,8 +87,7 @@ import { FormulaEditor } from './formula-editor';
       @let f = info.value();
       <section class="panel" aria-labelledby="factor-title">
         <div class="panel-head">
-          <h2 id="factor-title">{{ f.description || f.id }}</h2>
-          <span class="tag mono">{{ f.id }}</span>
+          <h2 id="factor-title">About this factor</h2>
         </div>
         <div class="panel-body">
           <dl class="facts">
@@ -114,7 +120,9 @@ import { FormulaEditor } from './formula-editor';
           </dl>
           @if (f.expression) {
             <details class="formula-fold">
-              <summary>Show formula</summary>
+              <summary>
+                <span class="disclosure-chev" aria-hidden="true"></span>Show formula
+              </summary>
               <div class="formula">
                 <code class="mono">{{ f.expression }}</code>
                 <a
@@ -137,6 +145,7 @@ import { FormulaEditor } from './formula-editor';
             idPrefix="fd"
             [basket]="basket()"
             [universes]="universeList()"
+            [universesReady]="universes.hasValue()"
             [watchlists]="watchlistList()"
             (basketChange)="basket.set($event)"
           />
@@ -203,16 +212,23 @@ import { FormulaEditor } from './formula-editor';
   styleUrl: '../ledger.page.scss',
   styles: `
     @use 'breakpoints' as bp;
+    /* The page header and the lab tabs keep their own spacing; the sections
+       after them stack on the section gap. */
     :host {
-      display: grid;
-      gap: var(--space-4);
+      display: block;
     }
-    .back {
-      margin-bottom: 0;
+    :host > .panel + .panel,
+    :host > .panel + app-error-state,
+    :host > .panel + .waiting {
+      margin-top: var(--section-gap);
     }
     .mono {
       font-family: var(--font-mono);
       overflow-wrap: anywhere;
+    }
+    .id-tag {
+      display: inline-block;
+      margin-top: var(--space-2);
     }
     .tag {
       padding: 0 var(--space-2);
@@ -224,6 +240,7 @@ import { FormulaEditor } from './formula-editor';
     .formula-fold summary {
       display: flex;
       align-items: center;
+      gap: var(--space-2);
       min-height: var(--touch-min);
       cursor: pointer;
       font-size: var(--text-sm);
@@ -274,6 +291,14 @@ export class FactorDetailPage {
 
   protected readonly isFormula = computed(() => this.factorId() === FORMULA_ROUTE);
 
+  /** The H1 and the tab title: what the factor measures, "Lab" while it loads. */
+  protected readonly heading = computed(() => {
+    if (this.isFormula()) return 'Your formula';
+    if (!this.info.hasValue()) return 'Lab';
+    const f = this.info.value();
+    return f.description ? f.description.charAt(0).toUpperCase() + f.description.slice(1) : f.id;
+  });
+
   protected readonly info = resource({
     params: () => (this.isFormula() ? undefined : { id: this.factorId() }),
     loader: ({ params }) => this.factors.get(params.id),
@@ -291,7 +316,7 @@ export class FactorDetailPage {
     return this.info.hasValue() ? this.info.value().id : null;
   });
 
-  private readonly universes = resource({ loader: () => this.universesApi.list() });
+  protected readonly universes = resource({ loader: () => this.universesApi.list() });
   private readonly watchlists = resource({ loader: () => this.watchlistsApi.list(true) });
   protected readonly universeList = computed(() =>
     this.universes.hasValue() ? this.universes.value() : [],
@@ -299,4 +324,17 @@ export class FactorDetailPage {
   protected readonly watchlistList = computed(() =>
     this.watchlists.hasValue() ? this.watchlists.value() : [],
   );
+
+  constructor() {
+    const title = inject(Title);
+    effect(() => {
+      if (this.isFormula() || this.info.hasValue()) title.setTitle(`${this.heading()} – Stonks`);
+    });
+    // No stored universes: start on typed tickers, not on an empty list.
+    effect(() => {
+      if (!this.universes.hasValue() || this.universes.value().length > 0) return;
+      const b = untracked(this.basket);
+      if (b.kind === 'universe' && !b.universeId) this.basket.set({ ...b, kind: 'tickers' });
+    });
+  }
 }

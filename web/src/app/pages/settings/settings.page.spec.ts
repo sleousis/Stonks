@@ -213,7 +213,7 @@ describe('SettingsPage', () => {
     expect(text).toContain('Paper');
     expect(text).toContain('EODHD');
     expect(text).toContain('install the yahoo extra');
-    expect(text).toContain('realistic');
+    expect(text).toContain('Realistic');
     expect(text).toContain('Crypto');
     // Alpaca status is only asked for when the broker is Alpaca.
     expect(text).not.toContain('Alpaca connection');

@@ -7,6 +7,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { TRADER } from '../../../../testing/auth-fixtures';
+import { submitButton } from '../../../../testing/ticker-field';
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { nextRequest, page, tick } from '../../../../testing/http';
 import { CATALOG, LAB_RUN_VIEW } from '../../../../testing/lab-fixtures';
@@ -52,9 +53,16 @@ describe('FactorDetailPage', () => {
   let controller: HttpTestingController;
   let el: HTMLElement;
   let posted: Record<string, unknown>;
+  /** The stored universes the page reads; empty for a fresh install. */
+  let universes: unknown[] = [];
 
-  async function open(factorId: string, expression?: string): Promise<void> {
+  async function open(
+    factorId: string,
+    expression?: string,
+    stored: unknown[] = [UNIVERSE],
+  ): Promise<void> {
     posted = {};
+    universes = stored;
     TestBed.configureTestingModule({
       imports: [FactorDetailPage],
       providers: [
@@ -109,7 +117,7 @@ describe('FactorDetailPage', () => {
       case '/api/factors/mom_12_1':
         return req.flush(MOM);
       case '/api/universes':
-        return req.flush(page([UNIVERSE]));
+        return req.flush(page(universes as (typeof UNIVERSE)[]));
       case '/api/watchlists':
         return req.flush(page([WATCHLIST]));
       case '/api/catalog/strategies':
@@ -153,15 +161,17 @@ describe('FactorDetailPage', () => {
   }
 
   function submit(root: HTMLElement): void {
-    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(root).click();
     fixture.detectChanges();
   }
 
   it('shows what the factor measures and links its formula to the editor', async () => {
     await open('mom_12_1');
-    // The description is the title, the id sits small beside it.
-    const facts = panel(MOM.description);
-    expect(facts.querySelector('.tag')!.textContent).toContain('mom_12_1');
+    // The description is the page title, the id sits small under it.
+    const h1 = el.querySelector('h1')!.textContent!.trim();
+    expect(h1.toLowerCase()).toBe(MOM.description!.toLowerCase());
+    expect(el.querySelector('app-page-header .tag')!.textContent).toContain('mom_12_1');
+    const facts = panel('About this factor');
     expect(facts.textContent).toContain(MOM.hypothesis);
     expect(facts.textContent).toContain('Higher is better');
     expect(facts.textContent).toContain('1 year of history');
@@ -172,6 +182,17 @@ describe('FactorDetailPage', () => {
     expect(el.querySelectorAll('app-basket-picker')).toHaveLength(1);
     const edit = facts.querySelector<HTMLAnchorElement>('a[href^="/lab/factors/formula"]')!;
     expect(decodeURIComponent(edit.getAttribute('href')!)).toContain(MOM.expression!);
+  });
+
+  it('starts on typed tickers when no universe is stored, and says where to make one', async () => {
+    await open('mom_12_1', undefined, []);
+    const picked = basket().querySelector<HTMLInputElement>('input[name="fd-basket"]:checked')!;
+    expect(picked.value).toBe('tickers');
+    basket().querySelector<HTMLInputElement>('input[name="fd-basket"][value="universe"]')!.click();
+    fixture.detectChanges();
+    expect(basket().querySelector('#fd-universe')).toBeNull();
+    expect(basket().textContent).toContain('No universes yet.');
+    expect(basket().querySelector('a[href="/universes"]')).not.toBeNull();
   });
 
   it('shows the values on a date for a universe', async () => {

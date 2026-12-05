@@ -14,11 +14,13 @@ import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import {
   DUE_GRACE_MS,
+  MAX_TICK_MS,
   OFF_REASONS,
   SchedulePage,
   formatSize,
   jobRows,
   localWhen,
+  nextTickDelay,
 } from './schedule.page';
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
@@ -539,5 +541,40 @@ describe('SchedulePage', () => {
       expect(backUp.parentElement!.textContent).toContain('Admins only.');
       expect(el.textContent).toContain('Backups are for admins');
     });
+  });
+});
+
+describe('nextTickDelay', () => {
+  const NOW = Date.parse('2026-12-05T12:00:00.000Z');
+  const job = (msFromNow: number | null) => ({
+    ...SCHEDULE.jobs[0],
+    next_run_at: msFromNow == null ? null : new Date(NOW + msFromNow).toISOString(),
+  });
+
+  it('ticks once a minute at most, even with no jobs', () => {
+    expect(nextTickDelay([], NOW)).toBe(MAX_TICK_MS);
+    expect(nextTickDelay([job(null)], NOW)).toBe(MAX_TICK_MS);
+  });
+
+  it('waits for the minute to turn when the countdown shows hours and minutes', () => {
+    // "in 3h 58m": the text changes when 3h 57m 59s is left.
+    expect(nextTickDelay([job(3 * 3_600_000 + 58 * 60_000 + 20_000)], NOW)).toBe(20_000);
+  });
+
+  it('ticks every second in the last hour, where seconds show', () => {
+    expect(nextTickDelay([job(5 * 60_000 + 3_400)], NOW)).toBe(400);
+  });
+
+  it('caps a far job at a minute', () => {
+    expect(nextTickDelay([job(3 * 86_400_000 + 1_800_000)], NOW)).toBe(MAX_TICK_MS);
+  });
+
+  it('wakes when the reload grace of a due job passes, then stops caring', () => {
+    expect(nextTickDelay([job(-500)], NOW)).toBe(DUE_GRACE_MS - 500);
+    expect(nextTickDelay([job(-DUE_GRACE_MS - 1)], NOW)).toBe(MAX_TICK_MS);
+  });
+
+  it('follows the soonest change across jobs', () => {
+    expect(nextTickDelay([job(2 * 3_600_000 + 30_000), job(10_700)], NOW)).toBe(700);
   });
 });

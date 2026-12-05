@@ -209,7 +209,12 @@
         <p class="visually-hidden" role="status">{{ announce() }}</p>
       </div>
 
-      <form class="composer sheet-box" (submit)="$event.preventDefault(); send()" novalidate>
+      <form
+        class="composer sheet-box"
+        [class.pinned]="items().length > 0"
+        (submit)="$event.preventDefault(); send()"
+        novalidate
+      >
         <div class="field">
           <label for="assistant-message">Message</label>
           <textarea
@@ -227,7 +232,7 @@
             @if (pending()) {
               Approve or reject the step above first, or send a new message to skip it.
             } @else {
-              Ctrl+Enter sends.
+              <span class="keys-hint">Ctrl+Enter sends.</span>
             }
           </span>
         </div>

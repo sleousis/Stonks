@@ -149,9 +149,11 @@ interface Group {
                         <app-mode-stamp size="sm" [live]="group.live" [stage]="group.stage" />
                       </h3>
                       <p class="meta">
-                        Decided {{ date(group.asOf) }}. Send by
-                        <span class="num">{{ dateTime(group.expiresAt) }}</span
-                        >, unapproved tickets then expire.
+                        <span>Decided {{ date(group.asOf) }}</span>
+                        <span
+                          >Send by <span class="num">{{ dateTime(group.expiresAt) }}</span
+                          >. Tickets not approved by then expire.</span
+                        >
                       </p>
                     </div>
                     @if (group.tickets.length > 1) {
@@ -241,9 +243,13 @@ interface Group {
                               }
                             }
                           </div>
-                          <p class="price num">
+                          <p class="price">
                             <span class="cell-label">Price</span>
-                            {{ t.limit_price ? 'Limit ' + money(t.limit_price, t) : 'At the open' }}
+                            @if (t.limit_price) {
+                              Limit <span class="num">{{ money(t.limit_price, t) }}</span>
+                            } @else {
+                              At the open
+                            }
                           </p>
                           <p class="about num" [class.brass]="group.live">
                             <span class="cell-label">About</span>
@@ -252,7 +258,7 @@ interface Group {
                           <div class="actions">
                             <button
                               type="button"
-                              class="btn btn-compact btn-ghost"
+                              class="btn btn-compact"
                               [disabled]="!canReject() || busy().has(t.id)"
                               (click)="reject(t)"
                             >
@@ -353,10 +359,11 @@ interface Group {
       margin-top: var(--space-6);
     }
     .lead {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-1) var(--space-2);
+      max-width: 68ch;
+    }
+    .lead app-help-tip {
+      display: inline-block;
+      vertical-align: middle;
     }
     .source-group {
       display: grid;
@@ -401,10 +408,11 @@ interface Group {
       margin-top: 2px;
     }
     /* The inbox: a header row, then one row per ticket with 1px rules. */
+    /* Fixed tracks, so the header row and every ticket row share columns. */
     .inbox-head,
     .ticket {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 9rem 8rem auto;
+      grid-template-columns: minmax(0, 1fr) 9rem 8rem 11rem;
       gap: var(--space-3);
       align-items: start;
     }
@@ -487,6 +495,13 @@ interface Group {
       align-items: center;
       gap: var(--space-1);
       min-height: 28px;
+
+      @include bp.coarse {
+        min-height: var(--touch-min);
+      }
+      @include bp.phone {
+        min-height: var(--touch-min);
+      }
       color: var(--ink-2);
       font-size: var(--text-sm);
       cursor: pointer;
@@ -507,19 +522,34 @@ interface Group {
       gap: var(--space-1);
       justify-content: flex-end;
     }
+    /* Touch screens: the money actions get a full touch target at any width. */
+    @include bp.coarse {
+      .run-head .btn,
+      .actions .btn {
+        min-height: var(--touch-min);
+      }
+    }
     .order-cell {
       display: inline-flex;
       align-items: center;
       gap: var(--space-2);
     }
     /* Tablet: price and about stack in one column. */
-    @media (max-width: 1099.98px) {
+    @include bp.below-desktop {
       .inbox-head,
       .ticket {
-        grid-template-columns: minmax(0, 1fr) 8rem auto;
+        grid-template-columns: minmax(0, 1fr) 8rem 11rem;
       }
       .inbox-head > :nth-child(2) {
         display: none;
+      }
+      /* The order spans both lines, so the price sits right under the amount. */
+      .tickets .ticket {
+        grid-template-rows: auto 1fr;
+        row-gap: 2px;
+      }
+      .order {
+        grid-row: 1 / span 2;
       }
       .price {
         grid-column: 2;
@@ -534,7 +564,7 @@ interface Group {
       }
       .actions {
         grid-column: 3;
-        grid-row: 1;
+        grid-row: 1 / span 2;
       }
     }
     /* Phones: list items. Name and meta on the left, about on the right,
@@ -549,9 +579,11 @@ interface Group {
       .run-head .btn {
         grid-column: 1 / -1;
         width: 100%;
+        min-height: var(--touch-min);
       }
       .tickets .ticket {
         grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: none;
         row-gap: var(--space-2);
       }
       .order {

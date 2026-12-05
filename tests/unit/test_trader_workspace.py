@@ -69,6 +69,17 @@ def test_watchlist_tickers_are_cleaned():
         WatchlistUpdate(name="   ")
 
 
+def test_a_watchlist_holds_a_whole_index():
+    """My lists take every member of an index, so the S&P 500 (about 503
+    names) and the Russell 2000 fit; the cap still refuses more."""
+    sp500 = [f"T{i}.US" for i in range(503)]
+    assert len(WatchlistCreate(name="S&P 500", tickers=sp500).tickers) == 503
+    russell = [f"T{i}.US" for i in range(2_100)]
+    assert len(WatchlistUpdate(tickers=russell).tickers or []) == 2_100
+    with pytest.raises(ValidationError):
+        WatchlistCreate(name="too many", tickers=[f"T{i}.US" for i in range(5_001)])
+
+
 def test_csv_cells_and_names():
     text = to_csv(["a"], [["+1"], [False], [[1, 2]]])
     assert text.splitlines() == ["a", "'+1", "false", '"[1, 2]"']

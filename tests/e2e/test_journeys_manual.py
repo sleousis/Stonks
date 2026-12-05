@@ -20,6 +20,7 @@ from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
 from tests.e2e.test_journeys import enrol
+from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
 
@@ -44,7 +45,7 @@ def test_a_trader_places_an_order_by_hand(browse, stack, viewport):
     expect(page.get_by_role("heading", name="New order")).to_be_visible()
     expect(page.get_by_role("link", name="New order")).to_have_attribute("aria-current", "page")
 
-    page.get_by_label("Ticker").fill("aaa.us")
+    add_tickers(ticker_field(page, "Ticker"), ["aaa.us"])
     page.get_by_label("Quantity").fill("3")
     page.get_by_label("Why this trade").fill("e2e manual buy")
     # PO-08: one Review order step checks the order and opens the ticket.
@@ -126,7 +127,7 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     expect(page.get_by_text("No price alerts yet")).to_be_visible()
     v.check_page("price-alerts-empty")
 
-    page.get_by_label("Ticker").fill("aaa.us")
+    add_tickers(ticker_field(page, "Ticker"), ["aaa.us"])
     page.get_by_role("radio", name="Falls below").click()
     page.get_by_label("Price level").fill("5")
     page.get_by_label("Name").fill(f"Dip {viewport}")

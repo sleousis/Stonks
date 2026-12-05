@@ -60,6 +60,12 @@
   min-width: 0;
 }
 
+// Display and risk limits are short forms: a readable column, not a strip
+// across the whole screen. System keeps the width for its tables.
+.settings-body.narrow {
+  max-width: 52rem;
+}
+
 // Broker and data sources side by side on wide screens.
 .server-cols {
   display: grid;
@@ -148,7 +154,6 @@
   h4 {
     font-size: var(--text-body);
     font-weight: var(--weight-semibold);
-    text-transform: capitalize;
   }
 
   .preset-head {

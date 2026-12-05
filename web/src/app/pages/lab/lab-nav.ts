@@ -129,6 +129,14 @@ export const LAB_SECTIONS: readonly LabSection[] = [
       font-size: var(--text-xs);
       font-weight: var(--weight-medium);
     }
+    /* Phones: the hairline alone sets the more tools apart; the words would
+       push "Sweep" past the edge at 390px. */
+    @include bp.phone {
+      .more-label {
+        padding-left: 0;
+        font-size: 0;
+      }
+    }
     @media (prefers-reduced-motion: reduce) {
       a {
         transition: none;

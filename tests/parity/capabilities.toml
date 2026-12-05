@@ -65,6 +65,15 @@ cli = { limited = "research reads live in the console and MCP" }
 mcp = "search_instruments"
 
 [[capability]]
+id = "market.indices"
+domain = "data"
+title = "List market indices and add an index's members to a ticker list"
+routes = ["GET /api/market/indices", "GET /api/market/indices/{index_id}/members"]
+console = ["listIndices", "getIndexMembers"]
+cli = { limited = "the CLI names an index through stonks universe create --kind index" }
+mcp = ["list_indices", "get_index_members"]
+
+[[capability]]
 id = "market.bars"
 domain = "data"
 title = "Read bars"

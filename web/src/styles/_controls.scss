@@ -180,7 +180,7 @@
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      background: currentColor;
+      background: var(--down);
       color: var(--raise);
       font-size: 10px;
       font-weight: var(--weight-bold);
@@ -462,6 +462,11 @@ select.input {
     min-height: var(--touch-min);
   }
 
+  // Compact row buttons grow too: 32px is a mouse size.
+  .btn.btn-compact {
+    min-height: var(--touch-min);
+  }
+
   .btn.btn-icon {
     width: var(--touch-min);
   }
@@ -481,6 +486,8 @@ select.input {
 
   // Page header actions on phones: the primary takes the whole row, the
   // rest share one row. The actions are projected, so the rules live here.
+  // Without a primary and with an odd count, the first action takes the
+  // whole row so the rest pair up and none sits alone in half a row.
   .page-header .actions {
     > .btn-primary,
     > :only-child,
@@ -489,13 +496,22 @@ select.input {
       grid-column: 1 / -1;
     }
 
+    &:not(:has(> .btn-primary)) > :first-child:nth-last-child(odd) {
+      grid-column: 1 / -1;
+    }
+
     > .btn,
     > * > .btn {
       width: 100%;
     }
 
+    // In a grid of full-width cells a ghost needs its edge, or its label
+    // floats in the middle of an empty cell.
     > .btn-tertiary,
-    > .btn-ghost {
+    > .btn-ghost,
+    > * > .btn-tertiary,
+    > * > .btn-ghost {
+      border-color: var(--rule);
       white-space: normal;
     }
   }

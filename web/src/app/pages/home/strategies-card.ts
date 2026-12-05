@@ -172,6 +172,22 @@ interface Row {
     .strategy:focus-visible {
       text-decoration: underline;
     }
+    /* Touch: the name is the only way into the strategy, so its hit area grows
+       to 44px while the row keeps its height (padding out, margin back in). */
+    @include bp.coarse {
+      .strategy {
+        position: relative;
+        padding-block: var(--space-3);
+        margin-block: calc(-1 * var(--space-3));
+      }
+    }
+    @include bp.phone {
+      .strategy {
+        position: relative;
+        padding-block: var(--space-3);
+        margin-block: calc(-1 * var(--space-3));
+      }
+    }
     .meta {
       display: flex;
       flex-wrap: wrap;

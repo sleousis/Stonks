@@ -68,7 +68,7 @@ import { FollowPanel } from './follow-panel';
 import { GoliveCheckList } from './golive-check-list';
 import { ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
-import { formatParam, strategyDisplayName, strategyKindName } from './strategy-format';
+import { formatParam, strategyDisplayName, strategyKindName, verdictTone } from './strategy-format';
 import { DAYS_FOR_RATIOS, TOO_EARLY, curveSeries, curveSummary } from './tearsheet-data';
 
 /**
@@ -399,6 +399,8 @@ export class StrategyDetailPage {
   );
 
   /** One plain verdict (F33): worth following, promising, or not good enough yet. */
+  /** The verdict callout's tone, shared with the tear sheet. */
+  protected readonly tone = verdictTone;
   protected readonly verdict = computed<Verdict | null>(() => {
     const s = this.detail();
     const sheet = this.sheetValue();

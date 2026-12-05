@@ -100,7 +100,9 @@ export const FORMULA_FUNCTIONS = [
     </div>
 
     <details id="formula-help" class="help">
-      <summary>Fields and functions</summary>
+      <summary>
+        <span class="disclosure-chev" aria-hidden="true"></span>Fields and functions
+      </summary>
       <p>
         Fields: <span class="mono">{{ fields }}</span>
       </p>
@@ -163,6 +165,7 @@ export const FORMULA_FUNCTIONS = [
         min-height: 32px;
         display: flex;
         align-items: center;
+        gap: var(--space-2);
         @include bp.coarse {
           min-height: var(--touch-min);
         }

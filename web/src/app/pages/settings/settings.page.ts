@@ -225,6 +225,12 @@ export class SettingsPage {
     return rows;
   }
 
+  /** "ibkr_tiered" reads "IBKR tiered", "realistic" reads "Realistic". */
+  protected presetName(name: string): string {
+    const words = name.split('_').map((w) => (w === 'ibkr' ? 'IBKR' : w));
+    return capitalize(words.join(' '));
+  }
+
   protected impact(preset: CostModelPreset): string {
     const s = preset.settings;
     return `${formatNumber(s.impact_bps ?? 0)} bps, capped at ${formatNumber(s.max_impact_bps ?? 500)} bps`;

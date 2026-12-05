@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.ingest.metadata_bundle import MetadataBundle
+from stonks.ingest.reference_schemas import IndexComponentsRow
 from stonks.ingest.schemas import (
     CryptoProfileRow,
     DividendRow,
@@ -174,6 +175,13 @@ class CannedDataSource(DataSource):
 
     def fetch_fundamentals(self, ticker: str) -> FinancialStatementsBundle:
         return FinancialStatementsBundle()
+
+    def fetch_index_components(self, index_code: str, as_of: date) -> IndexComponentsRow:
+        """The S&P 500 (vendor code ``GSPC``) holds the three canned
+        equities, so the ticker field can add an index without a vendor."""
+        if index_code != "GSPC":
+            return super().fetch_index_components(index_code, as_of)
+        return IndexComponentsRow(index_id="sp500", as_of=as_of, members=EQUITIES)
 
     def fetch_metadata(self, ticker: str) -> MetadataBundle:
         return MetadataBundle(

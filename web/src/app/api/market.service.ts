@@ -1,14 +1,32 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   getBars,
   getDataCoverage,
+  getIndexMembers,
   getMarketBreadth,
   listCoverage,
+  listIndices,
   listInstruments,
 } from './generated/sdk.gen';
-import type { GetBarsData, ListCoverageData, ListInstrumentsData } from './models';
+import type {
+  GetBarsData,
+  IndexMembersView,
+  IndexView,
+  ListCoverageData,
+  ListInstrumentsData,
+} from './models';
+
+/**
+ * An index the console can add whole: one whose history is in the lake
+ * (`stored`, with today's member count), or one a source can fetch.
+ */
+export type MarketIndex = IndexView;
+
+/** An index's members on a day. */
+export type MarketIndexMembers = IndexMembersView;
 
 /** Market data in the lake: bars, instruments, and coverage/freshness. */
 @Injectable({ providedIn: 'root' })
@@ -28,6 +46,29 @@ export class MarketService {
   /** Market breadth from the lake (roadmap 23.14). Display only. */
   breadth(asOf?: string) {
     return unwrap(getMarketBreadth({ query: asOf ? { as_of: asOf } : undefined }));
+  }
+
+  /**
+   * Every index that can be added whole, stored ones first.
+   * Silent: the picker shows its own error state.
+   */
+  async indices(): Promise<MarketIndex[]> {
+    return unwrap(listIndices({ headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * An index's members on `asOf` (today when omitted). When the index is
+   * not stored the server fetches it first (needs `lab.run`: 403
+   * otherwise, 502 when the vendor fails). Silent: callers show the error.
+   */
+  indexMembers(indexId: string, asOf?: string | null): Promise<MarketIndexMembers> {
+    return unwrap(
+      getIndexMembers({
+        path: { index_id: indexId },
+        query: asOf ? { as_of: asOf } : undefined,
+        headers: SILENT_HEADERS,
+      }),
+    );
   }
 
   /** Which paid data kinds (fundamentals, calendars, news, options) are stored at all. */

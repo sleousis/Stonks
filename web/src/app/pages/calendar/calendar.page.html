@@ -30,21 +30,13 @@
             </select>
           </div>
         } @else if (scope() === 'tickers') {
-          <div class="field">
-            <label for="cal-tickers">Tickers</label>
-            <input
-              id="cal-tickers"
-              class="input num"
-              autocapitalize="characters"
-              spellcheck="false"
-              placeholder="AAPL.US, MSFT.US"
-              aria-describedby="cal-tickers-hint"
-              [value]="tickersText()"
-              (input)="tickersText.set($any($event.target).value)"
-              (change)="apply()"
-            />
-            <span id="cal-tickers-hint" class="hint">Separate with commas or spaces.</span>
-          </div>
+          <app-ticker-input
+            label="Tickers"
+            idPrefix="cal-tickers"
+            hint="Type to search, paste a list, or add one of your lists or an index."
+            [tickers]="tickerDraft()"
+            (tickersChange)="setTickers($event)"
+          />
         } @else if (scope() === 'holdings') {
           <p class="hint">What your portfolios hold now.</p>
         } @else {

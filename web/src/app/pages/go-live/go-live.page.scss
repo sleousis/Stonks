@@ -37,32 +37,34 @@
   font-size: var(--text-xs);
 }
 
-// A verdict stays on one line inside a fixed width, so rows keep one
-// baseline. The full words sit in the title.
-.verdict-cell {
-  display: block;
-  max-width: 14rem;
+// The verdict pill keeps its words on one line. When the queue is
+// narrower than its seven columns (tablets, and the two-column desktop below
+// wide), it drops Days on trial and Trial return, which the strategy page
+// also shows, so the verdict and the Review button fit without a sideways
+// scroll. Phones keep their own list layout.
+.queue {
+  container: queue / inline-size;
 }
 
-:host ::ng-deep .verdict-cell app-strategy-verdict app-status-pill {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@include bp.from-tablet {
+  @container queue (max-width: 60rem) {
+    :host ::ng-deep app-data-table tr > :nth-child(5),
+    :host ::ng-deep app-data-table tr > :nth-child(6) {
+      display: none;
+    }
+  }
 }
 
-:host ::ng-deep .verdict-cell app-strategy-verdict app-status-pill .mark {
-  display: inline-block;
-  margin-inline-end: 6px;
-  vertical-align: -1px;
-}
-
+// Review is each row's main action: a full touch target on phones and touch.
 .review {
   white-space: nowrap;
 
   @include bp.phone {
-    width: 100%;
+    min-height: var(--touch-min);
+  }
+
+  @include bp.coarse {
+    min-height: var(--touch-min);
   }
 }
 
@@ -79,12 +81,11 @@
   max-width: 68ch;
   color: var(--ink-2);
   font-size: var(--text-sm);
+}
 
-  a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--touch-min);
-  }
+.head-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .callout.note {

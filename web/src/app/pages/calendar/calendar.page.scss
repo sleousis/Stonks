@@ -321,3 +321,10 @@ app-data-plan-note {
     min-height: var(--touch-min);
   }
 }
+
+// Phones: the List or Table switch takes its own row under the title.
+.agenda .section-head app-segmented {
+  @include bp.phone {
+    flex: 1 1 100%;
+  }
+}

@@ -3,6 +3,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { TRADER } from '../../../testing/auth-fixtures';
+import { setTickers, submitButton } from '../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../testing/http';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { LabRunRequest, MeView, SurvivalPresetInfo, UniverseView } from '../../api/models';
@@ -60,11 +61,11 @@ describe('LabRunFormView', () => {
   function fillBasics(): void {
     el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
     fixture.detectChanges();
-    type('#lr-tickers', 'SPY.US');
+    setTickers(fixture, 'lr-tickers', ['SPY.US']);
   }
 
   function submit(): void {
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     fixture.detectChanges();
   }
 
@@ -163,7 +164,7 @@ describe('LabRunFormView', () => {
     pick.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     // The typed tickers step aside for the universe.
-    expect(el.querySelector('#lr-tickers')).toBeNull();
+    expect(el.querySelector('#lr-tickers-input')).toBeNull();
     // The picked universe links to its page.
     expect(el.querySelector('a[href="/universes/sp500"]')?.textContent).toContain(
       'See its members',
@@ -337,7 +338,7 @@ describe('LabRunFormView', () => {
   it('shows a note instead of Start to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
     fillBasics();
-    const start = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const start = submitButton(el);
     expect(start.disabled).toBe(true);
     expect(el.querySelector('.permission-note')?.textContent).toContain('Traders and admins only.');
     submit();

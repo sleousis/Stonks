@@ -126,7 +126,7 @@ export function draftSource(source: OrderDraftView['source']): string {
                 </button>
                 <button
                   type="button"
-                  class="btn btn-primary"
+                  class="btn"
                   [disabled]="busy() === d.id || !canApprove()"
                   (click)="approve(d)"
                 >

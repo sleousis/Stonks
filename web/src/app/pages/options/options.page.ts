@@ -21,6 +21,7 @@ import {
   type ChainSide,
   type ChainSort,
   chainLayout,
+  phoneColumnTerms,
   inTheMoney,
   optionsStrategyName,
   paramLabel,
@@ -104,8 +105,14 @@ export class OptionsPage {
 
   /** The mirrored chain's columns: calls, the strike, puts. */
   protected readonly layout = computed(() => chainLayout(this.side()));
+  /** The explained columns a phone keeps, listed under the chain. */
+  protected readonly phoneTerms = computed(() => phoneColumnTerms(this.side()));
   /** Columns each side keeps on phones (bid, ask, delta). */
   protected readonly phoneCount = computed(() => this.layout().puts.filter((c) => c.phone).length);
+  /** Columns each side keeps on tablets when both sides show (bid, ask, IV, delta). */
+  protected readonly tabletCount = computed(
+    () => this.layout().puts.filter((c) => c.tablet).length,
+  );
   /** The rows by strike, with the underlying's price marked between two strikes. */
   protected readonly chainRows = computed(() => {
     if (!this.chain.hasValue()) return [];

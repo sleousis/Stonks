@@ -104,9 +104,9 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     ErrorState,
   ],
   template: `
-    <section class="panel" aria-labelledby="plan-title">
+    <section class="panel plan" aria-labelledby="plan-title">
       <div class="panel-head">
-        <h2 id="plan-title">Rebalance</h2>
+        <h2 id="plan-title">Plan</h2>
         <app-segmented label="Plan towards" [options]="sources" [(value)]="source" />
       </div>
       <form class="body form-grid form-grid-2" (submit)="$event.preventDefault(); preview()">
@@ -227,7 +227,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
             [disabled]="busy() || trades().length === 0 || !canTrade() || reason.trim().length < 3"
             (click)="write()"
           >
-            Write {{ trades().length }} ticket(s)
+            Write {{ trades().length }} {{ trades().length === 1 ? 'ticket' : 'tickets' }}
           </button>
         </div>
         <p class="note">
@@ -237,7 +237,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       }
     </section>
 
-    <section class="panel" aria-labelledby="algo-title">
+    <section class="panel algo" aria-labelledby="algo-title">
       <div class="panel-head"><h2 id="algo-title">How orders are worked</h2></div>
       @if (settings.error(); as err) {
         <app-error-state
@@ -316,13 +316,25 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
   `,
   styles: `
     @use 'breakpoints' as bp;
+    /* The plan leads; how orders are worked sits beside it from desktop. */
     :host {
       display: grid;
-      gap: var(--space-4);
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--section-gap) var(--column-gap);
+      align-items: start;
       min-width: 0;
+
+      @include bp.from-desktop {
+        grid-template-columns: minmax(0, 1fr) 380px;
+      }
     }
+    /* Both heads take the segmented control's height, so the two rules line up. */
+    .panel-head {
+      min-height: calc(var(--control-h) + var(--space-3) + 2px);
+    }
+    /* Content lines up with the section rule: no inset. */
     .body {
-      padding: var(--space-4);
+      padding: var(--space-4) 0 0;
     }
     form.body {
       max-width: none;
@@ -330,11 +342,14 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     .wide {
       grid-column: 1 / -1;
     }
+    .algo form.body {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2);
-      justify-content: flex-end;
+      justify-content: flex-start;
       align-items: center;
     }
     .actions .btn {
@@ -344,14 +359,14 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       flex: 1 1 240px;
       min-height: var(--touch-min);
     }
-    /* The plan's figures: one inset band, label over value. */
+    /* The plan's figures: one quiet strip, label over value. */
     .summary {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-3) var(--space-5);
-      padding: var(--space-3) var(--space-4);
+      gap: var(--space-3) var(--space-6);
+      margin-top: var(--space-5);
+      padding: var(--space-3) 0;
       border-block: 1px solid var(--rule);
-      background: var(--sunk);
     }
     .summary p {
       display: grid;
@@ -365,7 +380,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     }
     .note {
       max-width: 70ch;
-      padding: 0 var(--space-4) var(--space-2);
+      padding: var(--space-3) 0 0;
       font-size: var(--text-sm);
       color: var(--ink-2);
       overflow-wrap: anywhere;
@@ -375,38 +390,37 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       margin-top: var(--space-3);
     }
     .failure {
-      margin: 0 var(--space-4) var(--space-4);
+      margin: var(--space-4) 0 0;
       overflow-wrap: anywhere;
     }
     h3.body {
-      padding-bottom: 0;
+      padding-top: var(--space-6);
       color: var(--ink-2);
       font-size: var(--text-sm);
       font-weight: var(--weight-semibold);
     }
     .note-row {
-      padding: 0 var(--space-4) var(--space-3);
+      padding: var(--space-3) 0 0;
+    }
+    .note-row:empty {
+      display: none;
     }
     .parents {
       margin: 0;
       padding-left: var(--space-6);
     }
+    .algo app-empty-state {
+      display: block;
+      margin-top: var(--space-6);
+    }
     @include bp.phone {
-      .body {
-        padding: var(--space-3);
-      }
       .summary {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--space-3);
-        padding: var(--space-3);
       }
-      .note,
-      .note-row {
-        padding-inline: var(--space-3);
-      }
-      .failure {
-        margin-inline: var(--space-3);
+      .actions .btn {
+        flex: 1 1 100%;
       }
     }
   `,

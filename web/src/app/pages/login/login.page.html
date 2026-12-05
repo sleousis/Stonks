@@ -1,39 +1,54 @@
 <div class="wrap">
-  <p class="brand" aria-hidden="true">
-    <span class="brand-mark">
-      <svg viewBox="0 0 16 16">
-        <path d="M2 11.5 6 7.5l3 3 5-6" />
-        <path d="M10.5 4.5H14V8" />
-      </svg>
-    </span>
-    Stonks
-  </p>
-  <section class="card" aria-labelledby="login-title">
+  <p class="brand" aria-hidden="true"><app-brand-mark [size]="22" />Stonks</p>
+  <section class="card" [attr.data-step]="current()" aria-labelledby="login-title">
     @if (flowStep(); as f) {
       <ol class="flow" aria-label="Sign-in steps">
         <li
           [attr.data-state]="f === 1 ? 'current' : 'done'"
           [attr.aria-current]="f === 1 ? 'step' : null"
         >
-          <span class="flow-mark num" aria-hidden="true">1</span>Password
+          <span class="flow-mark num" aria-hidden="true">
+            @if (f > 1) {
+              <svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
+            } @else {
+              1
+            }
+          </span>
+          Password
+          @if (f > 1) {
+            <span class="visually-hidden">, done</span>
+          }
         </li>
         <li
           [attr.data-state]="f === 2 ? 'current' : f > 2 ? 'done' : 'todo'"
           [attr.aria-current]="f === 2 ? 'step' : null"
         >
-          <span class="flow-mark num" aria-hidden="true">2</span>Code
+          <span class="flow-mark num" aria-hidden="true">
+            @if (f > 2) {
+              <svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
+            } @else {
+              2
+            }
+          </span>
+          Code
+          @if (f > 2) {
+            <span class="visually-hidden">, done</span>
+          }
         </li>
       </ol>
     }
     <h1 id="login-title" #headingRef tabindex="-1">{{ heading() }}</h1>
 
     @if (error(); as err) {
-      <p class="alert" role="alert">{{ err }}</p>
+      <p class="callout" data-tone="error" role="alert">{{ err }}</p>
     }
 
     @switch (current()) {
       @case ('loading') {
-        <p class="lead" role="status">One moment…</p>
+        <div class="waiting">
+          <app-brand-mark mode="loading" [size]="24" />
+          <p class="lead" role="status">One moment…</p>
+        </div>
       }
 
       @case ('password') {
@@ -48,12 +63,18 @@
               autocomplete="username"
               autocapitalize="off"
               spellcheck="false"
+              enterkeyhint="next"
               [attr.aria-invalid]="
                 passwordForm.controls.email.touched && passwordForm.controls.email.invalid
               "
+              [attr.aria-describedby]="
+                passwordForm.controls.email.touched && passwordForm.controls.email.invalid
+                  ? 'login-email-error'
+                  : null
+              "
             />
             @if (passwordForm.controls.email.touched && passwordForm.controls.email.invalid) {
-              <span class="error">Enter your email.</span>
+              <span id="login-email-error" class="error">Enter your email.</span>
             }
           </div>
           <div class="field">
@@ -64,12 +85,18 @@
               type="password"
               formControlName="password"
               autocomplete="current-password"
+              enterkeyhint="go"
               [attr.aria-invalid]="
                 passwordForm.controls.password.touched && passwordForm.controls.password.invalid
               "
+              [attr.aria-describedby]="
+                passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+                  ? 'login-password-error'
+                  : null
+              "
             />
             @if (passwordForm.controls.password.touched && passwordForm.controls.password.invalid) {
-              <span class="error">Enter your password.</span>
+              <span id="login-password-error" class="error">Enter your password.</span>
             }
           </div>
           <button
@@ -117,21 +144,23 @@
       }
 
       @case ('enrol') {
-        <ol class="steps">
-          <li>Get an authenticator app, such as Google Authenticator or 1Password.</li>
-          <li>
-            On this phone, tap Add to authenticator app. On a computer, scan the code with your
-            phone, or copy the key.
-          </li>
-          <li>Enter the six digit code the app shows.</li>
-        </ol>
-        @if (enrolment(); as e) {
-          <div class="enrol">
-            <a class="btn app-link" [href]="e.otpauth_uri">Add to authenticator app</a>
-            <div class="qr">
+        <!-- Phones: steps, the add button and key, then the code. Wider: the QR code
+             and key on the left, the steps and the code on the right. -->
+        <div class="enrol">
+          <ol class="steps">
+            <li>Get an authenticator app, such as Google Authenticator or 1Password.</li>
+            <li>
+              On this phone, tap Add to authenticator app. On a computer, scan the code with your
+              phone, or copy the key.
+            </li>
+            <li>Enter the six digit code the app shows.</li>
+          </ol>
+          @if (enrolment(); as e) {
+            <div class="key">
+              <a class="btn app-link" [href]="e.otpauth_uri">Add to authenticator app</a>
               <app-qr-code [value]="e.otpauth_uri" label="QR code for your authenticator app" />
               <div class="secret">
-                <span class="muted">Key</span>
+                <span class="secret-label">Key</span>
                 <code>{{ groupedSecret() }}</code>
                 <app-copy-button
                   [text]="e.secret"
@@ -140,30 +169,49 @@
                 />
               </div>
             </div>
-          </div>
-        }
-        <form class="form" [formGroup]="codeForm" (ngSubmit)="confirmEnrolment()" novalidate>
-          <div class="field">
-            <label for="enrol-code">Code from the app</label>
-            <input
-              id="enrol-code"
-              class="input code"
-              formControlName="code"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              maxlength="8"
-            />
-          </div>
-          <button
-            type="submit"
-            class="btn btn-primary wide"
-            [disabled]="busy()"
-            [attr.aria-busy]="busy()"
+          }
+          <form
+            class="form enrol-form"
+            [formGroup]="codeForm"
+            (ngSubmit)="confirmEnrolment()"
+            novalidate
           >
-            {{ busy() ? 'Checking…' : 'Confirm' }}
-          </button>
-        </form>
-        <button type="button" class="btn btn-tertiary" (click)="startOver()">Start over</button>
+            <div class="field">
+              <label for="enrol-code">Code from the app</label>
+              <input
+                id="enrol-code"
+                class="input code"
+                formControlName="code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                enterkeyhint="go"
+                maxlength="8"
+                [attr.aria-invalid]="
+                  codeForm.controls.code.touched && codeForm.controls.code.invalid
+                "
+                [attr.aria-describedby]="
+                  codeForm.controls.code.touched && codeForm.controls.code.invalid
+                    ? 'enrol-code-error'
+                    : null
+                "
+              />
+              @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
+                <span id="enrol-code-error" class="error">Enter the code from the app.</span>
+              }
+            </div>
+            <button
+              type="submit"
+              class="btn btn-primary wide"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+            >
+              {{ busy() ? 'Checking…' : 'Confirm' }}
+            </button>
+          </form>
+        </div>
+        <div class="links">
+          <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
+        </div>
       }
 
       @case ('verify') {
@@ -180,11 +228,20 @@
               <label for="verify-recovery">Recovery code</label>
               <input
                 id="verify-recovery"
-                class="input"
+                class="input code"
                 formControlName="code"
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
+                enterkeyhint="go"
+                [attr.aria-invalid]="
+                  codeForm.controls.code.touched && codeForm.controls.code.invalid
+                "
+                [attr.aria-describedby]="
+                  codeForm.controls.code.touched && codeForm.controls.code.invalid
+                    ? 'verify-code-error'
+                    : null
+                "
               />
             } @else {
               <label for="verify-code">Code</label>
@@ -194,8 +251,22 @@
                 formControlName="code"
                 inputmode="numeric"
                 autocomplete="one-time-code"
+                enterkeyhint="go"
                 maxlength="8"
+                [attr.aria-invalid]="
+                  codeForm.controls.code.touched && codeForm.controls.code.invalid
+                "
+                [attr.aria-describedby]="
+                  codeForm.controls.code.touched && codeForm.controls.code.invalid
+                    ? 'verify-code-error'
+                    : null
+                "
               />
+            }
+            @if (codeForm.controls.code.touched && codeForm.controls.code.invalid) {
+              <span id="verify-code-error" class="error">
+                {{ useRecovery() ? 'Enter a recovery code.' : 'Enter the code from the app.' }}
+              </span>
             }
           </div>
           <button
@@ -208,10 +279,10 @@
           </button>
         </form>
         <div class="links">
-          <button type="button" class="btn btn-tertiary" (click)="toggleRecovery()">
+          <button type="button" class="text-link" (click)="toggleRecovery()">
             {{ useRecovery() ? 'Use the app code' : 'Lost your phone? Use a recovery code' }}
           </button>
-          <button type="button" class="btn btn-tertiary" (click)="startOver()">Start over</button>
+          <button type="button" class="text-link quiet" (click)="startOver()">Start over</button>
         </div>
       }
 
@@ -250,16 +321,16 @@
           carry no amounts. You can change this later in Notifications, Alert settings.
         </p>
         @if (push.state() === 'install-first') {
-          <p class="note">
+          <p class="callout">
             On iPhone and iPad, alerts only reach the installed app. In Safari, tap Share, then Add
             to Home Screen, and turn alerts on from Alert settings there.
           </p>
         }
         @if (push.error(); as err) {
-          <p class="alert" role="alert">{{ err }}</p>
+          <p class="callout" data-tone="error" role="alert">{{ err }}</p>
         }
         @if (pushProblem(); as problem) {
-          <p class="note" role="status">{{ problem }}</p>
+          <p class="callout" data-tone="warn" role="status">{{ problem }}</p>
           <button type="button" class="btn btn-primary wide" (click)="skipPush()">Continue</button>
         } @else {
           <div class="choices">
@@ -280,4 +351,12 @@
       }
     }
   </section>
+  @if (current() === 'password') {
+    <p class="foot">
+      <span>A private console. Your admin creates every account.</span>
+      <a class="text-link touch-link" routerLink="/landing" [queryParams]="landingParams()"
+        >About Stonks</a
+      >
+    </p>
+  }
 </div>

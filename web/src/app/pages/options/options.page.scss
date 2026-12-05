@@ -5,6 +5,13 @@
   min-width: 0;
 }
 
+// Grid items size to their content by default; let the wide chain scroll
+// inside its own region instead of pushing the page sideways.
+.section-stack > *,
+.cols > * {
+  min-width: 0;
+}
+
 .research-note {
   margin: 0 0 var(--section-gap);
 }
@@ -55,12 +62,6 @@
   display: grid;
   gap: 6px;
   align-content: start;
-}
-
-.label {
-  color: var(--ink-2);
-  font-size: 0.8125rem;
-  font-weight: var(--weight-label);
 }
 
 .summary {
@@ -219,13 +220,15 @@
     }
   }
 
-  // The underlying's price, marked between two strikes: a 2px accent line
-  // with the price on a tag over the strike column.
+  // The underlying's price, marked between two strikes: a row of its own
+  // with a 2px accent line through its middle and the price on a tag over
+  // the strike column, so the tag never covers a strike row.
   .spot-row td {
-    height: 0;
+    height: 22px;
     padding: 0;
-    border-bottom: 2px solid var(--accent);
-    line-height: 0;
+    border-bottom: 0;
+    background: linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat;
+    line-height: 1;
   }
 
   .spot-cell {
@@ -235,8 +238,9 @@
 
   .spot-tag {
     position: absolute;
-    top: 1px;
+    top: 50%;
     left: 50%;
+    white-space: nowrap;
     z-index: 1;
     padding: 2px var(--space-2);
     border-radius: var(--r-pill);
@@ -248,15 +252,33 @@
     transform: translate(-50%, -50%);
   }
 
-  .phone-only {
+  .phone-only,
+  .tablet-only {
     display: none;
   }
 }
 
-// Phones: bid, ask and delta each side of the strike.
+// Tablets, both sides: bid, ask, IV and delta each side of the strike, so
+// the mirrored chain fits without scrolling. One side shows every column.
+@include bp.below-desktop {
+  .chain {
+    &[data-side='both'] .hide-tablet,
+    .desk-only {
+      display: none;
+    }
+
+    .tablet-only {
+      display: table-cell;
+    }
+  }
+}
+
+// Phones: bid, ask and delta each side of the strike; one side adds IV.
 @include bp.phone {
   .chain {
-    .hide-phone {
+    &[data-side='both'] .hide-phone,
+    &:not([data-side='both']) .hide-tablet,
+    .tablet-only {
       display: none;
     }
 
@@ -271,13 +293,53 @@
       padding: 0 4px;
     }
 
+    // The header tips do not fit; the list under the chain explains them.
     .th-inner app-help-tip {
+      display: none;
+    }
+
+    // Just the figure on phones, so the tag stays inside the strike column.
+    .spot-word {
       display: none;
     }
 
     .strike {
       padding: 0 var(--space-2);
     }
+  }
+}
+
+// Phones only: the column tips the header has no room for.
+.col-help {
+  font-size: var(--text-sm);
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch-min);
+    color: var(--ink-2);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  @include bp.from-tablet {
+    display: none;
   }
 }
 

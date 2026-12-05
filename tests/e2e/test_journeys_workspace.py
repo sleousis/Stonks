@@ -18,6 +18,7 @@ from playwright.sync_api import expect
 from tests.e2e.conftest import Visit
 from tests.e2e.stack import ACTIVE_IDS
 from tests.e2e.test_journeys import enrol
+from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
 
@@ -60,7 +61,7 @@ def test_a_new_trader_walks_the_first_run_guide(browse, stack, viewport):
     step.get_by_role("button", name="Open paper portfolio").click()
     expect(page.locator(".step.open")).to_contain_text("Choose what to watch")
     step = page.locator(".step.open")
-    step.get_by_label("Tickers").fill("aaa.us bbb.us")
+    add_tickers(ticker_field(step), ["aaa.us", "bbb.us"])
     step.get_by_role("button", name="Save watchlist").click()
     expect(page.locator(".step.open")).to_have_count(0)
 
@@ -78,7 +79,7 @@ def test_an_admin_sees_whether_the_install_is_ready(browse, stack, viewport):
     v: Visit = browse(stack.admin)
     page = v.page
     v.go("/welcome")
-    install = page.locator("section.system")
+    install = page.locator(".page-section.system")
     expect(install).to_contain_text("Your install")
     expect(install).to_contain_text("Data source key")
     expect(install).to_contain_text("First data load")
@@ -119,13 +120,12 @@ def test_a_trader_charts_a_ticker_from_a_watchlist(browse, stack, viewport):
     expect(page.locator("section", has_text="Your fills")).to_be_visible()
 
     # Compare another ticker on one scale, then read the rolling Sharpe (13.5).
-    page.get_by_label("Ticker to compare").fill("aaa.us")
-    page.get_by_role("button", name="Compare", exact=True).click()
+    add_tickers(ticker_field(page, "Ticker to compare"), ["aaa.us"])
     expect(page).to_have_url(re.compile(r"vs=AAA\.US"))
     figures = page.locator(".figures-table")
     expect(figures).to_contain_text("BBB.US")
     expect(figures).to_contain_text("AAA.US")
-    expect(page.get_by_role("button", name="Stop comparing AAA.US")).to_be_visible()
+    expect(page.get_by_role("button", name="Remove AAA.US")).to_be_visible()
     perf = page.locator("section", has=page.get_by_role("heading", name="Rolling Sharpe"))
     expect(perf.locator("canvas").first).to_be_visible()
     perf.get_by_role("button", name="6M").click()

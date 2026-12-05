@@ -9,6 +9,7 @@ import { provideRouter } from '@angular/router';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
+import { tickerChips } from '../../../testing/ticker-field';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
@@ -228,7 +229,7 @@ describe('OptionsPage', () => {
   it('runs a backtest and shows its verdict and checks', async () => {
     await open();
     const bt = panel('Backtest');
-    expect(bt.querySelector<HTMLInputElement>('#obt-underlyings')!.value).toBe('AAPL.US');
+    expect(tickerChips(bt, 'obt-underlyings')).toEqual(['AAPL.US']);
     expect(bt.querySelector<HTMLInputElement>('#obt-start')!.value).toBe('2026-01-02');
     button(bt, 'Run backtest').click();
     await settle();

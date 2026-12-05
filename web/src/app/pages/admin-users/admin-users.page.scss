@@ -1,8 +1,13 @@
 @use 'breakpoints' as bp;
 
 :host {
-  display: grid;
-  gap: var(--section-gap);
+  display: block;
+}
+
+// The page header already leaves 28px below it: the add form and the list
+// only need the section gap between each other.
+.add + .page-section {
+  margin-top: var(--section-gap);
 }
 
 // Add a person: a form edited in place, so a sheet.

@@ -34,13 +34,21 @@ import { OrdersTabs } from './orders-tabs';
   providers: [RefreshStatus],
   template: `
     <app-page-header
-      title="Orders"
-      description="Every order from your trading runs and by hand, with the fills it got."
+      [title]="onRebalance() ? 'Rebalance' : 'Orders'"
+      [description]="
+        onRebalance()
+          ? 'Plan the trades that bring a portfolio to its target weights.'
+          : 'Every order from your trading runs and by hand, with the fills it got.'
+      "
+      [backPath]="onRebalance() ? '/orders' : null"
+      [backLabel]="onRebalance() ? 'Orders' : null"
     >
       <app-updated-ago [at]="status.updatedAt()" />
       <ng-container ngProjectAs="[actions]">
         @if (book() !== 'none') {
-          <a class="btn" routerLink="/orders/rebalance">Rebalance</a>
+          @if (!onRebalance()) {
+            <a class="btn" routerLink="/orders/rebalance">Rebalance</a>
+          }
           @if (showExports()) {
             <app-export-button kind="orders" label="Orders CSV" [ghost]="true" />
             <app-export-button kind="fills" label="Fills CSV" [ghost]="true" />
@@ -49,7 +57,9 @@ import { OrdersTabs } from './orders-tabs';
       </ng-container>
     </app-page-header>
 
-    <app-orders-tabs />
+    @if (!onRebalance()) {
+      <app-orders-tabs />
+    }
 
     @if (onRuns() || book() === 'ready') {
       <router-outlet />
@@ -77,6 +87,8 @@ export class OrdersPage {
   );
   /** On the runs tab the CSV downloads give way to the runner. */
   protected readonly onRuns = computed(() => this.url().startsWith('/orders/ticks'));
+  /** On Rebalance itself the header button would point to the page you are on. */
+  protected readonly onRebalance = computed(() => this.url().startsWith('/orders/rebalance'));
   /**
    * Both CSV downloads on the orders and fills lists, as before the
    * redesign: a trader on either list can take both files.

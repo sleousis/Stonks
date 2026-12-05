@@ -26,7 +26,8 @@ import { PageHeader } from '../../../shared/ui/page-header';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
-import { parseTickers } from '../lab-requests';
+import { TickerInput } from '../../../shared/ui/ticker-input/ticker-input';
+import { parseTickers, withUnresolved } from '../lab-requests';
 import { LabNav } from '../lab-nav';
 import { minutesText, usedOf } from './research-format';
 
@@ -96,6 +97,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
     StatusPill,
     JobProgress,
     PermissionNote,
+    TickerInput,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -110,10 +112,17 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
     <div class="layout">
       <section class="panel" aria-labelledby="sessions-title">
         <div class="panel-head">
-          <h2 id="sessions-title">Research sessions</h2>
-          @if (page(); as p) {
-            <span class="count num">{{ p.total }} sessions</span>
-          }
+          <h2 id="sessions-title">
+            Research sessions
+            @if (page(); as p) {
+              <span class="count"
+                >{{ p.total }}
+                <span class="visually-hidden">{{
+                  p.total === 1 ? 'session' : 'sessions'
+                }}</span></span
+              >
+            }
+          </h2>
         </div>
         <div class="panel-body">
           <p class="lead">
@@ -205,23 +214,14 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
             </div>
 
             @if (!form().universeId) {
-              <div class="field">
-                <label for="rs-tickers">Tickers</label>
-                <input
-                  id="rs-tickers"
-                  class="input"
-                  autocomplete="off"
-                  aria-describedby="rs-tickers-hint"
-                  [value]="form().tickers"
-                  [attr.aria-invalid]="!!errors()['tickers']"
-                  (input)="patch({ tickers: $any($event.target).value })"
-                />
-                @if (errors()['tickers']; as e) {
-                  <span class="error" id="rs-tickers-hint">{{ e }}</span>
-                } @else {
-                  <span class="hint" id="rs-tickers-hint">Separate with commas or spaces.</span>
-                }
-              </div>
+              <app-ticker-input
+                idPrefix="rs-tickers"
+                label="Tickers"
+                [tickers]="tickerList()"
+                [error]="errors()['tickers'] ?? null"
+                (tickersChange)="patch({ tickers: $event.join(', ') })"
+                (unresolvedChange)="unresolved.set($event)"
+              />
             }
 
             <fieldset class="budgets">
@@ -326,7 +326,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
     @use 'breakpoints' as bp;
     .layout {
       display: grid;
-      gap: var(--space-4);
+      gap: var(--section-gap) var(--column-gap);
       grid-template-columns: minmax(0, 1fr);
       align-items: start;
       @include bp.from-desktop {
@@ -343,6 +343,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
       border: 0;
       min-width: 0;
       legend {
+        padding: 0;
         margin-bottom: var(--space-2);
         font-weight: var(--weight-semibold);
       }
@@ -422,7 +423,13 @@ export class ResearchPage {
 
   protected readonly form = signal<ResearchForm>(defaultResearchForm());
   protected readonly tried = signal(false);
-  private readonly allErrors = computed(() => researchErrors(this.form()));
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  protected readonly tickerList = computed(() => parseTickers(this.form().tickers));
+  private readonly allErrors = computed(() => {
+    const e = researchErrors(this.form());
+    return this.form().universeId ? e : withUnresolved(e, this.unresolved());
+  });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
 
   protected readonly starting = signal(false);

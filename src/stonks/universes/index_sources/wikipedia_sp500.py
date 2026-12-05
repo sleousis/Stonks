@@ -16,9 +16,10 @@ instead of returning an empty universe.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import date, datetime
 from html.parser import HTMLParser
-from typing import Any
+from typing import Any, ClassVar
 
 import requests
 
@@ -37,6 +38,8 @@ _log = get_logger("stonks.universes.index_sources.wikipedia_sp500")
 class WikipediaSp500Source(IndexSource):
     source_id = "wikipedia_sp500"
     index_ids = ("sp500",)
+    index_names: ClassVar[Mapping[str, str]] = {"sp500": "S&P 500"}
+    priority: ClassVar[int] = 50
 
     def __init__(self, session: Any = None, timeout_seconds: float = 30.0) -> None:
         self._session = session or requests.Session()

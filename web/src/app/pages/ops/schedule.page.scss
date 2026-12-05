@@ -42,11 +42,20 @@
     background: var(--up);
   }
 
-  // No scheduler: a warning band.
+  // No scheduler: a warning band, the mark in its own column and the two
+  // sentences stacked beside it.
   &[data-running='false'] {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr);
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
     margin: var(--space-4) 0;
     padding: var(--space-3) var(--space-4);
     border-bottom: 0;
+
+    > * + * {
+      margin-top: 0;
+    }
 
     .lamp {
       border-radius: 2px;
@@ -55,7 +64,7 @@
     }
 
     .muted {
-      flex-basis: 100%;
+      grid-column: 2;
       color: var(--ink-2);
     }
   }
@@ -176,11 +185,6 @@
 }
 
 @include bp.phone {
-  // The Run now button says what it does: no cell label above it on a card.
-  :host ::ng-deep td[data-label='Run now']::before {
-    content: none;
-  }
-
   .head-action {
     width: 100%;
     justify-items: stretch;

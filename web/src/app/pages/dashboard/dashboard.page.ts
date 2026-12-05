@@ -6,7 +6,13 @@ import type { PositionView, TickRun } from '../../api/models';
 import { PortfolioService } from '../../api/portfolio.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { TicksService } from '../../api/ticks.service';
-import { formatDateTime, formatMoney, formatPercent, toneClass } from '../../core/format/format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  toneClass,
+} from '../../core/format/format';
 import { dayChangeFrom, dayChangeLine } from '../../core/format/day-change';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
@@ -169,6 +175,7 @@ export class DashboardPage {
   /** For the headline count-up. */
   protected readonly moneyFormat = (value: number) => this.money(value);
   protected readonly percent = formatPercent;
+  protected readonly count = (n: number) => formatNumber(n);
 
   // Chart -------------------------------------------------------------------
   protected readonly chartSeries = computed<ChartSeries[]>(() => {

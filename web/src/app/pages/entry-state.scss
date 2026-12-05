@@ -1,0 +1,53 @@
+@use 'breakpoints' as bp;
+
+// Shared by the Not found and No access pages: a narrow column, the address
+// that was asked for, then the empty state and the ways back.
+:host {
+  display: block;
+  max-width: 44rem;
+}
+
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-sm);
+
+  // A long address wraps inside the column: .num keeps figures on one
+  // line, which would push this past the edge on a phone.
+  code {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--ink);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+.address-label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-label);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+// Phones: the two ways back share one row, each a 44px target.
+@include bp.phone {
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+
+    .btn {
+      min-height: var(--touch-min);
+    }
+  }
+}

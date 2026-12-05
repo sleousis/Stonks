@@ -1,4 +1,4 @@
-<app-page-header title="Watchlists" [description]="standfirst()">
+<app-page-header title="My lists" [description]="standfirst()">
   <ng-container actions>
     @if (selected(); as w) {
       @if (w.tickers.length) {
@@ -11,25 +11,22 @@
 <div class="cols-facts">
   <div class="main">
     @if (lists.error(); as err) {
-      <app-error-state
-        title="Could not load your watchlists"
-        [error]="err"
-        (retry)="lists.reload()"
-      />
+      <app-error-state title="Could not load your lists" [error]="err" (retry)="lists.reload()" />
     } @else if (!lists.hasValue()) {
-      <app-loading-state label="Loading watchlists" [rows]="4" />
+      <app-loading-state label="Loading your lists" [rows]="4" />
     } @else if (lists.value().length === 0) {
       <app-empty-state
         icon="doc"
-        title="No watchlists yet"
-        message="Save the tickers you follow. Today and the charts can then show only them."
+        compact
+        title="No lists yet"
+        message="Save the tickers you follow, by hand or from an index or a universe. Today and the charts can then show only them."
       />
     } @else {
       <div class="tab-row">
         <app-page-tabs
           #tabBar
           idPrefix="wl"
-          label="Your watchlists"
+          label="Your lists"
           [tabs]="tabs()"
           [(selected)]="selectedId"
         />
@@ -76,18 +73,15 @@
                   (input)="patchEdit({ name: $any($event.target).value })"
                 />
               </div>
-              <div class="field">
-                <label [for]="'wl-edit-tickers-' + w.id">Tickers</label>
-                <textarea
-                  class="input tickers"
-                  rows="3"
-                  autocapitalize="characters"
-                  spellcheck="false"
-                  [id]="'wl-edit-tickers-' + w.id"
-                  [value]="editing()!.tickers"
-                  (input)="patchEdit({ tickers: $any($event.target).value })"
-                ></textarea>
-              </div>
+              <app-ticker-input
+                label="Tickers"
+                [idPrefix]="'wl-edit-tickers-' + w.id"
+                [allowSave]="false"
+                [max]="maxTickers"
+                [tickers]="editing()!.tickers"
+                (tickersChange)="patchEdit({ tickers: $event })"
+                (unresolvedChange)="editUnknown.set($event)"
+              />
               @if (editError(); as e) {
                 <p class="form-error" role="alert">{{ e }}</p>
               }
@@ -168,7 +162,7 @@
                 </table>
                 @if (w.tickers.length > quoteLimit()) {
                   <p class="more-quotes">
-                    <button type="button" class="btn btn-secondary" (click)="showAllQuotes()">
+                    <button type="button" class="btn" (click)="showAllQuotes()">
                       Show quotes for all {{ w.tickers.length }}
                     </button>
                   </p>
@@ -191,7 +185,7 @@
   <aside class="side">
     <section class="page-section create" aria-labelledby="new-title">
       <header class="section-head">
-        <h2 id="new-title">New watchlist</h2>
+        <h2 id="new-title">New list</h2>
       </header>
       <form class="section-body form-grid" (submit)="create($event)">
         <div class="field">
@@ -206,35 +200,31 @@
             (input)="newName.set($any($event.target).value)"
           />
         </div>
-        <div class="field">
-          <label for="wl-tickers">Tickers</label>
-          <textarea
-            id="wl-tickers"
-            class="input tickers"
-            rows="3"
-            autocapitalize="characters"
-            spellcheck="false"
-            placeholder="AAPL.US, MSFT.US"
-            aria-describedby="wl-tickers-hint"
-            [disabled]="!canEdit()"
-            [value]="newTickers()"
-            (input)="newTickers.set($any($event.target).value)"
-          ></textarea>
-          <span class="hint" id="wl-tickers-hint">Separate with commas, spaces or new lines.</span>
-        </div>
+        <app-ticker-input
+          label="Tickers"
+          idPrefix="wl-tickers"
+          [allowSave]="false"
+          hint="Type to search, paste a list, or add a whole index, universe or list."
+          [max]="maxTickers"
+          [disabled]="!canEdit()"
+          [tickers]="newTickers()"
+          (tickersChange)="newTickers.set($event)"
+          (unresolvedChange)="newUnknown.set($event)"
+        />
         @if (newError(); as e) {
           <p class="form-error" role="alert">{{ e }}</p>
         }
         <div class="actions">
           <button type="submit" class="btn btn-primary" [disabled]="creating() || !canEdit()">
-            Save watchlist
+            Save list
           </button>
           <app-permission-note permission="portfolio.manage" />
         </div>
       </form>
     </section>
     <p class="callout">
-      Today and the charts can show one list at a time. Pick it from the watchlist filter there.
+      Today and the charts can show one list at a time. Pick it from the list filter there. Any
+      ticker field can add a whole list with Add from.
     </p>
   </aside>
 </div>

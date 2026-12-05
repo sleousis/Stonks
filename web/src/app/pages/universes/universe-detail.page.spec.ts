@@ -317,7 +317,7 @@ describe('UniverseDetailPage', () => {
 
   it('refuses an inverted window', async () => {
     const start = el.querySelector<HTMLInputElement>('#e-start')!;
-    start.value = '2026-12-01';
+    start.value = '2999-01-01';
     start.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     button('Fetch missing data')!.click();
@@ -402,5 +402,43 @@ describe('UniverseDetailPage', () => {
       expect(el.textContent).not.toContain('"rebalance"');
       expect(el.querySelector('#e-source')).toBeNull();
     });
+  });
+});
+
+describe('UniverseDetailPage, a universe that does not exist', () => {
+  it('shows one empty state that links back, and no actions or sections', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideFakeDataCoverage(),
+        { provide: ConfirmService, useValue: { confirm: vi.fn() } },
+        { provide: JobsService, useValue: { track: (id: string) => finished(id) } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const signingIn = TestBed.inject(SessionService).load();
+    (await nextRequest(http, '/api/auth/me')).flush(ADMIN);
+    await signingIn;
+    const fixture = TestBed.createComponent(UniverseDetailPage);
+    fixture.componentRef.setInput('id', 'nope');
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+    const notFound = { title: 'Not found', status: 404, detail: "no universe 'nope'" };
+    const status = { status: 404, statusText: 'Not Found' };
+    (await nextRequest(http, '/api/universes/nope')).flush(notFound, status);
+    http.match(() => true).forEach((r) => r.flush(notFound, status));
+    for (let i = 0; i < 4; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+    expect(el.textContent).toContain('This universe no longer exists');
+    expect(el.querySelector('a.btn[href="/universes"]')).not.toBeNull();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.textContent).not.toContain('Test in the lab');
+    expect(el.textContent).not.toContain('Membership history');
+    expect(el.textContent).not.toContain('Fetch missing data');
+    http.match(() => true).forEach((r) => r.flush(notFound, status));
   });
 });

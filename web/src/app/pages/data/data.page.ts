@@ -114,11 +114,23 @@ export class DataPage {
 
   protected pickTicker(ticker: string): void {
     this.ticker.set(ticker);
+    this.showPrices();
   }
 
   protected pickSeries(pick: CoveragePick): void {
     this.ticker.set(pick.ticker);
     this.interval.set(pick.interval);
+    this.showPrices();
+  }
+
+  /**
+   * Below desktop the prices sit under Coverage and Instruments, out of
+   * sight. Picking a ticker brings its prices into view.
+   */
+  private showPrices(): void {
+    if (typeof window === 'undefined' || window.matchMedia?.('(min-width: 1100px)').matches) return;
+    const prices = this.host.nativeElement.querySelector('#price-title') as HTMLElement | null;
+    prices?.scrollIntoView?.({ block: 'start' });
   }
 
   protected refresh(): void {

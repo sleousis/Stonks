@@ -12,7 +12,6 @@ import {
 
 import { JobsApiService } from '../../api/jobs-api.service';
 import { LabService } from '../../api/lab.service';
-import { MarketService } from '../../api/market.service';
 import type {
   BacktestResult,
   Draft,
@@ -32,6 +31,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { JobFailure } from '../../shared/ui/job-failure';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { CostField } from '../lab/cost-field';
 import {
   type CostForm,
@@ -45,6 +45,7 @@ import {
   defaultWindow,
   parseTickers,
   suiteTests,
+  withUnresolved,
   suitesFromPresets,
 } from '../lab/lab-requests';
 import { INTERVALS, intervalWord } from './rule-spec';
@@ -88,6 +89,7 @@ export function noTrades(r: BacktestResult): boolean {
     CostField,
     HelpTip,
     JobFailure,
+    TickerInput,
   ],
   templateUrl: './draft-test.html',
   styleUrl: './draft-test.scss',
@@ -95,7 +97,6 @@ export function noTrades(r: BacktestResult): boolean {
 export class DraftTest {
   private readonly studio = inject(StudioService);
   private readonly lab = inject(LabService);
-  private readonly market = inject(MarketService);
   private readonly jobs = inject(JobsService);
   private readonly jobsApi = inject(JobsApiService);
   private readonly toasts = inject(ToastService);
@@ -159,13 +160,20 @@ export class DraftTest {
       SURVIVAL_TESTS.find((t) => t.id === id)!,
     ),
   );
-  protected readonly instruments = resource({
-    loader: () => this.market.instruments({ limit: 500 }),
-  });
-
   protected readonly tickers = computed(() => parseTickers(this.tickersText()));
-  protected readonly tickersError = computed(() =>
-    this.tickers().length ? null : 'Enter at least one ticker.',
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  protected readonly tickersError = computed(
+    () =>
+      withUnresolved(
+        this.tickers().length ? {} : { tickers: 'Enter at least one ticker.' },
+        this.unresolved(),
+      )['tickers'] ?? null,
+  );
+  protected readonly tickersHint = computed(() =>
+    this.usesStarterTickers()
+      ? 'A small starter set of funds to begin with. Change them as you like.'
+      : 'Each needs price history for the dates below.',
   );
   protected readonly windowError = computed(() =>
     this.start() && this.end() && this.start() < this.end()

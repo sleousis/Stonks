@@ -83,7 +83,7 @@ export function rowVerdict(r: LeaderboardRow): Verdict {
       <a actions class="btn btn-tertiary" routerLink="/strategies">All strategies</a>
     </app-page-header>
 
-    <section class="panel" aria-labelledby="board-title">
+    <section class="panel board" aria-labelledby="board-title">
       <div class="panel-head head">
         <h2 id="board-title">Ranking</h2>
         <div class="filters">
@@ -139,16 +139,17 @@ export function rowVerdict(r: LeaderboardRow): Verdict {
             <a [routerLink]="['/strategies', r.strategy_id]" class="name">
               <span class="num rank">{{ r.rank }}</span>
               <span class="id">{{ name(r) }}</span>
-              <span class="cls muted">{{ kind(r.class_path) }}</span>
+              <span class="cls muted"
+                >{{ kind(r.class_path)
+                }}<span class="stage-inline">, {{ stage(r).toLowerCase() }}</span></span
+              >
             </a>
           </ng-template>
           <ng-template appCell="stage" [appCellOf]="board.value().rows" let-r>
             <app-status-pill [status]="r.status" />
           </ng-template>
           <ng-template appCell="verdict" [appCellOf]="board.value().rows" let-r>
-            <span class="verdict-cell" [title]="verdict(r).label">
-              <app-strategy-verdict compact [verdict]="verdict(r)" />
-            </span>
+            <app-strategy-verdict class="verdict-cell" compact [verdict]="verdict(r)" />
           </ng-template>
         </app-data-table>
       }
@@ -189,7 +190,9 @@ export function rowVerdict(r: LeaderboardRow): Verdict {
     }
     .name {
       display: inline-grid;
-      grid-template-columns: auto minmax(0, 1fr);
+      /* The name column keeps its own width, so a long name never runs
+         over the verdict next to it. */
+      grid-template-columns: auto 1fr;
       column-gap: var(--space-2);
       align-items: baseline;
       align-content: center;
@@ -212,23 +215,26 @@ export function rowVerdict(r: LeaderboardRow): Verdict {
     .cls {
       font-size: var(--text-xs);
     }
-    /* A verdict stays on one line inside a fixed width, so every row keeps
-       one baseline. The full words sit in the title. */
-    .verdict-cell {
-      display: block;
-      max-width: 14rem;
+    /* When the board is narrower than its nine columns (tablets, small
+       laptops), Days on trial, Trades and Robustness tests go (the strategy
+       page shows all three) and the status moves under the name. Phones keep
+       their own list layout. */
+    .board {
+      container: board / inline-size;
     }
-    :host ::ng-deep .verdict-cell app-strategy-verdict app-status-pill {
-      display: block;
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    .stage-inline {
+      display: none;
     }
-    :host ::ng-deep .verdict-cell app-strategy-verdict app-status-pill .mark {
-      display: inline-block;
-      margin-inline-end: 6px;
-      vertical-align: -1px;
+    @include bp.from-tablet {
+      @container board (max-width: 64rem) {
+        :host ::ng-deep app-data-table tr > :nth-child(3),
+        :host ::ng-deep app-data-table tr > :nth-child(n + 7) {
+          display: none;
+        }
+        .stage-inline {
+          display: inline;
+        }
+      }
     }
     @include bp.phone {
       .field-inline,
@@ -318,6 +324,7 @@ export class LeaderboardPage {
   protected readonly rowKey = (r: LeaderboardRow) => r.strategy_id;
   protected readonly name = (r: LeaderboardRow) => rowStrategyName(r) ?? r.strategy_id;
   protected readonly kind = strategyKindName;
+  protected readonly stage = stageLabel;
 
   protected verdict(r: LeaderboardRow): Verdict {
     return this.verdicts().get(r.strategy_id) ?? rowVerdict(r);

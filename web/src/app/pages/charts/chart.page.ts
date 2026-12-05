@@ -1,19 +1,21 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
+  ElementRef,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   resource,
   signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
 import { ChartsService } from '../../api/charts.service';
 import type { ChartFillView, ChartSignalView } from '../../api/models';
-import { SearchService } from '../../api/search.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
@@ -27,6 +29,7 @@ import { activeFormat, formatPercent } from '../../core/format/format';
 import { SideTag } from '../../shared/ui/side-tag';
 import { NoBook } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import {
   AVERAGES,
@@ -49,8 +52,6 @@ import {
   performanceSeries,
   performanceSummary,
 } from './compare-data';
-
-const SEARCH_DEBOUNCE_MS = 250;
 
 const SIGNAL_WORDS: Record<string, string> = {
   entry: 'Entry',
@@ -84,6 +85,7 @@ const SIGNAL_WORDS: Record<string, string> = {
     ErrorState,
     NoBook,
     PctPipe,
+    TickerInput,
   ],
   templateUrl: './chart.page.html',
   styleUrl: './chart.page.scss',
@@ -95,7 +97,6 @@ export class ChartPage {
   readonly vs = input<string>();
 
   private readonly api = inject(ChartsService);
-  private readonly search = inject(SearchService);
   private readonly router = inject(Router);
   private readonly portfolioCtx = inject(PortfolioContextService);
   protected readonly watch = inject(WatchlistContextService);
@@ -125,11 +126,18 @@ export class ChartPage {
       .filter((t) => t !== this.symbol())
       .slice(0, MAX_COMPARED),
   );
-  protected readonly compareText = signal('');
+
+  /**
+   * Compare and the rolling Sharpe sit below the candles, off the first
+   * screen on phones and tablets: their request and charts wait until the
+   * panel nears the viewport, so the first paint costs one chart.
+   */
+  private readonly analysis = viewChild<ElementRef<HTMLElement>>('analysis');
+  private readonly analysisNear = signal(false);
 
   protected readonly comparison = resource({
     params: () =>
-      this.symbol()
+      this.symbol() && this.analysisNear()
         ? {
             tickers: [this.symbol(), ...this.compared()],
             limit: Math.min(5_000, this.bars()),
@@ -243,11 +251,6 @@ export class ChartPage {
     [...new Set(this.watch.lists().flatMap((l) => l.tickers))].slice(0, 12),
   );
 
-  // ---- ticker search ------------------------------------------------------------
-  protected readonly query = linkedSignal(() => this.symbol());
-  protected readonly suggestions = signal<string[]>([]);
-  private timer: ReturnType<typeof setTimeout> | undefined;
-
   protected readonly fillColumns: TableColumn<ChartFillView>[] = [
     { key: 'filled_at', label: 'Date', format: 'date', mobile: 'title' },
     { key: 'side', label: 'Side', sortable: false },
@@ -269,49 +272,37 @@ export class ChartPage {
   protected readonly fillKey = (f: ChartFillView) => `${f.order_client_id}-${f.filled_at}`;
   protected readonly signalKey = (s: ChartSignalView) => `${s.as_of}-${s.strategy_id}-${s.kind}`;
 
-  /** Numbers each query; only the latest one's answer may show. */
-  private searchSeq = 0;
-
   constructor() {
-    void this.portfolioCtx.load();
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
-  }
-
-  protected onQuery(text: string): void {
-    this.query.set(text);
-    clearTimeout(this.timer);
-    // Each keystroke outdates any search still on its way.
-    const mine = ++this.searchSeq;
-    const q = text.trim();
-    if (q.length < 2) {
-      this.suggestions.set([]);
-      return;
-    }
-    this.timer = setTimeout(async () => {
-      try {
-        const page = await this.search.instruments(q, 8);
-        if (mine === this.searchSeq) this.suggestions.set(page.items.map((i) => i.id));
-      } catch {
-        if (mine === this.searchSeq) this.suggestions.set([]);
+    effect((onCleanup) => {
+      const el = this.analysis()?.nativeElement;
+      if (!el || untracked(this.analysisNear)) return;
+      if (typeof IntersectionObserver !== 'function') {
+        this.analysisNear.set(true);
+        return;
       }
-    }, SEARCH_DEBOUNCE_MS);
+      const seen = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          this.analysisNear.set(true);
+          seen.disconnect();
+        },
+        { rootMargin: '200px 0px' },
+      );
+      seen.observe(el);
+      onCleanup(() => seen.disconnect());
+    });
+    void this.portfolioCtx.load();
   }
 
-  protected open(event: Event): void {
-    event.preventDefault();
-    const t = this.query().trim().toUpperCase();
-    if (t) void this.router.navigate(['/charts', t]);
+  /** A pick in the finder opens that ticker's chart; removing it goes back to the picker. */
+  protected open(tickers: string[]): void {
+    const [t] = tickers;
+    void this.router.navigate(t ? ['/charts', t] : ['/charts']);
   }
 
-  protected addCompare(event: Event): void {
-    event.preventDefault();
-    const next = addTickers(this.symbol(), this.compared(), parseTickers(this.compareText()));
-    this.compareText.set('');
-    this.setCompared(next);
-  }
-
-  protected removeCompare(ticker: string): void {
-    this.setCompared(this.compared().filter((t) => t !== ticker));
+  /** The compare field's value: never the chart's own ticker, at most the cap. */
+  protected compareWith(tickers: string[]): void {
+    this.setCompared(addTickers(this.symbol(), [], tickers));
   }
 
   /** Keep the compared tickers in the address, so a link reopens the same chart. */

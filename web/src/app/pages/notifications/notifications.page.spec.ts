@@ -173,6 +173,9 @@ describe('NotificationsPage', () => {
     const { el } = await render({ items: [], unread_count: 0 });
     expect(el.textContent).toContain('No notifications yet');
     expect(el.textContent).toContain('order fills');
+    // Nothing to filter or mark yet: the inbox tools stay out of the way.
+    expect(button(el, 'Mark all read')).toBeFalsy();
+    expect(button(el, 'Unread only')).toBeFalsy();
   });
 
   it('pages to older items with before_id', async () => {

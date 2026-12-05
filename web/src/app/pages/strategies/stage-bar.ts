@@ -237,18 +237,43 @@ interface NextStep {
       align-items: center;
       min-height: var(--touch-min);
     }
-    /* Phones: two by two, each stage keeping its detail line, as before the
-       redesign (old stage-bar.ts:219). The track runs only within a row. */
+    /* Phones: one vertical track, top to bottom, each stage keeping its
+       detail line (old stage-bar.ts:219). A two by two grid broke the track
+       between rows, so the order no longer read as a ladder. */
     @include bp.phone {
       .stages {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-3);
+        grid-template-columns: minmax(0, 1fr);
       }
-      .stages li:nth-child(2n)::before {
-        display: none;
+      .stages li {
+        grid-template-columns: 14px minmax(0, 1fr);
+        gap: 0 var(--space-3);
+        padding: 0 0 var(--space-3);
+      }
+      .stages li:last-child {
+        padding-bottom: 0;
+      }
+      .stages li::before {
+        top: 14px;
+        bottom: 0;
+        left: 6px;
+        right: auto;
+        width: 2px;
+        height: auto;
+      }
+      .dot {
+        margin-top: 2px;
+      }
+      .stage-text {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: baseline;
+        gap: 0 var(--space-2);
       }
       .stage-label {
         font-size: var(--text-sm);
+        white-space: nowrap;
+      }
+      .stage-detail {
+        max-width: none;
       }
       .next .btn {
         width: 100%;

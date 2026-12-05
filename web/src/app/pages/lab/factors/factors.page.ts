@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   linkedSignal,
   resource,
+  type Signal,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -27,6 +29,46 @@ import {
 } from './factor-requests';
 
 type Kind = 'expression' | 'fundamental';
+
+const COLUMNS: readonly TableColumn<FactorView>[] = [
+  { key: 'id', label: 'Factor', mobile: 'title', help: false },
+  {
+    key: 'description',
+    label: 'What it measures',
+    sortable: false,
+    mobile: 'inline',
+    wrap: true,
+    help: false,
+  },
+  { key: 'set', label: 'Set', value: (f) => f.set ?? 'Formula', help: false },
+  { key: 'family', label: 'Family', help: false },
+  {
+    key: 'direction',
+    label: 'Better when',
+    value: (f) => directionText(f.direction).replace(' is better', ''),
+    mobile: 'hide',
+    help: false,
+  },
+  {
+    key: 'lookback_bars',
+    label: 'Needs',
+    value: (f) => historyText(f.lookback_bars),
+    mobile: 'hide',
+    help: false,
+  },
+];
+
+/** True while the media query matches; follows resizes and rotations. */
+function mediaSignal(query: string): Signal<boolean> {
+  const list = typeof matchMedia === 'function' ? matchMedia(query) : null;
+  const matches = signal(list?.matches ?? false);
+  if (list) {
+    const onChange = (e: MediaQueryListEvent) => matches.set(e.matches);
+    list.addEventListener('change', onChange);
+    inject(DestroyRef).onDestroy(() => list.removeEventListener('change', onChange));
+  }
+  return matches.asReadonly();
+}
 
 /**
  * The factor library: every factor Stonks can compute, searchable and
@@ -59,10 +101,19 @@ type Kind = 'expression' | 'fundamental';
 
     <section class="panel" aria-labelledby="factors-title">
       <div class="panel-head">
-        <h2 id="factors-title">Factor library</h2>
-        @if (lastCatalog(); as c) {
-          <span class="count num">{{ shown().length }} of {{ visibleCount() }}</span>
-        }
+        <h2 id="factors-title">
+          Factor library
+          @if (lastCatalog()) {
+            <span class="count"
+              >{{
+                shown().length === visibleCount()
+                  ? visibleCount()
+                  : shown().length + ' of ' + visibleCount()
+              }}
+              <span class="visually-hidden">factors</span></span
+            >
+          }
+        </h2>
       </div>
       <div class="panel-body">
         <p class="lead">
@@ -115,14 +166,6 @@ type Kind = 'expression' | 'fundamental';
               }
             </select>
           </div>
-          <label class="check research">
-            <input
-              type="checkbox"
-              [checked]="showResearch()"
-              (change)="showResearch.set($any($event.target).checked)"
-            />
-            Show research sets
-          </label>
           <div class="field">
             <label for="factor-kind">Kind</label>
             <select
@@ -139,6 +182,14 @@ type Kind = 'expression' | 'fundamental';
               </option>
             </select>
           </div>
+          <label class="check research">
+            <input
+              type="checkbox"
+              [checked]="showResearch()"
+              (change)="showResearch.set($any($event.target).checked)"
+            />
+            Show research sets
+          </label>
         </form>
 
         @if (catalog.error(); as err) {
@@ -159,13 +210,15 @@ type Kind = 'expression' | 'fundamental';
           <app-data-table
             caption="Factors in the library"
             [rows]="shown()"
-            [columns]="columns"
+            [columns]="columns()"
             [rowKey]="key"
             [pageSize]="50"
             [busy]="catalog.isLoading()"
           >
             <ng-template appCell="id" [appCellOf]="shown()" let-f>
-              <a class="cell-link mono" [routerLink]="['/lab/factors', f.id]">{{ f.id }}</a>
+              <a class="table-link cell-link mono" [routerLink]="['/lab/factors', f.id]">{{
+                f.id
+              }}</a>
             </ng-template>
           </app-data-table>
         }
@@ -176,15 +229,30 @@ type Kind = 'expression' | 'fundamental';
   styles: `
     @use 'breakpoints' as bp;
     app-data-plan-note {
-      margin-bottom: var(--space-4);
+      display: block;
+      margin-bottom: var(--space-6);
     }
+    /* Search, set, family and kind in one row on desktop, two on tablet,
+       one column on phones; the research switch sits on its own line. */
     .filters {
+      display: grid;
+      gap: var(--space-3) var(--space-4);
+      align-items: end;
+      margin-bottom: var(--space-5);
       @include bp.from-tablet {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       @include bp.from-desktop {
         grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
       }
+      .field {
+        margin: 0;
+      }
+    }
+    .research {
+      grid-column: 1 / -1;
+      justify-self: start;
+      min-height: var(--touch-min);
     }
     .mono {
       font-family: var(--font-mono);
@@ -243,26 +311,11 @@ export class FactorsPage {
   protected readonly visibleCount = computed(() => this.visible().length);
 
   protected readonly key = (f: FactorView) => f.id;
-  protected readonly columns: TableColumn<FactorView>[] = [
-    { key: 'id', label: 'Factor', mobile: 'title', help: false },
-    { key: 'description', label: 'What it measures', sortable: false, help: false },
-    { key: 'set', label: 'Set', value: (f) => f.set ?? 'Formula', help: false },
-    { key: 'family', label: 'Family', help: false },
-    {
-      key: 'direction',
-      label: 'Better when',
-      value: (f) => directionText(f.direction).replace(' is better', ''),
-      mobile: 'hide',
-      help: false,
-    },
-    {
-      key: 'lookback_bars',
-      label: 'Needs',
-      value: (f) => historyText(f.lookback_bars),
-      mobile: 'hide',
-      help: false,
-    },
-  ];
+  /** Tablets (768 to 1099px): the table drops Set and Family, which the filters above carry. */
+  private readonly tablet = mediaSignal('(min-width: 768px) and (max-width: 1099.98px)');
+  protected readonly columns = computed(() =>
+    this.tablet() ? COLUMNS.filter((c) => c.key !== 'set' && c.key !== 'family') : COLUMNS,
+  );
 
   protected setFilter(name: 'set' | 'family' | 'kind', value: string): void {
     void this.router.navigate([], {

@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
+from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
 
@@ -21,8 +22,10 @@ def test_first_sign_in_enrols_totp_then_signs_in_with_a_code(browse, stack, view
     person = stack.add_person("trader", f"new-{viewport}@e2e.test", f"New {viewport.title()}")
     v: Visit = browse()
     page = v.go("/")
-    expect(page).to_have_url(re.compile(r"/login"))
-    v.check_page("login")
+    # Signed out, the console opens on the landing page, which takes the
+    # password and hands the second factor to /login.
+    expect(page).to_have_url(re.compile(r"/landing"))
+    v.check_page("landing")
 
     page.get_by_label("Email").fill(person.email)
     page.get_by_label("Password").fill(person.password)
@@ -200,7 +203,7 @@ def test_lab_run_with_quick_preset_shows_results(browse, stack, viewport):
     if more.count():
         more.click()
     form.get_by_role("radio", name=re.compile(r"^Momentum\b")).check()
-    page.locator("#lr-tickers").fill("AAA.US,BBB.US,CCC.US")
+    add_tickers(page.locator("#lr-tickers-input"), ["AAA.US", "BBB.US", "CCC.US"])
     start = stack.market_end.replace(year=stack.market_end.year - 1)
     page.locator("#lr-start").fill(start.isoformat())
     page.locator("#lr-end").fill(stack.market_end.isoformat())
@@ -301,7 +304,7 @@ def run_real_tick(v: Visit, as_of: str, ticker: str) -> None:
     page = v.go("/orders/ticks")
     page.get_by_label("Dry run").uncheck()
     page.get_by_label("As of").fill(as_of)
-    page.get_by_role("textbox", name="Tickers", exact=True).fill(ticker)
+    add_tickers(ticker_field(page), [ticker])
     page.get_by_role("button", name="Start paper run", exact=True).click()
     dialog = page.get_by_role("dialog", name="Trading run ticket")
     dialog.get_by_role("textbox").fill("simulated")

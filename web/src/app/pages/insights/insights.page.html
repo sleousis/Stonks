@@ -186,10 +186,14 @@
             <app-loading-state label="Loading monthly returns" [rows]="2" />
           </div>
         } @else if (!hasMonths()) {
-          <p class="section-body muted">
-            Each month gets a return once the portfolio has daily values in it. Deposits and
-            withdrawals never count as return.
-          </p>
+          <div class="section-body">
+            <app-empty-state
+              compact
+              icon="chart"
+              title="No monthly returns yet"
+              message="Each month gets a return once the portfolio has daily values in it. Deposits and withdrawals never count as return."
+            />
+          </div>
         } @else {
           <app-monthly-returns
             class="months"
@@ -330,7 +334,11 @@
             @let r = insights.value().risk;
             @let stats = r.holdings ?? r.history;
             @if (!stats) {
-              <p class="muted">Risk needs a few days of prices or portfolio values.</p>
+              <app-empty-state
+                compact
+                title="Not enough history yet"
+                message="Risk needs a few days of prices or portfolio values."
+              />
             } @else {
               <dl class="figures fact-rows">
                 <div>
@@ -369,12 +377,14 @@
                 <dd class="num">{{ pct(r.concentration.top5_weight) }}</dd>
               </div>
             </dl>
-            <p class="hint">
-              @if (r.holdings) {
-                Today's weights over the last year of prices.
-              }
-              On 19 days out of 20 a day's loss should be smaller than the likely worst day.
-            </p>
+            @if (stats) {
+              <p class="hint">
+                @if (r.holdings) {
+                  Today's weights over the last year of prices.
+                }
+                On 19 days out of 20 a day's loss should be smaller than the likely worst day.
+              </p>
+            }
           }
         </div>
       </section>
@@ -386,7 +396,9 @@
     <header class="section-head">
       <h2 id="history-title">Portfolio history</h2>
       @if (historyPage(); as p) {
-        <span class="muted num head-note">{{ p.total }} snapshots</span>
+        <span class="muted num head-note"
+          >{{ p.total }} {{ p.total === 1 ? 'snapshot' : 'snapshots' }}</span
+        >
       }
     </header>
     @let hp = historyPage();

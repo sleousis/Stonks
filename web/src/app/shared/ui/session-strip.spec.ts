@@ -435,8 +435,8 @@ describe('SessionStrip', () => {
       const picked = el.querySelector<HTMLInputElement>('input[name="kill-sheet-scope"]:checked')!;
       expect(picked.value).toBe('portfolio');
       expect(picked.closest('label')!.textContent).toContain('Main book');
-      // The stamp sits by the button, the reason is filled in.
-      expect(el.querySelector('.kill-form .sheet-actions .stamp')!.textContent).toContain('PAPER');
+      // The stamp sits by the title, the reason is filled in.
+      expect(el.querySelector('.kill-form .kill-head .stamp')!.textContent).toContain('PAPER');
       expect(el.querySelector<HTMLInputElement>('#kill-sheet-reason')!.value).toBe(
         DEFAULT_KILL_REASON,
       );
@@ -527,7 +527,7 @@ describe('SessionStrip', () => {
       expect(stop.classList).toContain('live');
       stop.click();
       fixture.detectChanges();
-      expect(el.querySelector('.kill-form .sheet-actions .stamp')!.textContent).toContain('LIVE');
+      expect(el.querySelector('.kill-form .kill-head .stamp')!.textContent).toContain('LIVE');
     });
 
     it('lets admins stop every portfolio; viewers never see the control', async () => {

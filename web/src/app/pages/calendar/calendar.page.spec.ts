@@ -12,6 +12,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { isoDay } from '../../core/format/format';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
 import { CALENDAR_VIEW_KEY, CalendarPage } from './calendar.page';
 import { addDays } from './calendar-view';
 import { provideFakeDataCoverage } from '../../../testing/fake-data-coverage';
@@ -303,11 +304,7 @@ describe('CalendarPage', () => {
     expect(el.textContent).toContain('Name some tickers');
     http.expectNone((r) => r.url === '/api/calendars');
 
-    const input = el.querySelector<HTMLInputElement>('#cal-tickers')!;
-    input.value = 'msft.us nvda.us';
-    input.dispatchEvent(new Event('input'));
-    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
+    setTickers(fixture, 'cal-tickers', ['MSFT.US', 'NVDA.US']);
     const req = await nextRequest(http, '/api/calendars');
     expect(qs(req).get('scope')).toBe('tickers');
     expect(qs(req).get('tickers')).toBe('MSFT.US,NVDA.US');
@@ -364,7 +361,8 @@ describe('CalendarPage', () => {
     req.flush(view({ scope: 'tickers' }));
     await settle(fixture);
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector<HTMLInputElement>('#cal-tickers')!.value).toBe('AAPL.US');
+    expect(el.querySelector('#cal-tickers-input')!.getAttribute('role')).toBe('combobox');
+    expect([...el.querySelectorAll('.ti-chip-id')].map((c) => c.textContent)).toEqual(['AAPL.US']);
   });
 
   it('opens on the releases of one country (the economic alert link)', async () => {

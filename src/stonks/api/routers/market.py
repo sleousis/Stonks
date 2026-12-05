@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 
-from stonks.api.deps import PageDep, ServicesDep, needs
-from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.app.indices import IndexMembersView, IndexView
 from stonks.app.market import (
     DEFAULT_BAR_LIMIT,
     MAX_BAR_LIMIT,
@@ -29,10 +30,57 @@ def list_instruments(
     page: PageDep,
     q: Annotated[str | None, Query(max_length=100, description="id or name substring")] = None,
     asset_class: AssetClass | None = None,
+    include_delisted: Annotated[
+        bool, Query(description="Also return delisted instruments (after listed ones).")
+    ] = False,
+    exchange: Annotated[
+        str | None, Query(max_length=32, description="Only this exchange code, e.g. US.")
+    ] = None,
 ) -> Page[InstrumentView]:
+    """Instruments by id or name, best match first: the exact id, then the
+    code before the dot (``aapl`` finds ``AAPL.US``), an id prefix, a name
+    word prefix, then any substring. Delisted names are left out unless
+    ``include_delisted``."""
     return services.market.instruments(
-        q=q, asset_class=asset_class, limit=page.limit, offset=page.offset
+        q=q,
+        asset_class=asset_class,
+        exchange=exchange,
+        include_delisted=include_delisted,
+        limit=page.limit,
+        offset=page.offset,
     )
+
+
+@router.get("/indices", response_model=list[IndexView], operation_id="listIndices")
+def list_indices(services: ServicesDep) -> list[IndexView]:
+    """Indices to add tickers from: every index whose history is stored,
+    with its member count today, then the indices a source can fetch
+    (``stored`` false: reading their members uses vendor calls once)."""
+    return services.indices.list()
+
+
+_FETCH_RESPONSES: dict[int | str, dict[str, object]] = {
+    403: {"model": ProblemDetails, "description": "Fetching the index needs lab.run"},
+    502: {"model": ProblemDetails, "description": "The index source failed"},
+}
+
+
+@router.get(
+    "/indices/{index_id}/members",
+    response_model=IndexMembersView,
+    operation_id="getIndexMembers",
+    responses=_FETCH_RESPONSES,
+)
+def get_index_members(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    index_id: Annotated[str, Path(max_length=64, pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")],
+    as_of: Annotated[date | None, Query(description="Members on this day. Default: today.")] = None,
+) -> IndexMembersView:
+    """The index's members on a day, from the stored history. An index
+    that is not stored yet is fetched from its source and stored first,
+    which needs ``lab.run`` (403 otherwise, 502 when the source fails)."""
+    return services.indices.members(index_id, principal, as_of=as_of)
 
 
 @router.get("/bars", response_model=BarSeries, operation_id="getBars")

@@ -61,12 +61,15 @@ export interface ChainCell {
   help: string | false;
   /** Kept on phones: bid, ask and delta. */
   phone: boolean;
+  /** Kept on tablets when both sides show: bid, ask, IV and delta. */
+  tablet: boolean;
   show: (row: OptionChainRow) => string;
   /** The raw number, for sorting by this column. */
   value: (row: OptionChainRow) => number | null;
 }
 
 const PHONE_FIELDS: readonly Field[] = ['bid', 'ask', 'delta'];
+const TABLET_FIELDS: readonly Field[] = ['bid', 'ask', 'iv', 'delta'];
 
 function chainCells(side: 'call' | 'put', prefix: string): ChainCell[] {
   return FIELDS.map((f) => ({
@@ -77,6 +80,7 @@ function chainCells(side: 'call' | 'put', prefix: string): ChainCell[] {
     short: f.label,
     help: f.help,
     phone: PHONE_FIELDS.includes(f.key),
+    tablet: TABLET_FIELDS.includes(f.key),
     show: (row: OptionChainRow) => {
       const q: OptionQuoteView | null | undefined = row[side];
       return f.show(q ? (q[f.key] ?? null) : null);
@@ -97,6 +101,19 @@ export function chainLayout(side: ChainSide): { calls: ChainCell[]; puts: ChainC
   if (side === 'calls') return { calls: [], puts: chainCells('call', '') };
   if (side === 'puts') return { calls: [], puts: chainCells('put', '') };
   return { calls: chainCells('call', 'Call').reverse(), puts: chainCells('put', 'Put') };
+}
+
+/**
+ * The explained columns a phone keeps (both sides: bid, ask, delta; one
+ * side adds IV), once each. The header tips do not fit on a phone, so the
+ * page lists these under the chain instead.
+ */
+export function phoneColumnTerms(side: ChainSide): { label: string; term: string }[] {
+  const keep: readonly Field[] = side === 'both' ? PHONE_FIELDS : TABLET_FIELDS;
+  return FIELDS.filter((f) => keep.includes(f.key) && f.help).map((f) => ({
+    label: f.label,
+    term: f.help as string,
+  }));
 }
 
 /** A chain sort: a column key (`strike` or `call:bid`) and a direction. */

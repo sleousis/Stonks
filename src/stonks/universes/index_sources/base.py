@@ -9,6 +9,7 @@ Adapters are discovered from this package by ``source_id``.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from typing import ClassVar
 
 from stonks.universes.base import IndexHistory
@@ -20,8 +21,17 @@ class IndexSourceError(RuntimeError):
 
 class IndexSource(ABC):
     source_id: ClassVar[str]
-    #: Index codes this source serves (e.g. ``("sp500",)``).
+    #: Index codes this source serves (e.g. ``("sp500",)``). Empty when
+    #: the source serves any code its vendor lists.
     index_ids: ClassVar[tuple[str, ...]]
+    #: Display names of the indices to offer in pickers. A source whose
+    #: ``index_ids`` is empty offers only these.
+    index_names: ClassVar[Mapping[str, str]] = {}
+    #: Lower first: the source tried first when several serve one index.
+    priority: ClassVar[int] = 100
+    #: The data source (``stonks.ingest.sources``) this adapter reads
+    #: through, built from the app's settings; ``None`` when it needs none.
+    data_source_id: ClassVar[str | None] = None
 
     @abstractmethod
     def fetch(self, index_id: str) -> IndexHistory:

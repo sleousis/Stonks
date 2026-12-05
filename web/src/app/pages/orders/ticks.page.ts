@@ -19,21 +19,11 @@ import { DateTimePipe, DayPipe } from '../../shared/format.pipes';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { TickModeTag } from './tick-mode';
 import { TickRunner } from './tick-runner';
-import { tickOutcome } from './tick-summary';
+import { TICK_STATUSES, tickOutcome, tickStatusLabel } from './tick-summary';
 
 const PAGE_SIZE = 25;
 
-/** One word per run state, as docs/design/vocabulary.md says (M5). */
-const TICK_STATUSES = [
-  { value: 'ok', label: 'Done' },
-  { value: 'partial', label: 'Partly done' },
-  { value: 'error', label: 'Failed' },
-  { value: 'running', label: 'Running' },
-];
-
-export function tickStatusLabel(status: string): string {
-  return TICK_STATUSES.find((s) => s.value === status)?.label ?? status;
-}
+export { tickStatusLabel } from './tick-summary';
 
 /**
  * Trading run history (server paged, filter by status) and the runner. Each
@@ -188,7 +178,7 @@ export class TicksPage {
       value: (t) => t.as_of ?? t.started_at,
     },
     { key: 'started_at', label: 'Ran at', format: 'datetime', mobile: 'hide' },
-    { key: 'status', label: 'Status' },
+    { key: 'status', label: 'Status', mobile: 'inline' },
     {
       key: 'orders',
       label: 'Orders',

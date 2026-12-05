@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import type { UniverseView, WatchlistView } from '../../../api/models';
+import { TickerInput } from '../../../shared/ui/ticker-input/ticker-input';
+import { parseTickers } from '../lab-requests';
 import type { Basket, BasketKind } from './factor-requests';
 
 /**
@@ -13,6 +16,7 @@ import type { Basket, BasketKind } from './factor-requests';
 @Component({
   selector: 'app-basket-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, TickerInput],
   template: `
     @let b = basket();
     <fieldset class="basket">
@@ -33,23 +37,31 @@ import type { Basket, BasketKind } from './factor-requests';
       </div>
       @switch (b.kind) {
         @case ('universe') {
-          <div class="field">
-            <label [for]="idPrefix() + '-universe'">Universe</label>
-            <select
-              class="input"
-              [id]="idPrefix() + '-universe'"
-              [attr.aria-invalid]="!!error()"
-              [attr.aria-describedby]="idPrefix() + '-basket-hint'"
-              (change)="set({ universeId: $any($event.target).value })"
-            >
-              <option value="" [selected]="!b.universeId">Pick a universe</option>
-              @for (u of universes(); track u.id) {
-                <option [value]="u.id" [selected]="u.id === b.universeId">
-                  {{ universeLabel(u) }}
-                </option>
-              }
-            </select>
-          </div>
+          @if (universesReady() && universes().length === 0) {
+            <p class="none" [id]="idPrefix() + '-universe-none'">
+              No universes yet.
+              <a routerLink="/universes">Make one on the Universes page</a>, or pick a watchlist or
+              tickers.
+            </p>
+          } @else {
+            <div class="field">
+              <label [for]="idPrefix() + '-universe'">Universe</label>
+              <select
+                class="input"
+                [id]="idPrefix() + '-universe'"
+                [attr.aria-invalid]="!!error()"
+                [attr.aria-describedby]="idPrefix() + '-basket-hint'"
+                (change)="set({ universeId: $any($event.target).value })"
+              >
+                <option value="" [selected]="!b.universeId">Pick a universe</option>
+                @for (u of universes(); track u.id) {
+                  <option [value]="u.id" [selected]="u.id === b.universeId">
+                    {{ universeLabel(u) }}
+                  </option>
+                }
+              </select>
+            </div>
+          }
         }
         @case ('watchlist') {
           <div class="field">
@@ -71,27 +83,24 @@ import type { Basket, BasketKind } from './factor-requests';
           </div>
         }
         @case ('tickers') {
-          <div class="field">
-            <label [for]="idPrefix() + '-tickers'">Tickers</label>
-            <textarea
-              class="input"
-              rows="2"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="AAPL.US, MSFT.US, NVDA.US"
-              [id]="idPrefix() + '-tickers'"
-              [value]="b.tickers"
-              [attr.aria-invalid]="!!error()"
-              [attr.aria-describedby]="idPrefix() + '-basket-hint'"
-              (input)="set({ tickers: $any($event.target).value })"
-            ></textarea>
-          </div>
+          <app-ticker-input
+            label="Tickers"
+            placeholder="Ticker or name, or paste a list"
+            [idPrefix]="idPrefix() + '-tickers'"
+            [tickers]="tickerList()"
+            [error]="error() || null"
+            [hint]="error() ? null : hint()"
+            (tickersChange)="set({ tickers: $event.join(', ') })"
+          />
         }
       }
-      @if (error(); as e) {
-        <span class="error" [id]="idPrefix() + '-basket-hint'">{{ e }}</span>
-      } @else {
-        <span class="hint" [id]="idPrefix() + '-basket-hint'">{{ hint() }}</span>
+      <!-- The ticker field shows its own hint and error. -->
+      @if (b.kind !== 'tickers') {
+        @if (error(); as e) {
+          <span class="error" [id]="idPrefix() + '-basket-hint'">{{ e }}</span>
+        } @else if (!(b.kind === 'universe' && universesReady() && universes().length === 0)) {
+          <span class="hint" [id]="idPrefix() + '-basket-hint'">{{ hint() }}</span>
+        }
       }
     </fieldset>
   `,
@@ -110,6 +119,16 @@ import type { Basket, BasketKind } from './factor-requests';
       margin-bottom: var(--space-1);
       font-size: var(--text-sm);
       font-weight: var(--weight-medium);
+    }
+    .none {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--ink-2);
+      a {
+        display: inline-block;
+        padding-block: var(--space-3);
+        margin-block: calc(-1 * var(--space-3));
+      }
     }
     .kinds {
       display: flex;
@@ -136,8 +155,12 @@ export class BasketPicker {
   readonly basket = input.required<Basket>();
   readonly universes = input<readonly UniverseView[]>([]);
   readonly watchlists = input<readonly WatchlistView[]>([]);
+  /** The universe list has loaded, so an empty list means none exist. */
+  readonly universesReady = input(false);
   readonly error = input<string | null | undefined>(null);
   readonly basketChange = output<Basket>();
+
+  protected readonly tickerList = computed(() => parseTickers(this.basket().tickers));
 
   protected readonly kinds: readonly { id: BasketKind; label: string }[] = [
     { id: 'universe', label: 'Universe' },
@@ -157,7 +180,7 @@ export class BasketPicker {
       case 'watchlist':
         return 'Today’s tickers of the list. Past members are not included.';
       case 'tickers':
-        return 'Separate with commas or spaces. Rankings need about 10 names or more.';
+        return 'Rankings need about 10 names or more. Add from a list or an index to start fast.';
     }
   }
 

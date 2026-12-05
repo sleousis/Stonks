@@ -83,4 +83,30 @@ describe('FillsPage', () => {
     expect(text).toContain('real trading run');
     expect(text).not.toContain(';');
   });
+
+  it('folds the filters behind a Filter button on phones, counting the ones set', async () => {
+    const fixture = TestBed.createComponent(FillsPage);
+    fixture.componentRef.setInput('tick', 't1');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/orders/fills')).flush({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+    });
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const toggle = el.querySelector<HTMLButtonElement>('button.filter-toggle')!;
+    const form = el.querySelector('#fills-filters')!;
+    expect(toggle.getAttribute('aria-controls')).toBe('fills-filters');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.querySelector('.count-badge')?.textContent?.trim()).toBe('1');
+    expect(form.classList).not.toContain('always');
+    expect(form.classList).not.toContain('open');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(form.classList).toContain('open');
+  });
 });

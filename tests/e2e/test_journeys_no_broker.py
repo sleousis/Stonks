@@ -28,6 +28,7 @@ from tests.e2e.conftest import RESULTS_DIR, Visit
 from tests.e2e.fake_telegram import LOG_ENV, read_sent
 from tests.e2e.stack import DEFAULT_DIST, Stack, build_stack, start_server, stop_server
 from tests.e2e.test_journeys import fill_status_dialog
+from tests.e2e.ticker_field import add_tickers
 
 pytestmark = pytest.mark.e2e
 
@@ -111,7 +112,9 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     expect(page.locator("#new-name")).to_have_value(name)
     page.get_by_role("button", name="Create draft").click()
     page.get_by_role("tab", name=re.compile("Test")).click()
-    page.locator("#t-tickers").fill("AAA.US, BBB.US, CCC.US")
+    # The starter set fills the field: clear it, then add ours.
+    page.locator("app-draft-test").get_by_role("button", name="Clear all").click()
+    add_tickers(page.locator("#t-tickers-input"), ["AAA.US", "BBB.US", "CCC.US"])
     start = stack.market_end.replace(year=stack.market_end.year - 1)
     page.locator("#t-start").fill(start.isoformat())
     page.locator("#t-end").fill(stack.market_end.isoformat())

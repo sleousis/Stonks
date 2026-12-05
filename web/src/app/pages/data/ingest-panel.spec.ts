@@ -1,5 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import type { DataSourceInfo, Job } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -9,6 +10,7 @@ import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers, setUnresolved } from '../../../testing/ticker-field';
 import { IngestPanel } from './ingest-panel';
 
 const SOURCES: DataSourceInfo[] = [
@@ -49,7 +51,7 @@ describe('IngestPanel', () => {
   }
 
   function submit(): void {
-    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true }));
     fixture.detectChanges();
   }
 
@@ -58,6 +60,7 @@ describe('IngestPanel', () => {
       providers: [
         ...provideApi(),
         provideHttpClientTesting(),
+        provideRouter([]),
         // No event stream in tests: the jobs service falls back to polling.
         { provide: JOB_FETCH, useValue: () => Promise.reject(new Error('no stream')) },
         { provide: JOB_POLL_MS, useValue: 1 },
@@ -82,7 +85,7 @@ describe('IngestPanel', () => {
 
   /** Fill the form, confirm, and bring the job to `succeeded`. */
   async function runToSuccess(): Promise<void> {
-    set('ingest-tickers', 'aapl.us');
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
     submit();
     await tick();
     confirm.request()!.resolve(true);
@@ -95,13 +98,13 @@ describe('IngestPanel', () => {
 
   it('a trader sees why Update data is off and nothing is asked', async () => {
     await setup(TRADER);
-    const button = el.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const button = el.querySelector<HTMLButtonElement>('.actions button[type=submit]')!;
     expect(button.disabled).toBe(true);
     expect(el.querySelector('.permission-note')?.textContent).toContain('Admins only.');
     // Picking a data vendor is an admin choice: others never see it.
     expect(el.querySelector('#ingest-source')).toBeNull();
     expect(el.textContent).not.toContain('API token');
-    set('ingest-tickers', 'aapl.us');
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
     submit();
     await tick();
     expect(confirm.request()).toBeNull();
@@ -133,7 +136,7 @@ describe('IngestPanel', () => {
   });
 
   it('cancel asks first ("Cancel update" / "Keep running") and only then cancels', async () => {
-    set('ingest-tickers', 'aapl.us');
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
     submit();
     await tick();
     confirm.request()!.resolve(true);
@@ -194,8 +197,27 @@ describe('IngestPanel', () => {
     http.verify();
   });
 
+  it('a form inside the ticker field never starts the update', async () => {
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
+    const inner = el.querySelector('app-ticker-input form')!;
+    inner.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    expect(confirm.request()).toBeNull();
+    http.verify();
+  });
+
+  it('waits while a typed code matches no instrument', async () => {
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
+    setUnresolved(fixture, 'ingest-tickers', ['ZZZQ']);
+    submit();
+    await tick();
+    expect(el.textContent).toContain('No instrument matches ZZZQ. Fix the spelling or remove it.');
+    expect(confirm.request()).toBeNull();
+    http.verify();
+  });
+
   it('asks before starting and sends nothing when cancelled', async () => {
-    set('ingest-tickers', 'aapl.us');
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
     submit();
     await tick();
     const request = confirm.request()!;
@@ -209,7 +231,7 @@ describe('IngestPanel', () => {
   it('starts the ingest after confirming and follows the job to its result', async () => {
     const toasts = TestBed.inject(ToastService);
     set('ingest-source', 'yahoo');
-    set('ingest-tickers', 'aapl.us msft.us');
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US', 'MSFT.US']);
     set('ingest-since', '2026-01-02');
     submit();
     await tick();
@@ -230,7 +252,9 @@ describe('IngestPanel', () => {
     post.flush(job('queued'), { status: 202, statusText: 'Accepted' });
     await tick();
     fixture.detectChanges();
-    expect(el.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+    expect(el.querySelector<HTMLButtonElement>('.actions button[type=submit]')!.disabled).toBe(
+      true,
+    );
 
     (await nextRequest(http, '/api/jobs/job_1')).flush(job('running', 0.5));
     await tick(5);
@@ -252,12 +276,14 @@ describe('IngestPanel', () => {
     expect(el.querySelector('app-job-progress')).not.toBeNull();
     expect(el.textContent).toContain('Updated 2 tickers.');
     expect(toasts.toasts().some((t) => t.message === 'Updated 2 tickers.')).toBe(true);
-    expect(el.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);
+    expect(el.querySelector<HTMLButtonElement>('.actions button[type=submit]')!.disabled).toBe(
+      false,
+    );
   });
 
   it('sends the interval for intraday and asks for one first', async () => {
     set('ingest-kind', 'intraday');
-    set('ingest-tickers', 'AAPL.US');
+    setTickers(fixture, 'ingest-tickers', ['AAPL.US']);
     submit();
     await tick();
     expect(el.textContent).toContain('Choose an interval for intraday bars.');

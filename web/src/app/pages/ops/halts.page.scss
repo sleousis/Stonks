@@ -26,7 +26,7 @@
   align-items: start;
   gap: var(--space-3) var(--space-4);
   padding: var(--space-4);
-  border-left: 3px solid var(--halt);
+  border: 1px solid var(--halt-rule);
   border-radius: var(--r-sheet);
   background: var(--down-soft);
 
@@ -143,8 +143,8 @@
 // session rail (UX-51).
 app-page-header.kill-on {
   display: block;
-  padding-left: var(--space-4);
-  border-left: 3px solid var(--halt);
+  margin-bottom: var(--space-6);
+  border-bottom: 2px solid var(--halt);
 }
 
 // The folded Stop trading card while a kill switch already covers the

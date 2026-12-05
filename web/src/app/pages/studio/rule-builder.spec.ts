@@ -1,6 +1,10 @@
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { RSI_TEMPLATE_SPEC, SCHEMA } from '../../../testing/studio-fixtures';
+import { setTickers } from '../../../testing/ticker-field';
+import { provideApi } from '../../api/provide-api';
 import { RuleBuilder } from './rule-builder';
 import {
   type GroupNode,
@@ -15,7 +19,10 @@ describe('RuleBuilder', () => {
   let el: HTMLElement;
 
   function setup(spec: RuleSpecDoc, issues: IssueMap = {}): void {
-    TestBed.configureTestingModule({ imports: [RuleBuilder] });
+    TestBed.configureTestingModule({
+      imports: [RuleBuilder],
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
     fixture = TestBed.createComponent(RuleBuilder);
     fixture.componentRef.setInput('spec', spec);
     fixture.componentRef.setInput('kinds', indicatorKindsFromSchema(SCHEMA));
@@ -72,7 +79,7 @@ describe('RuleBuilder', () => {
     change(el.querySelector('#rb-rank-order'), 'desc');
     change(el.querySelector('#rb-alloc'), '50');
     change(el.querySelector('#rb-sl'), '5');
-    change(el.querySelector('#rb-tickers'), 'aapl.us, msft.us');
+    setTickers(fixture, 'rb-tickers', ['AAPL.US', 'MSFT.US']);
     (el.querySelector('.chip input[type=checkbox]:not(:checked)') as HTMLInputElement).click();
     fixture.detectChanges();
 
@@ -139,7 +146,7 @@ describe('RuleBuilder', () => {
 
     // Negate the first comparison, then make its right side a number.
     const first = entryTree().querySelector('.children > li') as HTMLElement;
-    button('Is not', first).click();
+    button('Turn into “is not”', first).click();
     fixture.detectChanges();
     expect(entry().conditions[0]).toMatchObject({ type: 'not', condition: { type: 'compare' } });
 

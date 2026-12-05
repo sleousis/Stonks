@@ -114,6 +114,48 @@ export function splitChecks(checks: readonly HealthCheckView[]): {
   return { freshness, other };
 }
 
+/** How many checks of the report each part of the page shows. */
+export interface CheckGroups {
+  /** The System checks list. */
+  system: number;
+  /** One per ticker, in Data freshness. */
+  freshness: number;
+  /** One per broker gateway, in the broker gateways panel. */
+  broker: number;
+  /** Passing checks with nothing to report, left out of every list. */
+  hidden: number;
+}
+
+/** Splits the report's checks the way `splitChecks` lays them out, so counts add up. */
+export function checkGroups(checks: readonly HealthCheckView[]): CheckGroups {
+  const groups: CheckGroups = { system: 0, freshness: 0, broker: 0, hidden: 0 };
+  for (const c of checks) {
+    if (c.name.startsWith(FRESHNESS_PREFIX)) groups.freshness++;
+    else if (c.name.startsWith(BROKER_PREFIX)) groups.broker++;
+    else if (idle(c)) groups.hidden++;
+    else groups.system++;
+  }
+  return groups;
+}
+
+/**
+ * Where the counted checks live on the page, in words, e.g.
+ * "6 system checks and 5 tickers in Data freshness." The parts add up to the
+ * headline's total; `null` when every check is a system check.
+ */
+export function checkGroupsText(g: CheckGroups): string | null {
+  if (!g.freshness && !g.broker && !g.hidden) return null;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const parts: string[] = [];
+  if (g.system) parts.push(plural(g.system, 'system check', 'system checks'));
+  if (g.freshness) parts.push(`${plural(g.freshness, 'ticker', 'tickers')} in Data freshness`);
+  if (g.broker)
+    parts.push(`${plural(g.broker, 'broker gateway', 'broker gateways')} in Broker gateways`);
+  if (g.hidden) parts.push(plural(g.hidden, 'idle check not listed', 'idle checks not listed'));
+  const last = parts.pop()!;
+  return `Counted: ${parts.length ? `${parts.join(', ')} and ${last}` : last}.`;
+}
+
 /**
  * The limit a check compares against, in words, from the report's
  * `[production.health]` thresholds; `null` when the API did not send it.

@@ -29,7 +29,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { runWord } from '../../core/schedule/run-status';
 import { kindLabel, sourceLabel } from '../data/data-labels';
-import { parseTickers } from '../data/ingest-request';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { GatewayPanel } from './gateway-panel';
 import {
   CHECK_ACTIONS,
@@ -45,6 +45,8 @@ import {
   checkTitle,
   plainDetail,
   splitChecks,
+  checkGroups,
+  checkGroupsText,
   worstLevel,
 } from './health-state';
 import { PriceCheckPanel } from './price-check-panel';
@@ -75,6 +77,7 @@ const RECENT_FAILURES = 10;
     ReconcilePanel,
     PriceCheckPanel,
     PermissionNote,
+    TickerInput,
   ],
   templateUrl: './health.page.html',
   styleUrl: './health.page.scss',
@@ -94,6 +97,12 @@ export class HealthPage {
 
   /** Tickers for the freshness checks; empty means the production universe. */
   protected readonly tickers = signal<string[]>([]);
+  /** The ticker field's value; Check makes it the report's tickers. */
+  protected readonly tickerDraft = signal<string[]>([]);
+  protected readonly tickerHint = computed(() => {
+    const limit = this.threshold('freshness');
+    return `Leave blank to check the tickers we trade.${limit ? ` ${limit} is fresh.` : ''}`;
+  });
 
   protected readonly report = resource({
     params: () => ({ tickers: this.tickers() }),
@@ -161,6 +170,11 @@ export class HealthPage {
       idle,
     };
   });
+
+  /** Where the headline's checks sit on the page, so the counts add up. */
+  protected readonly groupsNote = computed(() =>
+    this.report.hasValue() ? checkGroupsText(checkGroups(this.report.value().checks)) : null,
+  );
 
   protected readonly headline = computed(() => {
     const { total, critical, warning, idle } = this.counts();
@@ -277,12 +291,12 @@ export class HealthPage {
   protected readonly tickKey = (t: TickRun) => t.id;
   protected readonly dateTime = formatDateTime;
 
-  protected applyTickers(text: string): void {
-    this.tickers.set(parseTickers(text));
+  protected applyTickers(): void {
+    this.tickers.set([...this.tickerDraft()]);
   }
 
-  protected resetTickers(input: HTMLInputElement): void {
-    input.value = '';
+  protected resetTickers(): void {
+    this.tickerDraft.set([]);
     this.tickers.set([]);
   }
 

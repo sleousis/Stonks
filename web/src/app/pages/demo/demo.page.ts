@@ -60,9 +60,8 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
     } @else if (!demo.hasValue()) {
       <app-loading-state label="Loading the demo" [rows]="4" />
     } @else if (!view()?.exists) {
-      <section class="page-section">
+      <div class="start">
         <app-empty-state
-          compact
           title="See Stonks with sample data"
           message="Open a demo portfolio: five made-up holdings and a year of made-up prices. It never touches your real books, and you can remove it at any time."
         >
@@ -70,7 +69,7 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
             {{ busy() ? 'Opening…' : 'Open the demo' }}
           </button>
         </app-empty-state>
-      </section>
+      </div>
     } @else {
       @let d = view()!;
       <p class="band demo-band" role="note">

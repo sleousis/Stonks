@@ -332,6 +332,10 @@ def build_stack(
     market_end = market_end or last_business_day(datetime.now(UTC).date())
     server_env: dict[str, str] = {
         "STONKS_SECRET_KEYS": f"e2e:{generate_key()}",
+        # The server loads a developer's .env with override off: naming the
+        # data folder here keeps a STONKS_DATA_DIR in that file from pointing
+        # the journeys at a real lake.
+        "STONKS_DATA_DIR": str(data_dir),
         "STONKS_AUTH_COOKIE_SECURE": "false",
         "STONKS_CONNECTIONS_ENABLED_PROVIDERS": "fake",
         "STONKS_E2E_MARKET_END": market_end.isoformat(),

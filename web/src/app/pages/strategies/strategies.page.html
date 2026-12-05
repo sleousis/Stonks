@@ -169,7 +169,11 @@
         <app-status-pill [status]="s.status" />
       </ng-template>
       <ng-template appCell="curve" [appCellOf]="visible()" let-s>
-        <app-sparkline class="spark" [values]="s.curve" />
+        @if (s.curve && s.curve.length > 1) {
+          <app-sparkline class="spark" [values]="s.curve" />
+        } @else {
+          <span class="no-curve muted" aria-label="No trial curve yet">–</span>
+        }
       </ng-template>
       <ng-template appCell="paper_days" [appCellOf]="visible()" let-s>
         <app-days-ring [days]="s.paper_days" />

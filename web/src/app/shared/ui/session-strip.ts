@@ -482,23 +482,44 @@ function runTime(iso: string, now: number): string {
         min-height: var(--touch-min);
       }
     }
-    /* Phones: line 1 the portfolio and a red Stop, line 2 the session and run chips. */
+    /*
+     * Phones: line 1 the portfolio and a red Stop, line 2 one quiet status
+     * line (the session on the left, the next run on the right) as plain
+     * text on the ink, not two more boxes. The run link keeps a 44px target.
+     */
     @include bp.phone {
       .rail {
         flex-wrap: wrap;
-        gap: var(--space-2);
-        padding: var(--space-2) var(--space-4) 10px;
+        gap: 0 var(--space-2);
+        padding: var(--space-2) var(--space-4) 0;
+      }
+      .rail-chip.phase,
+      .rail-chip.next {
+        min-height: var(--touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+      }
+      .rail-chip.phase[data-phase='halted'] {
+        padding: 0 var(--space-2);
+        border-radius: var(--r-ctl);
+      }
+      .rail-chip.next {
+        margin-left: auto;
+        padding-left: var(--space-2);
       }
       /* Wide enough that only Stop fits beside it: the chips wrap below. */
       .pick {
         order: 1;
         flex: 1 0 calc(100% - 7rem);
         min-width: 0;
+        margin-bottom: var(--space-1);
       }
       .stop {
         order: 2;
         min-height: var(--touch-min);
         margin-left: auto;
+        margin-bottom: var(--space-1);
       }
       .stop:not(.resume) {
         border-color: var(--chrome-stop-line);

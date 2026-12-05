@@ -22,40 +22,16 @@
 }
 
 <div class="toolbar">
-  <form class="finder" role="search" (submit)="open($event)">
-    <label for="chart-ticker" class="visually-hidden">Ticker</label>
-    <span class="finder-field">
-      <svg
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.6"
-        aria-hidden="true"
-      >
-        <circle cx="7" cy="7" r="4.5" />
-        <path d="m10.5 10.5 3 3" />
-      </svg>
-      <input
-        id="chart-ticker"
-        class="input num"
-        type="search"
-        list="chart-suggestions"
-        placeholder="Ticker, e.g. AAPL.US"
-        autocomplete="off"
-        autocapitalize="characters"
-        spellcheck="false"
-        maxlength="40"
-        [value]="query()"
-        (input)="onQuery($any($event.target).value)"
-      />
-    </span>
-    <datalist id="chart-suggestions">
-      @for (s of suggestions(); track s) {
-        <option [value]="s"></option>
-      }
-    </datalist>
-    <button type="submit" class="btn btn-primary">Open chart</button>
-  </form>
+  <div class="finder" role="search">
+    <app-ticker-input
+      label="Open a chart"
+      idPrefix="chart-ticker"
+      placeholder="Ticker or name, e.g. AAPL"
+      [single]="true"
+      [tickers]="symbol() ? [symbol()] : []"
+      (tickersChange)="open($event)"
+    />
+  </div>
 
   @if (symbol()) {
     <div class="segmented" role="group" aria-label="Range">
@@ -191,67 +167,30 @@
     }
   </section>
 
-  <div class="analysis">
+  <div class="analysis" #analysis>
     <section class="page-section" aria-labelledby="compare-title">
       <header class="section-head">
         <h2 id="compare-title">Compare</h2>
         <span class="muted head-note">Rebased to 100</span>
       </header>
       <div class="section-body compare-body">
-        <form class="compare-form" (submit)="addCompare($event)">
-          <label for="compare-ticker" class="visually-hidden">Ticker to compare</label>
-          <input
-            id="compare-ticker"
-            class="input num"
-            type="search"
-            list="chart-suggestions"
-            placeholder="Add a ticker, e.g. SPY.US"
-            autocomplete="off"
-            autocapitalize="characters"
-            spellcheck="false"
-            maxlength="200"
-            [disabled]="compared().length >= maxCompared"
-            [value]="compareText()"
-            (input)="compareText.set($any($event.target).value)"
-          />
-          <button
-            type="submit"
-            class="btn"
-            [disabled]="compared().length >= maxCompared || !compareText().trim()"
-          >
-            Compare
-          </button>
-        </form>
-        @if (compared().length) {
-          <ul class="compared" aria-label="Tickers compared">
-            @for (t of compared(); track t) {
-              <li class="chip num">
-                {{ t }}
-                <button
-                  type="button"
-                  class="chip-remove"
-                  [attr.aria-label]="'Stop comparing ' + t"
-                  (click)="removeCompare(t)"
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    aria-hidden="true"
-                  >
-                    <path d="m4.5 4.5 7 7m0-7-7 7" />
-                  </svg>
-                </button>
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="hint">
-            Add up to {{ maxCompared }} tickers to see how they moved against {{ symbol() }} over
-            the same range.
-          </p>
-        }
+        <app-ticker-input
+          label="Ticker to compare"
+          idPrefix="compare-ticker"
+          placeholder="Add a ticker, e.g. SPY"
+          [max]="maxCompared"
+          [tickers]="compared()"
+          [hint]="
+            compared().length
+              ? null
+              : 'Add up to ' +
+                maxCompared +
+                ' tickers to see how they moved against ' +
+                symbol() +
+                ' over the same range.'
+          "
+          (tickersChange)="compareWith($event)"
+        />
         @if (comparison.error(); as err) {
           <app-error-state
             title="Could not load the comparison"

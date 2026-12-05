@@ -302,11 +302,13 @@
       <div class="panel-head">
         <h2 id="lab-history-title">Recent lab jobs</h2>
         <span class="head-tools">
-          <app-columns-picker
-            [columns]="shownHistoryColumns()"
-            storageKey="stonks.lab.jobs.columns"
-            (hiddenChange)="hiddenColumns.set($event)"
-          />
+          @if (history.hasValue() && history.value().length) {
+            <app-columns-picker
+              [columns]="shownHistoryColumns()"
+              storageKey="stonks.lab.jobs.columns"
+              (hiddenChange)="hiddenColumns.set($event)"
+            />
+          }
           <button
             type="button"
             class="btn btn-compact"

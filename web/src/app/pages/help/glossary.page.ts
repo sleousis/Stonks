@@ -19,9 +19,9 @@ import { PageHeader } from '../../shared/ui/page-header';
  * Every term the console explains, in one list with an anchor per term
  * (`/help/glossary#sharpe`). Help tips link here. Built from
  * `core/help/glossary.ts`, so a new metric shows up without touching this page.
- * From 1024px a sticky contents column sits on the left: the sections, the
+ * From 1100px a sticky contents column sits on the left: the sections, the
  * one in view marked and opened to its terms. Narrower screens get the
- * section pills on top instead.
+ * section pills instead, pinned under the header with the one in view marked.
  */
 @Component({
   selector: 'app-glossary-page',
@@ -96,12 +96,14 @@ import { PageHeader } from '../../shared/ui/page-header';
         No term matches "{{ query() }}". Try a shorter word.
       </p>
     } @else {
-      <nav class="filter-pills jump" aria-label="Glossary sections">
-        @for (g of groups(); track g.title) {
+      <nav #pills class="filter-pills jump" aria-label="Glossary sections">
+        @for (g of groups(); track g.title; let gi = $index) {
           <a
             class="filter-pill"
-            [href]="'/help/glossary#glossary-' + $index"
-            (click)="jump($event, 'glossary-' + $index)"
+            [class.on]="gi === active()"
+            [attr.aria-current]="gi === active() ? 'true' : null"
+            [href]="'/help/glossary#glossary-' + gi"
+            (click)="jump($event, 'glossary-' + gi)"
             >{{ g.title }} <span class="count">{{ g.entries.length }}</span></a
           >
         }
@@ -237,8 +239,25 @@ import { PageHeader } from '../../shared/ui/page-header';
     .empty {
       margin: 0;
     }
+    /* Below 1100px the section pills stay pinned under the header, one
+       sideways-scrolling row, so any section is one tap away deep in the list. */
     .jump {
-      margin-bottom: var(--space-6);
+      position: sticky;
+      top: var(--header-h);
+      z-index: var(--z-sticky);
+      flex-wrap: nowrap;
+      margin: 0 calc(-1 * var(--gutter)) var(--space-6);
+      padding: var(--space-2) var(--gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      border-bottom: 1px solid var(--rule);
+      background: var(--bg);
+      scrollbar-width: none;
+    }
+    @include bp.coarse {
+      .jump .filter-pill {
+        min-height: var(--touch-min);
+      }
     }
     .groups {
       display: grid;
@@ -249,7 +268,7 @@ import { PageHeader } from '../../shared/ui/page-header';
     .toc {
       display: none;
     }
-    @media (min-width: 1024px) {
+    @include bp.from-desktop {
       .jump {
         display: none;
       }
@@ -282,7 +301,7 @@ import { PageHeader } from '../../shared/ui/page-header';
       gap: var(--space-2);
       min-height: 32px;
       padding: 6px var(--space-2) 6px var(--space-3);
-      border-left: 2px solid transparent;
+      border-radius: var(--r-ctl);
       color: var(--ink-2);
       font-size: var(--text-sm);
       text-decoration: none;
@@ -294,8 +313,9 @@ import { PageHeader } from '../../shared/ui/page-header';
     .toc-group {
       font-weight: var(--weight-medium);
     }
+    /* The section in view: an accent tint, never a bar down one side. */
     .toc li.current > .toc-group {
-      border-left-color: var(--accent);
+      background: var(--accent-soft);
       color: var(--ink);
       font-weight: var(--weight-semibold);
     }
@@ -311,9 +331,18 @@ import { PageHeader } from '../../shared/ui/page-header';
       padding-left: var(--space-5);
       color: var(--muted);
     }
+    /* Clear the header and, below 1100px, the pinned pill row. */
     .group h2 {
       outline: none;
-      scroll-margin-top: calc(var(--header-h) + var(--space-4));
+      scroll-margin-top: calc(var(--header-h) + var(--jump-h) + var(--space-4));
+    }
+    :host {
+      --jump-h: calc(var(--touch-min) + 2 * var(--space-2) + 1px);
+    }
+    @include bp.from-desktop {
+      :host {
+        --jump-h: 0px;
+      }
     }
     /* Two columns: the term on the left, what it means on the right. */
     .terms {
@@ -324,7 +353,7 @@ import { PageHeader } from '../../shared/ui/page-header';
       gap: var(--space-1) var(--space-8);
       padding: var(--space-4) 0;
       border-bottom: 1px solid var(--rule);
-      scroll-margin-top: calc(var(--header-h) + var(--space-4));
+      scroll-margin-top: calc(var(--header-h) + var(--jump-h) + var(--space-4));
     }
     @include bp.from-tablet {
       .term {
@@ -340,12 +369,11 @@ import { PageHeader } from '../../shared/ui/page-header';
     .term:last-child {
       border-bottom: 0;
     }
-    /* The term a link pointed at: an accent edge and the soft accent fill. */
+    /* The term a link pointed at: the soft accent fill with an accent hairline all round. */
     .term.target {
       padding-inline: var(--space-4);
+      border: 1px solid var(--accent-line);
       border-radius: var(--r-sheet);
-      border-bottom-color: transparent;
-      box-shadow: inset 3px 0 0 var(--accent);
       background: var(--accent-soft);
     }
     .term:focus-visible {
@@ -374,6 +402,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 export class GlossaryPage {
   private readonly route = inject(ActivatedRoute);
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
+  private readonly pills = viewChild<ElementRef<HTMLElement>>('pills');
 
   protected readonly query = signal('');
   protected readonly target = signal<string | null>(this.route.snapshot.fragment);
@@ -462,6 +491,16 @@ export class GlossaryPage {
       threshold: [0, 1],
     });
     inject(DestroyRef).onDestroy(() => observer.disconnect());
+    // Keep the pinned pill of the section in view inside its row, sideways
+    // only, so the page itself never jumps.
+    afterRenderEffect(() => {
+      const at = this.active();
+      const strip = this.pills()?.nativeElement;
+      const pill = strip?.children.item(at) as HTMLElement | null | undefined;
+      if (!strip || !pill || strip.scrollWidth <= strip.clientWidth) return;
+      const left = pill.offsetLeft - (strip.clientWidth - pill.offsetWidth) / 2;
+      strip.scrollTo?.({ left: Math.max(0, left) });
+    });
     afterRenderEffect(() => {
       this.groups();
       const root = this.list()?.nativeElement;

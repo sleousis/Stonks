@@ -145,8 +145,10 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
                   (input)="patch(f.key, $any($event.target).value)"
                 />
                 <span class="hint" [id]="'limit-' + f.key + '-hint'">
-                  {{ f.hint }} System: <span class="num">{{ systemText(v, f) }}</span
-                  >. You follow: <span class="num">{{ effectiveText(v, f) }}</span
+                  {{ f.hint }} System:
+                  <span [class.num]="isSet(v.system, f)">{{ systemText(v, f) }}</span
+                  >. You follow:
+                  <span [class.num]="isSet(v.effective, f)">{{ effectiveText(v, f) }}</span
                   >.
                 </span>
               </div>
@@ -187,6 +189,10 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    /* A limit is a short figure: the field stops at a readable width. */
+    .field {
+      max-width: 32rem;
+    }
     .error {
       color: var(--down);
       font-size: var(--text-sm);
@@ -216,6 +222,11 @@ export class RiskLimitsPanel {
 
   protected patch(key: LimitKey, value: string): void {
     this.draft.update((d) => ({ ...d, [key]: value }));
+  }
+
+  /** Figures are mono; the words "No limit" stay in the text face. */
+  protected isSet(policy: RiskPolicy, f: LimitField): boolean {
+    return policy[f.key] !== null && policy[f.key] !== undefined;
   }
 
   protected systemText(v: RiskLimitsView, f: LimitField): string {

@@ -16,6 +16,7 @@ import { strategyDisplayName } from '../../shared/strategy-names';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { ORDER_STATUS_OPTIONS } from './order-status';
 import { OrdersTable } from './orders-table';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -34,7 +35,7 @@ const PAGE_SIZE = 50;
 @Component({
   selector: 'app-orders-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, OrdersTable, LoadingState, EmptyState, ErrorState],
+  imports: [RouterLink, OrdersTable, LoadingState, EmptyState, ErrorState, TickerInput],
   template: `
     <section class="page-section section-flush" aria-labelledby="orders-title">
       <!-- Status as filter pills, the other filters on the right. -->
@@ -88,17 +89,13 @@ const PAGE_SIZE = 50;
           [class.open]="filtersOpen()"
           (submit)="$event.preventDefault()"
         >
-          <div class="field">
-            <label for="f-ticker">Ticker</label>
-            <input
-              id="f-ticker"
-              class="input"
-              placeholder="AAPL.US"
-              autocapitalize="characters"
-              [value]="ticker() ?? ''"
-              (change)="setFilter('ticker', $any($event.target).value)"
-            />
-          </div>
+          <app-ticker-input
+            label="Ticker"
+            idPrefix="f-ticker"
+            [single]="true"
+            [tickers]="ticker() ? [ticker()!] : []"
+            (tickersChange)="setFilter('ticker', $event[0] ?? '')"
+          />
           <div class="field">
             <label for="f-strategy">Strategy</label>
             <select

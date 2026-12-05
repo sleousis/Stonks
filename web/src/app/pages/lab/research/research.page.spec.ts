@@ -7,6 +7,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { TRADER } from '../../../../testing/auth-fixtures';
+import { setTickers, submitButton } from '../../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../../testing/http';
 import type { Job, ResearchSessionView } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
@@ -191,7 +192,7 @@ describe('ResearchPage', () => {
 
   it('checks the form, posts the goal and universe, then links the session', async () => {
     await open();
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     await settle(2);
     expect(posted).toHaveLength(0);
     expect(el.textContent).toContain('Say what to look for');
@@ -202,7 +203,7 @@ describe('ResearchPage', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     type('#rs-trials', '30');
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     await settle();
     expect(posted[0]).toEqual({
       goal: 'A trend rule that holds up after costs',
@@ -216,8 +217,8 @@ describe('ResearchPage', () => {
     startStatus = 503;
     await open();
     type('#rs-goal', 'A trend rule that holds up after costs');
-    type('#rs-tickers', 'aaa.us');
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    setTickers(fixture, 'rs-tickers', ['AAA.US']);
+    submitButton(el).click();
     await settle();
     expect(posted[0]).toMatchObject({ universe: ['AAA.US'] });
     expect(el.textContent).toContain('training cutoff date');

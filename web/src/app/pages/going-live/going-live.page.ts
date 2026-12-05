@@ -111,7 +111,11 @@ import { lastPreview } from './preview-memory';
           </div>
         }
         <p class="progress" aria-live="polite">
-          <strong class="num">{{ doneCount() }} of {{ total() }}</strong> steps done for
+          <strong
+            ><span class="num">{{ doneCount() }}</span> of
+            <span class="num">{{ total() }}</span></strong
+          >
+          steps done for
           <strong>{{ p.name }}</strong
           >.
           @if (stageLabel(); as s) {
@@ -144,7 +148,16 @@ import { lastPreview } from './preview-memory';
             <li class="step" [attr.data-state]="s.state" [attr.data-step]="s.key">
               <span class="mark" aria-hidden="true">
                 @if (s.state === 'done') {
-                  ✓
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="m3.5 8.5 3 3 6-7" />
+                  </svg>
                 } @else {
                   {{ numbers()[i] }}
                 }
@@ -314,11 +327,6 @@ import { lastPreview } from './preview-memory';
       background: var(--up);
       transition: width var(--dur-menu) var(--ease-out);
     }
-    @media (prefers-reduced-motion: reduce) {
-      .bar span {
-        transition: none;
-      }
-    }
     /* The gates: rows on a 2px ink rule, a hairline between. No box. */
     .steps {
       display: grid;
@@ -339,12 +347,17 @@ import { lastPreview } from './preview-memory';
 
       @include bp.phone {
         grid-template-columns: 28px minmax(0, 1fr);
+        align-items: start;
         gap: var(--space-2) var(--space-3);
       }
     }
     .later {
       padding: var(--space-3) 0 var(--space-3) calc(28px + var(--space-4));
       font-size: var(--text-sm);
+
+      @include bp.phone {
+        padding-left: calc(28px + var(--space-3));
+      }
     }
     /* The step number in a small sunk squircle; a filled check once done. */
     .mark {
@@ -359,6 +372,11 @@ import { lastPreview } from './preview-memory';
       font-size: var(--text-xs);
       font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums slashed-zero;
+
+      svg {
+        width: 14px;
+        height: 14px;
+      }
     }
     .step[data-state='done'] .mark {
       background: var(--up-soft);

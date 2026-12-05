@@ -11,7 +11,7 @@ import {
 import type { IntervalInfo, SignalIcRequest, StrategyClassInfo } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import type { WindowForm } from './lab-requests';
+import { type WindowForm, withUnresolved } from './lab-requests';
 import {
   type SignalIcForm,
   buildSignalIcRequest,
@@ -43,8 +43,9 @@ import { WindowFields } from './window-fields';
           [errors]="errors()"
           [intervals]="intervals()"
           [commonIntervals]="true"
-          tickersHint="At least 10 tickers, separated with commas, spaces or new lines."
+          tickersHint="At least 10 tickers. Type them, paste a list, or add a list or an index."
           (patch)="patch($event)"
+          (unresolved)="unresolved.set($event)"
         />
         <div class="field">
           <label for="ic-horizons">Look ahead (bars)</label>
@@ -101,7 +102,11 @@ export class SignalIcFormView {
 
   protected readonly form = signal<SignalIcForm>(defaultSignalIcForm());
   protected readonly tried = signal(false);
-  private readonly allErrors = computed(() => signalIcErrors(this.form()));
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  private readonly allErrors = computed(() =>
+    withUnresolved(signalIcErrors(this.form()), this.unresolved()),
+  );
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);
 

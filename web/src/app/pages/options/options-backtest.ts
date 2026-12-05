@@ -32,14 +32,17 @@ import {
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { JobFollower } from '../lab/job-follower';
 import {
   type BacktestForm,
   backtestErrors,
   buildBacktestRequest,
+  MAX_UNDERLYINGS,
   checkLabel,
   defaultBacktestForm,
   optionsStrategyName,
+  splitTickers,
 } from './options-view';
 
 /**
@@ -58,6 +61,7 @@ import {
     TimeSeriesChart,
     ErrorState,
     LoadingState,
+    TickerInput,
   ],
   template: `
     @let f = form();
@@ -82,23 +86,15 @@ import {
             <span class="error">{{ e }}</span>
           }
         </div>
-        <div class="field">
-          <label for="obt-underlyings">Underlyings</label>
-          <input
-            id="obt-underlyings"
-            class="input"
-            autocomplete="off"
-            aria-describedby="obt-underlyings-hint"
-            [value]="f.underlyings"
-            [attr.aria-invalid]="!!errors()['underlyings']"
-            (input)="patch({ underlyings: $any($event.target).value })"
-          />
-          @if (errors()['underlyings']; as e) {
-            <span class="error" id="obt-underlyings-hint">{{ e }}</span>
-          } @else {
-            <span class="hint" id="obt-underlyings-hint">Separate with commas.</span>
-          }
-        </div>
+        <app-ticker-input
+          label="Underlyings"
+          idPrefix="obt-underlyings"
+          hint="Underlyings with stored option chains."
+          [max]="maxUnderlyings"
+          [tickers]="underlyingList()"
+          [error]="errors()['underlyings'] ?? null"
+          (tickersChange)="patch({ underlyings: $event.join(', ') })"
+        />
         <div class="field">
           <label for="obt-start">From</label>
           <input
@@ -263,7 +259,8 @@ import {
     }
     .grid {
       display: grid;
-      gap: var(--space-3);
+      gap: var(--space-3) var(--space-4);
+      align-items: start;
       @include bp.from-tablet {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -273,6 +270,7 @@ import {
       align-items: center;
       gap: var(--space-2);
       align-self: end;
+      min-height: var(--input-h);
     }
     .hypothesis {
       margin: 0;
@@ -359,6 +357,10 @@ export class OptionsBacktest {
   protected readonly params = signal<ParamValues>({});
   protected readonly tried = signal(false);
   protected readonly starting = signal(false);
+
+  protected readonly maxUnderlyings = MAX_UNDERLYINGS;
+  /** The underlyings field's value; the form keeps the comma list the request reads. */
+  protected readonly underlyingList = computed(() => splitTickers(this.form().underlyings));
 
   protected readonly strategy = computed(
     () => this.strategies().find((s) => s.id === this.form().strategy) ?? null,

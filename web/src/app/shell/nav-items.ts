@@ -58,7 +58,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['tickets', 'approve', 'order tickets'],
   },
   { path: '/charts', label: 'Charts', key: 'z', workspace: 'Trade', keywords: ['price'] },
-  { path: '/watchlists', label: 'Watchlists', key: 'x', workspace: 'Trade', keywords: ['tickers'] },
+  {
+    path: '/watchlists',
+    label: 'My lists',
+    key: 'x',
+    workspace: 'Trade',
+    keywords: ['tickers', 'watchlists'],
+  },
   {
     path: '/calendar',
     label: 'Calendar',

@@ -63,8 +63,14 @@ app-status-pill {
     min-height: var(--touch-min);
   }
 
+  // Touch screens have no hover: a quiet underline says the ticker is tappable.
   @include bp.coarse {
     min-height: var(--touch-min);
+
+    &:not([aria-pressed='true']) {
+      text-decoration: underline;
+      text-decoration-color: var(--rule-control);
+    }
   }
 }
 

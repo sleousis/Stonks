@@ -1,7 +1,14 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { TRADER } from '../../../testing/auth-fixtures';
+import {
+  setTickers,
+  setUnresolved,
+  submitButton,
+  tickerChips,
+} from '../../../testing/ticker-field';
 import { nextRequest } from '../../../testing/http';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { BacktestRequest, MeView } from '../../api/models';
@@ -19,7 +26,7 @@ describe('BacktestFormView', () => {
     emitted = [];
     TestBed.configureTestingModule({
       imports: [BacktestFormView],
-      providers: [...provideApi(), provideHttpClientTesting()],
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
     });
     controller = TestBed.inject(HttpTestingController);
   });
@@ -55,7 +62,7 @@ describe('BacktestFormView', () => {
   }
 
   function submit(): void {
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     fixture.detectChanges();
   }
 
@@ -63,14 +70,14 @@ describe('BacktestFormView', () => {
     await create();
     fixture.componentRef.setInput('tickers', 'AAPL.US, MSFT.US');
     fixture.detectChanges();
-    expect(el.querySelector<HTMLTextAreaElement>('#bt-tickers')!.value).toBe('AAPL.US, MSFT.US');
+    expect(tickerChips(el, 'bt-tickers')).toEqual(['AAPL.US', 'MSFT.US']);
   });
 
   it('emits the request with parameters, tickers and flat costs', async () => {
     await create();
     el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
     fixture.detectChanges();
-    type('#bt-tickers', 'aapl.us');
+    setTickers(fixture, 'bt-tickers', ['AAPL.US']);
     type('#bt-param-lookback_days', '40');
     choose('#bt-cost', 'flat');
     type('#bt-slippage', '3');
@@ -93,6 +100,22 @@ describe('BacktestFormView', () => {
     expect(el.textContent).toContain('Fix the 2 highlighted fields to run it.');
   });
 
+  it('holds the run while a typed ticker matches no instrument', async () => {
+    await create();
+    el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    fixture.detectChanges();
+    setTickers(fixture, 'bt-tickers', ['AAPL.US']);
+    setUnresolved(fixture, 'bt-tickers', ['ZZZQ']);
+    submit();
+    expect(emitted).toEqual([]);
+    expect(el.querySelector('#bt-tickers-error')?.textContent).toContain(
+      'ZZZQ matches no instrument. Fix or remove it.',
+    );
+    setUnresolved(fixture, 'bt-tickers', []);
+    submit();
+    expect(emitted).toHaveLength(1);
+  });
+
   it('explains the default costs without server setting names', async () => {
     await create();
     const hint = el.querySelector('#bt-cost-hint')!.textContent!;
@@ -104,7 +127,7 @@ describe('BacktestFormView', () => {
 
   it('shows a note instead of Run to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
-    const run = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const run = submitButton(el);
     expect(run.disabled).toBe(true);
     expect(el.querySelector('.permission-note')?.textContent).toContain('Traders and admins only.');
   });

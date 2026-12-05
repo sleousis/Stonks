@@ -3,14 +3,15 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 
 /**
- * The views under Orders: three tabs that fit a phone (PO-11). Rebalance is
- * a header button, trading runs a link above the list, and Trade costs and
- * Journal live in the nav.
+ * The views under Orders: four short tabs that fit a phone (PO-11). Trading
+ * runs is a tab so a run's page keeps its place; Rebalance is a header
+ * button with its own back link, and Trade costs and Journal live in the nav.
  */
 export const ORDERS_TABS = [
   { path: '/orders', label: 'Orders', exact: true },
   { path: '/orders/new', label: 'New order', exact: true },
   { path: '/orders/fills', label: 'Fills', exact: false },
+  { path: '/orders/ticks', label: 'Trading runs', exact: false },
 ] as const;
 
 /**

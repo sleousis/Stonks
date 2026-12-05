@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import type { IntervalInfo } from '../../api/models';
-import type { FormErrors, WindowForm } from './lab-requests';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { type FormErrors, type WindowForm, parseTickers } from './lab-requests';
 
 /** The bar sizes most research needs; the rest stay in the full lab forms. */
 export const COMMON_INTERVALS: readonly string[] = ['1d', '1w', '1h', '15m', '5m'];
@@ -10,30 +11,20 @@ export const COMMON_INTERVALS: readonly string[] = ['1d', '1w', '1h', '15m', '5m
 @Component({
   selector: 'app-window-fields',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TickerInput],
   template: `
     @let p = idPrefix();
     @if (showTickers()) {
-      <div class="field tickers">
-        <label [for]="p + '-tickers'">{{ tickersLabel() }}</label>
-        <textarea
-          class="input"
-          rows="2"
-          autocapitalize="characters"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="AAPL.US, MSFT.US"
-          [id]="p + '-tickers'"
-          [value]="value().tickers"
-          [attr.aria-invalid]="!!errors()['tickers']"
-          [attr.aria-describedby]="p + '-tickers-hint'"
-          (input)="patch.emit({ tickers: $any($event.target).value })"
-        ></textarea>
-        @if (errors()['tickers']; as e) {
-          <span class="error" [id]="p + '-tickers-hint'">{{ e }}</span>
-        } @else {
-          <span class="hint" [id]="p + '-tickers-hint'">{{ tickersHint() }}</span>
-        }
-      </div>
+      <app-ticker-input
+        class="tickers"
+        [idPrefix]="p + '-tickers'"
+        [label]="tickersLabel()"
+        [tickers]="tickerList()"
+        [error]="errors()['tickers'] ?? null"
+        [hint]="errors()['tickers'] ? null : tickersHint()"
+        (tickersChange)="patch.emit({ tickers: $event.join(', ') })"
+        (unresolvedChange)="unresolved.emit($event)"
+      />
     }
     <div class="row" [class.two]="!showInterval()">
       <div class="field">
@@ -89,16 +80,6 @@ export const COMMON_INTERVALS: readonly string[] = ['1d', '1w', '1h', '15m', '5m
       display: grid;
       gap: var(--space-4);
     }
-    textarea.input {
-      padding: var(--space-2) var(--space-3);
-      min-height: 4rem;
-      resize: vertical;
-      line-height: var(--leading-body);
-      text-transform: uppercase;
-    }
-    textarea.input::placeholder {
-      text-transform: none;
-    }
     .row {
       display: grid;
       gap: var(--space-4);
@@ -145,9 +126,16 @@ export class WindowFields {
   /** The tickers field's label: "Tickers to test" on every lab form. */
   readonly tickersLabel = input('Tickers to test');
   readonly tickersHint = input(
-    'Separate with commas, spaces or new lines. Each needs price history in our data.',
+    'Type a ticker or name, or paste a list. Each needs price history in our data.',
   );
   readonly patch = output<Partial<WindowForm>>();
+  /** Typed codes no instrument matched: the form holds its submit while any are left. */
+  readonly unresolved = output<string[]>();
+
+  /** The typed text as canonical ids; equal lists keep their identity. */
+  protected readonly tickerList = computed(() => parseTickers(this.value().tickers), {
+    equal: sameList,
+  });
 
   /** Falls back to daily bars while the catalog loads (or if it failed). */
   protected intervalOptions(): readonly IntervalInfo[] {
@@ -157,4 +145,8 @@ export class WindowFields {
       : all;
     return list.length ? list : [{ code: '1d', is_intraday: false, seconds: 86_400 }];
   }
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((t, i) => t === b[i]);
 }

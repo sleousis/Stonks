@@ -1,6 +1,6 @@
 @use 'breakpoints' as bp;
 
-// A sticky list of sections on the left from 1024px. Below that the list is
+// A sticky list of sections on the left from 1100px. Below that the list is
 // a row of jump links that scrolls inside itself, never the page.
 .profile-layout {
   display: grid;
@@ -8,7 +8,7 @@
   align-items: start;
   gap: var(--space-6);
 
-  @media (min-width: 1024px) {
+  @include bp.from-desktop {
     grid-template-columns: 220px minmax(0, 1fr);
     gap: var(--column-gap);
   }
@@ -27,7 +27,7 @@
     display: none;
   }
 
-  @media (min-width: 1024px) {
+  @include bp.from-desktop {
     position: sticky;
     top: calc(var(--header-h) + var(--space-6));
     flex-direction: column;
@@ -66,7 +66,7 @@
     color: var(--ink);
   }
 
-  @media (min-width: 1024px) {
+  @include bp.from-desktop {
     min-height: var(--control-h);
     margin: 0;
     padding: 0 var(--space-3);
@@ -210,6 +210,12 @@
   display: grid;
   gap: var(--space-4);
   max-width: 40rem;
+}
+
+// Recovery codes: the button starts the control column like the forms do.
+.codes {
+  max-width: 40rem;
+  justify-items: start;
 }
 
 .pair {

@@ -23,7 +23,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { parseTickerText } from '../welcome/welcome-steps';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { Sparkline } from '../../shared/chart/sparkline';
 
 /** A ticker's last close, its day change and the last 60 closes. */
@@ -48,20 +48,31 @@ export function quoteFrom(
   return { ticker, last, change, closes };
 }
 
+/** The message that holds a save while typed codes match no instrument. */
+export function unknownProblem(codes: readonly string[]): string | null {
+  if (!codes.length) return null;
+  return `No instrument matches ${codes.join(', ')}. Fix the spelling or remove ${codes.length === 1 ? 'it' : 'them'}.`;
+}
+
 /** `/lab?tickers=A,B`: the lab forms start from these tickers. */
 export function labLink(w: Pick<WatchlistView, 'tickers'>): { tickers: string } {
   return { tickers: w.tickers.join(',') };
 }
 
-/**
- * Your watchlists: named ticker lists. Each opens in the lab as a quick
- * universe, each ticker opens its chart, and Today and the charts can show
- * only one list.
- */
 /** Quotes loaded at first; a longer list offers the rest on a tap. */
 export const QUOTE_MAX = 40;
 /** Price reads in flight at once. */
 const QUOTE_CONCURRENCY = 6;
+/** The most tickers a list holds (the API's cap). */
+export const LIST_MAX = 5000;
+
+/**
+ * My lists: your own named ticker lists (the watchlists API). Each opens in
+ * the lab as a quick universe, each ticker opens its chart, Today and the
+ * charts can show only one list, and every ticker field can add a list with
+ * "Add from". A list is built with the same ticker field, so it can start
+ * from an index, a universe or another list.
+ */
 
 @Component({
   selector: 'app-watchlists-page',
@@ -77,6 +88,7 @@ const QUOTE_CONCURRENCY = 6;
     Sparkline,
     NumPipe,
     PctPipe,
+    TickerInput,
   ],
   templateUrl: './watchlists.page.html',
   styleUrl: './watchlists.page.scss',
@@ -159,12 +171,16 @@ export class WatchlistsPage {
   });
 
   protected readonly newName = signal('');
-  protected readonly newTickers = signal('');
+  protected readonly maxTickers = LIST_MAX;
+  protected readonly newTickers = signal<string[]>([]);
+  /** Typed codes that matched no instrument: saving waits until they are fixed. */
+  protected readonly newUnknown = signal<string[]>([]);
   protected readonly newError = signal<string | null>(null);
   protected readonly creating = signal(false);
 
   /** The list being edited, with its draft name and tickers. */
-  protected readonly editing = signal<{ id: string; name: string; tickers: string } | null>(null);
+  protected readonly editing = signal<{ id: string; name: string; tickers: string[] } | null>(null);
+  protected readonly editUnknown = signal<string[]>([]);
   protected readonly editError = signal<string | null>(null);
   protected readonly saving = signal(false);
 
@@ -173,14 +189,16 @@ export class WatchlistsPage {
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
     const name = this.newName().trim();
-    const tickers = parseTickerText(this.newTickers());
-    if (!name) return this.newError.set('Give the watchlist a name.');
+    const tickers = this.newTickers();
+    if (!name) return this.newError.set('Give the list a name.');
+    const unknown = unknownProblem(this.newUnknown());
+    if (unknown) return this.newError.set(unknown);
     this.creating.set(true);
     this.newError.set(null);
     try {
       const made = await this.api.create({ name, tickers });
       this.newName.set('');
-      this.newTickers.set('');
+      this.newTickers.set([]);
       this.toasts.success(`Saved ${made.name}.`);
       this.refresh();
     } catch (err) {
@@ -192,10 +210,11 @@ export class WatchlistsPage {
 
   protected edit(w: WatchlistView): void {
     this.editError.set(null);
-    this.editing.set({ id: w.id, name: w.name, tickers: w.tickers.join(', ') });
+    this.editUnknown.set([]);
+    this.editing.set({ id: w.id, name: w.name, tickers: [...w.tickers] });
   }
 
-  protected patchEdit(patch: Partial<{ name: string; tickers: string }>): void {
+  protected patchEdit(patch: Partial<{ name: string; tickers: string[] }>): void {
     this.editing.update((e) => (e ? { ...e, ...patch } : e));
   }
 
@@ -204,11 +223,13 @@ export class WatchlistsPage {
     const e = this.editing();
     if (!e) return;
     const name = e.name.trim();
-    if (!name) return this.editError.set('Give the watchlist a name.');
+    if (!name) return this.editError.set('Give the list a name.');
+    const unknown = unknownProblem(this.editUnknown());
+    if (unknown) return this.editError.set(unknown);
     this.saving.set(true);
     this.editError.set(null);
     try {
-      const saved = await this.api.update(e.id, { name, tickers: parseTickerText(e.tickers) });
+      const saved = await this.api.update(e.id, { name, tickers: e.tickers });
       this.editing.set(null);
       this.toasts.success(`Saved ${saved.name}.`);
       this.refresh();
@@ -223,7 +244,7 @@ export class WatchlistsPage {
     const ok = await this.confirm.confirm({
       title: `Delete ${w.name}?`,
       message: 'The list goes for good. Your trades and strategies do not change.',
-      confirmLabel: 'Delete watchlist',
+      confirmLabel: 'Delete list',
       tone: 'danger',
     });
     if (!ok) return;

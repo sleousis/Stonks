@@ -17,6 +17,12 @@ export const routes: Routes = [
     data: { public: true, bare: true },
     loadChildren: () => import('./pages/login/login.routes'),
   },
+  // Where signed-out visitors land: a sample day and the sign-in ticket.
+  {
+    path: 'landing',
+    data: { public: true, bare: true },
+    loadChildren: () => import('./pages/landing/landing.routes'),
+  },
   { path: '', pathMatch: 'full', loadChildren: () => import('./pages/home/home.routes') },
   { path: 'profile', loadChildren: () => import('./pages/profile/profile.routes') },
   { path: 'insights', loadChildren: () => import('./pages/insights/insights.routes') },

@@ -58,21 +58,19 @@
   }
 }
 
-// A mark in the level's tone, in a 40px squircle. Circle = good,
-// triangle = warning, diamond = critical.
+// A mark in the level's tone, straight on the callout's tint (no box in a
+// box). Circle = good, triangle = warning, diamond = critical.
 .glyph {
   position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-sheet);
-  background: var(--raise);
+  width: 20px;
+  height: 20px;
 
   &::after {
     content: '';
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--up);
   }
@@ -90,6 +88,12 @@
   border-radius: 2px;
   background: var(--down);
   transform: rotate(45deg);
+}
+
+// Where the counted checks live, so the headline and the lists add up.
+.overall .overall-groups {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
 }
 
 .overall-count {
@@ -117,15 +121,32 @@
   padding-top: var(--space-4);
 }
 
+// The field, then its buttons.
 .ticker-form {
   display: grid;
   gap: var(--space-2) var(--space-3);
   max-width: 44rem;
   padding: var(--space-4) 0;
+}
 
-  @include bp.from-tablet {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
+// Alerts, gateways, broker checks and the price check: two columns from
+// desktop. Empty hosts drop out so a lone panel takes the full width.
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap) var(--column-gap);
+  align-items: start;
+
+  > :empty {
+    display: none;
+  }
+
+  &:not(:has(> :not(:empty))) {
+    display: none;
+  }
+
+  @include bp.from-desktop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -133,6 +154,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+
+  // As tall as the field it sits beside.
+  .btn {
+    min-height: var(--input-h);
+  }
 
   @include bp.phone {
     .btn {
@@ -158,17 +184,18 @@
     border-bottom: 1px solid var(--rule);
   }
 
+  // A failing check: the row tinted in its tone. The pill carries the word.
   li[data-level='critical'],
   li[data-level='warning'] {
-    padding-left: var(--space-3);
+    padding-inline: var(--space-3);
   }
 
   li[data-level='critical'] {
-    box-shadow: inset 3px 0 0 var(--down);
+    background: var(--down-soft);
   }
 
   li[data-level='warning'] {
-    box-shadow: inset 3px 0 0 var(--warn);
+    background: var(--warn-soft);
   }
 
   @include bp.phone {
@@ -210,8 +237,8 @@
 .check-limit {
   margin-top: 2px;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .check-meaning,
@@ -241,10 +268,6 @@
   @include bp.coarse {
     min-height: var(--touch-min);
   }
-}
-
-.fresh-limit {
-  display: block;
 }
 
 .cell-link {

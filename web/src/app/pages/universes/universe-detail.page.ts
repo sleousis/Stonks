@@ -24,6 +24,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { formatDate, formatNumber, isoDay } from '../../core/format/format';
+import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { DateTimePipe, NumPipe } from '../../shared/format.pipes';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -104,6 +105,12 @@ export class UniverseDetailPage {
   protected readonly universe = resource({
     params: () => ({ id: this.id() }),
     loader: ({ params }) => this.api.get(params.id),
+  });
+
+  /** The id names no stored universe (deleted, or a bad link). */
+  protected readonly missing = computed(() => {
+    const err = this.universe.error();
+    return err instanceof ApiError && err.status === 404;
   });
 
   protected readonly asOf = signal(isoDay());

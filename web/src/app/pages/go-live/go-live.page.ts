@@ -108,7 +108,13 @@ export class GoLivePage {
 
   protected readonly columns: TableColumn<LeaderboardRow>[] = [
     { key: 'strategy_id', label: 'Strategy', mobile: 'title', sortable: false },
-    { key: 'status', label: 'Status', value: (r) => stageLabel(r), sortable: false },
+    {
+      key: 'status',
+      label: 'Status',
+      value: (r) => stageLabel(r),
+      sortable: false,
+      mobile: 'inline',
+    },
     { key: 'verdict', label: 'Verdict', value: (r) => rowVerdict(r).label, sortable: false },
     {
       key: 'golive',
@@ -132,7 +138,7 @@ export class GoLivePage {
       tone: true,
       mobile: 'hide',
     },
-    { key: 'review', label: 'Review', sortable: false, align: 'end' },
+    { key: 'review', label: 'Review', sortable: false, align: 'end', mobile: 'inline' },
   ];
   protected readonly rowKey = (r: LeaderboardRow) => r.strategy_id;
 

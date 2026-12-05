@@ -11,6 +11,7 @@ import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers, setUnresolved } from '../../../testing/ticker-field';
 import { TickRunner } from './tick-runner';
 
 const PAPER: BrokerInfo = {
@@ -119,7 +120,7 @@ describe('TickRunner', () => {
     [...dialogEl().querySelectorAll<HTMLButtonElement>('button')].find(
       (b) => b.textContent?.trim() === label,
     );
-  const runButton = () => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const runButton = () => el.querySelector<HTMLButtonElement>('.actions button[type="submit"]')!;
   const dryRunBox = () => el.querySelector<HTMLInputElement>('input[name="dryRun"]')!;
   const ticketEl = dialogEl;
   const ticketButton = dialogButton;
@@ -168,6 +169,38 @@ describe('TickRunner', () => {
     const link = el.querySelector('.result a');
     expect(link?.getAttribute('href')).toBe('/orders/ticks/20260926-abc');
     expect(link?.textContent?.trim()).toBe('Open this run');
+  });
+
+  it('runs only the tickers picked in the field', async () => {
+    setTickers(fixture, 'tick-tickers', ['AAPL.US', 'MSFT.US']);
+    runButton().click();
+    await settle();
+    dialogButton('Start dry run')!.click();
+    await settle();
+    const post = await nextRequest(controller, '/api/ticks', 'POST');
+    expect(post.request.body).toEqual({
+      dry_run: true,
+      as_of: null,
+      tickers: ['AAPL.US', 'MSFT.US'],
+    });
+    post.flush(job('queued'));
+    (await nextRequest(controller, '/api/jobs/job-1')).flush(job('succeeded', 1));
+    (await nextRequest(controller, '/api/ticks/jobs/job-1/result')).flush({
+      ...RESULT,
+      dry_run: true,
+      fills: 0,
+    });
+    await settle();
+  });
+
+  it('never widens to the universe while a typed code matches nothing', async () => {
+    setUnresolved(fixture, 'tick-tickers', ['ZZZQ']);
+    await settle();
+    expect(runButton().disabled).toBe(true);
+    expect(el.querySelector('#tick-tickers-error')?.textContent).toContain('Fix or remove');
+    setUnresolved(fixture, 'tick-tickers', []);
+    await settle();
+    expect(runButton().disabled).toBe(false);
   });
 
   it('result 500 after success shows an inline error with retry', async () => {

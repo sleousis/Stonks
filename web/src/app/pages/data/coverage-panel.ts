@@ -49,14 +49,14 @@ export function barTime(timestamp: string, interval: string): string {
           Coverage
           @if (ticker(); as t) {
             <span class="count">{{ t }}</span>
+          } @else if (page(); as p) {
+            <span class="count">{{ p.total }} <span class="visually-hidden">series</span></span>
           }
         </h2>
         @if (ticker()) {
           <button type="button" class="btn btn-ghost" (click)="cleared.emit()">
             Show all tickers
           </button>
-        } @else if (page(); as p) {
-          <span class="muted num">{{ p.total }} series</span>
         }
       </div>
       @if (list.error(); as err) {

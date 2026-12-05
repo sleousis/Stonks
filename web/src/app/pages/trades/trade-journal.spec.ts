@@ -98,4 +98,19 @@ describe('TradeJournal', () => {
     expect(el.textContent).toContain('No trades yet');
     expect(el.textContent).toContain('Costs appear after the first filled order.');
   });
+
+  it('words order states like the Orders table, and links See orders with a touch target', async () => {
+    const req = await nextRequest(controller, '/api/tca/journal');
+    req.flush({
+      items: [entry({ status: 'partially_filled' })],
+      total: 1,
+      limit: 25,
+      offset: 0,
+    });
+    await settle();
+    const pill = el.querySelector('tbody app-status-pill')!;
+    expect(pill.textContent).toContain('Partially filled');
+    expect(pill.textContent).not.toContain('partially_filled');
+    expect(el.querySelector('.section-head a')?.classList).toContain('touch-link');
+  });
 });

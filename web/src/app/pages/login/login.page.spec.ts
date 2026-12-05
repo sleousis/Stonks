@@ -130,6 +130,17 @@ describe('LoginPage', () => {
     await settle();
     expect(el.textContent).toContain('Enter your email.');
     expect(el.textContent).toContain('Enter your password.');
+    // Each error is joined to its field, so a screen reader reads it on focus.
+    const email = el.querySelector('#login-email')!;
+    expect(email.getAttribute('aria-describedby')).toBe('login-email-error');
+    expect(el.querySelector('#login-email-error')?.textContent).toContain('Enter your email.');
+  });
+
+  it('links to the landing page on the first step, keeping where it was heading', () => {
+    const el = render({ next: '/lab' });
+    const link = el.querySelector<HTMLAnchorElement>('.foot a')!;
+    expect(link.textContent?.trim()).toBe('About Stonks');
+    expect(link.getAttribute('href')).toBe('/landing?next=%2Flab');
   });
 
   it('first login: QR code, confirm, recovery codes once, then the push offer', async () => {

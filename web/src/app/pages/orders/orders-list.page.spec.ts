@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { OrderView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
 import { OrdersListPage } from './orders-list.page';
 import { pageThrough } from './server-paging.testing';
 
@@ -185,11 +186,9 @@ describe('OrdersListPage', () => {
   });
 
   it('writes a filter to the URL', async () => {
-    const { el } = await render([order(0)]);
+    const { fixture } = await render([order(0)]);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const input = el.querySelector<HTMLInputElement>('#f-ticker')!;
-    input.value = 'aapl.us';
-    input.dispatchEvent(new Event('change'));
+    setTickers(fixture, 'f-ticker', ['AAPL.US']);
     expect(navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({ queryParams: { ticker: 'AAPL.US' } }),

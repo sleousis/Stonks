@@ -7,6 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { setTickers, setUnresolved } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
 import { ToastService } from '../../core/notify/toast.service';
 import { WelcomePage } from './welcome.page';
@@ -213,10 +214,7 @@ describe('WelcomePage', () => {
     expect([...el.querySelectorAll('button')].map((b) => b.textContent?.trim())).not.toContain(
       'Mark as done',
     );
-    const tickers = el.querySelector<HTMLTextAreaElement>('#wd-tickers')!;
-    tickers.value = 'aapl.us msft.us';
-    tickers.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    setTickers(fixture, 'wd-tickers', ['AAPL.US', 'MSFT.US']);
     buttonNamed(el, 'Save watchlist').click();
     const req = await nextRequest(http, '/api/watchlists', 'POST');
     expect(req.request.body).toEqual({ name: 'My watchlist', tickers: ['AAPL.US', 'MSFT.US'] });
@@ -234,6 +232,18 @@ describe('WelcomePage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('.step.open .step-title')?.textContent).toContain('Follow a strategy');
+  });
+
+  it('holds a watchlist while a typed code matches no instrument', async () => {
+    const fixture = await render(TRADER, guide({ account: 'done', portfolio: 'done' }), 'data');
+    const el: HTMLElement = fixture.nativeElement;
+    setTickers(fixture, 'wd-tickers', ['AAPL.US']);
+    setUnresolved(fixture, 'wd-tickers', ['ZZZQ']);
+    buttonNamed(el, 'Save watchlist').click();
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('No instrument matches ZZZQ. Fix the spelling or remove it.');
+    http.expectNone((r) => r.url === '/api/watchlists' && r.method === 'POST');
   });
 
   it('shows admins whether the install is ready, with a way to fix each gap', async () => {

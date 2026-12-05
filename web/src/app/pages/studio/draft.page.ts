@@ -23,7 +23,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { AgoPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { DraftShip } from './draft-ship';
 import { DraftTest } from './draft-test';
@@ -69,6 +69,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     StatusPill,
     LoadingState,
     ErrorState,
+    EmptyState,
     RuleBuilder,
     SpecJson,
     DraftTest,
@@ -193,6 +194,11 @@ export class DraftPage {
       return 'unknown';
     },
   );
+  /** The draft is gone (deleted, or a wrong link): a retry cannot bring it back. */
+  protected readonly notFound = computed(() => {
+    const err = this.draftRes.error();
+    return err instanceof ApiError && err.status === 404;
+  });
   protected readonly validationHint = computed(() => {
     const err = this.validation.error();
     if (!err) return null;

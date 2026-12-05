@@ -23,29 +23,16 @@
     </div>
 
     @if (form().basket === 'tickers') {
-      <div class="field">
-        <label for="sw-tickers">Type the tickers</label>
-        <textarea
-          id="sw-tickers"
-          class="input textarea"
-          rows="2"
-          autocapitalize="characters"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="SPY.US, QQQ.US, IWM.US"
-          aria-describedby="sw-tickers-hint"
-          [value]="form().tickers"
-          [attr.aria-invalid]="!!errors()['tickers']"
-          (input)="patch({ tickers: $any($event.target).value })"
-        ></textarea>
-        @if (errors()['tickers']; as e) {
-          <span class="error" id="sw-tickers-hint">{{ e }}</span>
-        } @else {
-          <span class="hint" id="sw-tickers-hint">
-            Separate with commas or spaces. Each needs price history in our data.
-          </span>
-        }
-      </div>
+      <app-ticker-input
+        idPrefix="sw-tickers"
+        label="Tickers"
+        placeholder="Ticker or name, e.g. SPY, or paste a list"
+        [tickers]="tickerList()"
+        [error]="errors()['tickers'] ?? null"
+        [hint]="errors()['tickers'] ? null : 'Each needs price history in our data.'"
+        (tickersChange)="patch({ tickers: $event.join(', ') })"
+        (unresolvedChange)="unresolved.set($event)"
+      />
     } @else {
       <div class="field">
         <label for="sw-universe">Universe</label>
@@ -131,9 +118,11 @@
       Strategies
       <span class="legend-note">{{ strategiesNote() }}</span>
     </legend>
+    <p class="strategies-hint">
+      {{ strategiesHint() }}
+    </p>
     <details class="advanced">
-      <summary>Choose strategies</summary>
-      <p class="hint advanced-lead">Leave all unticked to run every strategy.</p>
+      <summary><span class="disclosure-chev" aria-hidden="true"></span>Choose strategies</summary>
       <ul class="tests">
         @for (c of classes(); track c.class_path) {
           <li>
@@ -170,7 +159,7 @@
       </div>
     </div>
     <details class="advanced">
-      <summary>Advanced</summary>
+      <summary><span class="disclosure-chev" aria-hidden="true"></span>Advanced</summary>
       <div class="grid-2">
         <div class="field">
           <label for="sw-tuner">Search method</label>

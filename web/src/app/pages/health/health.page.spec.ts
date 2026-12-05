@@ -10,6 +10,7 @@ import { HaltStateService } from '../../core/halts/halt-state.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
 import { HealthPage } from './health.page';
 
 const REPORT: HealthReportView = {
@@ -119,6 +120,10 @@ describe('HealthPage', () => {
     expect(overall.querySelector('h2 .overall-count')?.textContent).toBe('Needs a look soon');
     expect(overall.textContent).toContain('needs a look soon');
     expect(overall.textContent).toContain('API 1.2.3');
+    // The headline counts every check; the note says where they sit.
+    expect(overall.querySelector('.overall-groups')?.textContent).toBe(
+      'Counted: 3 system checks and 2 tickers in Data freshness.',
+    );
   });
 
   it('shows the price check panel once', async () => {
@@ -256,8 +261,7 @@ describe('HealthPage', () => {
 
   it('checks chosen tickers', async () => {
     await flushAll();
-    const input = el.querySelector<HTMLInputElement>('#health-tickers')!;
-    input.value = 'nvda.us, tsla.us';
+    setTickers(fixture, 'health-tickers', ['NVDA.US', 'TSLA.US']);
     el.querySelector<HTMLFormElement>('.ticker-form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
     const req = await nextRequest(http, '/api/health/report');

@@ -9,6 +9,7 @@ import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { orderStatusView } from '../orders/order-status';
 import { bps1 } from './trades-format';
 
 export const JOURNAL_PAGE_SIZE = 25;
@@ -39,7 +40,7 @@ export const JOURNAL_PAGE_SIZE = 25;
             }
           }
         </h2>
-        <a class="text-link" routerLink="/orders">See orders</a>
+        <a class="text-link touch-link" routerLink="/orders">See orders</a>
       </header>
       <div class="section-body">
         @let page = latest();
@@ -78,7 +79,8 @@ export const JOURNAL_PAGE_SIZE = 25;
               </span>
             </ng-template>
             <ng-template appCell="status" [appCellOf]="page.items" let-o>
-              <app-status-pill [status]="o.status" />
+              @let st = statusView(o.status);
+              <app-status-pill [status]="st.status" [label]="st.label" [tone]="st.tone" />
             </ng-template>
           </app-data-table>
         }
@@ -115,17 +117,19 @@ export class TradeJournal {
       key: 'cost_bps',
       label: 'Cost (bps)',
       format: 'number',
+      mobile: 'show',
       value: (o) => bps1(o.shortfall?.is_bps),
     },
     {
       key: 'cost',
       label: 'Cost',
       format: 'money',
-      mobile: 'hide',
+      // On phones the money cost is the card's figure: it carries its unit.
+      mobile: 'figure',
       value: (o) => o.shortfall?.is_cost ?? null,
     },
     { key: 'notes', label: 'Notes', format: 'number', value: (o) => o.notes.length },
-    { key: 'status', label: 'Status', mobile: 'hide' },
+    { key: 'status', label: 'Status', mobile: 'inline' },
     {
       key: 'decided_at',
       label: 'Decided',
@@ -136,4 +140,6 @@ export class TradeJournal {
   ];
 
   protected readonly rowKey = (o: JournalEntryView) => o.client_id;
+  /** The Orders table's words and tones for an order's status ("Partially filled"). */
+  protected readonly statusView = orderStatusView;
 }

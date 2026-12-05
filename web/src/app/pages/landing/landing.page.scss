@@ -1,0 +1,731 @@
+@use 'breakpoints' as bp;
+
+// The landing page: the session strip on top, the thesis, the sign-in
+// ticket and a sample day's tape. Phone first: strip, headline, ticket,
+// tape as a list. From tablet the ticket sits in the right column and
+// overlaps the tape band's top edge. The app chrome is hidden (`bare`).
+
+:host {
+  display: block;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--ink);
+
+  // Sample session: 14:30 pre-open to 22:45 next run (495 minutes).
+  --at-open: 12.12%;
+  --at-halt: 18.99%;
+  --at-now: 50.91%;
+  --at-close: 90.91%;
+  --ticket-w: clamp(300px, 32vw, 452px);
+  --row-step: 110ms;
+}
+
+// Session strip --------------------------------------------------------------
+.strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'brand private'
+    'rail rail';
+  align-items: center;
+  column-gap: var(--space-7);
+  padding: env(safe-area-inset-top) var(--gutter) 0;
+  border-bottom: 1px solid var(--chrome-rule);
+  background: var(--chrome);
+  color: var(--chrome-ink);
+
+  @include bp.from-tablet {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'brand rail private';
+  }
+}
+
+.brand {
+  grid-area: brand;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch-min);
+  margin: 0;
+  font-size: var(--text-lead);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+
+  app-brand-mark {
+    color: var(--chrome-accent);
+  }
+}
+
+.private {
+  grid-area: private;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--chrome-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.rail {
+  grid-area: rail;
+  position: relative;
+  height: var(--rail-h);
+}
+
+.track,
+.hours,
+.done,
+.mark,
+.halt-tick,
+.now {
+  position: absolute;
+}
+
+// The sample day's halt at 16:04: the same red as its band on the tape.
+.halt-tick {
+  left: var(--at-halt);
+  top: 17px;
+  width: 3px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--halt);
+}
+
+.track {
+  inset-inline: 0;
+  top: 23px;
+  height: 2px;
+  background: var(--chrome-rule);
+}
+
+.hours,
+.done {
+  left: var(--at-open);
+  top: 22px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.hours {
+  width: calc(var(--at-close) - var(--at-open));
+  background: color-mix(in srgb, var(--chrome-accent) 28%, var(--chrome-2));
+}
+
+.done {
+  width: calc(var(--at-now) - var(--at-open));
+  background: var(--chrome-accent);
+  transform-origin: left center;
+  animation: grow 1100ms var(--ease-out) 120ms backwards;
+}
+
+.mark {
+  top: 18px;
+  width: 1px;
+  height: 12px;
+  background: var(--chrome-muted);
+
+  &.at-open {
+    left: var(--at-open);
+  }
+
+  &.at-close {
+    left: var(--at-close);
+  }
+}
+
+.now {
+  left: var(--at-now);
+  top: 19px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--chrome-ink);
+  animation: appear 300ms var(--ease-out) 1100ms backwards;
+}
+
+// Labels alternate above and below the track, so neighbours never collide.
+.label {
+  position: absolute;
+  color: var(--chrome-muted);
+  font-size: var(--text-2xs);
+  line-height: 14px;
+  white-space: nowrap;
+
+  b {
+    color: var(--chrome-ink);
+    font-weight: var(--weight-medium);
+  }
+
+  &.above {
+    top: 4px;
+  }
+
+  &.below {
+    top: 31px;
+  }
+
+  &.at-pre {
+    left: 0;
+  }
+
+  &.at-open {
+    left: var(--at-open);
+  }
+
+  &.at-now {
+    left: var(--at-now);
+    color: var(--chrome-ink);
+    transform: translateX(-50%);
+  }
+
+  &.at-close {
+    right: calc(100% - var(--at-close));
+  }
+
+  &.at-run {
+    right: 0;
+  }
+
+  // Phones keep the three marks that matter: open, now, close.
+  @include bp.phone {
+    &.at-pre,
+    &.at-run {
+      display: none;
+    }
+  }
+}
+
+// Page grid ------------------------------------------------------------------
+.page {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr) var(--gutter);
+  align-items: start;
+
+  // Phone and tablet stack headline, ticket and tape, so the tape gets the
+  // full band. The ticket moves into its own column from desktop.
+  @include bp.from-desktop {
+    grid-template-columns:
+      var(--gutter) minmax(0, 1fr) var(--column-gap) var(--ticket-w)
+      var(--gutter);
+  }
+}
+
+.head {
+  grid-column: 2;
+  grid-row: 1;
+  padding: var(--space-7) 0 var(--space-6);
+
+  @include bp.from-tablet {
+    padding: var(--space-9) 0 var(--space-8);
+  }
+}
+
+.thesis {
+  max-width: 18ch;
+  margin: 0;
+  font-size: clamp(2.25rem, 1.1rem + 3.6vw, 4rem);
+  font-weight: var(--weight-bold);
+  line-height: 0.98;
+  letter-spacing: var(--tracking-figure);
+  text-wrap: balance;
+
+  .quiet {
+    color: var(--muted);
+  }
+
+  @include bp.from-tablet {
+    max-width: none;
+
+    .quiet {
+      display: block;
+    }
+  }
+}
+
+.lead {
+  max-width: 60ch;
+  margin: var(--space-4) 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-lead);
+  line-height: var(--leading-body);
+  text-wrap: pretty;
+}
+
+// Sign-in ticket -------------------------------------------------------------
+.signin {
+  grid-column: 2;
+  grid-row: 2;
+  position: relative;
+  z-index: 1;
+  margin-bottom: var(--space-7);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-sheet);
+  background: var(--raise);
+  box-shadow: var(--shadow-overlay);
+
+  @include bp.from-tablet {
+    max-width: 520px;
+  }
+
+  @include bp.from-desktop {
+    max-width: none;
+    grid-column: 4;
+    grid-row: 1 / span 2;
+    margin: var(--space-7) 0 0;
+  }
+}
+
+.signin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) 22px;
+  border-bottom: 1px solid var(--rule);
+
+  h2 {
+    margin: 0;
+    font-size: var(--text-section);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-section);
+  }
+}
+
+.signin-id {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.stamp {
+  --stamp-ink: var(--accent);
+  transform: rotate(-4deg);
+}
+
+.signin-form {
+  display: grid;
+  gap: 14px;
+  padding: var(--space-5) 22px 22px;
+
+  .input {
+    caret-color: var(--accent);
+  }
+
+  .secret {
+    font-family: var(--font-mono);
+    letter-spacing: 0.16em;
+  }
+}
+
+.next-step {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--rule);
+  color: var(--muted);
+  font-size: var(--text-xs);
+
+  b {
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+  }
+}
+
+.form-error {
+  margin: 0;
+  padding: var(--space-2) 10px;
+  border: 1px solid var(--down);
+  border-radius: var(--r-ctl);
+  background: var(--down-soft);
+  color: var(--down);
+  font-size: var(--text-sm);
+}
+
+.submit {
+  width: 100%;
+  min-height: var(--touch-min);
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  font-size: var(--text-body);
+
+  kbd {
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-regular);
+    opacity: 0.8;
+  }
+
+  // No Enter key to point at on a phone or a touch screen.
+  @include bp.phone {
+    justify-content: center;
+
+    kbd {
+      display: none;
+    }
+  }
+
+  @include bp.coarse {
+    justify-content: center;
+
+    kbd {
+      display: none;
+    }
+  }
+}
+
+.signin-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-4);
+  padding: 0 22px var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-sm);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-min);
+    color: var(--accent);
+    font-weight: var(--weight-medium);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-line);
+    text-underline-offset: 3px;
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+}
+
+// Sample tape band ------------------------------------------------------------
+.tape-band {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: subgrid;
+  border-top: 2px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule);
+  background: var(--raise);
+
+  > * {
+    grid-column: 2;
+  }
+
+  @include bp.from-desktop {
+    grid-row: 2;
+  }
+}
+
+.tape-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.cap-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+.sample {
+  padding: 4px 7px 3px;
+  border: 1px dashed var(--rule-control);
+  border-radius: var(--r-stamp);
+  color: var(--ink-2);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-stamp);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+// The same chip on the dark strip, so the session reads as the sample day.
+.sample.on-chrome {
+  border-color: var(--chrome-muted);
+  color: var(--chrome-ink);
+}
+
+.cap-date {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+// Phone: two lines per row. From tablet: one line, in columns.
+.tape,
+.tape-head {
+  --cols: 76px 92px 128px 44px 76px minmax(0, 1fr);
+}
+
+.tape-head {
+  display: none;
+
+  @include bp.from-tablet {
+    display: grid;
+    grid-template-columns: var(--cols);
+    column-gap: var(--space-3);
+    padding: 9px 0 7px;
+    border-bottom: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+
+    .r {
+      text-align: right;
+    }
+  }
+}
+
+.tape {
+  margin: 0;
+  padding: 0 0 var(--space-2);
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'time event instr'
+    'detail detail figs';
+  align-items: center;
+  gap: 2px var(--space-3);
+  margin-inline: calc(-1 * var(--space-2));
+  padding: 10px var(--space-2);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-md);
+  // Rows are always in place; each one lights up as its time comes.
+  animation: print 900ms var(--ease-out);
+  animation-delay: calc(var(--i, 0) * var(--row-step) + 200ms);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  @include bp.from-tablet {
+    grid-template-columns: var(--cols);
+    grid-template-areas: 'time event instr qty price detail';
+    column-gap: var(--space-3);
+    min-height: 34px;
+    padding-block: 6px;
+  }
+
+  @include bp.from-desktop {
+    padding-block: 0;
+  }
+}
+
+.time {
+  grid-area: time;
+  color: var(--muted);
+}
+
+.event {
+  grid-area: event;
+  color: var(--ink-2);
+  font-weight: var(--weight-medium);
+}
+
+.instr {
+  grid-area: instr;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+
+  @include bp.from-tablet {
+    justify-content: flex-start;
+  }
+}
+
+.figs {
+  grid-area: figs;
+  display: inline-flex;
+  gap: 6px;
+  justify-content: flex-end;
+  color: var(--ink);
+
+  .at {
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+
+  @include bp.from-tablet {
+    display: contents;
+
+    .at {
+      display: none;
+    }
+
+    .qty {
+      grid-area: qty;
+      text-align: right;
+    }
+
+    .price {
+      grid-area: price;
+      text-align: right;
+    }
+  }
+}
+
+.detail {
+  grid-area: detail;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+
+  @include bp.from-desktop {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// The halt: the one red band on the tape.
+.row.halt {
+  border-bottom-color: var(--halt-band);
+  background: var(--halt-band);
+  animation-name: print-halt;
+
+  .time,
+  .event {
+    color: var(--on-halt-muted);
+  }
+
+  .detail {
+    color: var(--on-halt);
+  }
+
+  .ticker-tag {
+    border-color: var(--halt-rule);
+    background: var(--halt-rule);
+    color: var(--on-halt);
+  }
+}
+
+// How a strategy moves --------------------------------------------------------
+.path {
+  grid-column: 2;
+  grid-row: 4;
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-9) 0;
+
+  @include bp.from-tablet {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-7);
+  }
+
+  @include bp.from-desktop {
+    grid-column: 2 / 5;
+    grid-row: 3;
+    grid-template-columns: 220px repeat(3, minmax(0, 1fr));
+  }
+}
+
+.path-title {
+  margin: 0;
+  font-size: var(--text-section);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-section);
+
+  @include bp.from-tablet {
+    grid-column: 1 / -1;
+  }
+
+  @include bp.from-desktop {
+    grid-column: auto;
+    padding-top: var(--space-4);
+  }
+}
+
+.stages {
+  display: contents;
+  list-style: none;
+}
+
+.stage {
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--rule-strong);
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 6px;
+    font-size: var(--text-stat);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    max-width: 34ch;
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+}
+
+// Close -------------------------------------------------------------------
+.foot {
+  display: flex;
+  align-items: center;
+  padding: var(--space-6) var(--gutter) calc(var(--space-6) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+}
+
+// Signature: the tape prints once, in time order, while the session bar
+// fills to now. Rows never start hidden: each one flashes, then settles.
+@keyframes print {
+  from {
+    background-color: var(--accent-soft);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes print-halt {
+  from {
+    background-color: var(--halt);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .done,
+  .now {
+    animation: none;
+  }
+}

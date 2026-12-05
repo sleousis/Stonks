@@ -28,8 +28,10 @@ import { TradeJournal } from './trade-journal';
     @switch (book()) {
       @case ('ready') {
         <div class="section-stack">
-          <app-tca-summary />
-          <app-trade-journal />
+          <app-tca-summary #summary />
+          @if (!summary.noTrades()) {
+            <app-trade-journal />
+          }
         </div>
       }
       @case ('none') {

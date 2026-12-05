@@ -34,16 +34,18 @@ import { StatusPill } from './status-pill';
 
         @switch (svc.state()) {
           @case ('unsupported') {
-            <p class="note">This browser cannot show notifications. Try Chrome, Edge or Firefox.</p>
+            <p class="note warn">
+              This browser cannot show notifications. Try Chrome, Edge or Firefox.
+            </p>
           }
           @case ('install-first') {
-            <p class="note">
+            <p class="note warn">
               On iPhone and iPad, notifications only reach the installed app. In Safari, tap Share,
               then <strong>Add to Home Screen</strong>, open Stonks from there and come back here.
             </p>
           }
           @case ('denied') {
-            <p class="note">
+            <p class="note warn">
               Notifications are blocked for this site. Allow them in your browser's site settings,
               then reload this page.
             </p>
@@ -101,20 +103,29 @@ import { StatusPill } from './status-pill';
       color: var(--ink-2);
       max-width: 70ch;
     }
+    /* Notes carry their tone as a tint with a hairline all round. */
     .note {
       padding: var(--space-2) var(--space-3);
-      border-left: 3px solid var(--accent);
-      border-radius: var(--radius-sm);
-      background: var(--accent-soft);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-sheet);
+      background: var(--sunk);
+      color: var(--ink-2);
       font-size: var(--text-sm);
     }
     .note.ok {
-      border-left-color: var(--up);
+      border-color: color-mix(in srgb, var(--up) 45%, transparent);
       background: var(--up-soft);
+      color: var(--ink);
+    }
+    .note.warn {
+      border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+      background: var(--warn-soft);
+      color: var(--ink);
     }
     .note.error {
-      border-left-color: var(--down);
+      border-color: color-mix(in srgb, var(--down) 45%, transparent);
       background: var(--down-soft);
+      color: var(--ink);
     }
     .hint {
       margin-top: calc(-1 * var(--space-2));

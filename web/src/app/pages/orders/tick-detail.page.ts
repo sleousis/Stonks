@@ -11,7 +11,13 @@ import { RouterLink } from '@angular/router';
 import type { FillView, RiskAdjustmentView, ShadowOutcomeView } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { TicksService } from '../../api/ticks.service';
-import { formatDateTime, formatDuration, formatPercent } from '../../core/format/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatDuration,
+  formatPercent,
+  formatTime,
+} from '../../core/format/format';
 import { liveAdjustmentLabel } from '../../shared/live-rules';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -22,7 +28,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { FILL_COLUMNS } from './fills.page';
 import { OrdersTable } from './orders-table';
 import { TickModeTag } from './tick-mode';
-import { humanize, tickNotes, tickOutcome } from './tick-summary';
+import { humanize, tickNotes, tickOutcome, tickStatusLabel } from './tick-summary';
 
 /** Fills shown on a run's page; the fills page has the rest. */
 export const TICK_FILLS_LIMIT = 200;
@@ -49,9 +55,18 @@ export const TICK_FILLS_LIMIT = 200;
     ErrorState,
   ],
   template: `
-    <a class="back-link" routerLink="/orders/ticks"
-      ><span aria-hidden="true">←</span> All trading runs</a
-    >
+    <a class="back-link" routerLink="/orders/ticks">
+      <svg
+        viewBox="0 0 12 12"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        aria-hidden="true"
+      >
+        <path d="M7.5 3 4.5 6l3 3" />
+      </svg>
+      All trading runs
+    </a>
 
     @if (tick.error(); as err) {
       <app-error-state
@@ -66,7 +81,7 @@ export const TICK_FILLS_LIMIT = 200;
       @let s = t.summary;
       <div class="detail-head">
         <h2>Trading run of {{ dateTime(t.started_at) }}</h2>
-        <app-status-pill [status]="t.status" />
+        <app-status-pill [status]="t.status" [label]="statusLabel(t.status)" />
         <app-tick-mode [summary]="s" />
         <span class="run-id muted"
           >Reference <span class="mono">{{ t.id }}</span></span
@@ -74,18 +89,14 @@ export const TICK_FILLS_LIMIT = 200;
       </div>
 
       <section class="tiles tile-grid" aria-label="Trading run summary">
-        <app-stat-tile
-          label="Started"
-          [value]="dateTime(t.started_at)"
-          [detail]="'Took ' + took()"
-        />
+        <app-stat-tile label="Started" [value]="date(t.started_at)" [detail]="startedDetail()" />
         <app-stat-tile label="Orders placed" [value]="count(s?.orders_placed)" />
         <app-stat-tile label="Fills" [value]="count(s?.fills)" />
         <app-stat-tile
           [label]="outcome().kind === 'exit' ? 'Exit strategy' : 'Winner'"
-          [value]="outcome().strategyName ?? outcome().text"
+          [value]="outcomeValue()"
           [detail]="outcomeDetail()"
-          featured
+          [featured]="outcome().kind === 'winner' || outcome().kind === 'exit'"
         />
         <app-stat-tile
           label="Risk adjustments"
@@ -311,6 +322,18 @@ export class TickDetailPage {
       ? formatDuration(this.tick.value().started_at, this.tick.value().finished_at)
       : '–',
   );
+  /** The start time and how long the run took, under the start date. */
+  protected readonly startedDetail = computed(() => {
+    if (!this.tick.hasValue()) return null;
+    const time = formatTime(this.tick.value().started_at);
+    return `${time}, took ${this.took()}`;
+  });
+  /** The winner's name, or the words for why there is none (never a bare dash). */
+  protected readonly outcomeValue = computed(() => {
+    const o = this.outcome();
+    if (o.strategyName) return o.strategyName;
+    return o.text === '–' ? 'No winner' : o.text;
+  });
   protected readonly expectedReturn = computed(() =>
     formatPercent(this.summary()?.winner_expected_return, { signed: true }),
   );
@@ -326,6 +349,8 @@ export class TickDetailPage {
   });
 
   protected readonly dateTime = formatDateTime;
+  protected readonly date = formatDate;
+  protected readonly statusLabel = tickStatusLabel;
   protected readonly humanize = humanize;
   protected count(n: number | null | undefined): string {
     return n == null ? '–' : String(n);

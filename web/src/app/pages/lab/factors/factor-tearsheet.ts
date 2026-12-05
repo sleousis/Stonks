@@ -131,11 +131,7 @@ import { FactorTearsheetResult } from './tearsheet-result';
         </div>
       </div>
       <div class="actions">
-        <button
-          class="btn btn-primary"
-          type="submit"
-          [disabled]="starting() || !canRun() || !factor()"
-        >
+        <button class="btn" type="submit" [disabled]="starting() || !canRun() || !factor()">
           {{ starting() ? 'Starting' : 'Run tear sheet' }}
         </button>
         @if (!canRun()) {
@@ -170,13 +166,20 @@ import { FactorTearsheetResult } from './tearsheet-result';
     }
     .form {
       display: grid;
-      gap: var(--space-3);
+      gap: var(--space-4);
     }
+    /* Dates and settings in one row from desktop, so the form stays short. */
     .grid {
       display: grid;
-      gap: var(--space-3);
-      @include bp.from-tablet {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-3) var(--space-4);
+      align-items: start;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      @include bp.from-desktop {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      > .field {
+        min-width: 0;
+        align-content: start;
       }
     }
     .actions {

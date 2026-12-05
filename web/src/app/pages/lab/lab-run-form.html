@@ -66,6 +66,7 @@
       [showTickers]="!form().universeId"
       [tickersLabel]="universes().length ? 'Tickers' : 'Tickers to test'"
       (patch)="patch($event)"
+      (unresolved)="unresolved.set($event)"
     />
   </fieldset>
 
@@ -185,6 +186,7 @@
     (toggle)="advancedOpen.set($any($event.target).open)"
   >
     <summary>
+      <span class="disclosure-chev" aria-hidden="true"></span>
       Advanced
       @if (optionsFilled()) {
         <span class="legend-note">{{ optionsFilled() }} test options changed</span>

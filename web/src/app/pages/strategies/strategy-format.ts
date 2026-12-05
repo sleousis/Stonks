@@ -1,5 +1,6 @@
 import type { StrategyStatus } from '../../api/models';
 import { STATUS_WORDS } from '../../shared/governance-labels';
+import type { VerdictLevel } from '../../shared/strategy-verdict';
 
 export { shortClassName, strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
@@ -21,4 +22,16 @@ export const STATUS_FILTERS: readonly { value: StrategyStatus | null; label: str
 
 export function asStatus(value: string | null | undefined): StrategyStatus | null {
   return value === 'active' || value === 'shadow' || value === 'retired' ? value : null;
+}
+
+/**
+ * The callout tone of a verdict, so the same verdict looks the same on the
+ * strategy page and the tear sheet: a warning band for promising, an error
+ * band for not good enough yet, and a plain callout otherwise.
+ */
+export function verdictTone(level: VerdictLevel): 'gain' | 'warn' | 'loss' | 'info' {
+  if (level === 'worth') return 'gain';
+  if (level === 'promising') return 'warn';
+  if (level === 'not_yet') return 'loss';
+  return 'info';
 }

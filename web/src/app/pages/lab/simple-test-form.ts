@@ -27,6 +27,7 @@ import {
   defaultLabRunForm,
   labRunErrors,
   parseTickers,
+  withUnresolved,
 } from './lab-requests';
 import { StrategyPicker } from './strategy-picker';
 import { WindowFields } from './window-fields';
@@ -167,6 +168,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
           [showInterval]="false"
           [tickersLabel]="hasLists() ? 'Tickers' : 'Tickers to test'"
           (patch)="patch($event)"
+          (unresolved)="unresolved.set($event)"
         />
         @if (dataStart() && !startTouched()) {
           <p class="hint start-note">Starts on the first day with prices for every ticker.</p>
@@ -289,8 +291,14 @@ export class SimpleTestFormView {
   );
   protected readonly windowValue = computed(() => ({ ...this.form(), interval: '1d' }));
   protected readonly tried = signal(false);
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  private readonly allErrors = computed<Record<string, string>>(() => {
+    const e = simpleTestErrors(this.form());
+    return this.form().universeId ? e : withUnresolved(e, this.unresolved());
+  });
   protected readonly errors = computed<Record<string, string>>(() =>
-    this.tried() ? simpleTestErrors(this.form()) : {},
+    this.tried() ? this.allErrors() : {},
   );
 
   constructor() {
@@ -322,7 +330,7 @@ export class SimpleTestFormView {
   protected submit(): void {
     if (!this.canRun()) return;
     this.tried.set(true);
-    if (Object.keys(simpleTestErrors(this.form())).length) return;
+    if (Object.keys(this.allErrors()).length) return;
     const idea = this.classes().find((c) => c.class_path === this.form().classPath)?.description;
     this.submitted.emit(simpleTestRequest(this.form(), undefined, idea ?? ''));
   }

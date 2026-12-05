@@ -102,14 +102,14 @@ const FIRST_SHOWN = 6;
       padding: 0;
       margin-bottom: var(--space-1);
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-sm);
       font-weight: var(--weight-label);
     }
     .desc {
       max-width: 70ch;
     }
     /* The list sits in a field edge and grows with the form: a hairline
-       between rows, the picked row accent soft with a 3px accent edge. */
+       between rows, the picked row accent soft inside a 1px accent ring. */
     .list {
       border: 1px solid var(--rule-control);
       border-radius: var(--r-ctl);
@@ -134,10 +134,7 @@ const FIRST_SHOWN = 6;
       min-height: var(--touch-min);
       padding: var(--space-2) var(--space-3);
       cursor: pointer;
-      box-shadow: inset 3px 0 0 transparent;
-      transition:
-        background-color var(--dur-fast) var(--ease-out),
-        box-shadow var(--dur-fast) var(--ease-out);
+      transition: background-color var(--dur-fast) var(--ease-out);
     }
     .option + .option {
       border-top: 1px solid var(--rule);
@@ -147,7 +144,7 @@ const FIRST_SHOWN = 6;
     }
     .option.selected {
       background: var(--accent-soft);
-      box-shadow: inset 3px 0 0 var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent-line);
     }
     input[type='radio'] {
       margin: 2px 0 0;

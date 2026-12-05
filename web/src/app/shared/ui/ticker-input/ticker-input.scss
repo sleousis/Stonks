@@ -1,0 +1,354 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.ti {
+  min-width: 0;
+}
+
+.ti-label-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+
+  label {
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    font-weight: var(--weight-label);
+  }
+}
+
+.ti-count {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+// Chips: the ticker tag (22px, 4px corners, mono) with a remove button.
+.ti-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ti-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding-left: 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-tag);
+  background: var(--raise);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.ti-chip-unknown {
+  border-style: dashed;
+  border-color: var(--down);
+  background: var(--down-soft);
+  color: var(--down);
+}
+
+.ti-chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-tag);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+
+  &:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+.ti-chip-unknown .ti-chip-x {
+  color: var(--down);
+}
+
+.ti-more {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+.ti-unknown-note,
+.ti-notice {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.ti-unknown-note {
+  color: var(--down);
+}
+
+.ti-notice {
+  color: var(--ink-2);
+
+  &:empty {
+    display: none;
+  }
+}
+
+// The combobox: the field and its suggestion list below it.
+.ti-combo {
+  position: relative;
+  min-width: 0;
+  outline: none;
+}
+
+.ti-input {
+  width: 100%;
+  font-family: var(--font-mono);
+}
+
+.ti-input::placeholder {
+  font-family: var(--font-sans);
+}
+
+.ti-sheet-head {
+  display: none;
+}
+
+.ti-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  // A half-width single field would cut names to one letter.
+  min-width: min(18rem, calc(100vw - 32px));
+  z-index: var(--z-menu);
+  max-height: 320px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+  background: var(--raise);
+  box-shadow: var(--shadow-overlay);
+  animation: menu-in var(--dur-menu) var(--ease-out);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.ti-option {
+  display: grid;
+  grid-template-columns: minmax(7.5em, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+
+  &.active {
+    background: var(--accent-soft);
+  }
+}
+
+.ti-opt-id {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.ti-opt-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ti-opt-meta {
+  display: inline-flex;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.ti-delisted {
+  color: var(--warn);
+}
+
+.ti-in {
+  color: var(--accent);
+}
+
+.ti-list-note {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-menu);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sheet);
+  background: var(--raise);
+  box-shadow: var(--shadow-overlay);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.ti-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+// Save as list: inline, no navigation and no modal.
+.ti-save {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.ti-save-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ti-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@include bp.coarse {
+  .ti-chip {
+    height: var(--touch-min);
+    padding-left: var(--space-2);
+  }
+
+  .ti-chip-x {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+
+  .ti-option {
+    min-height: var(--touch-min);
+  }
+}
+
+// Phones: while the field has focus it becomes a full-screen sheet, so the
+// keyboard never hides the suggestions. The input stays the same element,
+// so typing and focus carry on.
+@include bp.phone {
+  .ti-chip {
+    height: var(--touch-min);
+    padding-left: var(--space-2);
+  }
+
+  .ti-chip-x {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+
+  .ti-option {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'id meta'
+      'name name';
+    row-gap: 2px;
+    min-height: var(--touch-min);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .ti-opt-id {
+    grid-area: id;
+  }
+
+  .ti-opt-name {
+    grid-area: name;
+  }
+
+  .ti-opt-meta {
+    grid-area: meta;
+  }
+
+  .ti-combo.ti-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-sheet);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4)
+      calc(var(--space-4) + env(safe-area-inset-bottom));
+    background: var(--raise);
+    animation: menu-in var(--dur-menu) var(--ease-out);
+
+    .ti-sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .ti-sheet-title {
+      font-size: var(--text-section);
+      font-weight: var(--weight-bold);
+    }
+
+    .ti-list,
+    .ti-list-note {
+      position: static;
+      flex: 1 1 auto;
+      max-height: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      animation: none;
+    }
+
+    .ti-list {
+      margin: 0 calc(-1 * var(--space-4));
+      border-top: 1px solid var(--rule);
+    }
+
+    .ti-list-note {
+      flex: none;
+      padding: var(--space-2) 0;
+    }
+  }
+}

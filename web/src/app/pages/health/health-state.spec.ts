@@ -1,5 +1,7 @@
 import type { HealthCheckView } from '../../api/models';
 import {
+  checkGroups,
+  checkGroupsText,
   checkLevel,
   checkMeaning,
   checkOutcome,
@@ -246,5 +248,35 @@ describe('checkThreshold', () => {
     expect(checkThreshold('stuck_ticks', {})).toBeNull();
     expect(checkThreshold('stuck_ticks', null)).toBeNull();
     expect(checkThreshold('something_new', t)).toBeNull();
+  });
+});
+
+describe('checkGroups', () => {
+  it('adds up to every check in the report, the way the page lists them', () => {
+    const checks = [
+      check('freshness:AAPL.US', true, 'latest bar 2026-09-25 (1d old, max 4d)'),
+      check('freshness:MSFT.US', true, 'latest bar 2026-09-25 (1d old, max 4d)'),
+      check('broker:ibkr-paper', true, 'connected'),
+      check('lab_queue', true, 'no lab queue table'),
+      check('stuck_ticks', true),
+      check('ingest_failures', true),
+    ];
+    const groups = checkGroups(checks);
+    expect(groups).toEqual({ system: 2, freshness: 2, broker: 1, hidden: 1 });
+    expect(groups.system).toBe(splitChecks(checks).other.length);
+    expect(groups.system + groups.freshness + groups.broker + groups.hidden).toBe(checks.length);
+    expect(checkGroupsText(groups)).toBe(
+      'Counted: 2 system checks, 2 tickers in Data freshness, 1 broker gateway in Broker gateways and 1 idle check not listed.',
+    );
+  });
+
+  it('says nothing when every check is a system check', () => {
+    expect(checkGroupsText(checkGroups([check('stuck_ticks', true)]))).toBeNull();
+  });
+
+  it('reads well with a single other group', () => {
+    expect(checkGroupsText({ system: 0, freshness: 1, broker: 0, hidden: 0 })).toBe(
+      'Counted: 1 ticker in Data freshness.',
+    );
   });
 });

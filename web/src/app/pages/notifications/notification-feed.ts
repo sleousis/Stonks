@@ -45,7 +45,7 @@ export function categoryLabel(category: string | null): string {
 /**
  * The inbox, newest first: everything the server sent the trader, whatever
  * the push, email and webhook settings are. Each row has its category's
- * glyph; unread rows carry a 3px accent edge and the word "Unread"; a deep
+ * glyph; unread rows carry an accent tint and the word "Unread"; a deep
  * link opens the page it is about.
  */
 @Component({
@@ -70,22 +70,24 @@ export function categoryLabel(category: string | null): string {
             <span class="count">{{ unread() }} unread</span>
           }
         </h2>
-        <div class="tools">
-          <app-segmented
-            label="Show"
-            [options]="filters"
-            [value]="show()"
-            (valueChange)="setShow($event)"
-          />
-          <button
-            type="button"
-            class="btn"
-            [disabled]="busy() || unread() === 0 || !canManage()"
-            (click)="markAll()"
-          >
-            Mark all read
-          </button>
-        </div>
+        @if (showTools()) {
+          <div class="tools">
+            <app-segmented
+              label="Show"
+              [options]="filters"
+              [value]="show()"
+              (valueChange)="setShow($event)"
+            />
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || unread() === 0 || !canManage()"
+              (click)="markAll()"
+            >
+              Mark all read
+            </button>
+          </div>
+        }
       </header>
       <app-permission-note permission="notifications.manage" />
 
@@ -206,11 +208,10 @@ export function categoryLabel(category: string | null): string {
       min-width: 0;
       padding: var(--space-4) var(--space-3) var(--space-4) var(--space-4);
       border-bottom: 1px solid var(--rule);
-      border-left: 3px solid transparent;
     }
-    /* Unread: a 3px accent edge and a semibold title. */
+    /* Unread: an accent tint, a dot before the word Unread and a semibold title. */
     li.unread {
-      border-left-color: var(--accent);
+      background: var(--accent-soft);
     }
     .text {
       display: grid;
@@ -229,8 +230,18 @@ export function categoryLabel(category: string | null): string {
       font-weight: var(--weight-medium);
     }
     .unread-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
       color: var(--accent);
       font-weight: var(--weight-semibold);
+    }
+    .unread-tag::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
     }
     .title {
       max-width: 68ch;
@@ -267,7 +278,7 @@ export function categoryLabel(category: string | null): string {
     @include bp.phone {
       li {
         grid-template-columns: 32px minmax(0, 1fr);
-        padding: var(--space-3) 0 var(--space-3) var(--space-3);
+        padding: var(--space-3);
       }
       .actions {
         grid-column: 2;
@@ -322,6 +333,11 @@ export class NotificationFeed {
   );
   protected readonly unread = this.counter.unread;
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  /** The filter and Mark all read only once there is something to filter or mark. */
+  protected readonly showTools = computed(
+    () =>
+      this.unreadOnly() || this.unread() > 0 || !this.feed.hasValue() || this.items().length > 0,
+  );
   protected readonly busy = signal(false);
   protected readonly loadingMore = signal(false);
   protected readonly pill = levelPill;

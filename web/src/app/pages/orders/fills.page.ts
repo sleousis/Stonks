@@ -6,6 +6,7 @@ import {
   input,
   linkedSignal,
   resource,
+  signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -15,6 +16,7 @@ import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SideTag } from '../../shared/ui/side-tag';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 
@@ -43,27 +45,56 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
 @Component({
   selector: 'app-fills-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, LoadingState, EmptyState, ErrorState, SideTag],
+  imports: [
+    RouterLink,
+    DataTable,
+    TableCell,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    SideTag,
+    TickerInput,
+  ],
   template: `
     <section class="page-section section-flush" aria-labelledby="fills-title">
       <div class="toolbar">
+        <!-- Phones fold the fields behind Filter, as on Orders, so fills show first. -->
+        <button
+          type="button"
+          class="btn filter-toggle"
+          aria-controls="fills-filters"
+          [attr.aria-expanded]="filtersOpen()"
+          (click)="filtersOpen.set(!filtersOpen())"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="M2.5 4h11M4.5 8h7M6.5 12h3" />
+          </svg>
+          Filter
+          @if (filterCount()) {
+            <span class="count-badge">{{ filterCount() }}</span>
+          }
+        </button>
         <form
-          class="filters always"
+          id="fills-filters"
+          class="filters"
           role="search"
           aria-label="Filter fills"
+          [class.open]="filtersOpen()"
           (submit)="$event.preventDefault()"
         >
-          <div class="field">
-            <label for="ff-ticker">Ticker</label>
-            <input
-              id="ff-ticker"
-              class="input"
-              placeholder="AAPL.US"
-              autocapitalize="characters"
-              [value]="ticker() ?? ''"
-              (change)="setFilter('ticker', $any($event.target).value)"
-            />
-          </div>
+          <app-ticker-input
+            label="Ticker"
+            idPrefix="ff-ticker"
+            [single]="true"
+            [tickers]="ticker() ? [ticker()!] : []"
+            (tickersChange)="setFilter('ticker', $event[0] ?? '')"
+          />
           <div class="field">
             <label for="ff-tick">Trading run</label>
             <input
@@ -181,6 +212,12 @@ export class FillsPage {
     JSON.stringify({ ...this.filters(), portfolio: this.portfolioCtx.selectedId() }),
   );
   protected readonly hasFilters = computed(() => Object.values(this.filters()).some(Boolean));
+  /** How many filters are set, on the phone Filter button. */
+  protected readonly filterCount = computed(
+    () => Object.values(this.filters()).filter(Boolean).length,
+  );
+  /** Phones: the filter fields stay folded until Filter is tapped. */
+  protected readonly filtersOpen = signal(false);
   protected readonly offset = linkedSignal({ source: this.filterKey, computation: () => 0 });
 
   protected readonly fills = resource({

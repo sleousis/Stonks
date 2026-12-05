@@ -133,7 +133,7 @@ const MAX_FILE_BYTES = 5_000_000;
 
     <section class="panel" aria-labelledby="file-title">
       <div class="panel-head"><h2 id="file-title">1. The file</h2></div>
-      <div class="panel-body form">
+      <div class="panel-body form form-narrow">
         <div class="field">
           <label for="imp-file">CSV file</label>
           <input
@@ -396,7 +396,7 @@ const MAX_FILE_BYTES = 5_000_000;
       </section>
     }
 
-    <section class="panel" aria-labelledby="done-title">
+    <section class="panel history" aria-labelledby="done-title">
       <div class="panel-head"><h2 id="done-title">Your imports</h2></div>
       @if (imports.error(); as err) {
         <app-error-state
@@ -444,12 +444,13 @@ const MAX_FILE_BYTES = 5_000_000;
     </section>
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: grid;
       gap: var(--space-4);
       min-width: 0;
     }
-    @media (max-width: 767.98px) {
+    @include bp.phone {
       :host {
         gap: var(--space-3);
       }
@@ -457,6 +458,38 @@ const MAX_FILE_BYTES = 5_000_000;
     .form {
       display: grid;
       gap: var(--space-4);
+    }
+    /* The file step reads as a form, not a full-width strip. */
+    .form-narrow {
+      max-width: 44rem;
+    }
+    /* Past imports are a new topic: the section gap above them. */
+    .history {
+      margin-top: calc(var(--section-gap) - var(--space-4));
+    }
+    /* The file picker's button drawn like the console's buttons. */
+    input[type='file'].input {
+      height: auto;
+      min-height: var(--input-h);
+      padding: var(--space-1);
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+    input[type='file'].input::file-selector-button {
+      height: calc(var(--input-h) - 10px);
+      margin-right: var(--space-3);
+      padding: 0 var(--space-3);
+      border: 1px solid var(--rule-control);
+      border-radius: var(--r-ctl);
+      background: var(--raise);
+      color: var(--ink);
+      font: inherit;
+      font-weight: var(--weight-label);
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out);
+    }
+    input[type='file'].input:hover::file-selector-button {
+      background: var(--hover);
     }
     .grid-2,
     .grid-3 {
@@ -493,7 +526,7 @@ const MAX_FILE_BYTES = 5_000_000;
     .import .btn {
       min-height: var(--touch-min);
     }
-    @media (max-width: 767.98px) {
+    @include bp.phone {
       .actions .btn {
         flex: 1 1 100%;
       }

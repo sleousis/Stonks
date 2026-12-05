@@ -12,7 +12,8 @@ import { RouterLink } from '@angular/router';
 import type { IntervalInfo, StrategyClassInfo, SweepRequest, UniverseView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { SUITES } from './lab-requests';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { SUITES, parseTickers, withUnresolved } from './lab-requests';
 import { COMMON_INTERVALS } from './window-fields';
 import {
   type SweepForm,
@@ -25,7 +26,7 @@ import {
 @Component({
   selector: 'app-sweep-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, RouterLink],
+  imports: [PermissionNote, RouterLink, TickerInput],
   templateUrl: './sweep-form.html',
   styleUrls: ['./lab-form.scss', './research-form.scss'],
 })
@@ -43,7 +44,13 @@ export class SweepFormView {
   protected readonly form = signal<SweepForm>(defaultSweepForm());
   protected readonly tried = signal(false);
 
-  private readonly allErrors = computed(() => sweepErrors(this.form()));
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  protected readonly tickerList = computed(() => parseTickers(this.form().tickers));
+  private readonly allErrors = computed(() => {
+    const e = sweepErrors(this.form());
+    return this.form().basket === 'tickers' ? withUnresolved(e, this.unresolved()) : e;
+  });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);
   protected readonly suiteHint = computed(
@@ -52,6 +59,14 @@ export class SweepFormView {
   protected readonly strategiesNote = computed(() => {
     const n = this.form().strategies.length;
     return n ? `${n} picked` : `all ${this.classes().length}`;
+  });
+
+  /** Under the legend: what runs when nothing is picked. */
+  protected readonly strategiesHint = computed(() => {
+    const n = this.form().strategies.length;
+    return n
+      ? `Only the ${n} you picked run. Untick them all to run every strategy.`
+      : `All ${this.classes().length} run unless you pick some.`;
   });
 
   protected intervalOptions(): readonly IntervalInfo[] {

@@ -205,7 +205,8 @@ export class ShadowPage {
       return 'Each strategy on its own paper test book, next to your portfolio over the same days.';
     }
     const n = this.summaries.value().total;
-    if (!n) return 'No strategy is on trial yet. Put one on trial from its page.';
+    if (!n)
+      return 'No test book results yet. A strategy on trial shows here after its next trading run.';
     const head = n === 1 ? '1 strategy on trial.' : `${n} strategies on trial.`;
     const lead = this.leader();
     const words = aheadOrBehind(lead?.comparison?.excess ?? null);

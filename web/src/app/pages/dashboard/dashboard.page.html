@@ -53,8 +53,12 @@
     <app-stat-tile
       label="Strategies"
       [loading]="strategyCounts.isLoading() && !strategyCounts.hasValue()"
-      [value]="strategyCounts.hasValue() ? strategyCounts.value().active + ' approved' : '–'"
-      [detail]="strategyCounts.hasValue() ? strategyCounts.value().shadow + ' on trial' : null"
+      [value]="strategyCounts.hasValue() ? count(strategyCounts.value().active) : '–'"
+      [detail]="
+        strategyCounts.hasValue()
+          ? 'approved, ' + strategyCounts.value().shadow + ' on trial'
+          : null
+      "
     />
   </section>
 }
@@ -86,6 +90,14 @@
             >
               <a class="btn" routerLink="/orders/ticks">Go to trading runs</a>
             </app-empty-state>
+          } @else if (rows().length === 1) {
+            <!-- One snapshot draws a dot, not a curve: say when the curve starts instead. -->
+            <app-empty-state
+              compact
+              title="One day so far"
+              message="The value and drawdown curve draws once the portfolio has two days of history."
+            />
+            <p class="snapshot">{{ asOf() }}</p>
           } @else {
             <app-time-series-chart
               ariaLabel="Portfolio value, with drawdown below"

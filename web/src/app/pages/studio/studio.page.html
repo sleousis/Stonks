@@ -103,8 +103,10 @@
       icon="doc"
       title="No drafts yet"
       message="A draft is a strategy you are building. Pick a starting point, test it, then put it on trial."
+      compact
     />
     @if (!creating() && canLab()) {
+      <h3 class="starters-title" aria-hidden="true">Start from</h3>
       <ul class="starters" aria-label="Start a draft from">
         @for (o of starters(); track o.id) {
           <li>

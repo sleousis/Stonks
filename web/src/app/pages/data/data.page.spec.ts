@@ -178,6 +178,33 @@ describe('DataPage', () => {
     ]);
   });
 
+  it('brings the prices into view after a pick below desktop', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const scroll = vi.fn();
+    const title = el.querySelector<HTMLElement>('#price-title')!;
+    title.scrollIntoView = scroll;
+    el.querySelector<HTMLButtonElement>('app-instrument-search button.pick')!.click();
+    fixture.detectChanges();
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+    (await nextRequest(http, '/api/market/coverage')).flush(page([COVERAGE.items[0]]));
+    (await nextRequest(http, '/api/market/bars')).flush(BARS);
+    await settle();
+    vi.unstubAllGlobals();
+  });
+
+  it('stays put after a pick on desktop, where the prices are beside the list', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const scroll = vi.fn();
+    el.querySelector<HTMLElement>('#price-title')!.scrollIntoView = scroll;
+    el.querySelector<HTMLButtonElement>('app-instrument-search button.pick')!.click();
+    fixture.detectChanges();
+    expect(scroll).not.toHaveBeenCalled();
+    (await nextRequest(http, '/api/market/coverage')).flush(page([COVERAGE.items[0]]));
+    (await nextRequest(http, '/api/market/bars')).flush(BARS);
+    await settle();
+    vi.unstubAllGlobals();
+  });
+
   it('searches instruments by text after a pause', async () => {
     const input = el.querySelector<HTMLInputElement>('#instrument-q')!;
     input.value = 'apple';

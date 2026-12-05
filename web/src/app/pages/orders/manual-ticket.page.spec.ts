@@ -13,6 +13,7 @@ import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
 import { ManualTicketPage, orderLines } from './manual-ticket.page';
 import { provideFakeCalendars } from '../../../testing/fake-calendars';
@@ -114,7 +115,7 @@ describe('ManualTicketPage', () => {
   }
 
   function fill(el: HTMLElement) {
-    type(el, '#mo-ticker', 'aaa.us');
+    setTickers(fixture, 'mo-ticker', ['AAA.US']);
     type(el, '#mo-qty', '10');
     type(el, '#mo-reason', 'earnings dip');
   }
@@ -152,7 +153,7 @@ describe('ManualTicketPage', () => {
     const el = await render();
     button(el, 'Review order').click();
     await settle();
-    expect(document.activeElement?.id).toBe('mo-ticker');
+    expect(document.activeElement?.id).toBe('mo-ticker-input');
     await tick(5);
     expect(http.match(() => true)).toHaveLength(0);
   });
@@ -245,7 +246,7 @@ describe('ManualTicketPage', () => {
   it('asks for the stop and the risk before sizing', async () => {
     setup();
     const el = await render();
-    type(el, '#mo-ticker', 'aaa.us');
+    setTickers(fixture, 'mo-ticker', ['AAA.US']);
     button(el, 'Work out size').click();
     fixture.detectChanges();
     expect(el.querySelector('#mo-stop-error')?.textContent).toContain('stop');
@@ -524,7 +525,7 @@ describe('ManualTicketPage', () => {
   it('starts from the ticker and side in the address', async () => {
     setup();
     const el = await render({ ticker: 'bbb.us', side: 'sell' });
-    expect(el.querySelector<HTMLInputElement>('#mo-ticker')!.value).toBe('BBB.US');
+    expect(tickerChips(el, 'mo-ticker')).toEqual(['BBB.US']);
     const sell = el.querySelector('[aria-label="Side"] [aria-checked="true"]');
     expect(sell?.textContent?.trim()).toBe('Sell');
   });

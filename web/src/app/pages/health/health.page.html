@@ -45,6 +45,9 @@
         <span class="overall-count">{{ levelUrgency[level()] }}</span>
       </h2>
       <p>{{ advice() }}</p>
+      @if (groupsNote(); as note) {
+        <p class="overall-groups">{{ note }}</p>
+      }
     </div>
     @if (version.hasValue()) {
       <span class="muted version"
@@ -125,13 +128,14 @@
     }
   </section>
 
-  <app-alerts-panel />
-
-  <app-gateway-panel />
-
-  <app-reconcile-panel />
-
-  <app-price-check-panel />
+  <!-- Alerts, gateways, broker checks and the price check: two columns on
+       wide screens. A panel with nothing to show leaves an empty host. -->
+  <div class="panels">
+    <app-alerts-panel />
+    <app-gateway-panel />
+    <app-reconcile-panel />
+    <app-price-check-panel />
+  </div>
 
   <!-- Freshness ------------------------------------------------------------>
   <section class="page-section" aria-labelledby="fresh-title">
@@ -142,29 +146,18 @@
       </span>
     </div>
     <p class="panel-intro">{{ freshnessMeaning }}</p>
-    <form class="ticker-form" (submit)="$event.preventDefault(); applyTickers(tickerInput.value)">
-      <div class="field">
-        <label for="health-tickers">Tickers to check</label>
-        <input
-          #tickerInput
-          id="health-tickers"
-          class="input"
-          placeholder="e.g. AAPL.US MSFT.US"
-          aria-describedby="health-tickers-hint"
-          autocapitalize="characters"
-          spellcheck="false"
-        />
-        <span id="health-tickers-hint" class="hint"
-          >Leave blank to check the tickers we trade.
-          @if (threshold('freshness'); as limit) {
-            <span class="fresh-limit">{{ limit }} is fresh.</span>
-          }
-        </span>
-      </div>
+    <form class="ticker-form" (submit)="$event.preventDefault(); applyTickers()">
+      <app-ticker-input
+        label="Tickers to check"
+        idPrefix="health-tickers"
+        [tickers]="tickerDraft()"
+        [hint]="tickerHint()"
+        (tickersChange)="tickerDraft.set($event)"
+      />
       <div class="form-actions">
         <button type="submit" class="btn">Check</button>
         @if (tickers().length) {
-          <button type="button" class="btn btn-ghost" (click)="resetTickers(tickerInput)">
+          <button type="button" class="btn btn-ghost" (click)="resetTickers()">
             Check the tickers we trade
           </button>
         }

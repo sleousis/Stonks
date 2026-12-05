@@ -51,7 +51,7 @@ export function sourceWords(source: GoLiveReport['source']): string {
                   <p>{{ f.text }}</p>
                   @if (f.link; as l) {
                     <a
-                      class="btn btn-tertiary"
+                      class="text-link fix-link"
                       [routerLink]="l.commands"
                       [queryParams]="l.query ?? null"
                       >{{ l.label }}</a
@@ -147,8 +147,20 @@ export function sourceWords(source: GoLiveReport['source']): string {
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
-    .check-fix .btn {
-      margin-inline-start: calc(-1 * var(--space-3));
+    /* The fix is a link in accent, so it reads as the next step, with a
+       44px hit box on touch. */
+    .fix-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 32px;
+      font-weight: var(--weight-label);
+
+      @include bp.phone {
+        min-height: var(--touch-min);
+      }
+      @include bp.coarse {
+        min-height: var(--touch-min);
+      }
     }
     .checklist {
       display: grid;

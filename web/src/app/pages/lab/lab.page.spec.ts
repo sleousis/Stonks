@@ -7,6 +7,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { setTickers, submitButton, tickerChips } from '../../../testing/ticker-field';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { BACKTEST_RESULT, CATALOG, LAB_RUN_VIEW, MOMENTUM } from '../../../testing/lab-fixtures';
@@ -229,23 +230,23 @@ describe('LabPage', () => {
     expect(simple.querySelectorAll('.steps li')).toHaveLength(3);
     expect(simple.textContent).toContain('Nothing trades and nothing goes on trial.');
     // No quant settings in the simple view.
-    for (const id of ['#st-interval', '#lr-seed', '#lr-tuner', '#bt-tickers'])
+    for (const id of ['#st-interval', '#lr-seed', '#lr-tuner', '#bt-tickers-input'])
       expect(simple.querySelector(id)).toBeNull();
   });
 
   it('a simple test runs the Standard tests with default settings and never goes on trial', async () => {
     await settle();
     const simple = el.querySelector('#lab-simple')!;
-    simple.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(simple).click();
     await settle(2);
     expect(posted).toEqual([]);
     expect(simple.textContent).toContain('Pick a strategy.');
     expect(simple.textContent).toContain('Enter at least one ticker.');
 
     simple.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
-    input('#st-tickers', 'spy.us');
+    setTickers(fixture, 'st-tickers', ['SPY.US']);
     jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
-    simple.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(simple).click();
     await settle(12);
     expect(confirmed).toEqual([]);
     expect(posted[0]).toMatchObject({
@@ -265,14 +266,14 @@ describe('LabPage', () => {
     await settle();
     const simple = el.querySelector('#lab-simple')!;
     simple.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
-    input('#st-tickers', 'spy.us');
+    setTickers(fixture, 'st-tickers', ['SPY.US']);
     jobStatus['new-lr'] = job({
       id: 'new-lr',
       kind: 'lab_run',
       status: 'failed',
       error: "TypeError: cannot pickle '_thread.lock' object",
     });
-    simple.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(simple).click();
     await settle(12);
     const failure = el.querySelector('.job-error')!;
     expect(failure.querySelector('p')!.textContent).toContain(
@@ -291,7 +292,7 @@ describe('LabPage', () => {
     await settle();
     const simple = el.querySelector('#lab-simple')!;
     simple.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
-    input('#st-tickers', 'spy.us');
+    setTickers(fixture, 'st-tickers', ['SPY.US']);
     jobStatus['new-lr'] = job({
       id: 'new-lr',
       kind: 'lab_run',
@@ -299,7 +300,7 @@ describe('LabPage', () => {
       error: 'The job stopped because of a problem on our side.',
       error_detail: "TypeError: cannot pickle '_thread.lock' object",
     });
-    simple.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(simple).click();
     await settle(12);
     const failure = el.querySelector('.job-error')!;
     expect(failure.querySelector('p')!.textContent).toContain(
@@ -326,10 +327,10 @@ describe('LabPage', () => {
     fixture.detectChanges();
     expect(el.querySelector('#bt-param-lookback_days')).not.toBeNull();
 
-    input('#bt-tickers', 'aapl.us msft.us');
+    setTickers(fixture, 'bt-tickers', ['AAPL.US', 'MSFT.US']);
     input('#bt-param-lookback_days', '30');
     jobStatus['new-bt'] = job({ id: 'new-bt', status: 'succeeded' });
-    el.querySelector<HTMLButtonElement>('#lab-panel-backtest button[type="submit"]')!.click();
+    submitButton(el, '#lab-panel-backtest ').click();
     await settle(12);
 
     expect(confirmed).toEqual([]);
@@ -351,7 +352,7 @@ describe('LabPage', () => {
   it('blocks an incomplete backtest and says what to fix', async () => {
     await settle();
     advanced();
-    el.querySelector<HTMLButtonElement>('#lab-panel-backtest button[type="submit"]')!.click();
+    submitButton(el, '#lab-panel-backtest ').click();
     await settle(2);
     expect(posted).toEqual([]);
     expect(el.querySelector('#lab-panel-backtest')!.textContent).toContain('Pick a strategy.');
@@ -374,11 +375,11 @@ describe('LabPage', () => {
     el.querySelector<HTMLInputElement>(
       `#lab-panel-lab_run input[value="${MOMENTUM.class_path}"]`,
     )!.click();
-    input('#lr-tickers', 'SPY.US');
+    setTickers(fixture, 'lr-tickers', ['SPY.US']);
   }
 
   function submitLabRun(): void {
-    el.querySelector<HTMLButtonElement>('#lab-panel-lab_run button[type="submit"]')!.click();
+    submitButton(el, '#lab-panel-lab_run ').click();
     fixture.detectChanges();
   }
 
@@ -489,7 +490,7 @@ describe('LabPage', () => {
       await settle(2);
       expect(el.querySelector('#lab-panel-lab_run')!.hasAttribute('hidden')).toBe(false);
       expect(el.querySelector<HTMLInputElement>('#lr-register')!.checked).toBe(true);
-      expect(el.querySelector<HTMLInputElement>('#lr-tickers')!.value).toBe('SPY.US');
+      expect(tickerChips(el, 'lr-tickers')).toEqual(['SPY.US']);
       expect(
         el.querySelector<HTMLInputElement>(
           '#lab-panel-lab_run input[name="lr-suite"][value="promotion"]',
@@ -507,7 +508,7 @@ describe('LabPage', () => {
         .click();
       await settle(2);
       expect(el.querySelector<HTMLInputElement>('#lr-register')!.checked).toBe(false);
-      expect(el.querySelector<HTMLInputElement>('#lr-tickers')!.value).toBe('SPY.US');
+      expect(tickerChips(el, 'lr-tickers')).toEqual(['SPY.US']);
     });
 
     it('a run that started paper trading links to the strategy and to Follow', async () => {
@@ -611,7 +612,7 @@ describe('LabPage', () => {
   it('shows a note instead of Run to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
     await settle();
-    const run = el.querySelector<HTMLButtonElement>('#lab-panel-backtest button[type="submit"]')!;
+    const run = submitButton(el, '#lab-panel-backtest ');
     expect(run.disabled).toBe(true);
     expect(el.querySelector('#lab-panel-backtest .permission-note')?.textContent).toContain(
       'Traders and admins only.',

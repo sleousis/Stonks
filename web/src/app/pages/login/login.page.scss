@@ -4,58 +4,41 @@
   display: block;
 }
 
-// A centred 400px sheet on the page background, the brand above it. The
-// app chrome is hidden on this page (`bare` route).
+// A centred sheet on the page background, the brand above it and one
+// quiet line below. The app chrome is hidden on this page (`bare` route).
+// The sheet sits a little above the optical centre on tall screens and
+// starts near the top on short ones, so the first field never moves.
 .wrap {
   display: grid;
   justify-items: center;
   align-content: start;
   gap: var(--space-6);
   min-height: 100dvh;
-  padding: calc(12vh + env(safe-area-inset-top)) var(--gutter)
-    calc(var(--space-6) + env(safe-area-inset-bottom));
+  padding: calc(clamp(var(--space-8), 12vh, 9rem) + env(safe-area-inset-top))
+    calc(var(--gutter) + env(safe-area-inset-right))
+    calc(var(--space-6) + env(safe-area-inset-bottom))
+    calc(var(--gutter) + env(safe-area-inset-left));
   background: var(--bg);
 }
 
-// The brand: a 28px cobalt squircle with the rising line, and the word.
+// The brand: the shared rising line (as on the landing page), and the word.
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   font-size: var(--text-section);
   font-weight: var(--weight-bold);
   letter-spacing: -0.02em;
   line-height: 1;
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--accent);
-
-  svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  path {
-    fill: none;
-    stroke: var(--on-accent);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-}
-
-// The sheet: --raise, a hairline, radius 10, the overlay shadow.
+// The sheet: --raise, a hairline, radius 10, the overlay shadow. 420px for
+// one column of fields; the authenticator set-up widens it for two columns.
 .card {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-5);
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   min-width: 0;
   padding: var(--space-7);
   border: 1px solid var(--rule);
@@ -65,18 +48,15 @@
 }
 
 // Sign-in fields are 44px everywhere: a form people fill on any device.
-.card .input {
-  min-height: var(--touch-min);
-}
-
+.card .input,
 .card .btn {
   min-height: var(--touch-min);
 }
 
-// The steps over the heading: Password, then Code.
+// The steps over the heading: Password, then Code. Done steps carry a tick.
 .flow {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -107,6 +87,19 @@
   border: 1px solid currentColor;
   border-radius: var(--r-pill);
   font-size: var(--text-2xs);
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 }
 
 li[data-state='current'] .flow-mark {
@@ -115,16 +108,35 @@ li[data-state='current'] .flow-mark {
   color: var(--on-accent);
 }
 
+li[data-state='done'] .flow-mark {
+  border-color: var(--rule-control);
+  background: var(--sunk);
+}
+
 h1 {
-  font-size: 1.625rem;
+  font-size: var(--text-2xl);
   font-weight: var(--weight-title);
   letter-spacing: -0.03em;
   line-height: 1.15;
+  text-wrap: balance;
+
+  // The heading (tabindex -1) takes focus on each step only as a landing
+  // point for screen readers. It is never a Tab stop or a control, so it
+  // draws no ring, even when Chrome counts a focus after Enter as visible.
+  &:focus {
+    outline: none;
+  }
 }
 
 .form {
   display: grid;
   gap: var(--space-4);
+}
+
+// The shared field error draws its "!" mark in the field colour; here the
+// mark sits on the raised sheet, so give it the loss colour explicitly.
+.field .error::before {
+  background: var(--down);
 }
 
 .wide {
@@ -136,27 +148,41 @@ h1 {
   color: var(--ink-2);
 }
 
-// An error band, and an info note in the callout style.
-.alert,
-.note {
-  padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--down);
-  border-radius: var(--r-sheet);
-  background: var(--down-soft);
-  color: var(--ink);
+// A short wait: the rising line draws itself next to the words.
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-min);
+}
+
+.callout {
   font-size: var(--text-sm);
 }
 
-.note {
-  border-left: 0;
-  background: var(--sunk);
-  color: var(--ink-2);
+// Other ways through a step: text actions under a hairline, flush with the
+// fields, each a full 44px target.
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--rule);
+
+  .text-link {
+    min-height: var(--touch-min);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .quiet {
+    color: var(--ink-2);
+  }
 }
 
 .alt {
   display: grid;
-  gap: var(--space-3);
-  padding-top: var(--space-3);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--rule);
 }
 
@@ -174,69 +200,76 @@ h1 {
   margin-bottom: var(--space-3);
 }
 
-.alt > .btn,
-.links .btn,
-.card > .btn-tertiary {
-  justify-self: start;
-}
-
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+// Authenticator set-up. Phones: steps, the add button and key, then the code.
+.enrol {
+  display: grid;
+  grid-template-areas:
+    'steps'
+    'key'
+    'form';
+  gap: var(--space-5);
 }
 
 .steps {
+  grid-area: steps;
   display: grid;
   gap: var(--space-2);
   margin: 0;
   padding-left: var(--space-5);
   color: var(--ink-2);
+  font-size: var(--text-md);
 }
 
-// The phone path first on phones and touch screens, the QR code first on a computer.
-.enrol {
-  display: grid;
-  gap: var(--space-4);
+.enrol-form {
+  grid-area: form;
 }
 
-.app-link {
-  order: 2;
-  justify-self: center;
-}
-
-@include bp.coarse {
-  .app-link {
-    order: -1;
-    width: 100%;
-  }
-}
-
-@include bp.phone {
-  .app-link {
-    order: -1;
-    width: 100%;
-  }
-}
-
-.qr {
+// The key panel: the add button, the QR code and the key in one sunk well.
+.key {
+  grid-area: key;
   display: grid;
   justify-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border-radius: var(--r-sheet);
+  background: var(--sunk);
 }
 
 .secret {
   display: grid;
   justify-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
+  gap: var(--space-2);
+  width: 100%;
 
   code {
     font-family: var(--font-mono);
     font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
     text-align: center;
+    // Four groups of four to a line, so a 32 character key splits evenly.
+    max-width: 20ch;
+    text-wrap: balance;
     overflow-wrap: anywhere;
     user-select: all;
+  }
+}
+
+.secret-label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-label);
+}
+
+// The phone path first on phones and touch screens, the QR code first on a computer.
+.app-link {
+  order: 2;
+  width: 100%;
+}
+
+@include bp.coarse {
+  .app-link {
+    order: -1;
   }
 }
 
@@ -258,7 +291,38 @@ h1 {
   text-align: center;
 }
 
-// Phones: the sheet fills the width inside the 16px gutters.
+// One quiet line under the sheet on the first step; the link drops to its
+// own line on phones rather than wrapping mid-phrase.
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-2);
+  max-width: 420px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+// Tablet and wider: the set-up sheet widens to two columns, the key panel
+// on the left and the steps and code on the right, so Confirm stays in view.
+@include bp.from-tablet {
+  .card[data-step='enrol'] {
+    max-width: 720px;
+  }
+
+  .enrol {
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'key steps'
+      'key form';
+    column-gap: var(--space-7);
+    align-items: start;
+  }
+}
+
+// Phones: the sheet fills the width inside the 16px gutters, the brand and
+// the quiet line sit flush left with it.
 @include bp.phone {
   .wrap {
     justify-items: stretch;
@@ -275,7 +339,16 @@ h1 {
     padding: var(--space-5);
   }
 
+  .app-link {
+    order: -1;
+  }
+
   .forgot {
     text-align: left;
+  }
+
+  .foot {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

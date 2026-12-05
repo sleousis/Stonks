@@ -52,29 +52,52 @@ dd {
   margin: 0;
 }
 
-/* The order ticket: a paper slip with a perforated edge between sections. */
+// The ticket leads; notes sit beside it from desktop, under it below.
+.order-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap) var(--column-gap);
+  align-items: start;
+
+  @include bp.from-desktop {
+    grid-template-columns: minmax(0, 48rem) minmax(18rem, 1fr);
+  }
+}
+
+/* The order ticket (the global .ticket sheet): a paper slip with a
+   perforated edge between sections. */
 .ticket {
-  max-width: 48rem;
-  padding: var(--space-4);
-  border-top: 3px solid var(--ink);
+  gap: 0;
+  padding: var(--space-5);
 
   @include bp.phone {
-    padding: var(--space-3);
+    padding: var(--space-4) var(--space-3);
   }
 
   > section {
-    margin-top: var(--space-4);
+    margin-top: var(--space-5);
     padding-top: var(--space-4);
     border-top: 1px dashed var(--rule-control);
   }
 }
 
-.ticket-head {
+// Side, ticker and size on the left; status and the money stamp on the right.
+.ticket .ticket-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--space-2) var(--space-3);
   min-width: 0;
+  padding-bottom: var(--space-3);
+}
+
+.head-end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-left: auto;
 }
 
 .ticket-title {
@@ -93,7 +116,7 @@ dd {
 }
 
 .ticket-id {
-  margin-top: var(--space-1);
+  margin-top: var(--space-3);
   color: var(--muted);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
@@ -187,7 +210,7 @@ dd {
 .facts {
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: var(--space-3);
 
   @include bp.from-tablet {
@@ -200,9 +223,12 @@ dd {
   }
 }
 
+// Notes beside the ticket stay in view while you read it.
 .notes {
-  max-width: 48rem;
-  margin-top: var(--space-4);
+  @include bp.from-desktop {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-4));
+  }
 }
 
 .note-list {

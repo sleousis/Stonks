@@ -9,6 +9,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { setTickers, setUnresolved, tickerChips } from '../../../testing/ticker-field';
 import { WatchlistsPage, labLink, quoteFrom } from './watchlists.page';
 
 const TECH: WatchlistView = {
@@ -131,18 +132,16 @@ describe('WatchlistsPage', () => {
     expect(quoteFrom('A', [])).toEqual({ ticker: 'A', last: null, change: null, closes: [] });
   });
 
-  it('creates a watchlist from typed tickers', async () => {
+  it('creates a list from the ticker field', async () => {
     const fixture = await render([]);
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('No watchlists yet');
+    expect(el.querySelector('h1')?.textContent).toContain('My lists');
+    expect(el.textContent).toContain('No lists yet');
     const name = el.querySelector<HTMLInputElement>('#wl-name')!;
     name.value = 'Tech';
     name.dispatchEvent(new Event('input'));
-    const tickers = el.querySelector<HTMLTextAreaElement>('#wl-tickers')!;
-    tickers.value = 'aapl.us, msft.us';
-    tickers.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    button(el, 'Save watchlist').click();
+    setTickers(fixture, 'wl-tickers', ['AAPL.US', 'MSFT.US']);
+    button(el, 'Save list').click();
     const req = await nextRequest(http, '/api/watchlists', 'POST');
     expect(req.request.body).toEqual({ name: 'Tech', tickers: ['AAPL.US', 'MSFT.US'] });
     req.flush(TECH);
@@ -156,6 +155,47 @@ describe('WatchlistsPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.textContent).toContain('Tech');
+  });
+
+  it('holds a new list while a typed code matches no instrument', async () => {
+    const fixture = await render([]);
+    const el: HTMLElement = fixture.nativeElement;
+    const name = el.querySelector<HTMLInputElement>('#wl-name')!;
+    name.value = 'Tech';
+    name.dispatchEvent(new Event('input'));
+    setTickers(fixture, 'wl-tickers', ['AAPL.US']);
+    setUnresolved(fixture, 'wl-tickers', ['ZZZQ', 'QQQZ']);
+    button(el, 'Save list').click();
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=alert]')?.textContent).toContain(
+      'No instrument matches ZZZQ, QQQZ. Fix the spelling or remove them.',
+    );
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('edits a list with the ticker field, keeping the API shape', async () => {
+    const fixture = await render([TECH]);
+    const el: HTMLElement = fixture.nativeElement;
+    button(el, 'Edit').click();
+    fixture.detectChanges();
+    expect(tickerChips(el, 'wl-edit-tickers-wl_1')).toEqual(['AAPL.US', 'MSFT.US']);
+    setTickers(fixture, 'wl-edit-tickers-wl_1', ['AAPL.US', 'MSFT.US', 'NVDA.US']);
+    button(el, 'Save changes').click();
+    const req = await nextRequest(http, '/api/watchlists/wl_1', 'PATCH');
+    expect(req.request.body).toEqual({
+      name: 'Tech',
+      tickers: ['AAPL.US', 'MSFT.US', 'NVDA.US'],
+    });
+    req.flush({ ...TECH, tickers: ['AAPL.US', 'MSFT.US', 'NVDA.US'] });
+    await tick(5);
+    for (const r of http.match((x) => x.url.split('?')[0] === '/api/watchlists')) {
+      r.flush(page([TECH]));
+    }
+    await tick(5);
+    for (const r of http.match((x) => x.url.split('?')[0] === '/api/watchlists')) {
+      r.flush(page([TECH]));
+    }
   });
 
   it('asks before deleting, and drops the list as a filter', async () => {

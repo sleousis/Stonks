@@ -42,6 +42,23 @@ export function todaysSignals(items: readonly FeedItemView[], now = new Date()):
 }
 
 /** Trading runs started in the last 24 hours. */
+/**
+ * How long until the countdown's text can change: a second in the run's last
+ * hour (it shows seconds there), else until the next whole minute left. With
+ * no run known the check is cheap (the card's `next` stays null, no redraw).
+ */
+export function nextTickDelay(
+  job: { next_run_at?: string | null } | null | undefined,
+  now: number,
+): number {
+  // No run known yet: look again in a second, so a run that loads shows at once.
+  if (!job?.next_run_at) return 1000;
+  const left = Date.parse(job.next_run_at) - now;
+  if (!Number.isFinite(left) || left <= 0) return 60_000;
+  if (left <= 3_600_000) return 1000;
+  return (left % 60_000) + 1;
+}
+
 export function todaysRuns(runs: readonly TickRun[], now = new Date()): TickRun[] {
   const since = now.getTime() - DAY_MS;
   return runs.filter((r) => new Date(r.started_at).getTime() >= since);
@@ -460,8 +477,19 @@ export class SignalsCard {
   });
 
   constructor() {
-    const clock = setInterval(() => this.now.set(Date.now()), 1000);
-    inject(DestroyRef).onDestroy(() => clearInterval(clock));
+    // The countdown shows seconds only in its last hour, so the clock ticks
+    // every second then and on the next minute before that: no needless redraws.
+    let clock: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const now = Date.now();
+      this.now.set(now);
+      clock = setTimeout(tick, nextTickDelay(nextTradingRun(this.day.jobs(), now), now));
+    };
+    clock = setTimeout(
+      tick,
+      nextTickDelay(nextTradingRun(this.day.jobs(), Date.now()), Date.now()),
+    );
+    inject(DestroyRef).onDestroy(() => clearTimeout(clock));
   }
 
   protected async markRead(): Promise<void> {

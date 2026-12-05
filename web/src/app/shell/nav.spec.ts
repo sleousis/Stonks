@@ -76,7 +76,7 @@ describe('navigation', () => {
         'Orders',
         'Approvals',
         'Charts',
-        'Watchlists',
+        'My lists',
         'Calendar',
         'Trade costs',
         'Journal',

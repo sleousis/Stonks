@@ -54,9 +54,8 @@ import { copyText, downloadText } from './copy-button';
       display: grid;
       gap: var(--space-3);
       padding: var(--space-4);
-      border: 1px solid var(--rule-control);
-      border-left: 3px solid var(--warn);
-      border-radius: var(--radius-md);
+      border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+      border-radius: var(--r-sheet);
       background: var(--warn-soft);
       min-width: 0;
     }
@@ -70,7 +69,9 @@ import { copyText, downloadText } from './copy-button';
       padding: var(--space-2) var(--space-3);
       border-radius: var(--radius-sm);
       background: var(--raise);
+      font-family: var(--font-mono);
       font-size: var(--text-md);
+      font-variant-numeric: tabular-nums slashed-zero;
       user-select: all;
     }
     .codes {
@@ -82,8 +83,9 @@ import { copyText, downloadText } from './copy-button';
     }
     .codes code {
       white-space: nowrap;
+      font-family: var(--font-mono);
       font-size: var(--text-md);
-      font-variant-numeric: tabular-nums;
+      font-variant-numeric: tabular-nums slashed-zero;
       user-select: all;
     }
     .actions {

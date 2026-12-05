@@ -302,6 +302,8 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/market/breadth` | Get Breadth | `data.read` |  | [BreadthView](#breadthview) |
 | GET | `/api/market/coverage` | List Coverage | sign-in |  | [Page_CoverageRow_](#page_coveragerow_) |
 | GET | `/api/market/data-coverage` | Get Data Coverage | sign-in |  | [DataCoverage](#datacoverage) |
+| GET | `/api/market/indices` | List Indices | sign-in |  | list[[IndexView](#indexview)] |
+| GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 
 ## model-versions endpoints
@@ -2505,6 +2507,29 @@ An index constituent history as CSV (``date,ticker,action`` with ``add``, ``remo
 | `changes` | integer | yes |  |
 | `constituents` | integer | yes |  |
 | `index_id` | string | yes |  |
+
+### IndexMembersView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `index_id` | string | yes |  |
+| `name` | string | yes |  |
+| `source` | string \| null | yes |  |
+| `tickers` | list[string] | yes |  |
+
+### IndexView
+
+One index the picker can offer.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | yes |  |
+| `id` | string | yes |  |
+| `members` | integer \| null | yes |  |
+| `name` | string | yes |  |
+| `source` | string \| null | yes |  |
+| `stored` | boolean | yes |  |
 
 ### IngestRequest
 

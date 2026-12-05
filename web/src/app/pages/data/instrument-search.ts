@@ -31,10 +31,12 @@ const DEBOUNCE_MS = 250;
   template: `
     <section class="page-section section-flush" aria-labelledby="search-title">
       <div class="section-head">
-        <h2 id="search-title">Instruments</h2>
-        @if (page(); as found) {
-          <span class="muted num count">{{ found.total }} found</span>
-        }
+        <h2 id="search-title">
+          Instruments
+          @if (page(); as found) {
+            <span class="count">{{ found.total }} <span class="visually-hidden">found</span></span>
+          }
+        </h2>
       </div>
       <div class="filters" role="search">
         <div class="field">

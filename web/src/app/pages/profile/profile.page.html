@@ -168,17 +168,15 @@
                 ones.
               </p>
             </div>
-            <div class="setting-control">
-              <div class="end">
-                <button
-                  type="button"
-                  class="btn"
-                  [disabled]="makingCodes()"
-                  (click)="makeRecoveryCodes()"
-                >
-                  Make new codes
-                </button>
-              </div>
+            <div class="setting-control codes">
+              <button
+                type="button"
+                class="btn"
+                [disabled]="makingCodes()"
+                (click)="makeRecoveryCodes()"
+              >
+                Make new codes
+              </button>
               @if (newCodes(); as codes) {
                 <div class="callout secret">
                   <app-one-time-secret

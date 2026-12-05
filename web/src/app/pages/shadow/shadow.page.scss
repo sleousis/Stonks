@@ -6,14 +6,12 @@
 
 .tiles {
   margin-bottom: var(--section-gap);
+}
 
-  // On phones the leader leads, full width.
-  @include bp.phone {
-    .tile-leader {
-      grid-column: 1 / -1;
-      order: -1;
-    }
-  }
+.muted {
+  padding-top: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
 }
 
 .head-tools {

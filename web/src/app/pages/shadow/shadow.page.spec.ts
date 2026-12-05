@@ -278,7 +278,8 @@ describe('ShadowPage', () => {
       fixture.detectChanges();
     }
     expect(el.textContent).toContain('Nothing to compare yet');
-    expect(el.textContent).toContain('No strategies on trial');
+    expect(el.textContent).toContain('No test books to list yet');
+    expect(el.querySelectorAll('app-empty-state').length).toBe(2);
   });
 });
 

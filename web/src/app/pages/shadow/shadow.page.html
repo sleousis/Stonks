@@ -16,7 +16,7 @@
 <!-- Summary strip ----------------------------------------------------------->
 <section class="tiles summary-strip" aria-label="Trial results summary">
   <app-stat-tile
-    label="On trial"
+    label="Test books"
     [loading]="!summaries.hasValue() && !summaries.error()"
     [value]="summaries.hasValue() ? '' + summaries.value().total : '–'"
     [detail]="
@@ -89,7 +89,7 @@
       } @else if (chartSeries().length === 0) {
         <app-empty-state
           title="Nothing to compare yet"
-          message="Put a strategy on trial from its page. Its test book starts with the next trading run."
+          message="No test book has a result yet. A strategy on trial gets one after its next trading run. Put one on trial from its page."
         >
           <a class="btn btn-primary" routerLink="/strategies">Open strategies</a>
         </app-empty-state>
@@ -132,12 +132,8 @@
     } @else if (!summaries.hasValue()) {
       <app-loading-state label="Loading trial results" [rows]="4" />
     } @else if (rows().length === 0) {
-      <app-empty-state
-        title="No strategies on trial"
-        message="A strategy on trial is paper-tested on its own test book every trading run. Put one on trial from its strategy page."
-      >
-        <a class="btn" routerLink="/strategies">Open strategies</a>
-      </app-empty-state>
+      <!-- The chart above already says why it is empty and links to the strategies. -->
+      <p class="section-body muted">No test books to list yet.</p>
     } @else {
       <app-data-table
         caption="Test books against your portfolio over the same days"

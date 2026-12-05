@@ -71,7 +71,7 @@ describe('FactorsPage', () => {
     expect(r.join()).toContain('Lower'); // low_vol_60
     const link = el.querySelector<HTMLAnchorElement>('a[href="/lab/factors/mom_12_1"]');
     expect(link?.textContent).toContain('mom_12_1');
-    expect(el.querySelector('.count')!.textContent).toContain('3 of 3');
+    expect(el.querySelector('.count')!.textContent).toContain('3');
     expect(el.querySelector('a[href="/lab/factors/formula"]')?.textContent).toContain(
       'Write a formula',
     );

@@ -50,7 +50,7 @@
 }
 
 // Starting points: radio rows with a hairline between, two columns from
-// tablets. The picked row fills accent soft with a 3px accent edge.
+// tablets. The picked row fills accent soft inside an accent hairline.
 .start-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -69,7 +69,7 @@
   min-height: var(--touch-min);
   padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-3) + 26px);
   border-bottom: 1px solid var(--rule);
-  box-shadow: inset 3px 0 0 transparent;
+  box-shadow: inset 0 0 0 1px transparent;
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease-out),
@@ -96,7 +96,7 @@
 
   &.selected {
     background: var(--accent-soft);
-    box-shadow: inset 3px 0 0 var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent-line);
   }
 
   &:has(input:focus-visible) {
@@ -243,7 +243,16 @@
   padding: var(--space-3) 0 0;
 }
 
-// The empty page: starting points as rows, each opening a new draft.
+// The empty page: starting points as rows under a small heading, each
+// opening a new draft.
+.starters-title {
+  margin: var(--space-6) 0 var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  letter-spacing: normal;
+}
+
 .starters {
   margin: 0;
   padding: 0;
@@ -258,7 +267,7 @@
   align-items: baseline;
   width: 100%;
   min-height: var(--touch-min);
-  padding: var(--space-3) var(--space-1);
+  padding: var(--space-3) 0;
   border: 0;
   border-bottom: 1px solid var(--rule);
   background: none;

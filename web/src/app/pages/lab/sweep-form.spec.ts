@@ -3,6 +3,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
+import { setTickers, setUnresolved, submitButton } from '../../../testing/ticker-field';
 import type { SweepRequest, UniverseView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { SweepFormView } from './sweep-form';
@@ -39,7 +40,7 @@ describe('SweepFormView', () => {
   }
 
   function submit(): void {
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     fixture.detectChanges();
   }
 
@@ -50,12 +51,20 @@ describe('SweepFormView', () => {
   });
 
   it('sends every strategy on the typed tickers with the quick suite by default', () => {
-    type('#sw-tickers', 'spy.us qqq.us');
+    setTickers(fixture, 'sw-tickers', ['SPY.US', 'QQQ.US']);
     submit();
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatchObject({ universe: ['SPY.US', 'QQQ.US'], preset: 'quick' });
     expect(emitted[0].strategies).toBeUndefined();
     expect(el.textContent).toContain(`all ${CATALOG.length}`);
+  });
+
+  it('holds the sweep while a typed ticker matches no instrument', () => {
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    setUnresolved(fixture, 'sw-tickers', ['ZZZQ', 'XXXQ']);
+    submit();
+    expect(emitted).toEqual([]);
+    expect(el.textContent).toContain('2 tickers match no instrument. Fix or remove them.');
   });
 
   it('offers the named suites in trader words and sends the picked strategies', () => {
@@ -72,7 +81,7 @@ describe('SweepFormView', () => {
     box.click();
     fixture.detectChanges();
     expect(el.textContent).toContain('1 picked');
-    type('#sw-tickers', 'SPY.US');
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
     submit();
     expect(emitted[0]).toMatchObject({ preset: 'promotion', strategies: [MOMENTUM.class_path] });
   });
@@ -98,8 +107,8 @@ describe('SweepFormView', () => {
   it('keeps Start off with a reason without lab access', () => {
     allowed.set(false);
     fixture.detectChanges();
-    type('#sw-tickers', 'SPY.US');
-    const start = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    const start = submitButton(el);
     expect(start.disabled).toBe(true);
     expect(el.textContent).toContain('Traders and admins only.');
     submit();

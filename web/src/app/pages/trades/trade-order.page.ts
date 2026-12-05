@@ -7,10 +7,12 @@ import {
   resource,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import type { JournalEntryView, JournalNoteView } from '../../api/models';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { TcaService } from '../../api/tca.service';
+import { ApiError } from '../../core/http/api-error';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
@@ -23,6 +25,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { orderStatusView } from '../orders/order-status';
 import { formatBps, portfolioLive, portfolioName, triggerLabel } from './trades-format';
 
 const NOTE_MAX = 4000;
@@ -44,6 +47,7 @@ interface CostLine {
   selector: 'app-trade-order-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     PageHeader,
     SideTag,
     ModeStamp,
@@ -75,6 +79,14 @@ export class TradeOrderPage {
     params: () => ({ id: this.clientId() }),
     loader: ({ params }) => this.tca.order(params.id),
   });
+
+  /** The API knows no such order (a bad link): not found, with no retry. */
+  protected readonly missing = computed(() => {
+    const err = this.order.error();
+    return err instanceof ApiError && (err.status === 404 || err.status === 422);
+  });
+  /** The Orders table's words and tones for the order's status. */
+  protected readonly statusView = orderStatusView;
 
   protected readonly entry = computed<JournalEntryView | null>(() =>
     this.order.hasValue() ? this.order.value() : null,

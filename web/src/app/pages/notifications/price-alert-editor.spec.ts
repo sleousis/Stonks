@@ -6,6 +6,7 @@ import type { PriceAlertView, WatchlistView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
 import { PriceAlertEditor } from './price-alert-editor';
 import { conditionText, targetText } from './price-alert-text';
 
@@ -81,7 +82,7 @@ describe('PriceAlertEditor', () => {
   it('makes a crossing alert on one ticker', async () => {
     const saved = vi.fn();
     fixture.componentInstance.saved.subscribe(saved);
-    type('#pa-ticker', 'aaa.us');
+    setTickers(fixture, 'pa-ticker', ['AAA.US']);
     pick('Fires when the price', 'Falls below');
     type('#pa-level', '180');
     submit();
@@ -101,6 +102,12 @@ describe('PriceAlertEditor', () => {
     expect(saved).toHaveBeenCalled();
     fixture.detectChanges();
     expect(el().querySelector<HTMLInputElement>('#pa-level')!.value).toBe('');
+  });
+
+  it('offers ticker suggestions in the ticker field', () => {
+    const input = el().querySelector<HTMLInputElement>('#pa-ticker-input')!;
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(el().querySelector('#pa-ticker-label')?.textContent?.trim()).toBe('Ticker');
   });
 
   it('makes a move alert on a watchlist', async () => {
@@ -129,7 +136,7 @@ describe('PriceAlertEditor', () => {
 
   it('checks the percent and the days', () => {
     pick('Fires when the price', 'Moves by');
-    type('#pa-ticker', 'AAA.US');
+    setTickers(fixture, 'pa-ticker', ['AAA.US']);
     type('#pa-pct', '0');
     type('#pa-days', '1.5');
     submit();
@@ -141,7 +148,7 @@ describe('PriceAlertEditor', () => {
   it('changes only the thresholds of an alert', async () => {
     fixture.componentRef.setInput('editing', alert({ name: 'Breakout' }));
     fixture.detectChanges();
-    expect(el().querySelector('#pa-ticker')).toBeNull();
+    expect(el().querySelector('#pa-ticker-input')).toBeNull();
     expect(el().querySelector('.fixed')?.textContent).toContain('AAA.US');
     expect(el().querySelector('.fixed')?.textContent).toContain('rises above');
     expect(el().querySelector<HTMLInputElement>('#pa-level')!.value).toBe('250');

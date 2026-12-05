@@ -12,6 +12,7 @@ import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import {
   SignalsCard,
+  nextTickDelay,
   ownRunCounts,
   quietRunsTitle,
   runDetail,
@@ -78,6 +79,19 @@ describe('trading runs on the blotter', () => {
     expect(runDetail(many)).toBe('3 orders, 2 fills in your portfolios.');
     const none = run({ summary: { portfolios: {} } as TickRun['summary'] });
     expect(ownRunCounts(none)).toBeNull();
+  });
+
+  it('ticks the countdown only as often as its text can change', () => {
+    const now = Date.parse('2026-09-26T12:00:00Z');
+    const at = (ms: number) => ({ next_run_at: new Date(now + ms).toISOString() });
+    // Seconds show in the last hour, so the clock ticks every second there.
+    expect(nextTickDelay(at(30 * 60_000), now)).toBe(1000);
+    // Further out it waits for the next whole minute left.
+    expect(nextTickDelay(at(2 * 3_600_000 + 25_000), now)).toBe(25_001);
+    expect(nextTickDelay(at(2 * 86_400_000), now)).toBe(1);
+    // No run yet: look again soon. A run that has passed: once a minute.
+    expect(nextTickDelay(null, now)).toBe(1000);
+    expect(nextTickDelay(at(-5000), now)).toBe(60_000);
   });
 
   it('keeps runs from the last 24 hours and says what they did', () => {

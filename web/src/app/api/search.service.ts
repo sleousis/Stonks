@@ -3,6 +3,12 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import { listInstruments, listJobs, listStrategies } from './generated/sdk.gen';
+import type { ListInstrumentsData } from './models';
+
+/** The asset classes an instrument search can be narrowed to. */
+export type InstrumentAssetClass = NonNullable<
+  NonNullable<ListInstrumentsData['query']>['asset_class']
+>;
 
 /**
  * Background reads for the command palette. They run as the trader types,
@@ -16,9 +22,15 @@ export class SearchService {
     return unwrap(listStrategies({ query: { limit }, headers: SILENT_HEADERS }));
   }
 
-  /** Instruments whose id or name contains `q`. */
-  instruments(q: string, limit = 8) {
-    return unwrap(listInstruments({ query: { q, limit }, headers: SILENT_HEADERS }));
+  /**
+   * Instruments matching `q`, best first: the exact id, then the code before
+   * the dot ("aapl" finds AAPL.US), then id and name prefixes, then any
+   * substring; listed before delisted. `assetClass` narrows the search.
+   */
+  instruments(q: string, limit = 8, assetClass?: InstrumentAssetClass | null) {
+    const query: NonNullable<ListInstrumentsData['query']> = { q, limit };
+    if (assetClass) query.asset_class = assetClass;
+    return unwrap(listInstruments({ query, headers: SILENT_HEADERS }));
   }
 
   /** Most recent background jobs (ticks, backtests, lab runs, ingests). */

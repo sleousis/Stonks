@@ -2144,6 +2144,45 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "The members of one index on a day (default today) as instrument\nids. An index not stored yet is fetched and stored first, which\nneeds lab.run.",
+      "input_schema": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "As Of"
+          },
+          "index_id": {
+            "description": "index id from list_indices, e.g. sp500",
+            "title": "Index Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index_id"
+        ],
+        "title": "get_index_membersArguments",
+        "type": "object"
+      },
+      "name": "get_index_members",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Insights for one of your portfolios (a synced broker account too):\nallocation by asset class, sector, currency and ticker; exposure\n(gross, net, beta); P&L over 1d, 1w, 1m, 3m, ytd, 1y and since\ninception; risk (volatility, drawdown, VaR, concentration).",
       "input_schema": {
         "properties": {
@@ -4568,6 +4607,22 @@
         "type": "object"
       },
       "name": "list_halts",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Market indices to take tickers from: every index stored in the\nlake with its member count today (stored true), then the indices a\nsource can fetch (stored false: reading their members uses vendor\ncalls once).",
+      "input_schema": {
+        "properties": {},
+        "title": "list_indicesArguments",
+        "type": "object"
+      },
+      "name": "list_indices",
       "needs_confirm": false
     },
     {
@@ -9222,7 +9277,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Search instruments in the lake by id/name and asset class.",
+      "description": "Search instruments in the lake by id/name, best match first (exact\nid, then the code before the dot, id prefix, name prefix, substring).\nDelisted names are left out unless include_delisted.",
       "input_schema": {
         "properties": {
           "asset_class": {
@@ -9242,6 +9297,24 @@
             ],
             "default": null,
             "title": "Asset Class"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "exchange code, e.g. US",
+            "title": "Exchange"
+          },
+          "include_delisted": {
+            "default": false,
+            "title": "Include Delisted",
+            "type": "boolean"
           },
           "limit": {
             "default": 50,

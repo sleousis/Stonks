@@ -24,12 +24,13 @@
 </section>
 
 <div class="cols review-grid">
-  <section class="page-section section-flush" aria-labelledby="queue-title">
+  <section class="page-section section-flush queue" aria-labelledby="queue-title">
     <header class="section-head">
       <h2 id="queue-title">To review</h2>
       @if (board.hasValue()) {
-        <span class="count" aria-live="polite"
-          >{{ readyCount() }} ready to approve, {{ onTrial() }} on trial</span
+        <span class="head-note" aria-live="polite"
+          ><span class="num">{{ readyCount() }}</span> ready to approve,
+          <span class="num">{{ onTrial() }}</span> on trial</span
         >
       }
     </header>
@@ -73,9 +74,7 @@
             <app-days-ring [days]="r.paper.days" />
           </ng-template>
           <ng-template appCell="verdict" [appCellOf]="rows()" let-r>
-            <span class="verdict-cell" [title]="verdict(r).label">
-              <app-strategy-verdict compact [verdict]="verdict(r)" />
-            </span>
+            <app-strategy-verdict class="verdict-cell" compact [verdict]="verdict(r)" />
           </ng-template>
           <ng-template appCell="review" [appCellOf]="rows()" let-r>
             <a
@@ -141,7 +140,7 @@
       </header>
       <p class="section-body note">
         Every order an approved strategy sends passes the risk limits first. They are set in one
-        place: <a routerLink="/settings">Settings</a>.
+        place: <a class="touch-link" routerLink="/settings">Settings</a>.
       </p>
     </section>
   </div>

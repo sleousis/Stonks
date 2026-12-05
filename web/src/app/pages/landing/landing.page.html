@@ -1,0 +1,150 @@
+<header class="strip">
+  <p class="brand"><app-brand-mark [size]="22" />Stonks</p>
+  <div
+    class="rail"
+    role="img"
+    aria-label="Sample session, Europe/Berlin time: pre-open 14:30, market open 15:30, halt at 16:04, now 18:42, close 22:00, next trading run 22:45"
+  >
+    <span class="track"></span>
+    <span class="hours"></span>
+    <span class="done"></span>
+    <span class="mark at-open"></span>
+    <span class="mark at-close"></span>
+    <span class="halt-tick"></span>
+    <span class="now"></span>
+    <span class="label above at-pre">Pre-open <b class="num">14:30</b></span>
+    <span class="label below at-open">Market open <b class="num">15:30</b></span>
+    <span class="label above at-now">Now <b class="num">18:42</b></span>
+    <span class="label below at-close">Close <b class="num">22:00</b></span>
+    <span class="label above at-run">Next trading run <b class="num">22:45</b></span>
+  </div>
+  <p class="private">
+    <span class="sample on-chrome">Sample day</span><span>Private. By invite.</span>
+  </p>
+</header>
+
+<div class="page">
+  <div class="head">
+    <h1 class="thesis">From idea to live trade, <span class="quiet">through every check.</span></h1>
+    <p class="lead">
+      Test a strategy in the lab, run it on paper, then let it trade. Halts, the Stop trading switch
+      and broker checks sit in front of every order.
+    </p>
+  </div>
+
+  <section class="signin" aria-labelledby="ticket-title">
+    <div class="signin-head">
+      <div>
+        <h2 id="ticket-title">Sign in</h2>
+        <p class="signin-id">Ticket: session request</p>
+      </div>
+      <app-mode-stamp class="stamp" [live]="false" />
+    </div>
+    <form class="signin-form" [formGroup]="form" (ngSubmit)="signIn()" novalidate>
+      <div class="field">
+        <label for="landing-email">Email</label>
+        <input
+          id="landing-email"
+          class="input"
+          type="email"
+          formControlName="email"
+          autocomplete="username"
+          inputmode="email"
+          spellcheck="false"
+          [attr.aria-invalid]="invalid('email')"
+          [attr.aria-describedby]="invalid('email') ? 'landing-email-error' : null"
+        />
+        @if (invalid('email')) {
+          <p class="error" id="landing-email-error">Enter your email.</p>
+        }
+      </div>
+      <div class="field">
+        <label for="landing-password">Password</label>
+        <input
+          id="landing-password"
+          class="input secret"
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          [attr.aria-invalid]="invalid('password')"
+          [attr.aria-describedby]="invalid('password') ? 'landing-password-error' : null"
+        />
+        @if (invalid('password')) {
+          <p class="error" id="landing-password-error">Enter your password.</p>
+        }
+      </div>
+      <p class="next-step"><span>Second factor</span><b>Asked next</b></p>
+      @if (error(); as message) {
+        <p class="form-error" role="alert">{{ message }}</p>
+      }
+      <button class="btn btn-primary submit" type="submit" [disabled]="busy()">
+        <span>{{ busy() ? 'Signing in' : 'Sign in' }}</span>
+        <kbd class="num" aria-hidden="true">Enter</kbd>
+      </button>
+    </form>
+    <div class="signin-foot">
+      <span>No public sign-up.</span>
+      <span>Invited? Use the password your admin sent.</span>
+    </div>
+  </section>
+
+  <section class="tape-band" aria-labelledby="tape-title">
+    <div class="tape-cap">
+      <h2 id="tape-title" class="cap-title">
+        <span class="sample">Sample day</span>
+        <span>Synthetic tape. Not real orders, not real results.</span>
+      </h2>
+      <p class="cap-date">Tue 10 Nov, Europe/Berlin</p>
+    </div>
+    <div class="tape-head" aria-hidden="true">
+      <span>Time</span><span>Event</span><span>Ticker</span><span class="r">Qty</span
+      ><span class="r">Price</span><span>Detail</span>
+    </div>
+    <ol class="tape">
+      @for (row of tape; track row.time; let i = $index) {
+        <li class="row" [class.halt]="row.halt" [style.--i]="i">
+          <span class="time num">{{ row.time }}</span>
+          <span class="event">{{ row.event }}</span>
+          <span class="instr">
+            @if (row.side) {
+              <app-side-tag [side]="row.side" />
+            }
+            @if (row.ticker) {
+              <span class="ticker-tag">{{ row.ticker }}</span>
+            }
+          </span>
+          <span class="figs">
+            @if (row.qty) {
+              <span class="qty num">{{ row.qty }}</span>
+              <span class="at" aria-hidden="true">at</span>
+              <span class="price num">{{ row.price }}</span>
+            }
+          </span>
+          <span class="detail">{{ row.detail }}</span>
+        </li>
+      }
+    </ol>
+  </section>
+
+  <section class="path" aria-labelledby="path-title">
+    <h2 id="path-title" class="path-title">How a strategy moves</h2>
+    <ol class="stages">
+      <li class="stage">
+        <h3>Lab</h3>
+        <p>Backtest an idea and run it through the survival tests. Most ideas stop here.</p>
+      </li>
+      <li class="stage">
+        <h3>Paper <app-mode-stamp [live]="false" size="sm" /></h3>
+        <p>Survivors trade on paper for at least 20 trading days, with every fill logged.</p>
+      </li>
+      <li class="stage">
+        <h3>Live <app-mode-stamp [live]="true" size="sm" /></h3>
+        <p>Real orders, behind stage gates, risk rules and the Stop trading switch.</p>
+      </li>
+    </ol>
+  </section>
+</div>
+
+<footer class="foot">
+  <app-brand-mark [size]="18" />
+</footer>

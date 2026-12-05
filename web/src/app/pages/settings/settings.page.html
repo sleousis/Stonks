@@ -24,7 +24,7 @@
   @switch (section()) {
     @case ('risk') {
       <section
-        class="settings-body"
+        class="settings-body narrow"
         role="tabpanel"
         [id]="tabs.panelId('risk')"
         [attr.aria-labelledby]="tabs.tabId('risk')"
@@ -207,35 +207,42 @@
               @for (preset of costModels.value(); track preset.name) {
                 <div class="preset">
                   <div class="preset-head">
-                    <h4>{{ preset.name }}</h4>
+                    <h4>{{ presetName(preset.name) }}</h4>
                     <p class="muted">{{ preset.description }}</p>
                   </div>
-                  <table class="table">
-                    <caption class="visually-hidden">
-                      {{
-                        preset.name
-                      }}
-                      costs by asset class
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Scope</th>
-                        <th scope="col" class="end">Fee</th>
-                        <th scope="col" class="end">Half spread</th>
-                        <th scope="col" class="end">Flat fee</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (row of costRows(preset); track row.scope) {
+                  <div
+                    class="table-scroll"
+                    tabindex="0"
+                    role="region"
+                    [attr.aria-label]="presetName(preset.name) + ' costs'"
+                  >
+                    <table class="table">
+                      <caption class="visually-hidden">
+                        {{
+                          presetName(preset.name)
+                        }}
+                        costs by asset class
+                      </caption>
+                      <thead>
                         <tr>
-                          <th scope="row">{{ row.scope }}</th>
-                          <td class="num">{{ row.fee }}</td>
-                          <td class="num">{{ row.spread }}</td>
-                          <td class="num">{{ row.flat }}</td>
+                          <th scope="col">Scope</th>
+                          <th scope="col" class="end">Fee</th>
+                          <th scope="col" class="end">Half spread</th>
+                          <th scope="col" class="end">Flat fee</th>
                         </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @for (row of costRows(preset); track row.scope) {
+                          <tr>
+                            <th scope="row">{{ row.scope }}</th>
+                            <td class="num">{{ row.fee }}</td>
+                            <td class="num">{{ row.spread }}</td>
+                            <td class="num">{{ row.flat }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
                   <p class="hint">
                     Market impact <span class="num">{{ impact(preset) }}</span
                     >.
@@ -249,7 +256,7 @@
     }
     @default {
       <section
-        class="settings-body"
+        class="settings-body narrow"
         role="tabpanel"
         [id]="tabs.panelId('display')"
         [attr.aria-labelledby]="tabs.tabId('display')"
