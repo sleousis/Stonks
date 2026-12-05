@@ -31,6 +31,7 @@ per-asset-class floor and a cap.
 from __future__ import annotations
 
 import math
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -61,7 +62,9 @@ def corwin_schultz_pairs(high: Frame, low: Frame, close: Frame | None = None) ->
     beta = np.log(high_p / low_p) ** 2 + np.log(high_t / low_t) ** 2
     gamma = np.log(np.maximum(high_p, high_t) / np.minimum(low_p, low_t)) ** 2
     alpha = (np.sqrt(2.0 * beta) - np.sqrt(beta)) / _K - np.sqrt(gamma / _K)
-    spread = 2.0 * (np.exp(alpha) - 1.0) / (1.0 + np.exp(alpha))
+    # numpy's stubs type a ufunc on a pandas object as an ndarray, but
+    # pandas returns its own type (__array_ufunc__)
+    spread = cast("Frame", 2.0 * (np.exp(alpha) - 1.0) / (1.0 + np.exp(alpha)))
     return spread.clip(lower=0.0)
 
 
@@ -69,17 +72,19 @@ def corwin_schultz(high: Frame, low: Frame, close: Frame | None = None, n: int =
     """Rolling mean of the last ``n`` two-bar Corwin-Schultz estimates
     (``n + 1`` bars); full proportional spread."""
     _check_window(n)
-    return corwin_schultz_pairs(high, low, close).rolling(n, min_periods=n).mean()
+    # pandas leaves window aggregations unannotated; a Frame's is a Frame
+    return cast("Frame", corwin_schultz_pairs(high, low, close).rolling(n, min_periods=n).mean())
 
 
 def abdi_ranaldo(high: Frame, low: Frame, close: Frame, n: int = 20) -> Frame:
     """Abdi-Ranaldo spread over the last ``n`` pairs of bars (``n + 1``
     bars); full proportional spread."""
     _check_window(n)
-    eta = (np.log(high) + np.log(low)) / 2.0
-    c_prev = np.log(close).shift(1)
+    # numpy ufuncs keep the pandas type (see corwin_schultz_pairs)
+    eta = cast("Frame", (np.log(high) + np.log(low)) / 2.0)
+    c_prev = cast("Frame", np.log(close)).shift(1)
     products = 4.0 * (c_prev - eta.shift(1)) * (c_prev - eta)
-    mean = products.rolling(n, min_periods=n).mean()
+    mean = cast("Frame", products.rolling(n, min_periods=n).mean())
     return mean.clip(lower=0.0) ** 0.5
 
 

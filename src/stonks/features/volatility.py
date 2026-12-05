@@ -28,8 +28,8 @@ intra-bar sampling biases them low.
 from __future__ import annotations
 
 import math
+from typing import cast
 
-import numpy as np
 import pandas as pd
 
 from stonks.backtest.calendar import calendar_for
@@ -49,7 +49,9 @@ def _check_window(n: int, minimum: int = 2) -> None:
 
 def _rolling_mean_sqrt(values: Frame, n: int) -> Frame:
     # a tiny negative mean (GK can go negative on odd bars) clips to 0
-    return values.rolling(n, min_periods=n).mean().clip(lower=0.0) ** 0.5
+    # pandas leaves window aggregations unannotated; a Frame's is a Frame
+    mean = cast("Frame", values.rolling(n, min_periods=n).mean())
+    return mean.clip(lower=0.0) ** 0.5
 
 
 def close_to_close(close: Frame, n: int = 20) -> Frame:
@@ -64,7 +66,9 @@ def riskmetrics_vol(returns: Frame, lam: float = 0.94, min_periods: int = 0) -> 
     seeded with the first squared return."""
     if not 0.0 < lam < 1.0:
         raise ValueError(f"lam must be in (0, 1), got {lam}")
-    variance = (returns**2).ewm(alpha=1.0 - lam, adjust=False, min_periods=min_periods).mean()
+    variance = cast(
+        "Frame", (returns**2).ewm(alpha=1.0 - lam, adjust=False, min_periods=min_periods).mean()
+    )
     return variance**0.5
 
 
@@ -84,19 +88,21 @@ def ewma_vol(returns: Frame, span: int = 35, min_periods: int | None = None) -> 
 def parkinson(high: Frame, low: Frame, n: int = 20) -> Frame:
     """Parkinson (1980) high-low range estimator over ``n`` bars."""
     _check_window(n, minimum=1)
-    hl2 = np.log(high / low) ** 2
+    hl2 = log_prices(high / low) ** 2
     return _rolling_mean_sqrt(hl2 / (4.0 * _LN2), n)
 
 
 def garman_klass(open_: Frame, high: Frame, low: Frame, close: Frame, n: int = 20) -> Frame:
     """Garman-Klass (1980) OHLC estimator over ``n`` bars."""
     _check_window(n, minimum=1)
-    term = 0.5 * np.log(high / low) ** 2 - (2.0 * _LN2 - 1.0) * np.log(close / open_) ** 2
+    term = 0.5 * log_prices(high / low) ** 2 - (2.0 * _LN2 - 1.0) * log_prices(close / open_) ** 2
     return _rolling_mean_sqrt(term, n)
 
 
 def _rs_term(open_: Frame, high: Frame, low: Frame, close: Frame) -> Frame:
-    return np.log(high / close) * np.log(high / open_) + np.log(low / close) * np.log(low / open_)
+    return log_prices(high / close) * log_prices(high / open_) + log_prices(
+        low / close
+    ) * log_prices(low / open_)
 
 
 def rogers_satchell(open_: Frame, high: Frame, low: Frame, close: Frame, n: int = 20) -> Frame:
@@ -110,15 +116,15 @@ def yang_zhang(open_: Frame, high: Frame, low: Frame, close: Frame, n: int = 20)
     variance for ``s_c`` (not close-to-close). The first value needs ``n``
     overnight returns, hence ``n + 1`` bars."""
     _check_window(n)
-    overnight = np.log(open_ / close.shift(1))
-    open_close = np.log(close / open_).where(overnight.notna())
+    overnight = log_prices(open_ / close.shift(1))
+    open_close = log_prices(close / open_).where(overnight.notna())
     rs = _rs_term(open_, high, low, close).where(overnight.notna())
     k = 0.34 / (1.34 + (n + 1.0) / (n - 1.0))
-    variance = (
-        overnight.rolling(n, min_periods=n).var(ddof=1)
-        + k * open_close.rolling(n, min_periods=n).var(ddof=1)
-        + (1.0 - k) * rs.rolling(n, min_periods=n).mean()
-    )
+    # pandas leaves window aggregations unannotated; a Frame's is a Frame
+    overnight_var = cast("Frame", overnight.rolling(n, min_periods=n).var(ddof=1))
+    open_close_var = cast("Frame", open_close.rolling(n, min_periods=n).var(ddof=1))
+    rs_mean = cast("Frame", rs.rolling(n, min_periods=n).mean())
+    variance = overnight_var + k * open_close_var + (1.0 - k) * rs_mean
     return variance.clip(lower=0.0) ** 0.5
 
 

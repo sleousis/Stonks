@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from stonks.core.types import Order
@@ -46,7 +47,8 @@ def history(ctx: RiskContext, ticker: str) -> pd.DataFrame | None:
     if frame is None or frame.empty:
         return None
     if ctx.as_of is not None:
-        frame = rows(frame, frame.index <= pd.Timestamp(ctx.as_of))
+        # comparing an index yields a bool array (pandas types it as an Index)
+        frame = rows(frame, np.asarray(frame.index <= pd.Timestamp(ctx.as_of)))
     return frame if not frame.empty else None
 
 

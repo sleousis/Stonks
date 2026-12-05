@@ -36,7 +36,7 @@ import weakref
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
@@ -199,7 +199,7 @@ def period_end_mask(days: Any, asset_class: str, period: str) -> np.ndarray:
         keys = index.to_numpy(dtype="datetime64[M]").astype(np.int64)
     mask = np.zeros(len(index), dtype=bool)
     mask[:-1] = keys[1:] != keys[:-1]
-    mask[-1] = _last_bar_of_open_period(index[-1].date(), asset_class, period)
+    mask[-1] = _last_bar_of_open_period(cast(pd.Timestamp, index[-1]).date(), asset_class, period)
     return mask
 
 

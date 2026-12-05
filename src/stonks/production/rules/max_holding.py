@@ -24,6 +24,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any, Literal
 
+import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -70,7 +71,7 @@ class MaxHolding(RiskRule):
             frame = history(ctx, ticker)
             if abs(qty) <= EPS or entry is None or frame is None:
                 continue
-            held_bars = int((frame.index > pd.Timestamp(entry)).sum())
+            held_bars = int(np.count_nonzero(frame.index > pd.Timestamp(entry)))
             if held_bars >= limit:
                 expired[ticker] = (qty, held_bars, index_dates(frame)[-1])
         if not expired:

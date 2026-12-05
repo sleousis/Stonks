@@ -33,7 +33,7 @@ def cs_rank[F: (pd.Series, pd.DataFrame)](x: F) -> F:
 
 
 def _winsorize(s: pd.Series, n_std: float) -> pd.Series:
-    mean, std = s.mean(), s.std(ddof=0)
+    mean, std = s.mean(), cast(float, s.std(ddof=0))  # a Series reduces to a scalar
     if not std > 0:
         return s
     return s.clip(lower=mean - n_std * std, upper=mean + n_std * std)
@@ -51,7 +51,7 @@ _MAX_WINSOR_PASSES = 50
 
 def _zscore(s: pd.Series, winsor: float | None) -> pd.Series:
     for _ in range(_MAX_WINSOR_PASSES):
-        std = s.std(ddof=0)
+        std = cast(float, s.std(ddof=0))  # a Series reduces to a scalar
         if not std > 0:
             return (s * 0.0).where(s.notna())
         z = (s - s.mean()) / std

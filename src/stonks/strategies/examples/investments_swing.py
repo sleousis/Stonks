@@ -62,7 +62,7 @@ import weakref
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -800,7 +800,7 @@ class InvestmentsSwing(BaseStrategy):
             if frame.empty:
                 return None
             stamps = pd.DatetimeIndex(pd.to_datetime(frame["timestamp"]))
-            if stamps[0] <= since or len(frame) < n:
+            if cast(pd.Timestamp, stamps[0]) <= since or len(frame) < n:
                 break
             n *= 2
         keep = stamps >= since

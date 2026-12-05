@@ -21,7 +21,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -117,7 +117,8 @@ def rank_ic(
     ).dropna()
     ics = []
     for _, group in frame.groupby("date", sort=True):
-        if len(group) < min_names or group["p"].nunique() < 2 or group["r"].nunique() < 2:
+        predicted_g, realised_g = cast(pd.Series, group["p"]), cast(pd.Series, group["r"])
+        if len(group) < min_names or predicted_g.nunique() < 2 or realised_g.nunique() < 2:
             continue
         p_rank = np.asarray(group["p"].rank(), dtype=float)
         r_rank = np.asarray(group["r"].rank(), dtype=float)

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Literal
+from typing import Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -50,7 +50,8 @@ def ema(prices: pd.Series, span: int) -> pd.Series:
     """``e_t = a p_t + (1 - a) e_{t-1}``, ``a = 2 / (span + 1)``, ``e_0 = p_0``."""
     if span < 1:
         raise ValueError(f"span must be >= 1, got {span}")
-    return prices.ewm(span=span, adjust=False).mean()
+    # pandas leaves window aggregations unannotated
+    return cast("pd.Series", prices.ewm(span=span, adjust=False).mean())
 
 
 def price_change_vol(prices: pd.Series, span: int = DEFAULT_VOL_SPAN) -> pd.Series:
@@ -95,7 +96,8 @@ def tsmom_raw(
     logs = log_prices(closes.astype(float))
     r = logs - logs.shift(lookback)
     if mode == "sign":
-        return np.sign(r)
+        # numpy's stubs type a ufunc on a Series as an ndarray; pandas keeps the Series
+        return cast("pd.Series", np.sign(r))
     sigma = ewma_vol(logs.diff(), span=vol_span)
     return r / (sigma.where(sigma > 0) * math.sqrt(lookback))
 
@@ -127,4 +129,4 @@ def combine_forecasts(
     total = present.mul(w, axis=1).sum(axis=1)
     weighted = rules.fillna(0.0).mul(w, axis=1).sum(axis=1)
     mean = (weighted / total).where(total > 0)
-    return cap_forecast(fdm * mean, cap)
+    return (fdm * mean).clip(lower=-cap, upper=cap)
