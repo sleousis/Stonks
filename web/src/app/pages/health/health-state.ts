@@ -1,6 +1,7 @@
 import type { HealthCheckView, HealthConfig } from '../../api/models';
 import { CHECK_WORDS, type CheckOutcome } from '../../core/schedule/run-status';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import type { CheckState } from '../../shared/check-status';
 import type { PillTone } from '../../shared/ui/status-pill';
 
 /**
@@ -112,6 +113,48 @@ export function splitChecks(checks: readonly HealthCheckView[]): {
     (a, b) => RANK[b.level] - RANK[a.level] || checkTitle(a.name).localeCompare(checkTitle(b.name)),
   );
   return { freshness, other };
+}
+
+/** How many checks of the report each part of the page shows. */
+export interface CheckGroups {
+  /** The System checks list. */
+  system: number;
+  /** One per ticker, in Data freshness. */
+  freshness: number;
+  /** One per broker gateway, in the broker gateways panel. */
+  broker: number;
+  /** Passing checks with nothing to report, left out of every list. */
+  hidden: number;
+}
+
+/** Splits the report's checks the way `splitChecks` lays them out, so counts add up. */
+export function checkGroups(checks: readonly HealthCheckView[]): CheckGroups {
+  const groups: CheckGroups = { system: 0, freshness: 0, broker: 0, hidden: 0 };
+  for (const c of checks) {
+    if (c.name.startsWith(FRESHNESS_PREFIX)) groups.freshness++;
+    else if (c.name.startsWith(BROKER_PREFIX)) groups.broker++;
+    else if (idle(c)) groups.hidden++;
+    else groups.system++;
+  }
+  return groups;
+}
+
+/**
+ * Where the counted checks live on the page, in words, e.g.
+ * "6 system checks and 5 tickers in Data freshness." The parts add up to the
+ * headline's total; `null` when every check is a system check.
+ */
+export function checkGroupsText(g: CheckGroups): string | null {
+  if (!g.freshness && !g.broker && !g.hidden) return null;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const parts: string[] = [];
+  if (g.system) parts.push(plural(g.system, 'system check', 'system checks'));
+  if (g.freshness) parts.push(`${plural(g.freshness, 'ticker', 'tickers')} in Data freshness`);
+  if (g.broker)
+    parts.push(`${plural(g.broker, 'broker gateway', 'broker gateways')} in Broker gateways`);
+  if (g.hidden) parts.push(plural(g.hidden, 'idle check not listed', 'idle checks not listed'));
+  const last = parts.pop()!;
+  return `Counted: ${parts.length ? `${parts.join(', ')} and ${last}` : last}.`;
 }
 
 /**
@@ -231,6 +274,16 @@ export function checkOutcome(check: HealthCheckView): CheckOutcome {
   return NO_DATA_DETAILS.has(check.detail) ? 'no_data' : 'passed';
 }
 
+/**
+ * The check on the one status model (F4): a check that passes for lack of
+ * data or has never run counts as not run, never as passed.
+ */
+export function checkState(check: HealthCheckView): CheckState {
+  if (!check.ok) return 'failed';
+  if (check.detail === NOT_RUN || checkOutcome(check) === 'no_data') return 'not_run';
+  return 'passed';
+}
+
 /** The pill for one check: its word and tone. */
 export function checkPill(check: HealthCheckView): { label: string; tone: PillTone } {
   if (check.ok && check.detail === NOT_RUN) return { label: 'Not run yet', tone: 'neutral' };
@@ -307,4 +360,130 @@ export function plainDetail(check: HealthCheckView): string {
       return `${plural(d.split(';').length, 'stop')} in force.`;
   }
   return d.charAt(0).toUpperCase() + d.slice(1);
+}
+
+/** What the schedule says about the scheduler, as `GET /api/schedule` sends it. */
+export interface SchedulerView {
+  hosted: boolean;
+  running?: boolean;
+  jobs: readonly { action: string; next_run_at: string | null }[];
+}
+
+/** The scheduler check (F6): is a scheduler alive to fire the next trading run. */
+export interface SchedulerCheck {
+  state: CheckState;
+  level: HealthLevel;
+  /** The pill word. */
+  label: string;
+  /** What it found, in a sentence. */
+  detail: string;
+  /** The verdict headline when it fails: it outranks every other check. */
+  headline: string | null;
+}
+
+export const SCHEDULER_CHECK: CheckInfo = {
+  title: 'Scheduler running',
+  meaning: 'A scheduler is alive to start the trading run and the other jobs on time.',
+};
+
+/**
+ * The scheduler as a check. It fails when no scheduler runs: critical when a
+ * trading run is scheduled (it will not fire), a warning when only other jobs
+ * wait. Not run when the schedule could not be read or the server did not
+ * say. `when` writes the next run's time ("Mon 22:45").
+ */
+export function schedulerCheck(
+  view: SchedulerView | null,
+  when: (iso: string) => string,
+  now: number = Date.now(),
+): SchedulerCheck {
+  if (!view) {
+    return {
+      state: 'not_run',
+      level: 'good',
+      label: 'Not checked',
+      detail: 'Could not read the schedule.',
+      headline: null,
+    };
+  }
+  const next = view.jobs
+    .filter((j) => j.action === 'tick' && j.next_run_at)
+    .map((j) => j.next_run_at!)
+    .filter((at) => Date.parse(at) >= now - 60_000)
+    .sort()
+    .at(0);
+  const tick = view.jobs.some((j) => j.action === 'tick');
+  if (view.hosted || view.running === true) {
+    return {
+      state: 'passed',
+      level: 'good',
+      label: 'Passed',
+      detail: next
+        ? `Running. The next trading run is at ${when(next)}.`
+        : tick
+          ? 'Running. No trading run is due soon.'
+          : 'Running. No trading run is scheduled.',
+      headline: null,
+    };
+  }
+  if (view.running !== false) {
+    return {
+      state: 'not_run',
+      level: 'good',
+      label: 'Not checked',
+      detail: 'The server did not say whether a scheduler runs.',
+      headline: null,
+    };
+  }
+  if (!tick) {
+    return {
+      state: 'failed',
+      level: 'warning',
+      label: 'Stopped',
+      detail: 'No scheduler is running, so scheduled jobs do not start on their own.',
+      headline: 'Scheduler stopped: scheduled jobs will not start',
+    };
+  }
+  const run = next ? `the ${when(next)} trading run` : 'the trading run';
+  return {
+    state: 'failed',
+    level: 'critical',
+    label: 'Stopped',
+    detail: `No scheduler is running, so ${run} will not fire. Trading runs only start by hand.`,
+    headline: `Scheduler stopped: ${run} will not fire`,
+  };
+}
+
+/** Weekdays (Monday to Friday) after `from` up to and including `to`. */
+export function weekdaysBetween(from: Date, to: Date): number {
+  const day = 86_400_000;
+  const start = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
+  const end = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate());
+  let n = 0;
+  for (let t = start + day; t <= end; t += day) {
+    const wd = new Date(t).getUTCDay();
+    if (wd !== 0 && wd !== 6) n++;
+  }
+  return n;
+}
+
+/**
+ * The age of the last trading run in words (F39): "9 Nov 2026, 26 days ago".
+ * `late` when more than one trading day went by without a run, so the page
+ * can warn instead of claiming freshness.
+ */
+export function lastRunAge(
+  run: { as_of?: string | null; started_at: string } | null,
+  formatDay: (iso: string) => string,
+  now: Date = new Date(),
+): { text: string; late: boolean } {
+  if (!run) return { text: 'No trading run yet', late: false };
+  const at = new Date(run.started_at);
+  if (Number.isNaN(at.getTime())) return { text: formatDay(run.started_at), late: false };
+  const days = Math.floor((now.getTime() - at.getTime()) / 86_400_000);
+  const ago = days <= 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
+  return {
+    text: `${formatDay(run.as_of ?? run.started_at)}, ${ago}`,
+    late: weekdaysBetween(at, now) > 1,
+  };
 }

@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter, map } from 'rxjs';
 
 export interface LabSection {
   path: string;
@@ -7,21 +9,50 @@ export interface LabSection {
   exact: boolean;
   /** Research tools most traders never need sit under "More tools". */
   more?: boolean;
+  /** One line on what a more tool does. */
+  what?: string;
 }
 
 /** The Lab's screens, as links so each has its own address. */
 export const LAB_SECTIONS: readonly LabSection[] = [
   { path: '/lab', label: 'Test a strategy', exact: true },
   { path: '/lab/ledger', label: 'Lab history', exact: false },
-  { path: '/lab/sweeps', label: 'Sweep', exact: false, more: true },
-  { path: '/lab/signal-ic', label: 'Signal check', exact: false, more: true },
-  { path: '/lab/factors', label: 'Factors', exact: false, more: true },
-  { path: '/lab/research', label: 'Research sessions', exact: false, more: true },
+  {
+    path: '/lab/sweeps',
+    label: 'Sweep',
+    exact: false,
+    more: true,
+    what: 'Try one strategy over many settings at once.',
+  },
+  {
+    path: '/lab/signal-ic',
+    label: 'Signal check',
+    exact: false,
+    more: true,
+    what: 'Does a signal say anything about the days after it?',
+  },
+  {
+    path: '/lab/factors',
+    label: 'Factors',
+    exact: false,
+    more: true,
+    what: 'Measures that rank stocks, and how well each ranked them.',
+  },
+  {
+    path: '/lab/research',
+    label: 'Research sessions',
+    exact: false,
+    more: true,
+    what: 'Let the assistant propose and test ideas within a budget.',
+  },
 ];
 
 /**
- * Underline tabs for the Lab's screens: the two everyday ones, then "More
- * tools". One row that scrolls sideways on phones, like the page tabs.
+ * The Lab's screens (F58): two everyday tabs, then a "More tools" button
+ * that opens the advanced tools as a row of links under the tabs (no
+ * overlay, so nothing is clipped and phones get a wrapped row). On a more
+ * tool's own page that tool shows as the current tab, and the button lists
+ * the others.
  */
 @Component({
   selector: 'app-lab-nav',
@@ -29,29 +60,45 @@ export const LAB_SECTIONS: readonly LabSection[] = [
   imports: [RouterLink, RouterLinkActive],
   template: `
     <nav class="lab-nav" aria-label="Lab screens">
-      <ul>
-        @for (s of main; track s.path) {
+      <div class="row">
+        <ul>
+          @for (s of tabs(); track s.path) {
+            <li>
+              <a
+                [routerLink]="s.path"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+                [routerLinkActiveOptions]="{ exact: s.exact }"
+                >{{ s.label }}</a
+              >
+            </li>
+          }
+        </ul>
+        <button
+          type="button"
+          class="more-btn"
+          aria-controls="lab-more-tools"
+          [attr.aria-expanded]="open()"
+          (click)="open.set(!open())"
+        >
+          More tools
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+            <path
+              d="M3 4.5 6 7.5l3-3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+      <ul id="lab-more-tools" class="more" [hidden]="!open()" aria-label="More tools">
+        @for (s of menu(); track s.path) {
           <li>
-            <a
-              [routerLink]="s.path"
-              routerLinkActive="active"
-              ariaCurrentWhenActive="page"
-              [routerLinkActiveOptions]="{ exact: s.exact }"
-              >{{ s.label }}</a
-            >
-          </li>
-        }
-        <li class="more-label" aria-hidden="true">More tools</li>
-        @for (s of more; track s.path) {
-          <li>
-            <a
-              [routerLink]="s.path"
-              routerLinkActive="active"
-              ariaCurrentWhenActive="page"
-              [routerLinkActiveOptions]="{ exact: s.exact }"
-              [attr.aria-label]="s.label + ', more tools'"
-              >{{ s.label }}</a
-            >
+            <a [routerLink]="s.path" (click)="open.set(false)">{{ s.label }}</a>
+            <span class="what">{{ s.what }}</span>
           </li>
         }
       </ul>
@@ -67,76 +114,151 @@ export const LAB_SECTIONS: readonly LabSection[] = [
     }
     .lab-nav {
       margin-bottom: var(--space-7);
-      border-bottom: 1px solid var(--rule);
     }
-    /* One row like the page tabs: it scrolls sideways, and a fading right
-       edge hints at tabs past the edge. */
-    ul {
+    .row {
       display: flex;
       align-items: stretch;
-      gap: 0 var(--space-5);
+      gap: var(--space-5);
+      border-bottom: 1px solid var(--rule);
+    }
+    ul {
       margin: 0;
       padding: 0;
       list-style: none;
-      white-space: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
-      mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
     }
-    ul::-webkit-scrollbar {
+    .row ul {
+      display: flex;
+      gap: 0 var(--space-5);
+      min-width: 0;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    .row ul::-webkit-scrollbar {
       display: none;
     }
     li {
       display: flex;
       flex: none;
     }
-    li:last-child {
-      margin-right: 24px;
-    }
-    a {
+    .row a,
+    .more-btn {
       display: inline-flex;
       align-items: center;
+      gap: var(--space-1);
       min-height: var(--touch-min);
       padding: 0 2px;
+      border: 0;
       border-bottom: 2px solid transparent;
       margin-bottom: -1px;
+      background: none;
       color: var(--muted);
+      font: inherit;
       font-size: var(--text-md);
       font-weight: var(--weight-label);
       text-decoration: none;
-      transition:
-        color var(--dur-fast) var(--ease-out),
-        background-color var(--dur-fast) var(--ease-out);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color var(--dur-fast) var(--ease-out);
     }
-    a:hover {
+    .row a:hover,
+    .more-btn:hover,
+    .more-btn[aria-expanded='true'] {
       color: var(--ink);
     }
-    a.active {
+    .row a.active {
       color: var(--ink);
       border-bottom-color: var(--ink);
     }
-    a:focus-visible {
+    .more-btn {
+      flex: none;
+      margin-left: auto;
+    }
+    /* Phones: the tabs wrap instead of clipping a tab at the edge (F58). */
+    @include bp.phone {
+      .row {
+        flex-wrap: wrap;
+        column-gap: var(--space-4);
+      }
+      .row ul {
+        flex-wrap: wrap;
+        overflow: visible;
+        column-gap: var(--space-4);
+      }
+    }
+    .more-btn svg {
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
+    .more-btn[aria-expanded='true'] svg {
+      transform: rotate(180deg);
+    }
+    a:focus-visible,
+    .more-btn:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
-    /* "More tools": a quiet label set off by a hairline, inside the row. */
-    .more-label {
+    /* The tools: a quiet row of links with one line each, wrapping on phones. */
+    .more {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+      gap: var(--space-1) var(--space-5);
+      padding: var(--space-3) 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .more[hidden] {
+      display: none;
+    }
+    .more li {
+      display: grid;
+      gap: 2px;
+      align-content: start;
+    }
+    .more a {
+      display: inline-flex;
       align-items: center;
-      padding-left: var(--space-5);
-      border-left: 1px solid var(--rule);
-      margin: var(--space-3) 0;
+      min-height: 32px;
+      color: var(--ink);
+      font-weight: var(--weight-semibold);
+      font-size: var(--text-md);
+      @include bp.coarse {
+        min-height: var(--touch-min);
+      }
+    }
+    .what {
       color: var(--muted);
-      font-size: var(--text-xs);
-      font-weight: var(--weight-medium);
+      font-size: var(--text-sm);
     }
     @media (prefers-reduced-motion: reduce) {
-      a {
+      .row a,
+      .more-btn,
+      .more-btn svg {
         transition: none;
       }
     }
   `,
 })
 export class LabNav {
-  protected readonly main = LAB_SECTIONS.filter((s) => !s.more);
-  protected readonly more = LAB_SECTIONS.filter((s) => s.more);
+  private readonly router = inject(Router);
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map(() => this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  protected readonly open = signal(false);
+  /** The more tool this page belongs to, if any. */
+  private readonly current = computed(() => {
+    const path = this.url().split(/[?#]/)[0];
+    return LAB_SECTIONS.find((s) => s.more && (path === s.path || path.startsWith(s.path + '/')));
+  });
+  /** The everyday tabs, plus the current more tool so you see where you are. */
+  protected readonly tabs = computed(() => [
+    ...LAB_SECTIONS.filter((s) => !s.more),
+    ...(this.current() ? [this.current()!] : []),
+  ]);
+  protected readonly menu = computed(() =>
+    LAB_SECTIONS.filter((s) => s.more && s !== this.current()),
+  );
 }

@@ -60,8 +60,12 @@
   .remove {
     min-width: var(--touch-min);
     min-height: var(--touch-min);
-    font-size: var(--text-lg);
     color: var(--muted);
+
+    svg {
+      width: 16px;
+      height: 16px;
+    }
 
     &:hover:not(:disabled) {
       color: var(--down);

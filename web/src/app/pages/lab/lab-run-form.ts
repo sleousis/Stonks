@@ -43,6 +43,7 @@ import {
   strategyTitle,
   suiteTests,
   suitesFromPresets,
+  withUnresolved,
 } from './lab-requests';
 import { StrategyPicker } from './strategy-picker';
 import type { StrategyPreset } from './strategy-preset';
@@ -108,7 +109,7 @@ export class LabRunFormView {
   readonly tickers = input<string | null>(null);
   /**
    * Fields to start from, over the defaults: a prefilled re-run of a finished
-   * run, or `?preset=promotion` from a go-live check. A new object refills the form.
+   * run, or `?preset=promotion` from a approval check. A new object refills the form.
    */
   readonly prefill = input<Partial<LabRunForm> | null>(null);
   readonly busy = input(false);
@@ -219,9 +220,12 @@ export class LabRunFormView {
     this.optionTests().reduce((n, t) => n + t.filled, 0),
   );
 
-  private readonly allErrors = computed(() =>
-    labRunErrors(this.form(), this.catalog(), this.suites()),
-  );
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  private readonly allErrors = computed(() => {
+    const e = labRunErrors(this.form(), this.catalog(), this.suites());
+    return this.form().universeId ? e : withUnresolved(e, this.unresolved());
+  });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
   protected readonly errorCount = computed(() => Object.keys(this.errors()).length);
   protected readonly advancedErrorCount = computed(

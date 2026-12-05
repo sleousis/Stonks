@@ -13,6 +13,15 @@
   }
 }
 
+// /ops/settings shows one section: no section list, the body takes the row.
+.settings-layout.single {
+  grid-template-columns: minmax(0, 1fr);
+
+  > .section-list {
+    display: none;
+  }
+}
+
 @media (min-width: 1024px) {
   // A vertical list: the current section on --sunk in ink, the rest muted.
   :host ::ng-deep .section-list {
@@ -58,6 +67,12 @@
   align-content: start;
   gap: var(--section-gap);
   min-width: 0;
+}
+
+// Display and risk limits are short forms: a readable column, not a strip
+// across the whole screen. System keeps the width for its tables.
+.settings-body.narrow {
+  max-width: 52rem;
 }
 
 // Broker and data sources side by side on wide screens.
@@ -128,6 +143,23 @@
   font-weight: var(--weight-label);
 }
 
+// Cost presets are lab assumptions: one line, the tables folded away (F90).
+.presets-intro {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+  max-width: 68ch;
+}
+
+.presets-fold > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+
 // Each preset: a name and a sentence, then its costs as a table.
 .presets {
   display: grid;
@@ -148,7 +180,6 @@
   h4 {
     font-size: var(--text-body);
     font-weight: var(--weight-semibold);
-    text-transform: capitalize;
   }
 
   .preset-head {

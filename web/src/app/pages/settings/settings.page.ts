@@ -20,7 +20,6 @@ import { formatDateTime, formatMoney, formatNumber } from '../../core/format/for
 import { type ThemeMode, ThemeService } from '../../core/theme/theme.service';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
 import { SystemSettings } from './system-settings';
-import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -40,12 +39,15 @@ interface CostRow {
   flat: string;
 }
 
-/** The sections of Settings, in order. System is for admins. */
-export type SettingsSection = 'display' | 'risk' | 'system';
+/**
+ * The sections of Settings, in order. System is for admins. Your own risk
+ * limits moved to each portfolio's Going live page (F3): `?tab=risk` goes
+ * there (settings.guards.ts).
+ */
+export type SettingsSection = 'display' | 'system';
 
 const SECTION_WORDS: Record<SettingsSection, string> = {
   display: 'Theme, numbers and dates, and keyboard shortcuts.',
-  risk: 'The limits every order in your portfolios must pass.',
   system: 'How the server is set up. Only admins see this.',
 };
 
@@ -56,10 +58,10 @@ const THEME_WORDS: Record<ThemeMode, string> = {
 };
 
 /**
- * Settings, one section at a time (M14): Display, Risk limits, and System
- * for admins. Sign-in, security and API tokens live on Profile, alert
- * settings on Notifications. The section is in the address
- * (`/settings?tab=risk`), so other pages can link straight to it.
+ * Settings, one section at a time (M14): Display, and System for admins.
+ * Sign-in, security and API tokens live on Profile, alert settings on
+ * Notifications, your own risk limits on Going live. The section is in the
+ * address (`/settings?tab=system`), so other pages can link straight to it.
  */
 @Component({
   selector: 'app-settings-page',
@@ -67,7 +69,6 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   imports: [
     SystemSettings,
     DisplayPrefs,
-    RiskLimitsPanel,
     PageHeader,
     PageTabs,
     ModeStamp,
@@ -88,11 +89,18 @@ export class SettingsPage {
   protected readonly theme = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  /**
+   * The one section this address shows: /ops/settings is System settings
+   * on its own (F24). Undefined on /settings, which offers every section.
+   */
+  protected readonly only = this.route.snapshot.data['section'] as SettingsSection | undefined;
 
   // Sections ------------------------------------------------------------------
-  protected readonly sections = computed<PageTab[]>(() => [
+  protected readonly sections = computed<PageTab[]>(() =>
+    this.only === 'system' ? [{ id: 'system', label: 'System' }] : this.allSections(),
+  );
+  private readonly allSections = computed<PageTab[]>(() => [
     { id: 'display', label: 'Display' },
-    { id: 'risk', label: 'Risk limits' },
     ...(this.showSystem() ? [{ id: 'system', label: 'System' }] : []),
   ]);
   private readonly tabParam = toSignal(
@@ -101,6 +109,7 @@ export class SettingsPage {
   );
   /** The section on screen: the address's `tab`, when it names one this person may see. */
   protected readonly section = linkedSignal<SettingsSection>(() => {
+    if (this.only) return this.only;
     const tab = this.tabParam();
     return this.sections().some((s) => s.id === tab) ? (tab as SettingsSection) : 'display';
   });
@@ -223,6 +232,12 @@ export class SettingsPage {
       rows.push(costRow(capitalize(cls), costs));
     }
     return rows;
+  }
+
+  /** "ibkr_tiered" reads "IBKR tiered", "realistic" reads "Realistic". */
+  protected presetName(name: string): string {
+    const words = name.split('_').map((w) => (w === 'ibkr' ? 'IBKR' : w));
+    return capitalize(words.join(' '));
   }
 
   protected impact(preset: CostModelPreset): string {

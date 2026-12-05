@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 
 import { ToastService } from '../../core/notify/toast.service';
 import { ToastOutlet } from './toast-outlet';
@@ -16,6 +17,7 @@ describe('ToastOutlet', () => {
     show = vi.fn();
     hide = vi.fn();
     Object.assign(HTMLElement.prototype, { showPopover: show, hidePopover: hide });
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     fixture = TestBed.createComponent(ToastOutlet);
     el = fixture.nativeElement;
     toasts = TestBed.inject(ToastService);
@@ -35,6 +37,29 @@ describe('ToastOutlet', () => {
     expect(layer().getAttribute('popover')).toBe('manual');
     expect(layer().hasAttribute('aria-live')).toBe(false);
     expect(show).not.toHaveBeenCalled();
+  });
+
+  it('offers one action that runs and closes the toast (F137)', () => {
+    const undo = vi.fn();
+    toasts.success('Made Ada an admin.', undefined, { label: 'Undo', run: undo });
+    fixture.detectChanges();
+    const button = items()[0].querySelector<HTMLButtonElement>('button.action')!;
+    expect(button.textContent?.trim()).toBe('Undo');
+    button.click();
+    fixture.detectChanges();
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(items()).toEqual([]);
+  });
+
+  it('opens the action link in the console', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    toasts.success('New orders are stopped.', 'Trading stopped', {
+      label: 'View halts',
+      link: '/ops/halts',
+    });
+    fixture.detectChanges();
+    items()[0].querySelector<HTMLButtonElement>('button.action')!.click();
+    expect(navigate).toHaveBeenCalledWith('/ops/halts');
   });
 
   it('names its region apart from the Notifications panel (A11Y-1)', () => {

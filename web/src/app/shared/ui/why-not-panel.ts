@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
@@ -13,6 +14,7 @@ import type { TradeDecisionView } from '../../api/models';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { strategyDisplayName } from '../strategy-names';
 import { EmptyState, ErrorState, LoadingState } from './states';
+import { TickerInput } from './ticker-input/ticker-input';
 
 /** Short labels for the outcome chip. */
 export const OUTCOME_LABELS: Record<string, string> = {
@@ -63,13 +65,13 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
 }
 
 /**
- * Why did a ticker trade or not? Ask about one ticker, or read the latest run. On a strategy page it
+ * Why did a ticker trade or not? Pick one ticker with the shared ticker field, or read the latest run. On a strategy page it
  * reads that strategy's rows, on a portfolio page the whole book's.
  */
 @Component({
   selector: 'app-why-not-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, ErrorState, LoadingState],
+  imports: [EmptyState, ErrorState, LoadingState, TickerInput],
   template: `
     <section class="panel" aria-labelledby="why-not-title">
       <div class="panel-head">
@@ -80,21 +82,21 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
         </h2>
       </div>
       <div class="panel-body">
-        <form class="ask" (submit)="$event.preventDefault(); ask()" role="search">
-          <label for="why-not-ticker" class="visually-hidden">Ticker</label>
-          <input
-            id="why-not-ticker"
-            class="input"
-            placeholder="Ticker, e.g. AAPL.US"
-            autocomplete="off"
-            [value]="draft()"
-            (input)="draft.set($any($event.target).value)"
+        <div class="ask" role="search" aria-label="Ask about one ticker">
+          <app-ticker-input
+            class="ask-field"
+            label="Ticker"
+            idPrefix="why-not-ticker"
+            placeholder="Ticker or name, e.g. AAPL"
+            [single]="true"
+            [allowSave]="false"
+            [tickers]="ticker() ? [ticker()] : []"
+            (tickersChange)="ticker.set($event[0] ?? '')"
           />
-          <button type="submit" class="btn">Ask</button>
           @if (ticker()) {
-            <button type="button" class="btn btn-ghost" (click)="clear()">All</button>
+            <button type="button" class="btn btn-ghost" (click)="clear()">Show all tickers</button>
           }
-        </form>
+        </div>
         @if (rows.error(); as err) {
           <app-error-state
             title="Could not load the decisions"
@@ -154,13 +156,13 @@ export function groupDecisions(items: TradeDecisionView[], showAll: boolean): De
     .ask {
       display: flex;
       flex-wrap: wrap;
+      align-items: flex-end;
       gap: var(--space-2);
       margin-bottom: var(--space-3);
     }
-    .ask .input {
-      flex: 1;
+    .ask-field {
+      flex: 1 1 16rem;
       min-width: 0;
-      min-height: var(--touch-min);
     }
     .ask .btn {
       min-height: var(--touch-min);
@@ -212,12 +214,13 @@ export class WhyNotPanel {
   readonly strategyId = input<string | null>(null);
   /** A portfolio page: that portfolio (default: the one picked in the header). */
   readonly portfolioId = input<string | null>(null);
+  /** Start on one ticker (an order or a run's page asks about its own ticker). */
+  readonly startTicker = input<string | null>(null);
 
   private readonly api = inject(DecisionsService);
   private readonly ctx = inject(PortfolioContextService);
 
-  protected readonly draft = signal('');
-  protected readonly ticker = signal('');
+  protected readonly ticker = linkedSignal(() => this.startTicker() ?? '');
   protected readonly showAll = signal(false);
 
   protected readonly rows = resource({
@@ -236,12 +239,7 @@ export class WhyNotPanel {
       : [],
   );
 
-  protected ask(): void {
-    this.ticker.set(this.draft().trim());
-  }
-
   protected clear(): void {
-    this.draft.set('');
     this.ticker.set('');
   }
 

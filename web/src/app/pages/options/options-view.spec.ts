@@ -10,6 +10,7 @@ import {
   inTheMoney,
   legText,
   paramLabel,
+  phoneColumnTerms,
   payoffGeometry,
   sortChainRows,
   splitTickers,
@@ -17,6 +18,14 @@ import {
 } from './options-view';
 
 describe('options view helpers', () => {
+  it('names the explained columns a phone shows, once each', () => {
+    expect(phoneColumnTerms('both')).toEqual([{ label: 'Delta', term: 'delta' }]);
+    expect(phoneColumnTerms('calls')).toEqual([
+      { label: 'IV', term: 'implied_volatility' },
+      { label: 'Delta', term: 'delta' },
+    ]);
+  });
+
   it('mirrors calls and puts around the strike, bid nearest it', () => {
     const both = chainLayout('both');
     expect(both.calls.map((c) => c.label)).toEqual([
@@ -31,6 +40,12 @@ describe('options view helpers', () => {
     ]);
     expect(both.puts[0].label).toBe('Put bid');
     expect(both.puts.filter((c) => c.phone).map((c) => c.short)).toEqual(['Bid', 'Ask', 'Delta']);
+    expect(both.puts.filter((c) => c.tablet).map((c) => c.short)).toEqual([
+      'Bid',
+      'Ask',
+      'IV',
+      'Delta',
+    ]);
     const puts = chainLayout('puts');
     expect(puts.calls).toEqual([]);
     expect(puts.puts.map((c) => c.label)).toEqual([
@@ -133,5 +148,12 @@ describe('options view helpers', () => {
       params: { delta: 0.3 },
       validation: false,
     });
+  });
+
+  it('keeps bid, ask, IV and delta when not every column is asked for (F74)', () => {
+    const { calls, puts } = chainLayout('both', false);
+    expect(puts.map((c) => c.short)).toEqual(['Bid', 'Ask', 'IV', 'Delta']);
+    expect(calls.map((c) => c.short)).toEqual(['Delta', 'IV', 'Ask', 'Bid']);
+    expect(chainLayout('calls', false).puts).toHaveLength(4);
   });
 });

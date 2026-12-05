@@ -105,7 +105,9 @@ describe('ConnectionsPage', () => {
     expect(when.textContent).toContain('Approve each trade');
     expect(when.textContent).toContain('Automatic');
     expect(when.textContent).not.toContain(';');
-    expect(when.querySelector('a')?.getAttribute('href')).toBe('/going-live');
+    // The page sits under Going live: its back link, no second link here (F95).
+    expect(when.querySelector('a')).toBeNull();
+    expect(el.querySelector('app-page-header a[href="/going-live"]')).not.toBeNull();
   });
 
   it('puts Connect a broker right under your connections', async () => {
@@ -140,15 +142,35 @@ describe('ConnectionsPage', () => {
     await setUp({ providers: [ALPACA, { ...SNAPTRADE, enabled: false }] });
     expect(el.querySelectorAll('.provider').length).toBe(1);
     const off = el.querySelector('.turned-off')!;
-    expect(off.textContent).toContain('SnapTrade is turned off. Turn it on in Settings, System.');
-    expect(off.querySelector('a')?.getAttribute('href')).toBe('/settings?tab=system');
+    expect(off.textContent).toContain('SnapTrade is turned off. Turn it on in System settings.');
+    expect(off.querySelector('a')?.getAttribute('href')).toBe('/ops/settings');
   });
 
-  it('explains the empty state and offers to connect', async () => {
+  it('explains the empty state and points at the brokers right below it (F95)', async () => {
     await setUp();
     expect(el.textContent).toContain('No broker connected yet');
     expect(el.textContent).toContain('positions, cash and activity');
-    expect(button('Connect a broker')).toBeDefined();
+    // No second way to connect: the list below is the one.
+    expect(button('Connect a broker')).toBeUndefined();
+  });
+
+  it('has one way to import and no extra Going live link (F95)', async () => {
+    await setUp();
+    const imports = [...el.querySelectorAll('a')].filter((a) =>
+      a.textContent?.trim().startsWith('Import a CSV'),
+    );
+    expect(imports.length).toBe(1);
+    expect(el.querySelector('app-page-header .btn')).toBeNull();
+    expect([...el.querySelectorAll('a')].some((a) => a.textContent?.includes('checklist'))).toBe(
+      false,
+    );
+  });
+
+  it('names a test provider as such (F142)', async () => {
+    await setUp({ providers: [{ ...ALPACA, name: 'fake', display_name: 'Fake broker' }] });
+    const names = [...el.querySelectorAll('.provider h3')].map((h) => h.textContent?.trim());
+    expect(names).toEqual(['Test broker (development only)']);
+    expect(el.textContent).not.toContain('Fake broker');
   });
 
   it('says an admin must turn brokers on when none are listed', async () => {
@@ -313,16 +335,9 @@ describe('ConnectionsPage', () => {
     const panel = el.querySelector('app-broker-exports-panel') as HTMLElement;
     expect(panel.textContent).toContain('Brokers without a connection');
     expect(panel.textContent).toContain('DEGIRO');
-    expect(panel.textContent).toContain('Reads only');
-    // In the order to import them, whatever order the server sends.
-    const steps = [...panel.querySelectorAll('ol.exports > li strong')].map((x) =>
-      x.textContent?.trim(),
-    );
-    expect(steps).toEqual([
-      'Transactions (your trades)',
-      'Account statement (dividends, fees, cash in and out)',
-      "Portfolio (optional, today's holdings)",
-    ]);
+    expect(panel.textContent).toContain('Reads only, from 3 files you export');
+    // The export steps show on the import page, once DEGIRO is picked (F95).
+    expect(panel.querySelector('ol.exports')).toBeNull();
     const go = panel.querySelector<HTMLAnchorElement>('a.btn')!;
     expect(go.textContent?.trim()).toBe('Import DEGIRO files');
     expect(go.getAttribute('href')).toBe('/connections/import?preset=degiro_transactions');

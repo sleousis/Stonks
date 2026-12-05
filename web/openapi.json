@@ -9548,6 +9548,111 @@
         "title": "IndexHistoryView",
         "type": "object"
       },
+      "IndexMembersView": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "index_id": {
+            "title": "Index Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "index_id",
+          "name",
+          "as_of",
+          "tickers",
+          "source"
+        ],
+        "title": "IndexMembersView",
+        "type": "object"
+      },
+      "IndexView": {
+        "description": "One index the picker can offer.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "source",
+          "members",
+          "as_of",
+          "stored"
+        ],
+        "title": "IndexView",
+        "type": "object"
+      },
       "IngestRequest": {
         "properties": {
           "exchange": {
@@ -33940,7 +34045,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 500,
+            "maxItems": 5000,
             "title": "Tickers",
             "type": "array"
           }
@@ -33974,7 +34079,7 @@
                 "items": {
                   "type": "string"
                 },
-                "maxItems": 500,
+                "maxItems": 5000,
                 "type": "array"
               },
               {
@@ -49394,8 +49499,219 @@
         ]
       }
     },
+    "/api/market/indices": {
+      "get": {
+        "description": "Indices to add tickers from: every index whose history is stored,\nwith its member count today, then the indices a source can fetch\n(``stored`` false: reading their members uses vendor calls once).",
+        "operationId": "listIndices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IndexView"
+                  },
+                  "title": "Response Listindices",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Indices",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/indices/{index_id}/members": {
+      "get": {
+        "description": "The index's members on a day, from the stored history. An index\nthat is not stored yet is fetched from its source and stored first,\nwhich needs ``lab.run`` (403 otherwise, 502 when the source fails).",
+        "operationId": "getIndexMembers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "index_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9_]{0,63}$",
+              "title": "Index Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Members on this day. Default: today.",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Members on this day. Default: today.",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexMembersView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Fetching the index needs lab.run"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The index source failed"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Index Members",
+        "tags": [
+          "market"
+        ]
+      }
+    },
     "/api/market/instruments": {
       "get": {
+        "description": "Instruments by id or name, best match first: the exact id, then the\ncode before the dot (``aapl`` finds ``AAPL.US``), an id prefix, a name\nword prefix, then any substring. Delisted names are left out unless\n``include_delisted``.",
         "operationId": "listInstruments",
         "parameters": [
           {
@@ -49437,6 +49753,37 @@
                 }
               ],
               "title": "Asset Class"
+            }
+          },
+          {
+            "description": "Also return delisted instruments (after listed ones).",
+            "in": "query",
+            "name": "include_delisted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return delisted instruments (after listed ones).",
+              "title": "Include Delisted",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only this exchange code, e.g. US.",
+            "in": "query",
+            "name": "exchange",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this exchange code, e.g. US.",
+              "title": "Exchange"
             }
           },
           {

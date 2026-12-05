@@ -9,6 +9,8 @@ import {
   resource,
 } from '@angular/core';
 
+import { RouterLink } from '@angular/router';
+
 import type { CoverageRow } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { formatDateTime } from '../../core/format/format';
@@ -40,7 +42,7 @@ export function barTime(timestamp: string, interval: string): string {
 @Component({
   selector: 'app-coverage-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, StatusPill, LoadingState, EmptyState, ErrorState],
+  imports: [DataTable, TableCell, StatusPill, LoadingState, EmptyState, ErrorState, RouterLink],
   styleUrls: ['./data-shared.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="coverage-title">
@@ -49,14 +51,14 @@ export function barTime(timestamp: string, interval: string): string {
           Coverage
           @if (ticker(); as t) {
             <span class="count">{{ t }}</span>
+          } @else if (page(); as p) {
+            <span class="count">{{ p.total }} <span class="visually-hidden">series</span></span>
           }
         </h2>
         @if (ticker()) {
           <button type="button" class="btn btn-ghost" (click)="cleared.emit()">
             Show all tickers
           </button>
-        } @else if (page(); as p) {
-          <span class="muted num">{{ p.total }} series</span>
         }
       </div>
       @if (list.error(); as err) {
@@ -94,6 +96,15 @@ export function barTime(timestamp: string, interval: string): string {
             >
               {{ row.ticker }}
             </button>
+          </ng-template>
+          <ng-template appCell="open" [appCellOf]="rows()" let-row>
+            <!-- Charts is the price viewer; Data keeps the raw rows (F64). -->
+            <a
+              class="table-link"
+              [routerLink]="['/charts', row.ticker]"
+              [attr.aria-label]="'Open ' + row.ticker + ' in Charts'"
+              >Open in Charts</a
+            >
           </ng-template>
           <ng-template appCell="freshness" [appCellOf]="rows()" let-row>
             <app-status-pill
@@ -163,6 +174,14 @@ export class CoveragePanel {
     },
     { key: 'rows', label: 'Prices', format: 'number' },
     { key: 'freshness', label: 'Freshness', mobile: 'inline', value: (r) => RANK[r.freshness] },
+    {
+      key: 'open',
+      label: 'Chart',
+      sortable: false,
+      help: false,
+      mobile: 'inline',
+      value: () => '',
+    },
   ];
   protected readonly key = (r: CoverageView) => `${r.ticker}|${r.interval}`;
 }

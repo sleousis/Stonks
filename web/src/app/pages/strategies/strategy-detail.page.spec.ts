@@ -301,20 +301,20 @@ describe('StrategyDetailPage', () => {
     await settle();
   }
 
-  it('opens on a plain verdict with the reasons and the figures under Details (F33)', async () => {
+  it('opens on a plain verdict, with one line on the checks (F33, F12)', async () => {
     await load(DETAIL, HISTORY, { passed: false });
     const verdict = el.querySelector('app-strategy-verdict')!;
     // On trial is information, not a warning (R03).
     expect(verdict.textContent).toContain('On trial');
-    expect(verdict.textContent).toContain(
-      'On trial: 3 of 20 days. Approval comes after the go-live check.',
-    );
-    const details = verdict.querySelector('details')!;
-    expect(details.querySelector('summary')!.textContent).toContain('Details');
-    // A count, never rows of "value against limit" (R13).
-    expect(details.textContent).toContain('Go-live check: 0 of 1 pass.');
-    expect(details.textContent).not.toContain('against');
-    expect(details.textContent).toContain('Robustness tests: 1 of 2 passed.');
+    expect(verdict.textContent).toMatch(/On trial: 3 of 20 days\. Approval comes after the/);
+    // No coloured box and no list of every check here: one line and a way to all of them.
+    expect(el.querySelector('.verdict-panel.callout')).toBeNull();
+    expect(el.querySelector('.verdict-checks')).toBeNull();
+    const line = el.querySelector('.check-line')!;
+    expect(line.textContent!.replace(/\s+/g, ' ')).toContain('0 of 1 approval checks pass.');
+    line.querySelector('button')!.click();
+    await settle();
+    expect(el.querySelector('app-golive-check-list')).not.toBeNull();
   });
 
   it('shows the trial result from its test book with a value chart', async () => {
@@ -401,7 +401,7 @@ describe('StrategyDetailPage', () => {
     expect(el.textContent).toContain('No real money');
   });
 
-  it('shows the go-live check and the status history newest first on Review', async () => {
+  it('shows the approval check and the status history newest first on Review', async () => {
     await load();
     await openTab('Review');
     const checks = el.querySelector('app-golive-check-list')!;
@@ -410,7 +410,7 @@ describe('StrategyDetailPage', () => {
     const items = el.querySelectorAll('.timeline li');
     expect(items.length).toBe(2);
     expect(items[0].textContent).toContain('Check overridden');
-    expect(items[0].textContent).toContain('Go-live check failed');
+    expect(items[0].textContent).toContain('Approval check failed');
     expect(items[0].classList).toContain('override');
     // The system is "Stonks", not a service id (F31).
     expect(items[1].textContent).toContain('By Stonks');
@@ -515,12 +515,14 @@ describe('StrategyDetailPage', () => {
   it('shows the PAPER stamp for an approved strategy on a paper broker', async () => {
     await load({ ...DETAIL, status: 'active' });
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('PAPER');
-    expect(el.querySelector('app-page-header .title-meta app-status-pill')?.textContent).toContain(
+    // The status reads once, on the ladder, not again as a pill in the header (F114).
+    expect(el.querySelector('app-page-header .title-meta app-status-pill')).toBeNull();
+    expect(el.querySelector('app-stage-bar [aria-current="step"]')?.textContent).toContain(
       'Approved',
     );
   });
 
-  it('approves with a reason and a hold after showing the go-live check', async () => {
+  it('approves with a reason and a hold after showing the approval check', async () => {
     await load(DETAIL, HISTORY, { passed: true });
     const success = vi.spyOn(toasts, 'success');
 
@@ -532,7 +534,7 @@ describe('StrategyDetailPage', () => {
     expect(form.textContent).toContain('Approval ticket');
     expect(form.textContent).toContain('No real money moves');
     expect(form.textContent).toContain('Approve momentum-v3?');
-    expect(form.textContent).toContain('Go-live check passed');
+    expect(form.textContent).toMatch(/(Go-live|Approval) check passed/);
     expect(isHoldDialog(el)).toBe(true);
     expect(form.querySelector('input')).toBeNull();
     expect(fillDialog(fixture, { reason: '' }).disabled).toBe(true);
@@ -562,7 +564,7 @@ describe('StrategyDetailPage', () => {
     await settle();
 
     const form = dialogForm(el)!;
-    expect(form.textContent).toContain('The go-live check refused momentum-v3');
+    expect(form.textContent).toMatch(/The (go-live|approval) check refused momentum-v3/);
     expect(form.textContent).toContain('Trial days');
     expect(error).not.toHaveBeenCalled();
     expect(fillDialog(fixture, { reason: 'too short', typed: 'override' }).disabled).toBe(true);
@@ -670,7 +672,7 @@ describe('StrategyDetailPage', () => {
     await load({ ...DETAIL, name: 'Admin trend rule', draft_id: 'draft_9', kind: 'Studio rules' });
     expect(el.querySelector('h1')?.textContent).toContain('Admin trend rule');
     const again = [...el.querySelectorAll('app-page-header .actions a')].find((a) =>
-      a.textContent?.includes('Test again'),
+      a.textContent?.includes('Test the draft'),
     );
     expect(again?.getAttribute('href')).toBe('/studio/draft_9?tab=test');
     expect(el.textContent).toContain('Stocks, Crypto');

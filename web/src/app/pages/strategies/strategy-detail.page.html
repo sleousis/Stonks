@@ -6,13 +6,15 @@
 >
   @if (detail(); as s) {
     <p class="title-meta">
-      <app-status-pill [status]="s.status" />
       <app-mode-stamp [live]="s.status === 'active' && realMoney()" />
-      @if (s.status === 'active' && realMoney()) {
-        <span class="meta-note">Followers trade real money</span>
-      } @else {
-        <span class="meta-note">Tested on its own paper book</span>
-      }
+      <span class="meta-note"
+        >{{ kindName() }}.
+        @if (s.status === 'active' && realMoney()) {
+          Followers trade real money.
+        } @else {
+          Tested on its own paper book.
+        }
+      </span>
     </p>
   }
   @for (a of actions(); track a.key) {
@@ -28,10 +30,9 @@
       {{ busy() === a.key ? 'Working…' : a.label }}
     </button>
   }
-  <a actions class="btn" [routerLink]="testAgain().commands" [queryParams]="testAgain().query"
-    >Test again</a
-  >
-  <a actions class="btn btn-ghost" routerLink="/leaderboard">Leaderboard</a>
+  <a actions class="btn" [routerLink]="testAgain().commands" [queryParams]="testAgain().query">{{
+    testAgainLabel()
+  }}</a>
   @if (actions().length && !canPromote()) {
     <span actions class="action-note"><app-permission-note permission="strategy.promote" /></span>
   }
@@ -61,12 +62,12 @@
     <app-stat-tile
       label="Days on trial"
       [loading]="!sheet.hasValue() && !sheet.error()"
-      [value]="performance() ? '' + performance()!.days : '0'"
+      [value]="'' + trialDays()"
       [detail]="trialDaysNeeded() ? 'of ' + trialDaysNeeded() + ' needed' : null"
       [help]="false"
     />
     <app-stat-tile
-      label="Go-live check"
+      label="Approval check"
       [loading]="!sheet.hasValue() && !sheet.error()"
       [value]="verdictChecks() ? verdictChecks()!.passed + '/' + verdictChecks()!.total : '–'"
       [detail]="verdictChecks() ? 'checks pass' : 'not checked'"
@@ -74,7 +75,13 @@
     />
   </section>
 
-  <app-stage-bar [strategyId]="s.id" [status]="s.status" [golivePassed]="golivePassed()" />
+  <app-stage-bar
+    [strategyId]="s.id"
+    [status]="s.status"
+    [golivePassed]="golivePassed()"
+    [override]="approvedByOverride()"
+    [checkCount]="verdictChecks()"
+  />
 
   <app-page-tabs
     #tabBar
@@ -115,7 +122,7 @@
                 >Printable tear sheet</a
               >
             </div>
-            <section class="summary-strip tiles" aria-label="Trial ratios">
+            <section class="summary-strip strip-4 tiles" aria-label="Trial ratios">
               @for (t of tiles(); track t.label) {
                 <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
               }
@@ -191,12 +198,12 @@
         }
       }
 
-      <!-- Review: the go-live check and status changes -------------------------->
+      <!-- Review: the approval check and status changes -------------------------->
       @case ('review') {
         <div class="cols">
           <section class="page-section" aria-labelledby="check-title">
             <header class="section-head">
-              <h2 id="check-title">Go-live check</h2>
+              <h2 id="check-title">Approval check</h2>
               @if (goliveReport(); as g) {
                 <app-status-pill
                   [status]="g.passed ? 'pass' : 'fail'"
@@ -214,12 +221,12 @@
             </header>
             @if (sheet.error(); as err) {
               <app-error-state
-                title="Could not run the go-live check"
+                title="Could not run the approval check"
                 [error]="err"
                 (retry)="sheet.reload()"
               />
             } @else if (!sheet.hasValue()) {
-              <app-loading-state label="Running the go-live check" [rows]="6" />
+              <app-loading-state label="Running the approval check" [rows]="6" />
             } @else if (goliveReport(); as g) {
               <app-golive-check-list [report]="g" />
             } @else {
@@ -296,7 +303,19 @@
                           @if (h.shape === 'move') {
                             <span class="move">
                               <app-status-pill [status]="h.from" />
-                              <span class="arrow" aria-label="to">→</span>
+                              <span class="arrow"
+                                ><svg
+                                  viewBox="0 0 16 16"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="1.6"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M3 8h10m-3.5-3.5L13 8l-3.5 3.5" /></svg
+                                ><span class="visually-hidden">to</span></span
+                              >
                               <app-status-pill [status]="h.to" />
                             </span>
                           } @else if (h.shape === 'added') {
@@ -312,7 +331,7 @@
                           @if (h.golive !== null) {
                             <app-status-pill
                               [status]="h.golive ? 'pass' : 'fail'"
-                              [label]="h.golive ? 'Go-live check passed' : 'Go-live check failed'"
+                              [label]="h.golive ? 'Approval check passed' : 'Approval check failed'"
                             />
                           }
                           @if (h.override) {
@@ -345,7 +364,7 @@
                       <blockquote>{{ r.hypothesis }}</blockquote>
                     } @else {
                       <p class="quiet">
-                        Not recorded. Add one when you next run it in Lab: the go-live check asks
+                        Not recorded. Add one when you next run it in Lab: the approval check asks
                         for it.
                       </p>
                     }
@@ -421,7 +440,7 @@
                   [routerLink]="testAgain().commands"
                   [queryParams]="testAgain().query"
                   class="btn btn-primary"
-                  >Test again</a
+                  >{{ testAgainLabel() }}</a
                 >
               </app-empty-state>
             } @else {
@@ -462,7 +481,7 @@
 
       <!-- Overview: the verdict, its trial result and how to follow it ---------->
       @default {
-        <div class="section-stack">
+        <div class="section-stack overview-stack">
           @if (sheet.error(); as err) {
             <section class="verdict-panel" aria-label="Verdict">
               <app-error-state
@@ -472,33 +491,17 @@
               />
             </section>
           } @else if (verdict(); as v) {
-            <section class="callout verdict-panel" aria-label="Verdict" [attr.data-level]="v.level">
-              <app-strategy-verdict [verdict]="v" details>
-                <div details class="verdict-details">
-                  @if (verdictChecks(); as vc) {
-                    <p>Go-live check: {{ vc.passed }} of {{ vc.total }} pass.</p>
-                  }
-                  @if (reportSummary(); as sum) {
-                    <p>Robustness tests: {{ sum.label }}.</p>
-                  }
-                  <button type="button" class="btn btn-ghost" (click)="setTab('review')">
-                    Open the full go-live check
+            <!-- One line on the checks here; the full check is on Review (F12). No
+                 coloured box: the pill carries the tone (F15). -->
+            <section class="verdict-panel" aria-label="Verdict">
+              <app-strategy-verdict [verdict]="v" />
+              @if (verdictChecks(); as vc) {
+                <p class="check-line">
+                  <span class="num">{{ vc.passed }} of {{ vc.total }}</span> approval checks pass.
+                  <button type="button" class="btn-link" (click)="setTab('review')">
+                    All {{ vc.total }} checks
                   </button>
-                </div>
-              </app-strategy-verdict>
-              @if (checkRows().length) {
-                <ul class="verdict-checks" aria-label="Go-live checks">
-                  @for (c of checkRows(); track c.name) {
-                    <li [class.fail]="!c.passed">
-                      <span class="glyph" [class.pass]="c.passed" aria-hidden="true"></span>
-                      <span class="check-name">{{ c.label }}</span>
-                      <span class="check-value num">{{ c.value }}</span>
-                      <span class="visually-hidden">{{
-                        c.passed ? 'passes' : 'does not pass'
-                      }}</span>
-                    </li>
-                  }
-                </ul>
+                </p>
               }
             </section>
           } @else {
@@ -507,8 +510,21 @@
             </section>
           }
 
-          <div class="cols">
-            <div class="section-stack">
+          <!-- Follow leads on phones (it is the one action here); from desktop it
+               sits in the side column above About it. -->
+          <div class="cols overview-cols">
+            <div class="follow-slot">
+              @if (s.status !== 'retired') {
+                <app-follow-panel
+                  [strategyId]="s.id"
+                  [strategyName]="displayName()"
+                  [status]="s.status"
+                  [trialDaysNeeded]="trialDaysNeeded()"
+                />
+              }
+            </div>
+
+            <div class="section-stack main-col">
               <section class="page-section" aria-labelledby="perf-title">
                 <header class="section-head">
                   <h2 id="perf-title">Trial results</h2>
@@ -548,7 +564,7 @@
               <section class="page-section section-flush" aria-labelledby="orders-title">
                 <header class="section-head">
                   <h2 id="orders-title">Orders in this portfolio</h2>
-                  <a routerLink="/orders" class="text-link">All orders</a>
+                  <a routerLink="/orders" class="text-link touch-link">All orders</a>
                 </header>
                 <div class="section-body">
                   @if (orders.error(); as err) {
@@ -594,16 +610,7 @@
               </section>
             </div>
 
-            <div class="section-stack side">
-              @if (s.status !== 'retired') {
-                <app-follow-panel
-                  [strategyId]="s.id"
-                  [strategyName]="displayName()"
-                  [status]="s.status"
-                  [trialDaysNeeded]="trialDaysNeeded()"
-                />
-              }
-
+            <div class="about-slot">
               <section class="page-section" aria-labelledby="about-title">
                 <header class="section-head">
                   <h2 id="about-title">About it</h2>
@@ -628,7 +635,6 @@
                     <dd>{{ date(s.created_at) }}</dd>
                   </div>
                 </dl>
-                <p class="quiet meaning">{{ meaning() }}</p>
               </section>
             </div>
           </div>

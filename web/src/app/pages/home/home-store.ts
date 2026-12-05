@@ -1,14 +1,17 @@
 import { Injectable, computed, inject, linkedSignal, resource, signal } from '@angular/core';
 
-import type { OrderView, PnlSeries, PortfolioView } from '../../api/models';
+import type { FillView, OrderView, PnlSeries, PortfolioView } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { PortfolioService } from '../../api/portfolio.service';
 import { ShadowService } from '../../api/shadow.service';
 import { type SubscriptionView, SubscriptionsService } from '../../api/subscriptions.service';
+import { type TicketView, TicketsService } from '../../api/tickets.service';
+import { OrderDraftsService } from '../../api/order-drafts.service';
 import { isoDay } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 
 const ORDERS_LIMIT = 50;
+const FILLS_LIMIT = 50;
 /** The strategy rows draw the last 30 days of paper returns. */
 const SPARK_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -21,7 +24,7 @@ export const OPEN_ORDER_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 /** The reads a section can ask the store for. */
-export type HomeRead = 'portfolio' | 'orders' | 'follows' | 'paper';
+export type HomeRead = 'portfolio' | 'orders' | 'follows' | 'paper' | 'waiting' | 'fills';
 
 /** One followed strategy's paper record: its return and its last 30 days. */
 export interface PaperRecord {
@@ -43,6 +46,8 @@ export class HomeStore {
   private readonly ordersApi = inject(OrdersService);
   private readonly subsApi = inject(SubscriptionsService);
   private readonly shadowApi = inject(ShadowService);
+  private readonly ticketsApi = inject(TicketsService);
+  private readonly draftsApi = inject(OrderDraftsService);
   private readonly ctx = inject(PortfolioContextService);
   private readonly wanted = signal<ReadonlySet<HomeRead>>(new Set());
 
@@ -73,6 +78,15 @@ export class HomeStore {
       await this.ctx.load();
       if (!this.hasPortfolios()) return [];
       return (await this.ordersApi.list({ limit: ORDERS_LIMIT })).items;
+    },
+  });
+  /** The latest fills, for the tape (none without a portfolio). */
+  readonly fills = resource({
+    params: () => (this.wants('fills') ? { portfolio: this.ctx.selectedId() } : undefined),
+    loader: async (): Promise<FillView[]> => {
+      await this.ctx.load();
+      if (!this.hasPortfolios()) return [];
+      return (await this.ordersApi.fills({ limit: FILLS_LIMIT })).items;
     },
   });
   /** Every strategy the person follows. */
@@ -124,6 +138,34 @@ export class HomeStore {
         // No paper records: the rows show without them.
       }
       return out;
+    },
+  });
+
+  /**
+   * The order tickets that wait for the person's OK, and how many suggested
+   * orders wait too: the Waiting for you block and the tape read them.
+   * A failed read shows nothing waiting.
+   */
+  readonly tickets = resource({
+    params: () => (this.wants('waiting') ? {} : undefined),
+    loader: async (): Promise<TicketView[]> => {
+      try {
+        return (await this.ticketsApi.list('awaiting_approval')).filter(
+          (t) => t.status === 'awaiting_approval',
+        );
+      } catch {
+        return [];
+      }
+    },
+  });
+  readonly suggested = resource({
+    params: () => (this.wants('waiting') ? {} : undefined),
+    loader: async (): Promise<number> => {
+      try {
+        return await this.draftsApi.pendingCount();
+      } catch {
+        return 0;
+      }
     },
   });
 

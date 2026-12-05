@@ -1,8 +1,12 @@
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
+import { setTickers, submitButton } from '../../../testing/ticker-field';
 import type { SignalIcRequest } from '../../api/models';
+import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { SignalIcFormView } from './signal-ic-form';
 
@@ -15,7 +19,10 @@ describe('SignalIcFormView', () => {
 
   beforeEach(() => {
     emitted = [];
-    TestBed.configureTestingModule({ imports: [SignalIcFormView] });
+    TestBed.configureTestingModule({
+      imports: [SignalIcFormView],
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockImplementation(() => allowed());
     vi.spyOn(session, 'whyNot').mockImplementation(() =>
@@ -40,11 +47,22 @@ describe('SignalIcFormView', () => {
   function fillBasics(): void {
     el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
     fixture.detectChanges();
-    type('#ic-tickers', 'a.us b.us c.us d.us e.us f.us g.us h.us i.us j.us');
+    setTickers(fixture, 'ic-tickers', [
+      'A.US',
+      'B.US',
+      'C.US',
+      'D.US',
+      'E.US',
+      'F.US',
+      'G.US',
+      'H.US',
+      'I.US',
+      'J.US',
+    ]);
   }
 
   function submit(): void {
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    submitButton(el).click();
     fixture.detectChanges();
   }
 
@@ -69,10 +87,10 @@ describe('SignalIcFormView', () => {
 
   it('says it needs 10 tickers in the form, before running', () => {
     el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
-    type('#ic-tickers', 'aapl.us msft.us');
+    setTickers(fixture, 'ic-tickers', ['AAPL.US', 'MSFT.US']);
     submit();
     expect(emitted).toEqual([]);
-    expect(el.querySelector('#ic-tickers-hint')?.textContent).toContain(
+    expect(el.querySelector('#ic-tickers-error')?.textContent).toContain(
       'Needs at least 10 tickers.',
     );
   });
@@ -92,7 +110,7 @@ describe('SignalIcFormView', () => {
     allowed.set(false);
     fixture.detectChanges();
     fillBasics();
-    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    expect(submitButton(el).disabled).toBe(true);
     submit();
     expect(emitted).toEqual([]);
   });

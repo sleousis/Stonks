@@ -27,6 +27,8 @@ export class TradingDayService {
 
   private readonly jobsSignal = signal<readonly ScheduledJobView[]>([]);
   private readonly marketSignal = signal<MarketSessionsView | null>(null);
+  /** `running` from the last read; null until read or when the server leaves it out. */
+  private readonly runningSignal = signal<boolean | null>(null);
   private readonly loadedSignal = signal(false);
   private readonly settledSignal = signal(false);
   private readonly passed = signal(0);
@@ -42,6 +44,14 @@ export class TradingDayService {
   readonly runsPassed = this.passed.asReadonly();
   /** A trading run is scheduled at all (any time ahead). */
   readonly hasTradingRun = computed(() => this.jobsSignal().some((j) => j.action === 'tick'));
+  /**
+   * A trading run is scheduled but no scheduler is alive (no fresh heartbeat
+   * and no scheduled run under way), so no run will fire (F5). The rail
+   * shows this instead of a countdown it cannot keep.
+   */
+  readonly schedulerStopped = computed(
+    () => this.loadedSignal() && this.runningSignal() === false && this.hasTradingRun(),
+  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.disarm());
@@ -53,6 +63,7 @@ export class TradingDayService {
       const view = await this.schedule.overview({ limit: 1 }, true);
       this.jobsSignal.set(view.jobs);
       this.marketSignal.set(view.market ?? null);
+      this.runningSignal.set(typeof view.running === 'boolean' ? view.running : null);
       this.loadedSignal.set(true);
       this.arm();
     } catch {

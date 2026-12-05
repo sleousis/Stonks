@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   inject,
   input,
   output,
@@ -14,43 +13,43 @@ import { MarketService } from '../../api/market.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { assetClassLabel, exchangeLabel, instrumentClassLabel } from './data-labels';
 
 type AssetClass = NonNullable<NonNullable<ListInstrumentsData['query']>['asset_class']>;
 
 export const ASSET_CLASSES: readonly AssetClass[] = ['equity', 'crypto', 'commodity', 'bond'];
 const PAGE_SIZE = 10;
-const DEBOUNCE_MS = 250;
 
-/** Search instruments by id or name and asset class; picking one selects it for the page. */
+/**
+ * The instruments we hold, by asset class. Find one by ticker or name with
+ * the shared ticker field (never a plain text box): picking it selects it
+ * for the page and narrows the list to it.
+ */
 @Component({
   selector: 'app-instrument-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, LoadingState, EmptyState, ErrorState],
+  imports: [DataTable, TableCell, LoadingState, EmptyState, ErrorState, TickerInput],
   styleUrls: ['./data-shared.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="search-title">
       <div class="section-head">
-        <h2 id="search-title">Instruments</h2>
-        @if (page(); as found) {
-          <span class="muted num count">{{ found.total }} found</span>
-        }
+        <h2 id="search-title">
+          Instruments
+          @if (page(); as found) {
+            <span class="count">{{ found.total }} <span class="visually-hidden">found</span></span>
+          }
+        </h2>
       </div>
       <div class="filters" role="search">
-        <div class="field">
-          <label for="instrument-q">Ticker or name</label>
-          <input
-            id="instrument-q"
-            class="input"
-            type="search"
-            placeholder="e.g. AAPL or Apple"
-            autocomplete="off"
-            spellcheck="false"
-            maxlength="100"
-            [value]="text()"
-            (input)="onInput($any($event.target).value)"
-          />
-        </div>
+        <app-ticker-input
+          label="Ticker or name"
+          idPrefix="instrument-q"
+          [single]="true"
+          [allowSave]="false"
+          [tickers]="q() ? [q()] : []"
+          (tickersChange)="find($event[0] ?? '')"
+        />
         <div class="field">
           <label for="instrument-class">Asset class</label>
           <select
@@ -127,7 +126,6 @@ export class InstrumentSearch {
   protected readonly assetClasses = ASSET_CLASSES;
   protected readonly classLabel = assetClassLabel;
   protected readonly pageSize = PAGE_SIZE;
-  protected readonly text = signal('');
   protected readonly q = signal('');
   protected readonly assetClass = signal<AssetClass | ''>('');
   protected readonly offset = signal(0);
@@ -153,19 +151,11 @@ export class InstrumentSearch {
     [...new Set([instrumentClassLabel(r), exchangeLabel(r.exchange)].filter(Boolean))].join(', ');
   protected readonly key = (r: InstrumentView) => r.id;
 
-  private timer: ReturnType<typeof setTimeout> | undefined;
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
-  }
-
-  protected onInput(value: string): void {
-    this.text.set(value);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.q.set(value.trim());
-      this.offset.set(0);
-    }, DEBOUNCE_MS);
+  /** A ticker picked in the field: show it on the page and in the list; none lists all. */
+  protected find(ticker: string): void {
+    this.q.set(ticker);
+    this.offset.set(0);
+    if (ticker) this.picked.emit(ticker);
   }
 
   protected setClass(value: string): void {

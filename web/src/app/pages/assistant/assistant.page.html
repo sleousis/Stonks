@@ -1,5 +1,6 @@
 <app-page-header title="Assistant" [description]="standfirst()">
-  @if (status.value()?.enabled) {
+  <!-- Only with a conversation open: an empty chat is already a new one (F47). -->
+  @if (status.value()?.enabled && currentId()) {
     <button actions type="button" class="btn" (click)="newConversation()">New conversation</button>
   }
 </app-page-header>
@@ -156,12 +157,19 @@
                 </li>
               }
             </ul>
+            <!-- What it can do, in positive words; the set-up details are for admins (F46). -->
             <p class="muted">
-              Model {{ st.model }}. Up to {{ st.max_steps }} steps per answer.
-              @if (!st.order_tools) {
-                It cannot draft orders on this server.
+              @if (st.order_tools) {
+                It can also draft orders, which you approve before anything is sent.
+              } @else {
+                It answers from your own data and can set price alerts for you.
               }
             </p>
+            @if (isAdmin()) {
+              <p class="muted admin-note">
+                For admins: model {{ st.model }}, up to {{ st.max_steps }} steps per answer.
+              </p>
+            }
           </div>
         } @else {
           <ol class="transcript" aria-label="Messages">
@@ -209,7 +217,12 @@
         <p class="visually-hidden" role="status">{{ announce() }}</p>
       </div>
 
-      <form class="composer sheet-box" (submit)="$event.preventDefault(); send()" novalidate>
+      <form
+        class="composer sheet-box"
+        [class.pinned]="items().length > 0"
+        (submit)="$event.preventDefault(); send()"
+        novalidate
+      >
         <div class="field">
           <label for="assistant-message">Message</label>
           <textarea
@@ -227,7 +240,7 @@
             @if (pending()) {
               Approve or reject the step above first, or send a new message to skip it.
             } @else {
-              Ctrl+Enter sends.
+              <span class="keys-hint">Ctrl+Enter sends.</span>
             }
           </span>
         </div>

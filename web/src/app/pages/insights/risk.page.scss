@@ -142,3 +142,22 @@
   font-weight: var(--weight-label);
   white-space: nowrap;
 }
+
+// F19: the lead over the list, then your own limits with the way to set one.
+.limits-lead {
+  padding-bottom: var(--space-1);
+  color: var(--ink-2);
+  font-weight: var(--weight-medium);
+}
+
+.mine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  color: var(--ink-2);
+}
+
+.mine + .hint {
+  margin-top: var(--space-2);
+}

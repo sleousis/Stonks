@@ -2136,7 +2136,7 @@ def _notify_awaiting(run: _TickRun, portfolio_id: str, count: int) -> None:
                 body=f"{count} {noun} for approval in {name}",
                 audience=Audience.owner_of(portfolio_id),
                 dedupe_key=f"tickets:{portfolio_id}:{run.as_of.isoformat()}",
-                deep_link="/tickets",
+                deep_link="/orders/approvals",
                 portfolio_id=portfolio_id,
             )
         )

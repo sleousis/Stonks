@@ -41,91 +41,30 @@ app-stage-bar {
 }
 
 // Verdict ------------------------------------------------------------------
-// A callout with a coloured left edge by level, then the go-live checks as
-// rows with a pass or fail glyph.
-.verdict-panel.callout {
-  --edge: var(--accent);
+// The same callout as the tear sheet, toned by the verdict (data-tone), with
+// the approval checks as hairline rows under it: two columns from tablets so
+// the panel stays short and leaves no empty half.
+.verdict-panel {
   display: grid;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border-left: 3px solid var(--edge);
-
-  > * {
-    max-width: none;
-  }
-
-  > * + * {
-    margin-top: 0;
-  }
-
-  &[data-level='worth'] {
-    --edge: var(--up);
-  }
-
-  &[data-level='promising'] {
-    --edge: var(--warn);
-  }
-
-  &[data-level='not_yet'] {
-    --edge: var(--down);
-  }
-
-  @include bp.from-desktop {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
-    align-items: start;
-    gap: var(--space-7);
-  }
-
-  @include bp.phone {
-    padding: var(--space-4);
-  }
+  gap: var(--space-3);
+  min-width: 0;
 }
 
-:host ::ng-deep .verdict-panel.callout app-strategy-verdict .verdict {
-  padding: 0;
-  border-left: 0;
-}
-
-.verdict-details {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: start;
+.check-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
   color: var(--ink-2);
   font-size: var(--text-sm);
-}
 
-.verdict-checks {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 2px solid var(--rule-strong);
+  .btn-link {
+    min-height: 32px;
 
-  li {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 40px;
-    border-bottom: 1px solid var(--rule);
-    font-size: var(--text-md);
-  }
-
-  li:last-child {
-    border-bottom: 0;
-  }
-
-  .check-name {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .check-value {
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-  }
-
-  li.fail .check-value {
-    color: var(--down);
+    @include bp.coarse {
+      min-height: var(--touch-min);
+    }
   }
 }
 
@@ -187,8 +126,57 @@ app-stage-bar {
   min-width: 0;
 }
 
-.side {
-  align-content: start;
+// Follow first on phones and tablets, then the results, then About it. From
+// desktop the results take the wide column and Follow sits above About it.
+// Phones: Follow, the one action here, comes before the verdict (F50).
+@include bp.below-desktop {
+  .overview-stack {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .overview-cols {
+    display: contents;
+  }
+
+  .follow-slot {
+    order: -1;
+  }
+}
+
+.overview-cols {
+  @include bp.from-desktop {
+    grid-template-areas:
+      'main follow'
+      'main about';
+    grid-template-rows: auto 1fr;
+  }
+}
+
+.follow-slot {
+  min-width: 0;
+
+  &:empty {
+    display: none;
+  }
+
+  @include bp.from-desktop {
+    grid-area: follow;
+  }
+}
+
+.main-col {
+  @include bp.from-desktop {
+    grid-area: main;
+  }
+}
+
+.about-slot {
+  min-width: 0;
+
+  @include bp.from-desktop {
+    grid-area: about;
+  }
 }
 
 .about dd.text,
@@ -200,10 +188,6 @@ app-stage-bar {
 
 .class-name {
   font-weight: var(--weight-label);
-}
-
-.meaning {
-  margin-top: var(--space-3);
 }
 
 // Results ------------------------------------------------------------------
@@ -346,7 +330,13 @@ app-stage-bar {
 }
 
 .arrow {
+  display: inline-flex;
   color: var(--muted);
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
 }
 
 .reason {

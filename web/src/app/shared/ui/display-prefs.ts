@@ -101,6 +101,10 @@ const SAMPLE_TIME = '2026-09-26T14:05:00Z';
     .form-grid {
       max-width: none;
     }
+    /* A select of a few words never runs the full column width. */
+    .field {
+      max-width: 32rem;
+    }
     .styles {
       display: flex;
       flex-wrap: wrap;

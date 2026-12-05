@@ -1,0 +1,443 @@
+---
+name: Stonks
+description: A trading console that runs on the trading day, with an ink chrome bar, flat ruled sections, mono figures and brass kept for real money.
+colors:
+  ink-chrome: "#0e1116"
+  chrome-raised: "#1a1f27"
+  chrome-rule: "#262c36"
+  chrome-ink: "#e8ebf0"
+  chrome-muted: "#9aa3b1"
+  chrome-accent: "#8d9bff"
+  brand-mark: "#4f61ff"
+  cobalt-accent: "#2a3ee0"
+  cobalt-soft: "#e7eaff"
+  cobalt-line: "#b9c1ff"
+  on-accent: "#ffffff"
+  ground: "#f6f7f9"
+  sunk-well: "#eceef2"
+  raised-sheet: "#ffffff"
+  hairline: "#dfe2e8"
+  ink-rule: "#0e1116"
+  field-edge: "#838b97"
+  ink: "#0e1116"
+  ink-secondary: "#3a414c"
+  muted-ink: "#59616e"
+  gain-green: "#0a7a52"
+  gain-soft: "#dff3ea"
+  buy-fill: "#0a7a52"
+  on-buy: "#ffffff"
+  loss-red: "#c22d2d"
+  loss-soft: "#fbe5e5"
+  warn-orange: "#a14a00"
+  warn-soft: "#fdebd9"
+  brass-text: "#8a5f0c"
+  brass-fill: "#c9952f"
+  brass-soft: "#f6ecd6"
+  on-brass: "#1a1405"
+  halt-band: "#7a1a1f"
+  halt-rule: "#9b2a30"
+  on-halt-muted: "#f2c4c6"
+  chrome-warn: "#ffa05a"
+  chart-violet: "#6a3fa0"
+typography:
+  display:
+    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "clamp(2.25rem, 1.1rem + 3.6vw, 4rem)"
+    fontWeight: 650
+    lineHeight: 0.98
+    letterSpacing: "-0.04em"
+  headline:
+    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "2.125rem"
+    fontWeight: 680
+    lineHeight: 1.15
+    letterSpacing: "-0.035em"
+  title:
+    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 650
+    lineHeight: 1.15
+    letterSpacing: "-0.01em"
+  lead:
+    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.47
+  body:
+    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  cell:
+    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.84375rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 550
+    lineHeight: 1.3
+  figure-headline:
+    fontFamily: "Archivo Narrow, Arial Narrow, Roboto Condensed, sans-serif"
+    fontSize: "3.25rem"
+    fontWeight: 600
+    lineHeight: 1.08
+    letterSpacing: "-0.01em"
+    fontFeature: "tnum"
+  figure-stat:
+    fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+    fontSize: "1.375rem"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.03em"
+    fontFeature: "tnum, zero"
+  figure:
+    fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+    fontSize: "1em"
+    letterSpacing: "-0.01em"
+    fontFeature: "tnum, zero"
+  stamp:
+    fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+    fontSize: "0.6875rem"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "0.12em"
+rounded:
+  stamp: "3px"
+  tag: "4px"
+  control: "6px"
+  sheet: "10px"
+  pill: "999px"
+spacing:
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "6": "24px"
+  "7": "32px"
+  "8": "40px"
+  "9": "48px"
+  "10": "64px"
+  gutter: "32px"
+  section-gap: "40px"
+  column-gap: "56px"
+components:
+  button-secondary:
+    backgroundColor: "{colors.raised-sheet}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "0 14px"
+    height: "36px"
+    typography: "{typography.cell}"
+  button-primary:
+    backgroundColor: "{colors.cobalt-accent}"
+    textColor: "{colors.on-accent}"
+    rounded: "{rounded.control}"
+    padding: "0 14px"
+    height: "36px"
+  button-ghost:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.control}"
+    padding: "0 14px"
+    height: "36px"
+  button-ghost-hover:
+    backgroundColor: "{colors.sunk-well}"
+    textColor: "{colors.ink}"
+  button-danger:
+    backgroundColor: "{colors.raised-sheet}"
+    textColor: "{colors.loss-red}"
+    rounded: "{rounded.control}"
+    height: "36px"
+  button-danger-fill:
+    backgroundColor: "{colors.loss-red}"
+    textColor: "{colors.on-accent}"
+    rounded: "{rounded.control}"
+    height: "36px"
+  button-live:
+    backgroundColor: "{colors.brass-fill}"
+    textColor: "{colors.on-brass}"
+    rounded: "{rounded.control}"
+    height: "36px"
+  input:
+    backgroundColor: "{colors.raised-sheet}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: "40px"
+    typography: "{typography.cell}"
+  filter-pill:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.pill}"
+    padding: "0 12px"
+    height: "32px"
+  filter-pill-selected:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+  ticker-tag:
+    backgroundColor: "{colors.raised-sheet}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.tag}"
+    padding: "0 6px"
+    height: "22px"
+    typography: "{typography.stamp}"
+  side-tag-buy:
+    backgroundColor: "{colors.buy-fill}"
+    textColor: "{colors.on-buy}"
+    rounded: "{rounded.tag}"
+    size: "18px"
+  side-tag-sell:
+    backgroundColor: "transparent"
+    textColor: "{colors.loss-red}"
+    rounded: "{rounded.tag}"
+    size: "18px"
+  mode-stamp-paper:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.stamp}"
+    padding: "3px 6px 2px"
+    typography: "{typography.stamp}"
+  mode-stamp-live:
+    backgroundColor: "{colors.brass-fill}"
+    textColor: "{colors.on-brass}"
+    rounded: "{rounded.stamp}"
+    padding: "3px 6px 2px"
+    typography: "{typography.stamp}"
+  mode-stamp-sm:
+    rounded: "{rounded.stamp}"
+    padding: "1px 4px"
+    typography: "{typography.stamp}"
+  status-pill:
+    rounded: "{rounded.pill}"
+    padding: "0 9px 0 7px"
+    height: "22px"
+    typography: "{typography.label}"
+  sheet:
+    backgroundColor: "{colors.raised-sheet}"
+    rounded: "{rounded.sheet}"
+    padding: "20px"
+  callout:
+    backgroundColor: "{colors.sunk-well}"
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.sheet}"
+    padding: "16px"
+  band:
+    backgroundColor: "{colors.cobalt-soft}"
+    rounded: "{rounded.sheet}"
+    padding: "12px 12px 12px 16px"
+  ticket:
+    backgroundColor: "{colors.sunk-well}"
+    rounded: "{rounded.sheet}"
+    padding: "16px"
+  scheduler-stopped-chip:
+    backgroundColor: "{colors.ink-chrome}"
+    textColor: "{colors.chrome-warn}"
+    typography: "{typography.label}"
+  chrome-bar:
+    backgroundColor: "{colors.ink-chrome}"
+    textColor: "{colors.chrome-ink}"
+    height: "56px"
+---
+
+# Design System: Stonks
+
+## Overview
+
+**Creative North Star: "The Ticket and the Tape"**
+
+Stonks looks like the working surface of a small trading desk: a dark session bar that carries the trading day across the top of every page, and beneath it a pale, flat ledger of ruled sections where every price, quantity and time is set in tabular mono. Nothing floats. Structure comes from rules, not boxes: a 2px ink rule opens each section, 1px hairlines separate its rows, and the few boxes that exist (a sheet, a callout, a band, an order ticket) each have one job.
+
+The palette is cool and quiet so that the three loud signals stay unmistakable. Cobalt means you or Stonks acting. Red means loss, and a deep red band means a halt. Brass means real money and nothing else: the LIVE stamp, live figures, the live confirm and the kill switch ring. Paper and research never touch it. Money confirmations look like order tickets stamped PAPER or LIVE, so the difference between simulated and real money reads in text as well as colour.
+
+Density is that of an operating tool: 13.5px cells, 52px rows, 36px controls on a mouse and 44px on touch. Phones are first-class: the chrome collapses to a 52px bar with a bottom nav, tables turn into cards, and the session rail shrinks to a picker, a Stop button and one status line. Motion is short and functional (150 to 320ms), and stops entirely under reduced motion.
+
+**Key Characteristics:**
+- An ink chrome bar and session rail in both themes; the page body is cool grey and flat.
+- Sections are a title on a 2px ink rule with hairlines between rows. No cards as structure.
+- Every figure is Geist Mono with tabular, slashed-zero digits.
+- One cobalt accent for action, focus and "now".
+- Brass is reserved for real money; warnings are orange.
+- Stamps are the one uppercase use.
+- Light theme by default, a full dark palette under the OS preference or a forced theme.
+
+## Colors
+
+A cool grey ledger under an ink bar, with cobalt for action and brass held back for real money.
+
+### Primary
+- **Cobalt Accent** (`cobalt-accent`): primary buttons, links and text actions, the focus ring, the selected tab underline, the "done" part of the session track, the caret and native checks. In dark it lifts to a periwinkle so it holds 6.5:1 on raised surfaces.
+- **Cobalt Soft** and **Cobalt Line** (`cobalt-soft`, `cobalt-line`): the setup band's fill and edge, text selection, current-step halos, the flash a tape row gives as it prints.
+
+### Secondary
+- **Brass** (`brass-fill`, `brass-text`, `brass-soft`, `on-brass`): real money only. The solid LIVE stamp, the live confirm button, the 2px live frame on a live portfolio, broker or ticket, live headline figures in brass text, the Stop trading ring when live.
+
+### Tertiary (state)
+- **Gain Green** and **Loss Red** (`gain-green`, `gain-soft`, `loss-red`, `loss-soft`): signed figures, positive and negative status pills, the outlined sell tag, danger buttons.
+- **Buy Fill** (`buy-fill`, `on-buy`; CSS `--up-fill`, `--on-up`): the solid B side tag only, a white letter on deep green. In dark it is a deeper green than the gain text so white still passes.
+- **Warn Orange** (`warn-orange`, `warn-soft`): warnings and warn callouts. Deliberately orange so it is never mistaken for brass.
+- **Halt Band** (`halt-band`, `halt-rule`, `on-halt-muted`): the deep red band a halt draws across the session rail, and the one red row on the sample tape.
+- **Chrome Warn** (`chrome-warn`): orange on the ink rail, the same in both themes. Only the "Scheduler stopped" chip uses it.
+- **Chart Violet** (`chart-violet`): a categorical chart line when cobalt is already taken; never brass or amber.
+
+### Neutral
+- **Ink Chrome** (`ink-chrome`, `chrome-raised`, `chrome-rule`, `chrome-ink`, `chrome-muted`, `chrome-accent`, `brand-mark`): the chrome bar and session rail, the same ink in both themes. The page sits a step above it in dark so the bar still reads as its own band.
+- **Ground**, **Sunk Well**, **Raised Sheet** (`ground`, `sunk-well`, `raised-sheet`): the page, callouts and tickets, and sheets, inputs and secondary buttons.
+- **Hairline**, **Ink Rule**, **Field Edge** (`hairline`, `ink-rule`, `field-edge`): row separators, the 2px section rule, and the 3:1 edge of inputs.
+- **Ink**, **Ink Secondary**, **Muted Ink** (`ink`, `ink-secondary`, `muted-ink`): text in three steps, all checked for WCAG AA on every surface.
+
+### Named Rules
+**The Brass Is Money Rule.** Brass appears only where real money is involved: the LIVE stamp, the live confirm, the live frame, live figures and the live Stop ring. A paper, research or decorative use of brass is a defect.
+
+**The One Cobalt Rule.** Cobalt means "you or Stonks acting": an action, a focus, the current position in the day. It never decorates.
+
+**The Orange Warning Rule.** Warnings use orange, never amber or brass, so a warning is never read as live money.
+
+## Typography
+
+**Display Font:** Geist (with system-ui, Segoe UI)
+**Body Font:** Geist
+**Label/Mono Font:** Geist Mono (with ui-monospace, Cascadia Mono, Menlo, Consolas)
+**Headline Figure Font:** Archivo Narrow 600 (OFL, self-hosted, tabular digits), token `--font-figure`, with a size-adjusted Arial or Roboto fallback so the figure keeps its width while the font loads. Used ONLY for the page's headline figure (`.headline-figure` and the featured `app-stat-tile`).
+
+**Character:** A tight, modern grotesk for words and a mono for every number. Titles are heavy and tightly tracked; figures sit in fixed-width columns so prices and quantities line up down a tape.
+
+### Hierarchy
+- **Display** (650, fluid 36 to 64px, 0.98): the signed-out landing thesis only, with its second line in muted ink.
+- **Headline** (680, 34px, 26px on phones): the single H1 on each page.
+- **Title** (650, 17px): section titles on the ink rule, with a mono muted count beside them.
+- **Lead** (400, 15px, 1.47, max 68ch): the one standfirst sentence under a page title, built from data.
+- **Body** (400, 14px, 1.5) and **Cell** (13.5px): running text, table cells and controls. Phone inputs go to 16px so iOS does not zoom.
+- **Label** (550, 12px): field labels, table headers, meta, chips. Sentence case.
+- **Figure headline** (Archivo Narrow 600, 52px, 40px on phones, tabular): the page's headline figure, the one condensed display face in the console. Cents are smaller in the same ink, so a live figure stays brass throughout.
+- **Figure stat** (mono 600, 22px): summary strip figures, shrinking inside narrow cells rather than breaking.
+- **Figure** (mono, inherits size): every price, quantity, percent, time and countdown.
+- **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
+
+### Named Rules
+**The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Geist Mono with tabular, slashed-zero digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
+
+**The One Condensed Face Rule.** Archivo Narrow appears only on the headline figure. Never on headings, labels, buttons or table figures.
+
+**The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
+
+**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it.
+
+## Layout
+
+Mobile first, on breakpoints at 768 (tablet), 1100 (desktop), 1280 (wide) and 1440 (extra wide). Pages never write raw media queries.
+
+The shell owns the frame: a sticky 56px ink chrome bar and a 48px session rail, then `main`, at most 1440px wide with a 32px gutter (24 on tablet, 16 on phones). On phones the bar is 52px, the rail scrolls away and a 64px bottom nav takes over; `main` clears it. Pages do not add their own horizontal padding or max width.
+
+Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
+
+Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48, 64). Tables are 36px headers over 52px rows; on phones they become cards, or scroll inside a fading region, never the page.
+
+**The No Page Scroll Rule.** At 360 to 430px nothing scrolls the page sideways. Wide content scrolls inside its own region.
+
+## Elevation & Depth
+
+Flat by default. Depth comes from tone (ground, sunk well, raised sheet) and from rules, not from shadow. A shadow appears only where one surface really sits over another: menus, sheets, dialogs, the command palette, toasts, and the landing sign-in ticket that overlaps the tape. Current steps in a stage path wear a soft 4px halo ring in cobalt soft, or brass soft for a live step.
+
+### Shadow Vocabulary
+- **Overlay** (`box-shadow: 0 1px 2px rgb(14 17 22 / 6%), 0 16px 40px -12px rgb(14 17 22 / 22%)`; in dark `inset 0 0 0 1px rgb(255 255 255 / 4%), 0 20px 48px -12px rgb(0 0 0 / 65%)`): any surface laid over the page.
+- **Live frame** (`box-shadow: inset 0 0 0 2px` brass fill): the frame on anything that holds real money.
+- **Focus ring** (`2px` cobalt outline, `2px` offset; inputs draw it as a box-shadow with a gap in the page colour): keyboard focus only.
+
+### Named Rules
+**The Flat Ledger Rule.** Sections, tables and strips never carry a shadow. If it does not sit over something, it is flat.
+
+## Shapes
+
+Square structure, gently rounded objects. Sections, tables, strips and the tape are square and bounded by rules. Objects a person handles are rounded on one ladder: stamps 3px, tags and checkboxes 4px, buttons, inputs and selects 6px, sheets, menus, dialogs, callouts, bands and tickets 10px, chips, filter pills, status pills, switches and count badges fully round. Dashed edges carry meaning: a dashed stamp is paper, a dashed ticket head separates kind from lines, a dashed button edge is disabled.
+
+## Components
+
+### Buttons
+Quiet and certain: secondary by default, one cobalt primary per view.
+- **Shape:** gently rounded (6px), 36px tall (32 compact in rows, 44 on phones and touch), labels never wrap.
+- **Primary:** cobalt fill, white label, semibold. Hover mixes 12% ink into the cobalt.
+- **Secondary:** raised sheet with a hairline edge that darkens to the field edge on hover; presses down 1px.
+- **Ghost:** no fill, secondary ink; a sunk wash on hover. On phones in the header grid it gains a hairline.
+- **Danger:** outlined red; filled red inside a dialog or as the confirm step.
+- **Live:** brass fill with dark brass ink. Only for confirming a move of real money.
+- **Disabled:** faded to half and dashed.
+
+### Chips and Tags
+- **Filter pill:** fully round, 32px (44 on phones), hairline edge, label plus a mono muted count. The picked one fills with ink and the page colour.
+- **Ticker tag:** a 22px outlined mono tag with 4px corners.
+- **Status pill:** a 22px fully round pill in its tone's soft colour with a small drawn glyph (lamp, receipt, working, alarm) so state never rests on colour alone.
+
+### Cards / Containers
+There are no cards. The only boxes are:
+- **Sheet** (raised, 10px, hairline, 20px padding): dialogs, menus, forms edited in place.
+- **Callout** (sunk, 10px, 16px padding, 68ch measure): a plain explanation. With a warn or loss tone it tints and gains a 45% hairline in that tone all the way round.
+- **Band** (cobalt soft, cobalt line, 10px): a one-time prompt or setup step.
+
+### Inputs / Fields
+- **Style:** 40px (44 and 16px text on phones), raised fill, 6px corners, field-edge stroke at 3:1.
+- **Focus:** the edge turns cobalt with a 2px cobalt ring set off by a 2px gap in the page colour.
+- **Error:** red edge, and a red message below led by a small round "!" mark. Disabled fields sit on the sunk well.
+- **Labels** above in secondary ink at 550, hints below in muted ink.
+
+### Navigation
+- **Chrome bar:** ink in both themes. Brand mark, workspace menu, workspace tabs with a cobalt underline on the current one (scrolling with arrow buttons on overflow), search (full field from 1440), bell, theme, account.
+- **Session rail:** portfolio picker with its mode stamp, the session phase, the day spine with open, now and close (desktop), the next trading run countdown and Stop trading. A halt turns the rail red and adds the halt band. Pages never draw their own session or halt strip.
+- **Workspaces (2026-12-05):** Trade (Today, Orders, Journal), Markets (Charts, Lists, Calendar, Screener, Options), Strategies (Strategies, Build, Lab, Universes, Model versions, Assistant), Portfolio (Overview, Going live, Stop and resume), System for admins, and Account in the avatar menu only. A nav item lists the old addresses it holds (`also`); the longest match marks the tab.
+- **Scheduler stopped:** when no scheduler is alive the rail shows the orange "Scheduler stopped: no run will fire" chip (`chrome-warn`) instead of the countdown, and Health's verdict names the run that will not fire. Orange, never brass and never red.
+- **Phones:** a 52px bar, a 64px bottom nav (Today, Orders with the waiting-tickets badge, Strategies, Portfolio, More), and a two-row rail: picker plus red Stop, then one quiet status line. More is the site map, one group per workspace.
+
+### Mode Stamp (signature)
+The text stamp that tells paper from real money. Mono capitals, 3px corners. PAPER (and BROKER PAPER) is dashed in secondary ink; LIVE is solid brass; READ ONLY is solid and muted. The `sm` size for table rows keeps the 11px type and tightens the box (1px 4px). Used for every broker, portfolio and ticket mode, never a pill.
+
+### Order Ticket (signature)
+Every money confirmation is an order ticket: a sunk 10px box with a head row (kind, side tag and ticker on the left, the mode stamp at the right) over a dashed rule, then label and value lines with mono values. A live ticket gets a 2px brass border and confirms with the live button. The landing sign-in is the same ticket idea: a raised sheet with an ink edge, stamped PAPER.
+
+### Side Tag (signature)
+An 18px mono letter tag with 4px corners: B for buy, S for sell, with "Buy" or "Sell" for screen readers. B is solid: the buy fill with a white letter (`buy-fill`, `on-buy`). S is outlined: transparent, a 1.5px loss-red border and a red letter. Every surface uses the shared `<app-side-tag>`; never draw a third form.
+
+### Ticker Pill
+Every ticker a person can remove carries a tiny x named "Remove <ticker>", with a 44px hit area on touch. No ticker field is plain text: every one is the shared `<app-ticker-input>` (one ticker with `[single]="true"`), whose list action reads "Add a list or index". Read-only ticker labels and links have no x.
+
+### Tape
+The time-ordered row list of a trading day: mono time, event, side tag and ticker tag, mono quantity and price, a muted detail. Rows are hairline separated; a halt row is the one deep red band. On the landing page rows print once in time order with a short cobalt flash (red for the halt) while the session track fills to now; reduced motion shows them settled.
+
+### Headline Figure and Summary Strip
+The page's headline figure is 52px Archivo Narrow with smaller cents in the same ink, counting up over 700ms once, in brass text only when live. It leads a summary strip of stat cells under the ink rule.
+
+### Check List and Status Model
+Every list of checks uses `<app-check-list>` over `shared/check-status`: each check is passed, failed or not run. The title leads with the pill inline. One sentence sums the list everywhere ("All 12 checks passed", "10 passed, 2 not run yet"), and "All good" shows only when every check ran and passed.
+
+### Resume Ticket
+`<app-resume-sheet>` is the one ticket for resuming a kill switch (`resume`) and clearing a breaker (`clear`), from the red bar for every role and from Stop and resume. A paper resume goes in one tap with the reason filled in. A live book gets the LIVE stamp, the 2px brass frame and the brass button, never red, and asks for a reason, the typed words RESUME TRADING and the resume checks above them. A stale code is asked inside the ticket, which sends itself at the sixth digit. A clear asks for a reason only. From the red bar it also links "See all halts".
+
+### Toasts
+`success`, `info` and `error` take one optional action (a label plus a link or a function, such as "View halts", "Undo", "Reload"). A toast with an action stays at least 10 seconds. A small leading icon marks the tone, never a bar down one side.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page.
+- **Do** set every price, quantity, percent, time and countdown in Geist Mono with tabular, slashed-zero digits.
+- **Do** open every section with a title on a 2px ink rule and separate rows with 1px hairlines.
+- **Do** mark money mode with the mode stamp: dashed PAPER, solid brass LIVE, muted READ ONLY.
+- **Do** style every money confirmation as an order ticket, with the brass live button only for real money.
+- **Do** give every target 44px on phones and touch, and keep every action reachable without hover.
+- **Do** use one primary button per view, then secondary, then ghost.
+- **Do** tint a warning or error note with a hairline in its tone all the way round.
+- **Do** keep motion between 150 and 320ms on the shared ease, animating opacity and transform only, and zero it under reduced motion.
+
+### Don't:
+- **Don't** use brass for anything but real money: no brass for paper, research, warnings, charts or decoration.
+- **Don't** use cards as page structure or nest one box inside another.
+- **Don't** put a bar down one side of a box; tone the whole edge instead.
+- **Don't** put an eyebrow or kicker above a heading.
+- **Don't** use uppercase outside stamps.
+- **Don't** put a shadow on a section, table or strip.
+- **Don't** use gradient text.
+- **Don't** open a modal for a task that needs no protected focus; disclose inline.
+- **Don't** let anything scroll the page sideways on a phone.
+- **Don't** draw a page's own session or halt strip; the shell's rail owns it.
+- **Don't** use em dashes in copy.

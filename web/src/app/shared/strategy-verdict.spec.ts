@@ -41,7 +41,7 @@ describe('strategyVerdict (F33)', () => {
     });
     expect(v.level).toBe('on_trial');
     expect(v.tone).toBe('info');
-    expect(v.reasons[0]).toBe('On trial: 10 of 63 days. Approval comes after the go-live check.');
+    expect(v.reasons[0]).toBe('On trial: 10 of 63 days. Approval comes after the approval check.');
     expect(v.reasons).toContain('No robustness tests yet. Run a Lab test to add them.');
     expect(v.reasons.join(' ')).not.toContain('0 of 0');
   });
@@ -54,7 +54,7 @@ describe('strategyVerdict (F33)', () => {
     });
     expect(v.level).toBe('worth');
     expect(v.tone).toBe('positive');
-    expect(v.reasons[0]).toBe('It passed all 2 checks of the go-live check.');
+    expect(v.reasons[0]).toBe('It passed all 2 checks of the approval check.');
     expect(v.reasons[1]).toMatch(/^On trial it made \+3\.00% over 40 days/);
   });
 
@@ -66,7 +66,7 @@ describe('strategyVerdict (F33)', () => {
     });
     expect(v.level).toBe('on_trial');
     expect(v.label).toBe('On trial');
-    expect(v.reasons[0]).toBe('On trial: 12 of 63 days. Approval comes after the go-live check.');
+    expect(v.reasons[0]).toBe('On trial: 12 of 63 days. Approval comes after the approval check.');
     expect(v.reasons).toContain('It made 2 of the 10 trial trades it needs.');
   });
 

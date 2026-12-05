@@ -26,7 +26,8 @@ import { PageHeader } from '../../../shared/ui/page-header';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
-import { parseTickers } from '../lab-requests';
+import { TickerInput } from '../../../shared/ui/ticker-input/ticker-input';
+import { parseTickers, withUnresolved } from '../lab-requests';
 import { LabNav } from '../lab-nav';
 import { minutesText, usedOf } from './research-format';
 
@@ -96,6 +97,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
     StatusPill,
     JobProgress,
     PermissionNote,
+    TickerInput,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -108,12 +110,194 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
     <app-lab-nav />
 
     <div class="layout">
+      <section class="panel" aria-labelledby="start-title">
+        <div class="panel-head">
+          <h2 id="start-title">Start a session</h2>
+        </div>
+        <div class="panel-body">
+          <form class="stack" novalidate (submit)="$event.preventDefault(); submit()">
+            <div class="field">
+              <label for="rs-goal">What to look for</label>
+              <textarea
+                id="rs-goal"
+                class="input"
+                rows="3"
+                aria-describedby="rs-goal-hint"
+                [value]="form().goal"
+                [attr.aria-invalid]="!!errors()['goal']"
+                (input)="patch({ goal: $any($event.target).value })"
+              ></textarea>
+              @if (errors()['goal']; as e) {
+                <span class="error" id="rs-goal-hint">{{ e }}</span>
+              } @else {
+                <span class="hint" id="rs-goal-hint">
+                  For example: a trend rule that holds up on large tech stocks after costs.
+                </span>
+              }
+            </div>
+
+            <fieldset class="basket">
+              <legend>Tickers to test</legend>
+              @if (universeList().length) {
+                <div class="kinds" role="radiogroup" aria-label="Test it on">
+                  <label class="kind">
+                    <input
+                      type="radio"
+                      name="rs-basket"
+                      [checked]="!form().universeId"
+                      (change)="patch({ universeId: '' })"
+                    />
+                    Tickers
+                  </label>
+                  <label class="kind">
+                    <input
+                      type="radio"
+                      name="rs-basket"
+                      [checked]="!!form().universeId"
+                      (change)="patch({ universeId: universeList()[0].id })"
+                    />
+                    A universe
+                  </label>
+                </div>
+              }
+              @if (form().universeId) {
+                <div class="field">
+                  <label for="rs-universe">Universe</label>
+                  <select
+                    id="rs-universe"
+                    class="input"
+                    (change)="patch({ universeId: $any($event.target).value })"
+                  >
+                    @for (u of universeList(); track u.id) {
+                      <option [value]="u.id" [selected]="u.id === form().universeId">
+                        {{ u.name || u.id }}
+                      </option>
+                    }
+                  </select>
+                </div>
+              } @else {
+                <app-ticker-input
+                  idPrefix="rs-tickers"
+                  label="Tickers"
+                  hint="Type a ticker or name, or paste a list. Or use Add a list or index."
+                  [tickers]="tickerList()"
+                  [error]="errors()['tickers'] ?? null"
+                  (tickersChange)="patch({ tickers: $event.join(', ') })"
+                  (unresolvedChange)="unresolved.set($event)"
+                />
+              }
+            </fieldset>
+
+            <fieldset class="budgets">
+              <legend>Budget <span class="muted">(optional)</span></legend>
+              <p class="hint budget-hint" id="rs-budget-hint">
+                Blank uses the server's limit, by default 200 settings tried, 10 proposals and 60
+                minutes. You can only set a lower number.
+              </p>
+              <div class="budget-grid">
+                <div class="field">
+                  <label for="rs-trials">Most settings tried</label>
+                  <input
+                    id="rs-trials"
+                    class="input num"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    step="1"
+                    placeholder="Server limit"
+                    [attr.aria-invalid]="!!errors()['maxTrials']"
+                    [attr.aria-describedby]="errors()['maxTrials'] ? 'rs-trials-err' : null"
+                    [value]="form().maxTrials ?? ''"
+                    (input)="setNumber('maxTrials', $any($event.target).value)"
+                  />
+                  @if (errors()['maxTrials']; as e) {
+                    <span class="error" id="rs-trials-err">{{ e }}</span>
+                  }
+                </div>
+                <div class="field">
+                  <label for="rs-proposals">Most proposals</label>
+                  <input
+                    id="rs-proposals"
+                    class="input num"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    step="1"
+                    placeholder="Server limit"
+                    [attr.aria-invalid]="!!errors()['maxProposals']"
+                    [attr.aria-describedby]="errors()['maxProposals'] ? 'rs-proposals-err' : null"
+                    [value]="form().maxProposals ?? ''"
+                    (input)="setNumber('maxProposals', $any($event.target).value)"
+                  />
+                  @if (errors()['maxProposals']; as e) {
+                    <span class="error" id="rs-proposals-err">{{ e }}</span>
+                  }
+                </div>
+                <div class="field">
+                  <label for="rs-minutes">Most compute (minutes)</label>
+                  <input
+                    id="rs-minutes"
+                    class="input num"
+                    type="number"
+                    inputmode="decimal"
+                    min="1"
+                    step="1"
+                    placeholder="Server limit"
+                    [attr.aria-invalid]="!!errors()['maxMinutes']"
+                    [attr.aria-describedby]="errors()['maxMinutes'] ? 'rs-minutes-err' : null"
+                    [value]="form().maxMinutes ?? ''"
+                    (input)="setNumber('maxMinutes', $any($event.target).value)"
+                  />
+                  @if (errors()['maxMinutes']; as e) {
+                    <span class="error" id="rs-minutes-err">{{ e }}</span>
+                  }
+                </div>
+              </div>
+            </fieldset>
+
+            <div class="actions">
+              <button
+                type="submit"
+                class="btn btn-primary"
+                [disabled]="starting() || !canRun()"
+                [attr.aria-busy]="starting()"
+              >
+                {{ starting() ? 'Starting…' : 'Start research' }}
+              </button>
+              <app-permission-note permission="lab.run" />
+            </div>
+          </form>
+
+          @if (offNote()) {
+            <p class="off-note callout" data-tone="loss" role="status">
+              Research needs the assistant switched on, with a model and its training cutoff date
+              set. Ask your admin to set both.
+            </p>
+          }
+
+          @if (job(); as h) {
+            <div class="job">
+              <app-job-progress label="Research session" [handle]="h" />
+              @if (startedId(); as id) {
+                <a class="cell-link" [routerLink]="['/lab/research', id]">Open the session</a>
+              }
+            </div>
+          }
+        </div>
+      </section>
       <section class="panel" aria-labelledby="sessions-title">
         <div class="panel-head">
-          <h2 id="sessions-title">Research sessions</h2>
-          @if (page(); as p) {
-            <span class="count num">{{ p.total }} sessions</span>
-          }
+          <h2 id="sessions-title">
+            Research sessions
+            @if (page(); as p) {
+              <span class="count"
+                >{{ p.total }}
+                <span class="visually-hidden">{{
+                  p.total === 1 ? 'session' : 'sessions'
+                }}</span></span
+              >
+            }
+          </h2>
         </div>
         <div class="panel-body">
           <p class="lead">
@@ -161,164 +345,6 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
           }
         </div>
       </section>
-
-      <section class="panel" aria-labelledby="start-title">
-        <div class="panel-head">
-          <h2 id="start-title">Start a session</h2>
-        </div>
-        <div class="panel-body">
-          <form class="stack" novalidate (submit)="$event.preventDefault(); submit()">
-            <div class="field">
-              <label for="rs-goal">What to look for</label>
-              <textarea
-                id="rs-goal"
-                class="input"
-                rows="3"
-                aria-describedby="rs-goal-hint"
-                [value]="form().goal"
-                [attr.aria-invalid]="!!errors()['goal']"
-                (input)="patch({ goal: $any($event.target).value })"
-              ></textarea>
-              @if (errors()['goal']; as e) {
-                <span class="error" id="rs-goal-hint">{{ e }}</span>
-              } @else {
-                <span class="hint" id="rs-goal-hint">
-                  For example: a trend rule that holds up on large tech stocks after costs.
-                </span>
-              }
-            </div>
-
-            <div class="field">
-              <label for="rs-universe">Tickers to test</label>
-              <select
-                id="rs-universe"
-                class="input"
-                (change)="patch({ universeId: $any($event.target).value })"
-              >
-                <option value="" [selected]="!form().universeId">Tickers I type</option>
-                @for (u of universeList(); track u.id) {
-                  <option [value]="u.id" [selected]="u.id === form().universeId">
-                    The {{ u.name || u.id }} universe
-                  </option>
-                }
-              </select>
-            </div>
-
-            @if (!form().universeId) {
-              <div class="field">
-                <label for="rs-tickers">Tickers</label>
-                <input
-                  id="rs-tickers"
-                  class="input"
-                  autocomplete="off"
-                  aria-describedby="rs-tickers-hint"
-                  [value]="form().tickers"
-                  [attr.aria-invalid]="!!errors()['tickers']"
-                  (input)="patch({ tickers: $any($event.target).value })"
-                />
-                @if (errors()['tickers']; as e) {
-                  <span class="error" id="rs-tickers-hint">{{ e }}</span>
-                } @else {
-                  <span class="hint" id="rs-tickers-hint">Separate with commas or spaces.</span>
-                }
-              </div>
-            }
-
-            <fieldset class="budgets">
-              <legend>
-                Budget <span class="muted">(optional, only lower than the limit)</span>
-              </legend>
-              <div class="budget-grid">
-                <div class="field">
-                  <label for="rs-trials">Most settings tried</label>
-                  <input
-                    id="rs-trials"
-                    class="input num"
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    step="1"
-                    placeholder="Limit"
-                    [attr.aria-invalid]="!!errors()['maxTrials']"
-                    [attr.aria-describedby]="errors()['maxTrials'] ? 'rs-trials-err' : null"
-                    [value]="form().maxTrials ?? ''"
-                    (input)="setNumber('maxTrials', $any($event.target).value)"
-                  />
-                  @if (errors()['maxTrials']; as e) {
-                    <span class="error" id="rs-trials-err">{{ e }}</span>
-                  }
-                </div>
-                <div class="field">
-                  <label for="rs-proposals">Most proposals</label>
-                  <input
-                    id="rs-proposals"
-                    class="input num"
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    step="1"
-                    placeholder="Limit"
-                    [attr.aria-invalid]="!!errors()['maxProposals']"
-                    [attr.aria-describedby]="errors()['maxProposals'] ? 'rs-proposals-err' : null"
-                    [value]="form().maxProposals ?? ''"
-                    (input)="setNumber('maxProposals', $any($event.target).value)"
-                  />
-                  @if (errors()['maxProposals']; as e) {
-                    <span class="error" id="rs-proposals-err">{{ e }}</span>
-                  }
-                </div>
-                <div class="field">
-                  <label for="rs-minutes">Most compute (minutes)</label>
-                  <input
-                    id="rs-minutes"
-                    class="input num"
-                    type="number"
-                    inputmode="decimal"
-                    min="1"
-                    step="1"
-                    placeholder="Limit"
-                    [attr.aria-invalid]="!!errors()['maxMinutes']"
-                    [attr.aria-describedby]="errors()['maxMinutes'] ? 'rs-minutes-err' : null"
-                    [value]="form().maxMinutes ?? ''"
-                    (input)="setNumber('maxMinutes', $any($event.target).value)"
-                  />
-                  @if (errors()['maxMinutes']; as e) {
-                    <span class="error" id="rs-minutes-err">{{ e }}</span>
-                  }
-                </div>
-              </div>
-            </fieldset>
-
-            <div class="actions">
-              <button
-                type="submit"
-                class="btn btn-primary"
-                [disabled]="starting() || !canRun()"
-                [attr.aria-busy]="starting()"
-              >
-                {{ starting() ? 'Starting…' : 'Start research' }}
-              </button>
-              <app-permission-note permission="lab.run" />
-            </div>
-          </form>
-
-          @if (offNote()) {
-            <p class="off-note callout" data-tone="loss" role="status">
-              Research needs the assistant switched on, with a model and its training cutoff date
-              set. Ask your admin to set both.
-            </p>
-          }
-
-          @if (job(); as h) {
-            <div class="job">
-              <app-job-progress label="Research session" [handle]="h" />
-              @if (startedId(); as id) {
-                <a class="cell-link" [routerLink]="['/lab/research', id]">Open the session</a>
-              }
-            </div>
-          }
-        </div>
-      </section>
     </div>
   `,
   styleUrl: '../ledger.page.scss',
@@ -326,11 +352,11 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
     @use 'breakpoints' as bp;
     .layout {
       display: grid;
-      gap: var(--space-4);
+      gap: var(--section-gap) var(--column-gap);
       grid-template-columns: minmax(0, 1fr);
       align-items: start;
       @include bp.from-desktop {
-        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
       }
     }
     .stack {
@@ -343,9 +369,39 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
       border: 0;
       min-width: 0;
       legend {
+        padding: 0;
         margin-bottom: var(--space-2);
         font-weight: var(--weight-semibold);
       }
+    }
+    .basket {
+      display: grid;
+      gap: var(--space-2);
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+      legend {
+        padding: 0;
+        margin-bottom: var(--space-1);
+        font-size: var(--text-sm);
+        font-weight: var(--weight-medium);
+      }
+    }
+    .kinds {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-4);
+    }
+    .kind {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--touch-min);
+      cursor: pointer;
+    }
+    .budget-hint {
+      margin: 0 0 var(--space-2);
     }
     .budget-grid {
       display: grid;
@@ -422,7 +478,13 @@ export class ResearchPage {
 
   protected readonly form = signal<ResearchForm>(defaultResearchForm());
   protected readonly tried = signal(false);
-  private readonly allErrors = computed(() => researchErrors(this.form()));
+  /** Typed codes the ticker field could not match; they hold the submit. */
+  protected readonly unresolved = signal<string[]>([]);
+  protected readonly tickerList = computed(() => parseTickers(this.form().tickers));
+  private readonly allErrors = computed(() => {
+    const e = researchErrors(this.form());
+    return this.form().universeId ? e : withUnresolved(e, this.unresolved());
+  });
   protected readonly errors = computed(() => (this.tried() ? this.allErrors() : {}));
 
   protected readonly starting = signal(false);

@@ -10,23 +10,17 @@
   }
 }
 
-:host ::ng-deep .verdict-card.callout app-strategy-verdict .verdict {
-  padding: 0;
-  border-left: 0;
-}
-
+// Eight figures as two rows of four from tablets, two by two on phones.
 .tiles {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--section-gap);
 }
 
-.grid {
+// Sections on ink rules, the approval check and the tests side by side from
+// desktop. Gaps follow the page rhythm, never boxes.
+.sheet-grid {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--section-gap) var(--column-gap);
   grid-template-columns: minmax(0, 1fr);
-
-  @include bp.phone {
-    gap: var(--space-3);
-  }
 
   @include bp.from-desktop {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -41,10 +35,15 @@
   }
 }
 
+.muted {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
 .rows {
   display: grid;
   margin: 0;
-  padding: var(--space-2) var(--space-4) var(--space-3);
+  padding: 0;
   list-style: none;
 }
 .row {
@@ -75,18 +74,24 @@
   font-size: var(--text-sm);
 }
 
+// Status history: rows with a hairline between, the time in mono first.
 .history {
   display: grid;
-  gap: var(--space-2);
   margin: 0;
-  padding: var(--space-2) var(--space-4) var(--space-4);
+  padding: 0;
   list-style: none;
 }
 .history li {
   display: grid;
   gap: var(--space-1);
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--rule);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.history li:last-child {
+  border-bottom: 0;
+}
+.history li.override strong {
+  color: var(--warn);
 }
 .when {
   color: var(--muted);
@@ -108,7 +113,7 @@
   .tiles {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .grid {
+  .sheet-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

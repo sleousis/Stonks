@@ -157,7 +157,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_strategies`, `get_strategy` (with survival reports) | `GET /api/strategies[/{id}]` |
 | `list_shadow_decisions`, `list_shadow_pnl` | `GET /api/shadow/decisions`, `GET /api/shadow/pnl` |
 | `get_shadow_pnl` | `GET /api/shadow/strategies/{id}/pnl` |
-| `search_instruments`, `get_bars`, `get_coverage` | `GET /api/market/...` |
+| `search_instruments`, `list_indices`, `get_index_members`, `get_bars`, `get_coverage` | `GET /api/market/...` |
 | `list_orders`, `list_fills` | `GET /api/orders[/fills]` |
 | `list_ticks`, `get_tick` | `GET /api/ticks[/{id}]` |
 | `list_ingest_runs` | `GET /api/ingest/runs` |

@@ -22,6 +22,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusPill } from '../../shared/ui/status-pill';
 import {
@@ -33,11 +34,13 @@ import {
   tickTicket,
 } from './tick-confirm';
 import { latestRealRunDay } from './tick-mode';
+import { tickStatusLabel } from './tick-summary';
 
 /**
  * Starts a trading run. Dry run is on by default and needs one click to
  * confirm; a real run shows an order ticket with the broker's PAPER or LIVE
- * stamp and needs the broker label typed, and cannot go behind the last real
+ * stamp (a real-money one asks for the broker label typed, and its button
+ * is brass), and cannot go behind the last real
  * run (the server refuses that, so Start waits). Both need
  * `operations.run` (admins). Progress follows the run's background job in
  * <app-job-progress>; the result links to the run, and a failed result read
@@ -46,7 +49,7 @@ import { latestRealRunDay } from './tick-mode';
 @Component({
   selector: 'app-tick-runner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill, ModeStamp, PermissionNote, JobProgress],
+  imports: [RouterLink, StatusPill, ModeStamp, PermissionNote, JobProgress, TickerInput],
   template: `
     <section class="panel runner" aria-labelledby="run-title" id="run">
       <div class="panel-head">
@@ -88,7 +91,9 @@ import { latestRealRunDay } from './tick-mode';
               } @else {
                 Paper run on the <strong>{{ brokerText() }}</strong> broker. No real money moves.
               }
-              You will be asked to type <strong>{{ brokerText() }}</strong> to confirm.
+              @if (live()) {
+                You will be asked to type <strong>{{ brokerText() }}</strong> to confirm.
+              }
             } @else {
               Loading the broker…
             }
@@ -114,18 +119,20 @@ import { latestRealRunDay } from './tick-mode';
               <span class="hint">Blank uses today. A real run cannot go behind the last one.</span>
             }
           </div>
-          <div class="field">
-            <label for="tick-tickers">Tickers</label>
-            <input
-              id="tick-tickers"
-              class="input"
-              placeholder="All in the universe"
-              autocapitalize="characters"
-              [value]="tickers()"
-              (change)="tickers.set($any($event.target).value)"
-            />
-            <span class="hint">Optional, comma separated.</span>
-          </div>
+          <app-ticker-input
+            label="Tickers"
+            idPrefix="tick-tickers"
+            placeholder="All in the universe"
+            hint="Optional. Leave empty to run the whole universe."
+            [tickers]="tickerList()"
+            [error]="
+              unknownTickers().length
+                ? 'Fix or remove the codes no instrument matches before you start.'
+                : null
+            "
+            (tickersChange)="tickers.set($event.join(', '))"
+            (unresolvedChange)="unknownTickers.set($event)"
+          />
         </div>
 
         <div class="actions">
@@ -133,7 +140,7 @@ import { latestRealRunDay } from './tick-mode';
             type="submit"
             class="btn"
             [class.btn-primary]="dryRun() || !live()"
-            [class.btn-danger]="!dryRun() && live()"
+            [class.btn-live]="!dryRun() && live()"
             [disabled]="!canRun()"
             [attr.aria-busy]="running()"
           >
@@ -163,7 +170,7 @@ import { latestRealRunDay } from './tick-mode';
         <div class="result" aria-labelledby="result-title">
           <h3 id="result-title">
             {{ r.dry_run ? 'Dry-run result' : 'Result' }}
-            <app-status-pill [status]="r.status" />
+            <app-status-pill [status]="r.status" [label]="statusLabel(r.status)" />
           </h3>
           <dl>
             <div>
@@ -297,9 +304,18 @@ export class TickRunner {
   /** Emits after a run ends, so the history can reload. */
   readonly finished = output<TickResultView | null>();
 
+  protected readonly statusLabel = tickStatusLabel;
   protected readonly dryRun = signal(true);
   protected readonly asOf = signal('');
+  /** The ticker field's value as the comma list the request reads. */
   protected readonly tickers = signal('');
+  protected readonly tickerList = computed(() =>
+    this.tickers()
+      .split(/[\s,]+/)
+      .filter(Boolean),
+  );
+  /** Typed codes no instrument matched: a run waits, so it never widens to the universe. */
+  protected readonly unknownTickers = signal<string[]>([]);
   protected readonly starting = signal(false);
   protected readonly cancelling = signal(false);
   protected readonly job = signal<JobHandle | null>(null);
@@ -355,6 +371,7 @@ export class TickRunner {
       this.allowed() &&
       !this.running() &&
       !this.backdated() &&
+      !this.unknownTickers().length &&
       (this.dryRun() || this.broker.hasValue()),
   );
 

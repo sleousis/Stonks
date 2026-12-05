@@ -9,6 +9,7 @@ import { provideRouter } from '@angular/router';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
+import { tickerChips } from '../../../testing/ticker-field';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
@@ -141,6 +142,18 @@ describe('OptionsPage', () => {
     const headers = [...chain.querySelectorAll('th')].map((th) => th.textContent!.trim());
     expect(headers).toContain('Call bid');
     expect(headers).toContain('Put delta');
+    // F74: bid, ask, IV and delta first; More columns adds the Greeks and open interest.
+    expect(headers).not.toContain('Put vega');
+    const more = [...chain.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent!.trim() === 'More columns',
+    )!;
+    expect(more.getAttribute('aria-pressed')).toBe('false');
+    more.click();
+    fixture.detectChanges();
+    expect(more.getAttribute('aria-pressed')).toBe('true');
+    const all = [...chain.querySelectorAll('th')].map((th) => th.textContent!.trim());
+    expect(all).toContain('Put vega');
+    expect(all).toContain('Call open interest');
     // Every header sorts the chain; the strike order comes first.
     const strikeHead = chain.querySelector('th.strike')!;
     expect(strikeHead.getAttribute('aria-sort')).toBe('ascending');
@@ -221,14 +234,15 @@ describe('OptionsPage', () => {
     await open();
     const list = panel('Options strategies');
     expect(list.textContent).toContain('Cash secured put');
-    expect(list.textContent).toContain('Bull call spread, Bear put spread');
+    // F132: one line on what it is for, not its own name again.
+    expect(list.textContent).toContain('Bet on direction with the loss capped.');
     expect(list.textContent).toContain('Momentum picks the direction');
   });
 
   it('runs a backtest and shows its verdict and checks', async () => {
     await open();
     const bt = panel('Backtest');
-    expect(bt.querySelector<HTMLInputElement>('#obt-underlyings')!.value).toBe('AAPL.US');
+    expect(tickerChips(bt, 'obt-underlyings')).toEqual(['AAPL.US']);
     expect(bt.querySelector<HTMLInputElement>('#obt-start')!.value).toBe('2026-01-02');
     button(bt, 'Run backtest').click();
     await settle();

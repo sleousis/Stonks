@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { IngestService } from '../../api/ingest.service';
 import { JobsApiService } from '../../api/jobs-api.service';
@@ -22,6 +23,7 @@ import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { sourceLabel, updateOutcome } from './data-labels';
 import {
   EMPTY_INGEST_FORM,
@@ -31,6 +33,7 @@ import {
   buildIngestRequest,
   describeIngest,
   ingestProblems,
+  parseTickers,
 } from './ingest-request';
 
 const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
@@ -44,7 +47,7 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
 @Component({
   selector: 'app-ingest-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, JobProgress, PermissionNote],
+  imports: [ReactiveFormsModule, RouterLink, JobProgress, PermissionNote, TickerInput],
   styleUrl: './ingest-panel.scss',
   template: `
     <section class="page-section" aria-labelledby="ingest-title">
@@ -76,22 +79,20 @@ const FALLBACK_SOURCES: readonly IngestSource[] = ['eodhd'];
             }
           </select>
         </div>
-        <div class="field wide">
-          <label for="ingest-tickers">Tickers</label>
-          <textarea
-            id="ingest-tickers"
-            class="input tickers"
-            rows="2"
-            formControlName="tickers"
-            placeholder="AAPL.US, MSFT.US"
-            autocapitalize="characters"
-            spellcheck="false"
-            aria-describedby="ingest-tickers-hint"
-          ></textarea>
-          <span id="ingest-tickers-hint" class="hint"
-            >Separate with commas, spaces or new lines.</span
-          >
-        </div>
+        <app-ticker-input
+          class="wide"
+          label="Tickers"
+          idPrefix="ingest-tickers"
+          hint="Type to search, paste a list, or add a whole list or index."
+          [tickers]="tickers()"
+          (tickersChange)="setTickers($event)"
+          (unresolvedChange)="unresolved.set($event)"
+        />
+        <!-- The universes behind "Add a list or index" live under Strategies (F63). -->
+        <p class="wide basket-note">
+          Save a set of tickers to reuse it in
+          <a class="text-link" routerLink="/universes">Universes</a>.
+        </p>
         @if (kind() === 'prices') {
           <div class="field">
             <label for="ingest-exchange">Or a whole exchange</label>
@@ -187,6 +188,13 @@ export class IngestPanel {
   protected readonly kind = toSignal(this.form.controls.kind.valueChanges, {
     initialValue: this.form.controls.kind.value,
   });
+  /** The ticker field's value; the form keeps it as the comma list the request reads. */
+  private readonly tickersText = toSignal(this.form.controls.tickers.valueChanges, {
+    initialValue: this.form.controls.tickers.value,
+  });
+  protected readonly tickers = computed(() => parseTickers(this.tickersText()));
+  /** Typed codes that matched no instrument: the update waits until they are fixed. */
+  protected readonly unresolved = signal<string[]>([]);
   private readonly source = toSignal(this.form.controls.source.valueChanges, {
     initialValue: this.form.controls.source.value,
   });
@@ -232,10 +240,23 @@ export class IngestPanel {
     });
   }
 
+  protected setTickers(tickers: string[]): void {
+    this.form.controls.tickers.setValue(tickers.join(', '));
+    this.form.controls.tickers.markAsDirty();
+  }
+
   /** Validate, confirm, start the job and follow it to the end. */
   async run(): Promise<void> {
     const value: IngestFormValue = this.form.getRawValue();
-    const problems = ingestProblems(value);
+    const unknown = this.unresolved();
+    const problems = [
+      ...(unknown.length
+        ? [
+            `No instrument matches ${unknown.join(', ')}. Fix the spelling or remove ${unknown.length === 1 ? 'it' : 'them'}.`,
+          ]
+        : []),
+      ...ingestProblems(value),
+    ];
     this.problems.set(problems);
     if (problems.length || this.busy() || !this.allowed()) return;
 

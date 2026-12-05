@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  input,
   resource,
   signal,
   viewChild,
@@ -24,8 +25,7 @@ import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-tab
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
+import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HALT_KIND_LABEL, HALT_STOPS_LABEL, haltAction } from './halt-labels';
 import { ResumeSheet } from './resume-sheet';
@@ -106,9 +106,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
     DataTable,
     StatusPill,
     LoadingState,
-    EmptyState,
     ErrorState,
-    StatusChangeDialog,
     PermissionNote,
     HelpTip,
     UpdatedAgo,
@@ -123,11 +121,17 @@ export class HaltsPage {
   private readonly stopTrading = inject(StopTradingService);
   private readonly toasts = inject(ToastService);
   private readonly resumer = inject(KillResumeService);
-  private readonly dialog = viewChild.required(StatusChangeDialog);
   private readonly resumeSheet = viewChild.required(ResumeSheet);
   protected readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly users = inject(UsersService);
+  /**
+   * Portfolio > Stop and resume for everyone; System > Halts (`scope: 'all'`)
+   * is the same page for admins, named for every scope (F33).
+   */
+  readonly scope = input<string | undefined>();
+  private readonly allScopes = computed(() => this.scope() === 'all');
+  protected readonly title = computed(() => (this.allScopes() ? 'Halts' : 'Stop and resume'));
 
   /** Turning the kill switch on (one portfolio). */
   protected readonly canKill = computed(() => this.session.can('killswitch.user'));
@@ -217,7 +221,9 @@ export class HaltsPage {
   /** One sentence from the list: whether trading is stopped, and how much history there is. */
   protected readonly standfirst = computed(() => {
     if (!this.halts.hasValue()) {
-      return 'Halts stop new orders before they reach the broker. Stop trading is the one you turn on yourself.';
+      return this.allScopes()
+        ? 'Every halt on the server, for every person and portfolio.'
+        : 'Halts stop new orders before they reach the broker. Stop trading is the one you turn on yourself.';
     }
     const n = this.active().length;
     const past = this.past().length;
@@ -314,15 +320,16 @@ export class HaltsPage {
   }
 
   async clear(h: HaltView): Promise<void> {
-    const body = await this.dialog().open({
-      title: `Clear the ${HALT_KIND_LABEL[h.kind].toLowerCase()} halt?`,
-      message:
-        'New orders go out again from the next trading run, unless another halt still applies.',
-      confirmLabel: 'Clear halt',
-      // Red only when real money trades again under this halt.
-      tone: this.liveFor(h.scope, h.portfolio_id) ? 'danger' : 'default',
-      minReason: 1,
-      reasonHint: 'Kept in the audit log and the status history.',
+    // The same ticket as a resume (F8): LIVE stamp and brass when real money trades again.
+    const body = await this.resumeSheet().open({
+      action: 'clear',
+      live: this.liveFor(h.scope, h.portfolio_id),
+      lines: [
+        { label: 'Scope', value: this.scopeText(h) },
+        { label: 'Halt', value: HALT_KIND_LABEL[h.kind] },
+        { label: 'Stopped since', value: formatDateTime(h.tripped_at) },
+        { label: 'Why it stopped', value: h.reason || 'None given' },
+      ],
     });
     if (!body) return;
     this.busyId.set(h.id);

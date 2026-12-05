@@ -2,14 +2,17 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   resource,
 } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 
 import type { ResearchProposalView } from '../../../api/models';
 import { ResearchService } from '../../../api/research.service';
+import { ApiError } from '../../../core/http/api-error';
 import { formatDate, formatDateTime, formatNumber } from '../../../core/format/format';
 import { autoRefresh } from '../../../shared/auto-refresh';
 import { testLabel } from '../../../shared/lab-results/survival-tests';
@@ -49,14 +52,22 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
   imports: [RouterLink, PageHeader, LabNav, StatusPill, EmptyState, ErrorState, LoadingState],
   template: `
     <app-page-header
-      title="Lab"
+      [title]="heading()"
+      backPath="/lab/research"
+      backLabel="Research sessions"
       description="One research session, its budget and every lab run the assistant proposed."
     />
     <app-lab-nav />
 
-    <a class="back" routerLink="/lab/research">Back to research sessions</a>
-
-    @if (session.error(); as err) {
+    @if (missing()) {
+      <app-empty-state
+        icon="search"
+        title="No such research session"
+        message="It may have been removed. Open Research sessions to pick another."
+      >
+        <a class="btn" routerLink="/lab/research">Open Research sessions</a>
+      </app-empty-state>
+    } @else if (session.error(); as err) {
       <app-error-state
         title="Could not load this research session"
         [error]="err"
@@ -68,7 +79,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
       @let s = session.value();
       <section class="panel" aria-labelledby="session-title">
         <div class="panel-head">
-          <h2 id="session-title">{{ s.goal }}</h2>
+          <h2 id="session-title">Session</h2>
           <app-status-pill [status]="s.status" />
         </div>
         <div class="panel-body">
@@ -121,8 +132,9 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
 
       <section class="panel" aria-labelledby="proposals-title">
         <div class="panel-head">
-          <h2 id="proposals-title">Proposals</h2>
-          <span class="count num">{{ s.proposals.length }}</span>
+          <h2 id="proposals-title">
+            Proposals <span class="count">{{ s.proposals.length }}</span>
+          </h2>
         </div>
         <div class="panel-body">
           @if (proposals().length === 0) {
@@ -191,7 +203,10 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
                   }
                   @if (p.args.length) {
                     <details>
-                      <summary>What the assistant proposed ({{ p.args.length }} fields)</summary>
+                      <summary>
+                        <span class="disclosure-chev" aria-hidden="true"></span>What the assistant
+                        proposed ({{ p.args.length }} fields)
+                      </summary>
                       <dl class="args">
                         @for (a of p.args; track a.key) {
                           <div>
@@ -304,6 +319,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
       min-height: var(--control-h);
       display: flex;
       align-items: center;
+      gap: var(--space-2);
       @include bp.coarse {
         min-height: var(--touch-min);
       }
@@ -344,9 +360,24 @@ export class ResearchSessionPage {
     return st === 'queued' || st === 'running';
   });
 
+  /** The session id names no stored session. */
+  protected readonly missing = computed(() => {
+    const err = this.session.error();
+    return err instanceof ApiError && err.status === 404;
+  });
+
+  /** The H1 and the tab title: the session's goal, "Lab" while it loads. */
+  protected readonly heading = computed(() =>
+    this.session.hasValue() ? this.session.value().goal : 'Lab',
+  );
+
   constructor() {
     // Reload every minute only while the session still runs.
     autoRefresh(() => (this.live() ? [this.session] : []));
+    const title = inject(Title);
+    effect(() => {
+      if (this.session.hasValue()) title.setTitle(`${this.heading()} – Stonks`);
+    });
   }
 
   protected readonly day = (d: string) => formatDate(d);

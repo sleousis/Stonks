@@ -7,7 +7,9 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { ToastService } from '../../core/notify/toast.service';
+import { Router } from '@angular/router';
+
+import { type Toast, ToastService } from '../../core/notify/toast.service';
 
 /**
  * Renders ToastService notifications. Mounted once, in the shell.
@@ -19,6 +21,8 @@ import { ToastService } from '../../core/notify/toast.service';
  *   (`role="alert"` for errors, `role="status"` otherwise), so nothing is
  *   read twice.
  * - Hover or focus pauses a toast's countdown; errors stay until dismissed.
+ * - One optional action per toast ("Undo", "View halts", F137) sits beside
+ *   the message; using it closes the toast.
  */
 @Component({
   selector: 'app-toast-outlet',
@@ -35,11 +39,35 @@ import { ToastService } from '../../core/notify/toast.service';
           (focusin)="toasts.pause(t.id, 'focus')"
           (focusout)="focusLeft($event, t.id)"
         >
+          <span class="mark" aria-hidden="true">
+            @switch (t.tone) {
+              @case ('success') {
+                <svg viewBox="0 0 16 16" width="16" height="16">
+                  <path d="m4 8.5 2.5 2.5L12 5.5" />
+                </svg>
+              }
+              @case ('error') {
+                <svg viewBox="0 0 16 16" width="16" height="16">
+                  <path d="M8 4.5v4.5M8 11.2v.3" />
+                </svg>
+              }
+              @default {
+                <svg viewBox="0 0 16 16" width="16" height="16">
+                  <path d="M8 7.2v4.3M8 4.6v.3" />
+                </svg>
+              }
+            }
+          </span>
           <div class="body">
             @if (t.title) {
               <p class="title">{{ t.title }}</p>
             }
             <p class="message">{{ t.message }}</p>
+            @if (t.action; as a) {
+              <button type="button" class="btn btn-compact action" (click)="act(t)">
+                {{ a.label }}
+              </button>
+            }
           </div>
           <button
             type="button"
@@ -94,20 +122,45 @@ import { ToastService } from '../../core/notify/toast.service';
       display: flex;
       align-items: flex-start;
       gap: var(--space-2);
-      padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+      padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
       border: 1px solid var(--rule);
-      border-left: 3px solid var(--accent);
       border-radius: var(--r-sheet);
       background: var(--raise);
       box-shadow: var(--shadow-overlay);
       pointer-events: auto;
       animation: rise var(--dur) var(--ease-out);
     }
-    .toast[data-tone='success'] {
-      border-left-color: var(--up);
+    /* The tone is a leading mark in a soft disc, never a bar down one side. */
+    .mark {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .mark svg {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .toast[data-tone='success'] .mark {
+      background: var(--up-soft);
+      color: var(--up);
     }
     .toast[data-tone='error'] {
-      border-left-color: var(--down);
+      border-color: color-mix(in srgb, var(--down) 45%, var(--rule));
+    }
+    .toast[data-tone='error'] .mark {
+      background: var(--down-soft);
+      color: var(--down);
+    }
+    .action {
+      margin-top: var(--space-2);
     }
     .body {
       flex: 1;
@@ -134,6 +187,7 @@ import { ToastService } from '../../core/notify/toast.service';
 })
 export class ToastOutlet {
   protected readonly toasts = inject(ToastService);
+  private readonly router = inject(Router);
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private shown = false;
   private count = 0;
@@ -161,6 +215,15 @@ export class ToastOutlet {
         this.shown = true;
       }
     });
+  }
+
+  /** Use the toast's action: open its page or run it, and close the toast. */
+  protected act(t: Toast): void {
+    const action = t.action;
+    this.toasts.dismiss(t.id);
+    if (!action) return;
+    if (action.link) void this.router.navigateByUrl(action.link);
+    else void action.run?.();
   }
 
   protected focusLeft(event: FocusEvent, id: number): void {

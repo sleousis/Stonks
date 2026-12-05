@@ -6,7 +6,7 @@ import { paperStampLabel } from '../live-stages';
  * A stamp for where money moves: a dashed "PAPER" for simulated money
  * ("BROKER PAPER" with `stage` at Broker paper), a solid brass "LIVE" for
  * real money, a muted "READ ONLY" for a real account Stonks only reads.
- * `size="sm"` is the 10px stamp for table rows. Brass means real money everywhere in
+ * `size="sm"` is the compact stamp for table rows. Brass means real money everywhere in
  * the console, so use this (not a pill) for broker, portfolio and order
  * ticket modes.
  *
@@ -39,10 +39,11 @@ import { paperStampLabel } from '../live-stages';
       line-height: 1;
       white-space: nowrap;
     }
+    /* Same 15px box as before, now with 11px capitals (the floor for text). */
     :host([data-size='sm']) .stamp {
-      padding: 2px 4px 1px;
-      font-size: 10px;
-      letter-spacing: 0.1em;
+      padding: 1px 4px;
+      font-size: var(--text-2xs);
+      letter-spacing: 0.08em;
     }
     /* Real money that Stonks only reads: solid and muted, never brass. */
     .stamp[data-mode='read-only'] {
@@ -64,7 +65,7 @@ export class ModeStamp {
   readonly stage = input<string | null | undefined>(null);
   /** Fed by a read-only connection or CSV imports: real money Stonks never trades. */
   readonly readOnly = input(false);
-  /** `sm`: the 10px stamp for table rows. */
+  /** `sm`: the compact stamp for table rows (11px capitals, tighter box). */
   readonly size = input<'md' | 'sm'>('md');
   protected readonly mode = computed(() =>
     this.live() ? 'live' : this.readOnly() ? 'read-only' : 'paper',

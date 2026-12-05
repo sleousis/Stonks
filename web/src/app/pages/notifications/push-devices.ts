@@ -136,7 +136,7 @@ export function isThisBrowser(
     }
     .lead {
       max-width: 70ch;
-      padding: var(--space-4) var(--space-4) var(--space-1);
+      padding: var(--space-4) 0 var(--space-1);
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
@@ -151,7 +151,7 @@ export function isThisBrowser(
       align-items: center;
       justify-content: space-between;
       gap: var(--space-2) var(--space-3);
-      padding: var(--space-3) var(--space-4);
+      padding: var(--space-3) 0;
       border-bottom: 1px solid var(--rule);
     }
     li:last-child {
@@ -177,17 +177,9 @@ export function isThisBrowser(
       font-size: var(--text-xs);
       font-variant-numeric: tabular-nums;
     }
+    /* Text, rows and the note share the section's left edge, like Telegram and push above. */
     .note-row {
-      padding: 0 var(--space-4) var(--space-3);
-    }
-    @media (max-width: 767.98px) {
-      .lead,
-      li {
-        padding-inline: var(--space-3);
-      }
-      .note-row {
-        padding: 0 var(--space-3) var(--space-3);
-      }
+      padding: 0 0 var(--space-3);
     }
   `,
 })

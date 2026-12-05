@@ -78,7 +78,7 @@ describe('ConditionEditor', () => {
 
   it('wraps a node in Not', () => {
     create(RSI_BELOW_30);
-    button('Is not').click();
+    button('Turn into “is not”').click();
     expect(changes.at(-1)).toEqual({ type: 'not', condition: RSI_BELOW_30 });
   });
 

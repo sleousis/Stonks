@@ -24,41 +24,42 @@ ADMIN_PAGES = (
     "/insights/risk",
     "/lab/ledger",
     "/admin/users",
-    "/dashboard",
     "/strategies",
+    "/strategies?view=ranked",
+    "/strategies?view=on-trial",
+    "/strategies?view=review",
+    "/strategies/models",
     f"/strategies/{ACTIVE_IDS['AAA.US']}",
     "/studio",
     "/lab",
     "/data",
     "/orders",
+    "/orders/approvals",
     "/orders/fills",
     "/orders/ticks",
-    "/paper",
-    "/go-live",
+    "/orders/rebalance",
     "/health",
-    "/settings",
+    "/ops/settings",
     "/ops/halts",
+    "/ops/halts/all",
     "/ops/schedule",
     "/ops/data-quality",
     "/universes",
     "/welcome",
     "/watchlists",
     "/charts/AAA.US",
-    "/leaderboard",
     f"/strategies/{ACTIVE_IDS['AAA.US']}/tearsheet",
     # Phase 19 and 20, and 22.6
     "/assistant",
     "/insights/cash-flows",
     "/insights/tax",
-    "/profile/live/pf_default",
-    "/tickets",
+    "/going-live?portfolio=pf_default",
     "/orders/new",
     "/going-live",
     "/connections",
-    "/trades",
+    "/journal?tab=costs",
     "/notifications/price-alerts",
     "/notifications/settings",
-    "/ops/models",
     "/live",
     f"/strategies/{ACTIVE_IDS['AAA.US']}?tab=versions",
     # merged since: calendars, the screener, factors and the research loop
@@ -74,16 +75,16 @@ TRADER_PAGES = (
     "/insights",
     "/insights/risk",
     "/profile",
-    "/settings",
     "/strategies",
+    "/strategies?view=ranked",
+    "/strategies?view=on-trial",
     "/welcome",
     "/watchlists",
     "/charts/AAA.US",
-    "/leaderboard",
     "/assistant",
     "/insights/cash-flows",
     "/insights/tax",
-    "/tickets",
+    "/orders/approvals",
     "/orders/new",
     "/going-live",
     "/notifications/price-alerts",
@@ -95,12 +96,12 @@ TRADER_PAGES = (
 
 
 def _trader_pages(stack: Stack) -> tuple[str, ...]:
-    """The trader's pages, with the live settings of their own portfolio."""
-    return (*TRADER_PAGES, f"/profile/live/{stack.trader_portfolio}")
+    """The trader's pages, with Going live for their own portfolio (F3)."""
+    return (*TRADER_PAGES, f"/going-live?portfolio={stack.trader_portfolio}")
 
 
 def _expect_live_settings_refusals(visit) -> None:
-    """Live settings read the account profile, which is 404 until saved."""
+    """Going live reads the account profile, which is 404 until saved."""
     visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
 
 

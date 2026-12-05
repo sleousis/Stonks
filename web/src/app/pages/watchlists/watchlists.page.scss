@@ -32,6 +32,17 @@
   }
 }
 
+// Edit and Delete stay compact on a desk, 44px under a finger.
+.head-actions .btn {
+  @include bp.phone {
+    min-height: var(--touch-min);
+  }
+
+  @include bp.coarse {
+    min-height: var(--touch-min);
+  }
+}
+
 .main {
   gap: var(--space-3);
 }
@@ -56,19 +67,6 @@
 .edit-title {
   font-size: var(--text-section);
   font-weight: var(--weight-bold);
-}
-
-.tickers {
-  min-height: 4.5rem;
-  padding: var(--space-2) var(--space-3);
-  font-family: var(--font-mono);
-  text-transform: uppercase;
-  resize: vertical;
-}
-
-.tickers::placeholder {
-  font-family: var(--font-sans);
-  text-transform: none;
 }
 
 .form-error {

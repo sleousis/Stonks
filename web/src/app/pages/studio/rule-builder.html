@@ -75,24 +75,16 @@
       <p class="error">{{ m }}</p>
     }
   </fieldset>
-  <div class="field">
-    <label for="rb-tickers">Only these tickers <span class="muted">(optional)</span></label>
-    <input
-      id="rb-tickers"
-      class="input"
-      placeholder="AAPL.US, MSFT.US"
-      autocapitalize="characters"
-      spellcheck="false"
-      data-path="universe.tickers"
-      [attr.aria-invalid]="invalid('universe.tickers')"
-      [value]="tickersText()"
-      (change)="setTickers($any($event.target).value)"
-    />
-    <p class="hint">Leave empty to trade every ticker of the chosen classes.</p>
-    @for (m of err('universe.tickers'); track $index) {
-      <p class="error">{{ m }}</p>
-    }
-  </div>
+  <app-ticker-input
+    idPrefix="rb-tickers"
+    label="Only these tickers (optional)"
+    data-path="universe.tickers"
+    hint="Leave empty to trade every ticker of the chosen classes."
+    [tickers]="s.universe.tickers ?? []"
+    [assetClass]="tickerAssetClass()"
+    [error]="err('universe.tickers').join(' ') || null"
+    (tickersChange)="setTickers($event)"
+  />
 </section>
 
 <!-- Indicators -------------------------------------------------------------->
@@ -183,7 +175,16 @@
           [disabled]="s.indicators.length <= 1"
           (click)="removeIndicator(i)"
         >
-          <span aria-hidden="true">×</span>
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="m4.5 4.5 7 7m0-7-7 7" />
+          </svg>
         </button>
         @if (k) {
           <p class="hint describe">

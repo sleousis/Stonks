@@ -22,7 +22,12 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { AccountList, type LinkChoice } from './account-list';
-import { CONNECTION_STATUS_LABEL, SYNC_STATUS_LABEL, providerName } from './connection-labels';
+import {
+  CONNECTION_STATUS_LABEL,
+  SYNC_STATUS_LABEL,
+  providerName,
+  withTestLabels,
+} from './connection-labels';
 
 const READS =
   "Stonks reads this broker's positions, cash and activity into the portfolios you link.";
@@ -58,7 +63,9 @@ export class ConnectionDetailPage implements OnInit {
   protected readonly session = inject(SessionService);
   protected readonly portfolios = inject(PortfolioContextService);
 
-  protected readonly providers = resource({ loader: () => this.api.providers() });
+  protected readonly providers = resource({
+    loader: async () => withTestLabels(await this.api.providers()),
+  });
   protected readonly connection = resource({
     params: () => ({ id: this.id() }),
     loader: ({ params }) => this.api.get(params.id),

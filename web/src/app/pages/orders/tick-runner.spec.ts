@@ -11,6 +11,7 @@ import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { nextRequest, tick } from '../../../testing/http';
+import { setTickers, setUnresolved } from '../../../testing/ticker-field';
 import { TickRunner } from './tick-runner';
 
 const PAPER: BrokerInfo = {
@@ -119,7 +120,7 @@ describe('TickRunner', () => {
     [...dialogEl().querySelectorAll<HTMLButtonElement>('button')].find(
       (b) => b.textContent?.trim() === label,
     );
-  const runButton = () => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const runButton = () => el.querySelector<HTMLButtonElement>('.actions button[type="submit"]')!;
   const dryRunBox = () => el.querySelector<HTMLInputElement>('input[name="dryRun"]')!;
   const ticketEl = dialogEl;
   const ticketButton = dialogButton;
@@ -170,6 +171,38 @@ describe('TickRunner', () => {
     expect(link?.textContent?.trim()).toBe('Open this run');
   });
 
+  it('runs only the tickers picked in the field', async () => {
+    setTickers(fixture, 'tick-tickers', ['AAPL.US', 'MSFT.US']);
+    runButton().click();
+    await settle();
+    dialogButton('Start dry run')!.click();
+    await settle();
+    const post = await nextRequest(controller, '/api/ticks', 'POST');
+    expect(post.request.body).toEqual({
+      dry_run: true,
+      as_of: null,
+      tickers: ['AAPL.US', 'MSFT.US'],
+    });
+    post.flush(job('queued'));
+    (await nextRequest(controller, '/api/jobs/job-1')).flush(job('succeeded', 1));
+    (await nextRequest(controller, '/api/ticks/jobs/job-1/result')).flush({
+      ...RESULT,
+      dry_run: true,
+      fills: 0,
+    });
+    await settle();
+  });
+
+  it('never widens to the universe while a typed code matches nothing', async () => {
+    setUnresolved(fixture, 'tick-tickers', ['ZZZQ']);
+    await settle();
+    expect(runButton().disabled).toBe(true);
+    expect(el.querySelector('#tick-tickers-error')?.textContent).toContain('Fix or remove');
+    setUnresolved(fixture, 'tick-tickers', []);
+    await settle();
+    expect(runButton().disabled).toBe(false);
+  });
+
   it('result 500 after success shows an inline error with retry', async () => {
     const ticks = TestBed.inject(TicksService);
     runButton().click();
@@ -197,7 +230,7 @@ describe('TickRunner', () => {
     expect(el.querySelector('.result')?.textContent).toContain('momentum-v3');
   });
 
-  it('makes a real run show an order ticket and require typing the broker label', async () => {
+  it('makes a paper run show an order ticket confirmed with one click (F79)', async () => {
     dryRunBox().click();
     await settle();
     expect(el.querySelector('.alert')?.textContent).toContain('alpaca paper');
@@ -212,18 +245,9 @@ describe('TickRunner', () => {
     expect(ticketEl().textContent).toContain('Trading run ticket');
     expect(ticketEl().querySelector('app-mode-stamp')?.textContent).toContain('PAPER');
     expect(ticketEl().textContent).toContain('All in the universe');
-    const typed = ticketEl().querySelector<HTMLInputElement>('#confirm-typed')!;
-    expect(typed).not.toBeNull();
-    expect(ticketButton('Start paper run')!.disabled).toBe(true);
-
-    typed.value = 'alpaca';
-    typed.dispatchEvent(new Event('input'));
-    await settle();
-    expect(ticketButton('Start paper run')!.disabled).toBe(true);
-
-    typed.value = 'alpaca paper';
-    typed.dispatchEvent(new Event('input'));
-    await settle();
+    // Typing the broker is for real money only.
+    expect(ticketEl().querySelector('#confirm-typed')).toBeNull();
+    expect(ticketButton('Start paper run')!.disabled).toBe(false);
     ticketButton('Start paper run')!.click();
 
     const post = await nextRequest(controller, '/api/ticks', 'POST');

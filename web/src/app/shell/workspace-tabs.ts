@@ -100,34 +100,38 @@ import { NavState } from './nav';
     }
     /* Each edge fades only while tabs hide past it. */
     .tabs.fade-start {
-      mask-image: linear-gradient(to right, transparent, #000 40px);
+      mask-image: linear-gradient(to right, transparent 28px, #000 64px);
     }
     .tabs.fade-end {
-      mask-image: linear-gradient(to left, transparent, #000 40px);
+      mask-image: linear-gradient(to left, transparent 28px, #000 64px);
     }
     .tabs.fade-start.fade-end {
       mask-image: linear-gradient(
         to right,
-        transparent,
-        #000 40px,
-        #000 calc(100% - 40px),
-        transparent
+        transparent 28px,
+        #000 64px,
+        #000 calc(100% - 64px),
+        transparent calc(100% - 28px)
       );
     }
+    /* The arrow sits on solid ink over the faded edge, never on a tab's letters. */
     .nudge {
       position: absolute;
       top: 50%;
       display: grid;
       place-items: center;
-      width: 24px;
+      width: 28px;
       height: 32px;
       margin-top: -16px;
       padding: 0;
       border: 0;
       border-radius: var(--r-ctl);
-      background: none;
+      background: var(--chrome);
       color: var(--chrome-muted);
       cursor: pointer;
+      transition:
+        background-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out);
     }
     .nudge:hover {
       background: var(--chrome-2);

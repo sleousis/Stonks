@@ -184,7 +184,8 @@ describe('goingLiveSteps', () => {
     expect(s['stage'].detail).toContain('Still needed: Allocation set.');
     expect(s['allocation']).toMatchObject({
       state: 'todo',
-      link: { path: '/profile/live/pf_b', fragment: 'allocation' },
+      // A section of this same page now (F3).
+      link: { path: '/going-live', query: { portfolio: 'pf_b' }, fragment: 'allocation' },
     });
     expect(s['profile'].state).toBe('todo');
     expect(s['safeguards']).toMatchObject({ state: 'admin' });
@@ -256,17 +257,26 @@ describe('goingLiveSteps', () => {
     expect(s['broker'].detail).toContain('SnapTrade only reads');
   });
 
-  it('folds the later steps of a paper portfolio into one line until a broker is linked', () => {
+  it('lists every step of a paper portfolio, the ones that need a broker locked (F34)', () => {
     const steps = goingLiveSteps(facts({ portfolio: book({ id: 'pf_p', name: 'Paper' }) }));
-    expect(steps.map((s) => s.key)).toEqual(['broker', 'later', 'mode']);
+    expect(steps.map((s) => s.key)).toEqual([
+      'broker',
+      'stage',
+      'allocation',
+      'profile',
+      'safeguards',
+      'preview',
+      'mode',
+    ]);
     const s = Object.fromEntries(steps.map((x) => [x.key, x]));
     expect(s['broker'].state).toBe('todo');
     expect(s['broker'].link).toMatchObject({ path: '/connections' });
-    expect(s['later']).toMatchObject({
-      state: 'blocked',
-      span: 5,
-      title: 'Steps 2 to 6 open once a broker is linked.',
-    });
+    for (const key of ['stage', 'allocation', 'profile', 'safeguards', 'preview']) {
+      expect(s[key].state).toBe('locked');
+      expect(s[key].link).toBeNull();
+      expect(s[key].detail.length).toBeGreaterThan(10);
+    }
+    expect(s['preview'].detail).toContain('never sends an order');
   });
 
   it('says where to switch a follow', () => {

@@ -104,9 +104,9 @@ describe('StatusChangeDialog', () => {
 
   it('shows the go-live verdict with the failing checks by label', async () => {
     await open({ golive: goLiveReport('mom', false) });
-    expect(form().textContent).toContain('Go-live check failed');
+    expect(form().textContent).toContain('Approval check failed');
     expect(form().textContent).toContain('1 of 2 checks failed.');
-    const failing = form().querySelector('[aria-label="Failing go-live checks"]')!;
+    const failing = form().querySelector('[aria-label="Failing approval checks"]')!;
     expect(failing.textContent).not.toContain('min_days');
     expect(failing.querySelectorAll('li')).toHaveLength(1);
   });
@@ -118,7 +118,7 @@ describe('StatusChangeDialog', () => {
       checks: names.map((name) => ({ name, passed: false, value: 1, limit: 2, detail: name })),
     };
     await open({ golive: report });
-    const first = form().querySelector('[aria-label="Failing go-live checks"]')!;
+    const first = form().querySelector('[aria-label="Failing approval checks"]')!;
     expect(first.querySelectorAll('li')).toHaveLength(3);
     const more = form().querySelector('details.more-checks')!;
     expect(more.querySelector('summary')!.textContent).toContain('Show all 5 failed checks');

@@ -23,8 +23,11 @@ const ROLE_LABEL: Readonly<Record<Role, string>> = {
   admin: 'Admin',
 };
 
-/** The account menu's pages, in order. Notifications sit behind the bell. */
-const MENU_PATHS = ['/profile', '/settings', '/connections', '/welcome', '/help/glossary'];
+/**
+ * The account menu's pages, in order. Account has no tab row: this menu is
+ * its only home (and the More sheet on a phone).
+ */
+const MENU_PATHS = ['/profile', '/notifications', '/welcome', '/help/glossary'];
 
 const THEMES: readonly { value: ThemeMode; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -42,8 +45,8 @@ export function initials(name: string): string {
 
 /**
  * The avatar at the right of the chrome bar and its 280px sheet (UX-10):
- * the name and role, Profile, Settings, Broker connections, Get set up,
- * Help, the theme (System, Light, Dark), Hide money amounts and Sign out.
+ * the name and role, Profile, Notifications, Get set up, Help, the theme
+ * (System, Light, Dark), Hide money amounts and Sign out.
  * Escape and a click outside close it.
  */
 @Component({

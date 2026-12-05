@@ -1,10 +1,10 @@
 @use 'breakpoints' as bp;
 
-// Strategies: the reference table page. Summary strip, then a toolbar of
-// filter pills and a search, then one row per strategy. No boxes.
+// Strategies: view tabs (All, Ranked, On trial, To review), then for All a
+// toolbar of filter pills and a search, then one row per strategy. No boxes.
 
 .list {
-  margin-top: var(--section-gap);
+  min-width: 0;
 }
 
 .toolbar {
@@ -60,6 +60,11 @@
   gap: var(--space-1) var(--space-4);
   margin: var(--space-4) 0 0;
   padding-bottom: var(--space-2);
+
+  app-updated-ago {
+    margin-left: auto;
+  }
+
   border-bottom: 2px solid var(--rule-strong);
   color: var(--muted);
   font-size: var(--text-xs);
@@ -151,20 +156,27 @@
 
   // Tablets: the table fits its width without the trend line, the date
   // added and the chevron (the name still opens the strategy).
-  @media (min-width: 768px) and (max-width: 1099.98px) {
-    th:nth-child(4),
-    td:nth-child(4),
-    th:nth-child(8),
-    td:nth-child(8),
-    th:nth-child(9),
-    td:nth-child(9) {
-      display: none;
+  @include bp.from-tablet {
+    @include bp.below-desktop {
+      th:nth-child(4),
+      td:nth-child(4),
+      th:nth-child(8),
+      td:nth-child(8),
+      th:nth-child(9),
+      td:nth-child(9) {
+        display: none;
+      }
     }
   }
 
   @include bp.phone {
     td {
       height: auto;
+    }
+
+    // No curve yet: the return figure already says "–", so say nothing twice.
+    td.cell-figure:has(.no-curve) {
+      display: none;
     }
 
     // The trend line sits under the return, full width of its column.

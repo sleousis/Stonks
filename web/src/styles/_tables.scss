@@ -46,6 +46,77 @@
   }
 }
 
+// A plain .table too wide for a phone scrolls inside this wrapper, never the
+// page. Wrap the table: <div class="table-scroll" tabindex="0" role="region"
+// aria-label="Holdings">. Prefer app-data-table, which turns rows into
+// cards on phones; this is for small hand-built tables.
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+
+  > .table {
+    min-width: max-content;
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+// An edge fade on any table that scrolls sideways, so a clipped column reads
+// as more to scroll. A scroll-driven animation moves the fade with the
+// scroll: none at the start edge, none at the end edge, and no mask at all
+// while the table fits (its timeline is inactive). Browsers without
+// scroll-driven animations show the plain table.
+@property --edge-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --edge-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes table-edge {
+  0% {
+    --edge-start: 0px;
+    --edge-end: 32px;
+  }
+
+  8% {
+    --edge-start: 32px;
+  }
+
+  92% {
+    --edge-end: 32px;
+  }
+
+  100% {
+    --edge-start: 32px;
+    --edge-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .table-scroll,
+  app-data-table .table-wrap {
+    animation: table-edge linear both;
+    animation-timeline: scroll(self inline);
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--ink) var(--edge-start),
+      var(--ink) calc(100% - var(--edge-end)),
+      transparent
+    );
+  }
+}
+
 // A list of rows (.row-list > li): name and meta on the left, a figure on the right, a 1px
 // rule between. `.row-main` holds the name (14px 600) and `.row-meta`
 // (12.5px muted).

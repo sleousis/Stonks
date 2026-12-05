@@ -106,10 +106,21 @@
           />
         } @else {
           @let c = chain.value();
-          <p class="summary">
-            {{ chainTitle(c.as_of, c.spot) }}. Expiry {{ c.expiry }}, {{ c.days_to_expiry }} days
-            out.
-          </p>
+          <div class="chain-tools">
+            <p class="summary">
+              {{ chainTitle(c.as_of, c.spot) }}. Expiry {{ c.expiry }}, {{ c.days_to_expiry }} days
+              out.
+            </p>
+            <button
+              type="button"
+              class="btn btn-compact more-cols"
+              aria-controls="op-chain"
+              [attr.aria-pressed]="allColumns()"
+              (click)="allColumns.set(!allColumns())"
+            >
+              More columns
+            </button>
+          </div>
           <!-- Calls and puts mirrored around the strike. Shaded cells are in the money. -->
           <div
             class="chain-wrap"
@@ -118,7 +129,7 @@
             aria-label="Option chain by strike, scrollable table"
           >
             <p class="visually-hidden" aria-live="polite">{{ sortMessage() }}</p>
-            <table class="chain" [attr.data-side]="side()">
+            <table id="op-chain" class="chain" [attr.data-side]="side()">
               <caption class="visually-hidden">
                 Option chain by strike
               </caption>
@@ -127,9 +138,12 @@
                   <tr class="group">
                     <th
                       scope="colgroup"
-                      class="calls hide-phone"
+                      class="calls desk-only"
                       [attr.colspan]="layout().calls.length"
                     >
+                      Calls
+                    </th>
+                    <th scope="colgroup" class="calls tablet-only" [attr.colspan]="tabletCount()">
                       Calls
                     </th>
                     <th scope="colgroup" class="calls phone-only" [attr.colspan]="phoneCount()">
@@ -138,9 +152,12 @@
                     <td class="strike-gap"></td>
                     <th
                       scope="colgroup"
-                      class="puts hide-phone"
+                      class="puts desk-only"
                       [attr.colspan]="layout().puts.length"
                     >
+                      Puts
+                    </th>
+                    <th scope="colgroup" class="puts tablet-only" [attr.colspan]="tabletCount()">
                       Puts
                     </th>
                     <th scope="colgroup" class="puts phone-only" [attr.colspan]="phoneCount()">
@@ -154,12 +171,15 @@
                       scope="col"
                       class="q"
                       [class.hide-phone]="!col.phone"
+                      [class.hide-tablet]="!col.tablet"
                       [attr.aria-sort]="ariaSort(col.key)"
                     >
                       <span class="th-inner">
                         <button type="button" class="sort" (click)="toggleSort(col.key, col.label)">
-                          <span class="visually-hidden">{{ col.prefix }} </span
-                          ><span class="short">{{ shortLabel(col) }}</span>
+                          <span class="visually-hidden">{{ col.prefix }} </span><span
+                            class="short"
+                            >{{ shortLabel(col) }}</span
+                          >
                           <span
                             class="arrow"
                             aria-hidden="true"
@@ -185,6 +205,7 @@
                       scope="col"
                       class="q"
                       [class.hide-phone]="!col.phone"
+                      [class.hide-tablet]="!col.tablet"
                       [attr.aria-sort]="ariaSort(col.key)"
                     >
                       <span class="th-inner">
@@ -210,13 +231,17 @@
                   @if (r.spotBefore) {
                     <tr class="spot-row">
                       @for (col of layout().calls; track col.key) {
-                        <td [class.hide-phone]="!col.phone"></td>
+                        <td [class.hide-phone]="!col.phone" [class.hide-tablet]="!col.tablet"></td>
                       }
                       <td class="spot-cell">
-                        <span class="spot-tag num">Price {{ spotText(c.spot) }}</span>
+                        <span class="spot-tag num"
+                          ><span class="visually-hidden">Underlying price </span
+                          ><span class="spot-word" aria-hidden="true">Price </span
+                          >{{ spotText(c.spot) }}</span
+                        >
                       </td>
                       @for (col of layout().puts; track col.key) {
-                        <td [class.hide-phone]="!col.phone"></td>
+                        <td [class.hide-phone]="!col.phone" [class.hide-tablet]="!col.tablet"></td>
                       }
                     </tr>
                   }
@@ -226,6 +251,7 @@
                         class="q num"
                         [class.itm]="itm(col.side, r.row.strike, c.spot)"
                         [class.hide-phone]="!col.phone"
+                        [class.hide-tablet]="!col.tablet"
                       >
                         {{ col.show(r.row) }}
                       </td>
@@ -236,6 +262,7 @@
                         class="q num"
                         [class.itm]="itm(col.side, r.row.strike, c.spot)"
                         [class.hide-phone]="!col.phone"
+                        [class.hide-tablet]="!col.tablet"
                       >
                         {{ col.show(r.row) }}
                       </td>
@@ -245,10 +272,21 @@
               </tbody>
             </table>
           </div>
+          <details class="col-help">
+            <summary>
+              <span class="disclosure-chev" aria-hidden="true"></span>What the columns mean
+            </summary>
+            <ul>
+              @for (t of phoneTerms(); track t.term) {
+                <li>{{ t.label }} <app-help-tip [term]="t.term" /></li>
+              }
+            </ul>
+          </details>
           <p class="hint prose">
             Shaded cells are in the money. IV is the implied volatility we work out from the price.
             Theta is money per share per day and vega money per share per point of volatility, from
-            {{ modelsText(c.models) }}. Phones show bid, ask and delta.
+            {{ modelsText(c.models) }}. Bid, ask, IV and delta show first; More columns adds the
+            Greeks and open interest. With both sides showing, phones keep bid, ask and delta.
           </p>
         }
       </div>
@@ -350,7 +388,7 @@
                     <summary>
                       <span class="name-line">
                         <h3>{{ strategyName(s.id) }}</h3>
-                        <span class="structures">{{ structureList(s.structures) }}</span>
+                        <span class="structures">{{ purpose(s.id, s.structures) }}</span>
                       </span>
                       <span class="disclosure-chev" aria-hidden="true"></span>
                     </summary>

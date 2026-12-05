@@ -23,6 +23,24 @@ describe('GlossaryPage', () => {
     expect(el.querySelectorAll('.steps li').length).toBe(5);
   });
 
+  it('starts with How do I tasks that link into the console (F23)', () => {
+    const { el } = render();
+    const first = el.querySelector('section.page-section h2');
+    expect(first?.textContent?.trim()).toBe('How do I');
+    const tasks = [...el.querySelectorAll<HTMLElement>('.task')];
+    expect(tasks.map((t) => t.dataset['task'])).toEqual([
+      'stop',
+      'approve',
+      'halt',
+      'follow',
+      'live',
+      'alerts',
+    ]);
+    const approve = el.querySelector<HTMLAnchorElement>('[data-task="approve"] a')!;
+    expect(approve.getAttribute('href')).toBe('/orders?tab=approvals');
+    expect(el.querySelector('[data-task="live"] a')!.getAttribute('href')).toBe('/going-live');
+  });
+
   it('lists every glossary term with an anchor named after its key', () => {
     const { el } = render();
     expect(el.querySelectorAll('.term').length).toBe(GLOSSARY_KEYS.length);
@@ -38,7 +56,7 @@ describe('GlossaryPage', () => {
       h.firstChild?.textContent?.trim(),
     );
     expect(headings).toEqual([
-      'How Stonks works',
+      'Core words',
       'Trading words',
       'Your money and alerts',
       'Figures',

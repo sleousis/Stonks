@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { InsightsService } from '../../api/insights.service';
 import type { BehaviourBucketView, BehaviourView } from '../../api/models';
@@ -58,6 +59,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgTemplateOutlet,
+    RouterLink,
     PageHeader,
     InsightsNav,
     NoBook,
@@ -84,7 +86,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
         icon="orders"
         title="No closed trades yet"
         message="Once you buy and sell by hand, or a broker sync brings trades in, your habits show here."
-      />
+      >
+        <a class="btn" routerLink="/orders/new">Place an order</a>
+      </app-empty-state>
     } @else {
       @let r = report.value();
       <section aria-labelledby="bh-summary">

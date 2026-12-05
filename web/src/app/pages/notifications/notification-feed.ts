@@ -13,7 +13,9 @@ import { RouterLink } from '@angular/router';
 import type { FeedItemView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatAgo, formatDateTime } from '../../core/format/format';
+import { formatAgo, formatDateTime, formatTime, formatWeekday } from '../../core/format/format';
+import { nextTradingRun } from '../../core/schedule/job-labels';
+import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { levelPill } from '../../shared/ui/alerts-panel';
@@ -45,7 +47,7 @@ export function categoryLabel(category: string | null): string {
 /**
  * The inbox, newest first: everything the server sent the trader, whatever
  * the push, email and webhook settings are. Each row has its category's
- * glyph; unread rows carry a 3px accent edge and the word "Unread"; a deep
+ * glyph; unread rows carry an accent tint and the word "Unread"; a deep
  * link opens the page it is about.
  */
 @Component({
@@ -64,28 +66,31 @@ export function categoryLabel(category: string | null): string {
   template: `
     <section class="page-section" aria-labelledby="feed-title">
       <header class="section-head head">
-        <h2 id="feed-title">
-          Inbox
+        <!-- The Inbox tab names this already; the heading stays for screen readers (F49). -->
+        <h2 id="feed-title" class="feed-title">
+          <span class="visually-hidden">Inbox</span>
           @if (unread() > 0) {
             <span class="count">{{ unread() }} unread</span>
           }
         </h2>
-        <div class="tools">
-          <app-segmented
-            label="Show"
-            [options]="filters"
-            [value]="show()"
-            (valueChange)="setShow($event)"
-          />
-          <button
-            type="button"
-            class="btn"
-            [disabled]="busy() || unread() === 0 || !canManage()"
-            (click)="markAll()"
-          >
-            Mark all read
-          </button>
-        </div>
+        @if (showTools()) {
+          <div class="tools">
+            <app-segmented
+              label="Show"
+              [options]="filters"
+              [value]="show()"
+              (valueChange)="setShow($event)"
+            />
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || unread() === 0 || !canManage()"
+              (click)="markAll()"
+            >
+              Mark all read
+            </button>
+          </div>
+        }
       </header>
       <app-permission-note permission="notifications.manage" />
 
@@ -113,12 +118,9 @@ export function categoryLabel(category: string | null): string {
               <button type="button" class="btn" (click)="setShow('all')">Show all</button>
             </app-empty-state>
           } @else {
-            <app-empty-state
-              icon="inbox"
-              title="No notifications yet"
-              message="Signals from the strategies you follow, order fills, risk alerts and system news land here. They stay here even when push is off or you missed one on your phone."
-            >
-              <a class="btn" routerLink="/strategies">Find strategies to follow</a>
+            <!-- Says when the first ones come, not "find strategies" to someone who follows some (F112). -->
+            <app-empty-state icon="inbox" title="No notifications yet" [message]="emptyMessage()">
+              <a class="btn" routerLink="/strategies">See strategies</a>
             </app-empty-state>
           }
         </div>
@@ -206,11 +208,10 @@ export function categoryLabel(category: string | null): string {
       min-width: 0;
       padding: var(--space-4) var(--space-3) var(--space-4) var(--space-4);
       border-bottom: 1px solid var(--rule);
-      border-left: 3px solid transparent;
     }
-    /* Unread: a 3px accent edge and a semibold title. */
+    /* Unread: an accent tint, a dot before the word Unread and a semibold title. */
     li.unread {
-      border-left-color: var(--accent);
+      background: var(--accent-soft);
     }
     .text {
       display: grid;
@@ -229,8 +230,18 @@ export function categoryLabel(category: string | null): string {
       font-weight: var(--weight-medium);
     }
     .unread-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
       color: var(--accent);
       font-weight: var(--weight-semibold);
+    }
+    .unread-tag::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
     }
     .title {
       max-width: 68ch;
@@ -267,7 +278,7 @@ export function categoryLabel(category: string | null): string {
     @include bp.phone {
       li {
         grid-template-columns: 32px minmax(0, 1fr);
-        padding: var(--space-3) 0 var(--space-3) var(--space-3);
+        padding: var(--space-3);
       }
       .actions {
         grid-column: 2;
@@ -300,6 +311,17 @@ export class NotificationFeed {
   private readonly counter = inject(NotificationFeedService);
   private readonly session = inject(SessionService);
   private readonly toasts = inject(ToastService);
+  private readonly day = inject(TradingDayService);
+
+  /** When the first notifications come: after the next trading run, named when known. */
+  protected readonly emptyMessage = computed(() => {
+    const run = nextTradingRun(this.day.jobs(), Date.now());
+    const at =
+      run?.next_run_at && !this.day.schedulerStopped()
+        ? ` ${formatWeekday(run.next_run_at)} ${formatTime(run.next_run_at)}`
+        : '';
+    return `Signals from the strategies you follow arrive after the next trading run${at}, with fills, risk alerts and system news. They stay here even when push is off.`;
+  });
 
   protected readonly filters: readonly SegmentOption<'all' | 'unread'>[] = [
     { value: 'all', label: 'All' },
@@ -322,6 +344,11 @@ export class NotificationFeed {
   );
   protected readonly unread = this.counter.unread;
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+  /** The filter and Mark all read only once there is something to filter or mark. */
+  protected readonly showTools = computed(
+    () =>
+      this.unreadOnly() || this.unread() > 0 || !this.feed.hasValue() || this.items().length > 0,
+  );
   protected readonly busy = signal(false);
   protected readonly loadingMore = signal(false);
   protected readonly pill = levelPill;

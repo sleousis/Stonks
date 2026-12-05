@@ -1,4 +1,15 @@
-import type { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { type CanActivateFn, Router, type Routes } from '@angular/router';
+
+/**
+ * `/orders?tab=approvals` is the address the shell and old links use for
+ * the Approvals view (/approvals, /orders/drafts). It lands on the view's own
+ * address, so the tab row marks it and the back button works.
+ */
+export const approvalsTab: CanActivateFn = (route) =>
+  route.queryParamMap.get('tab') === 'approvals'
+    ? inject(Router).createUrlTree(['/orders/approvals'])
+    : true;
 
 export default [
   {
@@ -8,7 +19,14 @@ export default [
       {
         path: '',
         title: 'Orders',
+        canActivate: [approvalsTab],
         loadComponent: () => import('./orders-list.page').then((m) => m.OrdersListPage),
+      },
+      {
+        // The one inbox of orders that wait for a person (F1, F36).
+        path: 'approvals',
+        title: 'Approvals',
+        loadComponent: () => import('../tickets/tickets.page').then((m) => m.TicketsPage),
       },
       {
         path: 'new',
@@ -20,8 +38,9 @@ export default [
         title: 'Rebalance',
         loadComponent: () => import('./rebalance.page').then((m) => m.RebalancePage),
       },
-      // Suggested orders wait in the one Approvals inbox now (F9).
-      { path: 'drafts', redirectTo: '/tickets' },
+      // Suggested orders wait in Approvals, a tab of Orders (F9, F36). The
+      // approvalsTab guard then lands it on /orders/approvals.
+      { path: 'drafts', redirectTo: '/orders?tab=approvals' },
       {
         path: 'fills',
         title: 'Fills',
@@ -38,5 +57,13 @@ export default [
         loadComponent: () => import('./tick-detail.page').then((m) => m.TickDetailPage),
       },
     ],
+  },
+  {
+    // One order and its costs (F17): under Orders, so the nav keeps its
+    // place. Last, so the views above win their names. The old
+    // /trades/orders/:clientId address redirects here (app.routes.ts).
+    path: ':clientId',
+    title: 'Order',
+    loadComponent: () => import('../trades/trade-order.page').then((m) => m.TradeOrderPage),
   },
 ] satisfies Routes;

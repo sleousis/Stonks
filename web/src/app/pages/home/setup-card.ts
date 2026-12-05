@@ -49,7 +49,7 @@ import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welc
         </ol>
         <div class="actions">
           <a routerLink="/welcome" class="btn btn-primary">Continue setup</a>
-          <a routerLink="/demo" class="btn">See a demo</a>
+          <a routerLink="/demo" [queryParams]="{ open: 1 }" class="btn">See a demo</a>
           <button type="button" class="btn btn-ghost" [disabled]="hiding()" (click)="hide()">
             Hide
           </button>

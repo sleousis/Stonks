@@ -148,8 +148,7 @@ export function lookThroughRows(
           @for (f of funds(); track f.fund) {
             <p class="hint">
               {{ f.fund }}: {{ share(f.covered) }} of its holdings are listed, as of
-              <span class="num">{{ day(f.as_of) }}</span
-              >.
+              <span class="num">{{ day(f.as_of) }}</span>.
             </p>
           }
           @for (note of notes(); track note) {

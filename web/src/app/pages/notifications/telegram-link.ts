@@ -74,8 +74,9 @@ export function botLink(username: string | null | undefined): string | null {
           } @else if (l.linked) {
             <p class="lead">
               Your notifications also go to
-              <strong>{{ l.username ? '@' + l.username : 'your Telegram chat' }}</strong
-              >{{ l.linked_at ? ', linked on ' + day(l.linked_at) : '' }}.
+              <strong>{{ l.username ? '@' + l.username : 'your Telegram chat' }}</strong>{{
+                l.linked_at ? ', linked on ' + day(l.linked_at) : ''
+              }}.
             </p>
             @if (l.bot_enabled) {
               <p class="hint">

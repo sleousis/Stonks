@@ -9,7 +9,8 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 export const NOTIFICATIONS_TABS = [
   { path: '/notifications', label: 'Inbox', exact: true },
   { path: '/notifications/price-alerts', label: 'Price alerts' },
-  { path: '/notifications/settings', label: 'Settings' },
+  // "Delivery", not a second "Settings" one row under the account menu (F49).
+  { path: '/notifications/settings', label: 'Delivery' },
 ] as const;
 
 /**

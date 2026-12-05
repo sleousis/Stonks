@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   inject,
   resource,
@@ -104,6 +105,7 @@ export class ScreenerPage {
   private readonly coverage = inject(DataCoverageService);
 
   private readonly sheet = viewChild.required(SaveUniverseSheet);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly assetClasses = ASSET_CLASSES;
   protected readonly order = ORDER;
@@ -279,6 +281,17 @@ export class ScreenerPage {
     } finally {
       this.running.set(false);
     }
+    if (this.result() || this.capMessage() || this.job()) this.showMatches();
+  }
+
+  /**
+   * Below desktop the matches sit under the long builder. After a run, bring
+   * them into view so the answer is not off screen.
+   */
+  private showMatches(): void {
+    if (typeof window === 'undefined' || window.matchMedia?.('(min-width: 1100px)').matches) return;
+    const el = this.host.nativeElement.querySelector<HTMLElement>('.results');
+    el?.scrollIntoView?.({ block: 'start' });
   }
 
   private async runAsJob(body: ScreenRunRequest): Promise<void> {
@@ -286,6 +299,7 @@ export class ScreenerPage {
     const queued = await this.api.submitJob(body);
     const handle = this.jobs.track(queued.id, this.destroyRef);
     this.job.set(handle);
+    this.showMatches();
     const last = await handle.finished;
     if (last?.status !== 'succeeded') return;
     const result = await this.jobRead.load(() => this.api.jobResult(queued.id));

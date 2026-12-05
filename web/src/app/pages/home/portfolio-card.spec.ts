@@ -256,5 +256,8 @@ describe('PortfolioCard', () => {
     expect(el.querySelectorAll('.ticks li')).toHaveLength(20);
     expect(el.querySelectorAll('.ticks li.on')).toHaveLength(6);
     expect(el.querySelector('.meter-text')?.textContent).toContain('After 20 paper days');
+    // In the vocabulary's words, once, with the way to real money (F41, F102).
+    expect(el.querySelector('.meter-head')?.textContent).toContain('Your paper days');
+    expect(el.querySelector('.meter-text a')?.getAttribute('href')).toBe('/going-live');
   });
 });

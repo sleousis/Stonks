@@ -8,6 +8,7 @@ import {
   resource,
   signal,
   untracked,
+  viewChildren,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -31,12 +32,13 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { settleTickerFields } from '../ticker-settle';
 import {
   STEP_COPY,
   SYSTEM_COPY,
   currentStep,
   orderedSteps,
-  parseTickerText,
   progressText,
   setupComplete,
 } from './welcome-steps';
@@ -69,6 +71,7 @@ const DEFAULT_PAPER_CASH = 100000;
     ErrorState,
     EmptyState,
     StatusPill,
+    TickerInput,
   ],
   templateUrl: './welcome.page.html',
   styleUrl: './welcome.page.scss',
@@ -153,8 +156,10 @@ export class WelcomePage {
   // ---- form state -------------------------------------------------------------
   protected readonly portfolioName = signal('Paper portfolio');
   protected readonly portfolioCash = signal(String(DEFAULT_PAPER_CASH));
-  protected readonly listName = signal('My watchlist');
-  protected readonly listTickers = signal('');
+  protected readonly listName = signal('My list');
+  protected readonly listTickers = signal<string[]>([]);
+  /** Typed codes that matched no instrument: the list waits until they are fixed. */
+  protected readonly listUnknown = signal<string[]>([]);
   protected readonly followStrategy = signal('');
   protected readonly followMode = signal<'notify' | 'paper'>('notify');
   protected readonly followPortfolio = signal('');
@@ -168,8 +173,9 @@ export class WelcomePage {
     void this.portfolios.load();
   }
 
+  /** Optional steps say so in every state, so "2 of 3 done" adds up (F107). */
   protected tagWord(step: OnboardingStepView): string {
-    if (step.state === 'done') return 'Done';
+    if (step.state === 'done') return step.optional ? 'Done, optional' : 'Done';
     if (step.state === 'skipped') return 'Skipped';
     return step.optional ? 'Optional' : 'To do';
   }
@@ -202,11 +208,21 @@ export class WelcomePage {
     });
   }
 
+  /** The ticker fields, so a submit waits for typed codes to be checked first. */
+  private readonly tickerFields = viewChildren(TickerInput);
+
   protected async createWatchlist(event: Event): Promise<void> {
     event.preventDefault();
+    await settleTickerFields(this.tickerFields());
     const name = this.listName().trim();
-    const tickers = parseTickerText(this.listTickers());
-    if (!name) return this.formError.set('Give the watchlist a name.');
+    const tickers = this.listTickers();
+    const unknown = this.listUnknown();
+    if (!name) return this.formError.set('Give the list a name.');
+    if (unknown.length) {
+      return this.formError.set(
+        `No instrument matches ${unknown.join(', ')}. Fix the spelling or remove ${unknown.length === 1 ? 'it' : 'them'}.`,
+      );
+    }
     if (!tickers.length) return this.formError.set('Add at least one ticker, like AAPL.US.');
     await this.run('data', async () => {
       const made = await this.watchlistsApi.create({ name, tickers });

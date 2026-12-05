@@ -338,6 +338,57 @@ describe('StatementImportPage', () => {
     again.flush(PREVIEW);
     await tick();
   });
+
+  it('says what Preview still needs while it is off (F140)', async () => {
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    const preview = button(root, 'Preview');
+    expect(preview.disabled).toBe(true);
+    expect(root.querySelector('#imp-preview-why')?.textContent).toContain('Pick a CSV file first.');
+    expect(preview.getAttribute('aria-describedby')).toBe('imp-preview-why');
+    const input = root.querySelector('#imp-file') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new File([CSV], 'jan.csv', { type: 'text/csv' })],
+    });
+    input.dispatchEvent(new Event('change'));
+    await tick(5);
+    fixture.detectChanges();
+    expect(root.querySelector('#imp-preview-why')?.textContent).toContain(
+      'Name the new portfolio.',
+    );
+    // The drop zone names the picked file.
+    expect(root.querySelector('.drop')?.textContent).toContain('jan.csv');
+  });
+
+  it('picks the currency from a list and labels where it imports into (F140)', async () => {
+    const fixture = await render();
+    const root = fixture.nativeElement as HTMLElement;
+    const ccy = root.querySelector('select#imp-ccy') as HTMLSelectElement;
+    expect(ccy.value).toBe('USD');
+    expect([...ccy.options].map((o) => o.value)).toContain('EUR');
+    expect(root.textContent).toContain('Import into');
+  });
+
+  it("shows a broker's export steps once its file is picked (F95)", async () => {
+    const fixture = await render([], 'degiro_transactions');
+    const root = fixture.nativeElement as HTMLElement;
+    const steps = [...root.querySelectorAll('app-export-steps ol.exports > li strong')].map((x) =>
+      x.textContent?.trim(),
+    );
+    expect(steps).toEqual([
+      'Transactions (your trades)',
+      'Account statement (dividends, fees, cash in and out)',
+      "Portfolio (optional, today's holdings)",
+    ]);
+    expect(root.querySelector('app-export-steps li.current')?.textContent).toContain(
+      'Transactions',
+    );
+    const select = root.querySelector('#imp-preset') as HTMLSelectElement;
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(root.querySelector('app-export-steps')).toBeNull();
+  });
 });
 
 const DEGIRO_CSV =

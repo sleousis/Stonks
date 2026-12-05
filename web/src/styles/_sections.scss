@@ -71,6 +71,9 @@
 // Stacked sections sit 40px apart (28 on phones).
 .section-stack {
   display: grid;
+  // One shrinkable track: a wide child (a table, a chain) scrolls inside
+  // itself instead of pushing the page sideways.
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--section-gap);
   min-width: 0;
 }
@@ -140,6 +143,18 @@
       grid-column: 1 / -1;
     }
   }
+
+  // Eight figures as two rows of four from tablets; each row starts flush
+  // with the page edge, like the first.
+  &.strip-4 {
+    @include bp.from-tablet {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+
+      > :nth-child(4n + 1) {
+        padding-inline-start: 0;
+      }
+    }
+  }
 }
 
 // Older tile grid: cells that fill the row, hairlines between them.
@@ -184,14 +199,14 @@
 }
 
 // Callout: a plain-English explanation on --sunk, no border. Tone with
-// data-tone: warn and loss (or error) turn it into a warning or error band
-// with a 3px coloured left edge. info, gain and neutral stay a callout.
+// data-tone: warn and loss (or error) turn it into a warning or error band,
+// tinted with a hairline in the tone all the way round (never a bar down one
+// side). info, gain and neutral stay a plain callout.
 .callout {
-  --callout-edge: transparent;
+  --callout-line: transparent;
   --callout-soft: var(--sunk);
   padding: var(--space-4);
-  border: 0;
-  border-left: 3px solid var(--callout-edge);
+  border: 1px solid var(--callout-line);
   border-radius: var(--r-sheet);
   background: var(--callout-soft);
   color: var(--ink-2);
@@ -211,29 +226,18 @@
     font-weight: var(--weight-semibold);
   }
 
-  &[data-tone='info'],
-  &[data-tone='neutral'],
-  &[data-tone='gain'] {
-    border-left: 0;
-  }
-
   &[data-tone='warn'] {
-    --callout-edge: var(--warn);
+    --callout-line: color-mix(in srgb, var(--warn) 45%, transparent);
     --callout-soft: var(--warn-soft);
     color: var(--ink);
   }
 
   &[data-tone='loss'],
   &[data-tone='error'] {
-    --callout-edge: var(--down);
+    --callout-line: color-mix(in srgb, var(--down) 45%, transparent);
     --callout-soft: var(--down-soft);
     color: var(--ink);
   }
-}
-
-// When no tone is set the edge is hidden, so a plain callout has no border.
-.callout:not([data-tone]) {
-  border-left: 0;
 }
 
 // Band: a one-time prompt or the setup band. Accent soft with an accent line.
@@ -248,13 +252,13 @@
 .band-warn,
 .band-error {
   padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
   border-radius: var(--r-sheet);
   background: var(--warn-soft);
 }
 
 .band-error {
-  border-left-color: var(--down);
+  border-color: color-mix(in srgb, var(--down) 45%, transparent);
   background: var(--down-soft);
 }
 
@@ -287,13 +291,20 @@
     border: 2px solid var(--brass-fill);
   }
 
+  // Kind, side and ticker read as one group on the left; the last item (the
+  // money stamp, or a status) sits at the right edge.
   .ticket-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: var(--space-2);
     padding-bottom: var(--space-2);
     border-bottom: 1px dashed var(--rule-control);
+
+    > :last-child:not(:first-child) {
+      margin-left: auto;
+    }
   }
 
   .ticket-kind {

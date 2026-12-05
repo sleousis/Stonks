@@ -18,6 +18,8 @@ from datetime import timedelta
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.ticker_field import add_tickers, chip, ticker_field
+
 pytestmark = pytest.mark.e2e
 
 
@@ -34,7 +36,7 @@ def test_a_trader_builds_edits_and_fills_a_universe_then_an_admin_deletes_it(
     # A list from typed tickers.
     page.get_by_role("button", name="New universe").click()
     page.get_by_label("Name", exact=True).fill(f"Edit me {viewport}")
-    page.get_by_role("textbox", name="Tickers", exact=True).fill("aaa.us, bbb.us")
+    add_tickers(ticker_field(page), ["aaa.us", "bbb.us"])
     v.check_page("universes-create-list")
     page.get_by_role("button", name="Create universe").click()
     expect(page.get_by_role("heading", level=1)).to_contain_text(f"Edit me {viewport}")
@@ -53,7 +55,8 @@ def test_a_trader_builds_edits_and_fills_a_universe_then_an_admin_deletes_it(
     page.get_by_role("button", name="Edit", exact=True).click()
     edit = page.locator("#edit-panel")
     expect(edit.get_by_label("Name", exact=True)).to_have_value(f"Edit me {viewport}")
-    edit.get_by_role("textbox", name="Tickers", exact=True).fill("AAA.US, BBB.US, CCC.US")
+    add_tickers(ticker_field(edit), ["CCC.US"])
+    expect(chip(ticker_field(edit), "AAA.US")).to_be_visible()
     v.check_page("universe-edit")
     edit.get_by_role("button", name="Save changes").click()
     expect(page.locator("#edit-panel")).to_have_count(0)

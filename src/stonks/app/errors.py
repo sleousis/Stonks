@@ -51,3 +51,11 @@ class RateLimitedError(AppError):
         super().__init__(message)
         self.retry_after = retry_after
         self.headers = {"Retry-After": str(retry_after)}
+
+
+class UpstreamError(AppError):
+    """A data vendor or other upstream service failed (HTTP 502)."""
+
+    title = "Upstream service failed"
+    code = "upstream_failed"
+    http_status = 502

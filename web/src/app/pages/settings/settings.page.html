@@ -1,6 +1,10 @@
-<app-page-header title="Settings" [description]="description()">
+<app-page-header
+  [title]="only === 'system' ? 'System settings' : 'Settings'"
+  [description]="description()"
+>
   @if (section() === 'system') {
-    <button actions type="button" class="btn" (click)="reloadConfig()">
+    <!-- A rare server read, not the page's main act: a ghost button (F143). -->
+    <button actions type="button" class="btn btn-ghost" (click)="reloadConfig()">
       Reload system settings
     </button>
   }
@@ -10,7 +14,7 @@
   A sticky list of sections on the left from 1024px, an underline tab row
   above the content on smaller screens. One tablist either way (M14).
 -->
-<div class="settings-layout">
+<div class="settings-layout" [class.single]="!!only">
   <app-page-tabs
     #tabs
     class="section-list"
@@ -22,17 +26,6 @@
   />
 
   @switch (section()) {
-    @case ('risk') {
-      <section
-        class="settings-body"
-        role="tabpanel"
-        [id]="tabs.panelId('risk')"
-        [attr.aria-labelledby]="tabs.tabId('risk')"
-      >
-        <h2 class="visually-hidden">Risk limits</h2>
-        <app-risk-limits-panel />
-      </section>
-    }
     @case ('system') {
       <section
         class="settings-body"
@@ -41,10 +34,6 @@
         [attr.aria-labelledby]="tabs.tabId('system')"
       >
         <h2 class="visually-hidden">System</h2>
-        <p class="callout">
-          Only admins see this. The broker, data keys and the data plan are set on the server.
-        </p>
-
         <!-- Editable operational settings: shows only when the server offers them. -->
         <app-system-settings />
 
@@ -203,53 +192,67 @@
               message="The server has no cost-model presets."
             />
           } @else {
-            <div class="presets">
-              @for (preset of costModels.value(); track preset.name) {
-                <div class="preset">
-                  <div class="preset-head">
-                    <h4>{{ preset.name }}</h4>
-                    <p class="muted">{{ preset.description }}</p>
+            <!-- Lab assumptions, not settings: one line, the tables folded away (F90). -->
+            <p class="muted presets-intro">
+              The trading costs the lab assumes in backtests. Costs are in basis points: 1 basis
+              point is 0.01% of the trade.
+            </p>
+            <details class="presets-fold">
+              <summary>Show the {{ costModels.value().length }} presets</summary>
+              <div class="presets">
+                @for (preset of costModels.value(); track preset.name) {
+                  <div class="preset">
+                    <div class="preset-head">
+                      <h4>{{ presetName(preset.name) }}</h4>
+                      <p class="muted">{{ preset.description }}</p>
+                    </div>
+                    <div
+                      class="table-scroll"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="presetName(preset.name) + ' costs'"
+                    >
+                      <table class="table">
+                        <caption class="visually-hidden">
+                          {{
+                            presetName(preset.name)
+                          }}
+                          costs by asset class
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Scope</th>
+                            <th scope="col" class="end">Fee</th>
+                            <th scope="col" class="end">Half spread</th>
+                            <th scope="col" class="end">Flat fee</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (row of costRows(preset); track row.scope) {
+                            <tr>
+                              <th scope="row">{{ row.scope }}</th>
+                              <td class="num">{{ row.fee }}</td>
+                              <td class="num">{{ row.spread }}</td>
+                              <td class="num">{{ row.flat }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                    <p class="hint">
+                      Market impact <span class="num">{{ impact(preset) }}</span>.
+                    </p>
                   </div>
-                  <table class="table">
-                    <caption class="visually-hidden">
-                      {{
-                        preset.name
-                      }}
-                      costs by asset class
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Scope</th>
-                        <th scope="col" class="end">Fee</th>
-                        <th scope="col" class="end">Half spread</th>
-                        <th scope="col" class="end">Flat fee</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (row of costRows(preset); track row.scope) {
-                        <tr>
-                          <th scope="row">{{ row.scope }}</th>
-                          <td class="num">{{ row.fee }}</td>
-                          <td class="num">{{ row.spread }}</td>
-                          <td class="num">{{ row.flat }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                  <p class="hint">
-                    Market impact <span class="num">{{ impact(preset) }}</span
-                    >.
-                  </p>
-                </div>
-              }
-            </div>
+                }
+              </div>
+            </details>
           }
         </section>
       </section>
     }
     @default {
       <section
-        class="settings-body"
+        class="settings-body narrow"
         role="tabpanel"
         [id]="tabs.panelId('display')"
         [attr.aria-labelledby]="tabs.tabId('display')"

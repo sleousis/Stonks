@@ -15,7 +15,8 @@ describe('Old notification links', () => {
 
   const cases: [string, string][] = [
     ['/alerts', '/notifications/price-alerts'],
-    ['/approvals', '/tickets'],
+    // /approvals goes to /orders?tab=approvals, which the orders routes land on their Approvals view.
+    ['/approvals', '/orders/approvals'],
     ['/subscriptions', '/'],
   ];
 

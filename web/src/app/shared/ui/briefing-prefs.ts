@@ -95,9 +95,10 @@ export const BRIEFING_KINDS: readonly { value: Kind; label: string; help: string
     }
     .note {
       padding: var(--space-2) var(--space-3);
-      border-left: 3px solid var(--accent);
-      border-radius: var(--radius-sm);
-      background: var(--accent-soft);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-sheet);
+      background: var(--sunk);
+      color: var(--ink-2);
       font-size: var(--text-sm);
     }
   `,

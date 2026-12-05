@@ -84,15 +84,21 @@ class OrdersService:
     ) -> Page[OrderView]:
         """One portfolio's orders. The caller names the portfolio (the
         route resolves one the caller owns), never a default (BE-46)."""
+        statuses = [s.strip() for s in (status or "").split(",") if s.strip()]
         clause, params = _where(
             {
                 "tick_id": tick_id,
                 "strategy_id": strategy_id,
                 "ticker": ticker,
-                "status": status,
+                "status": statuses[0] if len(statuses) == 1 else None,
                 "origin": origin,
             }
         )
+        if len(statuses) > 1:
+            # Several statuses, comma separated: any of them ("pending,submitted").
+            marks = ", ".join("?" for _ in statuses)
+            clause = f"{clause}{' AND ' if clause else ' WHERE '}status IN ({marks})"
+            params = [*params, *statuses]
         with self._ctx.state() as state:
             clause, params = _scoped(state, "orders", portfolio_id, None, clause, params)
             total = int(state.sql(f"SELECT COUNT(*) FROM orders{clause}", params)[0][0])

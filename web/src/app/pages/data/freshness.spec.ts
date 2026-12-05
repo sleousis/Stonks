@@ -1,4 +1,10 @@
-import { FRESHNESS_LABEL, FRESHNESS_TONE, freshnessOf, freshnessLimits } from './freshness';
+import {
+  FRESHNESS_LABEL,
+  FRESHNESS_TONE,
+  freshnessLimits,
+  freshnessOf,
+  priceFreshnessLine,
+} from './freshness';
 
 const NOW = new Date('2026-09-26T12:00:00Z');
 
@@ -51,5 +57,37 @@ describe('freshnessOf', () => {
   it('maps each state to a pill tone and label', () => {
     expect(FRESHNESS_TONE).toEqual({ fresh: 'positive', stale: 'warn', old: 'negative' });
     expect(FRESHNESS_LABEL.old).toBe('Old');
+  });
+});
+
+describe('priceFreshnessLine (F63)', () => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  const row = (ticker: string, last: string, interval = '1d') => ({
+    ticker,
+    interval,
+    last_bar: `${last}T00:00:00Z`,
+  });
+
+  it('says every ticker is fresh, to the oldest last price', () => {
+    const rows = [row('AAA.US', '2026-12-04'), row('BBB.US', '2026-12-03')];
+    expect(priceFreshnessLine(rows, 2, now)).toBe(
+      'All 2 tickers have fresh daily prices, to 2026-12-03 at least.',
+    );
+  });
+
+  it('counts the fresh ones and names the oldest that is behind', () => {
+    const rows = [row('AAA.US', '2026-12-04'), row('BBB.US', '2026-11-20')];
+    expect(priceFreshnessLine(rows, 2, now)).toBe(
+      '1 of 2 tickers has fresh daily prices. 1 is behind, the oldest at 2026-11-20.',
+    );
+  });
+
+  it('only counts daily prices, and says nothing without them', () => {
+    expect(priceFreshnessLine([row('AAA.US', '2026-12-04', '1h')], 1, now)).toBeNull();
+  });
+
+  it('says when it read only part of the list', () => {
+    const rows = [row('AAA.US', '2026-12-04')];
+    expect(priceFreshnessLine(rows, 900, now)).toContain('Of the first 1 ticker');
   });
 });

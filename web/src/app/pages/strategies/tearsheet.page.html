@@ -2,10 +2,9 @@
   [title]="displayName()"
   [description]="sheet.hasValue() ? cls() + '. ' + statusWord() + '.' : 'Tear sheet'"
 >
-  <a actions class="btn btn-tertiary" routerLink="/leaderboard">Compare</a>
   <a actions class="btn btn-tertiary" [routerLink]="['/strategies', id()]">Strategy page</a>
   <a actions class="btn btn-tertiary" routerLink="/lab" [queryParams]="{ strategy: id() }"
-    >Backtest it</a
+    >Test in the lab</a
   >
   <button
     actions
@@ -30,38 +29,26 @@
   @let s = sheet.value();
 
   @if (verdict(); as v) {
-    <section
-      class="callout verdict-card"
-      aria-label="Verdict"
-      [attr.data-tone]="
-        v.level === 'worth'
-          ? 'gain'
-          : v.level === 'promising'
-            ? 'warn'
-            : v.level === 'not_yet'
-              ? 'loss'
-              : 'info'
-      "
-    >
+    <section class="verdict-card" aria-label="Verdict">
       <app-strategy-verdict [verdict]="v" />
     </section>
   }
 
-  <section class="tiles tile-grid" aria-label="Trial result">
+  <section class="tiles summary-strip strip-4" aria-label="Trial result">
     @for (t of tiles(); track t.label) {
       <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
     }
   </section>
 
-  <div class="grid">
-    <section class="panel span-wide" aria-labelledby="curve-title">
-      <div class="panel-head">
+  <div class="sheet-grid">
+    <section class="page-section span-wide" aria-labelledby="curve-title">
+      <header class="section-head">
         <h2 id="curve-title">Test book value</h2>
         @if (s.paper.latest_day) {
-          <span class="muted num">to {{ day(s.paper.latest_day) }}</span>
+          <span class="count">to {{ day(s.paper.latest_day) }}</span>
         }
-      </div>
-      <div class="panel-body">
+      </header>
+      <div class="section-body">
         @if (s.curve.length < 2) {
           <app-empty-state
             title="Not enough trial days"
@@ -78,62 +65,54 @@
       </div>
     </section>
 
-    <section class="panel span-wide" aria-labelledby="months-title">
-      <div class="panel-head">
+    <section class="page-section span-wide" aria-labelledby="months-title">
+      <header class="section-head">
         <h2 id="months-title">Monthly returns</h2>
-      </div>
+      </header>
       @if (s.monthly_returns.length === 0) {
-        <p class="panel-body muted">No full month on trial yet.</p>
+        <p class="section-body muted">No full month on trial yet.</p>
       } @else {
         <app-monthly-returns caption="Trial return by month" [months]="s.monthly_returns" />
       }
     </section>
 
-    <section class="panel" aria-labelledby="golive-title">
-      <div class="panel-head">
-        <h2 id="golive-title">Go-live check</h2>
+    <section class="page-section" aria-labelledby="golive-title">
+      <header class="section-head">
+        <h2 id="golive-title">Approval check</h2>
         <app-status-pill
           [status]="
             s.golive?.passed === true ? 'pass' : s.golive?.passed === false ? 'fail' : 'not_yet'
           "
           [label]="golive()"
         />
-      </div>
+      </header>
       @if (!s.golive) {
-        <p class="panel-body muted">A retired strategy is not checked.</p>
+        <p class="section-body muted">A retired strategy is not checked.</p>
       } @else {
+        <!-- The full check lives once, on the strategy's Review tab (F12). -->
         @if (checks(); as gc) {
-          <p class="panel-body muted">{{ gc.passed }} of {{ gc.total }} checks pass.</p>
-          @if (gc.failing.length) {
-            <ul class="rows">
-              @for (c of gc.failing; track c.name) {
-                <li class="row">
-                  @if (c.failed) {
-                    <app-status-pill status="failed" label="Failed" />
-                  } @else {
-                    <app-status-pill status="not_yet" />
-                  }
-                  <div class="row-text">
-                    <span class="row-title">{{ c.label }}</span>
-                    <span class="row-detail">{{ c.sentence }}</span>
-                  </div>
-                </li>
-              }
-            </ul>
-          }
+          <p class="section-body muted">
+            <span class="num">{{ gc.passed }} of {{ gc.total }}</span> checks pass.
+            <a
+              class="text-link print-hide"
+              [routerLink]="['/strategies', id()]"
+              [queryParams]="{ tab: 'review' }"
+              >See every check</a
+            >
+          </p>
         }
       }
     </section>
 
-    <section class="panel" aria-labelledby="tests-title">
-      <div class="panel-head">
+    <section class="page-section" aria-labelledby="tests-title">
+      <header class="section-head">
         <h2 id="tests-title">Robustness tests</h2>
         @if (tests().length) {
-          <span class="muted num">{{ s.strategy.survival_reports.length }} run</span>
+          <span class="count">{{ s.strategy.survival_reports.length }} run</span>
         }
-      </div>
+      </header>
       @if (tests().length === 0) {
-        <p class="panel-body muted">No robustness tests are stored for this strategy.</p>
+        <p class="section-body muted">No robustness tests are stored for this strategy.</p>
       } @else {
         <ul class="rows">
           @for (t of tests(); track t.id) {
@@ -155,12 +134,12 @@
       }
     </section>
 
-    <section class="panel span-wide" aria-labelledby="trades-title">
-      <div class="panel-head">
+    <section class="page-section span-wide" aria-labelledby="trades-title">
+      <header class="section-head">
         <h2 id="trades-title">Recent test book trades</h2>
-      </div>
+      </header>
       @if (s.recent_trades.length === 0) {
-        <p class="panel-body muted">No test book trades yet.</p>
+        <p class="section-body muted">No test book trades yet.</p>
       } @else {
         <app-data-table
           caption="Recent test book trades of this strategy"
@@ -176,16 +155,16 @@
       }
     </section>
 
-    <section class="panel span-wide" aria-labelledby="history-title">
-      <div class="panel-head">
+    <section class="page-section span-wide" aria-labelledby="history-title">
+      <header class="section-head">
         <h2 id="history-title">Status history</h2>
-      </div>
+      </header>
       @if (history().length === 0) {
-        <p class="panel-body muted">No status changes yet.</p>
+        <p class="section-body muted">No status changes yet.</p>
       } @else {
         <ol class="history">
           @for (h of history(); track h.id) {
-            <li>
+            <li [class.override]="h.override">
               <span class="num when">{{ when(h.created_at) }}</span>
               @if (move(h.from_status, h.to_status); as m) {
                 <span class="what"

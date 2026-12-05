@@ -12,7 +12,7 @@ import { InsightsService } from '../../api/insights.service';
 import type { CashFlowView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDate, formatMoney, formatPercent, isoDay } from '../../core/format/format';
+import { formatDate, formatMoney, isoDay } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -20,7 +20,6 @@ import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
-import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 
@@ -37,10 +36,11 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
 }
 
 /**
- * Deposits and withdrawals of the picked portfolio, and a form to record
- * one. Returns take them out (TWR and MWR), so a deposit never shows as
- * profit. Recording one moves a simulated book's cash, so it asks first, as
- * a ticket. A broker book gets its flows from the sync.
+ * Deposits and withdrawals of the picked portfolio as a ledger, and a form
+ * to record one (F20: the two returns live on Overview, with one help tip).
+ * Returns take them out, so a deposit never shows as profit. Recording one
+ * moves a simulated book's cash, so it asks first, as a ticket. A broker
+ * book gets its flows from the sync.
  */
 @Component({
   selector: 'app-cash-flows-page',
@@ -49,7 +49,6 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
     PageHeader,
     InsightsNav,
     NoBook,
-    StatTile,
     DataTable,
     Segmented,
     PermissionNote,
@@ -64,36 +63,6 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
     @if (book() === 'none') {
       <app-no-book message="Deposits and withdrawals show here once you have a portfolio." />
     } @else {
-      <section class="tile-grid tiles" aria-label="Returns without deposits and withdrawals">
-        <app-stat-tile
-          label="Time-weighted return"
-          help="twr"
-          [loading]="insights.isLoading() && !insights.hasValue()"
-          [value]="twr()"
-          detail="Since the start"
-        />
-        <app-stat-tile
-          label="Money-weighted return"
-          help="mwr"
-          [loading]="insights.isLoading() && !insights.hasValue()"
-          [value]="mwr()"
-          detail="Per year, since the start"
-        />
-        <app-stat-tile
-          label="Net deposits"
-          help="cash_flow"
-          [loading]="insights.isLoading() && !insights.hasValue()"
-          [value]="netFlows()"
-          detail="Deposits less withdrawals"
-        />
-      </section>
-      <p class="callout explain" data-tone="neutral" id="two-returns">
-        Why two returns? Say you start with 10,000, it rises 10%, you add 10,000, then it falls 10%.
-        The time-weighted return is about -1%: it judges the investments and ignores when you added
-        money. The money-weighted return is worse, because more of your money was in for the fall:
-        it judges your own timing. Neither counts the deposit as profit.
-      </p>
-
       <div class="cols">
         <section class="page-section section-flush" aria-labelledby="flows-title">
           <div class="section-head">
@@ -206,19 +175,11 @@ export function signedAmount(f: Pick<CashFlowView, 'kind' | 'amount'>): number {
     }
   `,
   styles: `
-    .tiles {
-      margin-bottom: var(--space-4);
-    }
     .actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2);
-    }
-    .explain {
-      max-width: 70ch;
-      margin: 0 0 var(--space-5);
-      color: var(--ink-2);
     }
   `,
 })
@@ -254,16 +215,6 @@ export class CashFlowsPage {
     this.flows.hasValue() ? [...this.flows.value()].reverse() : [],
   );
 
-  protected readonly twr = computed(() => {
-    if (!this.insights.hasValue()) return '–';
-    const start = this.insights.value().pnl.find((p) => p.period === 'inception');
-    return start?.twr == null ? 'n/a' : formatPercent(start.twr, { digits: 1, signed: true });
-  });
-  protected readonly mwr = computed(() => {
-    if (!this.insights.hasValue()) return '–';
-    const m = this.insights.value().mwr;
-    return m == null ? 'n/a' : formatPercent(m, { digits: 1, signed: true });
-  });
   protected readonly netFlows = computed(() =>
     this.insights.hasValue()
       ? formatMoney(this.insights.value().net_flows ?? 0, {

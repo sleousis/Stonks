@@ -1,5 +1,4 @@
 <app-page-header title="Profile" [description]="standfirst()">
-  <a actions class="btn" routerLink="/welcome">Get set up</a>
   <button actions type="button" class="btn btn-ghost" (click)="signOut()">Sign out</button>
 </app-page-header>
 
@@ -36,19 +35,8 @@
           </div>
           <span class="role-chip">{{ roleLabel() }}</span>
         </div>
+        <!-- Name, email and role are in the row above; only the sign-in adds a fact (F109). -->
         <dl class="fact-list words">
-          <div>
-            <dt>Name</dt>
-            <dd>{{ m.display_name }}</dd>
-          </div>
-          <div>
-            <dt>Email</dt>
-            <dd>{{ m.email ?? 'None' }}</dd>
-          </div>
-          <div>
-            <dt>Role</dt>
-            <dd>{{ roleLabel() }}</dd>
-          </div>
           <div>
             <dt>Signed in with</dt>
             <dd>{{ m.via === 'session' ? 'Password and code' : 'API token' }}</dd>
@@ -87,76 +75,95 @@
               <h3 id="password-title">Password</h3>
               <p class="muted">Asks for a code from your app. Your other devices are signed out.</p>
             </div>
-            <form
-              class="setting-control form"
-              [formGroup]="passwordForm"
-              (ngSubmit)="changePassword()"
-              novalidate
-            >
-              <div class="field">
-                <label for="pw-current">Current password</label>
-                <input
-                  id="pw-current"
-                  class="input"
-                  type="password"
-                  formControlName="current"
-                  autocomplete="current-password"
-                  [attr.aria-invalid]="currentInvalid()"
-                  [attr.aria-describedby]="currentInvalid() ? 'pw-current-error' : null"
-                />
-                @if (currentInvalid()) {
-                  <span id="pw-current-error" class="error">Enter your current password.</span>
-                }
-              </div>
-              <div class="pair">
-                <div class="field">
-                  <label for="pw-next">New password</label>
-                  <input
-                    id="pw-next"
-                    class="input"
-                    type="password"
-                    formControlName="next"
-                    autocomplete="new-password"
-                    [attr.aria-invalid]="nextInvalid()"
-                    [attr.aria-describedby]="nextInvalid() ? 'pw-next-error' : 'pw-next-hint'"
-                  />
-                  @if (nextInvalid()) {
-                    <span id="pw-next-error" class="error"
-                      >Use at least {{ passwordMin }} characters.</span
-                    >
-                  } @else {
-                    <span id="pw-next-hint" class="hint"
-                      >At least {{ passwordMin }} characters. A long phrase works well.</span
-                    >
-                  }
-                </div>
-                <div class="field">
-                  <label for="pw-repeat">New password again</label>
-                  <input
-                    id="pw-repeat"
-                    class="input"
-                    type="password"
-                    formControlName="repeat"
-                    autocomplete="new-password"
-                    [attr.aria-invalid]="repeatInvalid()"
-                    [attr.aria-describedby]="repeatInvalid() ? 'pw-repeat-error' : null"
-                  />
-                  @if (repeatInvalid()) {
-                    <span id="pw-repeat-error" class="error">The two passwords differ.</span>
-                  }
-                </div>
-              </div>
-              <div>
+            <!-- Each form opens from a secondary button; its primary sits inside (F48). -->
+            @if (!passwordOpen()) {
+              <div class="setting-control end">
                 <button
-                  type="submit"
-                  class="btn btn-primary"
-                  [disabled]="savingPassword()"
-                  [attr.aria-busy]="savingPassword()"
+                  type="button"
+                  class="btn"
+                  aria-controls="password-form"
+                  aria-expanded="false"
+                  (click)="passwordOpen.set(true)"
                 >
-                  {{ savingPassword() ? 'Saving…' : 'Change password' }}
+                  Change password…
                 </button>
               </div>
-            </form>
+            } @else {
+              <form
+                id="password-form"
+                class="setting-control form"
+                [formGroup]="passwordForm"
+                (ngSubmit)="changePassword()"
+                novalidate
+              >
+                <div class="field">
+                  <label for="pw-current">Current password</label>
+                  <input
+                    id="pw-current"
+                    class="input"
+                    type="password"
+                    formControlName="current"
+                    autocomplete="current-password"
+                    [attr.aria-invalid]="currentInvalid()"
+                    [attr.aria-describedby]="currentInvalid() ? 'pw-current-error' : null"
+                  />
+                  @if (currentInvalid()) {
+                    <span id="pw-current-error" class="error">Enter your current password.</span>
+                  }
+                </div>
+                <div class="pair">
+                  <div class="field">
+                    <label for="pw-next">New password</label>
+                    <input
+                      id="pw-next"
+                      class="input"
+                      type="password"
+                      formControlName="next"
+                      autocomplete="new-password"
+                      [attr.aria-invalid]="nextInvalid()"
+                      [attr.aria-describedby]="nextInvalid() ? 'pw-next-error' : 'pw-next-hint'"
+                    />
+                    @if (nextInvalid()) {
+                      <span id="pw-next-error" class="error"
+                        >Use at least {{ passwordMin }} characters.</span
+                      >
+                    } @else {
+                      <span id="pw-next-hint" class="hint"
+                        >At least {{ passwordMin }} characters. A long phrase works well.</span
+                      >
+                    }
+                  </div>
+                  <div class="field">
+                    <label for="pw-repeat">New password again</label>
+                    <input
+                      id="pw-repeat"
+                      class="input"
+                      type="password"
+                      formControlName="repeat"
+                      autocomplete="new-password"
+                      [attr.aria-invalid]="repeatInvalid()"
+                      [attr.aria-describedby]="repeatInvalid() ? 'pw-repeat-error' : null"
+                    />
+                    @if (repeatInvalid()) {
+                      <span id="pw-repeat-error" class="error">The two passwords differ.</span>
+                    }
+                  </div>
+                </div>
+                <div>
+                  <button
+                    type="submit"
+                    class="btn btn-primary"
+                    [disabled]="savingPassword()"
+                    [attr.aria-busy]="savingPassword()"
+                  >
+                    {{ savingPassword() ? 'Saving…' : 'Change password' }}
+                  </button>
+                  <button type="button" class="btn btn-ghost" (click)="closePassword()">
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            }
           </div>
 
           <!-- Recovery codes ----------------------------------------------------->
@@ -168,17 +175,15 @@
                 ones.
               </p>
             </div>
-            <div class="setting-control">
-              <div class="end">
-                <button
-                  type="button"
-                  class="btn"
-                  [disabled]="makingCodes()"
-                  (click)="makeRecoveryCodes()"
-                >
-                  Make new codes
-                </button>
-              </div>
+            <div class="setting-control codes">
+              <button
+                type="button"
+                class="btn"
+                [disabled]="makingCodes()"
+                (click)="makeRecoveryCodes()"
+              >
+                Make new codes
+              </button>
               @if (newCodes(); as codes) {
                 <div class="callout secret">
                   <app-one-time-secret
@@ -199,6 +204,9 @@
     <div id="portfolios" class="anchor">
       <app-portfolios-panel />
     </div>
+
+    <!-- Display: theme, numbers and dates, shortcuts (moved from Settings, F24) -->
+    <app-profile-display />
 
     <!-- API tokens ------------------------------------------------------------->
     <section id="tokens" class="page-section" aria-labelledby="tokens-title">
@@ -271,8 +279,26 @@
             </div>
           }
 
-          @if (viaSession()) {
-            <form class="form" [formGroup]="tokenForm" (ngSubmit)="createToken()" novalidate>
+          @if (viaSession() && !tokenOpen()) {
+            <div>
+              <button
+                type="button"
+                class="btn"
+                aria-controls="token-form"
+                aria-expanded="false"
+                (click)="tokenOpen.set(true)"
+              >
+                New token…
+              </button>
+            </div>
+          } @else if (viaSession()) {
+            <form
+              id="token-form"
+              class="form"
+              [formGroup]="tokenForm"
+              (ngSubmit)="createToken()"
+              novalidate
+            >
               <div class="pair">
                 <div class="field">
                   <label for="token-name">Name</label>
@@ -293,9 +319,10 @@
                   </select>
                 </div>
               </div>
+              <!-- Read and Trade up front; Lab and the admin scopes under More permissions (F44). -->
               <fieldset class="scopes">
                 <legend>What it may do</legend>
-                @for (s of scopes(); track s.value) {
+                @for (s of mainScopes(); track s.value) {
                   <label class="check">
                     <input type="checkbox" [formControlName]="s.value" />
                     <span class="scope">
@@ -303,6 +330,23 @@
                       <span class="muted">{{ s.help }}</span>
                     </span>
                   </label>
+                }
+                @if (moreScopes().length) {
+                  <details class="more-scopes">
+                    <summary>
+                      <span class="disclosure-chev" aria-hidden="true"></span>
+                      More permissions
+                    </summary>
+                    @for (s of moreScopes(); track s.value) {
+                      <label class="check">
+                        <input type="checkbox" [formControlName]="s.value" />
+                        <span class="scope">
+                          <strong>{{ s.label }}</strong>
+                          <span class="muted">{{ s.help }}</span>
+                        </span>
+                      </label>
+                    }
+                  </details>
                 }
               </fieldset>
               <details class="toolsets" (toggle)="loadToolsets($any($event.target).open)">
@@ -343,6 +387,9 @@
                   [attr.aria-busy]="creatingToken()"
                 >
                   {{ creatingToken() ? 'Creating…' : 'Create token' }}
+                </button>
+                <button type="button" class="btn btn-ghost" (click)="tokenOpen.set(false)">
+                  Cancel
                 </button>
               </div>
             </form>
