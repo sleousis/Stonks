@@ -18,7 +18,6 @@
   <app-loading-state label="Loading the stored chains" [rows]="4" />
 } @else if (underlyings.value().length === 0) {
   <app-empty-state
-    icon="doc"
     compact
     title="No option chains stored yet"
     [message]="
@@ -367,7 +366,7 @@
           <h2 id="strategies-title">
             Options strategies
             @if (strategies.hasValue()) {
-              <span class="count">{{ strategies.value().length }}</span>
+              <span class="count num">{{ strategies.value().length }}</span>
             }
           </h2>
         </header>

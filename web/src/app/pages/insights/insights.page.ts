@@ -270,10 +270,10 @@ export class InsightsPage {
 
   protected readonly periodLabel = (p: PeriodPnl) => PERIOD_LABELS[p.period];
   /** The time-weighted return of a period: deposits and withdrawals left out. */
-  protected readonly twrText = (p: PeriodPnl) => (p.twr == null ? 'n/a' : this.pct(p.twr, true));
+  protected readonly twrText = (p: PeriodPnl) => (p.twr == null ? '–' : this.pct(p.twr, true));
   /** The money-weighted return since the start, per year. */
   protected readonly mwrText = (mwr: number | null | undefined) =>
-    mwr == null ? 'n/a' : this.pct(mwr, true);
+    mwr == null ? '–' : this.pct(mwr, true);
 
   /** The value in the portfolio's base currency, when it differs (or why it is missing). */
   protected readonly baseLine = computed(() => {

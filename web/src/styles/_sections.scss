@@ -48,12 +48,21 @@
     letter-spacing: var(--tracking-section);
   }
 
-  // The count beside a title: mono, muted.
+  // The count beside a title, muted. A count with words ("1 snapshot",
+  // "0 matching", "0 of 20") stays in the text face with tabular figures; a
+  // bare number (`.count.num`) is a figure, so it is mono.
   .count {
     color: var(--muted);
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: var(--text-xs);
     font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    &.num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums slashed-zero;
+    }
   }
 }
 

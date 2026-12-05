@@ -29,7 +29,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
         <h2 id="pb-title">
           Playbooks
           @if (playbooks.hasValue()) {
-            <span class="count">{{ playbooks.value().length }}</span>
+            <span class="count num">{{ playbooks.value().length }}</span>
           }
         </h2>
       </header>
@@ -50,7 +50,6 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
             <app-loading-state label="Loading your playbooks" [rows]="3" />
           } @else if (playbooks.value().length === 0) {
             <app-empty-state
-              icon="doc"
               title="No playbooks yet"
               message="Add the setups you trade, then pick one when you review a trade."
             />

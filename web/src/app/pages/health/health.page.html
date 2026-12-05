@@ -49,6 +49,14 @@
         }
       </p>
     </div>
+    <dl class="overall-board" aria-hidden="true">
+      @for (b of board(); track b.label) {
+        <div [class]="b.tone">
+          <dt>{{ b.label }}</dt>
+          <dd><app-flap-figure [value]="b.value" /></dd>
+        </div>
+      }
+    </dl>
     @if (schedulerAction()) {
       <a class="btn overall-action" routerLink="/ops/schedule">Open schedule</a>
     }
@@ -63,7 +71,7 @@
         <h2 id="runs-title">
           System checks
           @if (report.hasValue()) {
-            <span class="count">{{ checkItems().length }}</span>
+            <span class="count num">{{ checkItems().length }}</span>
           }
         </h2>
       </div>
@@ -73,7 +81,6 @@
         <app-loading-state label="Loading system checks" [rows]="3" />
       } @else if (checkItems().length === 0) {
         <app-empty-state
-          icon="check"
           compact
           title="No system checks"
           message="The server sent no checks besides data freshness. Run the checks again, or look at the server's log."
@@ -181,7 +188,6 @@
     } @else if (freshness().length === 0) {
       @if (canRunChecks()) {
         <app-empty-state
-          icon="check"
           title="No tickers checked"
           message="No universe is set for trading yet, so there is nothing to check. Make a universe of the tickers to trade, then choose it as the trading universe in System settings. Or enter tickers above to check them now."
         >
@@ -190,7 +196,6 @@
         </app-empty-state>
       } @else {
         <app-empty-state
-          icon="check"
           title="No tickers checked"
           message="No universe is set for trading yet. An admin chooses which tickers are traded. Enter tickers above to check them now."
         />
@@ -245,7 +250,7 @@
           <div class="section-head">
             <h2 id="ingest-fail-title">Recent data update failures</h2>
             @if (failedIngest.value().total > failedIngest.value().items.length) {
-              <span class="muted num">
+              <span class="muted num-text">
                 Latest {{ failedIngest.value().items.length }} of {{ failedIngest.value().total }}
               </span>
             }

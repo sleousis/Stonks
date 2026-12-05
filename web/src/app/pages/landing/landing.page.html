@@ -1,6 +1,7 @@
-<header class="strip">
-  <p class="brand"><app-brand-mark [size]="22" />Stonks</p>
+<header class="strip" [attr.data-halted]="halted() ? '' : null">
+  <p class="brand"><app-brand-lockup label="Stonks" [height]="22" /></p>
   <div
+    #rail
     class="rail"
     role="img"
     aria-label="Sample session, Europe/Berlin time: pre-open 14:30, market open 15:30, halt at 16:04, now 18:42, close 22:00, next trading run 22:45"
@@ -14,7 +15,9 @@
     <span class="now"></span>
     <span class="label above at-pre">Pre-open <b class="num">14:30</b></span>
     <span class="label below at-open">Market open <b class="num">15:30</b></span>
-    <span class="label above at-now">Now <b class="num">18:42</b></span>
+    <span class="label above at-now"
+      >Now <b class="num">{{ nowLabel() }}</b></span
+    >
     <span class="label below at-close">Close <b class="num">22:00</b></span>
     <span class="label above at-run">Next trading run <b class="num">22:45</b></span>
   </div>
@@ -24,15 +27,52 @@
 </header>
 
 <div class="page">
-  <div class="head">
-    <h1 class="thesis">From idea to live trade, <span class="quiet">through every check.</span></h1>
-    <p class="lead">
+  <!-- Order flow: the sample day drawn behind the hero. Decoration only; the
+       tape below says everything it shows. The SVG is the still frame (no
+       WebGL, reduced motion, before the canvas loads). -->
+  <div
+    #flow
+    class="flow"
+    aria-hidden="true"
+    [class.gl-on]="flowMode() === 'gl'"
+    [class.settled]="settled()"
+  >
+    @if (still(); as f) {
+      <svg class="still" [attr.viewBox]="f.viewBox" preserveAspectRatio="none" focusable="false">
+        <line
+          class="still-future"
+          [attr.x1]="f.future.x1"
+          [attr.x2]="f.future.x2"
+          [attr.y1]="f.future.y"
+          [attr.y2]="f.future.y"
+        />
+        @for (t of f.ticks; track $index) {
+          <line
+            class="still-tick"
+            [class.halt]="t.halt"
+            [class.on]="$index <= printed()"
+            [attr.x1]="t.x"
+            [attr.x2]="t.x"
+            [attr.y1]="t.y1"
+            [attr.y2]="t.y2"
+          />
+        }
+        <path class="still-line" [attr.d]="f.line" />
+      </svg>
+    }
+  </div>
+
+  <div #head class="head">
+    <h1 #thesis class="thesis">
+      From idea to live trade, <span class="quiet">through every check.</span>
+    </h1>
+    <p #lead class="lead">
       Test a strategy in the lab, run it on paper, then let it trade. Halts, the Stop trading switch
       and broker checks sit in front of every order.
     </p>
   </div>
 
-  <section class="signin" aria-labelledby="ticket-title">
+  <section #ticket class="signin" aria-labelledby="ticket-title">
     <div class="signin-head">
       <div>
         <h2 id="ticket-title">Sign in</h2>
@@ -89,39 +129,66 @@
     </div>
   </section>
 
-  <section class="tape-band" aria-labelledby="tape-title">
+  <section #tapeBand class="tape-band" aria-labelledby="tape-title">
     <div class="tape-cap">
       <h2 id="tape-title" class="cap-title">
         <span class="sample">Sample day</span>
         <span>Synthetic tape. Not real orders, not real results.</span>
       </h2>
-      <p class="cap-date">Tue 10 Nov, Europe/Berlin</p>
+      <div class="cap-side">
+        <p class="cap-date">Tue 10 Nov, Europe/Berlin</p>
+        @if (canReplay()) {
+          <button class="btn btn-link replay" type="button" (click)="replay()">
+            Replay the day
+          </button>
+        }
+      </div>
     </div>
+    <p class="tape-hint">Pick a row to see what Stonks did then.</p>
     <div class="tape-head" aria-hidden="true">
       <span>Time</span><span>Event</span><span>Ticker</span><span class="r">Qty</span
       ><span class="r">Price</span><span>Detail</span>
     </div>
     <ol class="tape">
       @for (row of tape; track row.time; let i = $index) {
-        <li class="row" [class.halt]="row.halt" [style.--i]="i">
-          <span class="time num">{{ row.time }}</span>
-          <span class="event">{{ row.event }}</span>
-          <span class="instr">
-            @if (row.side) {
-              <app-side-tag [side]="row.side" />
-            }
-            @if (row.ticker) {
-              <span class="ticker-tag">{{ row.ticker }}</span>
-            }
-          </span>
-          <span class="figs">
-            @if (row.qty) {
-              <span class="qty num">{{ row.qty }}</span>
-              <span class="at" aria-hidden="true">at</span>
-              <span class="price num">{{ row.price }}</span>
-            }
-          </span>
-          <span class="detail">{{ row.detail }}</span>
+        <li
+          class="row"
+          [class.halt]="row.halt"
+          [class.lit]="i <= printed()"
+          [class.open]="openRow() === i"
+          (mouseenter)="hoverRow(i)"
+          (mouseleave)="hoverRow(-1)"
+        >
+          <button
+            class="row-main"
+            type="button"
+            [attr.aria-expanded]="openRow() === i"
+            [attr.aria-controls]="'tape-why-' + i"
+            (focus)="focusRow(i)"
+            (blur)="focusRow(-1)"
+            (click)="toggleRow(i)"
+            (keydown.escape)="focusRow(-1)"
+          >
+            <span class="time num">{{ row.time }}</span>
+            <span class="event">{{ row.event }}</span>
+            <span class="instr">
+              @if (row.side) {
+                <app-side-tag [side]="row.side" />
+              }
+              @if (row.ticker) {
+                <span class="ticker-tag">{{ row.ticker }}</span>
+              }
+            </span>
+            <span class="figs">
+              @if (row.qty) {
+                <span class="qty num">{{ row.qty }}</span>
+                <span class="at" aria-hidden="true">at</span>
+                <span class="price num">{{ row.price }}</span>
+              }
+            </span>
+            <span class="detail">{{ row.detail }}</span>
+          </button>
+          <p class="why" [id]="'tape-why-' + i" [hidden]="openRow() !== i">{{ row.explain }}</p>
         </li>
       }
     </ol>
@@ -129,6 +196,21 @@
 
   <section class="path" aria-labelledby="path-title">
     <h2 id="path-title" class="path-title">How a strategy moves</h2>
+    <!-- The logo's line as the route: flat in the lab, a step and 20 paper
+         days, the climb to live. Drawn as it scrolls in; fully drawn by default. -->
+    <svg
+      class="route"
+      viewBox="0 0 300 44"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path class="route-line" d="M0 42 H100 L104 28 H200 L292 2" />
+      <path
+        class="route-days"
+        d="M110 32v4M114.5 32v4M119 32v4M123.5 32v4M128 32v4M132.5 32v4M137 32v4M141.5 32v4M146 32v4M150.5 32v4M155 32v4M159.5 32v4M164 32v4M168.5 32v4M173 32v4M177.5 32v4M182 32v4M186.5 32v4M191 32v4M195.5 32v4"
+      />
+    </svg>
     <ol class="stages">
       <li class="stage">
         <h3>Lab</h3>

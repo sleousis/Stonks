@@ -45,7 +45,7 @@ const STATUSES = ['running', 'ok', 'partial', 'error'] as const;
         <h2 id="runs-title">
           Data updates
           @if (page(); as p) {
-            <span class="count"
+            <span class="count num"
               >{{ p.total }}
               <span class="visually-hidden">{{ p.total === 1 ? 'update' : 'updates' }}</span></span
             >

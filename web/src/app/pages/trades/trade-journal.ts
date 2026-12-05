@@ -57,7 +57,6 @@ export const JOURNAL_PAGE_SIZE = 25;
           <app-loading-state label="Loading the costs" [rows]="6" />
         } @else if (page.items.length === 0) {
           <app-empty-state
-            icon="orders"
             title="No trades yet"
             message="Costs appear after the first filled order."
           >
@@ -78,7 +77,7 @@ export const JOURNAL_PAGE_SIZE = 25;
             <ng-template appCell="ticker" [appCellOf]="page.items" let-o>
               <span class="ticker-cell">
                 <app-side-tag [side]="o.side" />
-                <a [routerLink]="['/orders', o.client_id]">{{ o.ticker }}</a>
+                <a class="ticker" [routerLink]="['/orders', o.client_id]">{{ o.ticker }}</a>
               </span>
             </ng-template>
             <ng-template appCell="status" [appCellOf]="page.items" let-o>

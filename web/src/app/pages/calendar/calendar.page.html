@@ -134,7 +134,7 @@
           <h2 id="cal-events-title">
             {{ tabTitle() }}
             @if (shown().hasValue()) {
-              <span class="count">{{ eventCount() }}</span>
+              <span class="count num">{{ eventCount() }}</span>
             }
           </h2>
           @if (tab() !== 'all') {
@@ -149,7 +149,6 @@
         <div class="section-body">
           @if (!query()) {
             <app-empty-state
-              icon="search"
               title="Name some tickers"
               message="Type the tickers whose events you want, then show them."
             />
@@ -210,7 +209,9 @@
                     [pageSize]="50"
                   >
                     <ng-template appCell="ticker" [appCellOf]="v.earnings" let-e>
-                      <a class="ticker-link" [routerLink]="['/charts', e.ticker]">{{ e.ticker }}</a>
+                      <a class="ticker-link ticker" [routerLink]="['/charts', e.ticker]">{{
+                        e.ticker
+                      }}</a>
                     </ng-template>
                   </app-data-table>
                 }
@@ -224,7 +225,9 @@
                     [pageSize]="50"
                   >
                     <ng-template appCell="ticker" [appCellOf]="v.dividends" let-d>
-                      <a class="ticker-link" [routerLink]="['/charts', d.ticker]">{{ d.ticker }}</a>
+                      <a class="ticker-link ticker" [routerLink]="['/charts', d.ticker]">{{
+                        d.ticker
+                      }}</a>
                     </ng-template>
                   </app-data-table>
                 }
@@ -249,7 +252,9 @@
                     [pageSize]="50"
                   >
                     <ng-template appCell="ticker" [appCellOf]="filings" let-f>
-                      <a class="ticker-link" [routerLink]="['/charts', f.ticker]">{{ f.ticker }}</a>
+                      <a class="ticker-link ticker" [routerLink]="['/charts', f.ticker]">{{
+                        f.ticker
+                      }}</a>
                     </ng-template>
                     <ng-template appCell="url" [appCellOf]="filings" let-f>
                       @if (safeUrl(f.url); as href) {
@@ -289,7 +294,7 @@
                         <div class="what">
                           <p class="title">
                             @if (e.ticker) {
-                              <a class="ticker-link" [routerLink]="['/charts', e.ticker]">{{
+                              <a class="ticker-link ticker" [routerLink]="['/charts', e.ticker]">{{
                                 e.title
                               }}</a>
                             } @else {
@@ -343,7 +348,7 @@
               @if (eventCount() > limit()) {
                 <div class="more">
                   <button type="button" class="btn" (click)="showMore()">Show more</button>
-                  <span class="muted num">{{ limit() }} of {{ eventCount() }}</span>
+                  <span class="muted num-text">{{ limit() }} of {{ eventCount() }}</span>
                 </div>
               }
             }

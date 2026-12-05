@@ -133,7 +133,7 @@ const COLUMNS: TableColumn<DemoPositionView>[] = [
       <section class="page-section section-flush" aria-labelledby="demo-holdings">
         <header class="section-head">
           <h2 id="demo-holdings">
-            Holdings <span class="count">{{ d.positions?.length ?? 0 }}</span>
+            Holdings <span class="count num">{{ d.positions?.length ?? 0 }}</span>
           </h2>
         </header>
         <app-data-table

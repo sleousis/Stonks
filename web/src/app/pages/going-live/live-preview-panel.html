@@ -71,7 +71,7 @@
           <ul class="dropped">
             @for (a of dropped(); track $index) {
               <li>
-                <strong>{{ a.ticker }}</strong> ({{ a.side }}): {{ a.reason }}
+                <strong class="ticker">{{ a.ticker }}</strong> ({{ a.side }}): {{ a.reason }}
               </li>
             }
           </ul>

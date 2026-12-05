@@ -290,7 +290,7 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
           <h2 id="sessions-title">
             Research sessions
             @if (page(); as p) {
-              <span class="count"
+              <span class="count num"
                 >{{ p.total }}
                 <span class="visually-hidden">{{
                   p.total === 1 ? 'session' : 'sessions'
@@ -314,7 +314,6 @@ export function buildResearchStart(f: ResearchForm): ResearchStart {
           } @else if (page(); as p) {
             @if (p.items.length === 0) {
               <app-empty-state
-                icon="doc"
                 title="No research sessions yet"
                 message="Start one with the form here, or ask the assistant in the chat to research a goal."
               />

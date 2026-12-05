@@ -38,7 +38,7 @@ import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welc
         <div class="text">
           <div class="title-row">
             <h2 id="setup-title" class="title">Get set up</h2>
-            <span class="num progress">{{ progress() }}</span>
+            <span class="progress">{{ progress() }}</span>
           </div>
           <p class="line">Next: {{ next() }}.</p>
         </div>
@@ -88,6 +88,7 @@ import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welc
     .progress {
       color: var(--muted);
       font-size: var(--text-sm);
+      font-variant-numeric: tabular-nums;
     }
     .line {
       color: var(--ink-2);

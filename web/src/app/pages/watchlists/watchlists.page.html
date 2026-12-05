@@ -16,7 +16,6 @@
       <app-loading-state label="Loading your lists" [rows]="4" />
     } @else if (lists.value().length === 0) {
       <app-empty-state
-        icon="doc"
         compact
         title="No lists yet"
         message="Use New list to save tickers by hand, or from an index, a universe or another list. Today and the charts can then show only them."
@@ -102,8 +101,8 @@
                   <thead>
                     <tr>
                       <th scope="col">Ticker</th>
-                      <th scope="col" class="num">Last</th>
-                      <th scope="col" class="num">Day</th>
+                      <th scope="col" class="end">Last</th>
+                      <th scope="col" class="end">Day</th>
                       <th scope="col" class="spark-col">Last 60 days</th>
                       <th scope="col"><span class="visually-hidden">Open</span></th>
                     </tr>
@@ -115,7 +114,7 @@
                       <tr>
                         <th scope="row" class="ticker-cell">
                           <a
-                            class="ticker-link"
+                            class="ticker-link ticker"
                             [routerLink]="['/charts', t]"
                             [attr.aria-label]="'Chart of ' + t"
                             >{{ t }}</a
@@ -169,7 +168,6 @@
                 }
               } @else {
                 <app-empty-state
-                  icon="doc"
                   compact
                   title="No tickers in this list"
                   message="Edit the list to add the tickers you follow."

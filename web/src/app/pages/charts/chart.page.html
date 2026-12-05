@@ -55,7 +55,7 @@
       [attr.aria-expanded]="layersOpen()"
       (click)="layersOpen.set(!layersOpen())"
     >
-      Layers <span class="layers-count num">{{ layersOn() }} on</span>
+      Layers <span class="layers-count num-text">{{ layersOn() }} on</span>
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" />
       </svg>
@@ -113,7 +113,6 @@
 
 @if (!symbol()) {
   <app-empty-state
-    icon="search"
     title="Pick a ticker"
     message="Type a ticker above, or pick one of your lists to jump between its tickers."
   >
@@ -240,9 +239,9 @@
             <thead>
               <tr>
                 <th scope="col">Ticker</th>
-                <th scope="col" class="num">Change</th>
-                <th scope="col" class="num">Worst drawdown</th>
-                <th scope="col" class="num">Sharpe</th>
+                <th scope="col" class="end">Change</th>
+                <th scope="col" class="end">Worst drawdown</th>
+                <th scope="col" class="end">Sharpe</th>
               </tr>
             </thead>
             <tbody>
@@ -306,7 +305,7 @@
           <h2 id="fills-title">
             Your fills
             @if (fills().length) {
-              <span class="count">{{ fills().length }}</span>
+              <span class="count num">{{ fills().length }}</span>
             }
           </h2>
         </header>
@@ -345,7 +344,7 @@
           <h2 id="signals-title">
             Strategy signals
             @if (signals().length) {
-              <span class="count">{{ signals().length }}</span>
+              <span class="count num">{{ signals().length }}</span>
             }
           </h2>
         </header>

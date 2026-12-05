@@ -7,7 +7,6 @@
 
 @if (missing()) {
   <app-empty-state
-    icon="search"
     title="We could not find this order"
     message="The link may be wrong, or the order belongs to another portfolio."
   >
@@ -26,7 +25,7 @@
         <app-side-tag [side]="e.side" />
         <h2 id="ticket-title" class="ticket-title">
           <span class="mono">{{ e.ticker }}</span>
-          <span class="muted num">{{ e.quantity | num }} shares</span>
+          <span class="muted num-text">{{ e.quantity | num }} shares</span>
         </h2>
         <span class="head-end">
           @let st = statusView(e.status);
@@ -55,7 +54,7 @@
         </div>
         <div>
           <dt>Filled</dt>
-          <dd class="num mono">
+          <dd class="num-text">
             {{ s?.filled_quantity ?? 0 | num }} of {{ s?.ordered_quantity ?? e.quantity | num }}
           </dd>
         </div>
@@ -69,7 +68,6 @@
         </p>
         @if (!s) {
           <app-empty-state
-            icon="orders"
             title="No cost yet"
             message="The cost shows once the order fills and the next session's prices arrive."
           />
@@ -155,7 +153,7 @@
         <h2 id="notes-title">
           Notes
           @if (e.notes.length) {
-            <span class="count">{{ e.notes.length }}</span>
+            <span class="count num">{{ e.notes.length }}</span>
           }
         </h2>
       </header>

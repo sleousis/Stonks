@@ -48,7 +48,6 @@ const PAGE_SIZE = 25;
         <app-loading-state label="Loading firings" [rows]="3" />
       } @else if (p.items.length === 0) {
         <app-empty-state
-          icon="inbox"
           title="No firings yet"
           message="Alerts are checked after each day's prices arrive. A firing shows here and in your feed."
         />
@@ -66,7 +65,7 @@ const PAGE_SIZE = 25;
             (pageChange)="offset.set($event.offset)"
           >
             <ng-template appCell="ticker" [appCellOf]="p.items" let-e>
-              <a class="cell-link" [routerLink]="['/charts', e.ticker]">{{ e.ticker }}</a>
+              <a class="cell-link ticker" [routerLink]="['/charts', e.ticker]">{{ e.ticker }}</a>
             </ng-template>
           </app-data-table>
         }

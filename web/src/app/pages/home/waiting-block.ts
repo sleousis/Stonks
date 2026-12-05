@@ -61,7 +61,7 @@ export function waitingLine(tickets: number, suggested: number): string {
                 <span class="order">
                   <app-side-tag [side]="t.side" />
                   <span class="num">{{ qty(t.quantity) }}</span>
-                  <strong>{{ t.ticker }}</strong>
+                  <strong class="ticker">{{ t.ticker }}</strong>
                   <app-mode-stamp size="sm" [live]="isLive(t)" [stage]="stageOf(t)" />
                 </span>
                 <span class="about num" [class.brass]="isLive(t)">

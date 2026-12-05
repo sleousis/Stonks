@@ -72,7 +72,7 @@ export function scoreText(score: number | null | undefined): string {
         <h2 id="ledger-title">
           Lab history
           @if (page(); as p) {
-            <span class="count"
+            <span class="count num"
               >{{ p.total }}
               <span class="visually-hidden">{{ p.total === 1 ? 'run' : 'runs' }}</span></span
             >

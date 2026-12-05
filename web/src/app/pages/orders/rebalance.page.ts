@@ -399,7 +399,6 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
         </ul>
       } @else if (parents.hasValue()) {
         <app-empty-state
-          icon="orders"
           title="No orders sent in parts"
           message="A large order Stonks sends in smaller parts through the day shows here."
         />

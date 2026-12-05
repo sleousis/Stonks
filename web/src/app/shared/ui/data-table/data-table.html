@@ -47,6 +47,7 @@
               [attr.data-label]="col.label"
               [class.end]="alignEnd(col)"
               [class.num]="isFigure(col)"
+              [class.ticker]="isTickerCell(col)"
               [class.cell-title]="col.mobile === 'title'"
               [class.cell-figure]="col.mobile === 'figure'"
               [class.cell-inline]="col.mobile === 'inline'"

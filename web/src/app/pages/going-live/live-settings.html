@@ -34,8 +34,14 @@
               class="headline-figure allocation-figure"
               data-testid="allocation-figure"
               [class.brass]="realMoney()"
-              >{{ allocationText(a) }}</span
             >
+              @if (a.amount === null) {
+                {{ allocationText(a) }}
+              } @else {
+                @let parts = allocationParts(a);
+                <app-flap-figure [value]="parts[0]" [minor]="parts[1]" />
+              }
+            </span>
             @if (a.amount === null) {
               <p class="warn-text callout" data-tone="warn">
                 Nothing opens in this account until you set an amount. At the Real money stages this

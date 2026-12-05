@@ -131,7 +131,6 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
               } @else if (listChoices().length === 0) {
                 <app-empty-state
                   compact
-                  icon="doc"
                   title="No lists yet"
                   message="Make a list of your own tickers, then add it here in one step."
                 />
@@ -154,7 +153,6 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
               } @else if (indexChoices().length === 0) {
                 <app-empty-state
                   compact
-                  icon="search"
                   [title]="find() ? 'No index matches' : 'No indices yet'"
                   [message]="
                     find()
@@ -178,7 +176,6 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
               } @else if (universeChoices().length === 0) {
                 <app-empty-state
                   compact
-                  icon="search"
                   [title]="find() ? 'No universe matches' : 'No universes yet'"
                   [message]="
                     find() ? 'Try a shorter name.' : 'Universes are made on the Data page.'
@@ -208,7 +205,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
                   @if (c.kind !== 'lists' && c.name !== c.id) {
                     <span class="src-id">{{ c.id }}</span>
                   }
-                  <span class="src-count num">
+                  <span class="src-count num-text">
                     @if (c.count !== null) {
                       {{ countLabel(c.count) }}
                     } @else if (c.fetches) {

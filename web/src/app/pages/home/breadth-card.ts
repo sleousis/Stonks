@@ -29,7 +29,7 @@ export function aboveText(a: Breadth['above_50']): string {
       <header class="section-head">
         <h2 id="home-breadth">Market breadth</h2>
         @if (asOf(); as day) {
-          <span class="as-of num">{{ day }}</span>
+          <span class="as-of num-text">{{ day }}</span>
         }
       </header>
       @if (breadth.error(); as err) {
@@ -51,7 +51,7 @@ export function aboveText(a: Breadth['above_50']): string {
               <span class="bar up" [style.flex-grow]="v.advancers || 0.0001"></span>
               <span class="bar down" [style.flex-grow]="v.decliners || 0.0001"></span>
             </div>
-            <p class="split-labels num" aria-hidden="true">
+            <p class="split-labels num-text" aria-hidden="true">
               <span class="gain">{{ upWord() }}</span>
               <span class="loss">{{ downWord() }}</span>
             </p>
@@ -195,8 +195,8 @@ export function aboveText(a: Breadth['above_50']): string {
     .of {
       margin: 0 var(--space-2) 0 var(--space-1);
       color: var(--muted);
-      font-family: var(--font-mono);
       font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
     }
     .meaning {
       display: block;
@@ -242,7 +242,7 @@ export class BreadthCard {
   });
   /** "60%", or a dash when no stock has the average yet. */
   protected pct(a: Breadth['above_50']): string {
-    return a.pct == null ? 'n/a' : formatPercent(a.pct, { digits: 0 });
+    return a.pct == null ? '–' : formatPercent(a.pct, { digits: 0 });
   }
   /** "300 of 500", or why there is no share yet. */
   protected ofText(a: Breadth['above_50']): string {

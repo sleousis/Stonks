@@ -74,7 +74,7 @@ export function draftSource(source: OrderDraftView['source']): string {
               <span class="ticket-kind" [id]="'draft-' + d.id">
                 <span class="verb">{{ d.side === 'buy' ? 'Buy' : 'Sell' }}</span>
                 <span class="num">{{ num(d.quantity) }}</span>
-                <strong class="num">{{ d.ticker }}</strong>
+                <strong class="ticker">{{ d.ticker }}</strong>
               </span>
               <app-mode-stamp [live]="isLive(d)" />
             </p>

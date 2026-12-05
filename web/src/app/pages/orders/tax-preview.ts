@@ -61,9 +61,9 @@ export function worthShowing(p: TaxPreviewView): boolean {
             <thead>
               <tr>
                 <th scope="col">Bought</th>
-                <th scope="col" class="num">Shares</th>
+                <th scope="col" class="end">Shares</th>
                 <th scope="col">Held</th>
-                <th scope="col" class="num">Gain</th>
+                <th scope="col" class="end">Gain</th>
               </tr>
             </thead>
             <tbody>

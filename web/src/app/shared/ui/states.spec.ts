@@ -62,6 +62,16 @@ describe('shared states', () => {
     expect(fixture.componentInstance.retries).toBe(1);
   });
 
+  it('empty: blank board rows led by the rising line, never an icon', () => {
+    const { el } = render();
+    const empty = el.querySelector('app-empty-state')!;
+    const board = empty.querySelector('.board')!;
+    expect(board.getAttribute('aria-hidden')).toBe('true');
+    expect(board.querySelector('app-brand-mark')!.getAttribute('data-mode')).toBe('line');
+    expect(board.querySelectorAll('.row')).toHaveLength(2);
+    expect(board.querySelectorAll('.row')[0].querySelectorAll('.cell')).toHaveLength(10);
+  });
+
   it('empty: compact lowers the floor when it is all a panel holds', () => {
     const fixture = TestBed.createComponent(EmptyState);
     fixture.componentRef.setInput('title', 'Nothing yet');
@@ -71,5 +81,6 @@ describe('shared states', () => {
     fixture.componentRef.setInput('compact', true);
     fixture.detectChanges();
     expect(el.classList).toContain('compact');
+    expect(el.querySelectorAll('.board .row')).toHaveLength(1);
   });
 });

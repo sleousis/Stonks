@@ -61,7 +61,7 @@ When the backend changes a route: `uv run python -m stonks.api.openapi` (writes
   client, so interceptors apply). Never edit it; ESLint and Prettier skip it.
 - TradingView Lightweight Charts, behind the `ChartEngine` seam.
 - `@angular/service-worker` for the app-shell cache and Web Push.
-- Geist and Geist Mono, self-hosted variable woff2 files in `src/styles/fonts/` (see [Identity](#identity)).
+- Archivo and Martian Mono, self-hosted woff2 files in `public/fonts/` (see [Identity](#identity)).
 - Vitest (Angular's default runner) with jsdom; ESLint; Prettier.
 
 ## Folders
@@ -1688,8 +1688,8 @@ which admins also see without a single recipient.
 ## Identity
 
 The console is a daily trading tool with a calm pro look: an ink chrome bar
-across the top, flat surfaces, one cobalt accent, Geist for the interface
-and Geist Mono for every figure. No cards: a section is a title on a 2px
+across the top, flat surfaces, one cobalt accent, Archivo for the interface
+(Expanded for headlines) and Martian Mono for every figure. No cards: a section is a title on a 2px
 ink rule, with 1px hairlines between its rows.
 
 ```mermaid
@@ -1803,13 +1803,20 @@ Some pages put it together like this. Insights has a summary strip, the money as
   passed in green with a check, on trial in accent with a clock, retired
   muted with a dash, warnings orange, failures red with a cross, work in
   progress with a turning ring, a halt solid red.
-- **States** (`states.ts`): empty is left-aligned with a 40px sunk squircle,
-  a title, one sentence and one action. Loading is skeleton rows in the
+- **States** (`states.ts`): empty is left-aligned: board rows of faint
+  dashes led by the rising line, a title in Archivo Expanded 800, one
+  sentence and one action. Loading is skeleton rows in the
   final shape. An error is the error band with the plain sentence and Try
   again.
+- **Tickers:** `.ticker` (Martian Mono, semibold, one line) on every ticker.
+  The data table sets it on `ticker` columns itself (`ticker: true` for
+  another key); a cell template puts it on its own ticker element. Words
+  stay in Archivo: headers over figure columns use `.end`, not `.num`.
 - **Figures:** `.num` everywhere, `.stat-figure` (22px), `.headline-figure`
-  (52px, 40 on phones, wrap cents in `.minor`), `.figure` (older, mono, no
-  size).
+  (52px, 40 on phones), `.figure` (older, mono, no size). The headline
+  figure itself is `<app-flap-figure [value] [minor] [label]>`: split-flap
+  board cells sized from the font size, `ink` for dark cells on the chrome.
+  Only for headline figures, never in tables or lists.
 - **Charts:** the equity area is a 2px accent line over a 16% to 0 fill with
   dotted gridlines and mono axes. Live portfolios draw in brass.
 
@@ -1849,13 +1856,16 @@ their own:
 
 **Motion.** Short and purposeful: hover and press 150ms, menus 160ms (scale
 and fade), a page enters in 320ms (fade and a 6px rise), the tab underline
-slides (transform only), the headline figure counts up, countdowns tick.
+slides (transform only), the headline figure flips its changed digits
+(90ms fold, 90ms land, 25ms stagger; a 120ms crossfade under reduced
+motion), countdowns tick.
 Everything stops under `prefers-reduced-motion`.
 
-**Empty states.** `<app-empty-state>` takes an `icon` (`chart`, `orders`,
-`inbox`, `check`, `search`, `plug`, `pause`, `doc`) for what would fill the
-space, and `tone="good"` for all-clear news ("Trading is not halted", "No
-failed trading runs"), which tints the glyph green.
+**Empty states.** `<app-empty-state>` draws board rows waiting for the
+first print (each cell a faint dash in the hair colour), led by the Ticket's
+rising line, never an icon. `compact` keeps
+one row. `tone="good"` is for all-clear news ("Trading is not halted", "No
+failed trading runs") and turns the line green.
 
 **Tab rows.** The workspace tabs and `<app-page-tabs>` fade an edge only
 while tabs hide past it. The workspace row also shows a small arrow on that
@@ -1876,18 +1886,21 @@ A few `--radius-*` and type aliases remain, and new code uses the new names.
 | Accent | `--accent` (you or Stonks acting: primary buttons, current tab, picked option, the portfolio curve), `--accent-soft`, `--accent-line`, `--on-accent` |
 | Meaning | `--up`, `--down`, `--warn` (orange), each with `-soft`. `--on-down`. `--brass` (text) and `--brass-fill` with `--on-brass`, `--brass-soft`: real money only. `--halt`, `--halt-band`, `--halt-rule`, `--on-halt`, `--on-halt-muted` |
 | Chrome | `--chrome`, `--chrome-2`, `--chrome-rule`, `--chrome-ink`, `--chrome-muted`, `--chrome-accent`, `--chrome-stop`, `--chrome-stop-line` |
-| Type | `--font-sans` (Geist), `--font-mono` (Geist Mono). `--text-2xs` 11 (stamps), `xs` 12, `sm` 12.5, `md` 13.5 (cells), `body` 14, `lead` 15 (standfirst), `section` 17, `stat` 22, `title` 34 (26 on phones), `figure` 52 (40 on phones). `--weight-regular` 400, `medium` 500, `label` 550, `semibold` 600, `bold` 650, `title` 680. `--tracking-title`, `-section`, `-figure`, `-stamp` |
+| Type | `--font-sans` (Archivo), `--font-display` (Archivo Expanded, with `--stretch-display`), `--font-figure` (Archivo Condensed), `--font-mono` (Martian Mono, `--mono-scale` 0.92em for inline figures). `--text-2xs` 11 (stamps), `xs` 12, `sm` 12.5, `md` 13.5 (cells), `body` 14, `lead` 15 (standfirst), `section` 17, `stat` 22, `title` 34 (26 on phones), `figure` 52 (40 on phones). `--weight-regular` 400, `medium` 500, `label` 550, `semibold` 600, `bold` 650, `title` 800, `display` 800, `figure` 700. `--tracking-title`, `-section`, `-figure`, `-stamp` |
 | Space | `--space-1`…`--space-10` = 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. `--gutter` 32 (24 tablet, 16 phone), `--section-gap` 40 (28 phone), `--column-gap` 56 |
 | Radius | `--r-stamp` 3, `--r-tag` 4 (side and ticker tags, checkboxes), `--r-ctl` 6 (buttons, inputs, segmented), `--r-sheet` 10 (sheets, menus, dialogs, bands, callouts, palette), `--r-avatar` 10, `--r-pill` (chips, pills, switch, badges). Sections and tables are square |
 | Size | `--control-h` 36, `--control-h-compact` 32, `--input-h` 40 (44 on phones), `--touch-min` 44, `--row-h` 52, `--row-h-2` 60, `--chrome-h` 56, `--rail-h` 48, `--bottom-nav-h` 64, `--content-max` 1440 |
 | Elevation | Flat. `--shadow-overlay` on overlays only |
 | Layers | `--z-sticky` 20, `--z-menu` 40, `--z-sheet` 60, `--z-palette` 70, `--z-toast` 80, `--z-skip` 90 |
-| Motion | `--ease-out`, `--dur-fast` 150ms, `--dur-menu` 160ms, `--dur-page` 320ms, `--dur-count` 700ms. All 0 under reduced motion |
+| Motion | `--ease-out`, `--dur-fast` 150ms, `--dur-menu` 160ms, `--dur-page` 320ms, `--dur-count` 700ms, `--dur-flap` 90ms. All 0 under reduced motion (the flap figure keeps a 120ms crossfade) |
 
-Fonts are self-hosted variable woff2 files in `web/src/styles/fonts/`
-(Geist and Geist Mono, Latin and Latin Extended, OFL in `GEIST-OFL.txt`),
-declared in `styles.scss`, so they work offline and under the content
-policy.
+Fonts are self-hosted woff2 files in `web/public/fonts/`: four cuts of the
+official Archivo and Martian Mono variable fonts (Archivo text, Expanded and
+Condensed, Martian Mono), Latin and Latin Extended, built by
+`web/scripts/brand-fonts.py`, OFL in `ARCHIVO-OFL.txt` and
+`MARTIAN-MONO-OFL.txt`. They are declared in `styles.scss` with
+size-adjusted local fallbacks so the swap moves nothing, and they work
+offline and under the content policy.
 
 Global styles are partials under `web/src/styles/`: `_base.scss` (type,
 figures, global states), `_controls.scss` (buttons, fields, pills),
@@ -1980,7 +1993,7 @@ automate it.
   16px text so iOS does not zoom.
 - Motion is limited to hover and press, menus and sheets opening, the page
   rise, the tab underline, toast rise, the loading shimmer, the
-  headline count-up, the countdowns and the fills tape, all off under
+  headline figure's flip, the countdowns and the fills tape, all off under
   `prefers-reduced-motion` (a global rule also stops any stray
   animation or transition). Forced-colours mode keeps the focus ring.
 - Help tips open on click or tap, never on hover alone.
@@ -2021,9 +2034,10 @@ What keeps it there:
   inlining is off: its loader is an inline script the policy would block.
 - The command palette, shortcut sheet, step-up prompt and kill sheet are
   `@defer`red until first use (the kill sheet on idle).
-- Geist (28 kB) and Geist Mono (31 kB) load as Latin variable files; the
-  Latin Extended files (15 and 13 kB) load only for pages that need them
-  (`unicode-range`).
+- Archivo text (30 kB) and Martian Mono (16 kB) are preloaded as Latin
+  files; Archivo Expanded (22 kB) and Condensed (14 kB) load when a page
+  shows a headline or a headline figure, and the Latin Extended files only
+  for pages that need them (`unicode-range`).
 - Nothing jumps as data arrives: the strip holds its phase and trading run
   slots until the schedule is read (`TradingDayService.settled`), Today's
   blotter waits for it too, the setup card holds its place while the guide

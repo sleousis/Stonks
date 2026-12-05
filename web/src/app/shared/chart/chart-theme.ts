@@ -16,7 +16,7 @@ export const CHART_FALLBACK = {
   warn: '#a14a00', // --warn
   brass: '#8a5f0c', // --brass
   violet: '#6a3fa0', // --chart-violet
-  mono: "'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace", // --font-mono
+  mono: "'Martian Mono', 'Martian Mono Fallback', ui-monospace, monospace", // --font-mono
 } as const;
 
 /**

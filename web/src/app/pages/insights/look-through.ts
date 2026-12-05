@@ -126,8 +126,8 @@ export function lookThroughRows(
             <thead>
               <tr>
                 <th scope="col">{{ listLabel() }}</th>
-                <th scope="col" class="num">Value</th>
-                <th scope="col" class="num">Weight</th>
+                <th scope="col" class="end">Value</th>
+                <th scope="col" class="end">Weight</th>
               </tr>
             </thead>
             <tbody>

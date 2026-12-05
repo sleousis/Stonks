@@ -43,6 +43,12 @@ export interface TableColumn<T> {
   display?: (row: T) => string;
   /** Defaults to `end` for numeric formats. */
   align?: 'start' | 'end';
+  /**
+   * The column holds a ticker: the cell is set in Martian Mono (`.ticker`).
+   * Defaults to true for the `ticker` key. A cell template marks its own
+   * ticker element with `class="ticker"` instead.
+   */
+  ticker?: boolean;
   /** Defaults to true. */
   sortable?: boolean;
   /** Colour numbers by sign (gain/loss). */
@@ -223,6 +229,11 @@ export class DataTable<T extends object> {
   /** Numbers, dates and times are set in the mono figure face. */
   protected isFigure(col: TableColumn<T>): boolean {
     return this.isNumeric(col) || col.format === 'date' || col.format === 'datetime';
+  }
+
+  /** Plain ticker cells get the shared `.ticker` face; templates set their own. */
+  protected isTickerCell(col: TableColumn<T>): boolean {
+    return (col.ticker ?? col.key === 'ticker') && !this.cellTemplates().has(col.key);
   }
 
   protected alignEnd(col: TableColumn<T>): boolean {

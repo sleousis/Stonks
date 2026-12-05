@@ -1,0 +1,68 @@
+// The landing page's Order flow layer and its still frame. A second
+// stylesheet of LandingPage (styleUrls), kept apart so each stays under
+// the 8 kB component style budget.
+
+// Order flow layer ------------------------------------------------------------
+// Behind the hero, above the page ground. The script sizes it to stop at the
+// tape and puts the canvas in it; the SVG is the still frame.
+.flow {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0;
+  height: var(--flow-h, 100%);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  // Drawn up to Now as the day replays.
+  clip-path: inset(0 calc(100% - var(--flow-head, 100%)) 0 0);
+  transition: opacity 600ms var(--ease-out);
+
+  .gl-on & {
+    opacity: 0;
+  }
+}
+
+.still-line {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 1.6;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+
+.still-future,
+.still-tick {
+  stroke: color-mix(in srgb, var(--ink) 30%, transparent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.still-future {
+  stroke: color-mix(in srgb, var(--ink) 16%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+  opacity: 0;
+
+  .settled & {
+    opacity: 1;
+  }
+}
+
+.still-tick {
+  opacity: 0;
+
+  &.on {
+    opacity: 1;
+  }
+
+  &.halt {
+    stroke: var(--halt);
+  }
+}

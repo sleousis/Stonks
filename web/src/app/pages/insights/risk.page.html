@@ -15,7 +15,7 @@
           <h2 id="limits-title">
             Against the limits
             @if (limited().length) {
-              <span class="count">{{ limited().length }}</span>
+              <span class="count num">{{ limited().length }}</span>
             }
           </h2>
         </header>
@@ -253,7 +253,8 @@
         >
           <ng-template appCell="violation_95" [appCellOf]="hp.items" let-r>
             @if (r.violation_95 === null) {
-              <span class="muted">n/a</span>
+              <span class="muted" aria-hidden="true">–</span
+              ><span class="visually-hidden">Not available</span>
             } @else {
               {{ r.violation_95 ? 'Yes' : 'No' }}
             }

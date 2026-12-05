@@ -50,9 +50,9 @@ export function barTime(timestamp: string, interval: string): string {
         <h2 id="coverage-title">
           Coverage
           @if (ticker(); as t) {
-            <span class="count">{{ t }}</span>
+            <span class="count num">{{ t }}</span>
           } @else if (page(); as p) {
-            <span class="count">{{ p.total }} <span class="visually-hidden">series</span></span>
+            <span class="count num">{{ p.total }} <span class="visually-hidden">series</span></span>
           }
         </h2>
         @if (ticker()) {
@@ -90,7 +90,7 @@ export function barTime(timestamp: string, interval: string): string {
           <ng-template appCell="ticker" [appCellOf]="rows()" let-row>
             <button
               type="button"
-              class="pick"
+              class="pick ticker"
               [attr.aria-label]="'Chart ' + row.ticker + ' ' + row.interval"
               (click)="picked.emit({ ticker: row.ticker, interval: row.interval })"
             >

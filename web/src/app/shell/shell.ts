@@ -28,6 +28,7 @@ import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
+import { BrandLockup, BrandMark } from '../shared/ui/brand-mark';
 import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
 import { ConfirmDialog } from '../shared/ui/confirm-dialog';
@@ -58,6 +59,8 @@ import { WorkspaceTabs } from './workspace-tabs';
   imports: [
     RouterOutlet,
     RouterLink,
+    BrandMark,
+    BrandLockup,
     WorkspaceMenu,
     WorkspaceTabs,
     BottomNav,
