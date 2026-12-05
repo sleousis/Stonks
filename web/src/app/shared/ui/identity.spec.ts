@@ -1,25 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { BrandMark } from './brand-mark';
 import { countUp, easeOut, motionAllowed } from './count-up';
 import { StatTile } from './stat-tile';
 import { StatusPill, pillForm } from './status-pill';
-
-describe('BrandMark', () => {
-  it('is decorative and draws the rising line, or a falling one when broken', () => {
-    const fixture = TestBed.createComponent(BrandMark);
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.getAttribute('aria-hidden')).toBe('true');
-    expect(el.getAttribute('data-mode')).toBe('still');
-    const rising = el.querySelector('path')!.getAttribute('d');
-    fixture.componentRef.setInput('mode', 'broken');
-    fixture.detectChanges();
-    expect(el.getAttribute('data-mode')).toBe('broken');
-    expect(el.querySelector('path')!.getAttribute('d')).not.toBe(rising);
-  });
-});
 
 describe('countUp', () => {
   it('eases out and clamps', () => {

@@ -83,7 +83,6 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
       <app-loading-state label="Loading the behaviour report" [rows]="4" />
     } @else if (report.value().trades === 0) {
       <app-empty-state
-        icon="orders"
         title="No closed trades yet"
         message="Once you buy and sell by hand, or a broker sync brings trades in, your habits show here."
       >
@@ -208,9 +207,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
         <thead>
           <tr>
             <th scope="col"><span class="visually-hidden">Group</span></th>
-            <th scope="col" class="num">Trades</th>
-            <th scope="col" class="num">Win rate</th>
-            <th scope="col" class="num">P&amp;L</th>
+            <th scope="col" class="end">Trades</th>
+            <th scope="col" class="end">Win rate</th>
+            <th scope="col" class="end">P&amp;L</th>
           </tr>
         </thead>
         <tbody>

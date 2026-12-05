@@ -18,8 +18,8 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { baseCurrencyLine } from '../../shared/base-currency';
 import { autoRefresh } from '../../shared/auto-refresh';
-import { countUp } from '../../shared/ui/count-up';
 import { BrandMark } from '../../shared/ui/brand-mark';
+import { FlapFigure } from '../../shared/ui/flap-figure';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { NoBook } from '../../shared/ui/no-book';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
@@ -73,6 +73,7 @@ export { splitMoney } from '../../core/format/format';
   imports: [
     RouterLink,
     BrandMark,
+    FlapFigure,
     ModeStamp,
     NoBook,
     LoadingState,
@@ -106,8 +107,11 @@ export { splitMoney } from '../../core/format/format';
           />
         } @else {
           <p class="headline-figure value" [class.brass]="live()">
-            <span class="visually-hidden">Value </span>{{ figure()[0]
-            }}<span class="minor">{{ figure()[1] }}</span>
+            <app-flap-figure
+              [value]="figure()[0]"
+              [minor]="figure()[1]"
+              [label]="'Value ' + figure()[0] + figure()[1]"
+            />
           </p>
           @if (baseLine(); as line) {
             <p class="base">{{ line }}</p>
@@ -140,7 +144,7 @@ export { splitMoney } from '../../core/format/format';
           } @else {
             <!-- Holds the curve's place so the page does not jump when the second day lands. -->
             <div class="curve-empty">
-              <app-brand-mark [size]="24" />
+              <app-brand-mark mode="line" [size]="24" />
               <p class="hint">The value curve starts once the portfolio has two days of history.</p>
             </div>
           }
@@ -172,7 +176,7 @@ export { splitMoney } from '../../core/format/format';
               <!-- The one place Today says it (F41), in the vocabulary's words (F102). -->
               <p class="meter-head">
                 <span>Your paper days</span>
-                <span class="num">{{ m.done }} of {{ m.required }}</span>
+                <span class="num-text">{{ m.done }} of {{ m.required }}</span>
               </p>
               @if (m.ticks.length) {
                 <ol class="ticks" aria-hidden="true">
@@ -396,9 +400,9 @@ export class PortfolioCard {
       ? book.total_value_base
       : book.total_value;
   });
-  private readonly shown = countUp(() => this.total());
+  /** On board cells: the characters that change flip (no count-up). */
   protected readonly figure = computed(() => {
-    const v = this.shown();
+    const v = this.total();
     return splitMoney(v == null ? '' : formatMoney(v, { currency: this.currency() }));
   });
   /** The value in the base currency when it differs, or why it is missing. */

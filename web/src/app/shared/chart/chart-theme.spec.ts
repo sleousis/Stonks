@@ -9,7 +9,7 @@ describe('readChartTheme', () => {
     expect(theme.colors.gain).toBe('#0a7a52');
     expect(theme.colors.loss).toBe('#c22d2d');
     expect(theme.colors.brass).toBe('#8a5f0c');
-    expect(theme.font).toContain('Geist Mono');
+    expect(theme.font).toContain('Martian Mono');
   });
 
   it('reads the tokens of the current theme first', () => {

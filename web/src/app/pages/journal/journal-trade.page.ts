@@ -77,7 +77,6 @@ const STOP_SOURCES: Record<string, string> = {
 
     @if (missing()) {
       <app-empty-state
-        icon="search"
         title="This trade is not in your journal"
         message="The link may be wrong, or the trade belongs to another portfolio."
       >

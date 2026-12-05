@@ -51,6 +51,12 @@
                   "type": "anyComponentStyle",
                   "maximumWarning": "8kB",
                   "maximumError": "16kB"
+                },
+                {
+                  "type": "bundle",
+                  "name": "order-flow-scene",
+                  "maximumWarning": "560kB",
+                  "maximumError": "640kB"
                 }
               ],
               "outputHashing": "all",

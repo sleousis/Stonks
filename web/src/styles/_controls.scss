@@ -228,6 +228,7 @@ fieldset.group {
     color: var(--muted);
     // A mono field (a ticker) still shows its hint in the sans, like every field.
     font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
   }
 
   &:hover:not(:disabled) {

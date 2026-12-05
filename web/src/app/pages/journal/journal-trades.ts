@@ -40,7 +40,7 @@ const STATUSES: readonly SegmentOption<Status>[] = [
         <h2 id="trips-title">
           Trades
           @if (latest(); as p) {
-            <span class="count">{{ p.total }}</span>
+            <span class="count num">{{ p.total }}</span>
           }
         </h2>
         <app-segmented label="Show trades" [options]="statuses" [(value)]="status" />
@@ -56,7 +56,6 @@ const STATUSES: readonly SegmentOption<Status>[] = [
         <app-loading-state label="Loading your trades" [rows]="6" />
       } @else if (page.items.length === 0) {
         <app-empty-state
-          icon="orders"
           title="No trades yet"
           message="Each trade runs from the fill that opened it to the fill that closed it, and shows here once an order fills. R is the result in the risk you took to your first stop: +2R made twice what you risked."
         >
@@ -76,7 +75,7 @@ const STATUSES: readonly SegmentOption<Status>[] = [
         >
           <ng-template appCell="ticker" [appCellOf]="page.items" let-t>
             <a class="trade-link" [routerLink]="['/journal/trades', t.trade_id]"
-              >{{ t.ticker }}
+              ><span class="ticker">{{ t.ticker }}</span>
               <span class="muted">{{ t.side === 'short' ? 'short' : 'long' }}</span></a
             >
           </ng-template>

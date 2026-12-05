@@ -61,7 +61,7 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
       </ng-template>
       <ng-template appCell="limit_price" [appCellOf]="rows()" let-o>
         @if (o.stop_price !== null && o.stop_price !== undefined) {
-          <span class="num">Stop {{ money(o.stop_price) }}</span>
+          <span class="num-text">Stop {{ money(o.stop_price) }}</span>
         } @else if (o.limit_price !== null && o.limit_price !== undefined) {
           <span class="num">{{ money(o.limit_price) }}</span>
         } @else {

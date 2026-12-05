@@ -88,7 +88,7 @@ export function itemWords(item: DriftItemView): string {
         <div class="panel-head">
           <h2 id="reconcile-title">Broker reconciliation</h2>
           @if (driftCount(); as n) {
-            <span class="drift num">{{ n }} with drift</span>
+            <span class="drift num-text">{{ n }} with drift</span>
           }
         </div>
         <ul class="reports">
@@ -125,7 +125,7 @@ export function itemWords(item: DriftItemView): string {
                 </p>
               }
               @if (externalCount(r); as n) {
-                <p class="muted num">
+                <p class="muted num-text">
                   {{ n }} of your own holdings or orders in the account, kept apart.
                 </p>
               }

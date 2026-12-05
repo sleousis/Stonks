@@ -127,9 +127,8 @@ import { lastPreview } from './preview-memory';
           <header class="section-head">
             <h2 id="steps-title">Steps</h2>
             <div class="progress">
-              <span aria-live="polite"
-                ><span class="num">{{ doneCount() }}</span> of
-                <span class="num">{{ steps().length }}</span> done</span
+              <span class="num-text" aria-live="polite"
+                >{{ doneCount() }} of {{ steps().length }} done</span
               >
               <span
                 class="bar"

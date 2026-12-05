@@ -51,7 +51,7 @@
       <h2 id="list-title">
         Stored universes
         @if (universes.hasValue()) {
-          <span class="count">{{ universes.value().length }}</span>
+          <span class="count num">{{ universes.value().length }}</span>
         }
       </h2>
       @if (universes.hasValue() && universes.value().length) {
@@ -64,7 +64,7 @@
               [disabled]="!k.count && k.value !== 'all'"
               (click)="kindFilter.set(k.value)"
             >
-              {{ k.label }} <span class="count">{{ k.count }}</span>
+              {{ k.label }} <span class="count num">{{ k.count }}</span>
             </button>
           }
         </div>
@@ -81,7 +81,6 @@
         <app-loading-state label="Loading universes" [rows]="4" />
       } @else if (universes.value().length === 0) {
         <app-empty-state
-          icon="doc"
           title="No universes yet"
           message="Create one with New universe. Lab runs and the daily trading run can then use it."
         />

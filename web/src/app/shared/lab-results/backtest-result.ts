@@ -44,7 +44,7 @@ export function chartTime(timestamp: string, interval: string): string {
     @let r = result();
     <p class="meta muted">
       <span class="num">{{ r.strategy_id }}</span> · {{ r.interval }} bars ·
-      <span class="num">{{ r.start }} to {{ r.end }}</span>
+      <span class="num-text">{{ r.start }} to {{ r.end }}</span>
     </p>
     <div class="tiles" role="group" aria-label="Backtest metrics">
       <app-stat-tile

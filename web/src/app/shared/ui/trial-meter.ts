@@ -21,7 +21,7 @@ export const METER_TICKS = 20;
         <span class="tick" [class.on]="on"></span>
       }
     </span>
-    <span class="num words">{{ days() }} of {{ target() }}</span>
+    <span class="num-text words">{{ days() }} of {{ target() }}</span>
     <span class="visually-hidden">trial days</span>
   `,
   styles: `

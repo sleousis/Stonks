@@ -64,49 +64,36 @@
   min-width: 0;
 }
 
-// The brand: a 28px cobalt squircle with the rising line, and the word.
+// The brand: the Ticket in #4f61ff on the ink (`--brand`). Below desktop
+// the mark alone, so the workspace tabs keep the room; from desktop the
+// lockup with the outlined wordmark. Both are drawn at the same size, so the
+// ticket does not move across the breakpoint or when the app replaces the
+// boot screen (index.html).
 .chrome-brand {
+  --mark: var(--brand);
+  --lockup-mark: var(--brand);
+  --lockup-word: var(--chrome-ink);
+
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 10px;
   min-height: var(--touch-min);
-  margin-right: var(--space-1);
+  margin-right: var(--space-2);
+  border-radius: var(--r-ctl);
   color: var(--chrome-ink);
   text-decoration: none;
 
-  .brand-mark {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: var(--brand);
-
-    svg {
-      width: 16px;
-      height: 16px;
-    }
-
-    path {
-      fill: none;
-      stroke: #ffffff;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
+  .brand-lockup {
+    display: none;
   }
 
-  .wordmark {
-    font-size: 0.9375rem;
-    font-weight: var(--weight-bold);
-    letter-spacing: -0.02em;
-  }
-
-  // Below desktop the mark alone: the page tabs need the room.
-  @include bp.below-desktop {
-    .wordmark {
+  @include bp.from-desktop {
+    .brand-mark {
       display: none;
+    }
+
+    .brand-lockup {
+      display: inline-flex;
     }
   }
 }

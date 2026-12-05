@@ -37,7 +37,9 @@ const PAGE_SIZE = 10;
         <h2 id="search-title">
           Instruments
           @if (page(); as found) {
-            <span class="count">{{ found.total }} <span class="visually-hidden">found</span></span>
+            <span class="count num"
+              >{{ found.total }} <span class="visually-hidden">found</span></span
+            >
           }
         </h2>
       </div>
@@ -76,7 +78,6 @@ const PAGE_SIZE = 10;
         <app-loading-state label="Searching instruments" [rows]="5" />
       } @else if (p.items.length === 0) {
         <app-empty-state
-          icon="search"
           title="No instruments match"
           [message]="
             q() || assetClass()
@@ -99,7 +100,7 @@ const PAGE_SIZE = 10;
           <ng-template appCell="id" [appCellOf]="p.items" let-row>
             <button
               type="button"
-              class="pick"
+              class="pick ticker"
               [attr.aria-pressed]="selected() === row.id"
               [attr.aria-label]="'Show ' + row.id"
               (click)="picked.emit(row.id)"
@@ -143,7 +144,7 @@ export class InstrumentSearch {
   protected readonly page = keepLatest(this.list);
 
   protected readonly columns: TableColumn<InstrumentView>[] = [
-    { key: 'id', label: 'Ticker', mobile: 'title' },
+    { key: 'id', label: 'Ticker', mobile: 'title', ticker: true },
     { key: 'name', label: 'Name', wrap: true, mobile: 'inline' },
   ];
   /** "Stocks, US": the class and exchange under the name. */

@@ -80,6 +80,63 @@ describe('LandingPage', () => {
     );
   });
 
+  it('explains every tape row on hover and focus, one at a time', () => {
+    const el = render();
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('.tape .row'));
+    const why = (i: number) => el.querySelector<HTMLElement>(`#tape-why-${i}`)!;
+    const btn = (i: number) => rows[i].querySelector<HTMLButtonElement>('button.row-main')!;
+    // Closed by default, wired as disclosures.
+    rows.forEach((_, i) => {
+      expect(btn(i).getAttribute('aria-expanded')).toBe('false');
+      expect(btn(i).getAttribute('aria-controls')).toBe(`tape-why-${i}`);
+      expect(why(i).hidden).toBe(true);
+    });
+
+    rows[5].dispatchEvent(new Event('mouseenter'));
+    fixture.detectChanges();
+    expect(btn(5).getAttribute('aria-expanded')).toBe('true');
+    expect(why(5).hidden).toBe(false);
+    expect(why(5).textContent).toContain('held until a person clears it');
+
+    // Keyboard focus opens a row too; hover wins while it lasts.
+    btn(1).dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(why(1).hidden).toBe(true);
+    rows[5].dispatchEvent(new Event('mouseleave'));
+    fixture.detectChanges();
+    expect(why(5).hidden).toBe(true);
+    expect(why(1).hidden).toBe(false);
+
+    btn(1).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(why(1).hidden).toBe(true);
+  });
+
+  it('gives every sample row an explanation of the sample flow only', () => {
+    for (const row of SAMPLE_TAPE) {
+      expect(row.explain.length).toBeGreaterThan(20);
+      expect(row.explain).not.toMatch(/—|profit|return of|guarantee/i);
+    }
+  });
+
+  it('draws the background as decoration only, behind the hero', () => {
+    const el = render();
+    const flow = el.querySelector('.flow')!;
+    expect(flow.getAttribute('aria-hidden')).toBe('true');
+    // The test DOM has no motion support: the page stays as built, settled.
+    expect(el.querySelector('canvas')).toBeNull();
+    expect(el.querySelector('.strip .at-now')?.textContent).toMatch(/Now \d\d:\d\d/);
+  });
+
+  it('offers to replay the day', () => {
+    const el = render();
+    const replay = el.querySelector<HTMLButtonElement>('button.replay');
+    expect(replay?.textContent?.trim()).toBe('Replay the day');
+    replay!.click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.tape .row')).toHaveLength(SAMPLE_TAPE.length);
+  });
+
   it('keeps the sample tape in time order', () => {
     const times = SAMPLE_TAPE.map((r) => r.time);
     expect([...times].sort()).toEqual(times);

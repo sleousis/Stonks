@@ -6,8 +6,9 @@
 // 1. An ink chrome bar and session rail across the top, in both themes.
 // 2. Flat surfaces. Sections get a 2px ink rule on top and 1px hairlines
 //    between rows. One cobalt accent means "you or Stonks acting".
-// 3. Geist for the interface, Geist Mono for every figure (`.num`), and
-//    Archivo Narrow (`--font-figure`) for headline figures only.
+// 3. Archivo for the interface, Archivo Expanded for headlines and the
+//    wordmark, Martian Mono for every figure (`.num`), tickers and stamps,
+//    and Archivo Condensed (`--font-figure`) for headline figures only.
 // 4. Brass means real money: the LIVE stamp, live equity figures and the
 //    live confirm button. Nothing else is brass. Warnings are orange.
 //
@@ -22,13 +23,25 @@
   color-scheme: light;
 
   // Type --------------------------------------------------------------------
-  --font-sans: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
-  // Headline figures only (.headline-figure, a featured stat tile): one
-  // condensed face with tabular digits. Never for labels or body text.
-  --font-figure: 'Stonks Figure', 'Stonks Figure Fallback', 'Arial Narrow', sans-serif;
-  --tracking-figure-condensed: -0.005em;
-  --mono-scale: 1em;
+  // The faces and their fallbacks are in styles.scss (`@font-face`).
+  --font-sans: 'Archivo', 'Archivo Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono:
+    'Martian Mono', 'Martian Mono Fallback', 'Martian Mono Fallback Menlo', ui-monospace, monospace;
+  // Headlines and the wordmark: Archivo at width 112 to 118, weight 800.
+  // Read with `font-stretch: var(--stretch-display)`.
+  --font-display:
+    'Archivo Expanded', 'Archivo Expanded Fallback', 'Archivo', system-ui, -apple-system, sans-serif;
+  --stretch-display: 112%;
+  --stretch-display-wide: 118%; // the landing thesis
+  --weight-display: 800;
+  // Headline figures only (.headline-figure, a featured stat tile): Archivo
+  // at width 62, weight 700, tabular digits. Never for labels or body text.
+  --font-figure: 'Archivo Condensed', 'Archivo Condensed Fallback', 'Arial Narrow', sans-serif;
+  --weight-figure: 700;
+  --tracking-figure-condensed: 0;
+  // Martian Mono's x-height (0.6em) sits well above Archivo's (0.53em), so
+  // inline figures (`.num`) run a step smaller to sit level with the text.
+  --mono-scale: 0.92em;
 
   // Scale. Stamps are the one uppercase use (--text-2xs).
   --text-2xs: 0.6875rem; // 11px: stamps, count badges
@@ -48,8 +61,8 @@
   --weight-label: 550;
   --weight-semibold: 600;
   --weight-bold: 650;
-  --weight-title: 680;
-  --tracking-title: -0.035em;
+  --weight-title: 800; // page titles, in the display face
+  --tracking-title: -0.02em;
   --tracking-section: -0.01em;
   --tracking-figure: -0.04em;
   --tracking-stamp: 0.12em;
@@ -97,6 +110,7 @@
   --dur-menu: 160ms; // menus and sheets: scale .98 to 1 plus opacity
   --dur-page: 320ms; // route enter: opacity plus translateY 6px
   --dur-count: 700ms; // headline figure count-up
+  --dur-flap: 90ms; // one half of a split-flap cell: fold, then land
 
   // Layers: the only z-index values.
   --z-sticky: 20; // chrome, rail, bottom nav
@@ -128,6 +142,8 @@
   --accent-soft: #e7eaff;
   --accent-line: #b9c1ff;
   --on-accent: #ffffff;
+  // The Ticket mark on the page: cobalt on light, #4f61ff on dark. Never brass.
+  --mark: #2a3ee0;
   --up: #0a7a52;
   --up-soft: #dff3ea;
   --up-fill: #0a7a52; // the solid buy tag; white on it 5.4
@@ -167,7 +183,6 @@
   --shadow-overlay: 0 1px 2px rgb(14 17 22 / 6%), 0 16px 40px -12px rgb(14 17 22 / 22%);
 
   // Aliases (older names) ---------------------------------------------------
-  --font-display: var(--font-sans);
   --text-lg: 1rem; // 16px: phone inputs
   --text-panel: var(--text-section);
   --text-xl: 1.25rem;
@@ -218,6 +233,7 @@
   --accent-soft: rgb(141 155 255 / 14%);
   --accent-line: rgb(141 155 255 / 40%);
   --on-accent: #0a0e1f;
+  --mark: #4f61ff;
   --up: #3fd29a;
   --up-soft: rgb(63 210 154 / 13%);
   --up-fill: #15805c; // white on it 5.0, against bg 3.7
@@ -279,5 +295,6 @@
     --dur: 0ms;
     --dur-slow: 0ms;
     --dur-count: 0ms;
+    --dur-flap: 0ms;
   }
 }

@@ -377,7 +377,7 @@
         <h2 id="results-title">
           Matches
           @if (result(); as r) {
-            <span class="count">{{ r.matched }}</span>
+            <span class="count num">{{ r.matched }}</span>
           }
         </h2>
         @if (result()) {
@@ -415,7 +415,6 @@
         }
         @if (r.rows.length === 0) {
           <app-empty-state
-            icon="search"
             title="Nothing passes this screen"
             message="Loosen a filter, or start from more instruments."
           />
@@ -435,7 +434,6 @@
         }
       } @else if (!capMessage() && job()?.status() !== 'running' && job()?.status() !== 'queued') {
         <app-empty-state
-          icon="search"
           title="Run a screen to see matches"
           message="Pick where to look, add filters, then Run screen."
         />

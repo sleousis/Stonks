@@ -48,7 +48,6 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
         <app-loading-state label="Loading alerts" [rows]="4" />
       } @else if (page.items.length === 0) {
         <app-empty-state
-          icon="check"
           tone="good"
           compact
           title="No system alerts"

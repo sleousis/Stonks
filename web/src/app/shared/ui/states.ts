@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 
 import { errorMessage } from '../../core/http/api-error';
+import { BrandMark } from './brand-mark';
 
 /**
  * Loading: skeleton rows in the final shape, with a slow shimmer that stops
@@ -97,62 +98,38 @@ export class LoadingState {
 }
 
 /**
- * Nothing to show yet: left-aligned, a 40px sunk squircle with an icon,
- * what would fill this space, and one clear action in the content slot (a
- * button or a link). Pass `compact`
- * when the empty state is a panel's only content: a lower floor.
+ * Nothing to show yet: blank board rows waiting for the first print, led by
+ * the Ticket's rising line, then what would fill this space and one clear
+ * action in the content slot (a button or a link). Never an icon. Pass
+ * `compact` when the empty state is a panel's only content: one board row
+ * and a lower floor. `tone="good"` is for all-clear states ("Nothing is
+ * halted"): the line turns gain green.
+ *
+ *   <app-empty-state title="No fills yet" message="Fills print here once an order fills." />
  */
 @Component({
   selector: 'app-empty-state',
+  imports: [BrandMark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.compact]': 'compact()', '[class.good]': "tone() === 'good'" },
   template: `
     <div class="empty">
-      <span class="mark" aria-hidden="true">
-        <svg
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          @switch (icon()) {
-            @case ('orders') {
-              <path d="M5 3.5h10v13H5z" />
-              <path d="M8 7.5h4M8 10.5h4M8 13.5h2" />
-            }
-            @case ('inbox') {
-              <path d="M3 11.5 5 4.5h10l2 7v4H3z" />
-              <path d="M3 11.5h4l1 2h4l1-2h4" />
-            }
-            @case ('check') {
-              <circle cx="10" cy="10" r="7" />
-              <path d="m6.8 10.2 2.2 2.2 4.2-4.6" />
-            }
-            @case ('search') {
-              <circle cx="8.5" cy="8.5" r="5" />
-              <path d="m12.5 12.5 4 4" />
-            }
-            @case ('plug') {
-              <path d="M7.5 3v4M12.5 3v4" />
-              <path d="M5 7h10v2.5a5 5 0 0 1-10 0z" />
-              <path d="M10 14.5V17" />
-            }
-            @case ('pause') {
-              <circle cx="10" cy="10" r="7" />
-              <path d="M8.2 7.2v5.6M11.8 7.2v5.6" />
-            }
-            @case ('doc') {
-              <path d="M5 2.5h6.5L15 6v11.5H5z" />
-              <path d="M11.5 2.5V6H15M7.5 10h5M7.5 13h5" />
-            }
-            @default {
-              <path d="M3 14.5 7.5 10l3 3L17 6.5" />
-            }
+      <div class="board" aria-hidden="true">
+        <div class="row">
+          <app-brand-mark class="line" mode="line" [size]="36" />
+          @for (c of cells; track $index) {
+            <span class="cell" [class.gap]="c"></span>
           }
-        </svg>
-      </span>
+        </div>
+        @if (!compact()) {
+          <div class="row faint">
+            <span class="slot"></span>
+            @for (c of cells; track $index) {
+              <span class="cell" [class.gap]="c"></span>
+            }
+          </div>
+        }
+      </div>
       <div class="body">
         <p class="title">{{ title() }}</p>
         @if (message()) {
@@ -165,9 +142,9 @@ export class LoadingState {
   styles: `
     .empty {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: start;
-      gap: var(--space-3) var(--space-4);
+      align-content: start;
+      justify-items: start;
+      gap: var(--space-3);
       /* Same floor as the loading and error states. */
       min-height: 9.5rem;
       padding: var(--space-6) 0;
@@ -176,23 +153,67 @@ export class LoadingState {
       min-height: 7rem;
       padding: var(--space-4) 0;
     }
-    /* A 40px sunk squircle with a 20px icon. */
-    .mark {
+    /* Blank split-flap cells: two halves and the hairline where they meet,
+       nothing printed yet. The second row fades, like a board further off. */
+    .board {
+      display: grid;
+      gap: 3px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .row.faint {
+      opacity: 0.5;
+    }
+    .line,
+    .slot {
+      width: 36px;
+      height: 22px;
+      margin-right: var(--space-1);
+      overflow: visible;
+    }
+    .line {
       display: grid;
       place-items: center;
-      width: 40px;
-      height: 40px;
-      border-radius: var(--r-sheet);
-      background: var(--sunk);
-      color: var(--muted);
     }
-    .mark svg {
-      width: 20px;
-      height: 20px;
+    .cell {
+      position: relative;
+      width: 15px;
+      height: 22px;
+      border-radius: 2px;
+      background: linear-gradient(var(--raise) 50%, var(--sunk) 50%);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rule-control) 45%, var(--rule));
+    }
+    /* The board's faint dash in the hair colour: a cell waiting for its
+       first print, not an empty box. */
+    .cell::before {
+      content: '-';
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      /* The hair colour, a step firmer so the dash reads over the split. */
+      color: color-mix(in srgb, var(--rule-control) 50%, var(--rule));
+      font-family: var(--font-figure);
+      font-size: 18px;
+      font-weight: var(--weight-figure);
+      line-height: 1;
+    }
+    .cell::after {
+      content: '';
+      position: absolute;
+      inset: calc(50% - 0.5px) 1px auto;
+      height: 1px;
+      background: color-mix(in srgb, var(--ink) 16%, transparent);
+    }
+    /* The space between a ticker and its figure. */
+    .cell.gap {
+      margin-left: var(--space-2);
     }
     /* Good news (nothing halted, no failures) reads apart from missing data. */
-    :host(.good) .mark {
-      background: var(--up-soft);
+    :host(.good) .line {
       color: var(--up);
     }
     .body {
@@ -201,10 +222,16 @@ export class LoadingState {
       gap: var(--space-1);
       min-width: 0;
     }
+    /* The board's headline: Archivo Expanded 800, as the sheet sets it. */
     .title {
-      font-size: var(--text-lead);
-      font-weight: var(--weight-semibold);
-      line-height: var(--leading-tight);
+      font-family: var(--font-display);
+      font-size: var(--text-section);
+      font-stretch: var(--stretch-display);
+      font-weight: var(--weight-display);
+      font-synthesis: none;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+      text-wrap: balance;
     }
     .message {
       color: var(--ink-2);
@@ -225,16 +252,13 @@ export class LoadingState {
 export class EmptyState {
   readonly title = input.required<string>();
   readonly message = input<string | null>(null);
-  /** The panel's only content: a 7rem floor instead of 9.5rem. */
+  /** The panel's only content: one board row and a 7rem floor instead of 9.5rem. */
   readonly compact = input(false, { transform: booleanAttribute });
-  /** The glyph in the squircle: what kind of thing would fill this space. */
-  readonly icon = input<EmptyIcon>('chart');
-  /** `good` for all-clear states ("Trading is not halted"): tinted in --up. */
+  /** `good` for all-clear states ("Trading is not halted"): the line in --up. */
   readonly tone = input<'default' | 'good'>('default');
+  /** Ten blank cells: four for a ticker, then six for its figure. */
+  protected readonly cells = [false, false, false, false, true, false, false, false, false, false];
 }
-
-export type EmptyIcon =
-  'chart' | 'orders' | 'inbox' | 'check' | 'search' | 'plug' | 'pause' | 'doc';
 
 /**
  * A failed load: the error band with the API's plain message and a retry.

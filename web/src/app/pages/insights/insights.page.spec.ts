@@ -106,7 +106,8 @@ describe('InsightsPage', () => {
     // One day-change format on Today, Dashboard and Insights (M2).
     expect(text).toMatch(/\+\$1,000\.00 \(\+[\d.]+%\) (today|on \w+|last session)/);
     expect(el.querySelector('.figures dd.gain')?.textContent).toContain('+$1,000.00');
-    expect(text).toContain('n/a');
+    expect(text).toContain('Not available');
+    expect(text).not.toContain('n/a');
     expect(text).toContain('Beta covers 90% of the holdings.');
     expect(el.querySelector('.tile-value .live, .tile-value.live')).toBeNull();
   });

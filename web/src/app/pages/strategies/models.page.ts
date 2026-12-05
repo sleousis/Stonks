@@ -43,7 +43,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
           <h2 id="candidates-title">
             Candidates
             @if (candidates.hasValue()) {
-              <span class="count">{{ candidates.value().length }}</span>
+              <span class="count num">{{ candidates.value().length }}</span>
             }
           </h2>
         </div>

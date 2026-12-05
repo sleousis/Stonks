@@ -144,8 +144,8 @@
               <thead>
                 <tr>
                   <th scope="col">{{ dimension() === 'ticker' ? 'Holding' : 'Group' }}</th>
-                  <th scope="col" class="num">Value</th>
-                  <th scope="col" class="num">Weight</th>
+                  <th scope="col" class="end">Value</th>
+                  <th scope="col" class="end">Weight</th>
                   <th scope="col" class="bar-col">
                     <span class="visually-hidden">Weight bar</span>
                   </th>
@@ -189,7 +189,6 @@
           <div class="section-body">
             <app-empty-state
               compact
-              icon="chart"
               title="No monthly returns yet"
               message="Each month gets a return once the portfolio has daily values in it. Deposits and withdrawals never count as return."
             />
@@ -208,7 +207,7 @@
         <header class="section-head">
           <h2 id="agree-title">Do the strategies agree?</h2>
           @if (agreement.hasValue() && agreement.value().as_of) {
-            <span class="muted num head-note">Scored {{ agreement.value().as_of }}</span>
+            <span class="muted num-text head-note">Scored {{ agreement.value().as_of }}</span>
           }
         </header>
         <div class="section-body">
@@ -280,7 +279,8 @@
                     [class.loss]="(p.change ?? 0) < 0"
                   >
                     @if (p.change === null) {
-                      <span class="muted">n/a</span>
+                      <span class="muted" aria-hidden="true">–</span
+                      ><span class="visually-hidden">Not available</span>
                     } @else {
                       {{ signedMoney(p.change) }}
                     }
@@ -318,7 +318,7 @@
     <header class="section-head">
       <h2 id="history-title">Portfolio history</h2>
       @if (historyPage(); as p) {
-        <span class="muted num head-note"
+        <span class="muted num-text head-note"
           >{{ p.total }} {{ p.total === 1 ? 'snapshot' : 'snapshots' }}</span
         >
       }

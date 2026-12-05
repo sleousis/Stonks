@@ -55,7 +55,7 @@ export function whenText(at: string | null | undefined): string {
       <div class="panel-head">
         <h2 id="gateways-title">Broker gateways</h2>
         @if (downCount(); as n) {
-          <span class="down num">{{ n }} down</span>
+          <span class="down num-text">{{ n }} down</span>
         }
       </div>
       @if (gateways.error(); as err) {
@@ -68,7 +68,6 @@ export function whenText(at: string | null | undefined): string {
         <app-loading-state label="Loading broker gateways" [rows]="2" />
       } @else if (gateways.value().gateways.length === 0) {
         <app-empty-state
-          icon="plug"
           compact
           title="No broker gateway"
           message="Trading at Interactive Brokers runs through a gateway. None is set up, so every portfolio trades on paper."
@@ -142,7 +141,7 @@ export function whenText(at: string | null | undefined): string {
                     </p>
                   }
                   @if (g.paused_elsewhere) {
-                    <p class="muted num">
+                    <p class="muted num-text">
                       {{ g.paused_elsewhere }} more in other people's portfolios.
                     </p>
                   }

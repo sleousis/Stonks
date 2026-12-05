@@ -58,7 +58,7 @@
       <h2 id="jobs-title">
         Scheduled jobs
         @if (schedule.hasValue()) {
-          <span class="count">{{ jobRows().length }}</span>
+          <span class="count num">{{ jobRows().length }}</span>
         }
       </h2>
     </div>
@@ -190,7 +190,7 @@
       <h2 id="runs-title">
         Recent runs
         @if (schedule.hasValue()) {
-          <span class="count">{{ schedule.value().recent.length }}</span>
+          <span class="count num">{{ schedule.value().recent.length }}</span>
         }
       </h2>
     </div>
@@ -238,7 +238,7 @@
       <h2 id="backups-title">
         Backups
         @if (backups.hasValue()) {
-          <span class="count">{{ backupRows().length }}</span>
+          <span class="count num">{{ backupRows().length }}</span>
         }
       </h2>
       <div class="head-action">

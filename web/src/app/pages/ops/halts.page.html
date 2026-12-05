@@ -10,7 +10,7 @@
       <h2 id="active-title">
         Active halts
         @if (halts.hasValue()) {
-          <span class="count">{{ active().length }}</span>
+          <span class="count num">{{ active().length }}</span>
         }
         <app-help-tip term="Circuit breaker" />
       </h2>
@@ -136,7 +136,7 @@
         <h2 id="past-title">
           Past halts
           @if (halts.hasValue()) {
-            <span class="count">{{ past().length }}</span>
+            <span class="count num">{{ past().length }}</span>
           }
         </h2>
       </div>

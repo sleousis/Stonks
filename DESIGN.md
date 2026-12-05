@@ -41,64 +41,64 @@ colors:
   chart-violet: "#6a3fa0"
 typography:
   display:
-    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Archivo Expanded, Archivo, system-ui, sans-serif"
     fontSize: "clamp(2.25rem, 1.1rem + 3.6vw, 4rem)"
-    fontWeight: 650
+    fontWeight: 800
     lineHeight: 0.98
     letterSpacing: "-0.04em"
   headline:
-    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Archivo Expanded, Archivo, system-ui, sans-serif"
     fontSize: "2.125rem"
-    fontWeight: 680
+    fontWeight: 800
     lineHeight: 1.15
-    letterSpacing: "-0.035em"
+    letterSpacing: "-0.02em"
   title:
-    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Archivo, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "1.0625rem"
     fontWeight: 650
     lineHeight: 1.15
     letterSpacing: "-0.01em"
   lead:
-    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Archivo, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.47
   body:
-    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Archivo, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.5
   cell:
-    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Archivo, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "0.84375rem"
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Archivo, system-ui, -apple-system, Segoe UI, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 550
     lineHeight: 1.3
   figure-headline:
-    fontFamily: "Archivo Narrow, Arial Narrow, Roboto Condensed, sans-serif"
+    fontFamily: "Archivo Condensed, Arial Narrow, sans-serif"
     fontSize: "3.25rem"
-    fontWeight: 600
+    fontWeight: 700
     lineHeight: 1.08
-    letterSpacing: "-0.01em"
+    letterSpacing: "0em"
     fontFeature: "tnum"
   figure-stat:
-    fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+    fontFamily: "Martian Mono, ui-monospace, monospace"
     fontSize: "1.375rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.03em"
     fontFeature: "tnum, zero"
   figure:
-    fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+    fontFamily: "Martian Mono, ui-monospace, monospace"
     fontSize: "1em"
     letterSpacing: "-0.01em"
     fontFeature: "tnum, zero"
   stamp:
-    fontFamily: "Geist Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+    fontFamily: "Martian Mono, ui-monospace, monospace"
     fontSize: "0.6875rem"
     fontWeight: 600
     lineHeight: 1
@@ -250,14 +250,14 @@ components:
 
 Stonks looks like the working surface of a small trading desk: a dark session bar that carries the trading day across the top of every page, and beneath it a pale, flat ledger of ruled sections where every price, quantity and time is set in tabular mono. Nothing floats. Structure comes from rules, not boxes: a 2px ink rule opens each section, 1px hairlines separate its rows, and the few boxes that exist (a sheet, a callout, a band, an order ticket) each have one job.
 
-The palette is cool and quiet so that the three loud signals stay unmistakable. Cobalt means you or Stonks acting. Red means loss, and a deep red band means a halt. Brass means real money and nothing else: the LIVE stamp, live figures, the live confirm and the kill switch ring. Paper and research never touch it. Money confirmations look like order tickets stamped PAPER or LIVE, so the difference between simulated and real money reads in text as well as colour.
+The palette is cool and quiet so that the three loud signals stay unmistakable. Cobalt means you or Stonks acting. Red means loss, and a deep red band means a halt. Brass means real money and nothing else: the LIVE stamp, live figures, the live confirm and the kill switch ring. Paper and research never touch it. Money confirmations look like order tickets stamped PAPER or LIVE, so the difference between simulated and real money reads in text as well as colour. The landing sign-in is a ticket too, but it moves no money, so it carries the neutral Private stamp instead.
 
 Density is that of an operating tool: 13.5px cells, 52px rows, 36px controls on a mouse and 44px on touch. Phones are first-class: the chrome collapses to a 52px bar with a bottom nav, tables turn into cards, and the session rail shrinks to a picker, a Stop button and one status line. Motion is short and functional (150 to 320ms), and stops entirely under reduced motion.
 
 **Key Characteristics:**
 - An ink chrome bar and session rail in both themes; the page body is cool grey and flat.
 - Sections are a title on a 2px ink rule with hairlines between rows. No cards as structure.
-- Every figure is Geist Mono with tabular, slashed-zero digits.
+- Every figure is Martian Mono with tabular digits.
 - One cobalt accent for action, focus and "now".
 - Brass is reserved for real money; warnings are orange.
 - Stamps are the one uppercase use.
@@ -297,29 +297,32 @@ A cool grey ledger under an ink bar, with cobalt for action and brass held back 
 
 ## Typography
 
-**Display Font:** Geist (with system-ui, Segoe UI)
-**Body Font:** Geist
-**Label/Mono Font:** Geist Mono (with ui-monospace, Cascadia Mono, Menlo, Consolas)
-**Headline Figure Font:** Archivo Narrow 600 (OFL, self-hosted, tabular digits), token `--font-figure`, with a size-adjusted Arial or Roboto fallback so the figure keeps its width while the font loads. Used ONLY for the page's headline figure (`.headline-figure` and the featured `app-stat-tile`).
+Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OFL, self-hosted from `web/public/fonts` as instances of the official variable fonts (`web/scripts/brand-fonts.py`). Each face has a size-adjusted local fallback (Arial, Consolas or Menlo) so text keeps its width and line box when the face swaps in. `index.html` preloads Archivo text and Martian Mono; the rest load when a page uses them.
 
-**Character:** A tight, modern grotesk for words and a mono for every number. Titles are heavy and tightly tracked; figures sit in fixed-width columns so prices and quantities line up down a tape.
+**Display Font:** Archivo Expanded (width 112 to 118, weight 800), token `--font-display` with `font-stretch: var(--stretch-display)`: the page H1, the landing thesis and the wordmark (as outlines).
+**Body Font:** Archivo (width 100, weights 400 to 700), token `--font-sans`.
+**Label/Mono Font:** Martian Mono (width 87.5, weights 400 to 700), token `--font-mono`: figures, tickers, the tape and stamps, and nothing else. Inline figures (`.num`) run at `--mono-scale` 0.92em so the taller mono sits level with the text. Every ticker uses the shared `.ticker` class (the data table sets it on `ticker` columns itself). Words next to figures ("1h ago", "2 of 3 done", "Close of 2026-12-04", a column header) stay in Archivo with tabular figures (`.num-text`). A missing value is the en dash, never "n/a" in mono.
+**Headline Figure Font:** Archivo Condensed (width 62, weight 700, tabular digits), token `--font-figure`. Used ONLY for the page's headline figure (`.headline-figure` and the featured `app-stat-tile`).
+
+**Character:** An exchange board: a wide, heavy grotesk for headlines, a plain grotesk for words, a condensed cut for the board figure and a mono for every number. Titles are heavy and tightly tracked; figures sit in fixed-width columns so prices and quantities line up down a tape.
 
 ### Hierarchy
-- **Display** (650, fluid 36 to 64px, 0.98): the signed-out landing thesis only, with its second line in muted ink.
-- **Headline** (680, 34px, 26px on phones): the single H1 on each page.
-- **Title** (650, 17px): section titles on the ink rule, with a mono muted count beside them.
+- **Display** (Expanded 800, fluid 36 to 64px, 0.98): the signed-out landing thesis only, with its second line in muted ink.
+- **Headline** (Expanded 800, 34px, 26px on phones): the single H1 on each page.
+- **Title** (650, 17px): section titles on the ink rule, with a muted count beside them: mono when it is a bare number, Archivo with tabular figures when it has words ("1 snapshot", "0 of 20").
 - **Lead** (400, 15px, 1.47, max 68ch): the one standfirst sentence under a page title, built from data.
 - **Body** (400, 14px, 1.5) and **Cell** (13.5px): running text, table cells and controls. Phone inputs go to 16px so iOS does not zoom.
 - **Label** (550, 12px): field labels, table headers, meta, chips. Sentence case.
-- **Figure headline** (Archivo Narrow 600, 52px, 40px on phones, tabular): the page's headline figure, the one condensed display face in the console. Cents are smaller in the same ink, so a live figure stays brass throughout.
+- **Figure headline** (Archivo Condensed 700, 52px, 40px on phones, tabular): the page's headline figure, the one condensed display face in the console. Cents are smaller in the same ink, so a live figure stays brass throughout.
 - **Figure stat** (mono 600, 22px): summary strip figures, shrinking inside narrow cells rather than breaking.
 - **Figure** (mono, inherits size): every price, quantity, percent, time and countdown.
+- **Ticker** (mono 600, 0.92em, `.ticker`): every ticker in a table, list or tag.
 - **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
 
 ### Named Rules
-**The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Geist Mono with tabular, slashed-zero digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
+**The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Martian Mono with tabular digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
 
-**The One Condensed Face Rule.** Archivo Narrow appears only on the headline figure. Never on headings, labels, buttons or table figures.
+**The One Condensed Face Rule.** Archivo Condensed appears only on the headline figure. Never on headings, labels, buttons or table figures.
 
 **The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
 
@@ -383,17 +386,20 @@ There are no cards. The only boxes are:
 - **Labels** above in secondary ink at 550, hints below in muted ink.
 
 ### Navigation
-- **Chrome bar:** ink in both themes. Brand mark, workspace menu, workspace tabs with a cobalt underline on the current one (scrolling with arrow buttons on overflow), search (full field from 1440), bell, theme, account.
+- **Chrome bar:** ink in both themes. The brand (the Ticket alone below desktop, the lockup from desktop), workspace menu, workspace tabs with a cobalt underline on the current one (scrolling with arrow buttons on overflow), search (full field from 1440), bell, theme, account.
 - **Session rail:** portfolio picker with its mode stamp, the session phase, the day spine with open, now and close (desktop), the next trading run countdown and Stop trading. A halt turns the rail red and adds the halt band. Pages never draw their own session or halt strip.
 - **Workspaces (2026-12-05):** Trade (Today, Orders, Journal), Markets (Charts, Lists, Calendar, Screener, Options), Strategies (Strategies, Build, Lab, Universes, Model versions, Assistant), Portfolio (Overview, Going live, Stop and resume), System for admins, and Account in the avatar menu only. A nav item lists the old addresses it holds (`also`); the longest match marks the tab.
 - **Scheduler stopped:** when no scheduler is alive the rail shows the orange "Scheduler stopped: no run will fire" chip (`chrome-warn`) instead of the countdown, and Health's verdict names the run that will not fire. Orange, never brass and never red.
 - **Phones:** a 52px bar, a 64px bottom nav (Today, Orders with the waiting-tickets badge, Strategies, Portfolio, More), and a two-row rail: picker plus red Stop, then one quiet status line. More is the site map, one group per workspace.
 
+### Brand: The Ticket (signature)
+Owner decision, 2026-12-05. An order-ticket stub with two side notches and the rising line (`M7.5 20 12.5 15 16.5 18.5 24.5 11` on a 32 grid) cut clean through it. Cobalt (`--mark`: #2a3ee0 on light, #4f61ff on dark) and #4f61ff on ink (`--brand`), never brass. `<app-brand-mark>` draws it: `still` is the full Ticket, `line` the rising line alone (the empty-state mark), `loading` the line drawing itself, `broken` the line with its end dropping, in loss red. `<app-brand-lockup>` adds the wordmark: "Stonks" in Archivo Expanded 800 as outlines, the t crossbar notched like the ticket, used in the chrome bar (from desktop), sign-in and the landing page. The favicon is its own 16px drawing with a dark-scheme colour switch; the PWA icons are the Ticket on an ink tile (`web/scripts/brand-icons.py`).
+
 ### Mode Stamp (signature)
 The text stamp that tells paper from real money. Mono capitals, 3px corners. PAPER (and BROKER PAPER) is dashed in secondary ink; LIVE is solid brass; READ ONLY is solid and muted. The `sm` size for table rows keeps the 11px type and tightens the box (1px 4px). Used for every broker, portfolio and ticket mode, never a pill.
 
 ### Order Ticket (signature)
-Every money confirmation is an order ticket: a sunk 10px box with a head row (kind, side tag and ticker on the left, the mode stamp at the right) over a dashed rule, then label and value lines with mono values. A live ticket gets a 2px brass border and confirms with the live button. The landing sign-in is the same ticket idea: a raised sheet with an ink edge, stamped PAPER.
+Every money confirmation is an order ticket: a sunk 10px box with a head row (kind, side tag and ticker on the left, the mode stamp at the right) over a dashed rule, then label and value lines with mono values. A live ticket gets a 2px brass border and confirms with the live button. The landing sign-in is the same ticket idea: a raised sheet with an ink edge. It moves no money, so it carries the neutral Private stamp (muted ink), never PAPER or LIVE.
 
 ### Side Tag (signature)
 An 18px mono letter tag with 4px corners: B for buy, S for sell, with "Buy" or "Sell" for screen readers. B is solid: the buy fill with a white letter (`buy-fill`, `on-buy`). S is outlined: transparent, a 1.5px loss-red border and a red letter. Every surface uses the shared `<app-side-tag>`; never draw a third form.
@@ -402,10 +408,15 @@ An 18px mono letter tag with 4px corners: B for buy, S for sell, with "Buy" or "
 Every ticker a person can remove carries a tiny x named "Remove <ticker>", with a 44px hit area on touch. No ticker field is plain text: every one is the shared `<app-ticker-input>` (one ticker with `[single]="true"`), whose list action reads "Add a list or index". Read-only ticker labels and links have no x.
 
 ### Tape
-The time-ordered row list of a trading day: mono time, event, side tag and ticker tag, mono quantity and price, a muted detail. Rows are hairline separated; a halt row is the one deep red band. On the landing page rows print once in time order with a short cobalt flash (red for the halt) while the session track fills to now; reduced motion shows them settled.
+The time-ordered row list of a trading day: mono time, event, side tag and ticker tag, mono quantity and price, a muted detail. Rows are hairline separated; a halt row is the one deep red band. On the landing page the sample day replays once on one clock: the strip's Now marker steps to each row's time and pauses while it prints with a short cobalt flash (the halt holds longer, in red, and the session turns red for it), then climbs to Now; "Replay the day" runs it again. Reading a row (hover, focus or tap) opens a second line on what Stonks did then, and Now steps to that time. Reduced motion shows the day settled.
+
+**Order flow (landing background).** A three.js layer behind the hero, loaded with a dynamic import on /landing only (`pages/landing/order-flow/`): fine ink and grey square points drift in from the right, wait beside the rising line, step onto it in cobalt and print out. The line is the sample day on the strip's time axis. The flow holds during the halt and keeps cycling after the day has printed, as the chosen mock does, for as long as the hero is visible. No glow, bloom or trails; cobalt only on the line. Inside the headline, lead and ticket boxes no pixel is more than 7.5% ink, so text keeps AA at every frame. It pauses when hidden or offscreen, caps the pixel ratio at 2 (lower on phones), steps quality down when frames run under 50 fps (and settles to the line alone if even 30 fps fails), draws one still frame under reduced motion, and without WebGL the same line shows as an SVG still frame. Lab, Paper and Live draw in with scroll where the browser supports scroll timelines; text never fades.
 
 ### Headline Figure and Summary Strip
-The page's headline figure is 52px Archivo Narrow with smaller cents in the same ink, counting up over 700ms once, in brass text only when live. It leads a summary strip of stat cells under the ink rule.
+The page's headline figure is 52px Archivo Condensed on split-flap board cells (`<app-flap-figure>`): one cell per digit, light on paper and dark on the ink chrome, with a hairline across the middle. Separators sit between cells; the currency, sign or percent is one small untracked label ("US$" stays one word) set flush with the top of the cells. Cents are smaller cells in the same ink, in brass text only when live. A changed digit flips: the top half folds down in 90ms, the new half lands in 90ms, 25ms apart left to right; the first figure prints in from blank cells; reduced motion crossfades in 120ms. Screen readers hear the figure once. It leads a summary strip of stat cells under the ink rule. Board cells are for headline figures only (the featured stat tile, Today's and Overview's value, the Going live allocation, Health's counts) and the landing: never in a table, a list or the tape.
+
+### Empty State (signature)
+Nothing to show yet reads as blank board rows waiting for the first print: the Ticket's rising line leads two rows of split-flap cells, four then a gap then six, each printing a faint "-" in the hair colour (one row when `compact`, the line in gain green for all-clear news), then the title in Archivo Expanded 800 at 17px, one sentence and one action. Never an icon or a cartoon.
 
 ### Check List and Status Model
 Every list of checks uses `<app-check-list>` over `shared/check-status`: each check is passed, failed or not run. The title leads with the pill inline. One sentence sums the list everywhere ("All 12 checks passed", "10 passed, 2 not run yet"), and "All good" shows only when every check ran and passed.
@@ -420,7 +431,8 @@ Every list of checks uses `<app-check-list>` over `shared/check-status`: each ch
 
 ### Do:
 - **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page.
-- **Do** set every price, quantity, percent, time and countdown in Geist Mono with tabular, slashed-zero digits.
+- **Do** set every price, quantity, percent, time and countdown in Martian Mono with tabular digits.
+- **Do** set every ticker with the shared `.ticker` class, and keep words (headers, "1h ago", "2 of 3 done") in Archivo with tabular figures.
 - **Do** open every section with a title on a 2px ink rule and separate rows with 1px hairlines.
 - **Do** mark money mode with the mode stamp: dashed PAPER, solid brass LIVE, muted READ ONLY.
 - **Do** style every money confirmation as an order ticket, with the brass live button only for real money.

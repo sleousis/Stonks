@@ -108,7 +108,6 @@ interface Group {
       } @else if (view() === 'waiting') {
         @if (waitingCount() === 0) {
           <app-empty-state
-            icon="check"
             tone="good"
             title="Nothing waits for you"
             message="Orders appear here after a trading run when a strategy you follow uses Approve each trade, and when the assistant suggests an order."
@@ -126,7 +125,7 @@ interface Group {
               <header class="section-head">
                 <h2 id="from-strategies">
                   From strategies you follow
-                  <span class="count">{{ waiting().length }}</span>
+                  <span class="count num">{{ waiting().length }}</span>
                 </h2>
                 <span class="head-note"
                   >Each ticket goes to your broker in the window before the next open.</span
@@ -181,7 +180,7 @@ interface Group {
                               <span class="ticket-kind" [id]="'ticket-' + t.id">
                                 <span class="verb">{{ t.side === 'buy' ? 'Buy' : 'Sell' }}</span>
                                 <span class="num">{{ qty(t.quantity) }}</span>
-                                <strong>{{ t.ticker }}</strong>
+                                <strong class="ticker">{{ t.ticker }}</strong>
                               </span>
                               <app-mode-stamp
                                 class="row-stamp"
@@ -277,7 +276,7 @@ interface Group {
             <section class="page-section source-group" aria-labelledby="suggested">
               <header class="section-head">
                 <h2 id="suggested">
-                  Suggested orders <span class="count">{{ pendingDrafts().length }}</span>
+                  Suggested orders <span class="count num">{{ pendingDrafts().length }}</span>
                 </h2>
               </header>
               <p class="head-note">
@@ -296,7 +295,6 @@ interface Group {
           </header>
           @if (history().length === 0) {
             <app-empty-state
-              icon="orders"
               title="No tickets yet"
               message="Every order a strategy you follow with Approve each trade decides is kept here, with what became of it."
             />
@@ -310,7 +308,8 @@ interface Group {
               >
                 <ng-template appCell="ticker" [appCellOf]="history()" let-t>
                   <span class="order-cell"
-                    ><app-side-tag [side]="t.side" /> <span class="num">{{ t.ticker }}</span></span
+                    ><app-side-tag [side]="t.side" />
+                    <span class="ticker">{{ t.ticker }}</span></span
                   >
                 </ng-template>
                 <ng-template appCell="status" [appCellOf]="history()" let-t>

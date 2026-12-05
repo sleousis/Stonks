@@ -61,7 +61,6 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
 
     @if (missing()) {
       <app-empty-state
-        icon="search"
         title="No such research session"
         message="It may have been removed. Open Research sessions to pick another."
       >
@@ -133,13 +132,12 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
       <section class="panel" aria-labelledby="proposals-title">
         <div class="panel-head">
           <h2 id="proposals-title">
-            Proposals <span class="count">{{ s.proposals.length }}</span>
+            Proposals <span class="count num">{{ s.proposals.length }}</span>
           </h2>
         </div>
         <div class="panel-body">
           @if (proposals().length === 0) {
             <app-empty-state
-              icon="doc"
               title="No proposals yet"
               message="The assistant's proposals show here as it makes them, each with its hypothesis."
             />

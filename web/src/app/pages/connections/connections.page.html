@@ -13,7 +13,7 @@
       <h2 id="connections-title">
         Your connections
         @if (connections.hasValue()) {
-          <span class="count">{{ connections.value().length }}</span>
+          <span class="count num">{{ connections.value().length }}</span>
         }
       </h2>
     </div>
@@ -27,7 +27,6 @@
       <app-loading-state label="Loading your connections" [rows]="2" />
     } @else if (connections.value().length === 0) {
       <app-empty-state
-        icon="plug"
         title="No broker connected yet"
         compact
         message="Connect one below to let Stonks read your real positions, cash and activity next to your strategies."
@@ -59,7 +58,7 @@
                     }}</span
                   >
                   <span
-                    ><span class="num">{{ row.accounts ?? 'n/a' }}</span>
+                    ><span class="num">{{ row.accounts ?? '–' }}</span>
                     {{ row.accounts === 1 ? 'account' : 'accounts' }}</span
                   >
                 </span>
@@ -84,7 +83,7 @@
       <h2 id="providers-title">
         Connect a broker
         @if (providers.hasValue()) {
-          <span class="count">{{ enabled().length }}</span>
+          <span class="count num">{{ enabled().length }}</span>
         }
       </h2>
       <app-permission-note permission="connection.manage" />
@@ -104,7 +103,6 @@
     } @else {
       @if (noneEnabled()) {
         <app-empty-state
-          icon="plug"
           title="No brokers are turned on yet"
           message="An admin must turn on a broker before anyone can connect one. Ask your admin."
         />

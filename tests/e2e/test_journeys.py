@@ -86,6 +86,13 @@ def test_sign_in_from_the_landing_ticket_through_the_second_factor(browse, stack
     expect(ticket.locator("app-mode-stamp")).to_have_count(0)
     expect(ticket).to_contain_text("asked for a code from your authenticator app next")
 
+    # The sample tape says what Stonks did at a row when it is read: focus works
+    # like hover and a tap, and the row says it is open.
+    halt = page.locator(".tape .row.halt .row-main")
+    halt.focus()
+    expect(halt).to_have_attribute("aria-expanded", "true")
+    expect(page.locator(".tape .row.halt .why")).to_contain_text("until a person clears it")
+
     # Required fields: nothing is sent, both fields say what is missing.
     ticket.get_by_role("button", name="Sign in").click()
     expect(page.get_by_label("Email")).to_have_attribute("aria-invalid", "true")
