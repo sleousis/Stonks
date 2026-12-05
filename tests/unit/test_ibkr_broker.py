@@ -307,8 +307,9 @@ def test_rejection_carries_ibkr_text():
     gw.reject_next = (201, "Order rejected - reason: insufficient funds")
     with pytest.raises(OrderRejectedError, match="insufficient funds"):
         broker.place_order(buy())
+    # review item (c): IBKR's Inactive is a dead order, never unknown forever
     state = broker.get_order_state("t1-s1-AAPL.US-buy")
-    assert state is not None and state.state == "unknown"
+    assert state is not None and state.state == "rejected" and state.status == "rejected"
 
 
 def test_duplicate_order_id_rechecks_by_order_ref():

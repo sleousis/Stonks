@@ -1098,6 +1098,99 @@
         "title": "AuthCheck",
         "type": "object"
       },
+      "BackfillTopupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "exchanges": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchanges"
+          },
+          "max_calls": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Calls"
+          },
+          "phases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phases"
+          }
+        },
+        "title": "BackfillTopupRequest",
+        "type": "object"
+      },
+      "BackfillTopupView": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "phases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "string"
+          },
+          "units_done": {
+            "title": "Units Done",
+            "type": "integer"
+          },
+          "units_failed": {
+            "title": "Units Failed",
+            "type": "integer"
+          },
+          "units_retry": {
+            "title": "Units Retry",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stopped",
+          "detail",
+          "phases",
+          "units_done",
+          "units_failed",
+          "units_retry",
+          "calls"
+        ],
+        "title": "BackfillTopupView",
+        "type": "object"
+      },
       "BacktestRequest": {
         "description": "Give ``universe`` (tickers) or ``universe_id``: a stored universe,\nevery member at some point in the window, delisted names included.",
         "properties": {
@@ -43700,6 +43793,182 @@
           "health"
         ],
         "x-permission": "operations.run"
+      }
+    },
+    "/api/ingest/backfill/topup": {
+      "post": {
+        "description": "Queue the backfill's daily top-up on the lake writer (the scheduler's\n``backfill_topup`` job); poll ``/api/jobs/{id}``.",
+        "operationId": "startBackfillTopup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackfillTopupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Backfill Topup",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/ingest/backfill/topup/{job_id}/result": {
+      "get": {
+        "description": "The result of a succeeded top-up job (409 until it has succeeded).",
+        "operationId": "getBackfillTopupResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackfillTopupView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Backfill Topup Result",
+        "tags": [
+          "ingest"
+        ]
       }
     },
     "/api/ingest/jobs/{job_id}/result": {

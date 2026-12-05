@@ -11,13 +11,30 @@ page's columns.
 Wikipedia is community edited: treat the history as good, not perfect.
 A page that no longer has the tables raises :class:`IndexSourceError`
 instead of returning an empty universe.
+
+In August 2026 Wikipedia removed the ``changes`` table from the live page
+(the last revision with it is oldid 1368675864, 2026-08-10). Today's page
+gives only today's members, and a universe built from that alone is
+survivorship biased (P14), so a page without readable changes raises too.
+Use the ``eodhd`` source for the S&P 500, or import an older revision with
+``stonks universe import-index``. :func:`main` turns a saved revision into
+that command's CSV::
+
+    python -m stonks.universes.index_sources.wikipedia_sp500 page.html \
+        --as-of 2026-08-10 --out sp500.csv
 """
 
 from __future__ import annotations
 
+import argparse
+import csv
+import io
 import re
+import sys
+from collections.abc import Sequence
 from datetime import date, datetime
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -32,6 +49,14 @@ _USER_AGENT = "stonks-research/0.1 (index constituents import)"
 _DATE_FORMATS = ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d")
 
 _log = get_logger("stonks.universes.index_sources.wikipedia_sp500")
+
+_NO_CHANGES = (
+    "the S&P 500 page has no {what}, so it gives only today's members and a "
+    "universe built from it would be survivorship biased. Wikipedia removed the "
+    "changes table in August 2026. Use the eodhd index source instead, or save an "
+    "older revision of the page (oldid 1368675864 or earlier), turn it into a "
+    "CSV and load it with 'stonks universe import-index sp500 FILE'."
+)
 
 
 class WikipediaSp500Source(IndexSource):
@@ -75,9 +100,11 @@ def parse_sp500_page(html: str, *, as_of: date) -> tuple[IndexHistory, int]:
     members = [canonical_ticker(r[0]) for r in constituents if r and _is_symbol(r[0])]
     if not members:
         raise IndexSourceError("the constituents table has no symbols: its layout changed")
+    if "changes" not in tables:
+        raise IndexSourceError(_NO_CHANGES.format(what="changes table"))
     changes: list[IndexChange] = []
     dropped = 0
-    for row in tables.get("changes", []):
+    for row in tables["changes"]:
         if len(row) < 5:
             continue
         day = _parse_date(row[0])
@@ -89,6 +116,8 @@ def parse_sp500_page(html: str, *, as_of: date) -> tuple[IndexHistory, int]:
             changes.append(IndexChange(canonical_ticker(added), day, "add"))
         if removed and _is_symbol(removed):
             changes.append(IndexChange(canonical_ticker(removed), day, "remove"))
+    if not changes:
+        raise IndexSourceError(_NO_CHANGES.format(what="readable rows in its changes table"))
     history = IndexHistory(
         index_id="sp500",
         as_of=as_of,
@@ -97,6 +126,52 @@ def parse_sp500_page(html: str, *, as_of: date) -> tuple[IndexHistory, int]:
         source=WikipediaSp500Source.source_id,
     )
     return history, dropped
+
+
+def history_csv(history: IndexHistory) -> str:
+    """``history`` as the ``date,ticker,action`` CSV that
+    ``stonks universe import-index`` reads."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(["date", "ticker", "action"])
+    if history.as_of is not None:
+        for ticker in history.constituents:
+            writer.writerow([history.as_of.isoformat(), ticker, "member"])
+    for change in sorted(history.changes, key=lambda c: (c.change_date, c.ticker), reverse=True):
+        writer.writerow([change.change_date.isoformat(), change.ticker, change.action])
+    return buf.getvalue()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Convert a saved revision of the page into the import CSV."""
+    parser = argparse.ArgumentParser(
+        prog="python -m stonks.universes.index_sources.wikipedia_sp500",
+        description="Turn a saved Wikipedia S&P 500 page into an import-index CSV.",
+    )
+    parser.add_argument("page", type=Path, help="the saved HTML of one revision")
+    parser.add_argument(
+        "--as-of",
+        required=True,
+        type=date.fromisoformat,
+        help="the revision's date (YYYY-MM-DD): the day its member list was true",
+    )
+    parser.add_argument("--out", type=Path, help="CSV file to write (default: stdout)")
+    args = parser.parse_args(argv)
+    try:
+        history, dropped = parse_sp500_page(args.page.read_text(encoding="utf-8"), as_of=args.as_of)
+    except IndexSourceError as exc:
+        sys.stderr.write(f"error: {exc}\n")
+        return 1
+    text = history_csv(history)
+    if args.out:
+        args.out.write_text(text, encoding="utf-8", newline="")
+    else:
+        sys.stdout.write(text)
+    sys.stderr.write(
+        f"{len(history.constituents)} members, {len(history.changes)} changes, "
+        f"{dropped} unreadable rows dropped\n"
+    )
+    return 0
 
 
 _SYMBOL = re.compile(r"^[A-Za-z][A-Za-z0-9.\-]{0,9}$")
@@ -210,3 +285,7 @@ class _TableParser(HTMLParser):
                 del self._carry[col]
             else:
                 self._carry[col] = (text, left - 1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

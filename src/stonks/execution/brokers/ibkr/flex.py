@@ -114,8 +114,12 @@ class FlexOptionEvent:
 
     @property
     def event_id(self) -> str:
+        """The event's id. It never holds the account id: it is stored in
+        ``option_events``, fills and decision contexts and shown in the
+        console. Events are read per account before they are booked, so the
+        contract, day and kind are enough."""
         day = self.date.isoformat() if self.date else ""
-        return f"flex:{self.account_id}:{self.con_id}:{day}:{self.kind}"
+        return f"flex:{self.con_id}:{day}:{self.kind}"
 
 
 #: ``OptionEAE`` transaction types -> our event kinds. ``Buy`` and ``Sell``

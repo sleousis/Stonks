@@ -119,3 +119,65 @@ def test_done_since_names_the_day_each_unit_finished(bstate):
     bstate.add_units("daily", [UnitSpec("A.US", "US")])
     bstate.mark_done(bstate.next_units("daily", 1)[0], calls=1, rows=1)
     assert bstate.done_since("daily") == {"A.US": date(2026, 10, 12)}
+
+
+# ---- the in-flight guard (a hard crash while writing) ---------------------------
+
+
+def test_a_write_marks_units_in_flight_and_counts_an_attempt(bstate):
+    bstate.add_units("edgar", [UnitSpec("A.US", "US"), UnitSpec("B.US", "US")])
+    units = bstate.next_units("edgar", 2)
+    bstate.begin_write(units)
+    assert sorted(bstate.in_flight("edgar")) == ["A.US", "B.US"]
+    bstate.end_write(units)
+    assert bstate.in_flight("edgar") == []
+    assert [u.attempts for u in bstate.next_units("edgar", 2)] == [1, 1]
+
+
+def test_an_outcome_clears_the_marker(bstate):
+    bstate.add_units("edgar", [UnitSpec("A.US"), UnitSpec("B.US"), UnitSpec("C.US")])
+    a, b, c = bstate.next_units("edgar", 3)
+    bstate.begin_write([a, b, c])
+    bstate.mark_done(a, calls=1, rows=1)
+    bstate.mark_progress(b, cursor="x", calls=1, rows=1)
+    bstate.mark_failure(c, error="e", calls=1, max_attempts=5, backoff=timedelta(minutes=1))
+    assert bstate.in_flight("edgar") == []
+
+
+def test_a_crash_once_retries_the_unit_alone_and_twice_fails_it(bstate):
+    bstate.add_units("edgar", [UnitSpec("GS.US", "US"), UnitSpec("GT.US", "US")])
+    units = bstate.next_units("edgar", 2)
+    bstate.begin_write(units)
+    # the process dies here: no end_write, no outcome
+
+    recovered = bstate.recover_crashed()
+    assert sorted(u.key for u in recovered) == ["GS.US", "GT.US"]
+    assert all(u.status == "retry" for u in recovered)
+    assert bstate.in_flight("edgar") == []
+    again = bstate.next_units("edgar", 2)
+    assert [u.crashes for u in again] == [1, 1]  # the runner writes these alone
+
+    gs = next(u for u in again if u.key == "GS.US")
+    gt = next(u for u in again if u.key == "GT.US")
+    bstate.begin_write([gt])
+    bstate.mark_done(gt, calls=1, rows=3)  # GT stores fine on its own
+    bstate.begin_write([gs])
+    # crashes again
+    recovered = bstate.recover_crashed()
+    assert [(u.key, u.status) for u in recovered] == [("GS.US", "failed")]
+    assert bstate.next_units("edgar", 2) == []
+    summary = bstate.summary()["edgar"]
+    assert (summary.done, summary.failed) == (1, 1)
+    row = bstate._state.sql("SELECT last_error FROM backfill_units WHERE unit_key = 'GS.US'")[0]
+    assert row["last_error"] == "the process crashed while writing this unit"
+
+    # retry gives it a fresh start
+    assert bstate.retry_failed(["edgar"]) == 1
+    fresh = bstate.next_units("edgar", 1)[0]
+    assert (fresh.key, fresh.crashes, fresh.attempts) == ("GS.US", 0, 0)
+
+
+def test_recovery_with_nothing_in_flight_does_nothing(bstate):
+    bstate.add_units("edgar", [UnitSpec("A.US")])
+    assert bstate.recover_crashed() == []
+    assert bstate.next_units("edgar", 1)[0].crashes == 0

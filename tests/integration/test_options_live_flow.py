@@ -373,3 +373,17 @@ def test_an_event_whose_fills_failed_to_book_is_booked_on_the_next_run(state, mo
     assert len(book_events(state, PID, [event])) == 1
     fills = state.sql("SELECT ticker, quantity FROM fills ORDER BY ticker")
     assert [(r["ticker"], r["quantity"]) for r in fills] == [("AAPL.US", 200.0), (PUT_190, 2.0)]
+
+
+def test_a_flex_event_booked_under_the_old_id_with_the_account_is_not_booked_again(state):
+    """Flex event ids used to carry the account (flex:<account>:<conid>:...).
+    A statement that still covers an event booked under that old id must not
+    book it a second time under the new id."""
+    from stonks.options.live.events import OptionEvent, book_events
+
+    old = OptionEvent("flex:U1234567:555:2026-06-19:assignment", "assignment", PUT_190, -2.0, EXP)
+    assert len(book_events(state, PID, [old])) == 1
+    new = OptionEvent("flex:555:2026-06-19:assignment", "assignment", PUT_190, -2.0, EXP)
+    assert book_events(state, PID, [new]) == []
+    other = OptionEvent("flex:556:2026-06-19:assignment", "assignment", PUT_190, -2.0, EXP)
+    assert len(book_events(state, PID, [other])) == 1

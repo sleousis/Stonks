@@ -10,7 +10,7 @@ This roadmap took Stonks from a research engine with a simulated loop to paper t
 | 9 | Waves 1 to 5 done. Details under Phase 9. |
 | 10 | Done: 10.1 to 10.5. |
 | 11 | Done except parts of 11.6. 11.8 is this docs refresh. |
-| 12 | Mostly done. Open: two runbooks (tick failed, disk full). Broker unreachable is `docs/runbooks/broker-outage.md`. |
+| 12 | Done. Runbooks for every incident in 12.11 live in `docs/runbooks/` (tick failed, data stale, broker outage, disk full, restore). |
 | 13 | Done: 13.1 to 13.14. |
 | 14 | Done. |
 | 15 | Done: design, data model, connection seam, insights, automation modes, notifications, home screen. The tick trades one book per portfolio. Auto books place orders through the `ibkr` connection. The SnapTrade and Alpaca connections stay read-only. |
@@ -244,7 +244,7 @@ Found while building the console and merging Waves 2 and 3.
 **Status:**
 
 - Done: 12.1 calendars, 12.2 scheduler (`stonks schedule`), 12.3 dead-man's switch and observability (deadlines, pings, `GET /metrics`, probes, and the backup, push delivery and sync jobs), 12.4 backups (`stonks backup`, and `POST /api/backups` while the server holds the lake), 12.5 data quality and fallback (`[ingest.quality]`, `[ingest.fallback]`), 12.6 kill switch (`stonks halts kill`, the API, the MCP `engage_kill_switch` tool, resume needs a typed confirmation), 12.7 Docker and Compose, 12.8 security checks in CI, 12.9 releases, 12.10 paper soak (`tests/soak`, a smoke run in the default suite, the long run weekly in `soak.yml`), 12.12 repo hygiene.
-- Partly: 12.11 (runbooks for stale data, restore and failed deploys).
+- Done: 12.11 runbooks in `docs/runbooks/`: [tick failed](runbooks/tick-failed.md), [data stale](runbooks/data-stale.md), [broker outage](runbooks/broker-outage.md), [disk full](runbooks/disk-full.md), [restore](runbooks/restore.md), plus failed deploys.
 
 What it takes to run Stonks unattended every day and trust it.
 

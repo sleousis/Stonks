@@ -32,9 +32,23 @@ A refresh turns a definition into rows of `universe_membership` (migration 015).
 
 - **exchange**: a span starts at the listing date, else the first bar, else `start_date`. A delisted name ends at its delisting date, else the day after its last bar. A delisted name with no dates and no bars stays a member up to the refresh date, with a warning. Ensure its data and refresh again to tighten it. The listings also fill the `instruments` table.
 - **rule**: the filters run on each rebalance date (weekly, monthly or quarterly). A name joins on the date it passes and leaves on the date it fails. Rules read only the lake, so ensure the candidates' data first.
-- **index**: the history is a snapshot of members plus dated additions and removals. Stonks walks back from the snapshot. Import a history as CSV or JSON, or name an adapter such as `wikipedia_sp500` or `eodhd`.
+- **index**: the history is a snapshot of members plus dated additions and removals. Stonks walks back from the snapshot. Import a history as CSV or JSON, or name an adapter. For the S&P 500 use `eodhd`. `wikipedia_sp500` is only a fallback (see below).
 
   The `eodhd` adapter reads any index EODHD lists under `INDX` (about 1,700): today's members and every past member with its start and end dates, delisted names too. Index ids are canonical (`sp500` for `GSPC`, `nasdaq100` for `NDX`), else the vendor code in lower case (`ftse`). The backfill's `index_constituents` phase stores the same histories for every index, so `source = "stored"` reads them with no call. EODHD's history thins out going back: on 2026-10-12 the S&P 500 history named 476 members on 2020-06-01 and 304 on 2010-06-01. Some indices (NDX) have members but no history.
+
+  The `wikipedia_sp500` adapter reads Wikipedia's "List of S&P 500 companies" page. In August 2026 Wikipedia removed the table of past changes from that page. The last revision with it is oldid 1368675864 (2026-08-10), so Wikipedia's history now ends there. Today's page lists only today's members, and a universe built from that alone is survivorship biased (P14). So the adapter now stops with an error when the page has no changes table, or no readable rows in it. Older revisions still parse.
+
+  To use the old Wikipedia history, save an older revision, turn it into the CSV below, and import it. `--as-of` is the revision's date, the day its member list was true.
+
+  ```bash
+  curl -o sp500_2026-08-10.html "https://en.wikipedia.org/w/index.php?title=List_of_S%26P_500_companies&oldid=1368675864"
+  uv run python -m stonks.universes.index_sources.wikipedia_sp500 sp500_2026-08-10.html --as-of 2026-08-10 --out sp500_history.csv
+  uv run stonks universe import-index sp500 sp500_history.csv
+  ```
+
+  Then refresh a universe with `source = "stored"`. Names that changed after 2026-08-10 are missing, so prefer `eodhd` when you can.
+
+  An index refresh whose history has members but no dated changes logs `universe.index.no_changes` and adds a warning to the result. It never passes quietly.
 
 CSV for an index history:
 

@@ -203,6 +203,8 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| POST | `/api/ingest/backfill/topup` | Start Backfill Topup | `operations.run` | [BackfillTopupRequest](#backfilltopuprequest) | [Job](#job) |
+| GET | `/api/ingest/backfill/topup/{job_id}/result` | Get Backfill Topup Result | sign-in |  | [BackfillTopupView](#backfilltopupview) |
 | GET | `/api/ingest/jobs/{job_id}/result` | Get Ingest Result | sign-in |  | [IngestResultView](#ingestresultview) |
 | GET | `/api/ingest/runs` | List Runs | sign-in |  | [Page_IngestRunView_](#page_ingestrunview_) |
 | POST | `/api/ingest/runs` | Start Ingest | `operations.run` | [IngestRequest](#ingestrequest) | [Job](#job) |
@@ -884,6 +886,26 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `authenticated` | true | no |  |
+
+### BackfillTopupRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `exchanges` | list[string] \| null | no |  |
+| `max_calls` | integer \| null | no |  |
+| `phases` | list[string] \| null | no |  |
+
+### BackfillTopupView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calls` | integer | yes |  |
+| `detail` | string | yes |  |
+| `phases` | list[string] | yes |  |
+| `stopped` | string | yes |  |
+| `units_done` | integer | yes |  |
+| `units_failed` | integer | yes |  |
+| `units_retry` | integer | yes |  |
 
 ### BacktestRequest
 

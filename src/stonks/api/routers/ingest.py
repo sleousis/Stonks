@@ -5,6 +5,11 @@ from fastapi import APIRouter, Response
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.app.backfill_topup import (
+    BACKFILL_TOPUP_JOB,
+    BackfillTopupRequest,
+    BackfillTopupView,
+)
 from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView, IngestRunView
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page
@@ -44,3 +49,29 @@ def get_ingest_result(
 ) -> IngestResultView:
     """The result of a succeeded ingest job (409 until it has succeeded)."""
     return services.jobs.typed_result(job_id, INGEST_JOB, IngestResultView, principal)
+
+
+@router.post(
+    "/backfill/topup",
+    **JOB_CREATED,
+    operation_id="startBackfillTopup",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def start_backfill_topup(
+    body: BackfillTopupRequest, services: ServicesDep, principal: PrincipalDep, response: Response
+) -> Job:
+    """Queue the backfill's daily top-up on the lake writer (the scheduler's
+    ``backfill_topup`` job); poll ``/api/jobs/{id}``."""
+    return accepted(services.backfill_topup.submit(body, owner_id=principal.user_id), response)
+
+
+@router.get(
+    "/backfill/topup/{job_id}/result",
+    response_model=BackfillTopupView,
+    operation_id="getBackfillTopupResult",
+)
+def get_backfill_topup_result(
+    job_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> BackfillTopupView:
+    """The result of a succeeded top-up job (409 until it has succeeded)."""
+    return services.jobs.typed_result(job_id, BACKFILL_TOPUP_JOB, BackfillTopupView, principal)

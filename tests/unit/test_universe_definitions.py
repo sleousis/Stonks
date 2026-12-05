@@ -430,3 +430,27 @@ def test_exchange_symbol_delisted_before_its_ipo_is_skipped_with_a_warning(lake)
     tickers = set(lake.get_universe_membership("x")["ticker"])
     assert tickers == {"AAA.US"}
     assert any("ODD.US" in w and "before they listed" in w for w in result.warnings)
+
+
+def test_index_refresh_with_no_changes_warns(lake, monkeypatch):
+    # members with no dated changes is today's list only: survivorship
+    # biased, so the refresh must say so (never silent)
+    from stonks.universes.providers import index as index_provider
+
+    logged: list[tuple[str, dict]] = []
+
+    class _Log:
+        def warning(self, event, **kw):
+            logged.append((event, kw))
+
+    monkeypatch.setattr(index_provider, "_log", _Log())
+    store = UniverseStore(lake)
+    store.save_index_history(
+        IndexHistory(index_id="flat", as_of=date(2025, 1, 1), constituents=("A.US", "B.US"))
+    )
+    store.save(UniverseDefinition(id="flat_idx", kind="index", spec={"index_id": "flat"}))
+    result = refresh_universe(lake, "flat_idx", as_of=date(2025, 1, 1))
+    assert result.members == 2
+    assert any("no dated changes" in w and "survivorship" in w for w in result.warnings)
+    assert logged and logged[0][0] == "universe.index.no_changes"
+    assert logged[0][1]["index_id"] == "flat"

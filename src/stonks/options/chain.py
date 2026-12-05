@@ -32,6 +32,9 @@ class OptionQuote:
     theta: float | None = None
     vega: float | None = None
     rho: float | None = None
+    #: A delayed quote (an IBKR account without the option data add-on). It
+    #: is never a live price: a live order is not priced from it.
+    delayed: bool = False
 
     @property
     def contract_id(self) -> str:
