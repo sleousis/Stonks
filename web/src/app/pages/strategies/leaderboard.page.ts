@@ -124,8 +124,8 @@ export function rowVerdict(r: LeaderboardRow): Verdict {
       } @else {
         @if (asOf(); as d) {
           <p class="as-of muted">
-            Trial results up to <span class="num">{{ d }}</span
-            >. Paper money on each strategy's own test book.
+            Trial results up to <span class="num">{{ d }}</span>. Paper money on each strategy's own
+            test book.
           </p>
         }
         <app-data-table

@@ -145,9 +145,8 @@ export function shown(policy: RiskPolicy, f: LimitField): string {
                   (input)="patch(f.key, $any($event.target).value)"
                 />
                 <span class="hint" [id]="'limit-' + f.key + '-hint'">
-                  {{ f.hint }} System: <span class="num">{{ systemText(v, f) }}</span
-                  >. You follow: <span class="num">{{ effectiveText(v, f) }}</span
-                  >.
+                  {{ f.hint }} System: <span class="num">{{ systemText(v, f) }}</span>. You follow:
+                  <span class="num">{{ effectiveText(v, f) }}</span>.
                 </span>
               </div>
             }

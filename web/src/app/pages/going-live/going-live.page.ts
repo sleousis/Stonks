@@ -112,8 +112,7 @@ import { lastPreview } from './preview-memory';
         }
         <p class="progress" aria-live="polite">
           <strong class="num">{{ doneCount() }} of {{ total() }}</strong> steps done for
-          <strong>{{ p.name }}</strong
-          >.
+          <strong>{{ p.name }}</strong>.
           @if (stageLabel(); as s) {
             Stage now: {{ s }} <app-help-tip term="Portfolio stage" />
           }

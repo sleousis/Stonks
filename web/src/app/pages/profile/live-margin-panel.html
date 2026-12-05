@@ -70,8 +70,7 @@
             <p class="muted">
               The maintenance margin the broker holds, as a share of equity. Cushion before a margin
               call:
-              <span class="num" data-testid="cushion">{{ pct(a.cushion, { digits: 0 }) }}</span
-              >.
+              <span class="num" data-testid="cushion">{{ pct(a.cushion, { digits: 0 }) }}</span>.
             </p>
           </div>
           <p
@@ -99,8 +98,8 @@
               <span class="num">{{ pct(v.warn_cushion, { digits: 0 }) }}</span> you get an alert.
               Below <span class="num">{{ pct(v.reduce_cushion, { digits: 0 }) }}</span>
               Stonks sells until it is back at
-              <span class="num">{{ pct(v.restore_cushion, { digits: 0 }) }}</span
-              >, before the broker does.
+              <span class="num">{{ pct(v.restore_cushion, { digits: 0 }) }}</span>, before the
+              broker does.
             </li>
             @if (pdt(); as p) {
               <li data-testid="pdt">Pattern day trader rule: {{ p }}</li>
