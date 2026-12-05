@@ -15,6 +15,21 @@ These fix proven bugs. Backtests that hit none of the cases below give the same 
 - `cost_stress` keeps the whole cost model (P19). Before, its scaled copies dropped broker commissions, US regulatory fees, the impact model (`sqrt_vol`, `istar`), the spread model and the execution algo, so its 1x level was cheaper than the backtest it stressed, and settings with only a commission counted as no costs. Now every level scales the dataset's own model (`CostModelSettings.scaled`), and the 1x level costs what the backtest paid. Cost stress verdicts for datasets with commissions or a non-default impact model change.
 - A bar with a NULL, NaN or non-positive close is now skipped, so the last valid mark carries forward. Before, it turned Sharpe into NaN while max drawdown showed 0. Drawdowns now report NaN when an equity curve has one, instead of hiding it.
 
+### Operations and data
+
+- The backfill survives a native crash. Each batch is marked in flight in `backfill_units` before the lake write (state migration 063 adds `in_flight_at` and `crashes`). A unit still marked when a run starts was being written when the last run died: it is written alone next time, and after a second crash it is marked failed and the run moves on. `stonks ingest backfill retry` resets the count. See `docs/backfill.md`. The DuckDB checkpoint fix behind the crash ships only in DuckDB 2.0, which needs its own migration, so the pin stays at 1.5.6.
+- New `backfill_topup` scheduler job (off by default, daily at 03:30 UTC) runs the `daily_topup` phase through the running server, plus `POST /api/ingest/backfill/topup`. It needs the `all_in_one` plan. Runbook: `docs/runbooks/switch-lake.md`.
+- The nightly backup no longer stops the api and the scheduler. `backup.sh` asks the running server for the backup (`stonks backup backup --server URL`, needs an admin `STONKS_API_TOKEN`). If that fails, the run fails and the writers keep running.
+- `python -m stonks.engine replay` runs on a copy of the state DB under `engine_replays/`, never the live ledger, and opens the lake read-only unless `--write-bars` is given. `--state F` reuses a copy.
+- `wikipedia_sp500` now refuses a page with no changes table (Wikipedia removed it in August 2026), since members without history bias every backtest. Use `eodhd`, or import an older revision with the new converter (`docs/universes.md`). An index refresh with no dated changes warns. The console's default index source is now `eodhd`.
+- New runbooks: tick failed, disk full, and switching to the backfill lake.
+
+### Live trading fixes
+
+- An IBKR order left `Inactive` now resolves to `rejected` (or `cancelled` after a partial fill) instead of `unknown`, which blocked the portfolio's submits for good.
+- Delayed IBKR option quotes are labelled (`OptionQuote.delayed`) and never price a live combo limit.
+- Flex option event ids no longer hold the account id (`flex:<conid>:<day>:<kind>`). An event already booked under the old id is not booked again.
+
 ### Faster backtests, same results
 
 - A `single_winner` pipeline backtest with no risk policy no longer builds its daily history (about 11x faster on 30 tickers over 1,500 days).

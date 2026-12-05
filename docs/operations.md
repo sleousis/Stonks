@@ -229,6 +229,10 @@ The intraday engine runs in its own process. Its monitor writes one `engine_stat
 
 Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_seconds` and `publish_seconds`.
 
+### Replaying a session
+
+`python -m stonks.engine replay PATH --session D` plays a recording through the engine on a fake clock, with simulated books only. It never touches the live ledger: it runs on a copy of the state DB under `engine_replays/` beside it, with its own lock, so it can run while the live engine trades. The summary prints the copy's path as `state`. Read the replayed orders there, and delete the folder when done. `--state F` resumes a replay on its earlier copy.
+
 Over HTTP, `GET /api/health/live` (the process, plus the scheduler when `stonks serve` hosts it) and `GET /api/health/ready` (state migrated, lake present) are open to everyone, like `GET /api/health`. They answer 200 with each check's name and `ok`, or 503 naming the failing checks; details go to the log, not the response.
 
 With `[scheduler] backend = "in_process"`, `stonks serve` starts the scheduler with the app and stops it (after the running job) on shutdown. `GET /api/schedule` lists the jobs, their next fire and recent runs; `POST /api/schedule/{job}/run-now` (token, audited as `schedule.run_now`) starts a `manual:` run in the background.
@@ -295,7 +299,7 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
-The lake must not be held by another writer: stop `stonks serve` or back up from the server's own copy. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
+`stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
 
 ## Full backfill
 
@@ -1240,17 +1244,22 @@ Plain cron works too. After the US close in UTC terms (22:30 UTC is safe all yea
 0  23 * * 1-5  cd /opt/stonks && uv run stonks health --notify >> logs/health.log 2>&1
 *  *  * * *    cd /opt/stonks && uv run python -m stonks.notify deliver >> logs/notify.log 2>&1
 0  */6 * * *   cd /opt/stonks && uv run python -m stonks.connections sync --due >> logs/sync.log 2>&1
-0  2  * * *    cd /opt/stonks && uv run python -m stonks.ops backup >> logs/backup.log 2>&1
+0  2  * * *    cd /opt/stonks && uv run python -m stonks.ops backup --server http://127.0.0.1:8000 >> logs/backup.log 2>&1
 ```
+
+Drop `--server` when no `stonks serve` runs.
 
 cron does not know exchange holidays; on those days the tick finds no new bars and trades nothing.
 
 ## Runbooks
 
+- [Tick failed](runbooks/tick-failed.md)
 - [Data stale or bad](runbooks/data-stale.md)
 - [Back up and restore](runbooks/restore.md)
 - [Deploy failed](runbooks/deploy-failed.md)
 - [Broker outage](runbooks/broker-outage.md)
+- [Disk full](runbooks/disk-full.md)
+- [Switch to the backfill lake](runbooks/switch-lake.md)
 - [Stuck or unknown order](runbooks/stuck-order.md)
 - [Drift between Stonks and the broker](runbooks/reconcile-drift.md)
 - [Gateway login expired](runbooks/gateway-reauth.md)

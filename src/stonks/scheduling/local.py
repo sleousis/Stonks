@@ -878,6 +878,34 @@ def calendars_refresh_action(ctx: RunContext) -> JobOutcome:
     return calendar_job_outcome("succeeded", None, view, f"ingest_run_{result.run_id}")
 
 
+@register_action("backfill_topup")
+def backfill_topup_action(ctx: RunContext) -> JobOutcome:
+    """The backfill's daily top-up in this process, which opens the lake
+    itself: only while no ``stonks serve`` holds it."""
+    from stonks.app import backfill_topup as topup
+    from stonks.scheduling.jobs import backfill_topup_body, backfill_topup_outcome
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    request = topup.BackfillTopupRequest.model_validate(backfill_topup_body(ctx))
+    topup.check_request(ctx.settings, request)
+    source = topup.default_source(ctx.settings)
+    clock, sleep = topup.default_runtime()
+    try:
+        with (
+            DuckDBLake(ctx.settings.lake.path) as lake,
+            SqliteState(ctx.settings.state.path) as state,
+        ):
+            view = topup.run_topup(
+                ctx.settings, lake, state, request, source=source, clock=clock, sleep=sleep
+            )
+    finally:
+        close = getattr(source, "close", None)
+        if close is not None:
+            close()
+    return backfill_topup_outcome("succeeded", None, view.model_dump(mode="json"))
+
+
 @register_action("live_gate_days")
 def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     """Record the session's gate metrics for every portfolio in

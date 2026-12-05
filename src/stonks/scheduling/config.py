@@ -75,7 +75,7 @@ class JobConfig(BaseModel):
     #: A registered job action (``ingest_prices``, ``tick``, ``health``,
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
-    #: ``model_retrain``, ``lab_verify``).
+    #: ``model_retrain``, ``lab_verify``, ``backfill_topup``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -124,7 +124,8 @@ def default_jobs() -> list[JobConfig]:
     research-only briefings and skip while ``[assistant.briefings]`` is off.
     ``algo_slices`` (every 5 minutes) sends the due child slices of TWAP and
     VWAP parents at a broker that does not run them, and skips while no
-    parent is working."""
+    parent is working. ``backfill_topup`` (03:30 UTC, off by default) tops
+    up the backfilled lake through the API's lake writer."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -339,6 +340,17 @@ def default_jobs() -> list[JobConfig]:
             name="engine_stop",
             action="engine_stop",
             trigger=SessionTriggerConfig(offset_minutes=10),
+        ),
+        # The finished EODHD backfill's lake kept current: yesterday's bars
+        # for every stored ticker by one bulk call per exchange, through the
+        # API's single lake writer. Off until the switch to that lake
+        # (docs/runbooks/switch-lake.md); needs the All-in-one plan.
+        JobConfig(
+            name="backfill_topup",
+            action="backfill_topup",
+            trigger=DailyTriggerConfig(at=time(3, 30)),
+            params={"phases": ["daily_topup"], "max_calls": 20_000},
+            enabled=False,
         ),
     ]
 

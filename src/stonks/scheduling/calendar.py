@@ -30,6 +30,10 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.scheduling.calendar")
+
 #: How far ``next_session`` / ``previous_session`` search before giving up.
 #: The longest real closures (Chinese New Year, Golden Week) are ~10 days.
 _MAX_SEARCH_DAYS = 60
@@ -177,6 +181,15 @@ class ExchangeCalendar(MarketCalendar):
         try:
             self._cal = xc.get_calendar(code, **kwargs)
         except xc.errors.InvalidCalendarName as exc:
+            raise UnknownCalendarError(code) from exc
+        except ValueError as exc:
+            # An upstream data bug can make one calendar impossible to build
+            # (exchange-calendars 4.13.3: XTAE's old Sunday special closes
+            # "are not sessions"). Treat that calendar as unknown, which the
+            # callers already handle conservatively, instead of crashing.
+            if "are not sessions" not in str(exc):
+                raise
+            _log.warning("calendar_build_failed", calendar=code, error=str(exc)[:200])
             raise UnknownCalendarError(code) from exc
         self.name = code
         self._first = self._cal.first_session.date()

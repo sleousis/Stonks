@@ -36,9 +36,12 @@ IBKR_STATUS: Mapping[str, OrderState] = {
     "ApiCancelled": "cancelled",
     "Cancelled": "cancelled",
     "Filled": "filled",
-    # rejected, or held back for a reason IBKR only states in an error:
-    # reconciliation must look at it before anything is sent again
-    "Inactive": "unknown",
+    # IBKR: received, but no longer active because it was rejected or
+    # cancelled (its reason comes in an error). A dead order, never
+    # ``unknown``: that would block the portfolio's submits for good, since
+    # reconciliation would only ever read ``unknown`` back. With a fill, the
+    # rest is cancelled (:func:`ibkr_state`).
+    "Inactive": "rejected",
 }
 
 
@@ -69,10 +72,13 @@ def ibkr_state(
     ``partially_filled``. A cancelled order with no fill is ``cancelled``
     when a person cancelled it and ``expired`` when IBKR or the exchange
     did. With no origin, an unfilled opening-auction order is ``expired``.
-    An unknown string is ``unknown``."""
+    An ``Inactive`` order is ``rejected``, or ``cancelled`` once part of it
+    filled. An unknown string is ``unknown``."""
     state = IBKR_STATUS.get(status, "unknown")
     if state == "accepted" and filled > 0:
         return "partially_filled"
+    if state == "rejected" and filled > 0:
+        return "cancelled"
     if state == "cancelled" and filled <= 0:
         if cancel_origin == "trader":
             return "cancelled"

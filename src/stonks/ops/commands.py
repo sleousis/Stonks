@@ -10,6 +10,7 @@ Store paths come from the usual settings (``config/default.toml``,
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NoReturn
 
 import typer
 
@@ -61,18 +62,65 @@ def _resolve(target: LocalFilesystemTarget, backup: str) -> Path:
     return target.fetch(backup)
 
 
-def _fail(message: str) -> None:
+def _fail(message: str) -> NoReturn:
     typer.echo(message)
     raise typer.Exit(1)
+
+
+_SERVER = typer.Option(
+    None,
+    "--server",
+    help="ask the running API at this URL to take the backup (it holds the lake); "
+    "uses STONKS_API_TOKEN",
+)
+
+
+def _server_client(url: str, token: str | None):
+    from stonks.scheduling.api_client import SchedulerApiClient
+
+    return SchedulerApiClient(url, token=token)
+
+
+def _server_backup(url: str) -> None:
+    import os
+
+    from stonks.ops.server_backup import request_server_backup
+
+    token = os.environ.get("STONKS_API_TOKEN") or None
+    if token is None:
+        _fail("backup failed: --server needs STONKS_API_TOKEN (an admin token)")
+    try:
+        client = _server_client(url, token)
+    except ValueError as exc:
+        _fail(f"backup failed: {exc}")
+    try:
+        result = request_server_backup(client)
+    except BackupError as exc:
+        _fail(f"backup failed: {exc}")
+    finally:
+        client.close()
+    typer.echo(f"backup {result.backup_id} written by the server (job {result.job_id})")
+    for old in result.pruned:
+        typer.echo(f"pruned {old}")
 
 
 @app.command()
 def backup(
     dest: Path | None = _DEST,
     no_prune: bool = typer.Option(False, "--no-prune", help="keep every older backup"),
+    server: str | None = _SERVER,
     config: Path | None = _CONFIG,
 ) -> None:
-    """Take a consistent backup, verify it, then apply the retention policy."""
+    """Take a consistent backup, verify it, then apply the retention policy.
+
+    With ``--server`` the running API takes it through its own lake
+    connection (``[backup]`` settings of the server apply), so nothing has
+    to stop."""
+    if server:
+        if dest is not None or no_prune:
+            _fail("--dest and --no-prune apply to a local backup only, not with --server")
+        _server_backup(server)
+        return
     settings = _settings(config)
     target = _target(settings, dest)
     try:
