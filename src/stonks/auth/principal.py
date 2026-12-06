@@ -25,16 +25,21 @@ class ApiScope(StrEnum):
     #: that holds only this scope reaches the lab worker routes and nothing
     #: else (see :data:`CONFINED_SCOPES`).
     LAB_WORKER = "lab_worker"
+    #: Simulated portfolios and notify and paper follows on them: no money
+    #: moves, so every role holds it (open sign-up, viewers paper trade).
+    PAPER = "paper"
 
 
 ROLE_SCOPES: dict[Role, frozenset[ApiScope]] = {
-    Role.VIEWER: frozenset({ApiScope.READ}),
-    Role.TRADER: frozenset({ApiScope.READ, ApiScope.TRADE, ApiScope.LAB}),
+    Role.VIEWER: frozenset({ApiScope.READ, ApiScope.PAPER}),
+    Role.TRADER: frozenset({ApiScope.READ, ApiScope.PAPER, ApiScope.TRADE, ApiScope.LAB}),
     Role.ADMIN: frozenset(ApiScope),
 }
 
 #: Scopes that allow any unsafe HTTP method (the method-keyed floor).
-WRITE_SCOPES = frozenset({ApiScope.TRADE, ApiScope.LAB, ApiScope.ADMIN, ApiScope.LAB_WORKER})
+WRITE_SCOPES = frozenset(
+    {ApiScope.PAPER, ApiScope.TRADE, ApiScope.LAB, ApiScope.ADMIN, ApiScope.LAB_WORKER}
+)
 
 #: Machine scopes: a credential holding only these may call just the routes
 #: whose permission one of them grants, reads included.
@@ -58,6 +63,10 @@ class Principal:
     credential_id: str | None = None
     #: MCP tool groups an API token may use (roadmap 23.8). None: every group.
     toolsets: frozenset[str] | None = None
+    #: Legal documents (``terms``, ``privacy``, ``risk``) whose current
+    #: version the person has not accepted. Unsafe requests are refused
+    #: (403 ``consent_required``) until they do (open sign-up, 5.8).
+    consent_due: tuple[str, ...] = ()
 
     @classmethod
     def create(
@@ -71,6 +80,7 @@ class Principal:
         via: Via,
         credential_id: str | None = None,
         toolsets: Iterable[str] | None = None,
+        consent_due: Iterable[str] = (),
     ) -> Principal:
         """Build a principal whose scopes are clamped to what ``role`` allows."""
         role = Role(role)
@@ -84,6 +94,7 @@ class Principal:
             via,
             credential_id,
             frozenset(toolsets) if toolsets is not None else None,
+            tuple(consent_due),
         )
 
     @classmethod
@@ -94,7 +105,7 @@ class Principal:
             user_id=scope.user_id,
             kind="service",
             role=Role.ADMIN,
-            scopes=frozenset({ApiScope.READ, ApiScope.TRADE, ApiScope.LAB}),
+            scopes=frozenset({ApiScope.READ, ApiScope.PAPER, ApiScope.TRADE, ApiScope.LAB}),
             mfa_fresh=False,
             via="scheduler",
         )

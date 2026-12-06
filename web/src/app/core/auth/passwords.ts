@@ -37,3 +37,30 @@ export function sameAs(field: string, other: string): ValidatorFn {
     return a && b && a !== b ? { mismatch: true } : null;
   };
 }
+
+/** Length the way the server counts it: code points after NFKC normalization. */
+export function passwordLength(value: string): number {
+  return [...value.normalize('NFKC')].length;
+}
+
+/** The one rule a password must meet here: its length. No composition rules (NIST 800-63B). */
+export function passwordLengthProblem(
+  value: string,
+  min = PASSWORD_MIN,
+  max = PASSWORD_MAX,
+): 'too_short' | 'too_long' | null {
+  const n = passwordLength(value);
+  if (n < min) return 'too_short';
+  if (n > max) return 'too_long';
+  return null;
+}
+
+/** Form validator for a new password: `{ password: 'too_short' | 'too_long' }`. Empty passes. */
+export function passwordPolicy(min = PASSWORD_MIN, max = PASSWORD_MAX): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const value = String(control.value ?? '');
+    if (!value) return null;
+    const problem = passwordLengthProblem(value, min, max);
+    return problem ? { password: problem } : null;
+  };
+}

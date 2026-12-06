@@ -244,6 +244,15 @@ export function registerShellCommands(): void {
       run: go('/admin/users?add=1'),
     },
     {
+      // Open sign-up (5.12): the accounts that wait for an admin.
+      id: 'action.new-signups',
+      label: 'Review new sign-ups',
+      group: 'Actions',
+      keywords: ['sign-ups', 'signups', 'approve', 'pending', 'new accounts', 'people'],
+      visible: () => viewer.isAdmin(),
+      run: go('/admin/users?view=signups'),
+    },
+    {
       id: BACK_UP_NOW,
       label: 'Back up now',
       group: 'Actions',

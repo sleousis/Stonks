@@ -116,152 +116,176 @@
   </section>
 }
 
-<section class="page-section" aria-labelledby="people-title">
-  <div class="section-head">
-    <h2 id="people-title">
-      People
-      @if (users.hasValue()) {
-        <span class="count num">{{ users.value().length }}</span>
-      }
-    </h2>
+<app-page-tabs
+  #views
+  idPrefix="people"
+  label="People views"
+  [tabs]="tabs()"
+  [selected]="tab()"
+  (selectedChange)="pick($event)"
+/>
+
+@if (tab() === 'signups') {
+  <div
+    role="tabpanel"
+    [id]="views.panelId('signups')"
+    [attr.aria-labelledby]="views.tabId('signups')"
+  >
+    <app-signups-view />
   </div>
-  @if (users.error(); as err) {
-    <app-error-state title="Could not load people" [error]="err" (retry)="users.reload()" />
-  } @else if (!users.hasValue()) {
-    <app-loading-state label="Loading people" [rows]="4" />
-  } @else if (sorted().length === 0) {
-    <app-empty-state title="No people yet" message="Add a person to give them an account." />
-  } @else {
-    <table class="table people">
-      <caption class="visually-hidden">
-        People with an account
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">Person</th>
-          <th scope="col">Role</th>
-          <th scope="col">Status</th>
-          <th scope="col">Last seen</th>
-          <th scope="col"><span class="visually-hidden">Actions</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (u of sorted(); track u.id) {
-          <tr [class.open]="menuFor() === u.id">
-            <td class="who">
-              <span class="avatar" aria-hidden="true">{{ initials(u) }}</span>
-              <span class="who-text">
-                <span class="name">
-                  {{ u.display_name }}
-                  @if (u.id === myId()) {
-                    <span class="muted">(you)</span>
-                  }
-                </span>
-                <span class="email">{{ u.email ?? 'No email' }}</span>
-              </span>
-            </td>
-            <td class="role-cell">
-              <span class="role-chip" [attr.data-role]="u.role">{{ roleLabel(u.role) }}</span>
-            </td>
-            <!-- One Status column; a pill only for what needs a look (F134). -->
-            <td class="status-cell">
-              @if (u.status !== 'active') {
-                <app-status-pill status="disabled" label="Disabled" />
-              } @else if (!u.mfa_enrolled) {
-                <app-status-pill status="warn" tone="warn" label="No authenticator" />
-              } @else {
-                <span class="muted">Active</span>
-              }
-            </td>
-            <td class="seen">{{ lastSeen(u) }}</td>
-            <td class="more">
-              <button
-                type="button"
-                class="btn btn-ghost btn-icon more-button"
-                [attr.aria-expanded]="menuFor() === u.id"
-                [attr.aria-controls]="'actions-' + u.id"
-                [attr.aria-label]="'Actions for ' + u.display_name"
-                (click)="toggleMenu(u.id, $event)"
-              >
-                <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                  <circle cx="3.5" cy="8" r="1.3" />
-                  <circle cx="8" cy="8" r="1.3" />
-                  <circle cx="12.5" cy="8" r="1.3" />
-                </svg>
-              </button>
-              <div
-                class="row-menu"
-                role="group"
-                [id]="'actions-' + u.id"
-                [attr.aria-label]="'Actions for ' + u.display_name"
-                [hidden]="menuFor() !== u.id"
-                (keydown.escape)="closeMenu(true)"
-                (click)="$event.stopPropagation()"
-              >
-                <div class="field">
-                  <label [for]="'role-' + u.id">Role for {{ u.display_name }}</label>
-                  <select
-                    class="input role"
-                    [id]="'role-' + u.id"
-                    [value]="u.role"
-                    [disabled]="busy() === u.id || u.id === myId()"
-                    (change)="changeRole(u, $event)"
-                  >
-                    @for (r of roles; track r.value) {
-                      <option [value]="r.value" [selected]="r.value === u.role">
-                        {{ r.label }}
-                      </option>
-                    }
-                  </select>
-                </div>
-                <div class="menu-actions">
-                  <button
-                    type="button"
-                    class="menu-item"
-                    [disabled]="busy() === u.id || u.id === myId()"
-                    [attr.aria-label]="'Reset password for ' + u.display_name"
-                    (click)="closeMenu(); openReset(u)"
-                  >
-                    Reset password
-                  </button>
-                  <button
-                    type="button"
-                    class="menu-item"
-                    [disabled]="busy() === u.id || !u.mfa_enrolled || u.id === myId()"
-                    [attr.aria-label]="'Reset authenticator app for ' + u.display_name"
-                    (click)="closeMenu(); resetMfa(u)"
-                  >
-                    Reset authenticator app
-                  </button>
-                  <button
-                    type="button"
-                    class="menu-item"
-                    [class.danger]="u.status === 'active'"
-                    [disabled]="busy() === u.id || u.id === myId()"
-                    (click)="closeMenu(); toggleStatus(u)"
-                  >
-                    {{ u.status === 'active' ? 'Disable' : 'Enable' }}
-                  </button>
-                </div>
-              </div>
-            </td>
-          </tr>
+} @else {
+  <section
+    class="page-section"
+    aria-labelledby="people-title"
+    role="tabpanel"
+    [id]="views.panelId('everyone')"
+  >
+    <div class="section-head">
+      <h2 id="people-title">
+        People
+        @if (users.hasValue()) {
+          <span class="count num">{{ users.value().length }}</span>
         }
-      </tbody>
-    </table>
-    @if (sorted().length === 1) {
-      <div class="first-run callout" role="note">
-        <p class="callout-title">Only you so far.</p>
-        <p>
-          Use Add person to invite a trader: choose their role and a first password, then give them
-          the password yourself. They set up the authenticator app the first time they sign in.
-          Viewers can look but not trade, traders follow strategies and place orders, admins run the
-          system.
-        </p>
-      </div>
+      </h2>
+    </div>
+    @if (users.error(); as err) {
+      <app-error-state title="Could not load people" [error]="err" (retry)="users.reload()" />
+    } @else if (!users.hasValue()) {
+      <app-loading-state label="Loading people" [rows]="4" />
+    } @else if (sorted().length === 0) {
+      <app-empty-state title="No people yet" message="Add a person to give them an account." />
+    } @else {
+      <table class="table people">
+        <caption class="visually-hidden">
+          People with an account
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Person</th>
+            <th scope="col">Role</th>
+            <th scope="col">Status</th>
+            <th scope="col">Last seen</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of sorted(); track u.id) {
+            <tr [class.open]="menuFor() === u.id">
+              <td class="who">
+                <span class="avatar" aria-hidden="true">{{ initials(u) }}</span>
+                <span class="who-text">
+                  <span class="name">
+                    {{ u.display_name }}
+                    @if (u.id === myId()) {
+                      <span class="muted">(you)</span>
+                    }
+                  </span>
+                  <span class="email">{{ u.email ?? 'No email' }}</span>
+                </span>
+              </td>
+              <td class="role-cell">
+                <span class="role-chip" [attr.data-role]="u.role">{{ roleLabel(u.role) }}</span>
+              </td>
+              <!-- One Status column; a pill only for what needs a look (F134). -->
+              <td class="status-cell">
+                @if (u.status !== 'active') {
+                  <app-status-pill status="disabled" label="Disabled" />
+                } @else if (!u.mfa_enrolled) {
+                  <app-status-pill status="warn" tone="warn" label="No authenticator" />
+                } @else {
+                  <span class="muted">Active</span>
+                }
+              </td>
+              <td class="seen">{{ lastSeen(u) }}</td>
+              <td class="more">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-icon more-button"
+                  [attr.aria-expanded]="menuFor() === u.id"
+                  [attr.aria-controls]="'actions-' + u.id"
+                  [attr.aria-label]="'Actions for ' + u.display_name"
+                  (click)="toggleMenu(u.id, $event)"
+                >
+                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <circle cx="3.5" cy="8" r="1.3" />
+                    <circle cx="8" cy="8" r="1.3" />
+                    <circle cx="12.5" cy="8" r="1.3" />
+                  </svg>
+                </button>
+                <div
+                  class="row-menu"
+                  role="group"
+                  [id]="'actions-' + u.id"
+                  [attr.aria-label]="'Actions for ' + u.display_name"
+                  [hidden]="menuFor() !== u.id"
+                  (keydown.escape)="closeMenu(true)"
+                  (click)="$event.stopPropagation()"
+                >
+                  <div class="field">
+                    <label [for]="'role-' + u.id">Role for {{ u.display_name }}</label>
+                    <select
+                      class="input role"
+                      [id]="'role-' + u.id"
+                      [value]="u.role"
+                      [disabled]="busy() === u.id || u.id === myId()"
+                      (change)="changeRole(u, $event)"
+                    >
+                      @for (r of roles; track r.value) {
+                        <option [value]="r.value" [selected]="r.value === u.role">
+                          {{ r.label }}
+                        </option>
+                      }
+                    </select>
+                  </div>
+                  <div class="menu-actions">
+                    <button
+                      type="button"
+                      class="menu-item"
+                      [disabled]="busy() === u.id || u.id === myId()"
+                      [attr.aria-label]="'Reset password for ' + u.display_name"
+                      (click)="closeMenu(); openReset(u)"
+                    >
+                      Reset password
+                    </button>
+                    <button
+                      type="button"
+                      class="menu-item"
+                      [disabled]="busy() === u.id || !u.mfa_enrolled || u.id === myId()"
+                      [attr.aria-label]="'Reset authenticator app for ' + u.display_name"
+                      (click)="closeMenu(); resetMfa(u)"
+                    >
+                      Reset authenticator app
+                    </button>
+                    <button
+                      type="button"
+                      class="menu-item"
+                      [class.danger]="u.status === 'active'"
+                      [disabled]="busy() === u.id || u.id === myId()"
+                      (click)="closeMenu(); toggleStatus(u)"
+                    >
+                      {{ u.status === 'active' ? 'Disable' : 'Enable' }}
+                    </button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (sorted().length === 1) {
+        <div class="first-run callout" role="note">
+          <p class="callout-title">Only you so far.</p>
+          <p>
+            Anyone can create an account from the sign-in page. New accounts start as viewers with
+            paper money and show under New sign-ups. Use Add person to set up someone yourself:
+            choose their role and a first password, then give them the password. Traders follow
+            strategies and place orders, admins run the system.
+          </p>
+        </div>
+      }
     }
-  }
-</section>
+  </section>
+}
 
 <app-sheet
   [open]="!!resetting()"

@@ -105,6 +105,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `ingest_metadata`: splits, dividends and other metadata for the universe, from Yahoo | close + 25 min | none |
 | `ingest_prices`: last 7 days of daily bars for `[production].universe` | close + 30 min | 60 min |
 | `ingest_borrow`: IBKR's short stock files into `borrow_rates` (`[sources.ibkr_borrow] markets`) | close + 35 min | none |
+| `account_cleanup`: delete accounts never confirmed, expired data exports, old sign-up limits and spent links ([signup.md](signup.md)) | 04:30 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
@@ -208,6 +209,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `ingest_failures` (Recent data update failures) | An ingest failed in the last N hours. | `ingest_failure_lookback_hours` (24) |
 | `var_violations` (Risk estimate accuracy) | A portfolio's rolling 95% VaR violation ratio is outside 0.5 to 1.5, after at least 60 scored days. It never opens a halt. | see Live risk below |
 | `lab_queue` (Lab workers) | Lab worker jobs waited more than N minutes with no live worker, or a running one lost its worker. It never opens a halt. | `stuck_lab_queue_minutes` (30) |
+| `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy or opens a halt. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
@@ -978,7 +980,7 @@ An existing install that keeps its own config file keeps its own values. To loos
 
 Admins change the common operational settings in Settings, System, without editing TOML or restarting. The API is `GET /api/settings/system`, `PUT /api/settings/system/{key}` and `POST /api/settings/system/{key}/reset`; the shell has `stonks settings list|set|reset`.
 
-- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, and per scheduler job its on switch and time.
+- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), and per scheduler job its on switch and time.
 - **Never:** secrets, store paths, the API, sign-in and broker settings. They stay in the environment and TOML.
 - **How it is stored:** each change is one row in `settings_overrides` (state DB) laid over the TOML values, plus an `audit_log` row with the old value, the new value and the reason. Reset drops the row, so the TOML value applies again.
 - **Checks:** a value is validated like the config file (422 when it would not load). A stored value a newer release no longer accepts is skipped and shown with a `problem`.

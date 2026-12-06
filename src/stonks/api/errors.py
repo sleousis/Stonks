@@ -94,6 +94,10 @@ def problem(
     headers: dict[str, str] | None = None,
     extensions: dict[str, Any] | None = None,
 ) -> JSONResponse:
+    extra = dict(extensions or {})
+    # An error may carry its field errors as an extension (FieldError,
+    # QuotaExceeded): they go in the one ``errors`` list.
+    errors = [*(errors or []), *(extra.pop("errors", None) or [])] or None
     body = ProblemDetails(
         title=title or HTTPStatus(status).phrase,
         status=status,
@@ -101,7 +105,7 @@ def problem(
         instance=request.url.path,
         errors=errors,
         code=code or _CODE_BY_STATUS.get(status, "error"),
-        **(extensions or {}),
+        **extra,
     )
     return JSONResponse(
         body.model_dump(exclude_none=True),

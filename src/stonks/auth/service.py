@@ -24,15 +24,24 @@ from __future__ import annotations
 import hmac
 import json
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from stonks.accounts import DEFAULT_OWNER_ID, AuditLog, NotFound, Role, User, UserRepository
+from stonks.accounts import (
+    DEFAULT_OWNER_ID,
+    AuditLog,
+    NotFound,
+    Role,
+    User,
+    UserRepository,
+    sign_in_gate,
+)
+from stonks.accounts.consents import ConsentService, ConsentStatus
 from stonks.accounts.users import normalize_email
-from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.auth.credentials import (
     hash_secret,
     looks_like_api_token,
@@ -41,6 +50,7 @@ from stonks.auth.credentials import (
     random_secret,
 )
 from stonks.auth.errors import (
+    AccountNotReady,
     AuthNotConfigured,
     CsrfFailed,
     InvalidCredentials,
@@ -50,7 +60,7 @@ from stonks.auth.errors import (
     StepUpRequired,
     TooManyAttempts,
 )
-from stonks.auth.passwords import PasswordHasher, PasswordPolicyError
+from stonks.auth.passwords import PasswordHasher, PasswordPolicy, PasswordPolicyError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import ROLE_SCOPES, ApiScope, Principal
 from stonks.auth.recovery import generate_codes, hash_code
@@ -176,10 +186,16 @@ class AuthService:
         box: SecretBox | None = None,
         legacy_token: Callable[[], str | None] = lambda: None,
         clock: Clock | None = None,
+        policy: PasswordPolicy | None = None,
+        consent_versions: Callable[[], Mapping[str, int]] | None = None,
     ) -> None:
         self._state_factory = state_factory
         self.settings = settings or AuthSettings()
         self._hasher = hasher or PasswordHasher()
+        self._policy = policy
+        #: Current versions of the legal documents (``[accounts.signup]``);
+        #: none: no consent is asked (tests, the shell).
+        self._consent_versions = consent_versions or dict
         self._totp = totp or Totp(issuer=self.settings.totp_issuer)
         self._box = box
         self._legacy_token = legacy_token
@@ -346,7 +362,7 @@ class AuthService:
                 user = UserRepository(state).get(row["user_id"])
             except NotFound:
                 raise NotAuthenticated("session expired or signed out") from None
-            if user.status != "active" or user.kind != "human":
+            if sign_in_gate(user) != "ok":
                 raise NotAuthenticated("session expired or signed out")
             if unsafe and not (csrf and hmac.compare_digest(hash_secret(csrf), row["csrf_hash"])):
                 raise CsrfFailed("missing or wrong X-CSRF-Token header")
@@ -383,7 +399,34 @@ class AuthService:
             mfa_fresh=fresh,
             via="session",
             credential_id=info.id_hash,
+            consent_due=self.consent_due(info.user.id),
         )
+
+    def consent_due(self, user_id: str) -> list[str]:
+        """Legal documents whose current version ``user_id`` has not
+        accepted (``[]`` when no versions are configured)."""
+        versions = self._consent_versions()
+        if not versions:
+            return []
+        with self._state() as state:
+            return ConsentService(state).due(user_id, versions)
+
+    def consent_versions(self) -> dict[str, int]:
+        return dict(self._consent_versions())
+
+    def consent_status(self, user_id: str) -> list[ConsentStatus]:
+        with self._state() as state:
+            return ConsentService(state).status(user_id, self.consent_versions())
+
+    def accept_consents(
+        self, principal: Principal, kinds: list[str], *, ip: str | None = None
+    ) -> list[str]:
+        """Record acceptance of the current version of ``kinds``."""
+        require(principal, Permission.ACCOUNT_SELF)
+        with self._state() as state:
+            return ConsentService(state).accept(
+                principal.user_id, kinds, self.consent_versions(), actor=principal.actor, ip=ip
+            )
 
     # ---- bearer tokens ---------------------------------------------------------
 
@@ -408,7 +451,11 @@ class AuthService:
             if expires is not None and now >= expires:
                 raise NotAuthenticated("token expired")
             user = UserRepository(state).get(row["user_id"])
-            if user.status != "active":
+            if user.status != "active" or user.deleted:
+                raise NotAuthenticated()
+            # A person's token obeys the same gate as their sign-in: an
+            # account sent back to waiting keeps no way in (review L5).
+            if user.kind == "human" and sign_in_gate(user) != "ok":
                 raise NotAuthenticated()
             last_used = _parse(row["last_used_at"])
             if last_used is None or now - last_used >= _TOUCH_EVERY:
@@ -424,6 +471,7 @@ class AuthService:
             via="token",
             credential_id=token_id,
             toolsets=_toolsets(row["toolsets"]),
+            consent_due=self.consent_due(user.id),
         )
 
     def _principal_for_legacy(self, token: str) -> Principal:
@@ -470,17 +518,33 @@ class AuthService:
             except NotFound:
                 user = None
             stored = self._auth_row(state, user.id)["password_hash"] if user else None
-            ok = self._hasher.verify(stored, password or "")
-            if not ok or user is None or user.status != "active" or user.kind != "human":
+            match = self._hasher.check(stored, password or "")
+            gate = sign_in_gate(user) if user is not None else "refused"
+            if match is None or user is None or gate == "refused":
                 if user is not None:
                     AuditLog(state).record(
                         f"user:{user.id}", "auth.login_failed", "user", user.id, ip=ip
                     )
                 raise InvalidCredentials("wrong email or password")
+            if gate != "ok":
+                # A correct password: not a guess, so it never counts
+                # toward the lock. The answer is shown only now.
+                code = "email_unverified" if gate == "verify_email" else "awaiting_approval"
+                with state.transaction():
+                    self._succeeded(state, attempt)
+                    AuditLog(state).record(
+                        f"user:{user.id}",
+                        "auth.login.not_ready",
+                        "user",
+                        user.id,
+                        details={"reason": code},
+                        ip=ip,
+                    )
+                raise AccountNotReady(code)
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
             with state.transaction():
                 self._succeeded(state, attempt)
-                if stored and self._hasher.needs_rehash(stored):
+                if stored and (match == "legacy" or self._hasher.needs_rehash(stored)):
                     state.execute(
                         "UPDATE users SET password_hash = ? WHERE id = ?",
                         [self._hasher.hash(password), user.id],
@@ -739,22 +803,59 @@ class AuthService:
             stored = self._auth_row(state, principal.user_id)["password_hash"]
             if not self._hasher.verify(stored, current or ""):
                 raise InvalidCredentials("current password is wrong")
-            new_hash = self._hash(new)
+            user = UserRepository(state).get(principal.user_id)
+            new_hash = self._hash(new, email=user.email, name=user.display_name)
             with state.transaction():
                 state.execute(
                     "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
                     [new_hash, _iso(self._now()), principal.user_id],
                 )
                 self._revoke_all(state, principal.user_id, keep=principal.credential_id)
+                _revoke_links(state, principal.user_id)
                 AuditLog(state).record(
                     principal.actor, "auth.password.change", "user", principal.user_id, ip=ip
                 )
 
-    def _hash(self, password: str) -> str:
+    @property
+    def policy(self) -> PasswordPolicy:
+        if self._policy is None:
+            self._policy = PasswordPolicy()
+        return self._policy
+
+    def _hash(self, password: str, *, email: str | None = None, name: str | None = None) -> str:
+        """Check ``password`` against the one policy (length, common and
+        breached passwords, context words) and hash it. A refusal is a 422
+        field error on ``password`` with the policy's code."""
         try:
+            self.policy.check(password, email=email, name=name)
             return self._hasher.hash(password)
         except PasswordPolicyError as exc:
-            raise ValidationError(str(exc)) from None
+            raise FieldError("password", exc.code, str(exc)) from None
+
+    def hash_new_password(self, password: str, *, email: str | None, name: str | None) -> str:
+        """The policy check and hash every self-service path uses."""
+        return self._hash(password, email=email, name=name)
+
+    def burn_hash(self, password: str) -> None:
+        """Spend the time of a hash without keeping one (sign-up answers
+        must take the same time whether or not the email is known)."""
+        self._hasher.burn(password)
+
+    def set_password_after_reset(
+        self, state: SqliteState, user_id: str, password_hash: str, *, actor: str
+    ) -> None:
+        """A self-service reset, inside the caller's transaction: set the
+        hash, sign out every session, revoke every API token and drop the
+        Telegram link (as an admin reset does)."""
+        self._set_password(state, user_id, password_hash)
+        self._revoke_tokens(state, user_id)
+        self._drop_telegram(state, user_id, actor=actor, reason="password_reset")
+
+    def revoke_credentials(self, state: SqliteState, user_id: str) -> None:
+        """Every session and API token of ``user_id``, in the caller's
+        transaction (account deletion)."""
+        self._revoke_all(state, user_id)
+        self._revoke_tokens(state, user_id)
 
     # ---- API tokens ------------------------------------------------------------
 
@@ -884,7 +985,7 @@ class AuthService:
         email = normalize_email(email or "")
         if "@" not in email:
             raise ValidationError("a valid email is required")
-        password_hash = self._hash(password)
+        password_hash = self._hash(password, email=email, name=display_name)
         with self._state() as state, state.transaction():
             repo = UserRepository(state)
             try:
@@ -928,6 +1029,8 @@ class AuthService:
         with self._state() as state, state.transaction():
             repo = UserRepository(state)
             user = self._human(repo, user_id)
+            if user.deleted and (status == "active" or role is not None):
+                raise ConflictError("this account was deleted")
             losing_admin = user.role is Role.ADMIN and (
                 (role is not None and Role(role) is not Role.ADMIN) or status == "disabled"
             )
@@ -955,6 +1058,7 @@ class AuthService:
                 repo.set_status(user_id, status, actor=actor)
                 if status == "disabled":
                     self._revoke_all(state, user_id)
+                    _revoke_links(state, user_id)
                     state.execute(
                         "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ?"
                         " AND revoked_at IS NULL",
@@ -970,7 +1074,11 @@ class AuthService:
         """Admin sets a new password. The user's sessions are signed out and
         their API tokens revoked (a reset usually means a suspected leak)."""
         require(principal, Permission.USERS_MANAGE)
-        new_hash = self._hash(new_password)
+        with self._state() as state:
+            target = self._human(UserRepository(state), user_id)
+        if target.deleted:
+            raise ConflictError("this account was deleted")
+        new_hash = self._hash(new_password, email=target.email, name=target.display_name)
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
             self._set_password(state, user_id, new_hash)
@@ -1037,6 +1145,7 @@ class AuthService:
             [password_hash, _iso(self._now()), user_id],
         )
         self._revoke_all(state, user_id)
+        _revoke_links(state, user_id)
 
     # ---- bootstrap (CLI, shell access implies admin) ---------------------------
 
@@ -1044,8 +1153,8 @@ class AuthService:
         """Give the bootstrap admin (``usr_owner``) an email and a password so
         the first login works. Refused once it already has a password (use
         :meth:`set_password_by_email` to reset)."""
-        new_hash = self._hash(password)
         email = normalize_email(email or "")
+        new_hash = self._hash(password, email=email)
         if "@" not in email:
             raise ValidationError("a valid email is required")
         with self._state() as state, state.transaction():
@@ -1110,7 +1219,7 @@ class AuthService:
     def set_password_by_email(
         self, email: str, password: str, *, actor: str = "service:cli"
     ) -> User:
-        new_hash = self._hash(password)
+        new_hash = self._hash(password, email=normalize_email(email or ""))
         with self._state() as state, state.transaction():
             try:
                 user = UserRepository(state).get_by_email(email)
@@ -1131,3 +1240,11 @@ def _toolsets(raw: str | None) -> tuple[str, ...] | None:
     if raw is None:
         return None
     return tuple(str(g) for g in json.loads(raw))
+
+
+def _revoke_links(state: SqliteState, user_id: str) -> None:
+    """Revoke the user's open email links (confirm, reset): a link leaked
+    before a password change or a disable must not outlive it (review L3)."""
+    from stonks.signup.tokens import AccountTokens
+
+    AccountTokens(state).revoke_all(user_id)

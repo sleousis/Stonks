@@ -24,6 +24,7 @@ from stonks.accounts.models import (
     Role,
     Subscription,
     User,
+    sign_in_gate,
 )
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.scope import Scope, owned_portfolio
@@ -53,5 +54,6 @@ __all__ = [
     "UserRepository",
     "merge_construction",
     "owned_portfolio",
+    "sign_in_gate",
     "tighter_of",
 ]

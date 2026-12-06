@@ -169,6 +169,10 @@ Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can 
 
 Admins manage people under `/api/auth/users`: add a person with a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled. Admins see names, roles and status here, never anyone's holdings.
 
+## Sign-up
+
+Anyone can create an account unless `[accounts.signup] mode = "closed"`. A new account is a viewer (or `default_role`), never an admin. Sign-in waits until the email is confirmed (403 `email_unverified`) or an admin approves it (403 `awaiting_approval`). The public routes (`/api/auth/signup`, `/signup/verify`, `/signup/resend`, `/password/forgot`, `/password/reset`) answer the same for known and unknown addresses, are limited per IP and per address, and can need a captcha. Link tokens are stored only as SHA-256 hashes and work once. A changed password, by link or by an admin, signs the person out everywhere. While the current terms are not accepted, unsafe requests answer 403 `consent_required`. Every role has the `paper` scope (`paper.manage`), so viewers can paper trade. Details: [signup.md](signup.md).
+
 ## First admin
 
 On the server:
@@ -185,7 +189,7 @@ The password is prompted without echo, or read from `STONKS_AUTH_PASSWORD` in sc
 
 ## Error codes
 
-Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`. A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`.
+Every error is a problem-details body with `detail` for people and a stable `code` for programs: `not_authenticated`, `mfa_required`, `forbidden`, `step_up_required`, `csrf_failed`, `too_many_attempts`, `not_found`, `conflict`, `auto_blocked`, `invalid_request`, `validation_failed`, `not_configured`, and the sign-up codes in [signup.md](signup.md#error-codes). A 401 `mfa_required` also says `next_step`: `enrol` or `verify`. A 409 `auto_blocked` lists `blockers`.
 
 ## Outbound webhooks
 

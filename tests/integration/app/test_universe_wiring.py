@@ -185,3 +185,21 @@ def test_health_with_an_unresolved_universe_id_opens_no_halt(services, settings)
     with SqliteState(settings.state.path) as state:
         rows = state.sql("SELECT id FROM risk_halts WHERE cleared_at IS NULL")
     assert rows == []
+
+
+def test_lab_run_ensure_data_over_a_universe_id_charges_its_members(settings, services):
+    """Security review M6: a stored universe's members count against the
+    data credit quota, like tickers given by name."""
+    from stonks.accounts import Role
+    from stonks.app.lab import LabRunRequest
+    from stonks.quotas.service import QuotaExceeded
+    from tests.integration.auth.helpers import add_user
+
+    _store_universe(settings, "trio", ["UP.US", "DOWN.US", "FLAT.US"])
+    settings.accounts.quotas.vendor_credits_per_day = 2
+    uid = add_user(settings.state.path, "lab@example.com", Role.TRADER)
+    with pytest.raises(QuotaExceeded) as exc:
+        services.lab.submit_lab_run(
+            LabRunRequest(**_lab_body(universe_id="trio", ensure_data=True)), owner_id=uid
+        )
+    assert exc.value.kind == "vendor_credits_per_day"

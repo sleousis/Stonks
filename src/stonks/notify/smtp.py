@@ -85,6 +85,28 @@ class EmailChannel(Channel):
             msg = self._compose(message, target)
         except (ValueError, IndexError) as exc:
             return DeliveryResult.dead(self.redact(f"{type(exc).__name__}: {exc}"))
+        return self._send_message(msg)
+
+    def send_account_email(self, to: str, subject: str, body: str) -> DeliveryResult:
+        """An account email (confirm, reset, approved, already registered):
+        plain text written by ``stonks.signup.mailer``, which may hold a
+        full link. Not a notification, so no preferences or footer."""
+        if not isinstance(to, str) or not _EMAIL.match(to):
+            return DeliveryResult.dead("the email address is not valid")
+        try:
+            Address(addr_spec=to)
+            msg = EmailMessage()
+            msg["From"] = self._s.sender
+            msg["To"] = to
+            msg["Subject"] = clean_text(subject, 120)
+            msg["Date"] = formatdate(localtime=False)
+            msg["Message-ID"] = make_msgid(domain="stonks")
+            msg.set_content(body)
+        except (ValueError, IndexError) as exc:
+            return DeliveryResult.dead(self.redact(f"{type(exc).__name__}: {exc}"))
+        return self._send_message(msg)
+
+    def _send_message(self, msg: EmailMessage) -> DeliveryResult:
         try:
             self._deliver(msg)
         except smtplib.SMTPRecipientsRefused as exc:

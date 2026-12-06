@@ -82,6 +82,7 @@ TOOLSET_COPY: dict[str, tuple[str, str]] = {
     "screen_alerts": ("Screen alerts", "Get told when new stocks match a saved screen."),
     "live": ("Real money", "Read a real money portfolio's stage, limits and margin."),
     "options": ("Options", "Read option chains and test options strategies. Nothing trades."),
+    "accounts": ("Accounts", "Read your limits, and for admins the accounts made by sign-up."),
 }
 
 

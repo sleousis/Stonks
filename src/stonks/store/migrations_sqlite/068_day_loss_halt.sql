@@ -11,10 +11,10 @@
 -- sqlite_sequence, which a DROP forgets, so they are kept aside and written
 -- back: an id is never reused.
 
-CREATE TEMP TABLE _seq_067 AS
+CREATE TEMP TABLE _seq_068 AS
     SELECT name, seq FROM sqlite_sequence WHERE name IN ('risk_halts', 'price_checks');
-CREATE TEMP TABLE _reports_067 AS SELECT * FROM reconcile_reports;
-CREATE TEMP TABLE _checks_067 AS SELECT * FROM price_checks;
+CREATE TEMP TABLE _reports_068 AS SELECT * FROM reconcile_reports;
+CREATE TEMP TABLE _checks_068 AS SELECT * FROM price_checks;
 
 DROP INDEX IF EXISTS idx_reconcile_reports_portfolio;
 DROP TABLE reconcile_reports;
@@ -27,7 +27,7 @@ DROP TRIGGER IF EXISTS risk_halts_clear_only;
 DROP INDEX IF EXISTS idx_risk_halts_open;
 DROP INDEX IF EXISTS idx_risk_halts_portfolio;
 
-CREATE TABLE risk_halts_067 (
+CREATE TABLE risk_halts_068 (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     kind         TEXT NOT NULL
                  CHECK (kind IN ('day_loss', 'month_loss', 'week_loss', 'drawdown',
@@ -56,14 +56,14 @@ CREATE TABLE risk_halts_067 (
     )
 );
 
-INSERT INTO risk_halts_067 (id, kind, scope, user_id, portfolio_id, halt, reason, tripped_by,
+INSERT INTO risk_halts_068 (id, kind, scope, user_id, portfolio_id, halt, reason, tripped_by,
     tripped_at, expires_on, cleared_at, cleared_by, clear_reason)
 SELECT id, kind, scope, user_id, portfolio_id, halt, reason, tripped_by, tripped_at,
     expires_on, cleared_at, cleared_by, clear_reason
 FROM risk_halts;
 
 DROP TABLE risk_halts;
-ALTER TABLE risk_halts_067 RENAME TO risk_halts;
+ALTER TABLE risk_halts_068 RENAME TO risk_halts;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_risk_halts_open
     ON risk_halts(kind, scope, COALESCE(user_id, ''), COALESCE(portfolio_id, ''))
@@ -115,7 +115,7 @@ INSERT INTO reconcile_reports (id, portfolio_id, kind, as_of, taken_at, status, 
     explained_json, external_json, summary_json, detail, halt_id, paused_json)
 SELECT id, portfolio_id, kind, as_of, taken_at, status, items_json, explained_json,
     external_json, summary_json, detail, halt_id, paused_json
-FROM _reports_067;
+FROM _reports_068;
 
 CREATE INDEX IF NOT EXISTS idx_reconcile_reports_portfolio
     ON reconcile_reports(portfolio_id, taken_at DESC);
@@ -140,14 +140,14 @@ INSERT INTO price_checks (id, as_of, checked_at, source, status, tickers_checked
     tickers_compared, held_json, items_json, detail, halt_id)
 SELECT id, as_of, checked_at, source, status, tickers_checked, tickers_compared, held_json,
     items_json, detail, halt_id
-FROM _checks_067;
+FROM _checks_068;
 
 CREATE INDEX IF NOT EXISTS idx_price_checks_as_of ON price_checks(as_of, id DESC);
 
 -- ---- AUTOINCREMENT counters -----------------------------------------------
 DELETE FROM sqlite_sequence WHERE name IN ('risk_halts', 'price_checks');
-INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_067;
+INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_068;
 
-DROP TABLE _seq_067;
-DROP TABLE _reports_067;
-DROP TABLE _checks_067;
+DROP TABLE _seq_068;
+DROP TABLE _reports_068;
+DROP TABLE _checks_068;

@@ -7,16 +7,20 @@ import {
   computed,
   inject,
   input,
+  resource,
   signal,
   viewChild,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
+import { AuthService } from '../../api/auth.service';
 import { safeNext } from '../../core/auth/auth.guards';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
 import { BrandLockup } from '../../shared/ui/brand-mark';
+import { AccountNotReady, type NotReadyCode, isNotReady } from '../signup/account-not-ready';
+import { COPY, problemCode } from '../signup/signup-copy';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { type FlowLayout, type StillFrame, stillFrame } from './order-flow/layout';
@@ -123,7 +127,7 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
   },
 ];
 
-const FORGOT = 'Forgot your password? Ask your admin to reset it.';
+const FORGOT = 'Forgot your password? Use the link below to reset it.';
 
 /** The sample day's replay, shared by the strip, the tape and the background. */
 const REPLAY = buildReplay(
@@ -157,7 +161,7 @@ function canAnimate(): boolean {
 @Component({
   selector: 'app-landing-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, BrandLockup, ModeStamp, SideTag],
+  imports: [ReactiveFormsModule, RouterLink, BrandLockup, ModeStamp, SideTag, AccountNotReady],
   templateUrl: './landing.page.html',
   styleUrls: [
     './landing.page.scss',
@@ -173,6 +177,18 @@ export class LandingPage {
 
   /** `?next=/path`: where to go after sign-in. */
   readonly next = input<string>();
+  /** `?deleted=1`: the account was just deleted (P4). */
+  readonly deleted = input<string>();
+
+  protected readonly copy = COPY;
+  /** The sign-up mode: no Create account button when closed. A failed call shows it. */
+  private readonly auth = inject(AuthService);
+  private readonly signupConfig = resource({ loader: () => this.auth.signupConfig() });
+  protected readonly signupClosed = computed(
+    () => (this.signupConfig.hasValue() ? this.signupConfig.value() : null)?.mode === 'closed',
+  );
+  /** A correct password on an account that cannot sign in yet (5.2). */
+  protected readonly notReady = signal<{ code: NotReadyCode; email: string } | null>(null);
 
   protected readonly tape = SAMPLE_TAPE;
 
@@ -310,6 +326,7 @@ export class LandingPage {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
+    this.notReady.set(null);
     const { email, password } = this.form.getRawValue();
     try {
       await this.session.login(email.trim(), password);
@@ -319,6 +336,12 @@ export class LandingPage {
         queryParams: { step: 'code', next: safeNext(this.next()) },
       });
     } catch (err) {
+      const code = problemCode(err);
+      if (isNotReady(code)) {
+        this.form.controls.password.reset();
+        this.notReady.set({ code, email: email.trim() });
+        return;
+      }
       this.failedTries += 1;
       const message = errorMessage(err);
       this.error.set(this.failedTries < 2 ? message : `${message} ${FORGOT}`);

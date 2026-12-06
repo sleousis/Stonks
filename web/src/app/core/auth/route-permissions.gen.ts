@@ -2,6 +2,9 @@
 
 /** Every permission a route in the API contract asks for. */
 export type RoutePermission =
+  | 'account.delete'
+  | 'account.export'
+  | 'account.self'
   | 'backups.restore'
   | 'connection.manage'
   | 'data.read'
@@ -14,6 +17,7 @@ export type RoutePermission =
   | 'notifications.manage'
   | 'operations.run'
   | 'orders.approve'
+  | 'paper.manage'
   | 'password.change'
   | 'portfolio.manage'
   | 'portfolio.totals'
@@ -30,9 +34,11 @@ export type RoutePermission =
 
 /** `"METHOD /api/path/{param}"` to the permission the route needs. */
 export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
+  'DELETE /api/account': 'account.delete',
   'DELETE /api/assistant/conversations/{conversation_id}': 'data.read',
   'DELETE /api/assistant/freeze': 'killswitch.resume',
   'DELETE /api/auth/tokens/{token_id}': 'tokens.revoke',
+  'DELETE /api/auth/users/{user_id}': 'users.manage',
   'DELETE /api/auth/users/{user_id}/mfa': 'users.manage',
   'DELETE /api/connections/{connection_id}': 'connection.manage',
   'DELETE /api/demo': 'data.read',
@@ -46,7 +52,14 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/telegram/link': 'notifications.manage',
   'DELETE /api/universes/{universe_id}': 'strategy.promote',
   'DELETE /api/watchlists/{watchlist_id}': 'portfolio.manage',
+  'GET /api/account/deletion': 'account.self',
+  'GET /api/account/exports': 'account.export',
+  'GET /api/account/exports/{export_id}/download': 'account.export',
+  'GET /api/account/quotas': 'data.read',
+  'GET /api/auth/consents': 'account.self',
+  'GET /api/auth/signups/pending': 'users.read',
   'GET /api/auth/users': 'users.read',
+  'GET /api/auth/users/{user_id}/quotas': 'users.read',
   'GET /api/backups': 'operations.run',
   'GET /api/backups/jobs/{job_id}/result': 'operations.run',
   'GET /api/backups/restores/{job_id}/result': 'operations.run',
@@ -85,22 +98,26 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/stream/status': 'data.read',
   'GET /api/subscriptions': 'data.read',
   'PATCH /api/auth/users/{user_id}': 'users.manage',
+  'PATCH /api/auth/users/{user_id}/quotas': 'users.manage',
   'PATCH /api/journal/playbooks/{playbook_id}': 'portfolio.manage',
-  'PATCH /api/portfolios/{portfolio_id}': 'portfolio.manage',
+  'PATCH /api/portfolios/{portfolio_id}': 'paper.manage',
   'PATCH /api/price-alerts/{alert_id}': 'notifications.manage',
   'PATCH /api/screener/screens/{screen_id}': 'portfolio.manage',
   'PATCH /api/studio/drafts/{draft_id}': 'lab.run',
-  'PATCH /api/subscriptions/{subscription_id}': 'portfolio.trade',
+  'PATCH /api/subscriptions/{subscription_id}': 'paper.manage',
   'PATCH /api/watchlists/{watchlist_id}': 'portfolio.manage',
+  'POST /api/account/exports': 'account.export',
   'POST /api/assistant/briefings/run': 'operations.run',
   'POST /api/assistant/conversations': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/actions/{action_id}': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/messages': 'data.read',
   'POST /api/assistant/research': 'lab.run',
+  'POST /api/auth/consents': 'account.self',
   'POST /api/auth/password': 'password.change',
   'POST /api/auth/recovery-codes': 'mfa.recovery_codes',
   'POST /api/auth/tokens': 'tokens.manage',
   'POST /api/auth/users': 'users.manage',
+  'POST /api/auth/users/{user_id}/approve': 'users.manage',
   'POST /api/auth/users/{user_id}/password': 'users.manage',
   'POST /api/backups': 'operations.run',
   'POST /api/backups/{backup_id}/restore': 'backups.restore',
@@ -153,7 +170,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/orders/manual/preview': 'portfolio.trade',
   'POST /api/planner/confirm': 'portfolio.trade',
   'POST /api/planner/plan': 'data.read',
-  'POST /api/portfolios': 'portfolio.manage',
+  'POST /api/portfolios': 'paper.manage',
   'POST /api/portfolios/{portfolio_id}/cash-flows': 'portfolio.manage',
   'POST /api/portfolios/{portfolio_id}/live/preview': 'portfolio.trade',
   'POST /api/portfolios/{portfolio_id}/live/stage/demote': 'portfolio.trade',
@@ -187,7 +204,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/drafts/{draft_id}/register': 'strategy.trial',
   'POST /api/studio/drafts/{draft_id}/validate': 'lab.run',
   'POST /api/studio/spec/validate': 'lab.run',
-  'POST /api/subscriptions': 'portfolio.trade',
+  'POST /api/subscriptions': 'paper.manage',
   'POST /api/tca/orders/{client_id}/notes': 'portfolio.manage',
   'POST /api/telegram/link-code': 'notifications.manage',
   'POST /api/tickets/{ticket_id}/reject': 'portfolio.trade',
