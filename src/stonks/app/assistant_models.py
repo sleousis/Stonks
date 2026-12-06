@@ -23,6 +23,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.assistant import AssistantService
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, FieldError, NotFoundError
+from stonks.app.pagination import Page, PageWindow, page_of
 from stonks.app.system_settings import Reason
 from stonks.assistant.settings import MODEL_ID_PATTERN, AssistantConfig, AssistantModelSpec
 from stonks.assistant.slot import ModelSlot, SwitchRefused
@@ -33,6 +34,9 @@ from stonks.config_overrides.store import OverrideStore
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.assistant_models")
+
+#: The most switches the list route reads: a person's recent history.
+MAX_LISTED = 200
 
 #: How often the event stream looks for news, and sends a keep-alive.
 _EVENT_POLL_SECONDS = 0.2
@@ -240,6 +244,13 @@ class ModelSlotService:
             admin_hint=raw["admin_hint"] if admin else None,
         )
 
+    def _slot_for(self, switch_id: str) -> ModelSlot:
+        """The slot for a route on one switch: with no slot there is no
+        switch to read or act on, so the answer is not found."""
+        if not self._cfg.enabled or self._assistant.slot is None:
+            raise NotFoundError(f"no model switch {switch_id!r}")
+        return self._assistant.slot
+
     def _owned(self, slot: ModelSlot, principal: Principal, switch_id: str) -> SwitchRecord:
         rec = slot.get(switch_id)
         if rec is None or (rec.requester_id != principal.user_id and not self._admin(principal)):
@@ -362,18 +373,25 @@ class ModelSlotService:
         """One of your switches, by id: a reconnecting chat reads it here
         (CHAT-MODEL-23)."""
         require(principal, Permission.READ)
-        slot = self._slot()
+        slot = self._slot_for(switch_id)
         return self._view(slot, self._owned(slot, principal, switch_id), principal)
 
     def list_switches(
-        self, principal: Principal, *, since: datetime | None, limit: int
-    ) -> list[SwitchView]:
+        self, principal: Principal, *, since: datetime | None, window: PageWindow
+    ) -> Page[SwitchView]:
         """Your switches since a time, newest first: the return lines of a
-        chat reopened after a switch ended (CHAT-MODEL-24)."""
+        chat reopened after a switch ended (CHAT-MODEL-24). The newest
+        ``MAX_LISTED`` at most."""
         require(principal, Permission.READ)
         slot = self._slot()
-        rows = self._store.recent(requester_id=principal.user_id, since=since, limit=limit)
-        return [self._view(slot, slot.get(r.id) or r, principal) for r in rows]
+        rows = self._store.recent(requester_id=principal.user_id, since=since, limit=MAX_LISTED)
+        page = page_of(rows, window)
+        return Page[SwitchView](
+            items=[self._view(slot, slot.get(r.id) or r, principal) for r in page.items],
+            total=page.total,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     # ---- writes ----------------------------------------------------------------------
 
@@ -402,7 +420,7 @@ class ModelSlotService:
     def cancel(self, principal: Principal, switch_id: str) -> SwitchView:
         """Cancel your waiting or loading switch (CHAT-MODEL-7)."""
         require(principal, Permission.READ)
-        slot = self._slot()
+        slot = self._slot_for(switch_id)
         rec = self._owned(slot, principal, switch_id)
         if not rec.open and rec.retry_at is None:
             raise ConflictError(f"the switch already ended: {rec.status}")
@@ -412,7 +430,7 @@ class ModelSlotService:
     def retry(self, principal: Principal, switch_id: str) -> SwitchView:
         """Retry now a switch that failed (CHAT-MODEL-12 Retry now)."""
         require(principal, Permission.READ)
-        slot = self._slot()
+        slot = self._slot_for(switch_id)
         rec = self._owned(slot, principal, switch_id)
         if rec.open:
             raise ConflictError("the switch is still running")

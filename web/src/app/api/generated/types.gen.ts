@@ -11450,6 +11450,28 @@ export type PageSubscriptionView = {
 };
 
 /**
+ * Page[SwitchView]
+ */
+export type PageSwitchView = {
+    /**
+     * Items
+     */
+    items: Array<SwitchView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[TickRun]
  */
 export type PageTickRun = {
@@ -22137,8 +22159,14 @@ export type ListAssistantModelSwitchesData = {
         since?: string | null;
         /**
          * Limit
+         *
+         * page size
          */
-        limit?: number;
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
     };
     url: '/api/assistant/model/switches';
 };
@@ -22170,11 +22198,9 @@ export type ListAssistantModelSwitchesError = ListAssistantModelSwitchesErrors[k
 
 export type ListAssistantModelSwitchesResponses = {
     /**
-     * Response Listassistantmodelswitches
-     *
      * Successful Response
      */
-    200: Array<SwitchView>;
+    200: PageSwitchView;
 };
 
 export type ListAssistantModelSwitchesResponse = ListAssistantModelSwitchesResponses[keyof ListAssistantModelSwitchesResponses];

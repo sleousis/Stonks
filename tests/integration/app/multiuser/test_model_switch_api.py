@@ -132,8 +132,8 @@ def test_a_switch_is_followed_by_id(client, people, world):
         client.get(f"/api/assistant/model/switches/{switch['id']}", headers=bob).status_code == 404
     )
     mine = client.get("/api/assistant/model/switches", headers=alice).json()
-    assert [s["id"] for s in mine] == [switch["id"]]
-    assert client.get("/api/assistant/model/switches", headers=bob).json() == []
+    assert [s["id"] for s in mine["items"]] == [switch["id"]] and mine["total"] == 1
+    assert client.get("/api/assistant/model/switches", headers=bob).json()["items"] == []
 
 
 def test_an_unknown_model_is_a_field_error(client, people, world):
@@ -256,6 +256,18 @@ def test_cancel_and_retry_are_the_requesters(client, people, world):
     retry = client.post(f"{url}/retry", headers=alice)
     assert retry.status_code == 200, retry.text
     assert retry.json()["id"] != ended["id"]
+
+
+def test_a_switch_route_without_a_slot_is_not_found(client, people, world):
+    """A server Stonks does not manage has no switches to read or act on."""
+    world["services"].assistant.slot = None
+    alice = people["alice"]["headers"]
+    for suffix in ("", "/cancel", "/retry"):
+        method = client.get if not suffix else client.post
+        assert (
+            method(f"/api/assistant/model/switches/sw_x{suffix}", headers=alice).status_code == 404
+        )
+    world["services"].assistant.slot = world["slot"]
 
 
 def test_answer_now_needs_your_own_chat(client, people, world):

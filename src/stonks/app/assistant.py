@@ -434,7 +434,7 @@ def _admin_notifier(context: AppContext) -> Callable[[str, str, str], None]:
             audience=Audience.admins(),
             level="warning",
             dedupe_key=f"assistant-model:{key}:{day}",
-            deep_link="/status",
+            deep_link="/health",
         )
         with context.state() as state:
             configured_router(state).publish(event)

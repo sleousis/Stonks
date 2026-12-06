@@ -56,7 +56,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/model` | Model Slot | sign-in |  | [ModelSlotView](#modelslotview) |
 | POST | `/api/assistant/model/admin` | Admin Model | `settings.manage` | [ModelAdminAction](#modeladminaction) | [ModelSlotView](#modelslotview) |
 | GET | `/api/assistant/model/events` | Model Events | sign-in |  | SSE of object |
-| GET | `/api/assistant/model/switches` | List Switches | sign-in |  | list[[SwitchView](#switchview)] |
+| GET | `/api/assistant/model/switches` | List Switches | sign-in |  | [Page_SwitchView_](#page_switchview_) |
 | POST | `/api/assistant/model/switches` | Switch Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) |
 | GET | `/api/assistant/model/switches/{switch_id}` | Get Switch | sign-in |  | [SwitchView](#switchview) |
 | POST | `/api/assistant/model/switches/{switch_id}/cancel` | Cancel Switch | `data.read` |  | [SwitchView](#switchview) |
@@ -4830,6 +4830,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SubscriptionView](#subscriptionview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_SwitchView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SwitchView](#switchview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
