@@ -1149,6 +1149,24 @@ console = { limited = "machine routes for the deployer and its deploy_agent toke
 cli = { limited = "machine routes for the deployer and its deploy_agent token" }
 mcp = { limited = "machine routes for the deployer and its deploy_agent token" }
 
+[[capability]]
+id = "status.components"
+domain = "ops"
+title = "Every component's coarse health, read by the public status page outside the app"
+routes = ["GET /api/status/components"]
+console = { limited = "machine route for the status page and its status_probe token" }
+cli = { limited = "the status page outside the app polls it; stonks health covers the CLI" }
+mcp = { limited = "machine route for the status page and its status_probe token" }
+
+[[capability]]
+id = "status.page_link"
+domain = "ops"
+title = "Where the public status page is, for the console's link"
+routes = ["GET /api/status/page"]
+console = ["getStatusPage"]
+cli = { limited = "a console link only; the setting is [status_board] page_url" }
+mcp = { limited = "a console link only, no data behind it" }
+
 # ---- backups ---------------------------------------------------------------------------
 
 [[capability]]
@@ -1480,6 +1498,15 @@ routes = ["GET /api/auth/signups/pending", "POST /api/auth/users/{user_id}/appro
 console = ["countPendingSignups", "approveUser", "deleteUser"]
 cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
 mcp = "list_signups"
+
+[[capability]]
+id = "users.real_money"
+domain = "accounts"
+title = "Allow or take back real money for one person (admin), and see what a person still misses before real money"
+routes = ["GET /api/auth/me/real-money", "GET /api/auth/users/{user_id}/real-money", "PUT /api/auth/users/{user_id}/real-money"]
+console = "setUserRealMoney"
+cli = "stonks users real-money"
+mcp = { limited = "granting real money needs an admin with a fresh second factor" }
 
 [[capability]]
 id = "account.quotas"

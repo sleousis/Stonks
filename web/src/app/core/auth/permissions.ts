@@ -34,6 +34,7 @@ const ALL_SCOPES: readonly ApiScope[] = [
   'admin',
   'lab_worker',
   'deploy_agent',
+  'status_probe',
 ];
 
 export const POLICY: Readonly<Record<Permission, Rule>> = {
@@ -62,6 +63,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'orders.approve': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
   'live.manage': { roles: TRADERS, scopes: ['trade'] },
   'lab.worker': { roles: ADMINS, scopes: ['lab_worker'] },
+  'status.read': { roles: ADMINS, scopes: ['status_probe', 'admin'] },
   'settings.read': { roles: ADMINS, scopes: ['admin'] },
   'settings.manage': { roles: ADMINS, scopes: ['admin'] },
   // Open sign-up: paper portfolios and notify or paper follows for every role

@@ -212,15 +212,18 @@ def test_hosted_bot_runs_only_when_enabled(app):
         bot=TelegramBot(api, context, TelegramConfig(poll_timeout_seconds=0)),
     )
     api.push(8, "/help")
+    assert hosted.last_poll_at is None
     assert hosted.start() is True and hosted.running
     for _ in range(200):
-        if api.sent:
+        if api.sent and hosted.last_poll_at is not None:
             break
         import time
 
         time.sleep(0.01)
     hosted.stop()
     assert api.replies(8) and not hosted.running
+    # the status board reads when the bot last reached Telegram
+    assert hosted.last_poll_at is not None
 
 
 def test_an_api_token_cannot_make_a_link_code(client, people):

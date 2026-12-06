@@ -58,6 +58,7 @@ from stonks.api.routers import (
     starter,
     statement_imports,
     statements,
+    status,
     strategies,
     stream,
     studio,
@@ -138,10 +139,11 @@ API_ROUTERS: list[APIRouter] = [
     starter.router,
     stream.router,
     system_settings.router,
+    status.page_router,
 ]
 
 #: Routers that always need a principal, even for reads on loopback.
-TOKEN_ROUTERS: list[APIRouter] = [auth.router, account.router]
+TOKEN_ROUTERS: list[APIRouter] = [auth.router, status.router, account.router]
 
 #: Routers that run their own auth dependency instead of :func:`authorize`
 #: (the job event stream also accepts a job-scoped ``?token=``).

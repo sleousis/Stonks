@@ -28,6 +28,7 @@ export type RoutePermission =
   | 'risk.reset'
   | 'settings.manage'
   | 'settings.read'
+  | 'status.read'
   | 'strategy.promote'
   | 'strategy.trial'
   | 'tokens.manage'
@@ -63,6 +64,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/auth/signups/pending': 'users.read',
   'GET /api/auth/users': 'users.read',
   'GET /api/auth/users/{user_id}/quotas': 'users.read',
+  'GET /api/auth/users/{user_id}/real-money': 'users.read',
   'GET /api/backups': 'operations.run',
   'GET /api/backups/jobs/{job_id}/result': 'operations.run',
   'GET /api/backups/restores/{job_id}/result': 'operations.run',
@@ -101,6 +103,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/screener/jobs/{job_id}/result': 'data.read',
   'GET /api/settings/system': 'settings.read',
   'GET /api/settings/system/{key}': 'settings.read',
+  'GET /api/status/components': 'status.read',
   'GET /api/stream/status': 'data.read',
   'GET /api/subscriptions': 'data.read',
   'PATCH /api/auth/users/{user_id}': 'users.manage',
@@ -225,6 +228,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/universes/index-history': 'lab.run',
   'POST /api/watchlists': 'portfolio.manage',
   'PUT /api/assistant/briefings/prefs': 'notifications.manage',
+  'PUT /api/auth/users/{user_id}/real-money': 'users.manage',
   'PUT /api/journal/trades/{trade_id}/review': 'portfolio.manage',
   'PUT /api/notifications/preferences': 'notifications.manage',
   'PUT /api/notifications/quiet-hours': 'notifications.manage',

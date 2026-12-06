@@ -93,6 +93,16 @@ class TelegramService:
         self._hosted = HostedTelegramBot(self._ctx, self.config)
         return self._hosted.start()
 
+    @property
+    def polling(self) -> bool:
+        """The hosted bot's poll loop is alive (the status board reads it)."""
+        return self._hosted is not None and self._hosted.running
+
+    @property
+    def last_poll_at(self) -> datetime | None:
+        """When the hosted bot last reached Telegram (``None``: not yet)."""
+        return self._hosted.last_poll_at if self._hosted is not None else None
+
     def stop_hosted(self) -> None:
         if self._hosted is not None:
             self._hosted.stop()

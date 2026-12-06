@@ -73,27 +73,14 @@ class LastKnown[T]:
         A value read less than ``fresh_for`` seconds ago is served without
         a new read."""
         with self._lock:
-            if (
-                self._running is None
-                and self._read_at is not None
-                and self._failed is None
-                and self._clock() - self._read_at < fresh_for
-            ):
+            if self._fresh(fresh_for):
+                assert self._read_at is not None  # set by _fresh
                 return Reading(
                     value=self._value,
                     age_seconds=max(0.0, self._clock() - self._read_at),
                     refreshing=False,
                 )
-            if self._running is None:
-                self._started_at = self._clock()
-                self._run = _Run(threading.Event())
-                self._running = threading.Thread(
-                    target=self._refresh,
-                    args=(read, self._run),
-                    name=f"stonks-refresh-{self._name}",
-                    daemon=True,
-                )
-                self._running.start()
+            self._begin(read)
             run = self._run
         finished = run.done.wait(self._wait)
         with self._lock:
@@ -109,6 +96,40 @@ class LastKnown[T]:
                 refreshing=not finished,
                 error=str(error) if error is not None else None,
             )
+
+    def start(self, read: Callable[[], T], *, fresh_for: float = 0.0) -> bool:
+        """Start ``read`` in the background unless one runs or the value is
+        younger than ``fresh_for``, and return at once (no wait, no log).
+        True when a read runs now. Read the result later with :meth:`peek`."""
+        with self._lock:
+            if self._fresh(fresh_for):
+                return False
+            self._begin(read)
+            return True
+
+    def _fresh(self, fresh_for: float) -> bool:
+        """Under the lock: the last read succeeded less than ``fresh_for``
+        seconds ago and none runs."""
+        return (
+            self._running is None
+            and self._read_at is not None
+            and self._failed is None
+            and self._clock() - self._read_at < fresh_for
+        )
+
+    def _begin(self, read: Callable[[], T]) -> None:
+        """Under the lock: start a read thread unless one runs."""
+        if self._running is not None:
+            return
+        self._started_at = self._clock()
+        self._run = _Run(threading.Event())
+        self._running = threading.Thread(
+            target=self._refresh,
+            args=(read, self._run),
+            name=f"stonks-refresh-{self._name}",
+            daemon=True,
+        )
+        self._running.start()
 
     def peek(self) -> Reading[T]:
         """What is known now, without starting a read. ``refreshing`` is

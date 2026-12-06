@@ -126,10 +126,11 @@ def test_email_policy_normalizes_and_refuses():
     with pytest.raises(EmailRejected) as exc:
         _policy().check("nope")
     assert exc.value.code == "email_invalid"
+    # Owner S7: disposable addresses are allowed unless an admin turns the block on.
+    assert _policy().check("x@mailinator.com") == "x@mailinator.com"
     with pytest.raises(EmailRejected) as disp:
-        _policy().check("x@mailinator.com")
+        _policy(disposable_email="block").check("x@mailinator.com")
     assert disp.value.code == "email_domain_blocked"
-    assert _policy(disposable_email="allow").check("x@mailinator.com") == "x@mailinator.com"
 
 
 def test_allowed_domains_win():

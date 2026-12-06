@@ -58,6 +58,9 @@ class Permission(StrEnum):
     LIVE_MANAGE = "live.manage"
     #: A remote lab worker claims, runs and reports lab jobs (roadmap 14.9).
     LAB_WORKER = "lab.worker"
+    #: Read every component's coarse health (``GET /api/status/components``),
+    #: for the status page outside the app.
+    STATUS_READ = "status.read"
     #: Read the system settings an admin may edit in the console (F61).
     SETTINGS_READ = "settings.read"
     #: Change or reset one of them. Risk limits guard real money, so it
@@ -128,6 +131,9 @@ POLICY: dict[Permission, Rule] = {
     # Its own scope: the worker writes results for every owner and registers
     # strategies, so only an admin mints one, and it can do nothing else.
     Permission.LAB_WORKER: Rule(_ADMINS, frozenset({ApiScope.LAB_WORKER})),
+    # Its own confined scope, so the status page's token reads this and
+    # nothing else. Admins may read it too.
+    Permission.STATUS_READ: Rule(_ADMINS, frozenset({ApiScope.STATUS_PROBE, ApiScope.ADMIN})),
     Permission.SETTINGS_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.SETTINGS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.PAPER_MANAGE: Rule(_ALL, frozenset({ApiScope.PAPER, ApiScope.TRADE})),

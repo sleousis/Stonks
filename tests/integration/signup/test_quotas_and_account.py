@@ -255,3 +255,56 @@ def test_books_and_follows_count_what_is_on(db, factory):
         state.execute("UPDATE subscriptions SET enabled = 0 WHERE id = 'sub_1'")
     svc.check(uid, "portfolios_active")
     svc.check(uid, "subscriptions_active")
+
+
+def test_erasure_keeps_orders_fills_and_the_feed_anonymised(db, tmp_path):
+    """REQ-ACCT-ID-12, REQ-NOTIF-SEC-5 (Owner ACCT5, NOTIF9): orders, fills,
+    the feed and audit rows stay under the pseudonymous id; personal data
+    and the free text written on portfolios go."""
+    uid = add_user(db, "t@example.com", Role.TRADER)
+    with SqliteState(db) as state:
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, created_at)"
+            " VALUES ('pf_t', ?, 'My paper book', 'simulated', '2026-12-01')",
+            [uid],
+        )
+        state.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+            " VALUES ('bh', 'm:C', '{}', 'active', '2026-12-01', '2026-12-01')"
+        )
+        state.execute(
+            "INSERT INTO orders (client_id, tick_id, strategy_id, ticker, side, quantity,"
+            " order_type, status, created_at, updated_at, portfolio_id)"
+            " VALUES ('o1', NULL, 'bh', 'AAPL.US', 'buy', 10, 'market', 'filled',"
+            " '2026-12-01T21:00:00', '2026-12-01T21:00:00', 'pf_t')"
+        )
+        state.execute(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES ('o1', 'AAPL.US', 10, 100, 0, '2026-12-01T21:00:00', 'pf_t')"
+        )
+        state.execute(
+            "INSERT INTO journal_notes (portfolio_id, order_client_id, note, created_at,"
+            " updated_at, author) VALUES ('pf_t', 'o1', 'bought because my cousin said so',"
+            " '2026-12-01', '2026-12-01', ?)",
+            [f"user:{uid}"],
+        )
+        state.execute(
+            "INSERT INTO alerts (level, title, message, created_at, user_id)"
+            " VALUES ('info', 'Filled AAPL.US', 'Bought 10', '2026-12-01', ?)",
+            [uid],
+        )
+        AccountErasure(state, clock=lambda: NOW, data_dir=tmp_path).erase(
+            uid, actor=f"user:{uid}", by="self"
+        )
+        assert state.sql("SELECT client_id FROM orders WHERE portfolio_id = 'pf_t'")
+        assert state.sql("SELECT id FROM fills WHERE portfolio_id = 'pf_t'")
+        feed = state.sql("SELECT user_id FROM alerts WHERE title = 'Filled AAPL.US'")
+        assert [r["user_id"] for r in feed] == [uid]
+        pf = state.sql("SELECT name, status, owner_id FROM portfolios WHERE id = 'pf_t'")[0]
+        assert pf["name"] == "Deleted portfolio pf_t" and pf["status"] == "archived"
+        assert pf["owner_id"] == uid
+        assert not state.sql("SELECT 1 FROM journal_notes WHERE portfolio_id = 'pf_t'")
+        user = state.sql("SELECT email, display_name FROM users WHERE id = ?", [uid])[0]
+        assert user["email"] is None and user["display_name"] == "Deleted user"
+        deleted = state.sql("SELECT details_json FROM audit_log WHERE action = 'account.deleted'")
+        assert "alert feed" in deleted[0]["details_json"]

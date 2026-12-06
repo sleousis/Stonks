@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## account endpoints
 
@@ -67,6 +67,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/login` | Login | none | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | none |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
+| GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
@@ -92,6 +93,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/users/{user_id}/password` | Reset User Password | `users.manage` | [PasswordResetRequest](#passwordresetrequest) |  |
 | GET | `/api/auth/users/{user_id}/quotas` | Get User Quotas | `users.read` |  | [QuotaOverridesView](#quotaoverridesview) |
 | PATCH | `/api/auth/users/{user_id}/quotas` | Set User Quotas | `users.manage` | [QuotaOverridesView](#quotaoverridesview) | [QuotaOverridesView](#quotaoverridesview) |
+| GET | `/api/auth/users/{user_id}/real-money` | Get User Real Money | `users.read` |  | [RealMoneyView](#realmoneyview) |
+| PUT | `/api/auth/users/{user_id}/real-money` | Set User Real Money | `users.manage` | [RealMoneyGrantRequest](#realmoneygrantrequest) | [RealMoneyView](#realmoneyview) |
 
 ## backups endpoints
 
@@ -545,6 +548,13 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statements/flags` | List Statement Flags | sign-in |  | [Page_StatementFlagView_](#page_statementflagview_) |
 
+## status endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/status/components` | Every component's coarse health, for the status page | `status.read` |  | [StatusComponentsView](#statuscomponentsview) |
+| GET | `/api/status/page` | Where the public status page is | sign-in |  | [StatusPageView](#statuspageview) |
+
 ## strategies endpoints
 
 | Method | Path | Summary | Auth | Request | Response |
@@ -885,7 +895,7 @@ A trade's review. Replaces what was there.
 
 What a credential may do. A token never exceeds its user's role.
 
-Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "paper" \| "deploy_agent"
+Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "status_probe" \| "paper" \| "deploy_agent"
 
 ### ArtifactFile
 
@@ -2148,6 +2158,7 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 | `bulk_days` | integer | no |  |
 | `clipped_start` | date \| null | no |  |
 | `end` | date | yes |  |
+| `estimated_calls` | integer | no |  |
 | `failed` | list[string] | no |  |
 | `gaps` | integer | no |  |
 | `interval` | string | yes |  |
@@ -5744,6 +5755,26 @@ Per-person quota overrides. A kind left out uses the default; null means no limi
 | `resets_at` | string \| null | yes |  |
 | `used` | integer | yes |  |
 
+### RealMoneyGrantRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `granted` | boolean | yes |  |
+| `reason` | string | yes |  |
+
+### RealMoneyView
+
+Where one person stands on the way to real money.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blockers` | list[string] | no |  |
+| `granted` | boolean | yes |  |
+| `granted_at` | string \| null | no |  |
+| `granted_by` | string \| null | no |  |
+| `unlocked` | boolean | yes |  |
+| `user_id` | string | yes |  |
+
 ### RebalancePlanView
 
 | Field | Type | Required | Description |
@@ -6878,6 +6909,34 @@ One audited status change or intervention (BL-24).
 | `reason` | string | yes |  |
 | `to_status` | string \| null | yes |  |
 
+### StatusComponentView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `age_seconds` | number \| null | no |  |
+| `group` | "data" \| "research" \| "trading" \| "notifications" \| "assistant" \| "platform" | yes |  |
+| `measured_at` | date-time \| null | no |  |
+| `message` | string | yes | A plain sentence on what the state means. No figures. |
+| `name` | string | yes | The component's name for people. |
+| `refreshing` | boolean | no |  |
+| `state` | "up" \| "degraded" \| "down" \| "off" \| "unknown" | yes |  |
+
+### StatusComponentsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checked_at` | date-time | yes |  |
+| `components` | dict[str, [StatusComponentView](#statuscomponentview)] | yes |  |
+| `overall` | "up" \| "degraded" \| "down" | yes |  |
+
+### StatusPageView
+
+Where the public status page lives (``[status_board] page_url``), for the console's link. ``None`` when not set.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `url` | string \| null | no |  |
+
 ### StepUpdate
 
 | Field | Type | Required | Description |
@@ -7857,6 +7916,7 @@ Identity and status only. Admins never see holdings here.
 | `last_login_at` | string \| null | yes |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `origin` | "admin" \| "self" | no |  |
+| `real_money_granted` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
 | `status` | "active" \| "disabled" | yes |  |
 

@@ -320,6 +320,11 @@ class SubscriptionRepository:
                 f"{sub.paper_days_completed} of {MIN_PAPER_DAYS_FOR_AUTO} paper trading days"
                 " completed without a risk breach"
             )
+        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: the follower's account checks and
+        # the admin grant, listed with everything else (SUB-4).
+        from stonks.accounts.real_money import real_money_blockers
+
+        reasons += real_money_blockers(self._state, sub.user_id)
         return reasons
 
     def _connection_blockers(self, portfolio: Portfolio) -> list[str]:

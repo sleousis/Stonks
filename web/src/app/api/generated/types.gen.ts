@@ -575,7 +575,7 @@ export type AnnotationView = {
  *
  * What a credential may do. A token never exceeds its user's role.
  */
-export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'paper' | 'deploy_agent';
+export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent';
 
 /**
  * ArtifactFile
@@ -3993,6 +3993,10 @@ export type EnsureReport = {
      * End
      */
     end: string;
+    /**
+     * Estimated Calls
+     */
+    estimated_calls?: number;
     /**
      * Failed
      */
@@ -13859,6 +13863,52 @@ export type QuotaUseView = {
 };
 
 /**
+ * RealMoneyGrantRequest
+ */
+export type RealMoneyGrantRequest = {
+    /**
+     * Granted
+     */
+    granted: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * RealMoneyView
+ *
+ * Where one person stands on the way to real money.
+ */
+export type RealMoneyView = {
+    /**
+     * Blockers
+     */
+    blockers?: Array<string>;
+    /**
+     * Granted
+     */
+    granted: boolean;
+    /**
+     * Granted At
+     */
+    granted_at?: string | null;
+    /**
+     * Granted By
+     */
+    granted_by?: string | null;
+    /**
+     * Unlocked
+     */
+    unlocked: boolean;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * RebalancePlanView
  */
 export type RebalancePlanView = {
@@ -16894,6 +16944,77 @@ export type StatusChangeView = {
 };
 
 /**
+ * StatusComponentView
+ */
+export type StatusComponentView = {
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number | null;
+    /**
+     * Group
+     */
+    group: 'data' | 'research' | 'trading' | 'notifications' | 'assistant' | 'platform';
+    /**
+     * Measured At
+     */
+    measured_at?: string | null;
+    /**
+     * Message
+     *
+     * A plain sentence on what the state means. No figures.
+     */
+    message: string;
+    /**
+     * Name
+     *
+     * The component's name for people.
+     */
+    name: string;
+    /**
+     * Refreshing
+     */
+    refreshing?: boolean;
+    /**
+     * State
+     */
+    state: 'up' | 'degraded' | 'down' | 'off' | 'unknown';
+};
+
+/**
+ * StatusComponentsView
+ */
+export type StatusComponentsView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Components
+     */
+    components: {
+        [key: string]: StatusComponentView;
+    };
+    /**
+     * Overall
+     */
+    overall: 'up' | 'degraded' | 'down';
+};
+
+/**
+ * StatusPageView
+ *
+ * Where the public status page lives (``[status_board] page_url``),
+ * for the console's link. ``None`` when not set.
+ */
+export type StatusPageView = {
+    /**
+     * Url
+     */
+    url?: string | null;
+};
+
+/**
  * StepUpdate
  */
 export type StepUpdate = {
@@ -19694,6 +19815,10 @@ export type UserView = {
      * Origin
      */
     origin?: 'admin' | 'self';
+    /**
+     * Real Money Granted
+     */
+    real_money_granted?: boolean;
     role: Role;
     /**
      * Status
@@ -21790,6 +21915,55 @@ export type GetMeResponses = {
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
+export type GetMyRealMoneyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/real-money';
+};
+
+export type GetMyRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMyRealMoneyError = GetMyRealMoneyErrors[keyof GetMyRealMoneyErrors];
+
+export type GetMyRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type GetMyRealMoneyResponse = GetMyRealMoneyResponses[keyof GetMyRealMoneyResponses];
+
 export type StartMfaEnrolmentData = {
     body?: never;
     path?: never;
@@ -23099,6 +23273,114 @@ export type SetUserQuotasResponses = {
 };
 
 export type SetUserQuotasResponse = SetUserQuotasResponses[keyof SetUserQuotasResponses];
+
+export type GetUserRealMoneyData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/real-money';
+};
+
+export type GetUserRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetUserRealMoneyError = GetUserRealMoneyErrors[keyof GetUserRealMoneyErrors];
+
+export type GetUserRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type GetUserRealMoneyResponse = GetUserRealMoneyResponses[keyof GetUserRealMoneyResponses];
+
+export type SetUserRealMoneyData = {
+    body: RealMoneyGrantRequest;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/real-money';
+};
+
+export type SetUserRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetUserRealMoneyError = SetUserRealMoneyErrors[keyof SetUserRealMoneyErrors];
+
+export type SetUserRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type SetUserRealMoneyResponse = SetUserRealMoneyResponses[keyof SetUserRealMoneyResponses];
 
 export type ListBackupsData = {
     body?: never;
@@ -34668,6 +34950,88 @@ export type ListStatementFlagsResponses = {
 };
 
 export type ListStatementFlagsResponse = ListStatementFlagsResponses[keyof ListStatementFlagsResponses];
+
+export type GetStatusComponentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/components';
+};
+
+export type GetStatusComponentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusComponentsError = GetStatusComponentsErrors[keyof GetStatusComponentsErrors];
+
+export type GetStatusComponentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatusComponentsView;
+};
+
+export type GetStatusComponentsResponse = GetStatusComponentsResponses[keyof GetStatusComponentsResponses];
+
+export type GetStatusPageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/page';
+};
+
+export type GetStatusPageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusPageError = GetStatusPageErrors[keyof GetStatusPageErrors];
+
+export type GetStatusPageResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatusPageView;
+};
+
+export type GetStatusPageResponse = GetStatusPageResponses[keyof GetStatusPageResponses];
 
 export type ListStrategiesData = {
     body?: never;
