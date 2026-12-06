@@ -64,8 +64,12 @@ def probe_token(auth, settings) -> str:
 
 def test_the_status_token_reads_the_components_quickly(app, http, probe_token):
     # The app's own first-request costs (imports, middleware) are not the
-    # board's: pay them on another route first.
+    # board's: pay them on another route first. FastAPI builds each
+    # included router's routes on the first request that walks past it, so
+    # the warm-up also asks a path no route matches, which walks them all
+    # (about 1 s under coverage locally, 3 s on CI runners).
     assert http.get("/api/health").status_code == 200
+    http.get("/api/status/no-such-route")
     budget = app.state.services.context.base_settings.status_board.response_budget_seconds
     started = time.monotonic()
     resp = http.get("/api/status/components", headers=_h(probe_token))
