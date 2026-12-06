@@ -9,11 +9,70 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the older run. Runs on main
+# always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The Python suite runs in parallel shards. tools/ci_shards.py splits the
+# test modules by file, balanced by the measured seconds in
+# tools/test_durations.json, deterministically, and every module lands in
+# exactly one shard. Keep the shard lists below and CI_SHARDS in step.
+env:
+  CI_SHARDS: 6
+
 jobs:
-  # The Python suite runs in parallel shards. tools/ci_shards.py splits the
-  # test modules by file, deterministically, and every module lands in
-  # exactly one shard. Keep the shard lists below and CI_SHARDS in step.
+  # Docs-only pull requests skip lint and the test shards; the required
+  # "test" check still reports success. Generated docs (docs/api, docs/site)
+  # and Markdown under src/ or tests/ count as code, since tests read them.
+  # A push to main never skips.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - name: Does the change touch more than docs?
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')" || [ -z "$files" ]; then
+            echo "could not list the changed files, running everything"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docs_only() {
+            case "$1" in
+              docs/api/* | docs/site/* | src/* | tests/*) return 1 ;;
+              docs/* | *.md) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          code=false
+          while IFS= read -r file; do
+            if ! docs_only "$file"; then
+              echo "code change: $file"
+              code=true
+              break
+            fi
+          done <<< "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -34,14 +93,14 @@ jobs:
         run: uv run python -m tools.pyright_gate
 
   test-shard:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    env:
-      CI_SHARDS: 4
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -51,13 +110,23 @@ jobs:
         run: uv sync --locked
       # Each shard writes raw coverage data only. The per-shard total is
       # partial, so fail_under waits for the combined report in "test".
+      # The junit report feeds `python -m tools.ci_durations refresh`.
       - name: Test shard ${{ matrix.shard }} with coverage
         run: |
           mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$CI_SHARDS")
           [ "${#files[@]}" -gt 0 ]
           echo "shard ${{ matrix.shard }} of $CI_SHARDS: ${#files[@]} test modules"
-          uv run pytest -q -n auto --cov --cov-report= --cov-fail-under=0 "${files[@]}"
+          uv run pytest -q -n auto --cov --cov-report= --cov-fail-under=0 \
+            --junitxml="junit-python-${{ matrix.shard }}.xml" "${files[@]}"
           mv .coverage "coverage-${{ matrix.shard }}.data"
+      - name: Upload the shard's junit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-python-${{ matrix.shard }}
+          path: junit-python-${{ matrix.shard }}.xml
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload the shard's coverage data
         uses: actions/upload-artifact@v7
         with:
@@ -67,27 +136,39 @@ jobs:
           retention-days: 1
 
   # The required check. It fails when lint or any shard fails, then merges
-  # the shards' coverage and runs the gates on the whole suite.
+  # the shards' coverage and runs the gates on the whole suite. On a
+  # docs-only pull request it passes at once.
   test:
     if: always()
-    needs: [lint, test-shard]
+    needs: [changes, lint, test-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Lint and every shard passed
         env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
           LINT: ${{ needs.lint.result }}
           SHARDS: ${{ needs.test-shard.result }}
         run: |
-          echo "lint: $LINT, shards: $SHARDS"
+          echo "changes: $CHANGES (code: $CODE), lint: $LINT, shards: $SHARDS"
+          [ "$CHANGES" = success ]
+          if [ "$CODE" != true ]; then
+            echo "docs-only change: lint and tests skipped"
+            exit 0
+          fi
           [ "$LINT" = success ] && [ "$SHARDS" = success ]
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - name: Install dependencies
+        if: needs.changes.outputs.code == 'true'
         run: uv sync --locked
-      - uses: actions/download-artifact@v8
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/download-artifact@v8
         with:
           pattern: coverage-shard-*
           path: shards
@@ -97,14 +178,16 @@ jobs:
       # holds the per-package floors for core, production, execution, auth
       # and portfolio (target 95, floors at today's value where lower).
       - name: Combine the shards' coverage
+        if: needs.changes.outputs.code == 'true'
         run: |
           uv run coverage combine shards/*.data
           uv run coverage json -o coverage.json --fail-under=0
           uv run coverage report
       - name: Coverage floors per package
+        if: needs.changes.outputs.code == 'true'
         run: uv run python -m tools.coverage_gate coverage.json
       - name: Upload the coverage report
-        if: always()
+        if: always() && needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: python-coverage
@@ -113,16 +196,16 @@ jobs:
 
   # TT-12 (BE-48): pyproject says Python 3.12+, so the oldest supported
   # version runs the whole suite too (no coverage, "test" has it), in the
-  # same shards.
+  # same shards. The full run is on push to main only; a pull request gets
+  # an import and collection smoke check under the same job name.
   test-python-3-12-shard:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    env:
-      CI_SHARDS: 4
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -141,14 +224,29 @@ jobs:
     if: always()
     needs: [test-python-3-12-shard]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Every shard passed
+        if: github.event_name == 'push'
         env:
           SHARDS: ${{ needs.test-python-3-12-shard.result }}
         run: |
           echo "shards: $SHARDS"
           [ "$SHARDS" = success ]
+      - if: github.event_name != 'push'
+        uses: actions/checkout@v7
+      - if: github.event_name != 'push'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - name: Imports and test collection on Python 3.12
+        if: github.event_name != 'push'
+        shell: bash
+        run: |
+          uv sync --locked --python 3.12
+          uv run --python 3.12 python -c "import stonks, stonks.app.services"
+          uv run --python 3.12 pytest -q --co tests/unit -x | tail -1
 
   ui:
     runs-on: ubuntu-latest
