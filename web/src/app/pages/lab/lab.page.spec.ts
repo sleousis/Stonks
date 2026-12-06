@@ -310,11 +310,16 @@ describe('LabPage', () => {
     const body = posted[0].body as Record<string, unknown>;
     expect(body['register_if_passes']).toBeUndefined();
     expect(body['register_strategy']).toBeUndefined();
-    // One polite live region: "Test started", never the percentage.
-    const live = el.querySelectorAll('.result-panel [aria-live]');
+    // The page's polite live region says "Test started"; the live progress
+    // block keeps its own region for step changes. Neither reads the percentage.
+    const live = el.querySelectorAll('.result-panel .panel-body > [aria-live]');
     expect(live).toHaveLength(1);
     expect(live[0].getAttribute('aria-live')).toBe('polite');
     expect(live[0].textContent!.trim()).toBe('Test started');
+    for (const region of Array.from(el.querySelectorAll('.result-panel [aria-live]'))) {
+      expect(region.getAttribute('aria-live')).toBe('polite');
+      expect(region.textContent).not.toMatch(/\d+\s*%/);
+    }
     expect(el.querySelector('.result-panel .job')!.textContent).toContain('usually under a minute');
     // The inputs are remembered in this browser for the next visit.
     expect(JSON.parse(localStorage.getItem('stonks.lab.last')!)).toMatchObject({
