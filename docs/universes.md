@@ -64,10 +64,20 @@ date,ticker,action
 An index history names each member by the symbol it had then. The lake keeps bars under the vendor's key of today. So a list or index refresh maps every member to the stored key that holds its history over its member window (`universes/member_keys.py`):
 
 - **Case.** EODHD's index history writes delisted names in upper case (`CSRA_OLD.US`). The backfill stores `CSRA_old.US`. The member takes the stored spelling.
-- **Renames.** A renamed company's history sits under its new symbol. `universes/symbol_changes.py` lists known changes (`RE.US` to `EG.US`, `FB.US` to `META.US`, ...). The part of a member window before the change reads the new key. Add a row when a refresh warns about a renamed member.
+- **Renames.** A renamed company's history sits under its new symbol. Two sources list the changes, and the resolver reads both:
+  - the curated seed in `universes/symbol_changes.py`, written by hand (`RE.US` to `EG.US`, `FB.US` to `META.US`, `HCN.US` to `WELL.US`, `UA-C.US` to `UA.US`, ...);
+  - the lake table `symbol_changes` (migration 028), for vendor rows and rows an operator adds (`DuckDBLake.upsert_symbol_changes`). A row runs from `valid_from` (empty: always) to `valid_to`.
+
+  The part of a member window inside a change reads the new key. A chain follows the new key's later changes only (`HCP` to `PEAK` to `DOC`), never one on the same day, which concerns another company (Under Armour's class A left `UA` the day class C took it). Add a row when a refresh warns about a renamed member.
 - **Reused symbols.** When a symbol is reused, the vendor moves the old company's history to `<symbol>_old`. Of the stored series of a symbol, the one whose bars cover the member window wins.
 
-When no stored series covers a member window, the refresh keeps the key and adds a warning that names the series it found. Refresh a universe again after a backfill so the keys pick up new series. The data ensurer also reads and writes a ticker under its stored spelling, so a case variant never fails.
+When no stored series covers a member window, the refresh keeps the key and adds a warning that names the series it found. Two spans the index lists under one key stay apart, so each is judged on its own (old Fox until 2019, new Fox after).
+
+### Reused tickers
+
+A key can still hold a later company's bars: the index names the old member by a symbol that a later company took, and no change or `_old` series maps it. The sign is the series' first bar. When it comes more than 31 days after both the span start and the lake's horizon (the earliest first bar of the universe), the span is a reused ticker (`universes/member_series.py`). The horizon guard keeps a lake that holds only recent years from flagging every member.
+
+The lab finds these spans once per run, the preflight lists them as `reused_ticker`, and every backtest drops them from the membership, so those bars never trade as the member. A backtest outside the lab finds them itself. Refresh a universe again after a backfill so the keys pick up new series. The data ensurer also reads and writes a ticker under its stored spelling, so a case variant never fails.
 
 ## On-demand data
 

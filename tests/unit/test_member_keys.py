@@ -174,3 +174,123 @@ def test_refresh_stores_the_resolved_keys(lake):
         "SPGI.US",
     ]
     assert result.members == 2
+
+
+def test_a_chain_skips_the_new_keys_change_on_the_same_day(lake):
+    # Under Armour, 2016-12-07: class A moved from UA to UAA and class C
+    # (UA-C) took UA. UA.US holds class C, UAA.US class A.
+    seed_daily_bars(lake, "UA.US", date(2016, 4, 8), date(2016, 12, 30))
+    seed_daily_bars(lake, "UAA.US", date(2015, 1, 2), date(2016, 12, 30))
+    out = _resolve(
+        lake,
+        [
+            MembershipSpan("UA.US", date(2015, 1, 2), date(2016, 12, 7)),
+            MembershipSpan("UA-C.US", date(2016, 4, 8), date(2016, 12, 7)),
+        ],
+        [
+            SymbolChange("UA.US", "UAA.US", date(2016, 12, 7)),
+            SymbolChange("UA-C.US", "UA.US", date(2016, 12, 7)),
+        ],
+    )
+    assert _keys(out) == [
+        ("UA.US", date(2016, 4, 8), date(2016, 12, 7)),
+        ("UAA.US", date(2015, 1, 2), date(2016, 12, 7)),
+    ]
+
+
+def test_a_change_applies_only_from_its_valid_from(lake):
+    out = _resolve(
+        lake,
+        [MembershipSpan("OLD.US", date(2010, 1, 4), date(2020, 1, 2))],
+        [SymbolChange("OLD.US", "NEW.US", date(2020, 1, 2), valid_from=date(2015, 1, 2))],
+    )
+    assert _keys(out) == [
+        ("NEW.US", date(2015, 1, 2), date(2020, 1, 2)),
+        ("OLD.US", date(2010, 1, 4), date(2015, 1, 2)),
+    ]
+
+
+def test_two_native_spans_of_one_key_stay_apart(lake):
+    # old Fox (21st Century Fox B) then new Fox under the same symbol: the
+    # reused-ticker guard judges each span on its own
+    seed_daily_bars(lake, "FOX.US", date(2019, 3, 13), date(2019, 6, 28))
+    out = _resolve(
+        lake,
+        [
+            MembershipSpan("FOX.US", date(2015, 9, 21), date(2019, 3, 19)),
+            MembershipSpan("FOX.US", date(2019, 3, 19), None),
+        ],
+    )
+    assert _keys(out) == [
+        ("FOX.US", date(2015, 9, 21), date(2019, 3, 19)),
+        ("FOX.US", date(2019, 3, 19), None),
+    ]
+
+
+def test_the_lake_stores_symbol_changes(lake):
+    rows = pd.DataFrame(
+        [
+            {
+                "old_symbol": "HCN.US",
+                "new_symbol": "WELL.US",
+                "valid_from": None,
+                "valid_to": date(2018, 2, 28),
+                "source": "operator",
+                "note": "Welltower",
+            }
+        ]
+    )
+    assert lake.upsert_symbol_changes(rows) == 1
+    assert lake.upsert_symbol_changes(rows) == 1  # idempotent
+    stored = lake.get_symbol_changes()
+    assert len(stored) == 1
+    assert stored.iloc[0]["new_symbol"] == "WELL.US"
+    assert stored.iloc[0]["valid_to"] == date(2018, 2, 28)
+
+
+def test_the_resolver_reads_the_lakes_symbol_changes(lake):
+    seed_daily_bars(lake, "WELL.US", date(2015, 1, 2), date(2015, 3, 31))
+    lake.upsert_symbol_changes(
+        pd.DataFrame(
+            [
+                {
+                    "old_symbol": "HCN.US",
+                    "new_symbol": "WELL.US",
+                    "valid_from": None,
+                    "valid_to": date(2018, 2, 28),
+                    "source": "operator",
+                    "note": None,
+                }
+            ]
+        )
+    )
+    out = _resolve(lake, [MembershipSpan("HCN.US", date(2015, 1, 2), date(2018, 2, 28))])
+    assert _keys(out) == [("WELL.US", date(2015, 1, 2), date(2018, 2, 28))]
+
+
+def test_the_curated_seed_covers_the_sp500_renames_found_in_2026():
+    changes = {(c.old, c.new): c.effective for c in BundledSymbolChanges().changes()}
+    assert changes[("HCN.US", "WELL.US")] == date(2018, 2, 28)
+    assert changes[("NU.US", "ES.US")] == date(2015, 2, 19)
+    assert changes[("Q.US", "IQV.US")] == date(2017, 11, 15)
+    assert changes[("UA.US", "UAA.US")] == date(2016, 12, 7)
+    assert changes[("UA-C.US", "UA.US")] == date(2016, 12, 7)
+
+
+def test_a_buyer_that_took_the_targets_symbol_keeps_the_target_apart(lake):
+    # ACE bought Chubb Corp and took CB: CB.US holds ACE's history, old
+    # Chubb's would sit under CB_old.US
+    seed_daily_bars(lake, "CB.US", date(2015, 1, 2), date(2016, 3, 31))
+    out = LakeMemberKeyResolver(BundledSymbolChanges()).resolve(
+        lake,
+        [
+            MembershipSpan("ACE.US", date(2015, 1, 1), date(2016, 1, 15)),
+            MembershipSpan("CB.US", date(2015, 1, 1), date(2016, 1, 15)),
+            MembershipSpan("CB.US", date(2016, 1, 15), None),
+        ],
+        AS_OF,
+    )
+    assert _keys(out) == [
+        ("CB.US", date(2015, 1, 1), None),
+        ("CB_old.US", date(2015, 1, 1), date(2016, 1, 15)),
+    ]

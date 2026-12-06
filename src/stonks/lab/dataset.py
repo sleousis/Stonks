@@ -91,6 +91,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from stonks.portfolio.lots import LotSettings
     from stonks.portfolio.settings import ConstructionSettings
     from stonks.store.lake import DuckDBLake
+    from stonks.universes.member_series import ReusedSpan
 
 #: Which window a validation-style survival test scores.
 ScoringWindow = Literal["val", "full"]
@@ -176,6 +177,11 @@ class LabDataset:
     #: an empty ``universe`` the lab resolves its members over the window
     #: (``lab.universe_data``); the preflight checks membership against it.
     universe_id: str | None = None
+    #: Spans of ``universe_id`` whose key holds a later company's bars
+    #: (``universes.member_series``): found once per run by the lab
+    #: (``lab.universe_data``), reported by the preflight and dropped from
+    #: every backtest's membership. ``None``: not looked up yet.
+    reused_members: tuple[ReusedSpan, ...] | None = None
     #: Tickers the strategy reads but never trades (see the module doc).
     #: ``for_strategy`` fills it from the strategy's ``data_tickers()``.
     reference_tickers: tuple[str, ...] = ()
