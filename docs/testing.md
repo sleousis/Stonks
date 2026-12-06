@@ -189,3 +189,4 @@ uv run python -m tools.ci_shards 2 4 tests/e2e
 A pull request that only changes docs (files under `docs/` or `*.md`) skips the console and the shards. A push to main always runs them.
 
 The job `e2e` waits for every shard and fails if any shard failed. It passes when a docs-only change skipped the shards. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count, edit the `shard` list and `E2E_SHARDS` together.
+
