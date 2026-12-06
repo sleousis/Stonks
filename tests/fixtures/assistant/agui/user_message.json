@@ -1,0 +1,34 @@
+{
+  "name": "user_message",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "user_message",
+      "runId": null,
+      "data": {
+        "messageId": 11,
+        "clientMessageId": "c0ffee00-0000-4000-8000-000000000000",
+        "parentId": 10,
+        "text": "How is my paper book doing?",
+        "attachmentIds": [],
+        "createdAt": 1765000000000
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.user_message",
+      "value": {
+        "messageId": 11,
+        "clientMessageId": "c0ffee00-0000-4000-8000-000000000000",
+        "parentId": 10,
+        "text": "How is my paper book doing?",
+        "attachmentIds": [],
+        "createdAt": 1765000000000
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

@@ -399,6 +399,16 @@ class ScheduleService:
 
     # ---- reads ----------------------------------------------------------------------
 
+    def runs_here(self, action: str) -> bool:
+        """Whether a job with ``action`` is scheduled here and not off, the
+        same answer as :meth:`overview` without working out any fire time
+        (the status board polls this, P49)."""
+        specs = [s for s in self._specs() if s.action == action]
+        if not specs:
+            return False
+        facts = self._install_facts({action})
+        return self._off_reason(action, facts) is None
+
     def overview(self, *, limit: int = 50) -> ScheduleView:
         now = self._clock()
         jobs = []

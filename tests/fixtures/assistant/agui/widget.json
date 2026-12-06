@@ -1,0 +1,69 @@
+{
+  "name": "widget",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "widget",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "toolCallId": "call_1",
+        "kind": "positions",
+        "version": 1,
+        "mode": "PAPER",
+        "data": {
+          "rows": [
+            {
+              "ticker": "AAPL.US",
+              "quantity": 10,
+              "value": 1912.0
+            }
+          ],
+          "currency": "EUR"
+        },
+        "totalRows": 1,
+        "shownRows": 1,
+        "openInStonks": {
+          "path": "/portfolio",
+          "query": {
+            "id": "pf_default"
+          }
+        },
+        "fallbackMarkdown": "| Ticker | Quantity | Value |\n|---|---|---|\n| AAPL.US | 10 | 1912.00 |"
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.widget",
+      "value": {
+        "toolCallId": "call_1",
+        "kind": "positions",
+        "version": 1,
+        "mode": "PAPER",
+        "data": {
+          "rows": [
+            {
+              "ticker": "AAPL.US",
+              "quantity": 10,
+              "value": 1912.0
+            }
+          ],
+          "currency": "EUR"
+        },
+        "totalRows": 1,
+        "shownRows": 1,
+        "openInStonks": {
+          "path": "/portfolio",
+          "query": {
+            "id": "pf_default"
+          }
+        },
+        "fallbackMarkdown": "| Ticker | Quantity | Value |\n|---|---|---|\n| AAPL.US | 10 | 1912.00 |"
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

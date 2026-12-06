@@ -1,0 +1,86 @@
+{
+  "name": "interrupt_confirm",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "interrupt",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "interrupts": [
+          {
+            "id": "int_aa01",
+            "reason": "confirm",
+            "toolCallId": "call_2",
+            "expiresAt": 1765000600000,
+            "payload": {
+              "kind": "price_alert",
+              "tool": "create_price_alert",
+              "label": "Price alert",
+              "verb": "Create alert",
+              "lines": [
+                {
+                  "label": "Instrument",
+                  "value": "AAPL.US",
+                  "mono": true
+                },
+                {
+                  "label": "When",
+                  "value": "above 200.00 USD"
+                },
+                {
+                  "label": "Channels",
+                  "value": "Push, Telegram"
+                }
+              ]
+            }
+          }
+        ],
+        "ending": "awaiting_confirm",
+        "assistantMessageId": 12
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_FINISHED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "outcome": "interrupt",
+      "interrupts": [
+        {
+          "id": "int_aa01",
+          "reason": "confirm",
+          "toolCallId": "call_2",
+          "expiresAt": 1765000600000,
+          "payload": {
+            "kind": "price_alert",
+            "tool": "create_price_alert",
+            "label": "Price alert",
+            "verb": "Create alert",
+            "lines": [
+              {
+                "label": "Instrument",
+                "value": "AAPL.US",
+                "mono": true
+              },
+              {
+                "label": "When",
+                "value": "above 200.00 USD"
+              },
+              {
+                "label": "Channels",
+                "value": "Push, Telegram"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "ending": "awaiting_confirm",
+        "assistantMessageId": 12
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

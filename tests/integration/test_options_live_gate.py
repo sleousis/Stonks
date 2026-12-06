@@ -17,7 +17,7 @@ from stonks.production.live.stages import change_stage
 
 
 def promote_to(state, portfolio_id: str, stage: str) -> None:
-    for to in ("broker_paper", "live_small", "live_scale"):
+    for to in ("gateway_readonly", "broker_paper", "live_small", "live_scale"):
         change_stage(
             state,
             portfolio_id,

@@ -18,10 +18,6 @@ from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.app.assistant import (
     ActionDecision,
     AssistantEventView,
-    AssistantStatusView,
-    ConversationCreate,
-    ConversationDetailView,
-    ConversationView,
     MessageCreate,
     TurnView,
     event_view,
@@ -45,63 +41,6 @@ from stonks.auth import Permission
 router = APIRouter(prefix="/api/assistant", tags=["assistant"], responses=PROBLEM_RESPONSES)
 
 Events = AsyncIterator[AssistantEvent]
-
-
-@router.get("/status", response_model=AssistantStatusView, operation_id="getAssistantStatus")
-def assistant_status(services: ServicesDep, principal: PrincipalDep) -> AssistantStatusView:
-    """Whether a model endpoint is configured, its model and the turn limits."""
-    return services.assistant.status(principal)
-
-
-@router.get(
-    "/conversations",
-    response_model=Page[ConversationView],
-    operation_id="listAssistantConversations",
-)
-def list_conversations(
-    services: ServicesDep, principal: PrincipalDep, page: PageDep
-) -> Page[ConversationView]:
-    """Your conversations, most recent first."""
-    return services.assistant.list(principal, limit=page.limit, offset=page.offset)
-
-
-@router.post(
-    "/conversations",
-    response_model=ConversationView,
-    status_code=201,
-    operation_id="createAssistantConversation",
-    dependencies=needs(Permission.READ),
-)
-def create_conversation(
-    body: ConversationCreate, services: ServicesDep, principal: PrincipalDep
-) -> ConversationView:
-    return services.assistant.create(principal, body)
-
-
-@router.get(
-    "/conversations/{conversation_id}",
-    response_model=ConversationDetailView,
-    operation_id="getAssistantConversation",
-)
-def get_conversation(
-    conversation_id: str, services: ServicesDep, principal: PrincipalDep
-) -> ConversationDetailView:
-    """One of your conversations with its messages and pending actions."""
-    return services.assistant.get(principal, conversation_id)
-
-
-@router.delete(
-    "/conversations/{conversation_id}",
-    status_code=204,
-    response_class=Response,
-    operation_id="deleteAssistantConversation",
-    dependencies=needs(Permission.READ),
-)
-def delete_conversation(
-    conversation_id: str, services: ServicesDep, principal: PrincipalDep
-) -> Response:
-    services.assistant.delete(principal, conversation_id)
-    return Response(status_code=204)
 
 
 @router.get(
@@ -237,15 +176,17 @@ async def _sse(events: Events) -> AsyncIterator[ServerSentEvent]:
 
 
 @router.post(
-    "/conversations/{conversation_id}/messages",
+    "/conversations/{conversation_id}/legacy-messages",
     response_class=EventSourceResponse,
-    operation_id="sendAssistantMessage",
+    operation_id="sendAssistantMessageLegacy",
     dependencies=needs(Permission.READ),
+    deprecated=True,
 )
 async def send_message(
     events: Annotated[Events, Depends(_message_turn)],
 ) -> AsyncIterable[AssistantEventView]:
-    """Send a message. The answer streams as events (text pieces, tool
+    """Deprecated: use ``POST /conversations/{id}/messages`` and the event
+    stream. Send a message. The answer streams as events (text pieces, tool
     calls and results) and ends with ``done``. A write action stops the
     turn with ``confirm_required``: approve or reject it with the actions
     route."""
@@ -258,11 +199,12 @@ async def send_message(
     response_class=EventSourceResponse,
     operation_id="decideAssistantAction",
     dependencies=needs(Permission.READ),
+    deprecated=True,
 )
 async def decide_action(
     events: Annotated[Events, Depends(_decision_turn)],
 ) -> AsyncIterable[AssistantEventView]:
-    """Approve (run) or reject a write action the assistant asked for. The
+    """Deprecated: answer cards with ``POST /turns/{id}/resume``. Approve (run) or reject a write action the assistant asked for. The
     turn then continues as a new event stream."""
     async for item in _sse(events):
         yield item  # type: ignore[misc]

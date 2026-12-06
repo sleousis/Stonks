@@ -1484,6 +1484,24 @@ cli = "stonks schedule run-now"
 mcp = { limited = "the scheduler's briefing jobs call it" }
 
 [[capability]]
+id = "assistant.chat.mentions"
+domain = "assistant"
+title = "Find things to name with @ in a chat message"
+routes = ["GET /api/assistant/mentions"]
+console = { limited = "the composer's @ picker calls it (CHAT-CONV-11)" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "the MCP tools search each kind themselves" }
+
+[[capability]]
+id = "assistant.chat.purge"
+domain = "assistant"
+title = "Purge chats past Recently deleted and past retention"
+routes = ["POST /api/assistant/admin/purge"]
+console = { limited = "the scheduler's assistant_purge job calls it" }
+cli = "stonks schedule run-now"
+mcp = { limited = "the scheduler's assistant_purge job calls it" }
+
+[[capability]]
 id = "users.list"
 domain = "accounts"
 title = "List users"
@@ -1964,27 +1982,197 @@ mcp = { limited = "the bot runs inside stonks serve or from the operator shell" 
 [[capability]]
 id = "assistant.chat"
 domain = "assistant"
-title = "Chat with the AI assistant: status, conversations, messages, approve or reject its write actions"
+title = "Chat with the AI assistant: conversations, turns that run on the server, the queue, versions, cards, skills, attachments and prefs"
 routes = [
   "GET /api/assistant/status",
+  "POST /api/assistant/warm",
+  "GET /api/assistant/starters",
+  "GET /api/assistant/tools",
   "GET /api/assistant/conversations",
   "POST /api/assistant/conversations",
   "GET /api/assistant/conversations/{conversation_id}",
+  "PATCH /api/assistant/conversations/{conversation_id}",
   "DELETE /api/assistant/conversations/{conversation_id}",
+  "POST /api/assistant/conversations/{conversation_id}/restore",
+  "PUT /api/assistant/conversations/{conversation_id}/seen",
+  "GET /api/assistant/search",
   "POST /api/assistant/conversations/{conversation_id}/messages",
-  "POST /api/assistant/conversations/{conversation_id}/actions/{action_id}",
+  "GET /api/assistant/conversations/{conversation_id}/branch-impact",
+  "PUT /api/assistant/conversations/{conversation_id}/active-version",
+  "POST /api/assistant/messages/{message_id}/regenerate",
+  "POST /api/assistant/messages/{message_id}/branch-to-new",
+  "PUT /api/assistant/messages/{message_id}/feedback",
+  "GET /api/assistant/tool-results/{tool_call_id}",
+  "POST /api/assistant/turns/{turn_id}/stop",
+  "POST /api/assistant/turns/{turn_id}/retry",
+  "POST /api/assistant/turns/{turn_id}/continue",
+  "POST /api/assistant/turns/{turn_id}/keep-going",
+  "POST /api/assistant/turns/{turn_id}/resume",
+  "POST /api/assistant/turns/{turn_id}/refresh",
+  "GET /api/assistant/turns/{turn_id}/trace",
+  "PATCH /api/assistant/conversations/{conversation_id}/queue/{item_id}",
+  "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}",
+  "POST /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold",
+  "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold",
+  "POST /api/assistant/conversations/{conversation_id}/queue/return",
+  "POST /api/assistant/conversations/{conversation_id}/queue/release",
+  "POST /api/assistant/conversations/{conversation_id}/summarize",
+  "GET /api/assistant/conversations/{conversation_id}/export",
+  "GET /api/assistant/export",
+  "GET /api/assistant/skills",
+  "POST /api/assistant/skills",
+  "POST /api/assistant/skills/import",
+  "GET /api/assistant/skills/{skill_id}",
+  "PUT /api/assistant/skills/{skill_id}",
+  "DELETE /api/assistant/skills/{skill_id}",
+  "GET /api/assistant/skills/{skill_id}/export",
+  "POST /api/assistant/attachments",
+  "POST /api/assistant/attachments/video",
+  "GET /api/assistant/prefs",
+  "PUT /api/assistant/prefs",
+  "POST /api/assistant/admin/remote-model/accept",
+  "GET /api/assistant/admin/metrics",
 ]
 console = [
   "getAssistantStatus",
+  "warmAssistantModel",
+  "listAssistantStarters",
+  "listAssistantTools",
   "listAssistantConversations",
   "createAssistantConversation",
   "getAssistantConversation",
+  "updateAssistantConversation",
   "deleteAssistantConversation",
+  "restoreAssistantConversation",
+  "markAssistantConversationSeen",
+  "searchAssistantMessages",
   "sendAssistantMessage",
-  "decideAssistantAction",
+  "getAssistantBranchImpact",
+  "setAssistantActiveVersion",
+  "regenerateAssistantAnswer",
+  "branchAssistantConversation",
+  "setAssistantFeedback",
+  "getAssistantToolResult",
+  "stopAssistantTurn",
+  "retryAssistantTurn",
+  "continueAssistantTurn",
+  "keepGoingAssistantTurn",
+  "resumeAssistantTurn",
+  "refreshAssistantFigures",
+  "getAssistantTurnTrace",
+  "updateAssistantQueueItem",
+  "removeAssistantQueueItem",
+  "returnAssistantQueue",
+  "releaseAssistantQueue",
+  "summarizeAssistantConversation",
+  "exportAssistantConversation",
+  "exportAllAssistantData",
+  "listAssistantSkills",
+  "createAssistantSkill",
+  "importAssistantSkill",
+  "getAssistantSkill",
+  "updateAssistantSkill",
+  "deleteAssistantSkill",
+  "exportAssistantSkill",
+  "uploadAssistantAttachment",
+  "uploadAssistantVideoFrames",
+  "getAssistantPrefs",
+  "updateAssistantPrefs",
+  "acceptAssistantRemoteModel",
+  "getAssistantMetrics",
 ]
 cli = { limited = "the assistant is an in-app chat, the CLI is already a direct tool" }
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.chat.events"
+domain = "assistant"
+title = "The chat event stream (AG-UI over SSE)"
+routes = ["GET /api/assistant/conversations/{conversation_id}/events"]
+console = { limited = "the console opens it with EventSource-style fetch, not the generated client" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.chat.queue_read"
+domain = "assistant"
+title = "Read a chat's queue"
+routes = ["GET /api/assistant/conversations/{conversation_id}/queue"]
+console = { limited = "the console reads the queue from the conversation and the stream" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.skills.versions"
+domain = "assistant"
+title = "Earlier versions of a skill"
+routes = ["GET /api/assistant/skills/{skill_id}/versions"]
+console = { limited = "read when a skill edit conflicts" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.attachments.content"
+domain = "assistant"
+title = "An attachment's bytes or thumbnail"
+routes = ["GET /api/assistant/attachments/{attachment_id}/content"]
+console = { limited = "the console loads it as an image URL, not through the client" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.attachments.delete"
+domain = "assistant"
+title = "Delete an uploaded attachment"
+routes = ["DELETE /api/assistant/attachments/{attachment_id}"]
+console = { limited = "removing a chip before send" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.admin.cases"
+domain = "assistant"
+title = "Shared bad answers for the eval set (admin)"
+routes = ["GET /api/assistant/admin/cases"]
+console = { limited = "admin review of shared cases" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.admin.cases.promote"
+domain = "assistant"
+title = "Promote a shared case into the eval set (admin)"
+routes = ["POST /api/assistant/admin/cases/{case_id}/promote"]
+console = { limited = "admin review of shared cases" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.admin.default_model"
+domain = "assistant"
+title = "Set the default model (admin)"
+routes = ["POST /api/assistant/admin/default-model"]
+console = { limited = "admin setting" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.chat.legacy"
+domain = "assistant"
+title = "The deprecated one-request chat stream"
+routes = ["POST /api/assistant/conversations/{conversation_id}/legacy-messages"]
+console = { limited = "kept one release for scripts; the console uses the agentic chat" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.chat.legacy_actions"
+domain = "assistant"
+title = "Approve or reject a legacy chat action (deprecated)"
+routes = ["POST /api/assistant/conversations/{conversation_id}/actions/{action_id}"]
+console = { limited = "kept one release for the legacy stream" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
 id = "tax.settings"

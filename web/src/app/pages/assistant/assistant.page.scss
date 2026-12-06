@@ -1,428 +1,204 @@
 @use 'breakpoints' as bp;
 
-// Not set up: a short, calm note on the page, no box.
-.off {
-  border-top: 2px solid var(--rule-strong);
+// Spec 9.8: a 320 px list flat on the ground beside a 760 px chat on
+// desktops; one screen at a time on phones. The composer rides above the
+// keyboard through --kb-inset (keyboard-viewport.ts).
+:host {
+  --kb-inset: 0px;
+  display: block;
+  min-width: 0;
 }
 
-.off-body {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
-  max-width: 68ch;
-  padding-top: var(--space-6);
-
-  p {
-    margin: 0;
-    color: var(--ink-2);
-  }
+.page-h1 {
+  margin-bottom: var(--space-4);
+  font-size: var(--text-title);
+  font-weight: var(--weight-bold);
 }
 
-.off-mark {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-sheet);
-  background: var(--sunk);
-  color: var(--ink-2);
-
-  svg {
-    width: 20px;
-    height: 20px;
-  }
-}
-
-.off-title {
-  font-size: var(--text-section);
-}
-
-// Frozen or limited: a band above the conversation.
 .banner {
+  margin-bottom: var(--space-3);
+}
+
+.remote {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  margin: 0 0 var(--space-6);
-
-  > * + * {
-    margin-top: 0;
-  }
-
-  p {
-    flex: 1 1 20rem;
-    min-width: 0;
-    margin: 0;
-  }
-}
-
-.banner-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: var(--space-2);
 }
 
-.tag {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--space-2);
-  border-radius: var(--r-pill);
-  background: var(--sunk);
-  color: var(--ink-2);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-label);
-  white-space: nowrap;
-}
-
-// The list of conversations on the left, the chat column on the right.
-// Phones: the list alone, or the open conversation alone (with a way back).
 .layout {
   display: grid;
-  gap: var(--section-gap) var(--column-gap);
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-
-  &.has-open .convos {
-    display: none;
-  }
-
-  // Phones with no conversation open: the question box first, then the list.
-  @include bp.phone {
-    &:not(.has-open) .chat {
-      order: -1;
-    }
-  }
-
-  @include bp.from-tablet {
-    grid-template-columns: minmax(13rem, 16.5rem) minmax(0, 1fr);
-    align-items: start;
-
-    &.has-open .convos {
-      display: block;
-    }
-  }
+  grid-template-columns: 320px minmax(0, 760px);
+  gap: var(--space-6);
+  align-items: start;
 }
 
-.convos {
+.list-col {
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
   min-width: 0;
-
-  @include bp.from-tablet {
-    position: sticky;
-    top: calc(var(--header-h) + var(--space-6));
-  }
-
-  .muted {
-    padding-top: var(--space-4);
-    font-size: var(--text-sm);
-  }
 }
 
-.convo-list {
+.chat-col {
   display: grid;
-  margin: 0;
-  padding: var(--space-2) 0 0;
-  list-style: none;
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    border-radius: var(--r-ctl);
-    transition: background-color var(--dur-fast) var(--ease-out);
-
-    &:hover {
-      background: var(--sunk);
-    }
-
-    // The open conversation: the soft accent, its title in ink and bold.
-    &.active {
-      background: var(--accent-soft);
-
-      .convo-title {
-        font-weight: var(--weight-semibold);
-      }
-    }
-  }
-
-  .btn-icon {
-    flex: none;
-    color: var(--muted);
-
-    svg {
-      width: 14px;
-      height: 14px;
-    }
-  }
-}
-
-.convo-link {
-  display: grid;
-  flex: 1;
-  align-content: center;
-  gap: 2px;
+  grid-template-rows: auto 1fr;
+  gap: var(--space-3);
   min-width: 0;
-  min-height: var(--touch-min);
-  padding: var(--space-2) var(--space-3);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.convo-title {
-  font-size: var(--text-md);
-  font-weight: var(--weight-label);
-  overflow-wrap: anywhere;
-}
-
-.convo-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-// The chat column: 760px at most, the composer pinned at its foot.
-.chat {
-  display: grid;
-  gap: var(--space-5);
-  width: 100%;
-  max-width: 760px;
-  min-width: 0;
+  // A fixed height, so the transcript scrolls inside the chat view (follow and
+  // the Jump to latest pill, CHAT-STREAM-2 and -3) instead of growing the page.
+  // The floor keeps a usable chat on short screens (320x568).
+  height: max(360px, calc(100dvh - 160px));
 }
 
 .chat-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
+  display: grid;
+  gap: var(--space-2);
   padding-bottom: var(--space-3);
   border-bottom: 2px solid var(--rule-strong);
-
-  h2 {
-    flex: 1 1 12rem;
-    min-width: 0;
-    font-size: var(--text-section);
-    overflow-wrap: anywhere;
-  }
 }
 
-.back {
-  display: inline-flex;
+.head-row {
+  display: flex;
   align-items: center;
-  min-height: var(--touch-min);
-  flex-basis: 100%;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: var(--weight-label);
-  text-decoration: none;
-
-  @include bp.from-tablet {
-    display: none;
-  }
-}
-
-.chat-body {
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.intro {
+.chat-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-section);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-section);
+}
+
+.list-btn {
+  display: none;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  padding: 0;
+}
+
+.list-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.chat {
+  min-height: 0;
+}
+
+.tray-slot {
   display: grid;
-  gap: var(--space-3);
-  max-width: 68ch;
+  gap: var(--space-2);
+}
+
+.halt-line {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--down) 45%, transparent);
+  border-radius: var(--r-ctl);
+  background: var(--down-soft);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.gone {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.gone .acts {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.sheet-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sheet-row:hover,
+.sheet-row[aria-current] {
+  background: var(--sunk);
+}
+
+.more-line {
+  margin-bottom: var(--space-3);
   color: var(--ink-2);
 }
 
-.intro-title {
-  color: var(--ink);
-  font-size: var(--text-lead);
-  font-weight: var(--weight-semibold);
-}
-
-.prompts {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.prompt {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: var(--touch-min);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-sheet);
-  background: var(--raise);
-  color: var(--ink);
-  font-size: var(--text-md);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
-
-  &:hover {
-    border-color: var(--accent-line);
+@include bp.phone {
+  // The app bar is the header: the H1 stays for screen readers (R3 F2a).
+  .page-h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  &:active {
-    transform: translateY(1px);
-  }
-}
-
-.transcript {
-  display: grid;
-  gap: var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.msg {
-  min-width: 0;
-
-  .who {
-    display: block;
-    margin-bottom: var(--space-1);
-    color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-label);
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 
-  .text {
-    margin: 0;
-    max-width: 68ch;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-}
-
-// Your turns sit right on a sunk bubble. The assistant's are flat on the
-// page. Tool steps are callouts, a write it wants to run is a sheet.
-.msg.user {
-  justify-self: end;
-  max-width: min(100%, 34rem);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--r-sheet);
-  background: var(--sunk);
-
-  .who {
-    text-align: end;
-  }
-}
-
-.msg.answer {
-  max-width: 100%;
-
-  .text {
-    color: var(--ink);
-    font-size: var(--text-lead);
-  }
-}
-
-.msg.error {
-  > * + * {
-    margin-top: 0;
-  }
-}
-
-.caret {
-  display: inline-block;
-  width: 0.5em;
-  height: 1em;
-  margin-left: 2px;
-  vertical-align: text-bottom;
-  background: var(--accent);
-  animation: blink 1s steps(2, start) infinite;
-}
-
-@keyframes blink {
-  to {
-    visibility: hidden;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .caret {
-    animation: none;
-  }
-}
-
-// The composer: a flat sheet with a 1px rule. Once a conversation has
-// messages it is pinned to the foot of the screen; before that it sits in
-// the flow, so it never covers the suggested questions.
-.composer {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border: 1px solid var(--rule);
-  background: var(--raise);
-  box-shadow: none;
-
-  textarea {
-    width: 100%;
-    min-height: var(--touch-min);
-    resize: vertical;
-    padding: var(--space-2) var(--space-3);
-    line-height: var(--leading-body);
+  .list-col {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 
-  &.pinned {
-    position: sticky;
-    bottom: var(--space-4);
-    z-index: var(--z-sticky);
-  }
-
-  // Phones: always pinned above the bottom nav, so Send is in reach from the
-  // first screen, and the box is two lines until it is in use (F47).
-  @include bp.phone {
-    position: sticky;
-    bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-2));
-    z-index: var(--z-sticky);
-    padding: var(--space-3);
-
-    textarea {
-      min-height: var(--touch-min);
-      max-height: 30vh;
-      field-sizing: content;
-    }
-  }
-}
-
-// A keyboard shortcut means nothing on a touch screen.
-@include bp.coarse {
-  .keys-hint {
+  :host[data-view='chat'] .list-col,
+  :host[data-view='list'] .chat-col {
     display: none;
   }
-}
 
-.composer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-3);
-
-  .research {
-    margin-right: auto;
+  .list-btn {
+    display: inline-grid;
+    place-items: center;
   }
 
-  .research-hint {
-    flex-basis: 100%;
-    order: 3;
-    color: var(--muted);
-    font-size: var(--text-xs);
+  .new-btn {
+    min-height: var(--touch-min);
   }
 
-  @include bp.phone {
-    .btn {
-      flex: 1 1 8rem;
-    }
+  .chat-col {
+    height: max(320px, calc(100dvh - 140px - var(--kb-inset)));
+    padding-bottom: var(--kb-inset);
+  }
+
+  // Keyboard open (spec 9.8): compact, the composer above the keyboard.
+  :host[data-keyboard] .chat-head {
+    gap: var(--space-1);
+    padding-bottom: var(--space-1);
+  }
+
+  :host[data-keyboard] .banner {
+    display: none;
   }
 }
