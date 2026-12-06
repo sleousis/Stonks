@@ -9,6 +9,9 @@
 
 import { signal } from '@angular/core';
 
+import { LANGUAGES, activeLanguage } from '../i18n/language';
+import { t } from '../i18n/translate';
+
 /** Used when the API sends no currency for a figure. */
 export const DEFAULT_CURRENCY = 'USD';
 export const MISSING = '–';
@@ -41,6 +44,19 @@ export function browserFormat(): ActiveFormat {
 
 /** Written only by FormatService; read by every formatter below. */
 export const activeFormat = signal<ActiveFormat>(browserFormat());
+
+/**
+ * The locale for words inside dates (weekday and month names). They follow
+ * the console language (REQ-QUAL-I18N-9), never the browser: the region
+ * format is kept when it already speaks that language (en-GB), else the
+ * language's own default. Digits in plain figures keep the region format.
+ */
+export function wordLocale(): string {
+  const language = activeLanguage();
+  const locale = activeFormat().locale;
+  if (locale.toLowerCase().split('-')[0] === language) return locale;
+  return LANGUAGES.find((l) => l.value === language)?.locale ?? 'en-US';
+}
 
 /**
  * Privacy mode (roadmap 23.17): money amounts render as a mask so a screen
@@ -169,14 +185,14 @@ function capitalSuffix(text: string, locale: string): string {
  */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return MISSING;
-  const { locale, timeZone, dateStyle } = activeFormat();
+  const { timeZone, dateStyle } = activeFormat();
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   if (dateOnly && dateStyle === 'iso') return value;
   const d = new Date(dateOnly ? `${value}T00:00:00Z` : value);
   if (Number.isNaN(d.getTime())) return value;
   const zone = dateOnly ? 'UTC' : timeZone;
   if (dateStyle === 'iso') return isoDate(d, zone);
-  return dateFormat(locale, { dateStyle: 'medium', timeZone: zone }).format(d);
+  return dateFormat(wordLocale(), { dateStyle: 'medium', timeZone: zone }).format(d);
 }
 
 /** Date and time in the preferred zone: "2026-09-26 14:05" or the locale's style. */
@@ -184,9 +200,11 @@ export function formatDateTime(value: string | null | undefined): string {
   if (!value) return MISSING;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  const { locale, timeZone, dateStyle } = activeFormat();
+  const { timeZone, dateStyle } = activeFormat();
   if (dateStyle === 'locale') {
-    return dateFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(d);
+    return dateFormat(wordLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
+      d,
+    );
   }
   const time = dateFormat('en-GB', {
     hour: '2-digit',
@@ -214,8 +232,13 @@ export function formatTime(value: string | null | undefined): string {
 export function formatLongDay(value: Date | string): string {
   const d = typeof value === 'string' ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return MISSING;
-  const { locale, timeZone } = activeFormat();
-  return dateFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone }).format(d);
+  const { timeZone } = activeFormat();
+  return dateFormat(wordLocale(), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone,
+  }).format(d);
 }
 
 /** Short weekday in the preferred zone and locale: "Mon". */
@@ -223,8 +246,9 @@ export function formatWeekday(value: string | null | undefined): string {
   if (!value) return MISSING;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  const { locale, timeZone } = activeFormat();
-  return dateFormat(locale, { weekday: 'short', timeZone }).format(d);
+  return dateFormat(wordLocale(), { weekday: 'short', timeZone: activeFormat().timeZone }).format(
+    d,
+  );
 }
 
 /** A day as YYYY-MM-DD in the preferred zone (for date inputs): today by default. */
@@ -248,10 +272,10 @@ export function formatAgo(value: string | null | undefined, now: Date = new Date
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   const s = Math.max(0, Math.round((now.getTime() - d.getTime()) / 1000));
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  if (s < 60) return t('just now');
+  if (s < 3600) return t('{n}m ago', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('{n}h ago', { n: Math.floor(s / 3600) });
+  return t('{n}d ago', { n: Math.floor(s / 86400) });
 }
 
 /** Duration between two timestamps: "850 ms", "12 s", "3 min". */

@@ -5,9 +5,10 @@ import type {
   FilingEvent,
   SentimentDay,
 } from '../../api/models';
+import { t } from '../../core/i18n/translate';
 import {
   MISSING,
-  activeFormat,
+  wordLocale,
   formatDate,
   formatMoney,
   formatNumber,
@@ -388,8 +389,7 @@ export function groupByDay(items: readonly AgendaItem[], newestFirst = false): A
 export function agendaDayLabel(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return day;
-  const { locale } = activeFormat();
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(wordLocale(), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -400,8 +400,8 @@ export function agendaDayLabel(day: string): string {
 /** "Today", "Tomorrow", "Yesterday" or null, beside the day row. */
 export function relativeDay(day: string, today = isoDay()): string | null {
   const span = daysBetween(today, day);
-  if (span === 0) return 'Today';
-  if (span === 1) return 'Tomorrow';
-  if (span === -1) return 'Yesterday';
+  if (span === 0) return t('Today');
+  if (span === 1) return t('Tomorrow');
+  if (span === -1) return t('Yesterday');
   return null;
 }

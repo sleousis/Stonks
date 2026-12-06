@@ -4,6 +4,7 @@ import { MarketService } from '../../api/market.service';
 import type { BreadthView } from '../../api/models';
 import { formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type Breadth = BreadthView['breadth'];
 
@@ -23,11 +24,11 @@ export function aboveText(a: Breadth['above_50']): string {
 @Component({
   selector: 'app-breadth-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingState, ErrorState],
+  imports: [TranslatePipe, LoadingState, ErrorState],
   template: `
     <section class="page-section" aria-labelledby="home-breadth">
       <header class="section-head">
-        <h2 id="home-breadth">Market breadth</h2>
+        <h2 id="home-breadth">{{ 'Market breadth' | t }}</h2>
         @if (asOf(); as day) {
           <span class="as-of num-text">{{ day }}</span>
         }
@@ -35,7 +36,7 @@ export function aboveText(a: Breadth['above_50']): string {
       @if (breadth.error(); as err) {
         <div class="section-body">
           <app-error-state
-            title="Could not load breadth"
+            [title]="'Could not load breadth' | t"
             [error]="err"
             (retry)="breadth.reload()"
           />
@@ -62,38 +63,40 @@ export function aboveText(a: Breadth['above_50']): string {
           }
           @if (v.as_of || v.lines.length > 1) {
             <details class="more">
-              <summary><span class="disclosure-chev" aria-hidden="true"></span>Details</summary>
+              <summary>
+                <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Details' | t }}
+              </summary>
               @if (v.as_of) {
                 <dl class="figures">
                   <div>
-                    <dt>Above their 50 day average</dt>
+                    <dt>{{ 'Above their 50 day average' | t }}</dt>
                     <dd>
                       <span class="stat-figure">{{ pct(v.above_50) }}</span>
                       <span class="of">{{ ofText(v.above_50) }}</span>
                     </dd>
                   </div>
                   <div>
-                    <dt>Above their 200 day average</dt>
+                    <dt>{{ 'Above their 200 day average' | t }}</dt>
                     <dd>
                       <span class="stat-figure">{{ pct(v.above_200) }}</span>
                       <span class="of">{{ ofText(v.above_200) }}</span>
                     </dd>
                   </div>
                   <div>
-                    <dt>At a one year high or low</dt>
+                    <dt>{{ 'At a one year high or low' | t }}</dt>
                     <dd>
                       <span class="visually-hidden">{{ highsLows() }}</span>
                       <span aria-hidden="true">
                         <span class="stat-figure">{{ v.new_highs }}</span>
-                        <span class="of">highs</span>
+                        <span class="of">{{ 'highs' | t }}</span>
                         <span class="stat-figure">{{ v.new_lows }}</span>
-                        <span class="of">lows</span>
+                        <span class="of">{{ 'lows' | t }}</span>
                       </span>
                     </dd>
                   </div>
                   @if (v.distribution_days !== null && v.distribution_days !== undefined) {
                     <div>
-                      <dt>Heavy selling days</dt>
+                      <dt>{{ 'Heavy selling days' | t }}</dt>
                       <dd>
                         <span class="stat-figure">{{ v.distribution_days }}</span>
                         <span class="of">in {{ v.distribution_window }} sessions</span>
@@ -104,7 +107,7 @@ export function aboveText(a: Breadth['above_50']): string {
                 </dl>
               }
               @if (v.lines.length > 1) {
-                <ul class="lines" aria-label="What the numbers mean">
+                <ul class="lines" [attr.aria-label]="'What the numbers mean' | t">
                   @for (line of v.lines.slice(1); track line.key) {
                     <li [class]="'line ' + line.tone">{{ line.text }}</li>
                   }

@@ -1,6 +1,18 @@
-import { activeFormat, formatMoney, formatPercent } from './format';
+import { msg, t } from '../i18n/translate';
+import { activeFormat, formatMoney, formatPercent, wordLocale } from './format';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** "on Friday" per weekday (Sunday first), so a language can bend the article. */
+const ON_WEEKDAY = [
+  msg('on Sunday'),
+  msg('on Monday'),
+  msg('on Tuesday'),
+  msg('on Wednesday'),
+  msg('on Thursday'),
+  msg('on Friday'),
+  msg('on Saturday'),
+];
 
 /**
  * The name of the last session (UX-34): "Today" for today's session, the
@@ -8,22 +20,32 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * is the P&L row's date (YYYY-MM-DD).
  */
 export function sessionLabel(day: string | null | undefined, now = new Date()): string {
-  if (!day) return 'Today';
-  const { locale, timeZone } = activeFormat();
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
-  if (day === today) return 'Today';
-  const at = Date.parse(`${day}T00:00:00Z`);
-  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - at) / DAY_MS);
-  if (!Number.isFinite(days) || days < 0 || days > 6) return 'Last session';
-  return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(at);
+  const session = sessionDay(day, now);
+  if (session === 'today') return t('Today');
+  if (session === 'last') return t('Last session');
+  // The weekday in the console language, never the browser's (REQ-QUAL-I18N-9).
+  return new Intl.DateTimeFormat(wordLocale(), { weekday: 'long', timeZone: 'UTC' }).format(
+    session,
+  );
 }
 
 /** "today", "on Friday" or "last session", to end a sentence. */
 export function sessionPhrase(day: string | null | undefined, now = new Date()): string {
-  const label = sessionLabel(day, now);
-  if (label === 'Today') return 'today';
-  if (label === 'Last session') return 'last session';
-  return `on ${label}`;
+  const session = sessionDay(day, now);
+  if (session === 'today') return t('today');
+  if (session === 'last') return t('last session');
+  return t(ON_WEEKDAY[new Date(session).getUTCDay()]);
+}
+
+/** Today, a session earlier this week (its UTC midnight), or an older one. */
+function sessionDay(day: string | null | undefined, now: Date): 'today' | 'last' | number {
+  if (!day) return 'today';
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: activeFormat().timeZone }).format(now);
+  if (day === today) return 'today';
+  const at = Date.parse(`${day}T00:00:00Z`);
+  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - at) / DAY_MS);
+  if (!Number.isFinite(days) || days < 0 || days > 6) return 'last';
+  return at;
 }
 
 /** The day's change in money, signed, in one format for every page (M2). */
