@@ -72,7 +72,13 @@ def world(app, settings):
     services.assistant.slot = slot
     slot.start()
     _until(lambda: slot.snapshot()["known"])
-    yield {"model": fake, "server": server, "slot": slot, "services": services}
+    yield {
+        "model": fake,
+        "server": server,
+        "slot": slot,
+        "services": services,
+        "settings": settings,
+    }
     slot.stop()
 
 
@@ -84,7 +90,7 @@ def _conversation(client, headers) -> str:
 
 def _say(client, headers, cid: str, **body: Any) -> list[dict[str, Any]]:
     resp = client.post(
-        f"/api/assistant/conversations/{cid}/messages",
+        f"/api/assistant/conversations/{cid}/legacy-messages",
         json={"content": "hi", **body},
         headers=headers,
     )
@@ -159,8 +165,9 @@ def test_a_turn_waits_for_its_model_and_streams_each_phase(client, people, world
     turn = turns["items"][-1]
     assert turn["model_id"] == "qwen" and turn["switch_id"] is not None
     # the chat keeps the pick (CHAT-THINK-12)
-    conv = client.get(f"/api/assistant/conversations/{cid}", headers=alice).json()
-    assert conv["model"] == "qwen"
+    with SqliteState(world["settings"].state.path) as state:
+        row = state.sql("SELECT model_id FROM assistant_conversations WHERE id = ?", [cid])
+    assert row[0]["model_id"] == "qwen"
 
 
 def test_a_failed_switch_leaves_the_message_unsent(client, people, world):
@@ -306,3 +313,40 @@ def test_the_event_stream_carries_every_phase(people, world):
     items = anyio.run(go)
     statuses = [i["switch"]["status"] for i in items if i["kind"] == "switch"]
     assert statuses[-1] == "ready" and "loading" in statuses
+
+
+def test_the_agentic_chat_waits_for_its_model_and_shows_the_switch(people, world):
+    """CHAT-MODEL-3 in the agentic chat: the runtime's gate holds the slot,
+    streams ``status`` with phase ``loading_model`` and the switch, then
+    lets the model call run."""
+    from stonks.app.assistant import slot_gate
+
+    emitted: list[tuple[str, dict[str, Any]]] = []
+    ran: list[str] = []
+
+    async def go() -> None:
+        async with slot_gate(
+            world["slot"], QWEN, people["alice"]["id"], lambda k, d: emitted.append((k, d))
+        ):
+            ran.append("model call")
+
+    anyio.run(go)
+    assert ran == ["model call"]
+    phases = [d["switch"]["status"] for k, d in emitted if d.get("phase") == "loading_model"]
+    assert {k for k, _ in emitted} == {"status"}
+    assert "loading" in phases and phases[-1] == "ready"
+    assert [m.name for m in world["server"].loaded_models] == [QWEN]
+
+
+def test_the_agentic_chat_gate_fails_plainly_when_the_server_is_down(people, world):
+    from stonks.app.assistant import slot_gate
+    from stonks.assistant.model import ModelError
+
+    world["server"].down = True
+
+    async def go() -> None:
+        async with slot_gate(world["slot"], QWEN, people["alice"]["id"], lambda k, d: None):
+            raise AssertionError("the model call must not run")  # pragma: no cover
+
+    with pytest.raises(ModelError, match="not answering"):
+        anyio.run(go)
