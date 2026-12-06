@@ -76,7 +76,7 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
-    #: ``account_cleanup``).
+    #: ``account_cleanup``, ``api_housekeeping``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -219,6 +219,12 @@ def default_jobs() -> list[JobConfig]:
             name="account_cleanup",
             action="account_cleanup",
             trigger=DailyTriggerConfig(at=time(4, 30)),
+        ),
+        # Old jobs (30 days), idempotency answers, token expiry notices.
+        JobConfig(
+            name="api_housekeeping",
+            action="api_housekeeping",
+            trigger=DailyTriggerConfig(at=time(4, 45)),
         ),
         # Roadmap 22.6: candidates only, a swap stays a governed human action.
         JobConfig(

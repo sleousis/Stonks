@@ -25,6 +25,9 @@ The actions call the same services as the CLI:
 - ``broker_health``: probes each IB Gateway, stores its status, alerts and
   pauses auto after a long outage (roadmap 19.4, state DB only);
 - ``ibkr_reauth_reminder``: the Sunday push to approve the IBKR login;
+- ``api_housekeeping``: deletes finished jobs past ``[api]
+  job_retention_days`` and old idempotency answers, and tells people about
+  API tokens that expire within 7 days (state DB only);
 - ``model_retrain``: refits strategies that learn from data into
   candidate versions (roadmap 22.6);
 - ``live_reconcile``: the reconciliation check (``params.kind``: ``sod``
@@ -356,6 +359,15 @@ def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     from stonks.signup.cleanup import run_cleanup
 
     return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
+@register_action("api_housekeeping")
+def api_housekeeping_action(ctx: RunContext) -> JobOutcome:
+    """Finished jobs past 30 days, old idempotency answers, and the 7-day
+    notice for API tokens about to expire (state only)."""
+    from stonks.app.housekeeping import run_api_housekeeping
+
+    return JobOutcome("succeeded", run_api_housekeeping(ctx.settings))
 
 
 @register_action("screen_alerts")

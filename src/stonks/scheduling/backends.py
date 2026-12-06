@@ -6,8 +6,8 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+from stonks.auth.client_token import SCHEDULER_TOKEN_ENV, client_token
 from stonks.scheduling.config import (
-    API_TOKEN_ENV,
     SchedulerConfig,
     resolve_backend,
     resolved_api_url,
@@ -58,7 +58,7 @@ def build_executor(
 
     client = SchedulerApiClient(
         url,
-        token=env.get(API_TOKEN_ENV) or None,
+        token=client_token(env, own=SCHEDULER_TOKEN_ENV),
         timeout=config.api_timeout_seconds,
         trusted_hosts=[*config.api_trusted_hosts, *_env_hosts(env)],
         transport=transport,

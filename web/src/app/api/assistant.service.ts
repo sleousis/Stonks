@@ -4,6 +4,7 @@ import { AuthTokenService } from '../core/auth/auth-token.service';
 import { CSRF_HEADER } from '../core/auth/session.interceptor';
 import { SessionService } from '../core/auth/session.service';
 import { ApiError, toApiError } from '../core/http/api-error';
+import { IDEMPOTENCY_HEADER, newIdempotencyKey } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
   clearAssistantFreeze,
@@ -111,6 +112,8 @@ export class AssistantService {
     const headers: Record<string, string> = {
       Accept: 'text/event-stream',
       'Content-Type': 'application/json',
+      // Every console POST carries a key (the interceptors do not see fetch).
+      [IDEMPOTENCY_HEADER]: newIdempotencyKey(),
     };
     const token = this.tokens.token();
     if (token) {

@@ -53,7 +53,7 @@ kronos = [
 forecasters = ["stonks[chronos,timesfm,kronos]"]
 
 [project.scripts]
-stonks = "stonks.cli:app"
+stonks = "stonks.cli:main"
 
 [build-system]
 requires = ["hatchling"]

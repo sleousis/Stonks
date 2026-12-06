@@ -101,6 +101,7 @@ A job is work Stonks does in the background: a lab run, a backtest, a data updat
 | Waiting for a worker | A job that has not started yet. |
 | All jobs | Opens the Jobs page. |
 | Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
+| Kept for 30 days | A finished job and its log stay on the Jobs page for 30 days, then are deleted. An old link to it says "This no longer exists". |
 
 ## Roles
 
@@ -160,6 +161,8 @@ An error says what happened and what to do. The title comes from the status, nev
 | 403, the code prompt closed | This needs a code from your authenticator app |
 | 404 | This no longer exists |
 | 409 | This was not done |
+| 413 | This is too large |
+| 429 | Too many tries |
 | 503 | Stonks is busy. Try again in a minute |
 | Other 5xx | Something went wrong on the server. Try again |
 | No connection | Cannot reach Stonks |

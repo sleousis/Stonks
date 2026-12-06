@@ -529,3 +529,51 @@ def test_me_tells_a_signed_out_console_whether_reads_are_open(app):
     with _client(app, peer=REMOTE) as c:
         resp = c.get("/api/auth/me")
         assert resp.status_code == 401 and resp.json()["code"] == "not_authenticated"
+
+
+# ---- token expiry and console idempotency keys --------------------------------------
+
+
+def test_new_tokens_expire_after_365_days_and_never_is_refused(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    made = remote.post(
+        "/api/auth/tokens", json={"name": "mcp", "scopes": ["read"]}, headers=s["csrf"]
+    )
+    assert made.status_code == 201, made.text
+    ends = datetime.fromisoformat(made.json()["info"]["expires_at"])
+    assert 364 <= (ends - datetime.now(UTC)).days <= 365
+    for days in (None, 366, 0):
+        body = {"name": "x", "scopes": ["read"], "expires_in_days": days}
+        assert remote.post("/api/auth/tokens", json=body, headers=s["csrf"]).status_code == 422
+
+
+def test_the_console_must_send_an_idempotency_key_on_every_post(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    body = {"name": "Family book"}
+    missing = remote.post("/api/portfolios", json=body, headers=s["csrf"])
+    assert missing.status_code == 400
+    assert missing.json()["code"] == "idempotency_key_required"
+    keyed = {**s["csrf"], "Idempotency-Key": "console-1"}
+    first = remote.post("/api/portfolios", json=body, headers=keyed)
+    assert first.status_code == 201, first.text
+    again = remote.post("/api/portfolios", json=body, headers=keyed)
+    assert again.json() == first.json() and again.headers["Idempotent-Replayed"] == "true"
+    names = [p["name"] for p in remote.get("/api/portfolios").json()["items"]]
+    assert names.count("Family book") == 1
+    # Sign-in and the other /api/auth/ routes need no key.
+    assert remote.post("/api/auth/logout", headers=s["csrf"]).status_code == 204
+
+
+def test_two_people_may_use_the_same_key(app, settings):
+    add_user(settings.state.path, "alice@example.com")
+    add_user(settings.state.path, "bob@example.com")
+    with _client(app) as a, _client(app) as b:
+        sa = _sign_in(a, "alice@example.com")
+        sb = _sign_in(b, "bob@example.com")
+        key = {"Idempotency-Key": "same"}
+        ra = a.post("/api/portfolios", json={"name": "A"}, headers={**sa["csrf"], **key})
+        rb = b.post("/api/portfolios", json={"name": "B"}, headers={**sb["csrf"], **key})
+        assert ra.status_code == rb.status_code == 201
+        assert ra.json()["id"] != rb.json()["id"]
