@@ -1,0 +1,33 @@
+{
+  "verdictGroup": "Status",
+  "verdictCheck": "All systems normal",
+  "appGroup": "Console and API",
+  "appParts": ["Web console", "API"],
+  "groups": ["Console and API", "Trading", "Data", "Research", "Notifications", "Assistant", "Platform"],
+  "parts": [
+    { "name": "Web console", "group": "Console and API", "responseTime": true, "description": "The web console traders sign in to." },
+    { "name": "API", "group": "Console and API", "responseTime": true, "description": "The service the console, the assistant and other tools talk to." },
+    { "name": "Health checks", "group": "Console and API", "responseTime": true, "description": "The app's own report on every part listed below." },
+    { "name": "Private access", "group": "Console and API", "responseTime": true, "description": "The private network route that members use to reach the console." },
+    { "name": "Daily tick", "group": "Trading", "responseTime": false, "description": "The daily run that turns strategy signals into orders." },
+    { "name": "Safety halts", "group": "Trading", "responseTime": false, "description": "The kill switch and the automatic halts that stop trading when something looks wrong." },
+    { "name": "Broker connection", "group": "Trading", "responseTime": false, "description": "Places and tracks orders with the broker during market hours." },
+    { "name": "Reconciliation", "group": "Trading", "responseTime": false, "description": "Checks that the broker's positions match the books." },
+    { "name": "Market data vendor", "group": "Data", "responseTime": true, "description": "Reaching the company that supplies market prices." },
+    { "name": "Market data allowance", "group": "Data", "responseTime": false, "description": "Whether today's market data allowance still has room." },
+    { "name": "Backfill", "group": "Data", "responseTime": false, "description": "The long job that fills in past market data." },
+    { "name": "Data lake", "group": "Data", "responseTime": false, "description": "The store that holds prices and company data." },
+    { "name": "Daily prices", "group": "Data", "responseTime": false, "description": "The daily load of new closing prices." },
+    { "name": "Lab queue", "group": "Research", "responseTime": false, "description": "The queue that runs strategy tests." },
+    { "name": "Scheduler", "group": "Research", "responseTime": false, "description": "Starts the daily jobs on time." },
+    { "name": "Telegram bot", "group": "Notifications", "responseTime": false, "description": "Sends signal alerts and replies on Telegram." },
+    { "name": "Telegram service", "group": "Notifications", "responseTime": true, "description": "Reaching Telegram itself." },
+    { "name": "Web push", "group": "Notifications", "responseTime": false, "description": "Alerts sent to browsers and phones." },
+    { "name": "Email", "group": "Notifications", "responseTime": false, "description": "Alerts and account messages sent by email." },
+    { "name": "Assistant", "group": "Assistant", "responseTime": false, "description": "The built-in assistant that answers questions and drafts orders." },
+    { "name": "Assistant model server", "group": "Assistant", "responseTime": true, "description": "The local language model the assistant runs on." },
+    { "name": "State database", "group": "Platform", "responseTime": false, "description": "The database that holds accounts, strategies and orders." },
+    { "name": "Backups", "group": "Platform", "responseTime": false, "description": "Regular copies of every store, kept for restore." },
+    { "name": "Public status page", "group": "Platform", "responseTime": true, "description": "This page's own public route." }
+  ]
+}
