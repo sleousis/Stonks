@@ -31,7 +31,9 @@ CSV_HEADER = (
     "action",
     "target_kind",
     "target_id",
+    "target_name",
     "portfolio_id",
+    "portfolio_name",
     "ip",
     "details",
 )
@@ -88,7 +90,10 @@ class AuditRow:
     action: str
     target_kind: str
     target_id: str | None
+    #: The person's or portfolio's name when the object is one.
+    target_name: str | None
     portfolio_id: str | None
+    portfolio_name: str | None
     ip: str | None
     details: str
 
@@ -102,8 +107,13 @@ class AuditFacets:
 
 
 _SELECT = (
-    "SELECT a.*, u.display_name AS actor_name FROM audit_log a"
+    "SELECT a.*, u.display_name AS actor_name, p.name AS portfolio_name,"
+    " CASE a.target_kind WHEN 'user' THEN tu.display_name"
+    " WHEN 'portfolio' THEN tp.name END AS target_name FROM audit_log a"
     " LEFT JOIN users u ON a.actor = 'user:' || u.id"
+    " LEFT JOIN portfolios p ON p.id = a.portfolio_id"
+    " LEFT JOIN users tu ON a.target_kind = 'user' AND tu.id = a.target_id"
+    " LEFT JOIN portfolios tp ON a.target_kind = 'portfolio' AND tp.id = a.target_id"
 )
 
 
@@ -163,7 +173,9 @@ class AuditLogService:
                         row.action,
                         row.target_kind,
                         row.target_id,
+                        row.target_name,
                         row.portfolio_id,
+                        row.portfolio_name,
                         row.ip,
                         row.details,
                     )
@@ -179,7 +191,9 @@ def _row(r: Any) -> AuditRow:
         action=r["action"],
         target_kind=r["target_kind"],
         target_id=r["target_id"],
+        target_name=r["target_name"],
         portfolio_id=r["portfolio_id"],
+        portfolio_name=r["portfolio_name"],
         ip=r["ip"],
         details=r["details_json"] or "{}",
     )

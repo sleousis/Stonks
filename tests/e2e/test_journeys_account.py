@@ -210,7 +210,7 @@ def test_profile_lists_signed_in_devices_and_signs_out_everywhere_else(browse, s
     devices.get_by_role("button", name="Sign out everywhere else").click()
     page.get_by_role("dialog").get_by_role("button", name="Sign out everywhere else").click()
     expect(devices.locator("li")).to_have_count(1)
-    assert other.api("GET", "/api/auth/me").status_code == 401
+    assert other.api("GET", "/api/auth/me").status == 401
     feed = v.api("GET", "/api/alerts").json()
     items = feed if isinstance(feed, list) else feed["items"]
     assert any(a["title"] == "Your other sessions were signed out" for a in items), items

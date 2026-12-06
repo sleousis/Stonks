@@ -1155,6 +1155,17 @@
             ],
             "title": "Portfolio Id"
           },
+          "portfolio_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Name"
+          },
           "target_id": {
             "anyOf": [
               {
@@ -1169,6 +1180,17 @@
           "target_kind": {
             "title": "Target Kind",
             "type": "string"
+          },
+          "target_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Name"
           }
         },
         "required": [
@@ -1179,7 +1201,9 @@
           "action",
           "target_kind",
           "target_id",
+          "target_name",
           "portfolio_id",
+          "portfolio_name",
           "ip",
           "details"
         ],

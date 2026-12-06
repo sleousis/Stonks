@@ -22,7 +22,9 @@ const ROW: AuditEntryView = {
   action: 'auth.password.change',
   target_kind: 'user',
   target_id: 'u_1',
+  target_name: 'Ann',
   portfolio_id: null,
+  portfolio_name: null,
   ip: '127.0.0.1',
   details: '{}',
 };
@@ -61,7 +63,7 @@ describe('AdminAuditPage', () => {
     expect(el.textContent).toContain('1 action recorded.');
     expect(el.textContent).toContain('Ann');
     expect(el.textContent).toContain('auth.password.change');
-    expect(el.textContent).toContain('user u_1');
+    expect(el.textContent).toContain('user Ann');
     const groups = [...el.querySelectorAll('#audit-action optgroup[label="Groups"] option')];
     expect(groups.map((o) => o.textContent?.trim())).toEqual(['auth.*', 'subscription.*']);
   });
@@ -89,9 +91,15 @@ describe('AdminAuditPage', () => {
   it('labels', () => {
     expect(actorLabel(ROW)).toBe('Ann');
     expect(actorLabel({ actor: 'service:scheduler', actor_name: null })).toBe('service: scheduler');
-    expect(objectLabel({ target_kind: 'user', target_id: null })).toBe('user');
-    expect(detailsLabel('{}')).toBe('');
-    expect(detailsLabel('{"a": 1}')).toBe('{"a": 1}');
+    expect(objectLabel({ target_kind: 'user', target_id: null, target_name: null })).toBe('user');
+    expect(
+      objectLabel({ target_kind: 'portfolio', target_id: 'pf_abcdef12', target_name: null }),
+    ).toBe('portfolio');
+    const row = { portfolio_id: 'pf_abcdef12', portfolio_name: 'Growth' };
+    expect(detailsLabel({ ...row, details: '{}' })).toBe('');
+    expect(detailsLabel({ ...row, details: '{"p": "pf_abcdef12", "s": "sub_123456aa"}' })).toBe(
+      '{"p": "Growth", "s": "…"}',
+    );
     expect(actionGroups(['b.x', 'a.y', 'a.z', 'plain'])).toEqual(['a.', 'b.']);
   });
 

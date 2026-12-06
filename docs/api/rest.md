@@ -969,8 +969,10 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | `id` | integer | yes |  |
 | `ip` | string \| null | yes |  |
 | `portfolio_id` | string \| null | yes |  |
+| `portfolio_name` | string \| null | yes |  |
 | `target_id` | string \| null | yes |  |
 | `target_kind` | string | yes |  |
+| `target_name` | string \| null | yes |  |
 
 ### AuditFacetsView
 

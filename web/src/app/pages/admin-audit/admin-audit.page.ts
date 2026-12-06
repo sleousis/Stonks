@@ -29,14 +29,29 @@ export function actorLabel(row: Pick<AuditEntryView, 'actor' | 'actor_name'>): s
   return row.actor;
 }
 
-/** "user u_1", "portfolio pf_2", or the kind alone. */
-export function objectLabel(row: Pick<AuditEntryView, 'target_kind' | 'target_id'>): string {
-  return row.target_id ? `${row.target_kind} ${row.target_id}` : row.target_kind;
+/** Internal ids never show on a page (vocabulary: Error titles); the CSV keeps them. */
+const ID = /(?:sub|pf|tk)_[0-9a-f]{6,}/g;
+
+/** "user Ann", "portfolio Growth", or the kind alone: names, never internal ids. */
+export function objectLabel(
+  row: Pick<AuditEntryView, 'target_kind' | 'target_id' | 'target_name'>,
+): string {
+  if (row.target_name) return `${row.target_kind} ${row.target_name}`;
+  if (row.target_id && !row.target_id.match(ID)) return `${row.target_kind} ${row.target_id}`;
+  return row.target_kind;
 }
 
-/** The details JSON, without the braces of an empty object. */
-export function detailsLabel(details: string): string {
-  return details === '{}' ? '' : details;
+/**
+ * The details JSON, without the braces of an empty object. A portfolio's id
+ * reads as its name, any other internal id as "…".
+ */
+export function detailsLabel(
+  row: Pick<AuditEntryView, 'details' | 'portfolio_id' | 'portfolio_name'>,
+): string {
+  if (row.details === '{}') return '';
+  return row.details.replace(ID, (id) =>
+    id === row.portfolio_id && row.portfolio_name ? row.portfolio_name : '…',
+  );
 }
 
 /** The action groups offered as `auth.`, `subscription.`: every prefix in the facets. */
@@ -133,7 +148,7 @@ export class AdminAuditPage {
     {
       key: 'details',
       label: 'Details',
-      value: (r) => detailsLabel(r.details),
+      value: detailsLabel,
       sortable: false,
       wrap: true,
       mobile: 'show',
@@ -141,6 +156,7 @@ export class AdminAuditPage {
     },
   ];
   protected readonly rowKey = (r: AuditEntryView) => String(r.id);
+  protected readonly detailsLabel = detailsLabel;
 
   protected apply(): void {
     const v = this.form.getRawValue();

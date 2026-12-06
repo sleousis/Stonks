@@ -103,7 +103,7 @@
         (pageChange)="offset.set($event.offset)"
       >
         <ng-template appCell="details" [appCellOf]="page.items" let-r>
-          <code class="details">{{ r.details === '{}' ? '' : r.details }}</code>
+          <code class="details">{{ detailsLabel(r) }}</code>
         </ng-template>
       </app-data-table>
     }

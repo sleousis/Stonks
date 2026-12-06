@@ -740,6 +740,10 @@ export type AuditEntryView = {
      */
     portfolio_id: string | null;
     /**
+     * Portfolio Name
+     */
+    portfolio_name: string | null;
+    /**
      * Target Id
      */
     target_id: string | null;
@@ -747,6 +751,10 @@ export type AuditEntryView = {
      * Target Kind
      */
     target_kind: string;
+    /**
+     * Target Name
+     */
+    target_name: string | null;
 };
 
 /**

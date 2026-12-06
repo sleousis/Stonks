@@ -83,6 +83,7 @@ def test_audit_log_is_admin_only_and_filters_and_exports(app, settings):  # noqa
         assert page["total"] >= 2
         assert {i["actor"] for i in page["items"]} == {f"user:{trader}"}
         assert page["items"][0]["actor_name"] == "alice"
+        assert {i["target_name"] for i in page["items"] if i["target_kind"] == "user"} == {"alice"}
         ids = [i["id"] for i in page["items"]]
         assert ids == sorted(ids, reverse=True)
 

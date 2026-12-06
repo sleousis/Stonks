@@ -35,7 +35,10 @@ class AuditEntryView(BaseModel):
     action: str
     target_kind: str
     target_id: str | None
+    #: The person's or portfolio's name when the object is one.
+    target_name: str | None
     portfolio_id: str | None
+    portfolio_name: str | None
     ip: str | None
     #: The recorded details as JSON text.
     details: str
