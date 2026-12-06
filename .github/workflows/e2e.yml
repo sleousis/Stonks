@@ -1,12 +1,20 @@
 name: E2E
 
-# Browser journeys over a seeded stack (docs/testing.md). The journeys run in
-# parallel shards: tools/ci_shards.py splits tests/e2e/test_*.py by file,
-# deterministically, and every file lands in exactly one shard. Each shard
-# starts its own stack and uploads its Playwright traces, axe report and
-# server log when it fails. The job "e2e" is the one check to require: it
-# fails when any shard failed, whatever the shard count. Keep the shard list
-# below and E2E_SHARDS in step.
+# Browser journeys over a seeded stack (docs/testing.md).
+#
+# - "changes" decides whether the journeys run at all: a pull request that
+#   only touches docs (docs/ or *.md) skips them. A push to main always runs.
+# - "console" builds web/ once and uploads web/dist. Every shard downloads it.
+# - "e2e-shard" runs the journeys in parallel shards. tools/ci_shards.py
+#   splits tests/e2e/test_*.py by file, deterministically, and every file
+#   lands in exactly one shard. Inside a shard, pytest-xdist runs 3 workers,
+#   each on its own stack. --dist loadgroup keeps a file's journeys for one
+#   viewport together, in order, on one worker (tests/e2e/conftest.py).
+#   Each shard uploads its junit XML, and its Playwright traces, axe
+#   reports and server logs when it fails.
+# - "e2e" is the one check to require: it fails when any shard failed,
+#   whatever the shard count, and passes when the journeys were skipped for
+#   a docs-only change. Keep the shard list below and E2E_SHARDS in step.
 
 on:
   push:
@@ -22,7 +30,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      # A pull request is checked out as its merge commit, so HEAD^1 is the
+      # base branch and the diff is exactly the pull request's files.
+      - name: Docs-only change?
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only HEAD^1 HEAD > changed.txt
+          cat changed.txt
+          if grep -qvE '^docs/|\.md$' changed.txt; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change: the journeys are skipped."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  console:
+    needs: [changes]
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # npm run build also runs the route preload and CSP checks.
+      - name: Build the console
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Upload the built console
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: console-dist
+          path: web/dist/
+          if-no-files-found: error
+          retention-days: 1
+
   e2e-shard:
+    needs: [changes, console]
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -31,19 +96,14 @@ jobs:
         shard: [1, 2, 3, 4]
     env:
       E2E_SHARDS: 4
+      E2E_WORKERS: 3
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the built console
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Build the console
-        working-directory: web
-        run: |
-          npm ci
-          npm run build
+          name: console-dist
+          path: web/dist
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -56,7 +116,7 @@ jobs:
         run: echo "version=$(uv run python -c 'import importlib.metadata as m; print(m.version("playwright"))')" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
         id: browsers
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
@@ -72,27 +132,46 @@ jobs:
           mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$E2E_SHARDS" tests/e2e)
           [ "${#files[@]}" -gt 0 ]
           echo "shard ${{ matrix.shard }} of $E2E_SHARDS: ${files[*]}"
-          uv run pytest -m e2e -q --browser chromium "${files[@]}"
+          uv run pytest -m e2e -q --browser chromium -n "$E2E_WORKERS" --dist loadgroup \
+            --junitxml="junit-e2e-${{ matrix.shard }}.xml" "${files[@]}"
+
+      - name: Upload the shard's junit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-e2e-${{ matrix.shard }}
+          path: junit-e2e-${{ matrix.shard }}.xml
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload traces and reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-results-shard-${{ matrix.shard }}
           path: test-results/
           retention-days: 14
 
-  # The check to require. It passes only when every shard passed, so its
-  # name stays "e2e" when shards are added or removed.
+  # The check to require. It passes only when every shard passed, or when the
+  # journeys were skipped for a docs-only change, so its name stays "e2e"
+  # when shards are added or removed.
   e2e:
     if: always()
-    needs: [e2e-shard]
+    needs: [changes, console, e2e-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every shard passed
         env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN: ${{ needs.changes.outputs.run }}
+          CONSOLE: ${{ needs.console.result }}
           SHARDS: ${{ needs.e2e-shard.result }}
         run: |
-          echo "shards: $SHARDS"
-          [ "$SHARDS" = success ]
+          echo "changes: $CHANGES (run=$RUN), console: $CONSOLE, shards: $SHARDS"
+          [ "$CHANGES" = success ]
+          if [ "$RUN" = false ]; then
+            echo "Docs-only change: nothing to run."
+            exit 0
+          fi
+          [ "$CONSOLE" = success ] && [ "$SHARDS" = success ]

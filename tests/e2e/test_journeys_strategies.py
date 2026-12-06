@@ -14,14 +14,23 @@ Each test runs on desktop and on a 375px phone (the ``viewport`` fixture).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.conftest import Visit
+from tests.e2e.conftest import Visit, serve_stack
 from tests.e2e.stack import ACTIVE_IDS, SHADOW_IDS, Stack
 
 pytestmark = pytest.mark.e2e
+
+
+@pytest.fixture(scope="module")
+def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
+    """A fresh stack for this module: the On trial view expects no test
+    book results yet, and under xdist a tick journey from another file may
+    already have run on this worker's shared stack."""
+    yield from serve_stack(tmp_path_factory, "strategies")
 
 
 # ---- helpers -----------------------------------------------------------------

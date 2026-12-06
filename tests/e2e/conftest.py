@@ -10,6 +10,11 @@ browser context per person, and the checks every page must pass.
   ``test-results/<test>/``.
 - :class:`Guard` fails the test on a console error or a failed request that
   the test did not expect.
+
+The suite runs in parallel with pytest-xdist (``-n 2 --dist loadfile``).
+Session fixtures run once per worker, so each worker builds its own stack
+(own temp folder, stores, people and port). Files a worker writes to
+``test-results/`` carry its name (:data:`WORKER_SUFFIX`).
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,7 +47,12 @@ VIEWPORTS = {
     "phone": {"width": 375, "height": 812},
 }
 RESULTS_DIR = Path(os.environ.get("STONKS_E2E_RESULTS", "test-results"))
-AXE_REPORT = RESULTS_DIR / "axe-report.json"
+#: ``-gw0``, ``-gw1``, ... under pytest-xdist, empty in a serial run, so two
+#: workers never write the same report or log.
+WORKER_SUFFIX = (
+    f"-{os.environ['PYTEST_XDIST_WORKER']}" if os.environ.get("PYTEST_XDIST_WORKER") else ""
+)
+AXE_REPORT = RESULTS_DIR / f"axe-report{WORKER_SUFFIX}.json"
 
 expect.set_options(timeout=15_000)
 
@@ -117,15 +128,55 @@ class Guard:
         assert not self.problems, "\n".join(self.problems)
 
 
+# ---- results folder ---------------------------------------------------------
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Clear the results folder once per run, in the main process. Under
+    xdist that is the controller, before any worker starts, so no worker
+    can delete what another already wrote."""
+    if hasattr(config, "workerinput") or "e2e" not in (config.option.markexpr or ""):
+        return
+    shutil.rmtree(config.getoption("--output", RESULTS_DIR), ignore_errors=True)
+
+
+E2E_DIR = Path(__file__).resolve().parent
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Put every journey in the xdist group ``<file>::<viewport>``. With
+    ``--dist loadgroup`` a file's desktop journeys run in order on one
+    worker and its phone journeys on another, so the longest file no longer
+    holds one worker for all its journeys. The two viewports never share
+    state: each has its own shadow strategy, ticker and tick dates."""
+    for item in items:
+        path = Path(str(item.path)).resolve()
+        if path.parent != E2E_DIR:
+            continue
+        params = getattr(item, "callspec", None)
+        viewport = params.params.get("viewport") if params is not None else None
+        group = f"{path.name}::{viewport}" if viewport else path.name
+        item.add_marker(pytest.mark.xdist_group(group))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def delete_output_dir() -> None:
+    """Overrides pytest-playwright's fixture, which deletes the results
+    folder at each worker's first test: :func:`pytest_configure` does it once."""
+
+
 # ---- stack ------------------------------------------------------------------
 
 
-@pytest.fixture(scope="session")
-def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
+def serve_stack(tmp_path_factory: pytest.TempPathFactory, name: str = "") -> Iterator[Stack]:
+    """Build a seeded stack, run its server, and on the way out stop it and
+    copy its log to ``test-results/server[-name][-worker].log``. A module
+    that needs a fresh stack, whatever ran before it on this worker,
+    overrides ``stack`` with a module-scoped fixture that yields from this."""
     dist = Path(os.environ.get("STONKS_E2E_DIST", DEFAULT_DIST))
     if not (dist / "index.html").is_file():
         pytest.fail(f"no built console at {dist}: run `npm ci && npm run build` in web/")
-    built = build_stack(tmp_path_factory.mktemp("stack"), dist=dist)
+    built = build_stack(tmp_path_factory.mktemp(name or "stack"), dist=dist)
     start_server(built)
     try:
         yield built
@@ -133,7 +184,13 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         stop_server(built)
         if built.log_path is not None:
             RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-            (RESULTS_DIR / "server.log").write_bytes(built.log_path.read_bytes())
+            log = RESULTS_DIR / f"server{'-' + name if name else ''}{WORKER_SUFFIX}.log"
+            log.write_bytes(built.log_path.read_bytes())
+
+
+@pytest.fixture(scope="session")
+def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
+    yield from serve_stack(tmp_path_factory)
 
 
 @pytest.fixture(params=list(VIEWPORTS))
