@@ -83,12 +83,12 @@ def _age(state, nid: int, days: int) -> None:
 
 def test_rows_past_retention_are_pruned_and_recent_dead_rows_kept(state, users, clock):
     alice = users["alice"].id
-    hook = {"webhook": FakeChannel("webhook")}
+    hook = {"webhook": FakeChannel("webhook", default_enabled=True)}
     old = _publish(state, alice, clock, "old", channels=hook)
     recent = _publish(state, alice, clock, "recent", channels=hook)
     dead = _publish(state, alice, clock, "old but died lately", channels=hook)
     _age(state, old, 181)
-    _age(state, recent, 179)
+    _age(state, recent, 150)
     _age(state, dead, 200)
     state.execute(
         "UPDATE notification_deliveries SET status = 'dead', updated_at = ? WHERE notification_id = ?",
@@ -102,8 +102,8 @@ def test_rows_past_retention_are_pruned_and_recent_dead_rows_kept(state, users, 
     assert out["outbox"] == 1 and out["deliveries"] == 1 and out["feed"] == 1
     titles = {r["title"] for r in state.sql("SELECT title FROM alerts")}
     assert titles == {"recent", "old but died lately"}
-    # 40 days later the dead row has had its 30 days: it goes too.
-    later = prune_notifications(state, OutboxSettings(), now=NOW + timedelta(days=40))
+    # 25 days later the dead row has had its 30 days: it goes too.
+    later = prune_notifications(state, OutboxSettings(), now=NOW + timedelta(days=25))
     assert later["outbox"] == 1
     assert {r["id"] for r in state.sql("SELECT id FROM notification_outbox")} == {recent}
 

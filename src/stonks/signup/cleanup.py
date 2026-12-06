@@ -75,7 +75,7 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
     with SqliteState(path) as state:
         notes = prune_notifications(state, OutboxSettings(), now=now)
     out = {
-        "notifications_pruned": notes["outbox"] + notes["feed"],
+        "notifications_pruned": notes["outbox"],
         "purged_unverified": purged,
         "exports_expired": expired,
         "attempts_pruned": int(attempts or 0),

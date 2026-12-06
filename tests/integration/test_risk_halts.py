@@ -154,9 +154,15 @@ def test_the_health_check_reports_open_halts(state):
     assert not bad.ok and "drawdown" in bad.detail and "pf_a" in bad.detail
 
 
-def test_a_trip_notifies_the_portfolio_owner(state):
+@pytest.mark.parametrize(("real_money", "urgency"), [(True, "high"), (False, "normal")])
+def test_a_trip_notifies_the_portfolio_owner(state, monkeypatch, real_money, urgency):
+    """High urgency (through quiet hours) only on a real-money portfolio
+    (owner decision NOTIF8, REQ-NOTIF-TRADE-10)."""
     from stonks.production.halts import notify_trip
 
+    monkeypatch.setattr(
+        "stonks.notify.router.portfolio_is_real_money", lambda state, pid: real_money
+    )
     halt, _ = trip_halt(
         state, "drawdown", reason="dd", actor="system", portfolio_id="pf_default", on=DAY
     )
@@ -166,7 +172,7 @@ def test_a_trip_notifies_the_portfolio_owner(state):
         "usr_owner",
         "risk",
         "error",
-        "high",
+        urgency,
     )
     assert "drawdown" in row["title"]
 
@@ -226,12 +232,14 @@ def test_a_failing_notification_never_raises(state):
     notify_trip(state, halt, publish=boom)
 
 
-def test_a_trip_queues_deliveries_on_the_configured_channels(state):
+def test_a_trip_queues_deliveries_on_the_configured_channels(state, monkeypatch):
     """Without an explicit publisher the trip goes through the channels
-    built from the environment, so the owner's own webhook gets it."""
+    built from the environment, so the owner's own webhook gets it (a
+    real-money halt is high urgency, so it falls back to the webhook)."""
     from stonks.notify.prefs import PreferenceStore
     from stonks.production.halts import notify_trip
 
+    monkeypatch.setattr("stonks.notify.router.portfolio_is_real_money", lambda state, pid: True)
     PreferenceStore(state).set_webhook(
         "usr_owner", "https://hooks.example.test/x", now=datetime.now(UTC)
     )

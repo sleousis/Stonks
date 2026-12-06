@@ -1214,9 +1214,9 @@ mcp = { limited = "operator and off-server scripts" }
 [[capability]]
 id = "notifications.feed"
 domain = "notifications"
-title = "Notification feed, mark read"
-routes = ["GET /api/notifications", "POST /api/notifications/read"]
-console = ["listNotifications", "markNotificationsRead"]
+title = "Notification feed, mark read, clear"
+routes = ["GET /api/notifications", "POST /api/notifications/read", "POST /api/notifications/clear"]
+console = ["listNotifications", "markNotificationsRead", "clearNotifications"]
 cli = { limited = "a personal feed lives in the console and MCP" }
 mcp = ["list_notifications", "mark_notifications_read"]
 
@@ -1250,9 +1250,9 @@ mcp = ["get_notification_preferences", "set_event_alerts"]
 [[capability]]
 id = "notifications.settings"
 domain = "notifications"
-title = "Quiet hours, personal webhook"
-routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook"]
-console = ["setQuietHours", "setNotificationWebhook"]
+title = "Quiet hours, personal webhook and its signing secret"
+routes = ["PUT /api/notifications/quiet-hours", "PUT /api/notifications/webhook", "POST /api/notifications/webhook/secret"]
+console = ["setQuietHours", "setNotificationWebhook", "rotateWebhookSecret"]
 cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
