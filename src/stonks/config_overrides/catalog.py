@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Group = Literal["risk", "trading", "notifications", "schedule", "accounts"]
+Group = Literal["risk", "trading", "notifications", "schedule", "accounts", "intraday"]
 Applies = Literal["next_run", "restart"]
 
 
@@ -357,9 +357,37 @@ def _job_settings(settings: Any) -> list[EditableSetting]:
     return out
 
 
+#: The intraday and live options switches (owner decision ADV11,
+#: REQ-ADV-XC-2): admin only with a fresh second factor like every key
+#: here, each change audited with the old and new value and a reason.
+_INTRADAY: tuple[EditableSetting, ...] = (
+    EditableSetting(
+        "streaming.enabled",
+        "intraday",
+        "Price streams on",
+        "Streams prices into 1 minute bars. The stream process reads it when it starts.",
+        "restart",
+    ),
+    EditableSetting(
+        "engine.enabled",
+        "intraday",
+        "Intraday engine on",
+        "Lets the scheduler start the intraday engine before the open. A running engine "
+        "stops at its own time.",
+    ),
+    EditableSetting(
+        "production.options.live",
+        "intraday",
+        "Real-money options on",
+        "Lets option orders open at the broker for portfolios at a real-money stage with an "
+        "options approval level. Closes always go out.",
+    ),
+)
+
+
 def editable_settings(settings: Any) -> list[EditableSetting]:
     """Every key an admin may override, the schedule's jobs included."""
-    return [*_STATIC, *_ACCOUNTS, *_job_settings(settings)]
+    return [*_STATIC, *_ACCOUNTS, *_INTRADAY, *_job_settings(settings)]
 
 
 def find_setting(settings: Any, key: str) -> EditableSetting | None:

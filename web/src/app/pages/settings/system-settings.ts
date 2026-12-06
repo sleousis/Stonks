@@ -59,6 +59,11 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
     label: 'Sign-up and quotas',
     help: 'Who can create an account. There are no per-person limits unless you set one here. Admins have no limits.',
   },
+  {
+    id: 'intraday' as SystemSettingView['group'],
+    label: 'Intraday and options',
+    help: 'Price streams, the intraday engine and real-money options. All start off. Each change asks for a reason and is logged. A restart applies the first two.',
+  },
 ];
 
 /** The sign-up mode setting, watched for the email warning. */

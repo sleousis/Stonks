@@ -182,6 +182,7 @@ from stonks.production.ownership import (
     merge_holdings,
     owned_positions,
     strip_holdings,
+    without_sleeve,
 )
 from stonks.production.paper_fills import (
     PaperFillMode,
@@ -347,6 +348,10 @@ class TickSettings:
     #: ``[backtest.lots]``: paper and model books round order sizes to lots
     #: as backtests do (P21, roadmap 23.1). Live books use their broker's.
     lots: LotSettings = field(default_factory=LotSettings)
+    #: Per portfolio, the tickers an intraday engine book owns there (its
+    #: sleeve, owner decision ADV10). The daily trading run leaves them
+    #: alone in that portfolio: it never decides on, buys or sells them.
+    engine_sleeves: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.simulated_costs  # noqa: B018 - validates costs vs legacy (not both)
@@ -1221,6 +1226,17 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             external_holdings = dict(manual_holdings)
             held = held_tickers(portfolio.positions)
             log.info("tick.manual_holdings", tickers=sorted(manual_holdings))
+    engine_sleeve = settings.engine_sleeves.get(portfolio_id)
+    engine_holdings: dict[str, float] = {}
+    if engine_sleeve:
+        # ADV10: the engine book's tickers are its own; this book neither
+        # sizes on them nor trades them, and the snapshot puts them back
+        portfolio, engine_holdings = strip_holdings(
+            portfolio, {t: q for t, q in portfolio.positions.items() if t in engine_sleeve}
+        )
+        external_holdings = {**external_holdings, **engine_holdings}
+        held = held_tickers(portfolio.positions)
+        log.info("tick.engine_sleeve", tickers=sorted(engine_sleeve))
 
     def own_view(held_now: Portfolio) -> dict[str, float]:
         """The positions of an account at a real broker that are the book's
@@ -1334,7 +1350,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     signal_set = run.all_signals() if _needs_shadow_signals(run) else run.signals
     book_scores = signal_set.for_book(book.spec.allow_short)
     signals = {
-        sid: _in_universe(book_scores[sid], book.spec.universe)
+        sid: without_sleeve(_in_universe(book_scores[sid], book.spec.universe), engine_sleeve)
         for sid in book_scores
         if sid in strategy_ids
     }
@@ -1501,6 +1517,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         if outside:
             log.info("tick.outside_universe_skipped", tickers=outside)
         proposed = [o for o in proposed if o.ticker in allowed]
+    if engine_sleeve:
+        proposed = [o for o in proposed if o.ticker not in engine_sleeve]
     external_skipped: list[str] = []
     if external_holdings:
         proposed, external_skipped = drop_unowned_crossings(
@@ -1778,8 +1796,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             # attribution counts the book's own shares, never the owner's
             if connection:
                 own_after = Portfolio(cash=after.cash, positions=own_view(after))
-            elif manual_holdings:
-                own_after = strip_holdings(after, manual_holdings)[0]
+            elif manual_holdings or engine_holdings:
+                own_after = strip_holdings(after, {**engine_holdings, **manual_holdings})[0]
             else:
                 own_after = after
             hook_summary = hooks(own_after, marks)
@@ -1807,6 +1825,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 portfolio.positions, _ledger_fills([(o, f) for o, _, f in outcomes if f]), halt
             )
             whole = merge_holdings(portfolio, manual_holdings) if manual_holdings else portfolio
+            if engine_holdings:
+                whole = merge_holdings(whole, engine_holdings)
             _snapshot_portfolio(state, tick_id, whole, prices, as_of, portfolio_id=scope)
             # attribution counts the book's own shares, never the owner's
             hook_summary = hooks(portfolio, prices)

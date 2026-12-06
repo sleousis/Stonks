@@ -223,6 +223,21 @@ The risk limits switch has no typed words in the console: only the config file o
 
 Add a new term here first, then in the console glossary (`web/src/app/core/help/`), then in the page. A term that is not here does not ship.
 
+## Intraday and options words
+
+| Words people see | Meaning |
+|---|---|
+| Engine book | A portfolio, or its tickers, traded by the intraday engine during the day. |
+| Delayed data | The label on an engine book that runs on quotes about 15 minutes old. Paper only: a real-money engine book refuses delayed quotes. |
+| Stop this engine book | The Stop trading button on an engine book. It stops the whole portfolio, the daily trading run included, until someone resumes trading. |
+| The engine's tickers | The tickers an engine book owns when it shares a portfolio with the daily trading run. The daily run never trades them. |
+| Paused by the exchange | A ticker the exchange halted (a limit up limit down pause or a regulatory halt). It gets no orders until it trades again. |
+| Price streams on | The admin switch for live price streams. |
+| Intraday engine on | The admin switch for the intraday engine. |
+| Real-money options on | The admin switch for option orders with real money. Changing it needs a fresh second factor and a reason. |
+| Option chain snapshot | The job that keeps each day's option prices for what people hold or watch. |
+| GPU, CPU | Where a forecasting model runs. The assistant has the GPU first. |
+
 ## Research words
 
 | Old words | New words |

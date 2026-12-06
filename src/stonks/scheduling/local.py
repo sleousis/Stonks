@@ -59,6 +59,7 @@ from stonks.scheduling.jobs import (
     job_is_scoped,
     job_universe,
     no_gateways,
+    options_snapshot_body,
     price_source,
     retrain_body,
     retrain_outcome,
@@ -193,6 +194,44 @@ def ingest_borrow_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("options_chain_snapshot")
+def options_chain_snapshot_action(ctx: RunContext) -> JobOutcome:
+    """The day's option chains of every held and watched underlying (ADV3),
+    in this process. Forward only (ADV2)."""
+    from stonks.app.ingest import IngestRequest
+    from stonks.options.ingest import ingest_option_quotes
+    from stonks.options.snapshot import snapshot_underlyings
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    request = IngestRequest.model_validate(options_snapshot_body(ctx))
+    tickers = list(request.tickers)
+    if not tickers:
+        with SqliteState(ctx.settings.state.path) as state:
+            tickers = snapshot_underlyings(state)
+    if not tickers:
+        return JobOutcome("skipped", {"reason": "no_underlyings"})
+    source = build_source(request.source, ctx.settings.sources)
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        result = ingest_option_quotes(
+            source,
+            lake,
+            tickers,
+            since=request.since,
+            until=request.until,
+            max_expiry_days=365,
+            strike_band=0.3,
+        )
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": len(result.ok),
+        "tickers_failed": len(result.failed),
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 

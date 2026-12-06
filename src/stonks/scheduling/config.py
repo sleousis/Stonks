@@ -127,6 +127,9 @@ def default_jobs() -> list[JobConfig]:
     VWAP parents at a broker that does not run them, and skips while no
     parent is working. ``backfill_topup`` (03:30 UTC, off by default) tops
     up the backfilled lake through the API's lake writer.
+    ``options_chain_snapshot`` (close plus 70 minutes, off by default)
+    stores the end-of-day option chains of every held and watched
+    underlying.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off."""
     return [
@@ -368,6 +371,16 @@ def default_jobs() -> list[JobConfig]:
             action="backfill_topup",
             trigger=DailyTriggerConfig(at=time(3, 30)),
             params={"phases": ["daily_topup"], "max_calls": 20_000},
+            enabled=False,
+        ),
+        # End-of-day option chains of every held and watched underlying,
+        # collected forward only (owner decisions ADV2 and ADV3), through the
+        # API's single lake writer. Off until the EODHD options data
+        # subscription is in place; an admin turns it on under Schedule.
+        JobConfig(
+            name="options_chain_snapshot",
+            action="options_chain_snapshot",
+            trigger=SessionTriggerConfig(offset_minutes=70),
             enabled=False,
         ),
     ]

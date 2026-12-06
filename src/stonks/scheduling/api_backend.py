@@ -45,6 +45,7 @@ from stonks.scheduling.jobs import (
     job_is_scoped,
     job_universe,
     no_gateways,
+    options_snapshot_body,
     price_source,
     retrain_body,
     retrain_outcome,
@@ -287,6 +288,19 @@ def api_ingest_borrow(ctx: RunContext) -> JobOutcome:
         _executor(ctx),
         "/api/ingest/runs",
         {"kind": "borrow", "markets": markets},
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("options_chain_snapshot")
+def api_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
+    """The day's option chains of every held and watched underlying (ADV3)
+    through the API (a lake writer)."""
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        options_snapshot_body(ctx),
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)
