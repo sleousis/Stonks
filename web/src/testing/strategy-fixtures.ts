@@ -1,4 +1,4 @@
-import type { LeaderboardRow, StrategyMetadataView } from '../app/api/models';
+import type { LeaderboardRow, QuitRuleView, StrategyMetadataView } from '../app/api/models';
 
 /** Metadata every StrategySummary / StrategyDetail fixture needs. */
 export const STRATEGY_METADATA: StrategyMetadataView = {
@@ -26,3 +26,13 @@ export function paper(overrides: Partial<LeaderboardRow['paper']> = {}): Leaderb
     ...overrides,
   };
 }
+
+/** The quit rule of a paper-only strategy: a breach alerts (REQ-STRAT-MON-7). */
+export const QUIT_RULE: QuitRuleView = {
+  limit: 0.075,
+  limit_source: 'oos_multiple',
+  quit_multiple: 1.5,
+  auto_demote_setting: 'real_money',
+  followed_with_real_money: false,
+  auto_demote: false,
+};

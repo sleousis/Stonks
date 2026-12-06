@@ -49,6 +49,10 @@ class ProblemDetails(BaseModel):
     #: A refused manual order (409 ``order_refused``): what each risk rule
     #: would have done to it.
     risk_adjustments: list[dict[str, Any]] | None = None
+    #: A large manual order without its amount typed (409
+    #: ``large_order_unconfirmed``, REQ-PORT-PRE-14): ``notional``,
+    #: ``currency``, ``equity``, ``median`` and ``reasons``.
+    large_order: dict[str, Any] | None = None
 
 
 _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (

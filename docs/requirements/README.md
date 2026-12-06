@@ -29,8 +29,8 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [DATA](data.md) | Data | 160 | 109 | 43 | 8 | 90 | 47 | 23 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 146 | 92 | 49 | 5 | 79 | 31 | 36 | 0 |
 | [LAB](lab.md) | Research lab | 161 | 118 | 37 | 6 | 102 | 24 | 35 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 187 | 129 | 48 | 10 | 99 | 42 | 46 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 105 | 33 | 19 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 187 | 129 | 48 | 10 | 101 | 43 | 43 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 108 | 32 | 17 | 0 |
 | [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 109 | 44 | 19 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 109 | 39 | 31 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 86 | 26 | 51 | 0 |
@@ -41,7 +41,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 76 | 58 | 31 | 0 |
 | [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 44 | 62 | 45 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 431 | 252 | 157 | 22 | 0 | 0 | 0 | 431 |
-| **Total** | | **2781** | **1889** | **775** | **117** | **1255** | **595** | **500** | **431** |
+| **Total** | | **2781** | **1889** | **775** | **117** | **1260** | **595** | **495** | **431** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

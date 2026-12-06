@@ -273,7 +273,7 @@ def test_tokens_made_without_an_expiry_get_one_on_upgrade(tmp_path):
             " VALUES ('t1', 'u1', 'old', 'h', '[]', '2026-03-01T10:00:00+00:00')"
         )
         state.execute("UPDATE api_tokens SET expires_at = NULL")
-        script = next(MIGRATIONS_DIR.glob("070_*.sql")).read_text(encoding="utf-8")
+        script = next(MIGRATIONS_DIR.glob("*_api_hardening.sql")).read_text(encoding="utf-8")
         update = script[script.index("UPDATE api_tokens") :]
         state.con.executescript(update)
         row = state.sql("SELECT expires_at FROM api_tokens WHERE id = 't1'")[0]
