@@ -286,11 +286,12 @@ class Visit:
         if toggle.first.get_attribute("aria-expanded") != "true":
             toggle.first.click()
 
-    def check_page(self, name: str) -> None:
+    def check_page(self, name: str, *, live: bool = False) -> None:
         """What every page must pass: no sideways scroll on phones and no
-        axe-core violation (findings also go to the report)."""
+        axe-core violation (findings also go to the report). ``live`` is for a
+        page holding an event stream open (a chat), which never goes network idle."""
         page = self.page
-        page.wait_for_load_state("networkidle")
+        page.wait_for_load_state("load" if live else "networkidle")
         if self.phone:
             widths = page.evaluate(
                 "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"

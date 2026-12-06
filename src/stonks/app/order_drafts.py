@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -36,6 +36,7 @@ from stonks.assistant.guard import gate_for
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.logging import get_logger
 from stonks.production.order_drafts import (
     Draft,
     DraftNotFound,
@@ -53,6 +54,8 @@ from stonks.production.order_drafts import (
 
 _KEY = r"^[A-Za-z0-9_.:\-]{1,120}$"
 _TICKER = r"^[A-Za-z0-9][A-Za-z0-9._\-^=]{0,31}$"
+
+_log = get_logger("stonks.app.order_drafts")
 
 
 class OrderDraftCreate(BaseModel):
@@ -104,6 +107,12 @@ class OrderDraftView(BaseModel):
         description="Stop trading holds this pending draft (the halt id): it cannot be "
         "approved and does not expire until trading resumes.",
     )
+    #: Assistant drafts: the person's request, clipped, and where it is.
+    user_quote: str | None = None
+    user_message_at: datetime | None = None
+    message_id: int | None = None
+    conversation_deleted: bool | None = None
+    void_reason: str | None = None
 
 
 class OrderDraftApproval(BaseModel):
@@ -136,12 +145,68 @@ def draft_view(d: Draft, held_by: int | None = None) -> OrderDraftView:
     )
 
 
+#: Characters of the person's request quoted on an Approvals card.
+QUOTE_CHARS = 140
+
+
+def _with_chat(state: Any, views: list[OrderDraftView]) -> list[OrderDraftView]:
+    """Add the chat link of assistant drafts: the quoted request, its time,
+    the message to open, and whether the chat was deleted."""
+    ids = [v.id for v in views if v.source == "assistant"]
+    if not ids:
+        return views
+    marks = ", ".join("?" * len(ids))
+    rows = state.sql(
+        "SELECT d.id, d.message_id, d.void_reason, m.content AS quote, m.created_at AS at,"
+        " c.deleted_at AS deleted FROM order_drafts d"
+        " LEFT JOIN assistant_messages m ON m.id = d.user_message_id"
+        " LEFT JOIN assistant_conversations c ON c.id = d.conversation_id"
+        f" WHERE d.id IN ({marks})",
+        ids,
+    )
+    by_id = {r["id"]: r for r in rows}
+    out: list[OrderDraftView] = []
+    for v in views:
+        r = by_id.get(v.id)
+        if r is None:
+            out.append(v)
+            continue
+        quote = " ".join((r["quote"] or "").split())
+        if len(quote) > QUOTE_CHARS:
+            quote = quote[: QUOTE_CHARS - 1].rstrip() + "…"
+        out.append(
+            v.model_copy(
+                update={
+                    "user_quote": quote or None,
+                    "user_message_at": datetime.fromisoformat(r["at"]) if r["at"] else None,
+                    "message_id": r["message_id"],
+                    "conversation_deleted": bool(r["deleted"]) if v.conversation_id else None,
+                    "void_reason": r["void_reason"],
+                }
+            )
+        )
+    return out
+
+
 def _source(principal: Principal) -> DraftSource:
     if principal.via == "assistant":
         return "assistant"
     if principal.via in ("token", "legacy"):
         return "mcp"
     return "console"
+
+
+class DraftConflict(ConflictError):
+    """An approval refused with its own code: ``price_moved`` (with
+    ``moved_pct``) or ``draft_voided`` (with ``voided_reason``)."""
+
+    def __init__(self, message: str, *, code: str, **extensions: Any) -> None:
+        super().__init__(message)
+        self.code = code  # type: ignore[misc]  # per instance, read by the API handler
+        self._extensions = extensions
+
+    def problem_extensions(self) -> dict[str, Any]:
+        return self._extensions
 
 
 class OrderDraftService:
@@ -155,6 +220,61 @@ class OrderDraftService:
         self._ctx = context
         self._manual = manual_orders
         self._clock = clock or (lambda: datetime.now(UTC))
+        #: Told when a draft is decided (the chat pushes the new status).
+        self.on_change: Callable[[str, str, str | None], None] | None = None
+
+    def _changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
+        if self.on_change is None:
+            return
+        try:
+            self.on_change(draft_id, status, reason)
+        except Exception as exc:  # the decision stands whatever the chat does
+            _log.warning("order_drafts.notify_failed", draft=draft_id, error=str(exc))
+
+    def _recheck(self, state: Any, owner_id: str, draft_id: str) -> None:
+        """Refuse a voided draft, or one whose price moved past the band
+        since it was drafted (it then needs a fresh look)."""
+        rows = state.sql(
+            "SELECT ticker, status, void_reason, reference_price, source FROM order_drafts"
+            " WHERE id = ? AND owner_id = ?",
+            [draft_id, owner_id],
+        )
+        if not rows:
+            return
+        row = rows[0]
+        if row["status"] == "voided":
+            reason = row["void_reason"] or "a corporate action"
+            raise DraftConflict(
+                f"This suggestion was voided by {reason}. Ask again for a new one.",
+                code="draft_voided",
+                voided_reason=reason,
+            )
+        if row["status"] != "pending" or row["source"] != "assistant":
+            return
+        from stonks.production.prices import load_prices
+
+        with self._ctx.lake() as lake:
+            priced = load_prices(
+                lake,
+                [row["ticker"]],
+                [],
+                self._clock().date(),
+                max_staleness_days=self._ctx.settings.production.max_price_staleness_days,
+            )
+        latest = priced.prices.get(row["ticker"])
+        reference = float(row["reference_price"])
+        if latest is None or reference <= 0:
+            return
+        moved = latest / reference - 1.0
+        if abs(moved) > self._ctx.settings.assistant.envelope.price_band:
+            state.execute(
+                "UPDATE order_drafts SET status = 'needs_recheck' WHERE id = ?", [draft_id]
+            )
+            raise DraftConflict(
+                f"The price moved {moved:+.1%} since the suggestion. Check it again.",
+                code="price_moved",
+                moved_pct=round(moved * 100, 2),
+            )
 
     def create(
         self, principal: Principal, body: OrderDraftCreate, *, conversation_id: str | None = None
@@ -205,13 +325,15 @@ class OrderDraftService:
         with self._ctx.state() as state:
             drafts = list_drafts(state, principal.user_id, status=status, now=now)
             held = holding_halts(state, (d.portfolio_id for d in drafts), now=now)
-            return [draft_view(d, held.get(d.portfolio_id)) for d in drafts]
+            views = [draft_view(d, held.get(d.portfolio_id)) for d in drafts]
+            return _with_chat(state, views)
 
     def approve(self, principal: Principal, draft_id: str) -> OrderDraftApproval:
         """Place a pending draft as a manual order (a fresh second factor)."""
         require(principal, Permission.ORDER_APPROVE)
         now = self._clock()
         with self._ctx.state() as state:
+            self._recheck(state, principal.user_id, draft_id)
             try:
                 draft = claim_draft(
                     state, principal.user_id, draft_id, "placed", actor=principal.actor, now=now
@@ -250,6 +372,7 @@ class OrderDraftService:
                     [f"order rejected: {order.reason or 'no reason given'}"[:500], draft.id],
                 )
             placed = get_draft(state, principal.user_id, draft.id)
+        self._changed(placed.id, placed.status, placed.decision_note)
         return OrderDraftApproval(draft=draft_view(placed), order=order)
 
     def reject(
@@ -271,6 +394,7 @@ class OrderDraftService:
                 raise NotFoundError(str(exc)) from None
             except DraftRefused as exc:
                 raise ConflictError(str(exc)) from None
+        self._changed(draft.id, draft.status, body.note)
         return draft_view(draft)
 
     # ---- helpers -----------------------------------------------------------------

@@ -1183,49 +1183,59 @@ drive paper portfolios too).
 
 | Page | Route | What it does |
 |---|---|---|
-| Assistant | `/assistant`, `/assistant?c=<id>` | Chat with the AI assistant: streamed answers, each tool it uses as a step, a yes or no step for anything that changes something, the trace, and your conversations |
+| Assistant | `/assistant`, `/assistant/<id>`, `/assistant/<id>?m=<message>` | Chat with the AI assistant: your chats with search, the chat, header chips for what it can do, skills, attachments and settings |
+| Assistant quality | `/assistant/admin` | Admins only: speed and use by model and prompt version, next to the thumbs-down rate and the unverified share |
 | Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, and a form to record one |
 | Tax | `/insights/tax` | Base currency, where you file, the lot method, US wash sales, specific lot picks, the yearly gains and dividends CSVs, and the open lots on a day as CSV |
 
 ```mermaid
 flowchart LR
-  M[Message] --> S[POST .../messages, event stream]
-  S --> T[text: the answer grows]
-  S --> C[tool_call and tool_result: a step]
-  S --> Y[confirm_required: a ticket with Approve and run, Reject]
-  Y --> D[POST .../actions/id, event stream]
-  D --> T
+  L[Chat list] --> P[assistant.page]
+  P --> V[chat view: transcript and composer]
+  P --> H[header chips and sheets]
+  P --> K[skills, attachments, settings]
+  V -. ports .-> P
 ```
 
-- **The chat.** `AssistantService.send()` and `decide()` stream the turn's
-  events. They go through `fetch`, so the service adds the credential
-  itself: the tab's API token, else the CSRF header for the session cookie.
-  A refused stream becomes an `ApiError` with the API's message, and a
-  stream is never retried. `pages/assistant/chat-model.ts` folds the events
-  into the transcript (`applyEvent`) and rebuilds a stored conversation
-  (`fromHistory`), pending actions included.
-- **Steps.** `<app-chat-step>` names the tool in words (`tool-labels.ts`),
-  writes its state as a word and a mark (Working, Waiting for you, Done,
-  Failed, Not run), and folds the inputs and what it saw under Details.
-- **The yes or no step.** `<app-confirm-step>` is a ticket: what it will do,
-  its inputs and the tool's own preview. Nothing runs until Approve and run.
-  Stopping trading or deleting is a danger button. A new message skips the
-  step, and the hint under the box says so.
-- **Research only** is picked when a conversation starts. It reads and
-  researches but changes nothing. The conversation and the list show a
-  Research only tag.
-- **Trace** opens a sheet with each turn: model, prompt version, steps,
-  order drafts, and every tool call with its inputs and result.
-- **Frozen.** After a burst of changes the assistant freezes itself. A
-  warning banner says until when, and Unfreeze now asks first and then for a
-  fresh code (`killswitch.resume`).
-- **Off.** Without a model server the page is a calm state, not an error:
-  "The assistant is not set up on this server", that nothing is wrong,
-  what it needs, who sets it up (the admin's next step shows only to
-  admins) and Back to Today. No chat is shown. The menu hides the item
-  while it is off, and a direct link to `/assistant` still opens this.
-- **Phones.** The list and the open conversation are one screen each, with
-  "All conversations" to go back. Stop ends the answer early.
+- **The page and the chat view.** `pages/assistant/assistant.page.ts` holds
+  the list, the header chips, the sheets, skills and attachments. The
+  transcript and the composer are the chat view (`pages/assistant/chat/`).
+  They talk through the ports in `pages/assistant/contracts.ts`: status,
+  attachments, skills, sign in again, the sheet stack and the announcer.
+- **Chats.** The list (`shell/chat-list.ts`) groups chats by Today,
+  Yesterday, Previous 7 days and Older, with pinned ones on top. Search
+  filters titles; with no title match, Search message text finds the
+  message and opens the chat at it. A row marks Answering and Suggested
+  order waiting. More has Rename, Pin, Archive, Export and Delete. Delete
+  shows Undo for 10 seconds; Recently deleted keeps chats for 7 days. A
+  chat with a suggested order waiting asks first whether to discard it.
+- **Header chips.** What the assistant can do now (Research only, Can
+  suggest orders, Paused until), the skill, the portfolio with its PAPER or
+  LIVE stamp, the model, Thinking and Context. Each opens its sheet. The
+  envelope sheet links to Stop trading.
+- **Skills.** "/" in an empty box or the Skill chip opens the menu:
+  Built-in, then My skills. The editor checks fields as you leave them,
+  saves a version, and offers Load version or Save as a copy when another
+  tab saved first. Built-in skills are read only.
+- **Attachments.** The + button: Camera, Photos, Files and Tools on
+  phones, Files and Tools on desktops. Images, text files and videos up to
+  60 seconds; a video becomes up to 8 frames in the browser. Each file is
+  checked before upload and says why when it is refused.
+- **States.** Not set up (admins see the steps), checking, model offline
+  (Send waits with a countdown; the list, search and skills still work),
+  offline, a model on another machine (admins accept it), signed out (a
+  sign-in sheet keeps your message), and halted (one line by the message
+  box).
+- **Keys.** Ctrl+K searches chats, Alt+N starts a new chat, Ctrl+/ lists
+  every key, F6 moves between regions, and "/" outside a field goes to the
+  message box unless single-key shortcuts are off in settings.
+- **Phones.** The list is its own screen behind the list button. The
+  composer stays above the keyboard, and the bottom nav steps aside while
+  you type.
+- **Trace.** "How the assistant got there" in the More sheet lists each
+  turn's model, prompt version and the tools it ran. Metadata only.
+- **Approvals.** A suggested order from the assistant quotes your message
+  and its time and links back to the chat, or says Conversation deleted.
 - **Cash flows.** Recording a deposit or withdrawal moves the paper book's
   cash, so it confirms as a ticket (`portfolio.manage`). A broker book gets
   its flows from the sync, so the form is replaced by a note. The page
