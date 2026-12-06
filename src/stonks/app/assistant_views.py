@@ -1,0 +1,628 @@
+"""Request and response views of the agentic chat routes (design: docs/design/assistant-chat.md).
+
+Every view speaks camelCase JSON, like the AG-UI events on the event stream
+(``web/src/app/api/assistant-events.ts``), so the console sees one naming
+style. Python code uses the snake_case attribute names.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, ClassVar, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+from stonks.app.errors import AppError
+
+
+class Camel(BaseModel):
+    """camelCase on the wire, snake_case in Python."""
+
+    model_config = ConfigDict(
+        alias_generator=to_camel, populate_by_name=True, serialize_by_alias=True
+    )
+
+
+class CamelIn(Camel):
+    """A request body: unknown keys are refused."""
+
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+        serialize_by_alias=True,
+        extra="forbid",
+    )
+
+
+class ChatError(AppError):
+    """An assistant chat refusal with its own machine code and HTTP status.
+
+    ``extensions`` go into the problem body next to ``code`` (for example
+    ``resetsAt`` on a cap, or ``current`` on a skill conflict)."""
+
+    title = "Assistant"
+    code: ClassVar[str] = "assistant"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str,
+        status: int = 400,
+        extensions: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.http_status = status
+        self.code = code  # type: ignore[misc]  # per instance, read by the API handler
+        self._extensions = dict(extensions or {})
+        if headers:
+            self.headers = headers
+
+    def problem_extensions(self) -> dict[str, Any]:
+        return self._extensions
+
+
+class PurgeResult(Camel):
+    purged: int
+
+
+class MentionView(Camel):
+    """One thing the @ picker can insert (CHAT-CONV-11)."""
+
+    kind: Literal["ticker", "portfolio", "strategy", "watchlist", "universe", "lab_run", "screen"]
+    id: str
+    label: str
+
+
+class MentionPage(Camel):
+    items: list[MentionView]
+    #: Kinds whose lookup failed or timed out this time.
+    skipped: list[str] = Field(default_factory=list[str])
+
+
+def not_implemented(what: str) -> ChatError:
+    return ChatError(f"{what} is not built yet", code="not_implemented", status=501)
+
+
+# ---- status -------------------------------------------------------------------------
+
+
+class CapabilitiesView(Camel):
+    tools: bool = True
+    vision: bool = False
+    thinking: bool = False
+
+
+class StatusWarningView(Camel):
+    code: str = Field(description="context_floor, gpu_share, ollama_version, unverified_model, ...")
+    admin_fix: str | None = Field(default=None, description="Admins only: how to fix it.")
+
+
+class ToolRefView(Camel):
+    tool: str
+    label: str
+
+
+class EnvelopeView(Camel):
+    mode: Literal["research_only", "can_suggest", "frozen"]
+    frozen_until: datetime | None = None
+    reason: str | None = None
+    live_suggestions: bool = False
+    research_writes: list[ToolRefView] = Field(default_factory=list[ToolRefView])
+    cap_currency: str = "EUR"
+
+
+class AssistantHaltView(Camel):
+    scope: str
+    reason: str
+    since: datetime | None = None
+
+
+class CapsView(Camel):
+    turns_per_minute: int
+    turns_left_today: int | None = None
+    resets_at: datetime | None = None
+
+
+class LimitsView(Camel):
+    max_file_bytes: int
+    max_files: int
+    max_image_side: int
+    max_video_seconds: int
+    max_frames: int
+    quota_bytes: int
+    used_bytes: int = 0
+
+
+class RemoteModelView(Camel):
+    host: str
+    accepted: bool
+
+
+class EvalStatusView(Camel):
+    verified: bool
+    last_run_at: datetime | None = None
+    pass_rate: float | None = None
+
+
+class AssistantStatusView(Camel):
+    """What the chat page needs to know before the first send."""
+
+    configured: bool = Field(description="True when a model endpoint is configured.")
+    model: str | None = None
+    model_digest: str | None = Field(default=None, description="Admins only.")
+    reachable: bool = False
+    loaded: bool = False
+    gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
+    context_tokens: int | None = None
+    context_floor_ok: bool = True
+    capabilities: CapabilitiesView = Field(default_factory=CapabilitiesView)
+    vision_models_installed: list[str] = Field(default_factory=list[str])
+    ollama_version: str | None = None
+    warnings: list[StatusWarningView] = Field(default_factory=list[StatusWarningView])
+    envelope: EnvelopeView
+    halts: list[AssistantHaltView] = Field(default_factory=list[AssistantHaltView])
+    caps: CapsView
+    limits: LimitsView
+    remote_model: RemoteModelView | None = None
+    eval: EvalStatusView = Field(default_factory=lambda: EvalStatusView(verified=False))
+    role: str
+    is_admin: bool = False
+    max_steps: int = 8
+    prompt_version: str = ""
+
+
+# ---- starters and tools -----------------------------------------------------------------
+
+
+class StarterView(Camel):
+    id: str
+    text: str
+    kind: str = Field(description="portfolio, research, data, learn, ...")
+
+
+class ToolView(Camel):
+    name: str
+    label: str
+    verb: str
+    badge: Literal["reads", "changes"]
+    category: str | None = None
+    mode: str | None = Field(
+        default=None,
+        description="research_write, confirm, vendor_budget, heavy_job or suggest_order "
+        "for writes; None for reads.",
+    )
+    research_write: bool = False
+    enabled: bool = True
+    external: bool = False
+
+
+class ToolCategoryView(Camel):
+    name: str
+    about: str
+    enabled: bool
+    tools: list[str]
+
+
+class ToolCatalogView(Camel):
+    catalog_version: str
+    categories: list[ToolCategoryView]
+    tools: list[ToolView]
+    research_writes: list[ToolRefView]
+
+
+# ---- conversations ----------------------------------------------------------------------
+
+
+class SkillRefView(Camel):
+    id: str
+    name: str
+    deleted: bool = False
+
+
+class PortfolioRefView(Camel):
+    id: str
+    name: str
+    stamp: Literal["PAPER", "LIVE"]
+    gone: bool = False
+
+
+class ContextRef(CamelIn):
+    kind: str = Field(max_length=32, description="ticker, portfolio, strategy, run, universe")
+    id: str = Field(max_length=200)
+
+
+class ContextRefView(Camel):
+    kind: str
+    id: str
+    label: str
+    gone: bool = False
+
+
+class ConversationView(Camel):
+    id: str
+    title: str
+    title_source: Literal["auto", "user", "fallback"] = "auto"
+    pinned: bool = False
+    archived: bool = False
+    deleted: bool = False
+    purge_after: datetime | None = None
+    research_only: bool = False
+    skill: SkillRefView | None = None
+    portfolio: PortfolioRefView | None = None
+    thinking: bool = False
+    ask_before_change: bool = False
+    tool_categories: list[str] = Field(default_factory=list[str])
+    model: str | None = None
+    running: bool = Field(default=False, description="A turn runs in this chat now.")
+    unread: bool = Field(default=False, description="Events after the last one you saw.")
+    pending_orders: int = 0
+    waiting_card: bool = False
+    last_seq: int = 0
+    source_conversation_id: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConversationCreate(CamelIn):
+    title: str = Field(default="", max_length=80)
+    research_only: bool = Field(
+        default=False, description="Offer no write tool at all in this conversation."
+    )
+    skill_id: str | None = Field(default=None, max_length=80)
+    portfolio_id: str | None = Field(default=None, max_length=80)
+    thinking: bool = False
+
+
+class ConversationUpdate(CamelIn):
+    title: str | None = Field(default=None, min_length=1, max_length=80)
+    pinned: bool | None = None
+    archived: bool | None = None
+    skill_id: str | None = Field(default=None, max_length=80)
+    clear_skill: bool = False
+    portfolio_id: str | None = Field(default=None, max_length=80)
+    clear_portfolio: bool = False
+    thinking: bool | None = None
+    ask_before_change: bool | None = None
+    tool_categories: list[str] | None = Field(default=None, max_length=40)
+
+
+class AttachmentView(Camel):
+    id: str
+    kind: Literal["text", "image", "video"]
+    name: str
+    mime: str
+    size_bytes: int
+    width: int | None = None
+    height: int | None = None
+    meta: dict[str, Any] = Field(default_factory=dict[str, Any])
+    created_at: datetime
+
+
+class ToolCallView(Camel):
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+class MessageView(Camel):
+    id: int
+    parent_id: int | None = None
+    role: Literal["user", "assistant", "tool", "system"]
+    content: str
+    status: str = "complete"
+    reasoning: str | None = None
+    reasoning_ms: int | None = None
+    tool_calls: list[ToolCallView] = Field(default_factory=list[ToolCallView])
+    tool_call_id: str | None = None
+    tool_name: str | None = None
+    attachments: list[AttachmentView] = Field(default_factory=list[AttachmentView])
+    context_refs: list[ContextRefView] = Field(default_factory=list[ContextRefView])
+    meta: dict[str, Any] = Field(
+        default_factory=dict[str, Any],
+        description="Stored grounding, outcome, notices, widgets, tool metas and the "
+        "suggested order of this message, in the event stream's shapes.",
+    )
+    feedback: Literal["up", "down"] | None = None
+    turn_id: str | None = None
+    client_message_id: str | None = None
+    created_at: datetime
+
+
+class VersionInfoView(Camel):
+    """A branch point: the sibling user messages (edits) or the answers
+    (regenerates) under one parent."""
+
+    message_id: int = Field(description="The message shown on the active path.")
+    index: int = Field(description="1-based position of the shown version.")
+    count: int
+    sibling_ids: list[int]
+    changed_data: list[bool] = Field(
+        description="Per sibling: whether its turns wrote anything (2/3, changed data)."
+    )
+
+
+class QueueItemView(Camel):
+    id: str
+    client_message_id: str
+    text: str
+    attachment_ids: list[str] = Field(default_factory=list[str])
+    context_refs: list[ContextRefView] = Field(default_factory=list[ContextRefView])
+    state: Literal["queued", "held", "waiting_other_chat", "waiting_edit", "starting"]
+    other_conversation: dict[str, str] | None = None
+    created_at: int = Field(description="Server epoch ms.")
+
+
+class QueueSnapshotView(Camel):
+    conversation_id: str
+    items: list[QueueItemView] = Field(default_factory=list[QueueItemView])
+    hold: Literal["card", "question", "stopped", "error", "suggested_order"] | None = None
+
+
+class InterruptView(Camel):
+    id: str
+    reason: Literal["confirm", "question"]
+    tool_call_id: str
+    expires_at: int = Field(description="Server epoch ms.")
+    expired: bool = False
+    turn_id: str
+    payload: dict[str, Any]
+
+
+class WhileAwayView(Camel):
+    since_seq: int
+    answers: int = 0
+    suggested_orders: int = 0
+    waiting: int = 0
+    failed: int = 0
+
+
+class RunningTurnView(Camel):
+    id: str
+    started_at: datetime
+    kind: str
+
+
+class ConversationDetailView(ConversationView):
+    messages: list[MessageView] = Field(description="One page of the active path, oldest first.")
+    has_more: bool = False
+    versions: list[VersionInfoView] = Field(default_factory=list[VersionInfoView])
+    active_leaf_id: int | None = None
+    while_away: WhileAwayView | None = None
+    stale_refs: list[ContextRefView] = Field(default_factory=list[ContextRefView])
+    pending_interrupt: InterruptView | None = None
+    queue: QueueSnapshotView
+    running_turn: RunningTurnView | None = None
+
+
+class SeenSet(CamelIn):
+    seq: int = Field(ge=0)
+
+
+class SearchHitView(Camel):
+    conversation_id: str
+    conversation_title: str
+    message_id: int
+    snippet: str
+    match_start: int
+    match_end: int
+
+
+class SearchPage(Camel):
+    items: list[SearchHitView]
+    next_cursor: str | None = None
+
+
+# ---- sending and turns ------------------------------------------------------------------
+
+
+class MessageSend(CamelIn):
+    client_message_id: str = Field(min_length=8, max_length=64)
+    text: str = Field(default="", max_length=8000)
+    attachment_ids: list[str] = Field(default_factory=list[str], max_length=5)
+    context_refs: list[ContextRef] = Field(default_factory=list[ContextRef], max_length=10)
+    parent_id: int | None = Field(
+        default=None, description="Edit: the edited message's parent. None: the active leaf."
+    )
+    edit_of: int | None = None
+    withdraw_draft_ids: list[str] = Field(default_factory=list[str], max_length=20)
+
+
+class TurnRefView(Camel):
+    id: str
+    kind: str
+    status: str
+
+
+class SendResult(Camel):
+    message: MessageView | None = Field(
+        default=None, description="The stored user message; None while it waits in the queue."
+    )
+    turn: TurnRefView | None = None
+    queue_item: QueueItemView | None = None
+
+
+class TurnAccepted(Camel):
+    turn: TurnRefView | None = None
+    queue_item: QueueItemView | None = None
+
+
+class DraftRefView(Camel):
+    draft_id: str
+    ticker: str
+    side: str
+    status: str
+
+
+class WriteRefView(Camel):
+    tool: str
+    summary: str
+    tool_call_id: str
+
+
+class BranchImpactView(Camel):
+    pending_orders: list[DraftRefView]
+    approved_orders: list[DraftRefView]
+    writes: list[WriteRefView]
+
+
+class ActiveVersionSet(CamelIn):
+    message_id: int
+
+
+class RegenerateRequest(CamelIn):
+    client_message_id: str = Field(min_length=8, max_length=64)
+    withdraw_draft_ids: list[str] = Field(default_factory=list[str], max_length=20)
+
+
+class RetryRequest(CamelIn):
+    client_message_id: str = Field(min_length=8, max_length=64)
+
+
+class AssistantResumeRequest(CamelIn):
+    interrupt_id: str
+    decision: Literal["confirm", "cancel", "accept", "decline"]
+    answer: dict[str, Any] | None = None
+
+
+class FeedbackSet(CamelIn):
+    rating: Literal["up", "down"] | None
+    note: str | None = Field(default=None, max_length=2000)
+    share_for_review: bool = False
+
+
+class ToolResultView(Camel):
+    tool_call_id: str
+    content: Any
+    shown_chars: int
+    total_chars: int
+
+
+class TraceStepView(Camel):
+    tool: str
+    arguments_sha256: str
+    status: str
+    duration_ms: int
+
+
+class TurnTraceView(Camel):
+    """Trace metadata of one turn: never message text or tool payloads."""
+
+    turn_id: str
+    kind: str
+    model: str
+    model_digest: str | None = None
+    prompt_version: str
+    outcome: str | None = None
+    error_code: str | None = None
+    error_detail: str | None = Field(default=None, description="Admins only.")
+    thinking: bool = False
+    skill_id: str | None = None
+    skill_version: int | None = None
+    catalog_version: str | None = None
+    ttft_ms: int | None = None
+    load_ms: int | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    tokens_per_second: float | None = None
+    model_calls: int = 0
+    tool_ms: int = 0
+    steps: list[TraceStepView] = Field(default_factory=list[TraceStepView])
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
+class QueueItemUpdate(CamelIn):
+    text: str | None = Field(default=None, max_length=8000)
+    attachment_ids: list[str] | None = Field(default=None, max_length=5)
+
+
+# ---- skills -----------------------------------------------------------------------------
+
+
+class SkillView(Camel):
+    id: str
+    source: Literal["builtin", "user"]
+    name: str
+    description: str
+    body: str | None = None
+    allowed_tools: list[str] | None = None
+    version: int
+    read_only: bool
+    deleted: bool = False
+    updated_at: datetime | None = None
+
+
+class SkillWrite(CamelIn):
+    name: str = Field(min_length=1, max_length=64)
+    description: str = Field(min_length=1, max_length=1024)
+    body: str = Field(min_length=1, max_length=20_000)
+    allowed_tools: list[str] | None = Field(default=None, max_length=40)
+    base_version: int | None = Field(
+        default=None, description="The version this edit started from (updates only)."
+    )
+
+
+class SkillVersionView(Camel):
+    version: int
+    description: str
+    created_at: datetime
+
+
+class SkillImport(CamelIn):
+    text: str = Field(min_length=1, max_length=40_000)
+
+
+# ---- prefs and admin --------------------------------------------------------------------
+
+
+class PrefsView(Camel):
+    instructions: str = ""
+    instructions_version: int = 0
+    first_visit_done: bool = False
+    single_key_shortcuts: bool = True
+    notify_on_ready: bool = False
+    retention_days: int | None = None
+    time_zone: str = "Europe/Berlin"
+
+
+class PrefsUpdate(CamelIn):
+    instructions: str | None = Field(default=None, max_length=4000)
+    base_instructions_version: int | None = None
+    first_visit_done: bool | None = None
+    single_key_shortcuts: bool | None = None
+    notify_on_ready: bool | None = None
+    retention_days: int | None = Field(default=None, ge=0, le=3650)
+    time_zone: str | None = Field(default=None, max_length=64)
+
+
+class RemoteModelAccept(CamelIn):
+    host: str = Field(min_length=1, max_length=255)
+
+
+class MetricsRowView(Camel):
+    model: str
+    prompt_version: str
+    turns: int
+    thumbs_down_rate: float | None = None
+    unverified_share: float | None = None
+    ttft_p50_ms: float | None = None
+    tokens_per_second: float | None = None
+    failed_share: float | None = None
+
+
+class AssistantMetricsView(Camel):
+    rows: list[MetricsRowView]
+
+
+class CaseView(Camel):
+    id: str
+    message_id: int | None
+    status: Literal["new", "stripped", "promoted", "dismissed"]
+    created_at: datetime
+
+
+class DefaultModelSet(CamelIn):
+    model: str = Field(min_length=1, max_length=200)

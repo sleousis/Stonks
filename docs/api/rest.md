@@ -40,21 +40,74 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/assistant/admin/cases` | List Cases | `settings.manage` |  | list[[CaseView](#caseview)] |
+| POST | `/api/assistant/admin/cases/{case_id}/promote` | Promote Case | `settings.manage` |  | [CaseView](#caseview) |
+| POST | `/api/assistant/admin/default-model` | Set Default Model | `settings.manage` | [DefaultModelSet](#defaultmodelset) |  |
+| GET | `/api/assistant/admin/metrics` | Admin Metrics | `settings.read` |  | [AssistantMetricsView](#assistantmetricsview) |
+| POST | `/api/assistant/admin/purge` | Purge Chats | `operations.run` |  | [PurgeResult](#purgeresult) |
+| POST | `/api/assistant/admin/remote-model/accept` | Accept Remote Model | `settings.manage` | [RemoteModelAccept](#remotemodelaccept) |  |
+| POST | `/api/assistant/attachments` | Upload Attachment | `data.read` | `multipart/form-data` | [AttachmentView](#attachmentview) |
+| POST | `/api/assistant/attachments/video` | Upload Video Frames | `data.read` | `multipart/form-data` | [AttachmentView](#attachmentview) |
+| DELETE | `/api/assistant/attachments/{attachment_id}` | Delete Attachment | `data.read` |  |  |
+| GET | `/api/assistant/attachments/{attachment_id}/content` | Attachment Content | sign-in |  | `application/octet-stream` |
 | GET | `/api/assistant/briefings/prefs` | Get Briefing Prefs | sign-in |  | [BriefingPrefsView](#briefingprefsview) |
 | PUT | `/api/assistant/briefings/prefs` | Set Briefing Prefs | `notifications.manage` | [BriefingPrefsUpdate](#briefingprefsupdate) | [BriefingPrefsView](#briefingprefsview) |
 | POST | `/api/assistant/briefings/run` | Run Briefings | `operations.run` | [BriefingRunRequest](#briefingrunrequest) | [BriefingRunView](#briefingrunview) |
 | GET | `/api/assistant/conversations` | List Conversations | sign-in |  | [Page_ConversationView_](#page_conversationview_) |
 | POST | `/api/assistant/conversations` | Create Conversation | `data.read` | [ConversationCreate](#conversationcreate) | [ConversationView](#conversationview) |
 | GET | `/api/assistant/conversations/{conversation_id}` | Get Conversation | sign-in |  | [ConversationDetailView](#conversationdetailview) |
+| PATCH | `/api/assistant/conversations/{conversation_id}` | Update Conversation | `data.read` | [ConversationUpdate](#conversationupdate) | [ConversationView](#conversationview) |
 | DELETE | `/api/assistant/conversations/{conversation_id}` | Delete Conversation | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/actions/{action_id}` | Decide Action | `data.read` | [ActionDecision](#actiondecision) | SSE of [AssistantEventView](#assistanteventview) |
-| POST | `/api/assistant/conversations/{conversation_id}/messages` | Send Message | `data.read` | [MessageCreate](#messagecreate) | SSE of [AssistantEventView](#assistanteventview) |
+| PUT | `/api/assistant/conversations/{conversation_id}/active-version` | Set Active Version | `data.read` | [ActiveVersionSet](#activeversionset) | [ConversationDetailView](#conversationdetailview) |
+| GET | `/api/assistant/conversations/{conversation_id}/branch-impact` | Branch Impact | sign-in |  | [BranchImpactView](#branchimpactview) |
+| GET | `/api/assistant/conversations/{conversation_id}/events` | Stream Events | sign-in |  | SSE of object |
+| GET | `/api/assistant/conversations/{conversation_id}/export` | Export Conversation | sign-in |  | object |
+| POST | `/api/assistant/conversations/{conversation_id}/legacy-messages` | Send Message | `data.read` | [MessageCreate](#messagecreate) | SSE of [AssistantEventView](#assistanteventview) |
+| POST | `/api/assistant/conversations/{conversation_id}/messages` | Send Message | `data.read` | [MessageSend](#messagesend) | [SendResult](#sendresult) |
+| GET | `/api/assistant/conversations/{conversation_id}/queue` | List Queue | sign-in |  | [QueueSnapshotView](#queuesnapshotview) |
+| POST | `/api/assistant/conversations/{conversation_id}/queue/release` | Release Queue | `data.read` |  |  |
+| POST | `/api/assistant/conversations/{conversation_id}/queue/return` | Return Queue | `data.read` |  | list[[QueueItemView](#queueitemview)] |
+| PATCH | `/api/assistant/conversations/{conversation_id}/queue/{item_id}` | Update Queue Item | `data.read` | [QueueItemUpdate](#queueitemupdate) | [QueueItemView](#queueitemview) |
+| DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}` | Remove Queue Item | `data.read` |  |  |
+| POST | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Hold Queue Item | `data.read` |  | [QueueItemView](#queueitemview) |
+| DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
+| POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
+| PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
+| POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
+| GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
 | DELETE | `/api/assistant/freeze` | Clear Freeze | `killswitch.resume` |  |  |
+| GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
+| POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
+| PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
+| POST | `/api/assistant/messages/{message_id}/regenerate` | Regenerate | `data.read` | [RegenerateRequest](#regeneraterequest) | [TurnAccepted](#turnaccepted) |
+| GET | `/api/assistant/prefs` | Get Prefs | sign-in |  | [PrefsView](#prefsview) |
+| PUT | `/api/assistant/prefs` | Update Prefs | `data.read` | [PrefsUpdate](#prefsupdate) | [PrefsView](#prefsview) |
 | GET | `/api/assistant/research` | List Research | sign-in |  | [Page_ResearchSessionView_](#page_researchsessionview_) |
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
 | GET | `/api/assistant/research/{session_id}` | Get Research | sign-in |  | [ResearchSessionDetailView](#researchsessiondetailview) |
+| GET | `/api/assistant/search` | Search Messages | sign-in |  | [SearchPage](#searchpage) |
+| GET | `/api/assistant/skills` | List Skills | sign-in |  | list[[SkillView](#skillview)] |
+| POST | `/api/assistant/skills` | Create Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
+| POST | `/api/assistant/skills/import` | Import Skill | `data.read` | [SkillImport](#skillimport) | [SkillView](#skillview) |
+| GET | `/api/assistant/skills/{skill_id}` | Get Skill | sign-in |  | [SkillView](#skillview) |
+| PUT | `/api/assistant/skills/{skill_id}` | Update Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
+| DELETE | `/api/assistant/skills/{skill_id}` | Delete Skill | `data.read` |  |  |
+| GET | `/api/assistant/skills/{skill_id}/export` | Export Skill | sign-in |  | `text/markdown` |
+| GET | `/api/assistant/skills/{skill_id}/versions` | Skill Versions | sign-in |  | list[[SkillVersionView](#skillversionview)] |
+| GET | `/api/assistant/starters` | List Starters | sign-in |  | list[[stonks__app__assistant_views__StarterView](#stonks__app__assistant_views__starterview)] |
 | GET | `/api/assistant/status` | Assistant Status | sign-in |  | [AssistantStatusView](#assistantstatusview) |
+| GET | `/api/assistant/tool-results/{tool_call_id}` | Get Tool Result | sign-in |  | [ToolResultView](#toolresultview) |
+| GET | `/api/assistant/tools` | List Tools | sign-in |  | [ToolCatalogView](#toolcatalogview) |
+| POST | `/api/assistant/turns/{turn_id}/continue` | Continue Turn | `data.read` |  | [TurnAccepted](#turnaccepted) |
+| POST | `/api/assistant/turns/{turn_id}/keep-going` | Keep Going | `data.read` |  | [TurnAccepted](#turnaccepted) |
+| POST | `/api/assistant/turns/{turn_id}/refresh` | Refresh Figures | `data.read` |  | [TurnAccepted](#turnaccepted) |
+| POST | `/api/assistant/turns/{turn_id}/resume` | Resume Turn | `data.read` | [AssistantResumeRequest](#assistantresumerequest) | [TurnAccepted](#turnaccepted) |
+| POST | `/api/assistant/turns/{turn_id}/retry` | Retry Turn | `data.read` | [RetryRequest](#retryrequest) | [TurnAccepted](#turnaccepted) |
+| POST | `/api/assistant/turns/{turn_id}/stop` | Stop Turn | `data.read` |  |  |
+| GET | `/api/assistant/turns/{turn_id}/trace` | Turn Trace | sign-in |  | [TurnTraceView](#turntraceview) |
+| POST | `/api/assistant/warm` | Warm Model | `data.read` |  |  |
 
 ## auth endpoints
 
@@ -548,7 +601,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/starter` | Get Starter Set | sign-in |  | [StarterView](#starterview) |
+| GET | `/api/starter` | Get Starter Set | sign-in |  | [stonks__app__starter__StarterView](#stonks__app__starter__starterview) |
 | POST | `/api/starter/install` | Install Starter Set | `operations.run` |  | [StarterInstallView](#starterinstallview) |
 
 ## statement-imports endpoints
@@ -772,6 +825,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |-------|------|----------|-------------|
 | `approve` | boolean | yes | true runs the action, false drops it. |
 
+### ActiveVersionSet
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `messageId` | integer | yes |  |
+
 ### AdjustmentView
 
 | Field | Type | Required | Description |
@@ -945,20 +1004,70 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | `data` | object | yes |  |
 | `kind` | "text" \| "tool_call" \| "tool_result" \| "confirm_required" \| "grounding" \| "done" \| "error" | yes |  |
 
-### AssistantStatusView
+### AssistantHaltView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `enabled` | boolean | yes | True when a model endpoint is configured. |
-| `frozen_until` | date-time \| null | no | A burst of writes froze your assistant until then. |
-| `max_steps` | integer | yes |  |
-| `max_tokens` | integer | yes |  |
-| `model` | string \| null | yes | The model name, when enabled. |
-| `order_tools` | boolean | no | The assistant may draft orders for you to approve. |
-| `prompt_version` | string | no |  |
-| `reason` | string \| null | no |  |
-| `research_only` | boolean | no | No write tool at all for you right now. |
-| `timeout_seconds` | number | yes |  |
+| `reason` | string | yes |  |
+| `scope` | string | yes |  |
+| `since` | date-time \| null | no |  |
+
+### AssistantMetricsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `rows` | list[[MetricsRowView](#metricsrowview)] | yes |  |
+
+### AssistantResumeRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | object \| null | no |  |
+| `decision` | "confirm" \| "cancel" \| "accept" \| "decline" | yes |  |
+| `interruptId` | string | yes |  |
+
+### AssistantStatusView
+
+What the chat page needs to know before the first send.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `capabilities` | [CapabilitiesView](#capabilitiesview) | no |  |
+| `caps` | [CapsView](#capsview) | yes |  |
+| `configured` | boolean | yes | True when a model endpoint is configured. |
+| `contextFloorOk` | boolean | no |  |
+| `contextTokens` | integer \| null | no |  |
+| `envelope` | [EnvelopeView](#envelopeview) | yes |  |
+| `eval` | [EvalStatusView](#evalstatusview) | no |  |
+| `gpuShare` | number \| null | no | size_vram / size, 0 to 1. |
+| `halts` | list[[AssistantHaltView](#assistanthaltview)] | no |  |
+| `isAdmin` | boolean | no |  |
+| `limits` | [LimitsView](#limitsview) | yes |  |
+| `loaded` | boolean | no |  |
+| `maxSteps` | integer | no |  |
+| `model` | string \| null | no |  |
+| `modelDigest` | string \| null | no | Admins only. |
+| `ollamaVersion` | string \| null | no |  |
+| `promptVersion` | string | no |  |
+| `reachable` | boolean | no |  |
+| `remoteModel` | [RemoteModelView](#remotemodelview) \| null | no |  |
+| `role` | string | yes |  |
+| `visionModelsInstalled` | list[string] | no |  |
+| `warnings` | list[[StatusWarningView](#statuswarningview)] | no |  |
+
+### AttachmentView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `height` | integer \| null | no |  |
+| `id` | string | yes |  |
+| `kind` | "text" \| "image" \| "video" | yes |  |
+| `meta` | object | no |  |
+| `mime` | string | yes |  |
+| `name` | string | yes |  |
+| `sizeBytes` | integer | yes |  |
+| `width` | integer \| null | no |  |
 
 ### AuthCheck
 
@@ -1191,6 +1300,21 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `tracking_error` | number \| null | yes |  |
 | `up_capture` | number \| null | yes |  |
 
+### Body_uploadAssistantAttachment
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversation_id` | string \| null | no |  |
+| `file` | string | yes |  |
+
+### Body_uploadAssistantVideoFrames
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversation_id` | string \| null | no |  |
+| `frames` | list[string] | yes |  |
+| `meta` | string | yes |  |
+
 ### BorrowCheckSettings
 
 | Field | Type | Required | Description |
@@ -1209,6 +1333,14 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `hard` | list[string] | no |  |
 | `hard_fee_rate_annual` | number | no |  |
 | `none` | list[string] | no |  |
+
+### BranchImpactView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `approvedOrders` | list[[DraftRefView](#draftrefview)] | yes |  |
+| `pendingOrders` | list[[DraftRefView](#draftrefview)] | yes |  |
+| `writes` | list[[WriteRefView](#writerefview)] | yes |  |
 
 ### Breadth
 
@@ -1402,11 +1534,27 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `strategy_id` | string | yes |  |
 | `version` | integer | yes |  |
 
+### CapabilitiesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `thinking` | boolean | no |  |
+| `tools` | boolean | no |  |
+| `vision` | boolean | no |  |
+
 ### CapitalRampSettings
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `enabled` | boolean | no |  |
+
+### CapsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `resetsAt` | date-time \| null | no |  |
+| `turnsLeftToday` | integer \| null | no |  |
+| `turnsPerMinute` | integer | yes |  |
 
 ### CaptchaConfigView
 
@@ -1414,6 +1562,15 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 |-------|------|----------|-------------|
 | `provider` | "none" \| "turnstile" \| "hcaptcha" | yes |  |
 | `site_key` | string | yes |  |
+
+### CaseView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `id` | string | yes |  |
+| `messageId` | integer \| null | yes |  |
+| `status` | "new" \| "stripped" \| "promoted" \| "dismissed" | yes |  |
 
 ### CashFlowCreate
 
@@ -1651,6 +1808,22 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | `kind` | "terms" \| "privacy" \| "risk" | yes |  |
 | `version` | integer | yes |  |
 
+### ContextRef
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | string | yes | ticker, portfolio, strategy, run, universe |
+
+### ContextRefView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `gone` | boolean | no |  |
+| `id` | string | yes |  |
+| `kind` | string | yes |  |
+| `label` | string | yes |  |
+
 ### ControlsReviewView
 
 One quarter's controls review: what to check and whether it was signed off.
@@ -1672,30 +1845,89 @@ One quarter's controls review: what to check and whether it was signed off.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `research_only` | boolean | no | Offer no write tool at all in this conversation. |
+| `portfolioId` | string \| null | no |  |
+| `researchOnly` | boolean | no | Offer no write tool at all in this conversation. |
+| `skillId` | string \| null | no |  |
+| `thinking` | boolean | no |  |
 | `title` | string | no |  |
 
 ### ConversationDetailView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `created_at` | date-time | yes |  |
+| `activeLeafId` | integer \| null | no |  |
+| `archived` | boolean | no |  |
+| `askBeforeChange` | boolean | no |  |
+| `createdAt` | date-time | yes |  |
+| `deleted` | boolean | no |  |
+| `hasMore` | boolean | no |  |
 | `id` | string | yes |  |
-| `messages` | list[[MessageView](#messageview)] | yes |  |
-| `pending_actions` | list[[PendingActionView](#pendingactionview)] | yes | Write actions waiting for you to approve or reject. |
-| `research_only` | boolean | no |  |
+| `lastSeq` | integer | no |  |
+| `messages` | list[[MessageView](#messageview)] | yes | One page of the active path, oldest first. |
+| `model` | string \| null | no |  |
+| `pendingInterrupt` | [InterruptView](#interruptview) \| null | no |  |
+| `pendingOrders` | integer | no |  |
+| `pinned` | boolean | no |  |
+| `portfolio` | [PortfolioRefView](#portfoliorefview) \| null | no |  |
+| `purgeAfter` | date-time \| null | no |  |
+| `queue` | [QueueSnapshotView](#queuesnapshotview) | yes |  |
+| `researchOnly` | boolean | no |  |
+| `running` | boolean | no | A turn runs in this chat now. |
+| `runningTurn` | [RunningTurnView](#runningturnview) \| null | no |  |
+| `skill` | [SkillRefView](#skillrefview) \| null | no |  |
+| `sourceConversationId` | string \| null | no |  |
+| `staleRefs` | list[[ContextRefView](#contextrefview)] | no |  |
+| `thinking` | boolean | no |  |
 | `title` | string | yes |  |
-| `updated_at` | date-time | yes |  |
+| `titleSource` | "auto" \| "user" \| "fallback" | no |  |
+| `toolCategories` | list[string] | no |  |
+| `unread` | boolean | no | Events after the last one you saw. |
+| `updatedAt` | date-time | yes |  |
+| `versions` | list[[VersionInfoView](#versioninfoview)] | no |  |
+| `waitingCard` | boolean | no |  |
+| `whileAway` | [WhileAwayView](#whileawayview) \| null | no |  |
+
+### ConversationUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `archived` | boolean \| null | no |  |
+| `askBeforeChange` | boolean \| null | no |  |
+| `clearPortfolio` | boolean | no |  |
+| `clearSkill` | boolean | no |  |
+| `pinned` | boolean \| null | no |  |
+| `portfolioId` | string \| null | no |  |
+| `skillId` | string \| null | no |  |
+| `thinking` | boolean \| null | no |  |
+| `title` | string \| null | no |  |
+| `toolCategories` | list[string] \| null | no |  |
 
 ### ConversationView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `created_at` | date-time | yes |  |
+| `archived` | boolean | no |  |
+| `askBeforeChange` | boolean | no |  |
+| `createdAt` | date-time | yes |  |
+| `deleted` | boolean | no |  |
 | `id` | string | yes |  |
-| `research_only` | boolean | no |  |
+| `lastSeq` | integer | no |  |
+| `model` | string \| null | no |  |
+| `pendingOrders` | integer | no |  |
+| `pinned` | boolean | no |  |
+| `portfolio` | [PortfolioRefView](#portfoliorefview) \| null | no |  |
+| `purgeAfter` | date-time \| null | no |  |
+| `researchOnly` | boolean | no |  |
+| `running` | boolean | no | A turn runs in this chat now. |
+| `skill` | [SkillRefView](#skillrefview) \| null | no |  |
+| `sourceConversationId` | string \| null | no |  |
+| `thinking` | boolean | no |  |
 | `title` | string | yes |  |
-| `updated_at` | date-time | yes |  |
+| `titleSource` | "auto" \| "user" \| "fallback" | no |  |
+| `toolCategories` | list[string] | no |  |
+| `unread` | boolean | no | Events after the last one you saw. |
+| `updatedAt` | date-time | yes |  |
+| `waitingCard` | boolean | no |  |
 
 ### CostComparisonView
 
@@ -1778,6 +2010,12 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 | `day` | date | yes | The trading day of the latest snapshot. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
 | `value` | number | yes | The book's value at the latest snapshot. |
+
+### DefaultModelSet
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `model` | string | yes |  |
 
 ### DegradedBlockView
 
@@ -1953,6 +2191,15 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `tuner_options` | object \| null | no |  |
 | `universe` | list[string] | yes |  |
 | `walk_forward` | [WalkForwardConfig](#walkforwardconfig) \| null | no |  |
+
+### DraftRefView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draftId` | string | yes |  |
+| `side` | string | yes |  |
+| `status` | string | yes |  |
+| `ticker` | string | yes |  |
 
 ### DraftUpdate
 
@@ -2150,6 +2397,17 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 | `tickers_up_to_date` | integer | no |  |
 | `warnings` | list[string] | no |  |
 
+### EnvelopeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `capCurrency` | string | no |  |
+| `frozenUntil` | date-time \| null | no |  |
+| `liveSuggestions` | boolean | no |  |
+| `mode` | "research_only" \| "can_suggest" \| "frozen" | yes |  |
+| `reason` | string \| null | no |  |
+| `researchWrites` | list[[ToolRefView](#toolrefview)] | no |  |
+
 ### EquityPoint
 
 | Field | Type | Required | Description |
@@ -2163,6 +2421,14 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 |-------|------|----------|-------------|
 | `date` | date | yes |  |
 | `value` | number | yes |  |
+
+### EvalStatusView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `lastRunAt` | date-time \| null | no |  |
+| `passRate` | number \| null | no |  |
+| `verified` | boolean | yes |  |
 
 ### EventAlertKindView
 
@@ -2413,6 +2679,14 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `items` | list[[FeedItemView](#feeditemview)] | yes |  |
 | `unread_count` | integer | yes |  |
 
+### FeedbackSet
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `note` | string \| null | no |  |
+| `rating` | "up" \| "down" \| null | yes |  |
+| `shareForReview` | boolean | no |  |
+
 ### FilingEvent
 
 A current report (8-K) a company filed (roadmap 23.13).
@@ -2509,7 +2783,7 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `orders_sent` | integer | yes |  |
 | `reject_rate` | number | yes |  |
 | `session_date` | date | yes |  |
-| `stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `stuck_orders` | integer | yes |  |
 | `tca_gap_bps` | number \| null | yes |  |
 | `tca_orders` | integer | yes |  |
@@ -2520,11 +2794,11 @@ A current report (8-K) a company filed (roadmap 23.13).
 |-------|------|----------|-------------|
 | `checks` | list[[GateCheckView](#gatecheckview)] | yes |  |
 | `computed_at` | date-time | yes |  |
-| `from_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `metrics` | object | yes |  |
 | `passed` | boolean | yes |  |
 | `portfolio_id` | string | yes |  |
-| `target` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
+| `target` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
 
 ### GatewayHealthView
 
@@ -2982,6 +3256,18 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `name` | string \| null | yes |  |
 | `sector` | string \| null | yes |  |
 | `security_type` | string \| null | no |  |
+
+### InterruptView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `expired` | boolean | no |  |
+| `expiresAt` | integer | yes | Server epoch ms. |
+| `id` | string | yes |  |
+| `payload` | object | yes |  |
+| `reason` | "confirm" \| "question" | yes |  |
+| `toolCallId` | string | yes |  |
+| `turnId` | string | yes |  |
 
 ### IntervalInfo
 
@@ -3497,6 +3783,18 @@ One recorded lab run: what was tested, why, and how it came out.
 | `updated_by` | string \| null | no |  |
 | `value` | any | yes |  |
 
+### LimitsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `maxFileBytes` | integer | yes |  |
+| `maxFiles` | integer | yes |  |
+| `maxFrames` | integer | yes |  |
+| `maxImageSide` | integer | yes |  |
+| `maxVideoSeconds` | integer | yes |  |
+| `quotaBytes` | integer | yes |  |
+| `usedBytes` | integer | no |  |
+
 ### LinkAccountRequest
 
 | Field | Type | Required | Description |
@@ -3568,7 +3866,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `orders` | list[[PreviewOrderView](#previeworderview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `reason` | string \| null | yes |  |
-| `stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `status` | string | yes |  |
 | `transmitted` | boolean | yes |  |
 | `what_if_available` | boolean | yes |  |
@@ -3597,10 +3895,10 @@ One recorded lab run: what was tested, why, and how it came out.
 |-------|------|----------|-------------|
 | `days` | list[[GateDayView](#gatedayview)] | yes |  |
 | `history` | list[[StageChangeView](#stagechangeview)] | yes |  |
-| `next_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
+| `next_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
 | `portfolio_id` | string | yes |  |
 | `real_money` | boolean | yes |  |
-| `stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### LoginRequest
 
@@ -3961,23 +4259,62 @@ One stretch of membership: a member from ``start_date`` up to the day before ``e
 | `start_date` | date \| null | no |  |
 | `ticker` | string | yes |  |
 
+### MentionPage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[MentionView](#mentionview)] | yes |  |
+| `skipped` | list[string] | no |  |
+
+### MentionView
+
+One thing the @ picker can insert (CHAT-CONV-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | "ticker" \| "portfolio" \| "strategy" \| "watchlist" \| "universe" \| "lab_run" \| "screen" | yes |  |
+| `label` | string | yes |  |
+
 ### MessageCreate
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `content` | string | yes |  |
 
+### MessageSend
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attachmentIds` | list[string] | no |  |
+| `clientMessageId` | string | yes |  |
+| `contextRefs` | list[[ContextRef](#contextref)] | no |  |
+| `editOf` | integer \| null | no |  |
+| `parentId` | integer \| null | no | Edit: the edited message's parent. None: the active leaf. |
+| `text` | string | no |  |
+| `withdrawDraftIds` | list[string] | no |  |
+
 ### MessageView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `attachments` | list[[AttachmentView](#attachmentview)] | no |  |
+| `clientMessageId` | string \| null | no |  |
 | `content` | string | yes |  |
-| `created_at` | date-time | yes |  |
+| `contextRefs` | list[[ContextRefView](#contextrefview)] | no |  |
+| `createdAt` | date-time | yes |  |
+| `feedback` | "up" \| "down" \| null | no |  |
 | `id` | integer | yes |  |
-| `role` | "user" \| "assistant" \| "tool" | yes |  |
-| `tool_call_id` | string \| null | no |  |
-| `tool_calls` | list[[ToolCallView](#toolcallview)] | no |  |
-| `tool_name` | string \| null | no |  |
+| `meta` | object | no | Stored grounding, outcome, notices, widgets, tool metas and the suggested order of this message, in the event stream's shapes. |
+| `parentId` | integer \| null | no |  |
+| `reasoning` | string \| null | no |  |
+| `reasoningMs` | integer \| null | no |  |
+| `role` | "user" \| "assistant" \| "tool" \| "system" | yes |  |
+| `status` | string | no |  |
+| `toolCallId` | string \| null | no |  |
+| `toolCalls` | list[[ToolCallView](#toolcallview)] | no |  |
+| `toolName` | string \| null | no |  |
+| `turnId` | string \| null | no |  |
 
 ### MetricFilter
 
@@ -3998,6 +4335,19 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | `id` | string | yes |  |
 | `label` | string | yes |  |
 | `unit` | "ratio" \| "percent" \| "money" | yes |  |
+
+### MetricsRowView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failedShare` | number \| null | no |  |
+| `model` | string | yes |  |
+| `promptVersion` | string | yes |  |
+| `thumbsDownRate` | number \| null | no |  |
+| `tokensPerSecond` | number \| null | no |  |
+| `ttftP50Ms` | number \| null | no |  |
+| `turns` | integer | yes |  |
+| `unverifiedShare` | number \| null | no |  |
 
 ### MfaCodeRequest
 
@@ -4366,6 +4716,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `client_id` | string \| null | yes | The manual order it became, once placed. |
+| `conversation_deleted` | boolean \| null | no |  |
 | `conversation_id` | string \| null | yes |  |
 | `created_at` | date-time | yes |  |
 | `decided_at` | date-time \| null | yes |  |
@@ -4374,6 +4725,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `expires_at` | date-time | yes |  |
 | `id` | string | yes |  |
 | `limit_price` | number \| null | yes |  |
+| `message_id` | integer \| null | no |  |
 | `notional` | number | yes | quantity x reference_price, computed by the server. |
 | `order_type` | "market" \| "limit" | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -4384,6 +4736,9 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `source` | "assistant" \| "console" \| "mcp" | yes |  |
 | `status` | "pending" \| "placed" \| "rejected" \| "expired" \| "cancelled" | yes |  |
 | `ticker` | string | yes |  |
+| `user_message_at` | date-time \| null | no |  |
+| `user_quote` | string \| null | no |  |
+| `void_reason` | string \| null | no |  |
 
 ### OrderView
 
@@ -5055,17 +5410,6 @@ A parent order Stonks works as child slices.
 | `max_day_trades` | integer | yes |  |
 | `window_days` | integer | yes |  |
 
-### PendingActionView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `arguments` | object | yes |  |
-| `created_at` | date-time | yes |  |
-| `id` | string | yes |  |
-| `status` | "pending" \| "approved" \| "rejected" \| "done" \| "failed" | yes |  |
-| `tool_call_id` | string | yes |  |
-| `tool_name` | string | yes |  |
-
 ### PeriodICView
 
 | Field | Type | Required | Description |
@@ -5276,6 +5620,15 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `initial_cash` | number \| null | no | Starting cash. Default: the configured amount. |
 | `name` | string | yes |  |
 
+### PortfolioRefView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `gone` | boolean | no |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `stamp` | "PAPER" \| "LIVE" | yes |  |
+
 ### PortfolioRename
 
 | Field | Type | Required | Description |
@@ -5304,7 +5657,7 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `initial_cash` | number \| null | yes |  |
 | `is_default` | boolean | no |  |
 | `kind` | "simulated" \| "broker" | yes |  |
-| `live_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
+| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
 | `trading` | "paper" \| "live" | yes |  |
@@ -5430,6 +5783,30 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 | `issues` | list[[PreflightIssueView](#preflightissueview)] | yes |  |
 | `ok` | boolean | yes |  |
 | `skipped` | boolean | yes |  |
+
+### PrefsUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `baseInstructionsVersion` | integer \| null | no |  |
+| `firstVisitDone` | boolean \| null | no |  |
+| `instructions` | string \| null | no |  |
+| `notifyOnReady` | boolean \| null | no |  |
+| `retentionDays` | integer \| null | no |  |
+| `singleKeyShortcuts` | boolean \| null | no |  |
+| `timeZone` | string \| null | no |  |
+
+### PrefsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `firstVisitDone` | boolean | no |  |
+| `instructions` | string | no |  |
+| `instructionsVersion` | integer | no |  |
+| `notifyOnReady` | boolean | no |  |
+| `retentionDays` | integer \| null | no |  |
+| `singleKeyShortcuts` | boolean | no |  |
+| `timeZone` | string | no |  |
 
 ### PreviewAccountView
 
@@ -5739,6 +6116,12 @@ The paper a published factor comes from (roadmap 23.13).
 | `name` | string | yes |  |
 | `needs_gateway` | boolean | yes |  |
 
+### PurgeResult
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `purged` | integer | yes |  |
+
 ### PushCalendarView
 
 | Field | Type | Required | Description |
@@ -5791,6 +6174,34 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | `dates` | list[string] | no |  |
 | `series` | list[list[number \| null]] | no |  |
 | `spread` | list[number \| null] | no |  |
+
+### QueueItemUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attachmentIds` | list[string] \| null | no |  |
+| `text` | string \| null | no |  |
+
+### QueueItemView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attachmentIds` | list[string] | no |  |
+| `clientMessageId` | string | yes |  |
+| `contextRefs` | list[[ContextRefView](#contextrefview)] | no |  |
+| `createdAt` | integer | yes | Server epoch ms. |
+| `id` | string | yes |  |
+| `otherConversation` | dict[str, string] \| null | no |  |
+| `state` | "queued" \| "held" \| "waiting_other_chat" \| "waiting_edit" \| "starting" | yes |  |
+| `text` | string | yes |  |
+
+### QueueSnapshotView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string | yes |  |
+| `hold` | "card" \| "question" \| "stopped" \| "error" \| "suggested_order" \| null | no |  |
+| `items` | list[[QueueItemView](#queueitemview)] | no |  |
 
 ### QuietHoursUpdate
 
@@ -5895,6 +6306,13 @@ Where one person stands on the way to real money.
 |-------|------|----------|-------------|
 | `recovery_codes` | list[string] | yes |  |
 
+### RegenerateRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `clientMessageId` | string | yes |  |
+| `withdrawDraftIds` | list[string] | no |  |
+
 ### ReliabilityBinView
 
 | Field | Type | Required | Description |
@@ -5904,6 +6322,19 @@ Where one person stands on the way to real money.
 | `mean_forecast` | number \| null | yes |  |
 | `observed_rate` | number \| null | yes |  |
 | `upper` | number | yes |  |
+
+### RemoteModelAccept
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `host` | string | yes |  |
+
+### RemoteModelView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accepted` | boolean | yes |  |
+| `host` | string | yes |  |
 
 ### ResearchProposalView
 
@@ -6098,6 +6529,12 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | `outcomes` | list[[RetrainOutcomeView](#retrainoutcomeview)] | yes |  |
 | `skipped` | integer | yes |  |
 
+### RetryRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `clientMessageId` | string | yes |  |
+
 ### RiskAdjustmentView
 
 One order the risk policy clipped or dropped.
@@ -6281,6 +6718,14 @@ Type: "viewer" \| "trader" \| "admin"
 | `job` | string | yes |  |
 | `run_key` | string | yes |  |
 | `status` | string | no |  |
+
+### RunningTurnView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | string | yes |  |
+| `startedAt` | date-time | yes |  |
 
 ### SavedScreenCreate
 
@@ -6505,12 +6950,44 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | `universe` | [UniverseView](#universeview) | yes |  |
 | `warnings` | list[string] | no |  |
 
+### SearchHitView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string | yes |  |
+| `conversationTitle` | string | yes |  |
+| `matchEnd` | integer | yes |  |
+| `matchStart` | integer | yes |  |
+| `messageId` | integer | yes |  |
+| `snippet` | string | yes |  |
+
+### SearchPage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SearchHitView](#searchhitview)] | yes |  |
+| `nextCursor` | string \| null | no |  |
+
 ### SectorCapSettings
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `look_through` | boolean | no |  |
 | `max_weight_per_sector` | number \| null | no |  |
+
+### SeenSet
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `seq` | integer | yes |  |
+
+### SendResult
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `message` | [MessageView](#messageview) \| null | no | The stored user message; None while it waits in the queue. |
+| `queueItem` | [QueueItemView](#queueitemview) \| null | no |  |
+| `turn` | [TurnRefView](#turnrefview) \| null | no |  |
 
 ### SentimentDay
 
@@ -6705,6 +7182,53 @@ What the sign-up page needs before the person types anything.
 |-------|------|----------|-------------|
 | `count` | integer | yes |  |
 
+### SkillImport
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | string | yes |  |
+
+### SkillRefView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `deleted` | boolean | no |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+
+### SkillVersionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `description` | string | yes |  |
+| `version` | integer | yes |  |
+
+### SkillView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `allowedTools` | list[string] \| null | no |  |
+| `body` | string \| null | no |  |
+| `deleted` | boolean | no |  |
+| `description` | string | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `readOnly` | boolean | yes |  |
+| `source` | "builtin" \| "user" | yes |  |
+| `updatedAt` | date-time \| null | no |  |
+| `version` | integer | yes |  |
+
+### SkillWrite
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `allowedTools` | list[string] \| null | no |  |
+| `baseVersion` | integer \| null | no | The version this edit started from (updates only). |
+| `body` | string | yes |  |
+| `description` | string | yes |  |
+| `name` | string | yes |  |
+
 ### SliceView
 
 | Field | Type | Required | Description |
@@ -6775,18 +7299,18 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `actor` | string | yes |  |
 | `created_at` | date-time | yes |  |
 | `direction` | "promote" \| "demote" | yes |  |
-| `from_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `gate_report` | object \| null | yes |  |
 | `id` | integer | yes |  |
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### StageDemoteBody
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### StagePromoteBody
 
@@ -6794,7 +7318,7 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 |-------|------|----------|-------------|
 | `confirm` | string | yes |  |
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### StartPortalRequest
 
@@ -6831,14 +7355,6 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `status` | string \| null | yes | Its status when registered (shadow = On trial), null when not installed. |
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
-
-### StarterView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `installed` | boolean | yes | Every starter is registered (in any status). |
-| `strategies` | list[[StarterStrategyView](#starterstrategyview)] | yes |  |
-| `universe` | list[string] | yes | The starter trading universe. |
 
 ### StatementFlagView
 
@@ -6993,6 +7509,13 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `url` | string \| null | no |  |
+
+### StatusWarningView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `adminFix` | string \| null | no | Admins only: how to fix it. |
+| `code` | string | yes | context_floor, gpu_share, ollama_version, unverified_model, ... |
 
 ### StepUpdate
 
@@ -7750,6 +8273,54 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `id` | string | yes |  |
 | `name` | string | yes |  |
 
+### ToolCatalogView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `catalogVersion` | string | yes |  |
+| `categories` | list[[ToolCategoryView](#toolcategoryview)] | yes |  |
+| `researchWrites` | list[[ToolRefView](#toolrefview)] | yes |  |
+| `tools` | list[[ToolView](#toolview)] | yes |  |
+
+### ToolCategoryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `about` | string | yes |  |
+| `enabled` | boolean | yes |  |
+| `name` | string | yes |  |
+| `tools` | list[string] | yes |  |
+
+### ToolRefView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `label` | string | yes |  |
+| `tool` | string | yes |  |
+
+### ToolResultView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | any | yes |  |
+| `shownChars` | integer | yes |  |
+| `toolCallId` | string | yes |  |
+| `totalChars` | integer | yes |  |
+
+### ToolView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `badge` | "reads" \| "changes" | yes |  |
+| `category` | string \| null | no |  |
+| `enabled` | boolean | no |  |
+| `external` | boolean | no |  |
+| `label` | string | yes |  |
+| `mode` | string \| null | no | research_write, confirm, vendor_budget, heavy_job or suggest_order for writes; None for reads. |
+| `name` | string | yes |  |
+| `researchWrite` | boolean | no |  |
+| `verb` | string | yes |  |
+
 ### ToolsetView
 
 One MCP tool group a token can be limited to.
@@ -7758,6 +8329,15 @@ One MCP tool group a token can be limited to.
 |-------|------|----------|-------------|
 | `about` | string | yes |  |
 | `name` | string | yes |  |
+
+### TraceStepView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `argumentsSha256` | string | yes |  |
+| `durationMs` | integer | yes |  |
+| `status` | string | yes |  |
+| `tool` | string | yes |  |
 
 ### TradeDecisionView
 
@@ -7860,7 +8440,7 @@ Whether a portfolio trades paper or live money, and through what.
 |-------|------|----------|-------------|
 | `broker` | "simulated" \| "alpaca" \| "ibkr" \| "connection" | yes | simulated (the Stonks ledger), alpaca (the configured account, default portfolio only), ibkr (the IB Gateway that serves the default portfolio) or connection (a linked broker account, synced read-only). |
 | `detail` | string | yes |  |
-| `live_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
+| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
 | `name` | string | yes |  |
 | `portfolio_id` | string | yes |  |
 | `trading` | "paper" \| "live" | yes | paper: simulated fills or a paper broker account. live: real money. |
@@ -7886,6 +8466,50 @@ A tuner a lab request can name in ``tuner``, with the JSON Schema of what ``tune
 | `label` | string | yes |  |
 | `name` | string | yes |  |
 | `options_schema` | object | yes |  |
+
+### TurnAccepted
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `queueItem` | [QueueItemView](#queueitemview) \| null | no |  |
+| `turn` | [TurnRefView](#turnrefview) \| null | no |  |
+
+### TurnRefView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | string | yes |  |
+| `status` | string | yes |  |
+
+### TurnTraceView
+
+Trace metadata of one turn: never message text or tool payloads.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `catalogVersion` | string \| null | no |  |
+| `completionTokens` | integer \| null | no |  |
+| `errorCode` | string \| null | no |  |
+| `errorDetail` | string \| null | no | Admins only. |
+| `finishedAt` | date-time \| null | no |  |
+| `kind` | string | yes |  |
+| `loadMs` | integer \| null | no |  |
+| `model` | string | yes |  |
+| `modelCalls` | integer | no |  |
+| `modelDigest` | string \| null | no |  |
+| `outcome` | string \| null | no |  |
+| `promptTokens` | integer \| null | no |  |
+| `promptVersion` | string | yes |  |
+| `skillId` | string \| null | no |  |
+| `skillVersion` | integer \| null | no |  |
+| `startedAt` | date-time | yes |  |
+| `steps` | list[[TraceStepView](#tracestepview)] | no |  |
+| `thinking` | boolean | no |  |
+| `tokensPerSecond` | number \| null | no |  |
+| `toolMs` | integer | no |  |
+| `ttftMs` | integer \| null | no |  |
+| `turnId` | string | yes |  |
 
 ### TurnView
 
@@ -8125,6 +8749,18 @@ One row of the append-only version log.
 | `to_status` | string | yes |  |
 | `version` | integer | yes |  |
 
+### VersionInfoView
+
+A branch point: the sibling user messages (edits) or the answers (regenerates) under one parent.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changedData` | list[boolean] | yes | Per sibling: whether its turns wrote anything (2/3, changed data). |
+| `count` | integer | yes |  |
+| `index` | integer | yes | 1-based position of the shown version. |
+| `messageId` | integer | yes | The message shown on the active path. |
+| `siblingIds` | list[integer] | yes |  |
+
 ### WalkForwardConfig
 
 Walk-forward settings. ``test_days=None`` splits the dataset's validation window evenly over the folds; ``train_days=None`` means "everything before the first test window".
@@ -8191,6 +8827,16 @@ Your own webhook (a public ``https`` URL). Write-only: responses show its scheme
 | `maintenance_margin_change` | number | yes |  |
 | `warning` | string \| null | yes |  |
 
+### WhileAwayView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answers` | integer | no |  |
+| `failed` | integer | no |  |
+| `sinceSeq` | integer | yes |  |
+| `suggestedOrders` | integer | no |  |
+| `waiting` | integer | no |  |
+
 ### WorkerConfig
 
 The server's ``[lab.offload]`` timing, which the worker follows.
@@ -8245,11 +8891,27 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | `stopped` | boolean | yes |  |
 | `worker_id` | string | yes |  |
 
+### WriteRefView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `summary` | string | yes |  |
+| `tool` | string | yes |  |
+| `toolCallId` | string | yes |  |
+
 ### stonks__api__routers__auth__VerifyView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `status` | "verified" \| "awaiting_approval" | yes |  |
+
+### stonks__app__assistant_views__StarterView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | string | yes | portfolio, research, data, learn, ... |
+| `text` | string | yes |  |
 
 ### stonks__app__backups__VerifyView
 
@@ -8283,3 +8945,11 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | `name` | string | yes |  |
 | `number_mask` | string \| null | yes |  |
 | `portfolio_id` | string \| null | yes |  |
+
+### stonks__app__starter__StarterView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `installed` | boolean | yes | Every starter is registered (in any status). |
+| `strategies` | list[[StarterStrategyView](#starterstrategyview)] | yes |  |
+| `universe` | list[string] | yes | The starter trading universe. |
