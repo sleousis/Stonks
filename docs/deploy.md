@@ -625,11 +625,13 @@ $env:STONKS_DATA_DIR = 'C:/Git/Stonks/data/eodhd'   # the full lake: lake.duckdb
 $env:STONKS_EODHD_PLAN = 'all_in_one'
 $env:STONKS_BACKFILL_IN_APP = 'true'
 $env:STONKS_BACKFILL_AUTO_START = 'true'
+$env:STONKS_SCHEDULER_BACKEND = 'in_process'   # run the scheduled jobs inside the app
 uv run stonks db init
 uv run stonks serve --host 127.0.0.1 --port 8001 *>> C:\Git\Stonks\data\eodhd\app.log
 ```
 
 - `STONKS_DATA_DIR` moves the lake, the state database and the artifacts together.
+- `STONKS_SCHEDULER_BACKEND = 'in_process'` makes `stonks serve` run the scheduler (trading run, health, backup and the other daily jobs). Without it nothing runs the jobs: the default `auto` expects a separate scheduler process, and the app logs `scheduler.none` at start.
 - Port 8001 leaves 8000 free for a development server.
 - The app is the lake's only writer. The backfill runs on its own thread and writes through the app's `lake_write` lane, so the console and the lab work while it runs. See [backfill.md](backfill.md#running-it-inside-the-app). Never run `stonks ingest backfill run` against the same folder while the app runs.
 - `127.0.0.1` keeps it on this PC. For a phone, use Tailscale (`tailscale serve`), never a router port. See [6. Phone access with Tailscale](#6-phone-access-with-tailscale).
@@ -735,6 +737,6 @@ Good to know:
 
 ### Daily jobs
 
-The app can run the scheduler itself: set `[scheduler] backend = "in_process"` in your local config, and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
+The app runs the scheduler itself when the start script sets `STONKS_SCHEDULER_BACKEND = 'in_process'` (or `[scheduler] backend = "in_process"` in a local config), and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
 
 A Windows service manager ([WinSW](https://github.com/winsw/winsw) or NSSM) works too, in place of the task, with the repo as working directory.

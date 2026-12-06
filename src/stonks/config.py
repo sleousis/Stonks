@@ -845,6 +845,13 @@ def _overlay_env(data: dict) -> None:
             backfill = data.setdefault("ingest", {}).setdefault("backfill", {})
             backfill[key] = flag.strip().lower() in ("1", "true", "yes", "on")
 
+    # Where the scheduler runs (auto | api | in_process | local). The Local PC
+    # install sets in_process from its start script: it has no local config
+    # layer, and the shipped default (auto) expects a separate scheduler.
+    scheduler_backend = os.environ.get("STONKS_SCHEDULER_BACKEND")
+    if scheduler_backend is not None and scheduler_backend.strip():
+        data.setdefault("scheduler", {})["backend"] = scheduler_backend.strip().lower()
+
     edgar_agent = os.environ.get("STONKS_EDGAR_USER_AGENT")
     if edgar_agent:
         data.setdefault("sources", {}).setdefault("edgar", {})["user_agent"] = edgar_agent

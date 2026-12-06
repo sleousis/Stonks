@@ -21,6 +21,7 @@ import {
   jobRows,
   localWhen,
   nextTickDelay,
+  schedulerState,
 } from './schedule.page';
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
@@ -633,5 +634,18 @@ describe('nextTickDelay', () => {
 
   it('follows the soonest change across jobs', () => {
     expect(nextTickDelay([job(2 * 3_600_000 + 30_000), job(10_700)], NOW)).toBe(700);
+  });
+});
+
+describe('schedulerState', () => {
+  it('says the scheduler could not be checked when the heartbeat is unknown', () => {
+    const state = schedulerState({ hosted: false, running: null });
+    expect(state.running).toBeNull();
+    expect(state.text).toContain('Could not check');
+  });
+
+  it('says stopped only when the server says so', () => {
+    expect(schedulerState({ hosted: false, running: false }).running).toBe(false);
+    expect(schedulerState({ hosted: true, running: null }).running).toBe(true);
   });
 });

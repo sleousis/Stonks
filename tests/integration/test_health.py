@@ -78,8 +78,8 @@ def test_tick_stuck_in_running_is_unhealthy(state, lake_trending):
 def test_ingest_run_stuck_in_running_is_unhealthy(state, lake_trending):
     run_id = lake_trending.open_ingest_run("eodhd", "prices")
     lake_trending.sql(
-        "UPDATE ingest_runs SET started_at = ? WHERE id = ?",
-        [NOW - timedelta(hours=5), run_id],
+        "UPDATE ingest_runs SET started_at = ?, heartbeat_at = ? WHERE id = ?",
+        [NOW - timedelta(hours=5), NOW - timedelta(hours=5), run_id],
     )
     report = check_health(state, lake_trending, UNIVERSE, HealthConfig(), now=NOW)
     check = _by_name(report)["stuck_ingest_runs"]
