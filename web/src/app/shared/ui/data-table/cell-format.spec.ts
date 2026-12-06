@@ -61,7 +61,7 @@ describe('formatCell', () => {
       expect.objectContaining({ text: '+0.30%', tone: 'gain' }),
     );
     expect(cell(-0.0247, col('percent'), { digits: 2 }).text).toBe('-2.47%');
-    expect(cell(0.25, col('percent')).text).toBe('25.0%');
+    expect(cell(0.25, col('percent')).text).toBe('25.00%');
   });
 
   it('reads booleans as On and Off, or Yes and No', () => {
@@ -104,7 +104,7 @@ describe('columnDigitsFor and headerCurrency', () => {
     const rows = [{ v: 2.1 }, { v: 2.02 }, { v: 0.8 }];
     expect(columnDigitsFor(rows, col('number'))).toBe(2);
     expect(columnDigitsFor([{ v: 1 }, { v: 2 }], col('number'))).toBe(0);
-    expect(columnDigitsFor([{ v: 0.25 }, { v: 0.5 }], col('percent'))).toBe(1);
+    expect(columnDigitsFor([{ v: 0.25 }, { v: 0.5 }], col('percent'))).toBe(2);
     expect(columnDigitsFor([{ v: 0.0123 }, { v: 0.0124 }], col('percent'))).toBe(2);
     expect(columnDigitsFor(rows, col('number', { digits: 3 }))).toBe(3);
     expect(columnDigitsFor(rows, col('text'))).toBeNull();

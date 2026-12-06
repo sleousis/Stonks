@@ -423,15 +423,26 @@ export function formatRatio(value: Num): string {
 
 /**
  * One precision for a whole column: the fewest decimals between `min` and
- * `max` that keep every distinct value distinct (2.10, 2.02, 0.80).
+ * `max` that keep every distinct value distinct. With `exact` (default) it
+ * also keeps up to 2 decimals a value really has, so 2.1, 2.02 and 0.8 read
+ * 2.10, 2.02 and 0.80, not 2.1, 2.0 and 0.8.
  */
-export function columnDigits(values: readonly Num[], min = 0, max = 4): number {
+export function columnDigits(values: readonly Num[], min = 0, max = 4, exact = true): number {
   const nums = values.filter(isNum);
   const distinct = new Set(nums.map((v) => v.toFixed(max))).size;
-  for (let d = min; d < max; d++) {
-    if (new Set(nums.map((v) => v.toFixed(d))).size === distinct) return d;
+  let d = max;
+  for (let i = min; i < max; i++) {
+    if (new Set(nums.map((v) => v.toFixed(i))).size === distinct) {
+      d = i;
+      break;
+    }
   }
-  return max;
+  if (!exact) return d;
+  const needed = Math.max(
+    0,
+    ...nums.map((v) => (v.toFixed(max).split('.')[1] ?? '').replace(/0+$/, '').length),
+  );
+  return Math.max(d, Math.min(needed, Math.max(min, 2), max));
 }
 
 /** Words written in capitals, and the ones with their own spelling. */

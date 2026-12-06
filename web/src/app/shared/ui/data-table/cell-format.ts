@@ -91,7 +91,7 @@ export function rawValue<T>(row: T, col: TableColumn<T>): CellValue {
 /**
  * One precision for a number or percent column over all its rows: the
  * fewest decimals that keep the distinct values distinct. Whole numbers
- * show none; other numbers 2 to 4; percents 1 or 2. Null for other formats.
+ * show none; other numbers 2 to 4; percents 2. Null for other formats.
  */
 export function columnDigitsFor<T>(rows: readonly T[], col: TableColumn<T>): number | null {
   if (col.digits !== undefined) return col.digits;
@@ -104,11 +104,9 @@ export function columnDigitsFor<T>(rows: readonly T[], col: TableColumn<T>): num
       return columnDigits(nums, 2, 4);
     case 'percent':
     case 'signedPercent':
-      return columnDigits(
-        nums.map((v) => v * 100),
-        1,
-        2,
-      );
+      // The app reads every percent to 2 places; a column says otherwise
+      // with `digits`.
+      return 2;
     default:
       return null;
   }
@@ -180,7 +178,7 @@ export function formatCell<T>(
     case 'percent':
     case 'signedPercent':
       return {
-        text: formatPercent(num, { digits: digits ?? 1, signed: col.format === 'signedPercent' }),
+        text: formatPercent(num, { digits: digits ?? 2, signed: col.format === 'signedPercent' }),
         tone,
       };
     case 'date':

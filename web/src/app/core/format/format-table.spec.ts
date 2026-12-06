@@ -92,7 +92,9 @@ describe('table formatters', () => {
 
     it('honours the floor and ceiling and ignores missing values', () => {
       expect(columnDigits([1, 2, null, undefined], 2, 4)).toBe(2);
-      expect(columnDigits([0.12345, 0.12346], 0, 3)).toBe(3);
+      expect(columnDigits([0.1234, 0.1236], 0, 3)).toBe(3);
+      // Without exact, only distinctness counts.
+      expect(columnDigits([2.1, 2.02, 0.8], 0, 4, false)).toBe(1);
       expect(columnDigits([])).toBe(0);
     });
   });

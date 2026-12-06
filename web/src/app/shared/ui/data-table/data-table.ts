@@ -380,18 +380,19 @@ export class DataTable<T extends object> {
 
   protected readonly facetCols = computed(() => this.columns().filter((c) => c.facet));
 
+  // Server mode filters only when the page says it refetches on
+  // `filterChange` (`filter="on"`): a search over one page would mislead.
   protected readonly showToolbar = computed(() => {
     const mode = this.filter();
     if (mode === 'off') return false;
     if (mode === 'on') return true;
+    if (this.serverMode()) return false;
     if (this.facetGroups().length) return true;
-    return (this.serverMode() ? (this.total() ?? 0) : this.rows().length) > FILTER_ROWS;
+    return this.rows().length > FILTER_ROWS;
   });
 
   protected readonly searchOn = computed(() =>
-    this.filter() === 'on'
-      ? true
-      : (this.serverMode() ? (this.total() ?? 0) : this.rows().length) > FILTER_ROWS,
+    this.filter() === 'on' ? true : !this.serverMode() && this.rows().length > FILTER_ROWS,
   );
 
   protected readonly facetGroups = computed<FacetGroup[]>(() => {
