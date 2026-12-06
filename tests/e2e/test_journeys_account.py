@@ -194,6 +194,28 @@ def test_profile_creates_and_revokes_an_api_token(browse, stack, viewport):
     assert all(t["name"] != name or t.get("revoked_at") for t in rows), rows
 
 
+def test_profile_lists_signed_in_devices_and_signs_out_everywhere_else(browse, stack, viewport):
+    """REQ-UX-SEC-3: a second browser shows in the list and Sign out
+    everywhere else ends it; REQ-ACCT-AUTH-15: the sign-in reached the feed."""
+    person = fresh_person(stack, "trader", f"dev-{viewport}@e2e.test", "Devi Device")
+    v = sign_in(browse, person)
+    other = sign_in(browse, person)
+    # Its background reads fail once it is signed out.
+    other.guard.expect_refusal(401, r"/api/", "the other browser was signed out")
+    page = v.go("/profile#sessions")
+    devices = page.locator("#sessions")
+    expect(devices.locator("li")).to_have_count(2)
+    expect(devices).to_contain_text("This device")
+    v.check_page("profile-devices")
+    devices.get_by_role("button", name="Sign out everywhere else").click()
+    page.get_by_role("dialog").get_by_role("button", name="Sign out everywhere else").click()
+    expect(devices.locator("li")).to_have_count(1)
+    assert other.api("GET", "/api/auth/me").status_code == 401
+    feed = v.api("GET", "/api/alerts").json()
+    items = feed if isinstance(feed, list) else feed["items"]
+    assert any(a["title"] == "Your other sessions were signed out" for a in items), items
+
+
 # ---- Profile: display -------------------------------------------------------------
 
 

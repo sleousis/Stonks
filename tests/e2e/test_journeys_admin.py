@@ -187,9 +187,31 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
 
 def test_a_trader_cannot_manage_people_or_system_pages(browse, stack, viewport):
     v = sign_in(browse, stack.trader)
-    for path in ("/admin/users", "/ops/settings", "/ops/schedule", "/health", "/ops/data-quality"):
+    for path in (
+        "/admin/users",
+        "/admin/audit",
+        "/ops/settings",
+        "/ops/schedule",
+        "/health",
+        "/ops/data-quality",
+    ):
         _no_access(v, path)
     v.check_page("no-access-trader")
+
+
+def test_admin_filters_the_audit_log_and_exports_it(browse, stack, viewport):
+    """REQ-UX-AUDIT-2: browse, filter by action group, export the CSV."""
+    admin = sign_in(browse, stack.admin)
+    page = admin.go("/admin/audit")
+    expect(page.get_by_role("heading", name="Audit log")).to_be_visible()
+    expect(page.get_by_text("auth.mfa.verify").first).to_be_visible()
+    page.get_by_label("Action").select_option("auth.")
+    page.get_by_role("button", name="Apply").click()
+    expect(page.get_by_role("button", name="Clear")).to_be_visible()
+    admin.check_page("audit-log")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Export CSV").click()
+    assert download.value.suggested_filename.startswith("stonks-audit-")
 
 
 # ---- System settings ----------------------------------------------------------------
