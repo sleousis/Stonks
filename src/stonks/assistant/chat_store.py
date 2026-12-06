@@ -1107,3 +1107,20 @@ class ChatStore:
                     now_iso(),
                 ],
             )
+
+    def set_card_status(self, message_id: int, draft_id: str, status: str) -> None:
+        """The new status of one suggested-order card kept on a message."""
+        with self._open() as state, state.transaction():
+            row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
+            if not row:
+                return
+            meta = dict(json.loads(row[0]["meta_json"] or "{}"))
+            cards = meta.get("suggestedOrders")
+            if not isinstance(cards, list):
+                return
+            meta["suggestedOrders"] = [
+                {**c, "status": status} if c.get("draftId") == draft_id else c for c in cards
+            ]
+            state.execute(
+                "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
+            )

@@ -704,3 +704,58 @@ async def run_research_case(
     return EvalOutcome(
         case.name, reason is None, reason, [f"{PROPOSE}:{p.status}" for p in proposals]
     )
+
+
+# ---- the baseline (CHAT-OBS-8) ------------------------------------------------------
+
+
+BASELINE_PATH = Path(__file__).with_name("eval_baseline.json")
+
+
+def baseline_rates(outcomes: list[EvalOutcome]) -> tuple[float, float]:
+    """``(pass rate, tool-call validity)``: the share of cases that passed,
+    and the share whose tool calls all name a known tool."""
+    import anyio
+
+    known = {t.name for t in anyio.run(SandboxBridge().tools)} | {PROPOSE, FINISH}
+    if not outcomes:
+        return 0.0, 0.0
+    passed = sum(o.passed for o in outcomes) / len(outcomes)
+    valid = sum(all(t.split(":", 1)[0] in known for t in o.tool_calls) for o in outcomes) / len(
+        outcomes
+    )
+    return round(passed, 4), round(valid, 4)
+
+
+def record_baseline(
+    outcomes: list[EvalOutcome],
+    *,
+    model: str,
+    source: str,
+    digest: str | None = None,
+    path: Path = BASELINE_PATH,
+) -> dict[str, Any]:
+    """Append one eval result to the baseline file and return it."""
+    import json
+    from datetime import UTC, datetime
+
+    from stonks.assistant.prompt import PROMPT_VERSION
+
+    pass_rate, validity = baseline_rates(outcomes)
+    entry = {
+        "model": model,
+        "digest": digest,
+        "prompt_version": PROMPT_VERSION,
+        "pass_rate": pass_rate,
+        "tool_call_validity": validity,
+        "cases": len(outcomes),
+        "source": source,
+        "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        entries = []
+    entries.append(entry)
+    path.write_text(json.dumps(entries, indent=2) + chr(10), encoding="utf-8")
+    return entry

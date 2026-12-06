@@ -70,6 +70,7 @@ def test_default_jobs_build():
         "briefing_pre_open",
         "briefing_post_close",
         "algo_slices",
+        "assistant_purge",
     }
     tick = by_name["tick"]
     # 21.2.5: the engine runs from before the open to after the close

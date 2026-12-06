@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from stonks.app.assistant_views import (
     AttachmentView,
     ChatError,
+    MentionPage,
+    MentionView,
     PrefsUpdate,
     PrefsView,
     SkillVersionView,
@@ -28,9 +30,6 @@ from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.logging import get_logger
-
-if TYPE_CHECKING:
-    from stonks.app.assistant_chat import AssistantChatService
 
 _log = get_logger("stonks.app.assistant_chat")
 
@@ -87,19 +86,25 @@ def _attachment_error(exc: AttachmentError) -> ChatError:
 
 
 class ChatExtrasMixin:
+    if TYPE_CHECKING:
+        # The host is AssistantChatService: its attributes, typed loosely here.
+        def __getattr__(self, name: str) -> Any: ...
+
     # ---- skills -------------------------------------------------------------------------
 
     @property
-    def skill_store(self: AssistantChatService) -> SkillStore:  # type: ignore[misc]
+    def skill_store(self) -> SkillStore:
         return SkillStore(self.store)
 
-    def skills(self: AssistantChatService, principal: Principal) -> list[SkillView]:  # type: ignore[misc]
+    def skills(self, principal: Principal) -> list[SkillView]:
         require(principal, Permission.READ)
         return [skill_view(s, with_body=False) for s in self.skill_store.list(principal.user_id)]
 
     def create_skill(
-        self: AssistantChatService, principal: Principal, body: SkillWrite
-    ) -> SkillView:  # type: ignore[misc]
+        self,
+        principal: Principal,
+        body: SkillWrite,
+    ) -> SkillView:
         require(principal, Permission.READ)
         try:
             skill = self.skill_store.create(
@@ -109,7 +114,7 @@ class ChatExtrasMixin:
             raise _skill_error(exc) from None
         return skill_view(skill)
 
-    def import_skill(self: AssistantChatService, principal: Principal, text: str) -> SkillView:  # type: ignore[misc]
+    def import_skill(self, principal: Principal, text: str) -> SkillView:
         require(principal, Permission.READ)
         try:
             name, description, body, tools = skills_mod.parse_markdown(text)
@@ -118,18 +123,21 @@ class ChatExtrasMixin:
             raise _skill_error(exc) from None
         return skill_view(skill)
 
-    def _skill(self: AssistantChatService, principal: Principal, skill_id: str) -> Skill:  # type: ignore[misc]
+    def _skill(self, principal: Principal, skill_id: str) -> Skill:
         require(principal, Permission.READ)
         skill = self.skill_store.get(principal.user_id, skill_id)
         if skill is None:
             raise ChatError("No such skill.", code="not_found", status=404)
         return skill
 
-    def skill(self: AssistantChatService, principal: Principal, skill_id: str) -> SkillView:  # type: ignore[misc]
+    def skill(self, principal: Principal, skill_id: str) -> SkillView:
         return skill_view(self._skill(principal, skill_id))
 
-    def update_skill(  # type: ignore[misc]
-        self: AssistantChatService, principal: Principal, skill_id: str, body: SkillWrite
+    def update_skill(
+        self,
+        principal: Principal,
+        skill_id: str,
+        body: SkillWrite,
     ) -> SkillView:
         require(principal, Permission.READ)
         try:
@@ -146,14 +154,16 @@ class ChatExtrasMixin:
             raise _skill_error(exc) from None
         return skill_view(skill)
 
-    def delete_skill(self: AssistantChatService, principal: Principal, skill_id: str) -> None:  # type: ignore[misc]
+    def delete_skill(self, principal: Principal, skill_id: str) -> None:
         skill = self._skill(principal, skill_id)
         if skill.read_only:
             raise ChatError("Built-in skills cannot be deleted.", code="read_only", status=409)
         self.skill_store.delete(principal.user_id, skill_id)
 
-    def skill_versions(  # type: ignore[misc]
-        self: AssistantChatService, principal: Principal, skill_id: str
+    def skill_versions(
+        self,
+        principal: Principal,
+        skill_id: str,
     ) -> list[SkillVersionView]:
         self._skill(principal, skill_id)
         return [
@@ -162,14 +172,16 @@ class ChatExtrasMixin:
         ]
 
     def export_skill(
-        self: AssistantChatService, principal: Principal, skill_id: str
-    ) -> tuple[str, str]:  # type: ignore[misc]
+        self,
+        principal: Principal,
+        skill_id: str,
+    ) -> tuple[str, str]:
         skill = self._skill(principal, skill_id)
         return skills_mod.to_markdown(skill), f"{skill.name}.md"
 
     # ---- prefs ---------------------------------------------------------------------------
 
-    def _prefs_view(self: AssistantChatService, user_id: str) -> PrefsView:  # type: ignore[misc]
+    def _prefs_view(self, user_id: str) -> PrefsView:
         p = self.store.prefs(user_id)
         return PrefsView(
             instructions=p["instructions"],
@@ -181,19 +193,21 @@ class ChatExtrasMixin:
             time_zone=p["time_zone"] or self._user_time_zone(user_id),
         )
 
-    def _user_time_zone(self: AssistantChatService, user_id: str) -> str:  # type: ignore[misc]
+    def _user_time_zone(self, user_id: str) -> str:
         with self._ctx.state() as state:
             rows = state.sql("SELECT timezone FROM users WHERE id = ?", [user_id])
         zone = rows[0]["timezone"] if rows else None
         return zone if zone and zone != "UTC" else "Europe/Berlin"
 
-    def prefs(self: AssistantChatService, principal: Principal) -> PrefsView:  # type: ignore[misc]
+    def prefs(self, principal: Principal) -> PrefsView:
         require(principal, Permission.READ)
         return self._prefs_view(principal.user_id)
 
     def update_prefs(
-        self: AssistantChatService, principal: Principal, body: PrefsUpdate
-    ) -> PrefsView:  # type: ignore[misc]
+        self,
+        principal: Principal,
+        body: PrefsUpdate,
+    ) -> PrefsView:
         require(principal, Permission.READ)
         current = self.store.prefs(principal.user_id)
         values: dict[str, Any] = {}
@@ -231,12 +245,15 @@ class ChatExtrasMixin:
     # ---- attachments --------------------------------------------------------------------------
 
     @property
-    def attachments(self: AssistantChatService) -> AttachmentStore:  # type: ignore[misc]
+    def attachments(self) -> AttachmentStore:
         root = Path(self._ctx.settings.state.path).parent
         return AttachmentStore(self.store, self.config.attachments, root)
 
-    async def upload(  # type: ignore[misc]
-        self: AssistantChatService, principal: Principal, file: Any, conversation_id: str | None
+    async def upload(
+        self,
+        principal: Principal,
+        file: Any,
+        conversation_id: str | None,
     ) -> AttachmentView:
         require(principal, Permission.READ)
         if conversation_id:
@@ -244,9 +261,9 @@ class ChatExtrasMixin:
         limit = self.config.attachments.max_file_bytes
         data = await file.read(limit + 1)
         try:
-            import anyio
+            from anyio import to_thread
 
-            att = await anyio.to_thread.run_sync(
+            att = await to_thread.run_sync(
                 lambda: self.attachments.add(
                     principal.user_id,
                     conversation_id,
@@ -259,8 +276,8 @@ class ChatExtrasMixin:
             raise _attachment_error(exc) from None
         return attachment_view(att)
 
-    async def upload_video(  # type: ignore[misc]
-        self: AssistantChatService,
+    async def upload_video(
+        self,
         principal: Principal,
         frames: list[Any],
         meta: str,
@@ -276,17 +293,20 @@ class ChatExtrasMixin:
         limit = self.config.attachments.max_file_bytes
         raw = [await f.read(limit + 1) for f in frames]
         try:
-            import anyio
+            from anyio import to_thread
 
-            att = await anyio.to_thread.run_sync(
+            att = await to_thread.run_sync(
                 lambda: self.attachments.add_video(principal.user_id, conversation_id, raw, info)
             )
         except AttachmentError as exc:
             raise _attachment_error(exc) from None
         return attachment_view(att)
 
-    def attachment_content(  # type: ignore[misc]
-        self: AssistantChatService, principal: Principal, attachment_id: str, variant: str
+    def attachment_content(
+        self,
+        principal: Principal,
+        attachment_id: str,
+        variant: str,
     ) -> tuple[bytes, str, str]:
         require(principal, Permission.READ)
         att = self.attachments.get(principal.user_id, attachment_id)
@@ -299,16 +319,20 @@ class ChatExtrasMixin:
         return self.attachments.path(rel).read_bytes(), att.mime, att.name
 
     def delete_attachment(
-        self: AssistantChatService, principal: Principal, attachment_id: str
-    ) -> None:  # type: ignore[misc]
+        self,
+        principal: Principal,
+        attachment_id: str,
+    ) -> None:
         require(principal, Permission.READ)
         if not self.attachments.delete(principal.user_id, attachment_id):
             raise ChatError("No such attachment.", code="not_found", status=404)
 
     # ---- per-turn context ----------------------------------------------------------------------
 
-    def turn_context(  # type: ignore[misc]
-        self: AssistantChatService, owner_id: str, skill_id: str | None
+    def turn_context(
+        self,
+        owner_id: str,
+        skill_id: str | None,
     ) -> tuple[str, Skill | None]:
         """The system prompt's per-turn part: date and time zone, the person's
         instructions and the chat's skill, each marked as the person's words."""
@@ -329,7 +353,7 @@ class ChatExtrasMixin:
 
     # ---- titles ------------------------------------------------------------------------------
 
-    def maybe_title(self: AssistantChatService, conversation_id: str, owner_id: str) -> None:  # type: ignore[misc]
+    def maybe_title(self, conversation_id: str, owner_id: str) -> None:
         """After the first answer, a short model title (lowest priority)."""
         conv = self.store.conversation(conversation_id)
         if (
@@ -376,3 +400,96 @@ class ChatExtrasMixin:
             self.events.append(conversation_id, ChatEvent("conversation", {"title": title}))
 
         self.runtime.spawn(job, "title")
+
+
+#: What the @ picker finds (CHAT-CONV-11).
+MENTION_KINDS = ("ticker", "portfolio", "strategy", "watchlist", "universe", "lab_run", "screen")
+
+
+class MentionsMixin:
+    if TYPE_CHECKING:
+        # The host is AssistantChatService: its attributes, typed loosely here.
+        def __getattr__(self, name: str) -> Any: ...
+
+    def mentions(
+        self,
+        principal: Principal,
+        q: str,
+        kinds: list[str] | None = None,
+        limit: int = 5,
+    ) -> MentionPage:
+        """Things the person can name in a message, each lookup bounded and
+        failing alone (a lake that is busy still lets portfolios answer)."""
+        require(principal, Permission.READ)
+        text = q.strip()
+        wanted = [k for k in (kinds or MENTION_KINDS) if k in MENTION_KINDS]
+        like = f"%{text.replace('!', '!!').replace('%', '!%').replace('_', '!_')}%"
+        items: list[MentionView] = []
+        skipped: list[str] = []
+        for kind in wanted:
+            try:
+                found = self._mention_lookup(principal, kind, text, like, limit)
+            except Exception as exc:  # one source failing never fails the picker
+                _log.warning("assistant_chat.mention_failed", kind=kind, error=str(exc))
+                skipped.append(kind)
+                continue
+            items.extend(MentionView(kind=kind, id=i, label=label) for i, label in found)  # type: ignore[arg-type]
+        return MentionPage(items=items, skipped=skipped)
+
+    def _mention_lookup(
+        self,
+        principal: Principal,
+        kind: str,
+        text: str,
+        like: str,
+        limit: int,
+    ) -> list[tuple[str, str]]:
+        uid = principal.user_id
+        state_queries = {
+            "portfolio": (
+                "SELECT id, name FROM portfolios WHERE owner_id = ? AND status != 'archived'"
+                " AND (name LIKE ? ESCAPE '!' OR id LIKE ? ESCAPE '!') ORDER BY name LIMIT ?",
+                [uid, like, like, limit],
+            ),
+            "watchlist": (
+                "SELECT id, name FROM watchlists WHERE owner_id = ?"
+                " AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
+                [uid, like, limit],
+            ),
+            "screen": (
+                "SELECT id, name FROM screens WHERE owner_id = ?"
+                " AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
+                [uid, like, limit],
+            ),
+            "strategy": (
+                "SELECT id, id || ' (' || status || ')' FROM strategies"
+                " WHERE id LIKE ? ESCAPE '!' ORDER BY id LIMIT ?",
+                [like, limit],
+            ),
+            "lab_run": (
+                "SELECT id, strategy_class FROM lab_runs WHERE id LIKE ? ESCAPE '!'"
+                " OR strategy_class LIKE ? ESCAPE '!' ORDER BY id DESC LIMIT ?",
+                [like, like, limit],
+            ),
+        }
+        if kind in state_queries:
+            sql, args = state_queries[kind]
+            with self._ctx.state() as state:
+                return [(str(r[0]), str(r[1])) for r in state.sql(sql, args)]
+        if kind == "ticker":
+            from stonks.app.market import MarketDataService
+
+            page = MarketDataService(self._ctx).instruments(q=text or None, limit=limit, offset=0)
+            return [(i.id, f"{i.id} {i.name or ''}".strip()) for i in page.items]
+        if kind == "universe":
+            from stonks.universes.store import UniverseStore
+
+            needle = text.lower()
+            with self._ctx.lake() as lake:
+                found = [
+                    (d.id, d.name or d.id)
+                    for d in UniverseStore(lake).list()
+                    if needle in d.id.lower() or needle in (d.name or "").lower()
+                ]
+            return found[:limit]
+        return []

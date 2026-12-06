@@ -1383,6 +1383,24 @@ cli = "stonks schedule run-now"
 mcp = { limited = "the scheduler's briefing jobs call it" }
 
 [[capability]]
+id = "assistant.chat.mentions"
+domain = "assistant"
+title = "Find things to name with @ in a chat message"
+routes = ["GET /api/assistant/mentions"]
+console = { limited = "the composer's @ picker calls it (CHAT-CONV-11)" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "the MCP tools search each kind themselves" }
+
+[[capability]]
+id = "assistant.chat.purge"
+domain = "assistant"
+title = "Purge chats past Recently deleted and past retention"
+routes = ["POST /api/assistant/admin/purge"]
+console = { limited = "the scheduler's assistant_purge job calls it" }
+cli = "stonks schedule run-now"
+mcp = { limited = "the scheduler's assistant_purge job calls it" }
+
+[[capability]]
 id = "users.list"
 domain = "accounts"
 title = "List users"

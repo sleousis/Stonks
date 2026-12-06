@@ -27,7 +27,7 @@ import type {
   ConversationDetailView,
   FeedbackSet,
   MessageSend,
-  StonksAppAssistantViewsResumeRequest,
+  AssistantResumeRequest,
 } from './generated/types.gen';
 
 /**
@@ -72,7 +72,7 @@ export class AssistantChatService {
     return unwrap(refreshAssistantFigures({ path: { turn_id: turnId } }));
   }
 
-  resume(turnId: string, body: StonksAppAssistantViewsResumeRequest) {
+  resume(turnId: string, body: AssistantResumeRequest) {
     return unwrap(resumeAssistantTurn({ path: { turn_id: turnId }, body }));
   }
 

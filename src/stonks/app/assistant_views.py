@@ -64,6 +64,24 @@ class ChatError(AppError):
         return self._extensions
 
 
+class PurgeResult(Camel):
+    purged: int
+
+
+class MentionView(Camel):
+    """One thing the @ picker can insert (CHAT-CONV-11)."""
+
+    kind: Literal["ticker", "portfolio", "strategy", "watchlist", "universe", "lab_run", "screen"]
+    id: str
+    label: str
+
+
+class MentionPage(Camel):
+    items: list[MentionView]
+    #: Kinds whose lookup failed or timed out this time.
+    skipped: list[str] = Field(default_factory=list[str])
+
+
 def not_implemented(what: str) -> ChatError:
     return ChatError(f"{what} is not built yet", code="not_implemented", status=501)
 
@@ -96,7 +114,7 @@ class EnvelopeView(Camel):
     cap_currency: str = "EUR"
 
 
-class HaltView(Camel):
+class AssistantHaltView(Camel):
     scope: str
     reason: str
     since: datetime | None = None
@@ -145,7 +163,7 @@ class AssistantStatusView(Camel):
     ollama_version: str | None = None
     warnings: list[StatusWarningView] = Field(default_factory=list[StatusWarningView])
     envelope: EnvelopeView
-    halts: list[HaltView] = Field(default_factory=list[HaltView])
+    halts: list[AssistantHaltView] = Field(default_factory=list[AssistantHaltView])
     caps: CapsView
     limits: LimitsView
     remote_model: RemoteModelView | None = None
@@ -463,7 +481,7 @@ class RetryRequest(CamelIn):
     client_message_id: str = Field(min_length=8, max_length=64)
 
 
-class ResumeRequest(CamelIn):
+class AssistantResumeRequest(CamelIn):
     interrupt_id: str
     decision: Literal["confirm", "cancel", "accept", "decline"]
     answer: dict[str, Any] | None = None

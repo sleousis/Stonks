@@ -105,7 +105,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `connections`, `security` | Broker account sync and trading for auto books. Encrypted credentials. |
 | `insights` | Allocation, exposure, P&L and risk of any portfolio you own, and which strategies agree with each holding. |
 | `notify`, `telegram`, `price_alerts` | Operator alerts and per-user notifications (Web Push, email, webhook, Telegram), the Telegram bot, price alerts. |
-| `assistant` | The in-app AI assistant on a local model, its safety gate and the AI research loop. |
+| `assistant` | The in-app AI assistant on a local model: the agentic chat (turns on the server, event log, queue, skills, attachments, widgets, suggested orders; [design](design/assistant-chat.md)), its safety gate and the AI research loop. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
 | `options` | Options research: pricing, chains, structures, strategies and risk. Off by default, never in the tick. See [options](design/options.md). |
 | `scheduling`, `ops` | Built-in scheduler, metrics, dead-man checks; backup and restore. |
@@ -135,7 +135,8 @@ New behaviour plugs in behind a seam. Most are registries, so a new one is one n
 | `StreamingSource` | `streaming/base.py`, `streaming/sources/` (registry) | eodhd_ws, ibkr, replay, lake_bars |
 | `ScreenMetric` | `screener/metrics/` (registry) | price, returns, volatility, valuation, quality |
 | Event alert kind | `calendars/alert_kinds/` (registry) | earnings, ex-dividend, economic release |
-| `ChatModel` | `assistant/model.py` | OpenAI-compatible client (Ollama, vLLM, llama.cpp), scripted fake |
+| `ChatModel` | `assistant/model.py`, `assistant/ollama.py` | native Ollama, OpenAI-compatible client (vLLM, llama.cpp), scripted fake |
+| Chat widget | `assistant/widgets/` (discovered) | price chart, run card, table, empty state |
 | Notification channel | `notify/channels.py` | webpush, email, webhook, telegram |
 | `PricingModel` | `options/pricing/` (registry) | Black-Scholes, Black-76, American approximations (QuantLib) |
 | Option structure | `options/structures/` (registry) | covered call, cash-secured put, verticals, iron condor |

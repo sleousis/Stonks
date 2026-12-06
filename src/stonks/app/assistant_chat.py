@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from stonks.app.assistant_chat_admin import ChatAdminMixin
 from stonks.app.assistant_chat_build import (
     conversation_view,
     interrupt_view,
@@ -28,14 +29,13 @@ from stonks.app.assistant_chat_build import (
     ref_views,
     versions,
 )
-from stonks.app.assistant_chat_more import ChatExtrasMixin
+from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_views import (
-    AssistantMetricsView,
+    AssistantResumeRequest,
     AssistantStatusView,
     BranchImpactView,
     CapabilitiesView,
     CapsView,
-    CaseView,
     ChatError,
     ConversationCreate,
     ConversationDetailView,
@@ -51,7 +51,6 @@ from stonks.app.assistant_views import (
     QueueItemView,
     QueueSnapshotView,
     RegenerateRequest,
-    ResumeRequest,
     RunningTurnView,
     SearchHitView,
     SearchPage,
@@ -68,11 +67,10 @@ from stonks.app.assistant_views import (
     TurnRefView,
     TurnTraceView,
     WriteRefView,
-    not_implemented,
 )
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
-from stonks.assistant import catalog, guard
+from stonks.assistant import catalog, guard, suggested
 from stonks.assistant.agui import heartbeat_frame, sse_frame, to_agui
 from stonks.assistant.chat_loop import ChatTurn, SessionRevoked, TurnInput, TurnState
 from stonks.assistant.chat_store import (
@@ -125,7 +123,7 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-class AssistantChatService(ChatExtrasMixin):
+class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     def __init__(self, context: AppContext, legacy: Any = None) -> None:
         self._ctx = context
         self._legacy = legacy
@@ -155,7 +153,9 @@ class AssistantChatService(ChatExtrasMixin):
 
     @property
     def config(self) -> AssistantConfig:
-        return self._ctx.settings.assistant
+        cfg = self._ctx.settings.assistant
+        chosen = self.chosen_model()
+        return cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model else cfg
 
     # ---- lifetime ---------------------------------------------------------------------
 
@@ -241,6 +241,7 @@ class AssistantChatService(ChatExtrasMixin):
                 code="not_configured",
                 status=503,
             )
+        self.check_remote()
 
     def _running_runtime(self) -> None:
         if not self.runtime.started:
@@ -365,6 +366,7 @@ class AssistantChatService(ChatExtrasMixin):
         if cfg.num_ctx < CONTEXT_FLOOR:
             context_ok = False
         return AssistantStatusView(
+            remote_model=self.remote_model(),
             configured=cfg.enabled,
             model=cfg.model if cfg.enabled else None,
             model_digest=(info.digest if info else None) if is_admin else None,
@@ -541,6 +543,24 @@ class AssistantChatService(ChatExtrasMixin):
             if running
             else None,
         )
+
+    def draft_changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
+        """A suggested order was approved, rejected or voided: tell its chat
+        (an order_status event) and keep the new status on the card."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT conversation_id, message_id FROM order_drafts WHERE id = ?", [draft_id]
+            )
+        if not rows or not rows[0]["conversation_id"]:
+            return
+        cid, mid = rows[0]["conversation_id"], rows[0]["message_id"]
+        value = suggested.status_event(draft_id, status, reason=reason)
+        if mid is not None:
+            self.store.set_card_status(int(mid), draft_id, value["status"])
+        try:
+            self.events.append(cid, ChatEvent("order_status", value))
+        except Exception as exc:  # a closed log never fails the approval
+            _log.warning("assistant_chat.order_status_failed", error=str(exc))
 
     def _message_with_files(self, m: MessageRow) -> MessageView:
         view = message_view(m)
@@ -999,6 +1019,27 @@ class AssistantChatService(ChatExtrasMixin):
         def images_for(message: Any) -> tuple[list[str], tuple[bytes, ...]]:
             return attachments.for_model(list(message.attachments), vision=vision)
 
+        def suggest(
+            draft_id: str, tool_call_id: str, message_id: int | None
+        ) -> dict[str, Any] | None:
+            env = cfg.envelope
+            with self._ctx.state() as state:
+                suggested.link(
+                    state,
+                    draft_id,
+                    conversation_id=plan.conversation_id,
+                    turn_id=plan.turn_id,
+                    message_id=message_id,
+                    user_message_id=plan.user_message_id,
+                )
+                return suggested.card(
+                    state,
+                    draft_id,
+                    tool_call_id=tool_call_id,
+                    max_order_notional=env.max_order_notional,
+                    max_day_notional=env.max_day_notional,
+                )
+
         turn = ChatTurn(
             TurnInput(
                 conversation_id=plan.conversation_id,
@@ -1027,6 +1068,7 @@ class AssistantChatService(ChatExtrasMixin):
             system_extra=system_extra,
             vision=vision,
             images_for=images_for,
+            suggest=suggest,
         )
         return turn, bridge.aclose
 
@@ -1240,6 +1282,8 @@ class AssistantChatService(ChatExtrasMixin):
             raise ChatError("No such answer.", code="not_found", status=404)
         self._owned(principal, message.conversation_id, live=False)
         self.store.set_feedback(message_id, body.rating, body.note)
+        if body.share_for_review:
+            self.share_case(principal.user_id, message_id)
         updated = self.store.message(message_id)
         assert updated is not None
         return message_view(updated)
@@ -1321,7 +1365,9 @@ class AssistantChatService(ChatExtrasMixin):
             )
         raise ChatError(f"Unknown follow-up {kind!r}.", code="invalid", status=422)
 
-    def resume(self, principal: Principal, turn_id: str, body: ResumeRequest) -> TurnAccepted:
+    def resume(
+        self, principal: Principal, turn_id: str, body: AssistantResumeRequest
+    ) -> TurnAccepted:
         turn = self._owned_turn(principal, turn_id)
         conv = self._owned(principal, turn.conversation_id)
         card = self.store.interrupt(body.interrupt_id)
@@ -1474,29 +1520,6 @@ class AssistantChatService(ChatExtrasMixin):
                 )
 
         self.runtime.spawn(job, "summary")
-
-    def export(
-        self, principal: Principal, conversation_id: str, fmt: str
-    ) -> tuple[bytes, str, str]:
-        raise not_implemented("export")
-
-    def export_all(self, principal: Principal) -> Iterator[bytes]:
-        raise not_implemented("export")
-
-    def accept_remote_model(self, principal: Principal, host: str) -> None:
-        raise not_implemented("remote model")
-
-    def metrics(self, principal: Principal) -> AssistantMetricsView:
-        raise not_implemented("metrics")
-
-    def cases(self, principal: Principal) -> list[CaseView]:
-        raise not_implemented("cases")
-
-    def promote_case(self, principal: Principal, case_id: str) -> CaseView:
-        raise not_implemented("cases")
-
-    def set_default_model(self, principal: Principal, model: str) -> None:
-        raise not_implemented("default model")
 
 
 __all__ = ["AssistantChatService", "ref_views"]

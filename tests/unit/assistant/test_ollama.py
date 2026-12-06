@@ -25,7 +25,7 @@ MODEL = "qwen3.5:9b-q4_K_M"
 
 
 def _model(fake: FakeOllama, **kw) -> OllamaChatModel:
-    return OllamaChatModel("http://ollama.test:11434/v1", MODEL, transport=fake.transport(), **kw)
+    return OllamaChatModel("http://ollama.lan:11434/v1", MODEL, transport=fake.transport(), **kw)
 
 
 def _collect(model: OllamaChatModel, messages=None, tools=(), think=False):
@@ -135,7 +135,7 @@ def test_a_stream_without_done_is_an_error():
 def test_probe_reads_version_capabilities_and_gpu_share():
     fake = FakeOllama()
     fake.loaded[MODEL] = {"size": 8_000, "size_vram": 6_000, "context_length": 32768}
-    probe = OllamaProbe("http://ollama.test:11434/v1", transport=fake.transport())
+    probe = OllamaProbe("http://ollama.lan:11434/v1", transport=fake.transport())
     info = run(lambda: probe.info(MODEL))
     assert info.reachable and info.installed and info.loaded
     assert info.version == "0.12.6" and info.gpu_share == 0.75

@@ -648,6 +648,24 @@ export type AssistantEventView = {
 };
 
 /**
+ * AssistantHaltView
+ */
+export type AssistantHaltView = {
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Since
+     */
+    since?: string | null;
+};
+
+/**
  * AssistantMetricsView
  */
 export type AssistantMetricsView = {
@@ -655,6 +673,26 @@ export type AssistantMetricsView = {
      * Rows
      */
     rows: Array<MetricsRowView>;
+};
+
+/**
+ * AssistantResumeRequest
+ */
+export type AssistantResumeRequest = {
+    /**
+     * Answer
+     */
+    answer?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Decision
+     */
+    decision: 'confirm' | 'cancel' | 'accept' | 'decline';
+    /**
+     * Interruptid
+     */
+    interruptId: string;
 };
 
 /**
@@ -690,7 +728,7 @@ export type AssistantStatusView = {
     /**
      * Halts
      */
-    halts?: Array<StonksAppAssistantViewsHaltView>;
+    halts?: Array<AssistantHaltView>;
     /**
      * Isadmin
      */
@@ -5373,6 +5411,68 @@ export type GroupStatsView = {
 };
 
 /**
+ * HaltView
+ */
+export type HaltView = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Clear Reason
+     */
+    clear_reason: string | null;
+    /**
+     * Cleared At
+     */
+    cleared_at: string | null;
+    /**
+     * Cleared By
+     */
+    cleared_by: string | null;
+    /**
+     * Expires On
+     */
+    expires_on: string | null;
+    /**
+     * Halt
+     */
+    halt: 'buys' | 'all';
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: 'month_loss' | 'week_loss' | 'drawdown' | 'operational' | 'kill' | 'runaway' | 'broker_drift' | 'intraday_loss';
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Scope
+     */
+    scope: 'global' | 'user' | 'portfolio';
+    /**
+     * Tripped At
+     */
+    tripped_at: string;
+    /**
+     * Tripped By
+     */
+    tripped_by: string;
+    /**
+     * User Id
+     */
+    user_id: string | null;
+};
+
+/**
  * Health
  */
 export type Health = {
@@ -8956,6 +9056,40 @@ export type MembershipSpanView = {
 };
 
 /**
+ * MentionPage
+ */
+export type MentionPage = {
+    /**
+     * Items
+     */
+    items: Array<MentionView>;
+    /**
+     * Skipped
+     */
+    skipped?: Array<string>;
+};
+
+/**
+ * MentionView
+ *
+ * One thing the @ picker can insert (CHAT-CONV-11).
+ */
+export type MentionView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'ticker' | 'portfolio' | 'strategy' | 'watchlist' | 'universe' | 'lab_run' | 'screen';
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * MessageCreate
  */
 export type MessageCreate = {
@@ -10106,6 +10240,10 @@ export type OrderDraftView = {
      */
     client_id: string | null;
     /**
+     * Conversation Deleted
+     */
+    conversation_deleted?: boolean | null;
+    /**
      * Conversation Id
      */
     conversation_id: string | null;
@@ -10137,6 +10275,10 @@ export type OrderDraftView = {
      * Limit Price
      */
     limit_price: number | null;
+    /**
+     * Message Id
+     */
+    message_id?: number | null;
     /**
      * Notional
      *
@@ -10181,6 +10323,18 @@ export type OrderDraftView = {
      * Ticker
      */
     ticker: string;
+    /**
+     * User Message At
+     */
+    user_message_at?: string | null;
+    /**
+     * User Quote
+     */
+    user_quote?: string | null;
+    /**
+     * Void Reason
+     */
+    void_reason?: string | null;
 };
 
 /**
@@ -10538,7 +10692,7 @@ export type PageHaltView = {
     /**
      * Items
      */
-    items: Array<StonksAppHaltsHaltView>;
+    items: Array<HaltView>;
     /**
      * Limit
      */
@@ -13759,6 +13913,16 @@ export type ProviderView = {
 };
 
 /**
+ * PurgeResult
+ */
+export type PurgeResult = {
+    /**
+     * Purged
+     */
+    purged: number;
+};
+
+/**
  * PushDeviceView
  *
  * A registered browser or installed app: no endpoint, no keys.
@@ -14567,6 +14731,24 @@ export type ResumeChecksView = {
      * Passed
      */
     passed: boolean;
+};
+
+/**
+ * ResumeRequest
+ */
+export type ResumeRequest = {
+    /**
+     * Confirmation
+     */
+    confirmation: string;
+    /**
+     * Override Checks
+     */
+    override_checks?: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -20625,44 +20807,6 @@ export type WriteRefView = {
 };
 
 /**
- * HaltView
- */
-export type StonksAppAssistantViewsHaltView = {
-    /**
-     * Reason
-     */
-    reason: string;
-    /**
-     * Scope
-     */
-    scope: string;
-    /**
-     * Since
-     */
-    since?: string | null;
-};
-
-/**
- * ResumeRequest
- */
-export type StonksAppAssistantViewsResumeRequest = {
-    /**
-     * Answer
-     */
-    answer?: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Decision
-     */
-    decision: 'confirm' | 'cancel' | 'accept' | 'decline';
-    /**
-     * Interruptid
-     */
-    interruptId: string;
-};
-
-/**
  * StarterView
  */
 export type StonksAppAssistantViewsStarterView = {
@@ -20752,86 +20896,6 @@ export type StonksAppConnectionsBrokerAccountView = {
      * Portfolio Id
      */
     portfolio_id: string | null;
-};
-
-/**
- * HaltView
- */
-export type StonksAppHaltsHaltView = {
-    /**
-     * Active
-     */
-    active: boolean;
-    /**
-     * Clear Reason
-     */
-    clear_reason: string | null;
-    /**
-     * Cleared At
-     */
-    cleared_at: string | null;
-    /**
-     * Cleared By
-     */
-    cleared_by: string | null;
-    /**
-     * Expires On
-     */
-    expires_on: string | null;
-    /**
-     * Halt
-     */
-    halt: 'buys' | 'all';
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * Kind
-     */
-    kind: 'month_loss' | 'week_loss' | 'drawdown' | 'operational' | 'kill' | 'runaway' | 'broker_drift' | 'intraday_loss';
-    /**
-     * Portfolio Id
-     */
-    portfolio_id: string | null;
-    /**
-     * Reason
-     */
-    reason: string;
-    /**
-     * Scope
-     */
-    scope: 'global' | 'user' | 'portfolio';
-    /**
-     * Tripped At
-     */
-    tripped_at: string;
-    /**
-     * Tripped By
-     */
-    tripped_by: string;
-    /**
-     * User Id
-     */
-    user_id: string | null;
-};
-
-/**
- * ResumeRequest
- */
-export type StonksAppHaltsResumeRequest = {
-    /**
-     * Confirmation
-     */
-    confirmation: string;
-    /**
-     * Override Checks
-     */
-    override_checks?: boolean;
-    /**
-     * Reason
-     */
-    reason: string;
 };
 
 /**
@@ -21123,6 +21187,47 @@ export type GetAssistantMetricsResponses = {
 };
 
 export type GetAssistantMetricsResponse = GetAssistantMetricsResponses[keyof GetAssistantMetricsResponses];
+
+export type PurgeAssistantChatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/purge';
+};
+
+export type PurgeAssistantChatsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PurgeAssistantChatsError = PurgeAssistantChatsErrors[keyof PurgeAssistantChatsErrors];
+
+export type PurgeAssistantChatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PurgeResult;
+};
+
+export type PurgeAssistantChatsResponse = PurgeAssistantChatsResponses[keyof PurgeAssistantChatsResponses];
 
 export type AcceptAssistantRemoteModelData = {
     body: RemoteModelAccept;
@@ -22594,6 +22699,60 @@ export type ClearAssistantFreezeResponses = {
 
 export type ClearAssistantFreezeResponse = ClearAssistantFreezeResponses[keyof ClearAssistantFreezeResponses];
 
+export type SearchAssistantMentionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string;
+        /**
+         * Kinds
+         */
+        kinds?: Array<string> | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/assistant/mentions';
+};
+
+export type SearchAssistantMentionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SearchAssistantMentionsError = SearchAssistantMentionsErrors[keyof SearchAssistantMentionsErrors];
+
+export type SearchAssistantMentionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MentionPage;
+};
+
+export type SearchAssistantMentionsResponse = SearchAssistantMentionsResponses[keyof SearchAssistantMentionsResponses];
+
 export type BranchAssistantConversationData = {
     body?: never;
     path: {
@@ -23675,7 +23834,7 @@ export type RefreshAssistantFiguresResponses = {
 export type RefreshAssistantFiguresResponse = RefreshAssistantFiguresResponses[keyof RefreshAssistantFiguresResponses];
 
 export type ResumeAssistantTurnData = {
-    body: StonksAppAssistantViewsResumeRequest;
+    body: AssistantResumeRequest;
     path: {
         /**
          * Turn Id
@@ -27263,7 +27422,7 @@ export type EngageKillSwitchResponses = {
     /**
      * Successful Response
      */
-    201: StonksAppHaltsHaltView;
+    201: HaltView;
 };
 
 export type EngageKillSwitchResponse = EngageKillSwitchResponses[keyof EngageKillSwitchResponses];
@@ -27309,7 +27468,7 @@ export type GetHaltResponses = {
     /**
      * Successful Response
      */
-    200: StonksAppHaltsHaltView;
+    200: HaltView;
 };
 
 export type GetHaltResponse = GetHaltResponses[keyof GetHaltResponses];
@@ -27355,13 +27514,13 @@ export type ClearHaltResponses = {
     /**
      * Successful Response
      */
-    200: StonksAppHaltsHaltView;
+    200: HaltView;
 };
 
 export type ClearHaltResponse = ClearHaltResponses[keyof ClearHaltResponses];
 
 export type ResumeKillSwitchData = {
-    body: StonksAppHaltsResumeRequest;
+    body: ResumeRequest;
     path: {
         /**
          * Halt Id
@@ -27401,7 +27560,7 @@ export type ResumeKillSwitchResponses = {
     /**
      * Successful Response
      */
-    200: StonksAppHaltsHaltView;
+    200: HaltView;
 };
 
 export type ResumeKillSwitchResponse = ResumeKillSwitchResponses[keyof ResumeKillSwitchResponses];

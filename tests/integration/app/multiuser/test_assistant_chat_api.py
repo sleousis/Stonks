@@ -285,7 +285,7 @@ def ollama(app):
     from tests.fakes.ollama_server import FakeOllama
 
     services = app.state.services
-    services.context.settings.assistant.base_url = "http://ollama.test:11434"
+    services.context.settings.assistant.base_url = "http://ollama.lan:11434"
     fake = FakeOllama()
     services.assistant_chat.transport = fake.transport()
     services.assistant.bridge_factory = lambda app, principal: FakeBridge()

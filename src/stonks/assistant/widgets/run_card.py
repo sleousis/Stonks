@@ -23,7 +23,8 @@ _STATUS = {
 def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shaped | None:
     if not isinstance(result, dict):
         return None
-    job = result.get("job") if isinstance(result.get("job"), dict) else result
+    inner: Any = result.get("job")  # pyright: ignore[reportUnknownMemberType]
+    job: dict[str, Any] = inner if isinstance(inner, dict) else result  # pyright: ignore[reportUnknownVariableType]
     job_id = job.get("job_id") or job.get("id")
     if not job_id:
         return None

@@ -101,6 +101,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'PATCH /api/watchlists/{watchlist_id}': 'portfolio.manage',
   'POST /api/assistant/admin/cases/{case_id}/promote': 'settings.manage',
   'POST /api/assistant/admin/default-model': 'settings.manage',
+  'POST /api/assistant/admin/purge': 'operations.run',
   'POST /api/assistant/admin/remote-model/accept': 'settings.manage',
   'POST /api/assistant/attachments': 'data.read',
   'POST /api/assistant/attachments/video': 'data.read',

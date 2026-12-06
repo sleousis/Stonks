@@ -1017,6 +1017,36 @@
         "title": "AssistantEventView",
         "type": "object"
       },
+      "AssistantHaltView": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "scope",
+          "reason"
+        ],
+        "title": "AssistantHaltView",
+        "type": "object"
+      },
       "AssistantMetricsView": {
         "properties": {
           "rows": {
@@ -1031,6 +1061,43 @@
           "rows"
         ],
         "title": "AssistantMetricsView",
+        "type": "object"
+      },
+      "AssistantResumeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "decision": {
+            "enum": [
+              "confirm",
+              "cancel",
+              "accept",
+              "decline"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "interruptId": {
+            "title": "Interruptid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "interruptId",
+          "decision"
+        ],
+        "title": "AssistantResumeRequest",
         "type": "object"
       },
       "AssistantStatusView": {
@@ -1083,7 +1150,7 @@
           },
           "halts": {
             "items": {
-              "$ref": "#/components/schemas/stonks__app__assistant_views__HaltView"
+              "$ref": "#/components/schemas/AssistantHaltView"
             },
             "title": "Halts",
             "type": "array"
@@ -9948,6 +10015,146 @@
         "title": "GroupStatsView",
         "type": "object"
       },
+      "HaltView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "clear_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Reason"
+          },
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "cleared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared By"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "halt": {
+            "enum": [
+              "buys",
+              "all"
+            ],
+            "title": "Halt",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "month_loss",
+              "week_loss",
+              "drawdown",
+              "operational",
+              "kill",
+              "runaway",
+              "broker_drift",
+              "intraday_loss"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "user",
+              "portfolio"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "tripped_at": {
+            "title": "Tripped At",
+            "type": "string"
+          },
+          "tripped_by": {
+            "title": "Tripped By",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "user_id",
+          "portfolio_id",
+          "halt",
+          "reason",
+          "tripped_by",
+          "tripped_at",
+          "expires_on",
+          "cleared_at",
+          "cleared_by",
+          "clear_reason",
+          "active"
+        ],
+        "title": "HaltView",
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -16777,6 +16984,62 @@
         "title": "MembershipSpanView",
         "type": "object"
       },
+      "MentionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MentionView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "MentionPage",
+        "type": "object"
+      },
+      "MentionView": {
+        "description": "One thing the @ picker can insert (CHAT-CONV-11).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ticker",
+              "portfolio",
+              "strategy",
+              "watchlist",
+              "universe",
+              "lab_run",
+              "screen"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label"
+        ],
+        "title": "MentionView",
+        "type": "object"
+      },
       "MessageCreate": {
         "additionalProperties": false,
         "properties": {
@@ -18917,6 +19180,17 @@
             "description": "The manual order it became, once placed.",
             "title": "Client Id"
           },
+          "conversation_deleted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Deleted"
+          },
           "conversation_id": {
             "anyOf": [
               {
@@ -18987,6 +19261,17 @@
             ],
             "title": "Limit Price"
           },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
           "notional": {
             "description": "quantity x reference_price, computed by the server.",
             "title": "Notional",
@@ -19048,6 +19333,40 @@
           "ticker": {
             "title": "Ticker",
             "type": "string"
+          },
+          "user_message_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Message At"
+          },
+          "user_quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Quote"
+          },
+          "void_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Void Reason"
           }
         },
         "required": [
@@ -19633,7 +19952,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/stonks__app__halts__HaltView"
+              "$ref": "#/components/schemas/HaltView"
             },
             "title": "Items",
             "type": "array"
@@ -25174,6 +25493,19 @@
         "title": "ProviderView",
         "type": "object"
       },
+      "PurgeResult": {
+        "properties": {
+          "purged": {
+            "title": "Purged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purged"
+        ],
+        "title": "PurgeResult",
+        "type": "object"
+      },
       "PushDeviceView": {
         "description": "A registered browser or installed app: no endpoint, no keys.",
         "properties": {
@@ -26647,6 +26979,33 @@
           "checks"
         ],
         "title": "ResumeChecksView",
+        "type": "object"
+      },
+      "ResumeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "maxLength": 64,
+            "title": "Confirmation",
+            "type": "string"
+          },
+          "override_checks": {
+            "default": false,
+            "title": "Override Checks",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation",
+          "reason"
+        ],
+        "title": "ResumeRequest",
         "type": "object"
       },
       "RetrainOutcomeView": {
@@ -38008,73 +38367,6 @@
         "title": "WriteRefView",
         "type": "object"
       },
-      "stonks__app__assistant_views__HaltView": {
-        "properties": {
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "scope": {
-            "title": "Scope",
-            "type": "string"
-          },
-          "since": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Since"
-          }
-        },
-        "required": [
-          "scope",
-          "reason"
-        ],
-        "title": "HaltView",
-        "type": "object"
-      },
-      "stonks__app__assistant_views__ResumeRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answer"
-          },
-          "decision": {
-            "enum": [
-              "confirm",
-              "cancel",
-              "accept",
-              "decline"
-            ],
-            "title": "Decision",
-            "type": "string"
-          },
-          "interruptId": {
-            "title": "Interruptid",
-            "type": "string"
-          }
-        },
-        "required": [
-          "interruptId",
-          "decision"
-        ],
-        "title": "ResumeRequest",
-        "type": "object"
-      },
       "stonks__app__assistant_views__StarterView": {
         "properties": {
           "id": {
@@ -38209,173 +38501,6 @@
           "portfolio_id"
         ],
         "title": "BrokerAccountView",
-        "type": "object"
-      },
-      "stonks__app__halts__HaltView": {
-        "properties": {
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          },
-          "clear_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Clear Reason"
-          },
-          "cleared_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cleared At"
-          },
-          "cleared_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cleared By"
-          },
-          "expires_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires On"
-          },
-          "halt": {
-            "enum": [
-              "buys",
-              "all"
-            ],
-            "title": "Halt",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "kind": {
-            "enum": [
-              "month_loss",
-              "week_loss",
-              "drawdown",
-              "operational",
-              "kill",
-              "runaway",
-              "broker_drift",
-              "intraday_loss"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "portfolio_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Portfolio Id"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          },
-          "scope": {
-            "enum": [
-              "global",
-              "user",
-              "portfolio"
-            ],
-            "title": "Scope",
-            "type": "string"
-          },
-          "tripped_at": {
-            "title": "Tripped At",
-            "type": "string"
-          },
-          "tripped_by": {
-            "title": "Tripped By",
-            "type": "string"
-          },
-          "user_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "User Id"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "scope",
-          "user_id",
-          "portfolio_id",
-          "halt",
-          "reason",
-          "tripped_by",
-          "tripped_at",
-          "expires_on",
-          "cleared_at",
-          "cleared_by",
-          "clear_reason",
-          "active"
-        ],
-        "title": "HaltView",
-        "type": "object"
-      },
-      "stonks__app__halts__ResumeRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "confirmation": {
-            "maxLength": 64,
-            "title": "Confirmation",
-            "type": "string"
-          },
-          "override_checks": {
-            "default": false,
-            "title": "Override Checks",
-            "type": "boolean"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "confirmation",
-          "reason"
-        ],
-        "title": "ResumeRequest",
         "type": "object"
       },
       "stonks__app__starter__StarterView": {
@@ -38911,6 +39036,84 @@
           "assistant"
         ],
         "x-permission": "settings.read"
+      }
+    },
+    "/api/assistant/admin/purge": {
+      "post": {
+        "description": "Delete chats past Recently deleted and past retention (the scheduler\nruns this daily). A chat with a running turn waits for the next run.",
+        "operationId": "purgeAssistantChats",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Purge Chats",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/assistant/admin/remote-model/accept": {
@@ -41950,6 +42153,127 @@
         "x-permission": "killswitch.resume"
       }
     },
+    "/api/assistant/mentions": {
+      "get": {
+        "description": "Things you can name with @: tickers, portfolios, strategies,\nwatchlists, universes, lab runs and screens. Answers within 3 s; a slow\nkind is listed under ``skipped``.",
+        "operationId": "searchAssistantMentions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kinds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MentionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Mentions",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
     "/api/assistant/messages/{message_id}/branch-to-new": {
       "post": {
         "description": "A new conversation with the shown path up to this message.",
@@ -44113,7 +44437,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/stonks__app__assistant_views__ResumeRequest"
+                "$ref": "#/components/schemas/AssistantResumeRequest"
               }
             }
           },
@@ -51448,7 +51772,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/stonks__app__halts__HaltView"
+                  "$ref": "#/components/schemas/HaltView"
                 }
               }
             },
@@ -51536,7 +51860,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/stonks__app__halts__HaltView"
+                  "$ref": "#/components/schemas/HaltView"
                 }
               }
             },
@@ -51634,7 +51958,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/stonks__app__halts__HaltView"
+                  "$ref": "#/components/schemas/HaltView"
                 }
               }
             },
@@ -51722,7 +52046,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/stonks__app__halts__ResumeRequest"
+                "$ref": "#/components/schemas/ResumeRequest"
               }
             }
           },
@@ -51733,7 +52057,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/stonks__app__halts__HaltView"
+                  "$ref": "#/components/schemas/HaltView"
                 }
               }
             },

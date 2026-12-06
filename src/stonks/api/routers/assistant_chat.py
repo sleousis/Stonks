@@ -23,6 +23,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.app.assistant_views import (
     ActiveVersionSet,
     AssistantMetricsView,
+    AssistantResumeRequest,
     AssistantStatusView,
     AttachmentView,
     BranchImpactView,
@@ -33,16 +34,17 @@ from stonks.app.assistant_views import (
     ConversationView,
     DefaultModelSet,
     FeedbackSet,
+    MentionPage,
     MessageSend,
     MessageView,
     PrefsUpdate,
     PrefsView,
+    PurgeResult,
     QueueItemUpdate,
     QueueItemView,
     QueueSnapshotView,
     RegenerateRequest,
     RemoteModelAccept,
-    ResumeRequest,
     RetryRequest,
     SearchPage,
     SeenSet,
@@ -245,6 +247,30 @@ async def search_messages(
 ) -> SearchPage:
     """Search the text of your messages and answers."""
     return services.assistant_chat.search(principal, q, cursor=cursor)
+
+
+@router.get("/mentions", response_model=MentionPage, operation_id="searchAssistantMentions")
+async def search_mentions(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    q: Annotated[str, Query(max_length=100)] = "",
+    kinds: Annotated[list[str] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+) -> MentionPage:
+    """Things you can name with @: tickers, portfolios, strategies,
+    watchlists, universes, lab runs and screens. Answers within 3 s; a slow
+    kind is listed under ``skipped``."""
+    import anyio
+    from anyio import to_thread
+
+    try:
+        with anyio.fail_after(3):
+            return await to_thread.run_sync(
+                lambda: services.assistant_chat.mentions(principal, q, kinds, limit),
+                abandon_on_cancel=True,
+            )
+    except TimeoutError:
+        return MentionPage(items=[], skipped=list(kinds or []) or ["all"])
 
 
 # ---- the event stream ----------------------------------------------------------------------
@@ -466,7 +492,7 @@ async def keep_going(turn_id: str, services: ServicesDep, principal: PrincipalDe
     dependencies=READ,
 )
 async def resume_turn(
-    turn_id: str, body: ResumeRequest, services: ServicesDep, principal: PrincipalDep
+    turn_id: str, body: AssistantResumeRequest, services: ServicesDep, principal: PrincipalDep
 ) -> TurnAccepted:
     """Answer a confirm card or a question. The first answer wins; a
     second device gets 409."""
@@ -898,3 +924,18 @@ async def set_default_model(
     """Refused unless the model has a recorded eval baseline that passes."""
     services.assistant_chat.set_default_model(principal, body.model)
     return Response(status_code=204)
+
+
+@router.post(
+    "/admin/purge",
+    response_model=PurgeResult,
+    operation_id="purgeAssistantChats",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+async def purge_chats(services: ServicesDep) -> PurgeResult:
+    """Delete chats past Recently deleted and past retention (the scheduler
+    runs this daily). A chat with a running turn waits for the next run."""
+    from anyio import to_thread
+
+    purged = await to_thread.run_sync(services.assistant_chat.purge)
+    return PurgeResult(purged=purged)

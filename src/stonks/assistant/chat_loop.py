@@ -189,6 +189,7 @@ class ChatTurn:
         context_tokens: int | None = None,
         vision: bool = False,
         images_for: Callable[[MessageRow], tuple[list[str], tuple[bytes, ...]]] | None = None,
+        suggest: Callable[[str, str, int | None], dict[str, Any] | None] | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState(leaf_id=turn.parent_id)
@@ -208,6 +209,7 @@ class ChatTurn:
         self._context_tokens = context_tokens or config.num_ctx
         self._vision = vision
         self._images_for = images_for
+        self._suggest = suggest
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
 
@@ -778,6 +780,20 @@ class ChatTurn:
         )
         if outcome.ok:
             self._widget(call, outcome.content)
+        if call.name == "draft_order" and outcome.ok and isinstance(outcome.content, dict):
+            self._suggested(call, str(outcome.content.get("id") or ""))
+
+    def _suggested(self, call: ToolCall, draft_id: str) -> None:
+        """The draft as a card: linked to this chat, built from the stored row."""
+        if not draft_id or self._suggest is None:
+            return
+        holder = self._call_parent.get(call.id) or self._caller_of(call.id)
+        card = self._suggest(draft_id, call.id, holder)
+        if card is None:
+            return
+        self.emit("suggested_order", card)
+        if holder is not None:
+            self._store.update_message(holder, meta={"suggestedOrders": [card]})
 
     def _widget(self, call: ToolCall, content: Any) -> None:
         """A widget for the result, when a shaper knows it (D15)."""

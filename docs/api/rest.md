@@ -33,6 +33,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | POST | `/api/assistant/admin/cases/{case_id}/promote` | Promote Case | `settings.manage` |  | [CaseView](#caseview) |
 | POST | `/api/assistant/admin/default-model` | Set Default Model | `settings.manage` | [DefaultModelSet](#defaultmodelset) |  |
 | GET | `/api/assistant/admin/metrics` | Admin Metrics | `settings.read` |  | [AssistantMetricsView](#assistantmetricsview) |
+| POST | `/api/assistant/admin/purge` | Purge Chats | `operations.run` |  | [PurgeResult](#purgeresult) |
 | POST | `/api/assistant/admin/remote-model/accept` | Accept Remote Model | `settings.manage` | [RemoteModelAccept](#remotemodelaccept) |  |
 | POST | `/api/assistant/attachments` | Upload Attachment | `data.read` | `multipart/form-data` | [AttachmentView](#attachmentview) |
 | POST | `/api/assistant/attachments/video` | Upload Video Frames | `data.read` | `multipart/form-data` | [AttachmentView](#attachmentview) |
@@ -64,6 +65,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
 | DELETE | `/api/assistant/freeze` | Clear Freeze | `killswitch.resume` |  |  |
+| GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
 | POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
 | POST | `/api/assistant/messages/{message_id}/regenerate` | Regenerate | `data.read` | [RegenerateRequest](#regeneraterequest) | [TurnAccepted](#turnaccepted) |
@@ -88,7 +90,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | POST | `/api/assistant/turns/{turn_id}/continue` | Continue Turn | `data.read` |  | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/keep-going` | Keep Going | `data.read` |  | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/refresh` | Refresh Figures | `data.read` |  | [TurnAccepted](#turnaccepted) |
-| POST | `/api/assistant/turns/{turn_id}/resume` | Resume Turn | `data.read` | [stonks__app__assistant_views__ResumeRequest](#stonks__app__assistant_views__resumerequest) | [TurnAccepted](#turnaccepted) |
+| POST | `/api/assistant/turns/{turn_id}/resume` | Resume Turn | `data.read` | [AssistantResumeRequest](#assistantresumerequest) | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/retry` | Retry Turn | `data.read` | [RetryRequest](#retryrequest) | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/stop` | Stop Turn | `data.read` |  |  |
 | GET | `/api/assistant/turns/{turn_id}/trace` | Turn Trace | sign-in |  | [TurnTraceView](#turntraceview) |
@@ -230,10 +232,10 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/halts` | List Halts | sign-in |  | [Page_HaltView_](#page_haltview_) |
-| POST | `/api/halts/kill` | Engage Kill Switch | `killswitch.user` | [KillSwitchRequest](#killswitchrequest) | [stonks__app__halts__HaltView](#stonks__app__halts__haltview) |
-| GET | `/api/halts/{halt_id}` | Get Halt | sign-in |  | [stonks__app__halts__HaltView](#stonks__app__halts__haltview) |
-| POST | `/api/halts/{halt_id}/clear` | Clear Halt | `risk.reset` | [ClearHaltRequest](#clearhaltrequest) | [stonks__app__halts__HaltView](#stonks__app__halts__haltview) |
-| POST | `/api/halts/{halt_id}/resume` | Resume Kill Switch | `killswitch.resume` | [stonks__app__halts__ResumeRequest](#stonks__app__halts__resumerequest) | [stonks__app__halts__HaltView](#stonks__app__halts__haltview) |
+| POST | `/api/halts/kill` | Engage Kill Switch | `killswitch.user` | [KillSwitchRequest](#killswitchrequest) | [HaltView](#haltview) |
+| GET | `/api/halts/{halt_id}` | Get Halt | sign-in |  | [HaltView](#haltview) |
+| POST | `/api/halts/{halt_id}/clear` | Clear Halt | `risk.reset` | [ClearHaltRequest](#clearhaltrequest) | [HaltView](#haltview) |
+| POST | `/api/halts/{halt_id}/resume` | Resume Kill Switch | `killswitch.resume` | [ResumeRequest](#resumerequest) | [HaltView](#haltview) |
 | GET | `/api/halts/{halt_id}/resume-checks` | Get Resume Checks | `killswitch.user` |  | [ResumeChecksView](#resumechecksview) |
 
 ## health endpoints
@@ -928,11 +930,27 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | `data` | object | yes |  |
 | `kind` | "text" \| "tool_call" \| "tool_result" \| "confirm_required" \| "grounding" \| "done" \| "error" | yes |  |
 
+### AssistantHaltView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes |  |
+| `scope` | string | yes |  |
+| `since` | date-time \| null | no |  |
+
 ### AssistantMetricsView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `rows` | list[[MetricsRowView](#metricsrowview)] | yes |  |
+
+### AssistantResumeRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answer` | object \| null | no |  |
+| `decision` | "confirm" \| "cancel" \| "accept" \| "decline" | yes |  |
+| `interruptId` | string | yes |  |
 
 ### AssistantStatusView
 
@@ -948,7 +966,7 @@ What the chat page needs to know before the first send.
 | `envelope` | [EnvelopeView](#envelopeview) | yes |  |
 | `eval` | [EvalStatusView](#evalstatusview) | no |  |
 | `gpuShare` | number \| null | no | size_vram / size, 0 to 1. |
-| `halts` | list[[stonks__app__assistant_views__HaltView](#stonks__app__assistant_views__haltview)] | no |  |
+| `halts` | list[[AssistantHaltView](#assistanthaltview)] | no |  |
 | `isAdmin` | boolean | no |  |
 | `limits` | [LimitsView](#limitsview) | yes |  |
 | `loaded` | boolean | no |  |
@@ -2650,6 +2668,25 @@ Results of one group of closed legs, money in the base currency.
 | `win_rate` | number \| null | yes |  |
 | `wins` | integer | yes |  |
 
+### HaltView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `active` | boolean | yes |  |
+| `clear_reason` | string \| null | yes |  |
+| `cleared_at` | string \| null | yes |  |
+| `cleared_by` | string \| null | yes |  |
+| `expires_on` | date \| null | yes |  |
+| `halt` | "buys" \| "all" | yes |  |
+| `id` | integer | yes |  |
+| `kind` | "month_loss" \| "week_loss" \| "drawdown" \| "operational" \| "kill" \| "runaway" \| "broker_drift" \| "intraday_loss" | yes |  |
+| `portfolio_id` | string \| null | yes |  |
+| `reason` | string | yes |  |
+| `scope` | "global" \| "user" \| "portfolio" | yes |  |
+| `tripped_at` | string | yes |  |
+| `tripped_by` | string | yes |  |
+| `user_id` | string \| null | yes |  |
+
 ### Health
 
 | Field | Type | Required | Description |
@@ -3892,6 +3929,23 @@ One stretch of membership: a member from ``start_date`` up to the day before ``e
 | `start_date` | date \| null | no |  |
 | `ticker` | string | yes |  |
 
+### MentionPage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[MentionView](#mentionview)] | yes |  |
+| `skipped` | list[string] | no |  |
+
+### MentionView
+
+One thing the @ picker can insert (CHAT-CONV-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | "ticker" \| "portfolio" \| "strategy" \| "watchlist" \| "universe" \| "lab_run" \| "screen" | yes |  |
+| `label` | string | yes |  |
+
 ### MessageCreate
 
 | Field | Type | Required | Description |
@@ -4332,6 +4386,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `client_id` | string \| null | yes | The manual order it became, once placed. |
+| `conversation_deleted` | boolean \| null | no |  |
 | `conversation_id` | string \| null | yes |  |
 | `created_at` | date-time | yes |  |
 | `decided_at` | date-time \| null | yes |  |
@@ -4340,6 +4395,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `expires_at` | date-time | yes |  |
 | `id` | string | yes |  |
 | `limit_price` | number \| null | yes |  |
+| `message_id` | integer \| null | no |  |
 | `notional` | number | yes | quantity x reference_price, computed by the server. |
 | `order_type` | "market" \| "limit" | yes |  |
 | `portfolio_id` | string | yes |  |
@@ -4350,6 +4406,9 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `source` | "assistant" \| "console" \| "mcp" | yes |  |
 | `status` | "pending" \| "placed" \| "rejected" \| "expired" \| "cancelled" | yes |  |
 | `ticker` | string | yes |  |
+| `user_message_at` | date-time \| null | no |  |
+| `user_quote` | string \| null | no |  |
+| `void_reason` | string \| null | no |  |
 
 ### OrderView
 
@@ -4483,7 +4542,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `items` | list[[stonks__app__halts__HaltView](#stonks__app__halts__haltview)] | yes |  |
+| `items` | list[[HaltView](#haltview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -5677,6 +5736,12 @@ The paper a published factor comes from (roadmap 23.13).
 | `name` | string | yes |  |
 | `needs_gateway` | boolean | yes |  |
 
+### PurgeResult
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `purged` | integer | yes |  |
+
 ### PushDeviceView
 
 A registered browser or installed app: no endpoint, no keys.
@@ -5964,6 +6029,14 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | `checks` | list[[ResumeCheckView](#resumecheckview)] | yes |  |
 | `halt_id` | integer | yes |  |
 | `passed` | boolean | yes |  |
+
+### ResumeRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `confirmation` | string | yes |  |
+| `override_checks` | boolean | no |  |
+| `reason` | string | yes |  |
 
 ### RetrainOutcomeView
 
@@ -8197,22 +8270,6 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | `tool` | string | yes |  |
 | `toolCallId` | string | yes |  |
 
-### stonks__app__assistant_views__HaltView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `reason` | string | yes |  |
-| `scope` | string | yes |  |
-| `since` | date-time \| null | no |  |
-
-### stonks__app__assistant_views__ResumeRequest
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `answer` | object \| null | no |  |
-| `decision` | "confirm" \| "cancel" \| "accept" \| "decline" | yes |  |
-| `interruptId` | string | yes |  |
-
 ### stonks__app__assistant_views__StarterView
 
 | Field | Type | Required | Description |
@@ -8245,33 +8302,6 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | `name` | string | yes |  |
 | `number_mask` | string \| null | yes |  |
 | `portfolio_id` | string \| null | yes |  |
-
-### stonks__app__halts__HaltView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `active` | boolean | yes |  |
-| `clear_reason` | string \| null | yes |  |
-| `cleared_at` | string \| null | yes |  |
-| `cleared_by` | string \| null | yes |  |
-| `expires_on` | date \| null | yes |  |
-| `halt` | "buys" \| "all" | yes |  |
-| `id` | integer | yes |  |
-| `kind` | "month_loss" \| "week_loss" \| "drawdown" \| "operational" \| "kill" \| "runaway" \| "broker_drift" \| "intraday_loss" | yes |  |
-| `portfolio_id` | string \| null | yes |  |
-| `reason` | string | yes |  |
-| `scope` | "global" \| "user" \| "portfolio" | yes |  |
-| `tripped_at` | string | yes |  |
-| `tripped_by` | string | yes |  |
-| `user_id` | string \| null | yes |  |
-
-### stonks__app__halts__ResumeRequest
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `confirmation` | string | yes |  |
-| `override_checks` | boolean | no |  |
-| `reason` | string | yes |  |
 
 ### stonks__app__starter__StarterView
 
