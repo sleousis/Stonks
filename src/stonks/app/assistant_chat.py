@@ -1,0 +1,1597 @@
+"""AssistantChatService: the agentic chat (design: docs/design/assistant-chat.md).
+
+Turns run on the server (:mod:`stonks.assistant.runtime.runner`), not in
+the request: a send answers 202 at once, the answer streams over the
+conversation's event stream, and only Stop cancels a turn. One turn runs
+per person; later messages wait in the chat's queue.
+
+Every method that starts, stops or publishes runs on the event loop
+thread (the routes are ``async def``): the runtime's task group and the
+event log's streams are not thread safe.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections import deque
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from stonks.app.assistant_chat_admin import ChatAdminMixin
+from stonks.app.assistant_chat_build import (
+    conversation_view,
+    interrupt_view,
+    message_view,
+    queue_item_view,
+    queue_view,
+    ref_views,
+    versions,
+)
+from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
+from stonks.app.assistant_views import (
+    AssistantResumeRequest,
+    AssistantStatusView,
+    BranchImpactView,
+    CapabilitiesView,
+    CapsView,
+    ChatError,
+    ConversationCreate,
+    ConversationDetailView,
+    ConversationUpdate,
+    ConversationView,
+    DraftRefView,
+    EnvelopeView,
+    FeedbackSet,
+    LimitsView,
+    MessageSend,
+    MessageView,
+    QueueItemUpdate,
+    QueueItemView,
+    QueueSnapshotView,
+    RegenerateRequest,
+    RunningTurnView,
+    SearchHitView,
+    SearchPage,
+    SendResult,
+    StarterView,
+    StatusWarningView,
+    ToolCatalogView,
+    ToolCategoryView,
+    ToolRefView,
+    ToolResultView,
+    ToolView,
+    TraceStepView,
+    TurnAccepted,
+    TurnRefView,
+    TurnTraceView,
+    WriteRefView,
+)
+from stonks.app.context import AppContext
+from stonks.app.pagination import Page
+from stonks.assistant import catalog, guard, suggested
+from stonks.assistant.agui import heartbeat_frame, sse_frame, to_agui
+from stonks.assistant.chat_loop import ChatTurn, SessionRevoked, TurnInput, TurnState
+from stonks.assistant.chat_store import (
+    ChatStore,
+    ConversationNotFound,
+    ConversationRow,
+    MessageRow,
+    TurnBusy,
+    now_iso,
+)
+from stonks.assistant.events import ChatEvent
+from stonks.assistant.model import ChatModel
+from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, version_tuple
+from stonks.assistant.prompt import PROMPT_VERSION
+from stonks.assistant.runtime.eventlog import EventLog
+from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
+from stonks.assistant.settings import AssistantConfig
+from stonks.assistant.tools import ToolBridge
+from stonks.auth.policy import Permission, require
+from stonks.auth.principal import Principal
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.app.assistant_chat")
+
+HEARTBEAT_SECONDS = 15.0
+#: How long a queued row open for editing holds its chat's queue (CHAT-QUEUE-2).
+QUEUE_EDIT_HOLD_SECONDS = 300
+#: CHAT-MEM-1: the chat needs at least this much context.
+CONTEXT_FLOOR = 32768
+CATALOG_VERSION = "2026-12-06.1"
+STARTERS: tuple[tuple[str, str, str], ...] = (
+    ("portfolio", "How is my portfolio doing this month?", "portfolio"),
+    ("halts", "Is trading stopped anywhere right now?", "portfolio"),
+    ("strategies", "Which of my strategies are on trial, and how are they doing?", "research"),
+    ("coverage", "Which tickers in my watchlists have stale prices?", "data"),
+    ("learn", "Explain the go-live checks in plain words.", "learn"),
+)
+
+
+def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:
+    """A capability: forced on or off in settings, else what the server reports."""
+    if setting is True or setting is False:
+        return bool(setting)
+    return name in reported
+
+
+def _not_found(conversation_id: str) -> ChatError:
+    return ChatError(f"no conversation {conversation_id!r}", code="not_found", status=404)
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
+    def __init__(self, context: AppContext, legacy: Any = None) -> None:
+        self._ctx = context
+        self._legacy = legacy
+        self.store = ChatStore(context.state)
+        self.events = EventLog(
+            context.state,
+            to_agui,
+            reattach_window_seconds=lambda: float(self.config.reattach_window_seconds),
+        )
+        self.runtime = AssistantRuntime(
+            self.store,
+            self.events,
+            builder=self._build_turn,
+            finisher=self._finished,
+            on_idle=self._dispatch,
+        )
+        self.runtime.gate = self._model_gate
+        #: Set by ``Services.create``: the ASGI app the tools call in process.
+        self.app_getter: Callable[[], Any] = lambda: None
+        self._principals: dict[str, Principal] = {}
+        self._recent: dict[str, deque[float]] = {}
+        self._streams: dict[str, int] = {}
+        #: Tests put a fake model server here (``httpx2.MockTransport``).
+        self.transport: Any = None
+        self._provider_cache: tuple[str, str, float] | None = None
+        self._info_cache: tuple[ModelInfo, float] | None = None
+        self._warmed_at = 0.0
+
+    @property
+    def config(self) -> AssistantConfig:
+        cfg = self._ctx.settings.assistant
+        chosen = self.chosen_model()
+        return cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model else cfg
+
+    # ---- lifetime ---------------------------------------------------------------------
+
+    @asynccontextmanager
+    async def serve(self) -> AsyncIterator[AssistantChatService]:
+        """Run the turn runtime for the app's lifetime (the API lifespan)."""
+        async with self.runtime.serve():
+            yield self
+
+    @asynccontextmanager
+    async def _model_gate(
+        self, owner_id: str, emit: Callable[[str, dict[str, Any]], None]
+    ) -> AsyncIterator[None]:
+        """The model slot around one model call: a turn waits while another
+        model loads and sees each phase (CHAT-MODEL-3). Off for a test model
+        or transport, or when no slot manages the server."""
+        slot = getattr(self._legacy, "slot", None)
+        cfg = self.config
+        if (
+            slot is None
+            or not cfg.enabled
+            or self.transport is not None
+            or self._custom_model_factory()
+        ):
+            yield
+            return
+        from stonks.app.assistant import slot_gate
+
+        async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
+            yield
+
+    def _custom_model_factory(self) -> bool:
+        from stonks.app.assistant import default_model
+
+        return self._legacy is not None and self._legacy.model_factory is not default_model
+
+    async def _provider(self) -> str:
+        """``ollama`` or ``openai``: auto asks ``/api/version`` once (cached 5 min)."""
+        cfg = self.config
+        if cfg.provider != "auto":
+            return cfg.provider
+        url = cfg.base_url or ""
+        cached = self._provider_cache
+        if cached is not None and cached[0] == url and time.monotonic() - cached[2] < 300:
+            return cached[1]
+        version = await self._probe().version()
+        if version is None:
+            # no answer: an OpenAI-style ``/v1`` URL is OpenAI, else a down Ollama
+            # (not cached, so the next call asks again)
+            return "openai" if url.rstrip("/").endswith("/v1") else "ollama"
+        self._provider_cache = (url, "ollama", time.monotonic())
+        return "ollama"
+
+    def _probe(self) -> OllamaProbe:
+        return OllamaProbe(self.config.base_url or "", transport=self.transport)
+
+    async def _model(self, thinking: bool) -> ChatModel:
+        cfg = self.config
+        if self._custom_model_factory():
+            return self._legacy.model_factory(cfg)
+        if await self._provider() == "ollama":
+            prof = cfg.profile(thinking)
+            return OllamaChatModel(
+                cfg.base_url or "",
+                cfg.model,
+                num_ctx=cfg.num_ctx,
+                keep_alive=cfg.keep_alive,
+                connect_timeout=cfg.connect_timeout_seconds,
+                options={"top_p": prof.top_p, "top_k": prof.top_k},
+                transport=self.transport,
+            )
+        from stonks.app.assistant import default_model
+
+        return default_model(cfg)
+
+    async def _model_info(self) -> ModelInfo | None:
+        """The model server's state, cached 10 s; None for OpenAI endpoints."""
+        cfg = self.config
+        if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
+            return None
+        cached = self._info_cache
+        if cached is not None and time.monotonic() - cached[1] < 10:
+            return cached[0]
+        import anyio
+
+        with anyio.move_on_after(4):
+            info = await self._probe().info(cfg.model)
+            self._info_cache = (info, time.monotonic())
+            return info
+        return ModelInfo(error="timeout")
+
+    def _bridge(self, principal: Principal) -> ToolBridge:
+        if self._legacy is not None:
+            return self._legacy.bridge_factory(self.app_getter(), principal)
+        from stonks.app.assistant import default_bridge
+
+        return default_bridge(self.app_getter(), principal)
+
+    # ---- guards -----------------------------------------------------------------------
+
+    def _configured(self) -> None:
+        if not self.config.enabled:
+            raise ChatError(
+                "The assistant is off: set [assistant] base_url to a model server.",
+                code="not_configured",
+                status=503,
+            )
+        self.check_remote()
+
+    def _running_runtime(self) -> None:
+        if not self.runtime.started:
+            raise ChatError(
+                "The assistant is starting. Try again in a moment.",
+                code="not_ready",
+                status=503,
+                headers={"Retry-After": "2"},
+            )
+
+    def _owned(
+        self, principal: Principal, conversation_id: str, *, live: bool = True
+    ) -> ConversationRow:
+        require(principal, Permission.READ)
+        try:
+            conv = self.store.get(principal.user_id, conversation_id)
+        except ConversationNotFound:
+            raise _not_found(conversation_id) from None
+        if live and conv.deleted_at is not None:
+            raise _not_found(conversation_id)
+        return conv
+
+    def _rate(self, owner_id: str) -> None:
+        """Turns per minute per person (CHAT-SAFE-17)."""
+        limit = self.config.turns_per_minute
+        if not limit:
+            return
+        now = time.monotonic()
+        recent = self._recent.setdefault(owner_id, deque())
+        while recent and now - recent[0] >= 60:
+            recent.popleft()
+        if len(recent) >= limit:
+            wait = int(60 - (now - recent[0])) + 1
+            raise ChatError(
+                f"Too many messages: wait {wait} s.",
+                code="rate_limited",
+                status=429,
+                extensions={"retryAfterSeconds": wait},
+                headers={"Retry-After": str(wait)},
+            )
+        recent.append(now)
+
+    # ---- status, starters, tools ------------------------------------------------------
+
+    async def status(self, principal: Principal) -> AssistantStatusView:
+        require(principal, Permission.READ)
+        cfg = self.config
+        with self._ctx.state() as state:
+            gate = guard.gate_for(state, principal.user_id, cfg.envelope)
+        if gate.frozen_until:
+            mode = "frozen"
+        elif gate.research_only or not gate.order_tools:
+            mode = "research_only"
+        else:
+            mode = "can_suggest"
+        envelope = EnvelopeView(
+            mode=mode,  # type: ignore[arg-type]
+            frozen_until=datetime.fromisoformat(gate.frozen_until) if gate.frozen_until else None,
+            reason=gate.reason,
+            live_suggestions=cfg.envelope.live_suggestions,
+            research_writes=[
+                ToolRefView(tool=t, label=catalog.label(t)) for t in sorted(catalog.RESEARCH_WRITES)
+            ],
+            cap_currency=cfg.envelope.cap_currency,
+        )
+        att = cfg.attachments
+        is_admin = principal.role.value == "admin"
+        info = await self._model_info()
+        warnings: list[StatusWarningView] = []
+        caps = CapabilitiesView(
+            tools=cfg.tools is not False,
+            vision=cfg.vision is True,
+            thinking=cfg.thinking is True,
+        )
+        reachable = cfg.enabled and info is None  # OpenAI endpoints are not probed
+        loaded = False
+        gpu_share: float | None = None
+        context_ok = True
+        if info is not None:
+            reachable, loaded, gpu_share = info.reachable, info.loaded, info.gpu_share
+            if info.installed:
+                caps = CapabilitiesView(
+                    tools=_capable(cfg.tools, "tools", info.capabilities),
+                    vision=_capable(cfg.vision, "vision", info.capabilities),
+                    thinking=_capable(cfg.thinking, "thinking", info.capabilities),
+                )
+            elif reachable:
+                warnings.append(
+                    StatusWarningView(
+                        code="model_not_found",
+                        admin_fix=f"ollama pull {cfg.model}" if is_admin else None,
+                    )
+                )
+            if info.version and version_tuple(info.version) < version_tuple(cfg.min_ollama_version):
+                warnings.append(
+                    StatusWarningView(
+                        code="ollama_version",
+                        admin_fix=f"Update Ollama to {cfg.min_ollama_version} or later."
+                        if is_admin
+                        else None,
+                    )
+                )
+            if info.loaded_context is not None and info.loaded_context < CONTEXT_FLOOR:
+                context_ok = False
+                warnings.append(
+                    StatusWarningView(
+                        code="context_floor",
+                        admin_fix="Set OLLAMA_CONTEXT_LENGTH=32768 or [assistant] num_ctx."
+                        if is_admin
+                        else None,
+                    )
+                )
+            if gpu_share is not None and gpu_share < 1.0:
+                warnings.append(
+                    StatusWarningView(
+                        code="gpu_share",
+                        admin_fix="The model does not fit the GPU; pick a smaller one."
+                        if is_admin
+                        else None,
+                    )
+                )
+        if cfg.num_ctx < CONTEXT_FLOOR:
+            context_ok = False
+        return AssistantStatusView(
+            remote_model=self.remote_model(),
+            configured=cfg.enabled,
+            model=cfg.model if cfg.enabled else None,
+            model_digest=(info.digest if info else None) if is_admin else None,
+            reachable=reachable,
+            loaded=loaded,
+            gpu_share=gpu_share,
+            context_floor_ok=context_ok,
+            ollama_version=info.version if info else None,
+            warnings=warnings,
+            context_tokens=cfg.num_ctx,
+            capabilities=caps,
+            envelope=envelope,
+            caps=CapsView(turns_per_minute=cfg.turns_per_minute),
+            limits=LimitsView(
+                max_file_bytes=att.max_file_bytes,
+                max_files=att.max_files,
+                max_image_side=att.max_image_side,
+                max_video_seconds=att.max_video_seconds,
+                max_frames=att.max_frames,
+                quota_bytes=att.quota_bytes,
+            ),
+            role=principal.role.value,
+            is_admin=is_admin,
+            max_steps=cfg.max_steps,
+            prompt_version=PROMPT_VERSION,
+        )
+
+    async def warm(self, principal: Principal) -> None:
+        """Load the model now (no generation): at most once a minute, never
+        while someone else's turn holds the model."""
+        require(principal, Permission.READ)
+        cfg = self.config
+        if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
+            return
+        now = time.monotonic()
+        if now - self._warmed_at < 60 or self.runtime.scheduler.busy_for_other(principal.user_id):
+            return
+        self._warmed_at = now
+        import anyio
+
+        with anyio.move_on_after(cfg.first_byte_timeout_seconds):
+            await self._probe().warm(cfg.model, cfg.keep_alive)
+        self._info_cache = None
+
+    def starters(self, principal: Principal) -> list[StarterView]:
+        require(principal, Permission.READ)
+        return [StarterView(id=i, text=t, kind=k) for i, t, k in STARTERS]
+
+    async def tools(self, principal: Principal, conversation_id: str | None) -> ToolCatalogView:
+        require(principal, Permission.READ)
+        enabled: set[str] = set()
+        if conversation_id:
+            enabled = set(self._owned(principal, conversation_id).tool_categories)
+        bridge = self._bridge(principal)
+        try:
+            import anyio
+
+            with anyio.fail_after(10):
+                infos = await bridge.tools()
+        except Exception as exc:
+            _log.warning("assistant.tools_list_failed", error=type(exc).__name__)
+            infos = []
+        finally:
+            await bridge.aclose()
+        category_of = {t: c for c, (_a, tools) in catalog.CATEGORIES.items() for t in tools}
+        offered = catalog.offered(enabled, order_tools=self.config.envelope.order_tools)
+        views = [
+            ToolView(
+                name=i.name,
+                label=catalog.label(i.name),
+                verb=catalog.label(i.name),
+                badge="reads" if i.read_only else "changes",
+                category=category_of.get(i.name),
+                mode=None
+                if i.read_only
+                else ("research_write" if i.name in catalog.RESEARCH_WRITES else "confirm"),
+                research_write=i.name in catalog.RESEARCH_WRITES,
+                enabled=i.name in offered,
+                external=catalog.is_external(i.name),
+            )
+            for i in infos
+            if i.name not in catalog.NEVER
+        ]
+        return ToolCatalogView(
+            catalog_version=CATALOG_VERSION,
+            categories=[
+                ToolCategoryView(name=c, about=about, enabled=c in enabled, tools=sorted(tools))
+                for c, (about, tools) in sorted(catalog.CATEGORIES.items())
+            ],
+            tools=sorted(views, key=lambda v: v.name),
+            research_writes=[
+                ToolRefView(tool=t, label=catalog.label(t)) for t in sorted(catalog.RESEARCH_WRITES)
+            ],
+        )
+
+    # ---- conversations ----------------------------------------------------------------
+
+    def _view(self, conv: ConversationRow) -> ConversationView:
+        running = self.store.running_in(conv.id) is not None
+        waiting = bool(self.store.open_interrupts(conv.id))
+        return conversation_view(conv, running=running, waiting_card=waiting)
+
+    def list(
+        self,
+        principal: Principal,
+        *,
+        q: str | None,
+        archived: bool,
+        deleted: bool,
+        limit: int,
+        offset: int,
+    ) -> Page[ConversationView]:
+        require(principal, Permission.READ)
+        rows, total = self.store.list(
+            principal.user_id, q=q, archived=archived, deleted=deleted, limit=limit, offset=offset
+        )
+        return Page(items=[self._view(r) for r in rows], total=total, limit=limit, offset=offset)
+
+    def create(self, principal: Principal, body: ConversationCreate) -> ConversationView:
+        require(principal, Permission.READ)
+        conv = self.store.create(
+            principal.user_id,
+            body.title,
+            research_only=body.research_only,
+            skill_id=body.skill_id,
+            portfolio_id=body.portfolio_id,
+            thinking=body.thinking,
+        )
+        if body.title.strip():
+            self.store.update(conv.id, title_source="user")
+            conv = self.store.get(principal.user_id, conv.id)
+        return self._view(conv)
+
+    def detail(
+        self,
+        principal: Principal,
+        conversation_id: str,
+        *,
+        before_id: int | None,
+        limit: int,
+        focus_message_id: int | None,
+    ) -> ConversationDetailView:
+        conv = self._owned(principal, conversation_id, live=False)
+        path = self.store.path(conv.id, conv.active_leaf_id)
+        ids = [m.id for m in path]
+        if before_id is not None:
+            end = next((i for i, mid in enumerate(ids) if mid >= before_id), len(ids))
+            start = max(0, end - limit)
+        elif focus_message_id is not None and focus_message_id in ids:
+            end = len(ids)
+            start = max(0, min(ids.index(focus_message_id) - 5, end - limit))
+        else:
+            end = len(ids)
+            start = max(0, end - limit)
+        page = path[start:end]
+        all_messages = self.store.all_messages(conv.id)
+        wrote = self._wrote_by_message(conv.id, all_messages)
+        running = self.store.running_in(conv.id)
+        opened = self.store.open_interrupts(conv.id)
+        base = self._view(conv)
+        return ConversationDetailView(
+            **base.model_dump(by_alias=False),
+            messages=[self._message_with_files(m) for m in page],
+            has_more=start > 0,
+            versions=versions(all_messages, set(ids), wrote),
+            active_leaf_id=conv.active_leaf_id,
+            pending_interrupt=interrupt_view(opened[-1], _now_ms()) if opened else None,
+            queue=queue_view(self.runtime.queue_snapshot(conv.id)),
+            running_turn=RunningTurnView(
+                id=running.id,
+                started_at=datetime.fromisoformat(running.started_at),
+                kind=running.kind,
+            )
+            if running
+            else None,
+        )
+
+    def draft_changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
+        """A suggested order was approved, rejected or voided: tell its chat
+        (an order_status event) and keep the new status on the card."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT conversation_id, message_id FROM order_drafts WHERE id = ?", [draft_id]
+            )
+        if not rows or not rows[0]["conversation_id"]:
+            return
+        cid, mid = rows[0]["conversation_id"], rows[0]["message_id"]
+        value = suggested.status_event(draft_id, status, reason=reason)
+        if mid is not None:
+            self.store.set_card_status(int(mid), draft_id, value["status"])
+        try:
+            self.events.append(cid, ChatEvent("order_status", value))
+        except Exception as exc:  # a closed log never fails the approval
+            _log.warning("assistant_chat.order_status_failed", error=str(exc))
+
+    def _message_with_files(self, m: MessageRow) -> MessageView:
+        view = message_view(m)
+        if m.attachments:
+            from stonks.app.assistant_chat_more import attachment_view
+
+            view.attachments = [
+                attachment_view(a) for a in self.attachments.many(list(m.attachments))
+            ]
+        return view
+
+    def _wrote_by_message(
+        self, conversation_id: str, messages: list[MessageRow]
+    ) -> dict[int, bool]:
+        """Per user or assistant message: whether its turns wrote anything."""
+        turns = self.store.turns_of(conversation_id)
+        written = {
+            r["turn_id"]
+            for r in self.store.audit_rows(turn_ids=[t.id for t in turns])
+            if r["write"] and r["status"] == "done"
+        }
+        by_user = {t.user_message_id: t.id for t in turns if t.user_message_id}
+        out: dict[int, bool] = {}
+        for m in messages:
+            if m.role == "user":
+                out[m.id] = (
+                    any(t.id in written for t in turns if t.user_message_id == m.id)
+                    or by_user.get(m.id) in written
+                )
+            elif m.role == "assistant" and m.turn_id:
+                out[m.id] = m.turn_id in written
+        return out
+
+    def update(
+        self, principal: Principal, conversation_id: str, body: ConversationUpdate
+    ) -> ConversationView:
+        conv = self._owned(principal, conversation_id)
+        cols: dict[str, Any] = {}
+        change: dict[str, Any] = {}
+        if body.title is not None:
+            cols["title"] = body.title.strip()[:80]
+            cols["title_source"] = "user"
+            change["title"] = cols["title"]
+        if body.pinned is not None:
+            cols["pinned_at"] = now_iso() if body.pinned else None
+        if body.archived is not None:
+            cols["archived_at"] = now_iso() if body.archived else None
+        if body.clear_skill:
+            cols["skill_id"] = None
+            change["skill"] = None
+        elif body.skill_id is not None:
+            if self.skill_store.get(principal.user_id, body.skill_id) is None:
+                raise ChatError("No such skill.", code="not_found", status=404)
+            cols["skill_id"] = body.skill_id
+        if body.clear_portfolio:
+            cols["portfolio_id"] = None
+            change["portfolio"] = None
+        elif body.portfolio_id is not None:
+            cols["portfolio_id"] = body.portfolio_id
+        if body.thinking is not None:
+            cols["thinking"] = int(body.thinking)
+            change["thinking"] = body.thinking
+        if body.ask_before_change is not None:
+            cols["ask_before_change"] = int(body.ask_before_change)
+            change["askBeforeChange"] = body.ask_before_change
+        if body.tool_categories is not None:
+            unknown = [c for c in body.tool_categories if c not in catalog.CATEGORIES]
+            if unknown:
+                raise ChatError(
+                    f"Unknown tool categories: {', '.join(unknown)}.", code="invalid", status=422
+                )
+            import json
+
+            cols["tool_categories_json"] = json.dumps(sorted(set(body.tool_categories)))
+        if cols:
+            cols["updated_at"] = now_iso()
+            self.store.update(conv.id, **cols)
+        if change:
+            self.events.append(conv.id, ChatEvent("conversation", change))
+        return self._view(self.store.get(principal.user_id, conv.id))
+
+    async def delete(
+        self, principal: Principal, conversation_id: str, *, discard_orders: bool
+    ) -> None:
+        conv = self._owned(principal, conversation_id)
+        running = self.store.running_in(conv.id)
+        if running is not None:
+            await self.runtime.stop(running.id)
+        for item in self.store.queued(conv.id):
+            self.store.set_queue_state(item.id, "dropped", reason="deleted")
+        days = self.config.deleted_retention_days
+        self.store.update(
+            conv.id,
+            deleted_at=now_iso(),
+            purge_after=now_iso(datetime.now(UTC) + timedelta(days=days)),
+            queue_hold=None,
+        )
+        self.events.close_conversation(conv.id)
+
+    def restore(self, principal: Principal, conversation_id: str) -> ConversationView:
+        conv = self._owned(principal, conversation_id, live=False)
+        if conv.deleted_at is None:
+            return self._view(conv)
+        self.store.update(conv.id, deleted_at=None, purge_after=None, updated_at=now_iso())
+        self.events.append(conv.id, ChatEvent("conversation", {"restored": True}))
+        return self._view(self.store.get(principal.user_id, conv.id))
+
+    def mark_seen(self, principal: Principal, conversation_id: str, seq: int) -> None:
+        conv = self._owned(principal, conversation_id, live=False)
+        self.store.mark_seen(conv.id, seq)
+
+    def search(self, principal: Principal, q: str, *, cursor: str | None) -> SearchPage:
+        require(principal, Permission.READ)
+        before = int(cursor) if cursor and cursor.isdigit() else None
+        limit = 20
+        rows = self.store.search(principal.user_id, q, before_id=before, limit=limit + 1)
+        hits: list[SearchHitView] = []
+        for r in rows[:limit]:
+            raw = str(r["snip"] or "")
+            start = raw.find("\x02")
+            end = raw.find("\x03")
+            text = raw.replace("\x02", "").replace("\x03", "")
+            hits.append(
+                SearchHitView(
+                    conversation_id=r["conversation_id"],
+                    conversation_title=r["title"] or "New chat",
+                    message_id=int(r["id"]),
+                    snippet=text,
+                    match_start=max(0, start),
+                    match_end=max(0, end - 1) if end > start >= 0 else 0,
+                )
+            )
+        next_cursor = str(rows[limit - 1]["id"]) if len(rows) > limit else None
+        return SearchPage(items=hits, next_cursor=next_cursor)
+
+    # ---- the event stream -------------------------------------------------------------
+
+    async def open_events(
+        self,
+        principal: Principal,
+        conversation_id: str,
+        *,
+        after_seq: int | None,
+        visible: bool,
+        disconnected: Callable[[], Awaitable[bool]],
+    ) -> AsyncIterator[str]:
+        conv = self._owned(principal, conversation_id, live=False)
+        owner = principal.user_id
+        if conv.deleted_at is not None:
+            return self._closed_stream(conv.id, after_seq)
+        cap = self.config.max_streams_per_user
+        if self._streams.get(owner, 0) >= cap:
+            raise ChatError(
+                f"Too many open chat streams (at most {cap}). Close a tab and try again.",
+                code="too_many_streams",
+                status=429,
+                headers={"Retry-After": "5"},
+            )
+        self._streams[owner] = self._streams.get(owner, 0) + 1
+        sub = self.events.open(conv.id, after_seq)
+
+        async def frames() -> AsyncIterator[str]:
+            try:
+                while True:
+                    try:
+                        body = await sub.next(wait_seconds=HEARTBEAT_SECONDS)
+                    except TimeoutError:
+                        if await disconnected():
+                            return
+                        yield heartbeat_frame(_now_ms())
+                        continue
+                    if body is None:
+                        return
+                    yield sse_frame(body)
+            finally:
+                sub.close()
+                self._streams[owner] = max(0, self._streams.get(owner, 1) - 1)
+
+        return frames()
+
+    async def _closed_stream(
+        self, conversation_id: str, after_seq: int | None
+    ) -> AsyncIterator[str]:
+        """A deleted chat: what is stored after ``after_seq``, then a reset."""
+        for body in self.events.replay(conversation_id, after_seq or 0) or []:
+            yield sse_frame(body)
+        yield sse_frame(
+            {
+                "type": "CUSTOM",
+                "name": "stonks.reset",
+                "value": {"reason": "deleted"},
+                "timestamp": _now_ms(),
+            }
+        )
+
+    # ---- sending ----------------------------------------------------------------------
+
+    def send(self, principal: Principal, conversation_id: str, body: MessageSend) -> SendResult:
+        conv = self._owned(principal, conversation_id)
+        self._configured()
+        self._running_runtime()
+        owner = principal.user_id
+        self._principals[owner] = principal
+        existing = self.store.message_by_client(conv.id, body.client_message_id)
+        if existing is not None:
+            turn = next(
+                (t for t in self.store.turns_of(conv.id) if t.user_message_id == existing.id), None
+            )
+            return SendResult(
+                message=message_view(existing),
+                turn=TurnRefView(id=turn.id, kind=turn.kind, status=turn.status) if turn else None,
+            )
+        queued = self.store.queue_item_by_client(owner, body.client_message_id)
+        if queued is not None and queued.state in ("queued", "starting"):
+            return SendResult(message=None, queue_item=self._queue_item(conv.id, queued.id))
+        if not body.text.strip() and not body.attachment_ids:
+            raise ChatError("Write a message first.", code="empty", status=422)
+        for att_id in body.attachment_ids:
+            if self.attachments.get(owner, att_id) is None:
+                raise ChatError(
+                    "An attachment is missing; attach it again.", code="invalid", status=422
+                )
+        if body.edit_of is not None:
+            edited = self.store.message(body.edit_of)
+            if edited is None or edited.conversation_id != conv.id or edited.role != "user":
+                raise ChatError("That message cannot be edited.", code="invalid", status=422)
+            parent_id = edited.parent_id
+        else:
+            parent_id = body.parent_id if body.parent_id is not None else conv.active_leaf_id
+        #: a queued message chains on the leaf when it starts, unless it edits
+        explicit_parent = body.edit_of is not None or body.parent_id is not None
+        refs = [r.model_dump() for r in body.context_refs]
+        busy = (
+            self.store.running_turn(owner) is not None
+            or bool(self.store.queued(conv.id))
+            or conv.queue_hold is not None
+        )
+        if busy:
+            if len(self.store.queued(conv.id)) >= self.config.queue_cap:
+                raise ChatError(
+                    f"At most {self.config.queue_cap} messages can wait in one chat.",
+                    code="queue_full",
+                    status=409,
+                )
+            item = self.store.enqueue(
+                conv.id,
+                owner,
+                body.client_message_id,
+                body.text,
+                body.attachment_ids,
+                refs,
+                parent_id if explicit_parent else None,
+            )
+            self.runtime.emit_queue(conv.id)
+            return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
+        self._rate(owner)
+        kind = "edit" if body.edit_of is not None else "message"
+        message, turn_id = self._start_user_turn(
+            principal,
+            conv,
+            body.client_message_id,
+            body.text,
+            body.attachment_ids,
+            refs,
+            parent_id,
+            kind,
+        )
+        return SendResult(
+            message=message_view(message),
+            turn=TurnRefView(id=turn_id, kind=kind, status="running"),
+        )
+
+    def _queue_item(self, conversation_id: str, item_id: str) -> QueueItemView | None:
+        snap = self.runtime.queue_snapshot(conversation_id)
+        for item in snap["items"]:
+            if item["id"] == item_id:
+                return queue_item_view(item)
+        return None
+
+    def _start_user_turn(
+        self,
+        principal: Principal,
+        conv: ConversationRow,
+        client_message_id: str,
+        text: str,
+        attachment_ids: list[str],
+        refs: list[dict[str, Any]],
+        parent_id: int | None,
+        kind: str,
+    ) -> tuple[MessageRow, str]:
+        owner = principal.user_id
+        turn_id = self.store.start_turn(
+            conv.id,
+            owner,
+            kind=kind,
+            user_message_id=None,
+            model=self.config.model,
+            prompt_version=PROMPT_VERSION,
+            thinking=conv.thinking,
+            skill_id=conv.skill_id,
+            catalog_version=CATALOG_VERSION,
+        )
+        mid = self.store.add_message(
+            conv.id,
+            "user",
+            text,
+            parent_id=parent_id,
+            turn_id=turn_id,
+            client_message_id=client_message_id,
+            attachments=attachment_ids,
+            context_refs=refs,
+        )
+        with self._ctx.state() as state:
+            state.execute(
+                "UPDATE assistant_turns SET user_message_id = ? WHERE id = ?", [mid, turn_id]
+            )
+        if not conv.title:
+            title = " ".join(text.split())[:60] or "New chat"
+            self.store.update(conv.id, title=title, title_source="fallback")
+            self.events.append(conv.id, ChatEvent("conversation", {"title": title}))
+        message = self.store.message(mid)
+        assert message is not None
+        self.events.append(
+            conv.id,
+            ChatEvent(
+                "user_message",
+                {
+                    "messageId": mid,
+                    "clientMessageId": client_message_id,
+                    "parentId": parent_id,
+                    "text": text,
+                    "attachmentIds": list(attachment_ids),
+                    "createdAt": _now_ms(),
+                },
+            ),
+        )
+        self._launch(principal, conv.id, turn_id, kind, mid, mid)
+        return message, turn_id
+
+    def _launch(
+        self,
+        principal: Principal,
+        conversation_id: str,
+        turn_id: str,
+        kind: str,
+        user_message_id: int | None,
+        parent_id: int | None,
+        *,
+        parent_turn_id: str | None = None,
+        **extra: Any,
+    ) -> None:
+        self._principals[principal.user_id] = principal
+        self.runtime.launch(
+            TurnPlan(
+                conversation_id=conversation_id,
+                owner_id=principal.user_id,
+                turn_id=turn_id,
+                kind=kind,
+                user_message_id=user_message_id,
+                parent_id=parent_id,
+                parent_turn_id=parent_turn_id,
+                extra={"principal": principal, **extra},
+            )
+        )
+
+    def _begin(
+        self,
+        principal: Principal,
+        conv: ConversationRow,
+        kind: str,
+        *,
+        user_message_id: int | None,
+        parent_id: int | None,
+        parent_turn_id: str | None = None,
+        **extra: Any,
+    ) -> TurnAccepted:
+        """Start a follow-up run (retry, continue, resume, ...)."""
+        self._configured()
+        self._running_runtime()
+        try:
+            turn_id = self.store.start_turn(
+                conv.id,
+                principal.user_id,
+                kind=kind,
+                user_message_id=user_message_id,
+                model=self.config.model,
+                prompt_version=PROMPT_VERSION,
+                thinking=conv.thinking,
+                parent_turn_id=parent_turn_id,
+                skill_id=conv.skill_id,
+                catalog_version=CATALOG_VERSION,
+            )
+        except TurnBusy:
+            raise ChatError(
+                "Another answer is still running. Stop it or wait for it.",
+                code="busy",
+                status=409,
+            ) from None
+        self._launch(
+            principal,
+            conv.id,
+            turn_id,
+            kind,
+            user_message_id,
+            parent_id,
+            parent_turn_id=parent_turn_id,
+            **extra,
+        )
+        return TurnAccepted(turn=TurnRefView(id=turn_id, kind=kind, status="running"))
+
+    # ---- the turn worker --------------------------------------------------------------
+
+    async def _build_turn(
+        self, plan: TurnPlan, emit: Callable[[ChatEvent], None], slot: Callable[[], Any]
+    ) -> tuple[ChatTurn, Callable[[], Awaitable[None]]]:
+        principal: Principal = plan.extra["principal"]
+        conv = self.store.conversation(plan.conversation_id)
+        assert conv is not None
+        cfg = self.config
+        with self._ctx.state() as state:
+            gate = guard.gate_for(
+                state, principal.user_id, cfg.envelope, research_only=conv.research_only
+            )
+        bridge = self._bridge(principal)
+        info = await self._model_info()
+        thinking = bool(conv.thinking) and (
+            _capable(cfg.thinking, "thinking", info.capabilities)
+            if info is not None and info.installed
+            else cfg.thinking is not False
+        )
+
+        async def session_check() -> None:
+            if not self.store.user_active(principal.user_id):
+                raise SessionRevoked()
+
+        system_extra, skill = self.turn_context(principal.user_id, conv.skill_id)
+        allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
+        vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
+        attachments = self.attachments
+
+        def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
+            names = catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools)
+            research_only = gate.research_only or conv.research_only
+            out = {
+                n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
+            }
+            if allowed is not None:  # a skill narrows the tools, never widens them
+                out = {n: i for n, i in out.items() if n in allowed}
+            if state.external_seen:  # CHAT-SAFE-5: after external text, reads only
+                out = {n: i for n, i in out.items() if i.read_only}
+            return out
+
+        def conv_now() -> Any:
+            return self.store.conversation(plan.conversation_id) or conv
+
+        def images_for(message: Any) -> tuple[list[str], tuple[bytes, ...]]:
+            return attachments.for_model(list(message.attachments), vision=vision)
+
+        def suggest(
+            draft_id: str, tool_call_id: str, message_id: int | None
+        ) -> dict[str, Any] | None:
+            env = cfg.envelope
+            with self._ctx.state() as state:
+                suggested.link(
+                    state,
+                    draft_id,
+                    conversation_id=plan.conversation_id,
+                    turn_id=plan.turn_id,
+                    message_id=message_id,
+                    user_message_id=plan.user_message_id,
+                )
+                return suggested.card(
+                    state,
+                    draft_id,
+                    tool_call_id=tool_call_id,
+                    max_order_notional=env.max_order_notional,
+                    max_day_notional=env.max_day_notional,
+                )
+
+        turn = ChatTurn(
+            TurnInput(
+                conversation_id=plan.conversation_id,
+                owner_id=plan.owner_id,
+                turn_id=plan.turn_id,
+                kind=plan.kind,
+                parent_id=plan.parent_id,
+                user_message_id=plan.user_message_id,
+                thinking=thinking,
+                ask_before_change=conv.ask_before_change,
+                research_only=conv.research_only,
+                resume=plan.extra.get("resume"),
+                continue_text=plan.extra.get("continue_text"),
+                notes=tuple(plan.extra.get("notes", ())),
+                extra_steps=int(plan.extra.get("extra_steps", 0)),
+            ),
+            store=self.store,
+            model=await self._model(thinking),
+            bridge=bridge,
+            config=cfg,
+            gate=gate,
+            emit=emit,
+            slot=slot,
+            session_check=session_check,
+            offered=offered,
+            system_extra=system_extra,
+            vision=vision,
+            images_for=images_for,
+            suggest=suggest,
+        )
+        return turn, bridge.aclose
+
+    async def _finished(
+        self,
+        plan: TurnPlan,
+        state: TurnState,
+        ending: str,
+        emit: Callable[[ChatEvent], None],
+    ) -> None:
+        """Keep the turn's ending and changes on its last assistant message."""
+        mid = state.text_message_id or state.step_message_id
+        if mid is None:
+            return
+        meta: dict[str, Any] = {"ending": ending}
+        if state.changes:
+            meta["changes"] = state.changes
+        if state.not_checked:
+            meta["notChecked"] = state.not_checked
+        tps = (
+            round(state.completion_tokens / (state.eval_ms / 1000), 1)
+            if state.eval_ms and state.completion_tokens
+            else None
+        )
+        meta["info"] = {
+            "model": self.config.model,
+            "tokensPerSecond": tps,
+            "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
+            "promptVersion": PROMPT_VERSION,
+        }
+        if state.changes or state.draft_ids:
+            outcome = {
+                "runId": plan.turn_id,
+                "changes": [
+                    {
+                        "summary": c["summary"],
+                        "toolCallId": c["toolCallId"],
+                        "undo": bool(c.get("undo")),
+                        **({"link": c["link"]} if c.get("link") else {}),
+                    }
+                    for c in state.changes
+                ],
+                "suggestedOrders": len(state.draft_ids),
+                "ordersPlaced": 0,
+            }
+            meta["outcome"] = outcome
+            emit(ChatEvent("outcome", outcome, run_id=plan.turn_id))
+        self.store.update_message(mid, meta=meta)
+        if ending == "answered":
+            self.maybe_title(plan.conversation_id, plan.owner_id)
+
+    def _dispatch(self, owner_id: str) -> None:
+        """The person's slot is free: start their oldest queued message."""
+        if self.store.running_turn(owner_id) is not None:
+            return
+        item = self.store.next_queued_for(owner_id)
+        if item is None:
+            return
+        principal = self._principals.get(owner_id)
+        conv = self.store.conversation(item.conversation_id)
+        if principal is None or conv is None:
+            self.store.set_hold(item.conversation_id, "error")
+            self.runtime.emit_queue(item.conversation_id)
+            return
+        if not self.store.set_queue_state(item.id, "starting", only_from="queued"):
+            return
+        parent = item.parent_id if item.parent_id is not None else conv.active_leaf_id
+        try:
+            self._start_user_turn(
+                principal,
+                conv,
+                item.client_message_id,
+                item.text,
+                item.attachment_ids,
+                item.context_refs,
+                parent,
+                "message",
+            )
+        except TurnBusy:
+            self.store.set_queue_state(item.id, "queued")
+            return
+        except Exception as exc:
+            _log.error("assistant.dispatch_start_failed", error=type(exc).__name__)
+            self.store.set_queue_state(item.id, "queued")
+            self.store.set_hold(conv.id, "error")
+            self.runtime.emit_queue(conv.id)
+            return
+        self.store.set_queue_state(item.id, "done")
+        self.runtime.emit_queue(conv.id)
+
+    # ---- versions and branches ---------------------------------------------------------
+
+    def branch_impact(
+        self, principal: Principal, conversation_id: str, from_message_id: int
+    ) -> BranchImpactView:
+        conv = self._owned(principal, conversation_id)
+        path = self.store.path(conv.id, conv.active_leaf_id)
+        ids = [m.id for m in path]
+        if from_message_id not in ids:
+            raise ChatError("That message is not on this branch.", code="invalid", status=422)
+        after = path[ids.index(from_message_id) :]
+        turn_ids = sorted({m.turn_id for m in after if m.turn_id})
+        writes = [
+            WriteRefView(
+                tool=r["tool"],
+                summary=r["change_summary"] or catalog.label(r["tool"]),
+                tool_call_id=r["tool_call_id"] or "",
+            )
+            for r in self.store.audit_rows(turn_ids=turn_ids)
+            if r["write"] and r["status"] == "done" and r["tool"] != "draft_order"
+        ]
+        drafts = self.store.drafts_of_turns(turn_ids)
+        pending = [
+            DraftRefView(draft_id=d["id"], ticker=d["ticker"], side=d["side"], status=d["status"])
+            for d in drafts
+            if d["status"] in ("pending", "needs_recheck")
+        ]
+        approved = [
+            DraftRefView(draft_id=d["id"], ticker=d["ticker"], side=d["side"], status=d["status"])
+            for d in drafts
+            if d["status"] == "placed"
+        ]
+        return BranchImpactView(pending_orders=pending, approved_orders=approved, writes=writes)
+
+    def set_active_version(
+        self, principal: Principal, conversation_id: str, message_id: int
+    ) -> ConversationDetailView:
+        conv = self._owned(principal, conversation_id)
+        message = self.store.message(message_id)
+        if message is None or message.conversation_id != conv.id:
+            raise ChatError("No such version.", code="not_found", status=404)
+        if self.store.running_in(conv.id) is not None:
+            raise ChatError("Wait for the answer to finish first.", code="busy", status=409)
+        leaf = self.store.newest_leaf_under(conv.id, message_id)
+        self.store.update(conv.id, active_leaf_id=leaf)
+        self.events.append(conv.id, ChatEvent("conversation", {"activeLeafId": leaf}))
+        return self.detail(principal, conv.id, before_id=None, limit=40, focus_message_id=None)
+
+    def regenerate(
+        self, principal: Principal, message_id: int, body: RegenerateRequest
+    ) -> TurnAccepted:
+        message = self.store.message(message_id)
+        if message is None or message.role != "assistant":
+            raise ChatError("No such answer.", code="not_found", status=404)
+        conv = self._owned(principal, message.conversation_id)
+        user_id = self._user_message_of(message)
+        return self._begin(
+            principal,
+            conv,
+            "regenerate",
+            user_message_id=user_id,
+            parent_id=user_id,
+            parent_turn_id=message.turn_id,
+        )
+
+    def _user_message_of(self, message: MessageRow) -> int | None:
+        if message.turn_id:
+            turn = self.store.turn(message.turn_id)
+            if turn is not None and turn.user_message_id:
+                return turn.user_message_id
+        cursor = message
+        while cursor.parent_id is not None:
+            parent = self.store.message(cursor.parent_id)
+            if parent is None:
+                break
+            if parent.role == "user":
+                return parent.id
+            cursor = parent
+        return None
+
+    def branch_to_new(self, principal: Principal, message_id: int) -> ConversationView:
+        message = self.store.message(message_id)
+        if message is None:
+            raise ChatError("No such message.", code="not_found", status=404)
+        conv = self._owned(principal, message.conversation_id)
+        path = self.store.path(conv.id, conv.active_leaf_id)
+        ids = [m.id for m in path]
+        if message_id not in ids:
+            path = self.store.path(conv.id, message_id)
+            ids = [m.id for m in path]
+        copy = path[: ids.index(message_id) + 1]
+        new = self.store.create(
+            principal.user_id,
+            (conv.title or "New chat")[:70] + " (branch)",
+            research_only=conv.research_only,
+            skill_id=conv.skill_id,
+            portfolio_id=conv.portfolio_id,
+            thinking=conv.thinking,
+            source=(conv.id, message_id),
+        )
+        parent: int | None = None
+        for m in copy:
+            parent = self.store.add_message(
+                new.id,
+                m.role,
+                m.content,
+                parent_id=parent,
+                status="complete" if m.status == "streaming" else m.status,
+                tool_calls=m.tool_calls,
+                tool_call_id=m.tool_call_id,
+                tool_name=m.tool_name,
+                attachments=m.attachments,
+                context_refs=m.context_refs,
+                meta={k: v for k, v in m.meta.items() if k != "suggestedOrder"},
+            )
+        return self._view(self.store.get(principal.user_id, new.id))
+
+    def feedback(self, principal: Principal, message_id: int, body: FeedbackSet) -> MessageView:
+        message = self.store.message(message_id)
+        if message is None or message.role != "assistant":
+            raise ChatError("No such answer.", code="not_found", status=404)
+        self._owned(principal, message.conversation_id, live=False)
+        self.store.set_feedback(message_id, body.rating, body.note)
+        if body.share_for_review:
+            self.share_case(principal.user_id, message_id)
+        updated = self.store.message(message_id)
+        assert updated is not None
+        return message_view(updated)
+
+    def tool_result(self, principal: Principal, tool_call_id: str) -> ToolResultView:
+        row = self.store.tool_result(tool_call_id)
+        if row is None:
+            raise ChatError("No stored result for that tool call.", code="not_found", status=404)
+        conversation_id, content, shown, total = row
+        self._owned(principal, conversation_id, live=False)
+        return ToolResultView(
+            tool_call_id=tool_call_id, content=content, shown_chars=shown, total_chars=total
+        )
+
+    # ---- stop and follow-ups -----------------------------------------------------------
+
+    def _owned_turn(self, principal: Principal, turn_id: str) -> Any:
+        require(principal, Permission.READ)
+        turn = self.store.turn(turn_id, principal.user_id)
+        if turn is None:
+            raise ChatError("No such turn.", code="not_found", status=404)
+        return turn
+
+    async def stop(self, principal: Principal, turn_id: str) -> None:
+        """Stop a turn (idempotent): a stopped or finished turn answers 204 too."""
+        turn = self._owned_turn(principal, turn_id)
+        if turn.status != "running":
+            return
+        stopped = await self.runtime.stop(turn_id)
+        if not stopped and self.store.turn(turn_id) is not None:
+            # a row left running without a task (it cannot run): close it
+            self.store.finish_turn(turn_id, status="stopped", outcome="stopped")
+
+    def follow_up(
+        self, principal: Principal, turn_id: str, kind: str, client_message_id: str | None
+    ) -> TurnAccepted:
+        turn = self._owned_turn(principal, turn_id)
+        conv = self._owned(principal, turn.conversation_id)
+        if turn.status == "running":
+            raise ChatError("That answer is still running.", code="busy", status=409)
+        if kind in ("retry", "refresh"):
+            notes = ()
+            if kind == "refresh":
+                notes = ("Read every figure again with tools; do not reuse earlier results.",)
+            accepted = self._begin(
+                principal,
+                conv,
+                kind,
+                user_message_id=turn.user_message_id,
+                parent_id=turn.user_message_id,
+                parent_turn_id=turn.id,
+                notes=notes,
+            )
+            if kind == "retry" and conv.queue_hold == "error":
+                self.store.set_hold(conv.id, None)
+            return accepted
+        leaf = conv.active_leaf_id
+        if kind == "continue":
+            last = self.store.message(leaf) if leaf else None
+            text = last.content if last and last.role == "assistant" else ""
+            return self._begin(
+                principal,
+                conv,
+                kind,
+                user_message_id=turn.user_message_id,
+                parent_id=leaf,
+                parent_turn_id=turn.id,
+                continue_text=text,
+            )
+        if kind == "keep_going":
+            return self._begin(
+                principal,
+                conv,
+                kind,
+                user_message_id=turn.user_message_id,
+                parent_id=leaf,
+                parent_turn_id=turn.id,
+                extra_steps=self.config.max_steps,
+            )
+        raise ChatError(f"Unknown follow-up {kind!r}.", code="invalid", status=422)
+
+    def resume(
+        self, principal: Principal, turn_id: str, body: AssistantResumeRequest
+    ) -> TurnAccepted:
+        turn = self._owned_turn(principal, turn_id)
+        conv = self._owned(principal, turn.conversation_id)
+        card = self.store.interrupt(body.interrupt_id)
+        if card is None or card.turn_id != turn.id:
+            raise ChatError("No such card.", code="not_found", status=404)
+        if card.status != "open":
+            raise ChatError("This card was already answered.", code="already_answered", status=409)
+        expired = datetime.fromisoformat(card.expires_at) <= datetime.now(UTC)
+        decision = body.decision
+        if expired and decision in ("confirm", "accept"):
+            self.store.answer_interrupt(card.id, "expired_released", None)
+            raise ChatError(
+                "This card expired. Ask again to get a fresh one.", code="card_expired", status=410
+            )
+        status = "answered" if decision in ("confirm", "accept") else "cancelled"
+        answer = {"decision": decision, "answer": body.answer}
+        if not self.store.answer_interrupt(card.id, status, answer):
+            raise ChatError("This card was already answered.", code="already_answered", status=409)
+        payload = card.payload
+        resume = {
+            "kind": card.kind,
+            "toolCallId": card.tool_call_id,
+            "tool": payload.get("tool", "ask_user" if card.kind == "question" else ""),
+            "arguments": payload.get("arguments", {}),
+            "decision": decision,
+            "answer": body.answer,
+        }
+        if not self.store.open_interrupts(conv.id):
+            self.store.set_hold(conv.id, None)
+        return self._begin(
+            principal,
+            conv,
+            "resume",
+            user_message_id=turn.user_message_id,
+            parent_id=conv.active_leaf_id,
+            parent_turn_id=turn.id,
+            resume=resume,
+        )
+
+    def trace(self, principal: Principal, turn_id: str) -> TurnTraceView:
+        turn = self._owned_turn(principal, turn_id)
+        x = turn.extra
+        admin = principal.role.value == "admin"
+        return TurnTraceView(
+            turn_id=turn.id,
+            kind=turn.kind,
+            model=turn.model,
+            model_digest=x.get("model_digest"),
+            prompt_version=turn.prompt_version,
+            outcome=turn.outcome,
+            error_code=turn.error_code,
+            error_detail=turn.error_detail if admin else None,
+            thinking=turn.thinking,
+            skill_id=x.get("skill_id"),
+            skill_version=x.get("skill_version"),
+            catalog_version=x.get("catalog_version"),
+            ttft_ms=x.get("ttft_ms"),
+            load_ms=x.get("load_ms"),
+            prompt_tokens=x.get("prompt_tokens"),
+            completion_tokens=x.get("completion_tokens"),
+            tokens_per_second=x.get("tokens_per_second"),
+            model_calls=int(x.get("model_calls") or 0),
+            tool_ms=int(x.get("tool_ms") or 0),
+            steps=[TraceStepView.model_validate(s) for s in x.get("trace", [])],
+            started_at=datetime.fromisoformat(turn.started_at),
+            finished_at=datetime.fromisoformat(turn.finished_at) if turn.finished_at else None,
+        )
+
+    # ---- the queue --------------------------------------------------------------------
+
+    def queue(self, principal: Principal, conversation_id: str) -> QueueSnapshotView:
+        conv = self._owned(principal, conversation_id)
+        return queue_view(self.runtime.queue_snapshot(conv.id))
+
+    def _owned_item(self, conv: ConversationRow, item_id: str) -> Any:
+        item = self.store.queue_item(item_id)
+        if item is None or item.conversation_id != conv.id:
+            raise ChatError("No such queued message.", code="not_found", status=404)
+        if item.state != "queued":
+            raise ChatError("That message already started.", code="queue_item_started", status=409)
+        return item
+
+    def update_queue_item(
+        self, principal: Principal, conversation_id: str, item_id: str, body: QueueItemUpdate
+    ) -> QueueItemView:
+        conv = self._owned(principal, conversation_id)
+        self._owned_item(conv, item_id)
+        if not self.store.edit_queue_item(
+            item_id, text=body.text, attachment_ids=body.attachment_ids
+        ):
+            raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._principals[principal.user_id] = principal
+        self.runtime.emit_queue(conv.id)
+        view = self._queue_item(conv.id, item_id)
+        assert view is not None
+        self._dispatch(principal.user_id)
+        return view
+
+    def hold_queue_item(
+        self, principal: Principal, conversation_id: str, item_id: str
+    ) -> QueueItemView:
+        """Hold a queued row while it is open for editing (CHAT-QUEUE-2). The
+        hold is a lease: a closed tab lets the queue go on by itself."""
+        conv = self._owned(principal, conversation_id)
+        self._owned_item(conv, item_id)
+        until = datetime.now(UTC) + timedelta(seconds=QUEUE_EDIT_HOLD_SECONDS)
+        if not self.store.set_queue_edit_hold(item_id, now_iso(until)):
+            raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._principals[principal.user_id] = principal
+        self._redispatch_later(principal.user_id, QUEUE_EDIT_HOLD_SECONDS + 1)
+        self.runtime.emit_queue(conv.id)
+        view = self._queue_item(conv.id, item_id)
+        assert view is not None
+        return view
+
+    def release_queue_item(self, principal: Principal, conversation_id: str, item_id: str) -> None:
+        """Let a held row go without a change; it starts when its turn comes."""
+        conv = self._owned(principal, conversation_id)
+        item = self.store.queue_item(item_id)
+        if item is None or item.conversation_id != conv.id:
+            raise ChatError("No such queued message.", code="not_found", status=404)
+        self.store.set_queue_edit_hold(item_id, None)
+        self._principals[principal.user_id] = principal
+        self.runtime.emit_queue(conv.id)
+        self._dispatch(principal.user_id)
+
+    def _redispatch_later(self, owner_id: str, seconds: float) -> None:
+        """When an edit hold lapses, try the queue again (never stall on a closed tab)."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.call_later(seconds, self._dispatch_safely, owner_id)
+
+    def _dispatch_safely(self, owner_id: str) -> None:
+        try:
+            self._dispatch(owner_id)
+        except Exception as exc:
+            _log.error("assistant.redispatch_failed", error=type(exc).__name__)
+
+    def remove_queue_item(self, principal: Principal, conversation_id: str, item_id: str) -> None:
+        conv = self._owned(principal, conversation_id)
+        self._owned_item(conv, item_id)
+        if not self.store.set_queue_state(item_id, "removed", only_from="queued"):
+            raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._principals[principal.user_id] = principal
+        self.runtime.emit_queue(conv.id)
+        self._dispatch(principal.user_id)
+
+    def return_queue(self, principal: Principal, conversation_id: str) -> list[QueueItemView]:
+        conv = self._owned(principal, conversation_id)
+        snapshot = self.runtime.queue_snapshot(conv.id)
+        taken = {i.id for i in self.store.take_queue(conv.id)}
+        self.store.set_hold(conv.id, None)
+        self.runtime.emit_queue(conv.id)
+        return [
+            queue_item_view({**i, "state": "queued"}) for i in snapshot["items"] if i["id"] in taken
+        ]
+
+    def release_queue(self, principal: Principal, conversation_id: str) -> None:
+        conv = self._owned(principal, conversation_id)
+        if conv.queue_hold in ("card", "question") and self.store.open_interrupts(conv.id):
+            raise ChatError(
+                "Answer the card first, or move on from it.", code="card_open", status=409
+            )
+        self._principals[principal.user_id] = principal
+        self.store.set_hold(conv.id, None)
+        self.runtime.emit_queue(conv.id)
+        self._dispatch(principal.user_id)
+
+    # ---- later phases -----------------------------------------------------------------
+
+    def summarize(self, principal: Principal, conversation_id: str) -> None:
+        """Summarise the oldest turns in the background (lowest priority but titles)."""
+        conv = self._owned(principal, conversation_id)
+        self._configured()
+        self._running_runtime()
+        owner = principal.user_id
+
+        @asynccontextmanager
+        async def slot() -> AsyncIterator[None]:
+            async with self.runtime.scheduler.slot("briefing", owner=owner):
+                yield
+
+        async def job() -> None:
+            from stonks.assistant import summaries
+
+            model = await self._model(False)
+            result = await summaries.summarize(self.store, model, conv.id, slot=slot)
+            if result is not None:
+                self.events.append(
+                    conv.id,
+                    ChatEvent(
+                        "notice", {"kind": "summarized", "data": {"upToMessageId": result[0]}}
+                    ),
+                )
+
+        self.runtime.spawn(job, "summary")
+
+
+__all__ = ["AssistantChatService", "ref_views"]

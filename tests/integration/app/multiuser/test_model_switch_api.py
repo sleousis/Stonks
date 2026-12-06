@@ -48,6 +48,7 @@ def world(app, settings):
     services = app.state.services
     cfg = services.context.settings.assistant
     cfg.base_url = BASE_URL
+    cfg.model = "gemma"  # Gemma loaded and the default, Qwen one switch away
     cfg.slot.probe_timeout_seconds = 0.3
     cfg.slot.load_timeout_seconds = 1.0
     cfg.slot.debounce_seconds = 0.0

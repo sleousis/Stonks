@@ -1,0 +1,144 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+
+import { BrandMark } from '../../../shared/ui/brand-mark';
+import { COPY } from './copy';
+import type { Starter } from './models';
+
+/**
+ * An empty chat (spec 9.9, flows "Empty chat"): the rising-line mark, the
+ * title, the one-line notice that this is an AI on a local model
+ * (CHAT-CONV-7, C-NOTICE-1) and 3 to 4 starters as full-width rows
+ * (CHAT-CONV-9). A tap fills the composer and sends. With the model offline
+ * the starters are disabled with the reason (C-SEND-5). On the first visit
+ * the cobalt band C-FIRST-1 explains approvals, PAPER and LIVE and where
+ * figures come from, with Got it (CHAT-STATE-3); its body holds the notice
+ * sentence, so the notice is said once.
+ */
+@Component({
+  selector: 'app-empty-chat',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [BrandMark],
+  template: `
+    <div class="empty">
+      @if (firstVisit()) {
+        <section class="band first" aria-labelledby="first-title">
+          <h2 id="first-title">{{ firstTitle }}</h2>
+          <p>{{ firstBody }}</p>
+          <button type="button" class="btn" (click)="dismissFirst.emit()">{{ gotIt }}</button>
+        </section>
+      }
+      <div class="head">
+        <app-brand-mark mode="line" [size]="32" />
+        <h2 class="title">{{ title }}</h2>
+        @if (!firstVisit()) {
+          <p class="notice" data-copy="C-NOTICE-1">{{ notice }}</p>
+        }
+      </div>
+      @if (starters().length) {
+        <ul class="starters" aria-label="Starter questions">
+          @for (s of starters(); track s.id) {
+            <li>
+              <button
+                type="button"
+                class="starter"
+                [disabled]="!!disabledReason()"
+                [attr.aria-describedby]="disabledReason() ? 'starter-reason' : null"
+                (click)="pick.emit(s.text)"
+              >
+                {{ s.text }}
+              </button>
+            </li>
+          }
+        </ul>
+        @if (disabledReason(); as r) {
+          <p id="starter-reason" class="reason">{{ r }}</p>
+        }
+      }
+    </div>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .empty {
+      display: grid;
+      gap: var(--space-5);
+      max-width: 68ch;
+      margin: 0 auto;
+      padding: var(--space-6) 0 var(--space-4);
+    }
+    .first {
+      display: grid;
+      justify-items: start;
+      gap: var(--space-2);
+      padding: var(--space-4);
+    }
+    .first h2 {
+      font-size: var(--text-section);
+      font-weight: var(--weight-bold);
+    }
+    .first p {
+      color: var(--ink);
+    }
+    .head {
+      display: grid;
+      justify-items: start;
+      gap: var(--space-2);
+    }
+    .title {
+      font-size: var(--text-section);
+      font-weight: var(--weight-bold);
+      letter-spacing: var(--tracking-section);
+    }
+    .notice {
+      color: var(--ink-2);
+    }
+    .starters {
+      display: grid;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      border-top: 1px solid var(--rule);
+    }
+    .starter {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-height: var(--row-h);
+      padding: var(--space-2) var(--space-3);
+      border: 0;
+      border-bottom: 1px solid var(--rule);
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background var(--dur-fast) var(--ease-out);
+    }
+    .starter:hover:not(:disabled) {
+      background: var(--sunk);
+    }
+    .starter:disabled {
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+    .reason {
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+    }
+  `,
+})
+export class EmptyChat {
+  readonly starters = input<readonly Starter[]>([]);
+  readonly firstVisit = input(false);
+  /** C-SEND-5 while the model is offline, else null. */
+  readonly disabledReason = input<string | null>(null);
+  readonly pick = output<string>();
+  readonly dismissFirst = output<void>();
+
+  protected readonly title = COPY['C-EMPTY-TITLE'];
+  protected readonly notice = COPY['C-NOTICE-1'];
+  protected readonly firstTitle = COPY['C-FIRST-1-TITLE'];
+  protected readonly firstBody = COPY['C-FIRST-1-BODY'];
+  protected readonly gotIt = COPY['C-FIRST-1-BUTTON'];
+}

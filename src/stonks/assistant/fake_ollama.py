@@ -1,4 +1,4 @@
-"""A fake Ollama behind the :class:`~stonks.assistant.ollama.ModelServer`
+"""A fake Ollama behind the :class:`~stonks.assistant.model_server.ModelServer`
 seam, for hermetic tests of the model slot (CHAT-MODEL-37): every bad case
 of a switch can be set up, nothing listens on a socket."""
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 
-from stonks.assistant.ollama import (
+from stonks.assistant.model_server import (
     InstalledModel,
     LoadedModel,
     ModelServer,

@@ -917,7 +917,7 @@ ASSISTANT_ENV: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("STONKS_ASSISTANT_BASE_URL", ("base_url",)),
     ("STONKS_ASSISTANT_MODEL", ("model",)),
     ("STONKS_ASSISTANT_MAX_TOKENS", ("max_tokens",)),
-    ("STONKS_ASSISTANT_THINKING", ("thinking",)),
+    ("STONKS_ASSISTANT_THINKING", ("thinking_default",)),
     ("STONKS_ASSISTANT_MODEL_CUTOFF", ("research", "model_cutoff")),
 )
 

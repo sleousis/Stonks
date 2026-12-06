@@ -45,7 +45,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from stonks.assistant.memory import free_ram_bytes
-from stonks.assistant.ollama import (
+from stonks.assistant.model_server import (
     InstalledModel,
     LoadedModel,
     LoadRejected,

@@ -2,7 +2,7 @@
 (docs/requirements/assistant-chat.md, section 23, CHAT-MODEL-*).
 
 A fake Ollama (:class:`FakeOllama`) stands in for the server behind the
-:class:`~stonks.assistant.ollama.ModelServer` seam, so every bad case runs
+:class:`~stonks.assistant.model_server.ModelServer` seam, so every bad case runs
 hermetically: a refused probe, a stuck ``/api/ps``, a missing model, a
 rejected load, out of memory, a load past its bound, a CPU-only load, a
 second model left loaded and a restart (CHAT-MODEL-37)."""
@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from stonks.assistant.fake_ollama import GB, GEMMA, QWEN, FakeOllama
-from stonks.assistant.ollama import LoadRejected, OutOfMemory
+from stonks.assistant.model_server import LoadRejected, OutOfMemory
 from stonks.assistant.settings import AssistantConfig, ModelSlotSettings
 from stonks.assistant.slot import ModelSlot, SwitchRefused, Ticket
 from stonks.assistant.switch_store import SwitchRecord, SwitchStore
@@ -60,7 +60,9 @@ class Rig:
         self.state_path = path
         self.store = SwitchStore(lambda: SqliteState(path))
         self.server = FakeOllama()
-        self.config = AssistantConfig(base_url="http://127.0.0.1:11434/v1", slot=_settings(**slot))
+        self.config = AssistantConfig(
+            base_url="http://127.0.0.1:11434/v1", model="gemma", slot=_settings(**slot)
+        )
         self.free_ram: int | None = 64 * GB
         self.notified: list[str] = []
         self.slot = ModelSlot(

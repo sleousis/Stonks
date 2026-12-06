@@ -94,7 +94,7 @@ _CHOICES: dict[str, list[str]] = {
     "production.model_books": ["all", "shadow"],
     "production.risk.rules.circuit_breaker.cooldown": ["rest_of_month", "none"],
     "notify.min_level": ["info", "warning", "error"],
-    "assistant.thinking": ["off", "on"],
+    "assistant.thinking_default": ["off", "on"],
 }
 
 
@@ -134,7 +134,6 @@ class SystemSettingsService:
         choices = {
             **_CHOICES,
             "production.universe": self._universe_ids(),
-            "assistant.model": [m.id for m in base.assistant.models],
         }
         return SystemSettingsView(
             items=[

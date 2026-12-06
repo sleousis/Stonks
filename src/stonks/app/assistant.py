@@ -29,7 +29,9 @@ are off. Every write is counted, and a burst freezes the assistant.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -240,6 +242,14 @@ class ConversationChoice(TurnChoice):
     """Set a chat's model and thinking without sending (CHAT-THINK-12)."""
 
 
+class ConversationChoiceView(BaseModel):
+    """A chat's kept model and thinking choice."""
+
+    id: str
+    model: str | None = Field(description="The model id this chat chose; null: the default.")
+    thinking: bool = Field(description="Whether this chat thinks before answering.")
+
+
 class ToolCallView(BaseModel):
     id: str
     name: str
@@ -347,14 +357,19 @@ def _action_view(a: PendingAction) -> PendingActionView:
 
 
 def default_model(config: AssistantConfig) -> ChatModel:
-    """The configured model (``config.model``) with its thinking switch."""
+    """The OpenAI-compatible endpoint (legacy turns, briefings, research)
+    for the configured model, with its thinking switch. A native Ollama
+    root URL gets its ``/v1`` added."""
     assert config.base_url is not None
+    url = config.base_url.rstrip("/")
+    if config.provider != "openai" and not url.endswith("/v1"):
+        url += "/v1"
     spec = config.default_spec
     return OpenAICompatibleModel(
-        config.base_url,
+        url,
         spec.model,
         api_key=AssistantConfig.api_key(),
-        timeout=config.timeout_seconds,
+        timeout=config.deadline_seconds,
         thinking=config.thinking_on,
         supports_thinking=spec.supports_thinking,
     )
@@ -409,6 +424,38 @@ class SlotBoundModel(ChatModel):
                 ticket.release()
             else:
                 ticket.cancel()
+
+
+@asynccontextmanager
+async def slot_gate(
+    slot: ModelSlot,
+    model: str,
+    requester_id: str,
+    emit: Callable[[str, dict[str, Any]], None],
+) -> AsyncIterator[None]:
+    """Hold the model slot for one model call of the agentic chat: wait for
+    a switch that loads ``model`` (or for running answers on another
+    model), and say each phase as a ``status`` event, so the chat shows the
+    switch (CHAT-MODEL-3, -25). A failed switch raises :class:`ModelError`
+    with the plain reason."""
+    ticket = slot.request_turn(model, requester_id=requester_id)
+    started = int(time.time() * 1000)
+    try:
+        async for event in _queue_events(ticket):
+            if event.kind == "model_switch":
+                emit(
+                    "status", {"phase": "loading_model", "startedAt": started, "switch": event.data}
+                )
+            else:
+                emit("status", {"phase": "queued", "startedAt": started, **event.data})
+        if ticket.status != "granted":
+            raise ModelError(ticket.error or "the model is not available now")
+        yield
+    finally:
+        if ticket.status == "granted":
+            ticket.release()
+        else:
+            ticket.cancel()
 
 
 async def _wait(ticket: Ticket, limit: float) -> None:
@@ -507,13 +554,14 @@ class AssistantService:
 
     def set_choice(
         self, principal: Principal, conversation_id: str, body: ConversationChoice
-    ) -> ConversationView:
+    ) -> ConversationChoiceView:
         """Keep a chat's model and thinking choice (CHAT-THINK-12)."""
         require(principal, Permission.READ)
         self._owned(principal, conversation_id)
         turn_config(self.config, body)  # an unknown model is refused here
         self._store.set_choice(conversation_id, model_id=body.model, thinking=body.thinking)
-        return _conversation_view(self._owned(principal, conversation_id))
+        conv = self._owned(principal, conversation_id)
+        return ConversationChoiceView(id=conv.id, model=conv.model_id, thinking=bool(conv.thinking))
 
     def _choice(self, conv: Any, body: TurnChoice) -> TurnChoice:
         """The message's choice, else the chat's last one; an explicit
@@ -543,14 +591,14 @@ class AssistantService:
             enabled=cfg.enabled,
             model=cfg.model_name if cfg.enabled else None,
             default_model=cfg.default_spec.id if cfg.enabled else None,
-            thinking=cfg.thinking,
+            thinking=cfg.thinking_default,
             thinking_allowed=cfg.thinking_allowed,
             think_timeout_seconds=cfg.think_timeout_seconds,
             lock_to_default=cfg.lock_to_default,
             models=[model_view(cfg, m) for m in cfg.models] if cfg.enabled else [],
             max_steps=cfg.max_steps,
             max_tokens=cfg.max_tokens,
-            timeout_seconds=cfg.timeout_seconds,
+            timeout_seconds=cfg.deadline_seconds,
             order_tools=gate.order_tools,
             research_only=gate.research_only or not gate.order_tools,
             frozen_until=datetime.fromisoformat(gate.frozen_until) if gate.frozen_until else None,
@@ -805,11 +853,11 @@ def _notices(cfg: AssistantConfig, asked: TurnChoice | None) -> list[AssistantEv
                 {"code": "locked", "message": f"Your admin set {spec.label} for all chats"},
             )
         )
-    wants = asked.thinking if asked.thinking is not None else cfg.thinking == "on"
+    wants = asked.thinking if asked.thinking is not None else cfg.thinking_default == "on"
     if wants and not cfg.thinking_on:
         message = (
             "Thinking is turned off by your admin"
-            if not cfg.thinking_allowed
+            if not cfg.thinking_allowed or cfg.thinking is False
             else f"{spec.label} does not support thinking"
         )
         out.append(AssistantEvent("notice", {"code": "thinking_off", "message": message}))

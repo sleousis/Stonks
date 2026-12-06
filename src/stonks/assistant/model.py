@@ -56,6 +56,9 @@ class ChatMessage:
     tool_call_id: str | None = None
     #: The tool's name on a ``tool`` message.
     name: str | None = None
+    #: Images for a vision model (JPEG or PNG bytes), only on the turn they
+    #: were attached to.
+    images: tuple[bytes, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,22 +76,30 @@ class ModelTurn:
     finish_reason: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
-    #: The model's thinking, kept apart from ``text`` (empty when off).
+    #: The model's reasoning (thinking), never sent back to it.
     reasoning: str = ""
+    #: Server timings when the endpoint reports them (Ollama native).
+    load_ms: int | None = None
+    eval_ms: int | None = None
+    model_digest: str | None = None
 
 
 @dataclass(frozen=True)
-class ThinkingDelta:
-    """A piece of the model's thinking: shown apart, never the answer."""
+class ReasoningDelta:
+    """A piece of the model's reasoning, streamed before the answer."""
 
     text: str
 
 
-#: What :meth:`ChatModel.stream` yields: answer deltas (``str``) and
-#: thinking deltas, then one turn.
-ModelChunk = str | ThinkingDelta | ModelTurn
+#: What :meth:`ChatModel.stream` yields: text deltas (``str``) and reasoning
+#: deltas, then exactly one turn.
+ModelChunk = str | ReasoningDelta | ModelTurn
 
-#: ``reasoning_effort`` values sent for thinking on and off.
+#: The legacy loop's name for a reasoning delta.
+ThinkingDelta = ReasoningDelta
+
+#: ``reasoning_effort`` values sent for thinking on and off on ``/v1``
+#: (Ollama ignores ``think`` there).
 EFFORT_ON = "medium"
 EFFORT_OFF = "none"
 
@@ -111,8 +122,10 @@ class ChatModel(ABC):
         *,
         max_tokens: int,
         temperature: float,
+        think: bool = False,
     ) -> AsyncIterator[ModelChunk]:
-        """Text deltas as they arrive, then exactly one :class:`ModelTurn`."""
+        """Text deltas as they arrive, then exactly one :class:`ModelTurn`.
+        ``think`` asks a thinking model to reason first (when it can)."""
 
     async def ping(self) -> None:
         """Raise :class:`ModelError` when the model cannot answer now (the
@@ -291,6 +304,7 @@ class OpenAICompatibleModel(ChatModel):
         *,
         max_tokens: int,
         temperature: float,
+        think: bool = False,
     ) -> AsyncIterator[ModelChunk]:
         body: dict[str, Any] = {
             "model": self.name,

@@ -238,8 +238,11 @@ max_concurrent_jobs = 2
 catch_up = "none"
 {scheduler}
 # On, but served by tests.e2e.fake_assistant: nothing listens at this address.
+# A loopback address, so the remote model check (CHAT-PRIV-1) lets chats run,
+# and provider openai, so no turn waits for an Ollama probe.
 [assistant]
-base_url = "http://assistant.invalid/v1"
+base_url = "http://127.0.0.1:9/v1"
+provider = "openai"
 model = "e2e-keyword"
 
 [assistant.slot]

@@ -1,241 +1,309 @@
-"""The model server's control routes, behind the :class:`ModelServer` seam.
+"""Native Ollama: streamed chat, capabilities and load state (design 6.2, 6.6).
 
-Chat goes through the OpenAI-compatible ``/v1`` routes
-(:mod:`stonks.assistant.model`). Loading and unloading a model, and asking
-which models sit in memory, use Ollama's native routes next to them:
+:class:`OllamaChatModel` speaks ``POST /api/chat`` (NDJSON stream) behind
+the :class:`~stonks.assistant.model.ChatModel` seam, so ``think``,
+``num_ctx``, ``keep_alive`` and images go through, and reasoning arrives
+as its own field. :class:`OllamaProbe` reads ``/api/version``,
+``/api/show`` and ``/api/ps`` for the status line, and warms the model
+with an empty ``/api/generate``.
 
-- ``GET /api/version``: is the server up (the reachability probe)
-- ``GET /api/tags``: the installed models and their size on disk
-- ``GET /api/ps``: the loaded models, their size and how much is on the GPU
-- ``POST /api/generate`` with only ``model``: load it (``done_reason: load``)
-- ``POST /api/generate`` with ``keep_alive: 0``: unload it
-- ``POST /api/generate`` with a one-token prompt: the warm-up
-
-Only :class:`stonks.assistant.slot.ModelSlot` calls this (CHAT-MODEL-1).
-Every call is bounded by the timeout it is given, and every failure is one
-of the :class:`ServerProblem` subclasses with a code, never a raw
-transport error. Checked against Ollama 0.40.21 on 2026-12-06.
+Only the connect timeout lives here; the first-byte, idle and turn
+deadlines are the turn loop's, so one slow model never holds a request.
+Every failure becomes a :class:`ModelError` whose text the error mapper
+(:mod:`stonks.assistant.errors`) turns into a plain code.
 """
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
-from dataclasses import dataclass
+import base64
+import json
+import re
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx2
 
-#: Raw error text kept for admins (``error_detail``).
-_MAX_DETAIL = 500
-
-#: Words in a load error that mean the server ran out of memory.
-_OOM_WORDS = (
-    "out of memory",
-    "cudamalloc",
-    "insufficient memory",
-    "not enough memory",
-    "requires more system memory",
-    "unable to allocate",
-    "oom",
+from stonks.assistant.errors import ModelTimeout
+from stonks.assistant.model import (
+    ChatMessage,
+    ChatModel,
+    ModelChunk,
+    ModelError,
+    ModelTurn,
+    ReasoningDelta,
+    ToolCall,
+    ToolSpec,
 )
 
-
-class ServerProblem(Exception):
-    """A model server call that failed. ``code`` is stable, ``detail`` is
-    the raw cause for admins."""
-
-    code = "server_error"
-
-    def __init__(self, detail: str) -> None:
-        super().__init__(detail[:_MAX_DETAIL])
-        self.detail = detail[:_MAX_DETAIL]
+_MAX_ERROR = 300
 
 
-class ServerUnreachable(ServerProblem):
-    """The server refused or dropped the connection."""
-
-    code = "unreachable"
-
-
-class ServerTimeout(ServerProblem):
-    """The server took longer than the step's bound."""
-
-    code = "timeout"
+def root_url(base_url: str) -> str:
+    """The server root: an OpenAI-style ``.../v1`` base loses its ``/v1``."""
+    url = base_url.rstrip("/")
+    return url[: -len("/v1")] if url.endswith("/v1") else url
 
 
-class ModelMissing(ServerProblem):
-    """The model is not installed (``ollama pull`` it)."""
-
-    code = "not_installed"
-
-
-class LoadRejected(ServerProblem):
-    """The server could not load the model: a damaged file, an unknown
-    format or a runner that exits."""
-
-    code = "load_rejected"
-
-
-class OutOfMemory(LoadRejected):
-    """The load failed for lack of memory."""
-
-    code = "out_of_memory"
+def to_ollama_messages(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        item: dict[str, Any] = {"role": m.role, "content": m.content or ""}
+        if m.images:
+            item["images"] = [base64.b64encode(i).decode("ascii") for i in m.images]
+        if m.tool_calls:
+            item["tool_calls"] = [
+                {"function": {"name": c.name, "arguments": dict(c.arguments)}} for c in m.tool_calls
+            ]
+        if m.role == "tool":
+            item["tool_name"] = m.name or ""
+        out.append(item)
+    return out
 
 
-class NotOllama(ServerProblem):
-    """The endpoint answers, but not Ollama's control routes."""
-
-    code = "not_ollama"
-
-
-@dataclass(frozen=True)
-class InstalledModel:
-    name: str
-    #: Bytes on disk.
-    size: int
+def to_ollama_tools(tools: Sequence[ToolSpec]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {"name": t.name, "description": t.description, "parameters": t.parameters},
+        }
+        for t in tools
+    ]
 
 
-@dataclass(frozen=True)
-class LoadedModel:
-    name: str
-    #: Bytes in memory.
-    size: int
-    #: Bytes on the GPU: below ``size`` means partly on the processor.
-    size_vram: int
+def _arguments(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return dict(raw)  # pyright: ignore[reportUnknownArgumentType]
+    if isinstance(raw, str):
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            return {"_raw": raw}
+        return value if isinstance(value, dict) else {"_raw": raw}  # pyright: ignore[reportUnknownVariableType]
+    return {}
 
 
-class ModelServer(ABC):
-    """Load, unload and list models. One subclass per server kind."""
+class OllamaChatModel(ChatModel):
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        *,
+        num_ctx: int = 32768,
+        keep_alive: str = "30m",
+        connect_timeout: float = 3.0,
+        options: dict[str, Any] | None = None,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.base_url = root_url(base_url)
+        self.name = model
+        self._num_ctx = num_ctx
+        self._keep_alive = keep_alive
+        self._connect = connect_timeout
+        self._options = dict(options or {})
+        self._transport = transport
 
-    @abstractmethod
-    async def version(self, *, bound: float) -> str: ...
+    def __repr__(self) -> str:
+        return f"OllamaChatModel(base_url={self.base_url!r}, model={self.name!r})"
 
-    @abstractmethod
-    async def installed(self, *, bound: float) -> list[InstalledModel]: ...
+    def _timeout(self) -> httpx2.Timeout:
+        # read stays open: the turn loop bounds first byte and idle gaps
+        return httpx2.Timeout(connect=self._connect, read=None, write=30.0, pool=5.0)
 
-    @abstractmethod
-    async def loaded(self, *, bound: float) -> list[LoadedModel]: ...
+    async def stream(
+        self,
+        messages: Sequence[ChatMessage],
+        tools: Sequence[ToolSpec],
+        *,
+        max_tokens: int,
+        temperature: float,
+        think: bool = False,
+    ) -> AsyncIterator[ModelChunk]:
+        body: dict[str, Any] = {
+            "model": self.name,
+            "messages": to_ollama_messages(messages),
+            "stream": True,
+            "think": think,
+            "keep_alive": self._keep_alive,
+            "options": {
+                **self._options,
+                "num_ctx": self._num_ctx,
+                "num_predict": max_tokens,
+                "temperature": temperature,
+            },
+        }
+        if tools:
+            body["tools"] = to_ollama_tools(tools)
+        text: list[str] = []
+        reasoning: list[str] = []
+        calls: list[ToolCall] = []
+        final: dict[str, Any] = {}
+        try:
+            async with (
+                httpx2.AsyncClient(timeout=self._timeout(), transport=self._transport) as http,
+                http.stream("POST", f"{self.base_url}/api/chat", json=body) as resp,
+            ):
+                if resp.status_code >= 400:
+                    raw = (await resp.aread()).decode("utf-8", "replace")
+                    raise ModelError(
+                        f"model endpoint answered HTTP {resp.status_code}: {raw[:_MAX_ERROR]}"
+                    )
+                async for line in resp.aiter_lines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    data = json.loads(line)
+                    if not isinstance(data, dict):
+                        raise ValueError("expected a JSON object")
+                    if data.get("error"):
+                        raise ModelError(f"model server error: {str(data['error'])[:_MAX_ERROR]}")
+                    message = data.get("message") or {}
+                    thinking = message.get("thinking") or ""
+                    if thinking:
+                        reasoning.append(thinking)
+                        yield ReasoningDelta(thinking)
+                    content = message.get("content") or ""
+                    if content:
+                        text.append(content)
+                        yield content
+                    for raw_call in message.get("tool_calls") or []:
+                        fn = raw_call.get("function") or {}
+                        calls.append(
+                            ToolCall(
+                                str(raw_call.get("id") or f"call_{len(calls)}"),
+                                str(fn.get("name", "")),
+                                _arguments(fn.get("arguments")),
+                            )
+                        )
+                    if data.get("done"):
+                        final = data
+                        break
+        except ModelError:
+            raise
+        except httpx2.ConnectTimeout:
+            raise ModelTimeout("model_connect_timeout", self._connect) from None
+        except (httpx2.TransportError, httpx2.TimeoutException) as exc:
+            raise ModelError(
+                f"model endpoint not reachable at {self.base_url} ({type(exc).__name__})"
+            ) from None
+        except ValueError as exc:
+            raise ModelError(f"model endpoint sent a bad response: {exc}") from None
+        if not final:
+            raise ModelError("the model stream ended without a done line")
+        done_reason = str(final.get("done_reason") or "stop")
+        yield ModelTurn(
+            text="".join(text),
+            tool_calls=tuple(calls),
+            finish_reason="tool_calls" if calls else done_reason,
+            prompt_tokens=_int(final.get("prompt_eval_count")),
+            completion_tokens=_int(final.get("eval_count")),
+            reasoning="".join(reasoning),
+            load_ms=_ms(final.get("load_duration")),
+            eval_ms=_ms(final.get("eval_duration")),
+        )
 
-    @abstractmethod
-    async def load(self, model: str, *, bound: float) -> None: ...
 
-    @abstractmethod
-    async def unload(self, model: str, *, bound: float) -> None: ...
-
-    @abstractmethod
-    async def warm(self, model: str, *, bound: float) -> None: ...
+def _int(value: Any) -> int | None:
+    return int(value) if isinstance(value, (int, float)) else None
 
 
-def server_root(base_url: str) -> str:
-    """``http://host:11434/v1`` -> ``http://host:11434``."""
-    root = base_url.rstrip("/")
-    return root.removesuffix("/v1")
+def _ms(ns: Any) -> int | None:
+    return int(ns / 1_000_000) if isinstance(ns, (int, float)) else None
 
 
-def is_oom(text: str) -> bool:
-    low = text.lower()
-    return any(word in low for word in _OOM_WORDS)
+# ---- probes ------------------------------------------------------------------------------
 
 
-class OllamaServer(ModelServer):
-    """Ollama's native routes over HTTP."""
+@dataclass
+class ModelInfo:
+    reachable: bool = False
+    version: str | None = None
+    installed: bool = False
+    digest: str | None = None
+    capabilities: frozenset[str] = frozenset()
+    context_length: int | None = None
+    loaded: bool = False
+    loaded_context: int | None = None
+    gpu_share: float | None = None
+    vision_models: list[str] = field(default_factory=list[str])
+    error: str | None = None
+
+
+def version_tuple(text: str | None) -> tuple[int, ...]:
+    if not text:
+        return ()
+    return tuple(int(p) for p in re.findall(r"\d+", text)[:3])
+
+
+class OllamaProbe:
+    """Short, bounded reads of the model server's state (never a generation)."""
 
     def __init__(
         self,
         base_url: str,
         *,
-        api_key: str | None = None,
+        timeout: float = 2.0,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
-        self.root = server_root(base_url)
-        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self.base_url = root_url(base_url)
+        self._timeout = timeout
         self._transport = transport
 
-    async def _call(
-        self, method: str, path: str, *, bound: float, body: dict[str, Any] | None = None
-    ) -> Any:
+    def _client(self, timeout: float | None = None) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(timeout=timeout or self._timeout, transport=self._transport)
+
+    async def version(self) -> str | None:
         try:
-            async with httpx2.AsyncClient(timeout=bound, transport=self._transport) as http:
-                resp = await http.request(
-                    method, f"{self.root}{path}", json=body, headers=self._headers
-                )
-        except httpx2.TimeoutException as exc:
-            raise ServerTimeout(f"{method} {path}: no answer within {bound:g} s") from exc
-        except httpx2.TransportError as exc:
-            raise ServerUnreachable(f"{method} {path}: {type(exc).__name__}: {exc}") from exc
-        text = resp.text
-        if resp.status_code == 404 and method == "GET":
-            raise NotOllama(f"GET {path} answered 404: {text[:200]}")
+            async with self._client() as http:
+                resp = await http.get(f"{self.base_url}/api/version")
+            if resp.status_code != 200:
+                return None
+            return str(resp.json().get("version") or "") or None
+        except (httpx2.HTTPError, ValueError):
+            return None
+
+    async def info(self, model: str) -> ModelInfo:
+        out = ModelInfo()
         try:
-            data = resp.json()
+            async with self._client() as http:
+                ver = await http.get(f"{self.base_url}/api/version")
+                if ver.status_code != 200:
+                    out.error = f"HTTP {ver.status_code}"
+                    return out
+                out.reachable = True
+                out.version = str(ver.json().get("version") or "") or None
+                show = await http.post(f"{self.base_url}/api/show", json={"model": model})
+                if show.status_code == 200:
+                    data = show.json()
+                    out.installed = True
+                    out.capabilities = frozenset(str(c) for c in data.get("capabilities") or [])
+                    out.digest = data.get("digest") or (data.get("details") or {}).get("digest")
+                    for key, value in (data.get("model_info") or {}).items():
+                        if str(key).endswith(".context_length") and isinstance(value, int):
+                            out.context_length = value
+                ps = await http.get(f"{self.base_url}/api/ps")
+                if ps.status_code == 200:
+                    for entry in ps.json().get("models") or []:
+                        if entry.get("name") == model or entry.get("model") == model:
+                            out.loaded = True
+                            size = entry.get("size") or 0
+                            vram = entry.get("size_vram") or 0
+                            out.gpu_share = round(vram / size, 3) if size else None
+                            out.loaded_context = entry.get("context_length")
+                            out.digest = out.digest or entry.get("digest")
+        except httpx2.HTTPError as exc:
+            out.error = type(exc).__name__
         except ValueError:
-            data = None
-        error = data.get("error") if isinstance(data, dict) else None
-        if resp.status_code >= 400 or error:
-            message = str(error or text or f"HTTP {resp.status_code}")
-            if resp.status_code == 404 or "not found" in message.lower():
-                raise ModelMissing(message)
-            if is_oom(message):
-                raise OutOfMemory(message)
-            if path == "/api/generate":
-                raise LoadRejected(message)
-            raise ServerProblem(f"{method} {path}: HTTP {resp.status_code}: {message}")
-        if data is None:
-            raise NotOllama(f"{method} {path}: not JSON: {text[:200]}")
-        return data
+            out.error = "bad response"
+        return out
 
-    async def version(self, *, bound: float) -> str:
-        data = await self._call("GET", "/api/version", bound=bound)
-        if not isinstance(data, dict) or "version" not in data:
-            raise NotOllama(f"GET /api/version: unexpected answer {str(data)[:200]}")
-        return str(data["version"])
-
-    async def installed(self, *, bound: float) -> list[InstalledModel]:
-        data = await self._call("GET", "/api/tags", bound=bound)
-        return [
-            InstalledModel(name=str(m.get("name") or m.get("model")), size=int(m.get("size") or 0))
-            for m in _models(data)
-        ]
-
-    async def loaded(self, *, bound: float) -> list[LoadedModel]:
-        data = await self._call("GET", "/api/ps", bound=bound)
-        return [
-            LoadedModel(
-                name=str(m.get("name") or m.get("model")),
-                size=int(m.get("size") or 0),
-                size_vram=int(m.get("size_vram") or 0),
-            )
-            for m in _models(data)
-        ]
-
-    async def load(self, model: str, *, bound: float) -> None:
-        await self._call("POST", "/api/generate", bound=bound, body={"model": model})
-
-    async def unload(self, model: str, *, bound: float) -> None:
+    async def warm(self, model: str, keep_alive: str, *, wait_seconds: float = 120.0) -> bool:
+        """Load the model with no generation (an empty ``/api/generate``)."""
         try:
-            await self._call(
-                "POST", "/api/generate", bound=bound, body={"model": model, "keep_alive": 0}
-            )
-        except ModelMissing:
-            return  # nothing to unload
-
-    async def warm(self, model: str, *, bound: float) -> None:
-        await self._call(
-            "POST",
-            "/api/generate",
-            bound=bound,
-            body={
-                "model": model,
-                "prompt": "Reply with OK.",
-                "stream": False,
-                "think": False,
-                "options": {"num_predict": 1},
-            },
-        )
-
-
-def _models(data: Any) -> list[dict[str, Any]]:
-    models = data.get("models") if isinstance(data, dict) else None
-    if not isinstance(models, list):
-        raise NotOllama(f"expected a models list, got {str(data)[:200]}")
-    return [m for m in models if isinstance(m, dict)]
+            async with self._client(wait_seconds) as http:
+                resp = await http.post(
+                    f"{self.base_url}/api/generate", json={"model": model, "keep_alive": keep_alive}
+                )
+            return resp.status_code == 200
+        except httpx2.HTTPError:
+            return False

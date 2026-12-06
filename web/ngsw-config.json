@@ -20,5 +20,17 @@
         "files": ["/icons/**", "/fonts/**", "/media/**", "/*.(svg|png|woff|woff2)"]
       }
     }
+  ],
+  "dataGroups": [
+    {
+      "name": "assistant-chats",
+      "urls": ["/api/assistant/conversations", "/api/assistant/conversations/**"],
+      "cacheConfig": {
+        "strategy": "freshness",
+        "maxSize": 100,
+        "maxAge": "1d",
+        "timeout": "4s"
+      }
+    }
   ]
 }

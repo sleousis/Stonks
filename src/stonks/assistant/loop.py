@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
@@ -51,6 +52,7 @@ from stonks.assistant.guard import Gate
 from stonks.assistant.model import (
     ChatMessage,
     ChatModel,
+    ModelChunk,
     ModelError,
     ModelTurn,
     ThinkingDelta,
@@ -196,7 +198,7 @@ class AgentLoop:
 
     async def send(self, conversation_id: str, text: str) -> AsyncIterator[AssistantEvent]:
         """A person's message, then the assistant's turn."""
-        deadline = self._clock() + self._config.timeout_seconds
+        deadline = self._clock() + self._config.deadline_seconds
         for action in self._store.pending(conversation_id):
             if self._store.claim(action.id, "rejected"):
                 self._tool_message(conversation_id, action, {"ok": False, "error": MOVED_ON})
@@ -218,7 +220,7 @@ class AgentLoop:
     async def _decide(
         self, conversation_id: str, action: PendingAction, approve: bool
     ) -> AsyncIterator[AssistantEvent]:
-        deadline = self._clock() + self._config.timeout_seconds
+        deadline = self._clock() + self._config.deadline_seconds
         if not self._store.claim(action.id, "approved" if approve else "rejected"):
             raise ActionConflict(f"action {action.id} was already decided")
         refusal = None
@@ -365,7 +367,7 @@ class AgentLoop:
         model = self._model
         for attempt in (1, 2):
             thinking = model.thinking and model.supports_thinking
-            budget = cfg.thinking_max_tokens
+            budget = cfg.reasoning_budget
             turn: ModelTurn | None = None
             partial: list[str] = []
             think_started: float | None = None
@@ -435,7 +437,7 @@ class AgentLoop:
         extra: tuple[ChatMessage, ...] = (),
         *,
         model: ChatModel | None = None,
-    ) -> AsyncIterator[str | ThinkingDelta | ModelTurn]:
+    ) -> AsyncIterator[ModelChunk]:
         messages = [
             ChatMessage(role="system", content=system_prompt()),
             *self._history(conversation_id),
@@ -692,15 +694,23 @@ class AgentLoop:
     ) -> AsyncIterator[AssistantEvent]:
         """Record the turn: model, prompt version, tool calls, drafts."""
         self._reset_thinking()
-        turn_id = self._store.start_turn(
-            conversation_id,
-            self._owner_id,
-            self._config.model_name,
-            PROMPT_VERSION,
-            model_id=self._model_id,
-            thinking=self._model.thinking and self._model.supports_thinking,
-            switch_id=self._switch_id,
-        )
+        try:
+            turn_id = self._store.start_turn(
+                conversation_id,
+                self._owner_id,
+                self._config.model_name,
+                PROMPT_VERSION,
+                model_id=self._model_id,
+                thinking=self._model.thinking and self._model.supports_thinking,
+                switch_id=self._switch_id,
+            )
+        except sqlite3.IntegrityError:
+            # one running turn per person (migration 072), shared with the chat
+            yield AssistantEvent(
+                "error", {"code": "busy", "message": "Another answer is still running."}
+            )
+            yield AssistantEvent("done", {"steps": 0, "pending_action_id": None})
+            return
         status, steps = "failed", 0
         try:
             async for event in events:

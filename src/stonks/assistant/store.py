@@ -253,12 +253,19 @@ class ConversationStore:
     def set_choice(
         self, conversation_id: str, *, model_id: str | None, thinking: bool | None
     ) -> None:
-        """Keep the person's model and thinking choice on the chat (CHAT-THINK-12)."""
+        """Keep the person's model and thinking choice on the chat
+        (CHAT-THINK-12). ``thinking`` None leaves the chat's thinking as it is."""
         with self._open() as state:
-            state.execute(
-                "UPDATE assistant_conversations SET model_id = ?, thinking = ? WHERE id = ?",
-                [model_id, None if thinking is None else int(thinking), conversation_id],
-            )
+            if thinking is None:
+                state.execute(
+                    "UPDATE assistant_conversations SET model_id = ? WHERE id = ?",
+                    [model_id, conversation_id],
+                )
+            else:
+                state.execute(
+                    "UPDATE assistant_conversations SET model_id = ?, thinking = ? WHERE id = ?",
+                    [model_id, int(thinking), conversation_id],
+                )
 
     def turns(self, conversation_id: str) -> list[dict[str, Any]]:
         with self._open() as state:
@@ -359,10 +366,14 @@ class ConversationStore:
     def add_message(self, conversation_id: str, message: ChatMessage) -> int:
         now = _now()
         with self._open() as state, state.transaction():
+            # the legacy loop writes one linear branch (migration 072 tree)
             cur = state.execute(
-                "INSERT INTO assistant_messages (conversation_id, role, content, tool_calls_json,"
-                " tool_call_id, tool_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO assistant_messages (conversation_id, parent_id, role, content,"
+                " tool_calls_json, tool_call_id, tool_name, created_at)"
+                " VALUES (?, (SELECT active_leaf_id FROM assistant_conversations WHERE id = ?),"
+                " ?, ?, ?, ?, ?, ?)",
                 [
+                    conversation_id,
                     conversation_id,
                     message.role,
                     message.content,
@@ -372,11 +383,11 @@ class ConversationStore:
                     now,
                 ],
             )
+            assert cur.lastrowid is not None
             state.execute(
-                "UPDATE assistant_conversations SET updated_at = ? WHERE id = ?",
-                [now, conversation_id],
+                "UPDATE assistant_conversations SET updated_at = ?, active_leaf_id = ? WHERE id = ?",
+                [now, int(cur.lastrowid), conversation_id],
             )
-        assert cur.lastrowid is not None
         return int(cur.lastrowid)
 
     def messages(self, conversation_id: str, *, last: int | None = None) -> list[StoredMessage]:

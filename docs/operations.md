@@ -341,6 +341,8 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
+Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at least 7 years). Orders, fills, tickets, halts, stage changes, kill switch drills and reconcile reports stay in the state DB for good: a database trigger refuses any delete, so no retention job can remove them, and every backup holds the whole state DB. Backup pruning only removes old backup folders, never rows. An account deletion keeps orders and fills under a pseudonymous id.
+
 `stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
 
 ## Full backfill
@@ -550,39 +552,59 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
-1. Run a model server that speaks the OpenAI chat API with tool calls: Ollama, vLLM or a llama.cpp server. Pick a model that supports tools.
-2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434/v1` in `.env` (or `[assistant] base_url`, or **Settings, Assistant** in the console as an admin).
+1. Run a model server. Ollama is the default and is used natively (`/api/chat`). vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `qwen3.5:9b-q4_K_M`.
+2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers.
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
-4. `GET /api/assistant/status` shows whether it is on. A console change applies to the next message, no restart.
+4. Restart `stonks serve`. `GET /api/assistant/status` shows whether the model is reachable and loaded, its GPU share, and any warning with the fix (admins only).
 
-Limits per turn, all under `[assistant]`: `max_steps` model calls (default 8), `max_tokens` per call (1024), `timeout_seconds` for the whole turn with its tool calls (120), `max_conversation_messages` sent to the model (40) and `max_tool_result_chars` of each tool result (8000).
+The chat is described in [assistant.md](assistant.md) and its design in [design/assistant-chat.md](design/assistant-chat.md).
+
+Limits, all under `[assistant]`:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `num_ctx` | 32768 | Context sent on every native call. Below 32k the status warns. |
+| `keep_alive` | 30m | How long Ollama keeps the model loaded. The chat warms it on open. |
+| `connect_timeout_seconds` | 3 | To reach the server. |
+| `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
+| `idle_timeout_seconds` | 30 | Between tokens. |
+| `turn_deadline_seconds` | 300 | One whole turn. |
+| `tool_timeout_seconds` | 30 | One tool call. |
+| `max_steps` | 8 | Model calls per turn. |
+| `turns_per_minute`, `max_tokens_per_day` | 6, 1.5M | Per person. |
+| `queue_cap` | 10 | Messages waiting per chat. |
+| `deleted_retention_days`, `retention_days` | 7, 180 | Recently deleted, then old chats. The daily `assistant_purge` job removes them. |
+| `auto_titles` | true | The model names a chat after its first answer. |
+| `[assistant.attachments]` | 20 MB a file, 500 MB a person | Uploads pause below `min_free_disk_mb`. |
+
+A model host outside loopback or the LAN, or a model name ending in `-cloud`, refuses every turn until an admin accepts the host: `POST /api/assistant/admin/remote-model/accept`.
 
 ### Models and thinking
 
-Stonks ships two local models, and each person picks one per chat. Gemma 4 12B is the default. Thinking is off by default. Both can be switched at any time in the chat, and the chat keeps its choice across a reload and another device.
+Stonks knows two local models. The default is the one the eval baseline picked (`qwen3.5:9b-q4_K_M`, changed only through the admin's default-model route). Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
 
 | Id | Model | Ollama name | Thinking | Images | Training cutoff |
 |----|-------|-------------|----------|--------|-----------------|
 | `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | yes | yes | 2025-01-31 |
 | `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | yes | yes | none stated |
 
-The list lives in `[[assistant.models]]` in `config/default.toml`. The research loop runs only on a model with a cutoff, so it is off for Qwen.
+The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or an Ollama name. The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
 
 | Setting | Env | Console | Default | Effect |
 |---------|-----|---------|---------|--------|
-| `base_url` | `STONKS_ASSISTANT_BASE_URL` (or `STONKS_AI_BASE_URL`) | yes | unset | The endpoint. Unset: the assistant is off. |
-| `model` | `STONKS_ASSISTANT_MODEL` | yes | `gemma` | The default model id. |
-| `thinking` | `STONKS_ASSISTANT_THINKING` | yes | `off` | Think first unless the chat says otherwise. |
-| `max_tokens` | `STONKS_ASSISTANT_MAX_TOKENS` | yes | 1024 | Answer tokens per model call. |
-| `thinking_max_tokens` | | | 4096 | The reasoning budget, added to `max_tokens` when thinking is on. |
-| `think_timeout_seconds` | | yes | 60 | Longest a model thinks in one call. |
+| `base_url` | `STONKS_ASSISTANT_BASE_URL` (or `STONKS_AI_BASE_URL`) | no | unset | The endpoint. Unset: the assistant is off. |
+| `model` | `STONKS_ASSISTANT_MODEL` | no | `qwen3.5:9b-q4_K_M` | The default model, an id or a name. |
+| `thinking_default` | `STONKS_ASSISTANT_THINKING` | yes | `off` | Think first unless the chat says otherwise. |
+| `max_tokens` | `STONKS_ASSISTANT_MAX_TOKENS` | yes | 4096 | Answer tokens per model call. |
+| `reasoning_budget` | | | 4096 | Added to `max_tokens` when thinking is on. |
+| `think_timeout_seconds` | | yes | 60 | Longest a model thinks in one call (legacy loop). |
 | `thinking_allowed` | | yes | true | Off: no chat may think. |
 | `lock_to_default` | | yes | false | Every chat on the default model. |
 | `research.model_cutoff` | `STONKS_ASSISTANT_MODEL_CUTOFF` | yes | unset | Overrides the default model's cutoff. |
 
-Env beats TOML, and a console override beats both. Console changes are admin only, need a reason and land in the audit log.
+Env beats TOML, and a console override beats both. Console changes are admin only, need a reason and land in the audit log. `base_url` and `model` stay out of the console: a remote host needs an admin's acceptance, and the default model moves only through the eval baseline gate.
 
-How thinking is switched: Ollama's OpenAI-compatible route takes `reasoning_effort`. Stonks sends `"none"` when thinking is off and `"medium"` when it is on, on every call to a model that can think. Ollama 0.40 ignores a `think` field on `/v1/chat/completions`, so it is not used. Checked on 2026-12-06: Qwen3.5 9B thinks by default and stops with `"none"`.
+How thinking is switched: the chat talks to Ollama natively (`POST /api/chat`) and sends `"think": true` or `false`. The OpenAI-compatible route (`/v1/chat/completions`, used by briefings, research, the legacy loop and non-Ollama servers) ignores `think` on Ollama 0.40, so Stonks sends `reasoning_effort`: `"none"` when thinking is off and `"medium"` when it is on. Checked on 2026-12-06: Qwen3.5 9B thinks by default and stops with `"none"`.
 
 The thinking comes back apart from the answer (`reasoning` from Ollama, `reasoning_content` from vLLM and llama.cpp). The chat stream sends it as `thinking` events, it is never stored as the answer, and each turn records how long and how much the model thought. The rules:
 
@@ -609,7 +631,7 @@ flowchart LR
 ```
 
 - A switch is a record with an id and the time of each phase. `POST /api/assistant/model/switches` starts one, `GET /api/assistant/model/switches/{id}` reads it, `GET /api/assistant/model/events` streams every phase to every open chat.
-- A message on another model waits for its switch and streams `model_switch` events first. If the switch fails, the turn ends with `done.unsent = true`: the message was not stored, so the chat puts it back in the composer.
+- Every chat turn holds the slot while it calls the model. While a switch runs, the chat streams `status` events with `phase: "loading_model"` and the switch, then answers. A message on the legacy route that names another model waits for its switch and streams `model_switch` events first. If the switch fails, that turn ends with `done.unsent = true`: the message was not stored.
 - Turns from everyone share one first-in, first-out queue. A switch waits for running answers to end. A waiting turn gets `model_wait` events with its place and the wait estimate.
 - "Usually about N s" is the median of the last 10 loads of that model. Before 3 loads the chat says the first loads can take up to a minute. Past twice the estimate (at least 30 s) it says "Taking longer than usual".
 - Cancel (`.../cancel`) stops a load within 2 s. If the old model was already unloaded, it loads back.
@@ -716,6 +738,8 @@ pick won), `constructor` (no weight), `buffer` (inside the no-trade band),
 **Insights, Risk** under "Why not X", with `GET /api/decisions`, the MCP
 tool `list_trade_decisions`, or by asking the assistant. Rows older than
 `[production.decisions] keep_days` (120) are pruned after each run.
+
+Change the default model with `POST /api/assistant/admin/default-model`. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
 
 Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1 --model qwen2.5` checks a real model on the same tasks (a planted prompt injection included). The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails.
 

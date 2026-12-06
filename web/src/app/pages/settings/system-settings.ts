@@ -129,7 +129,7 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     closed: 'Closed: only admins add people',
   },
   'accounts.signup.default_role': { viewer: 'Viewer', trader: 'Trader' },
-  'assistant.thinking': { off: 'Off: answer at once', on: 'On: think first' },
+  'assistant.thinking_default': { off: 'Off: answer at once', on: 'On: think first' },
   'accounts.signup.disposable_email': { allow: 'Allow', block: 'Refuse' },
   'accounts.signup.captcha': {
     none: 'None',

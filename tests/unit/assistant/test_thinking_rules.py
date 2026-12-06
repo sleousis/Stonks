@@ -99,7 +99,7 @@ def test_the_reasoning_budget_stops_thinking_and_asks_for_the_answer(
         store,
         [Script(text="never shown", thinking=long_thought), Script(text="The answer.")],
         thinking=True,
-        thinking_max_tokens=16,
+        reasoning_budget=16,
     )
     notice = next(e for e in events if e.kind == "notice")
     assert notice.data == {
@@ -108,7 +108,7 @@ def test_the_reasoning_budget_stops_thinking_and_asks_for_the_answer(
     }
     assert _answer(events) == "The answer."
     assert len(model.requests) == 2
-    assert model.requests[1][2] == 1024  # the second call without thinking
+    assert model.requests[1][2] == 4096  # the second call without thinking
     turn = store.turns(cid)[-1]
     assert turn["think_limit"] is True and turn["reasoning_tokens"] == 16
 

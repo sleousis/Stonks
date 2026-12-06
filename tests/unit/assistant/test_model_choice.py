@@ -39,19 +39,20 @@ from stonks.store.state import SqliteState
 def test_default_catalog_is_gemma_then_qwen_with_thinking_off():
     cfg = AssistantConfig()
     assert [m.id for m in cfg.models] == ["gemma", "qwen"]
-    assert cfg.model == "gemma" and cfg.thinking == "off"
+    # the default model is the eval baseline's pick (CHAT-OBS-8)
+    assert cfg.model == "qwen3.5:9b-q4_K_M" and cfg.thinking_default == "off"
     gemma, qwen = cfg.models
     assert gemma.model == "gemma4:12b-it-q4_K_M" and gemma.label == "Gemma 4 12B"
     assert gemma.cutoff == date(2025, 1, 31)
     assert qwen.model == "qwen3.5:9b-q4_K_M" and qwen.cutoff is None
     assert gemma.supports_thinking and qwen.supports_thinking
-    assert cfg.model_name == "gemma4:12b-it-q4_K_M"
+    assert cfg.default_spec.id == "qwen" and cfg.model_name == "qwen3.5:9b-q4_K_M"
     assert cfg.thinking_on is False
 
 
 def test_the_shipped_toml_matches_the_owner_decision():
     cfg = load_settings().assistant
-    assert cfg.model == "gemma" and cfg.thinking == "off"
+    assert cfg.default_spec.id == "qwen" and cfg.thinking_default == "off"
     assert {m.id: m.model for m in cfg.models} == {
         "gemma": "gemma4:12b-it-q4_K_M",
         "qwen": "qwen3.5:9b-q4_K_M",
@@ -66,22 +67,34 @@ def test_model_ids_are_unique():
         AssistantConfig(models=[spec, spec])
 
 
+def test_the_default_model_is_an_id_or_a_served_name():
+    assert AssistantConfig(model="gemma").default_spec.id == "gemma"
+    assert AssistantConfig(model="gemma4:12b-it-q4_K_M").default_spec.id == "gemma"
+
+
 def test_a_name_outside_the_catalog_is_sent_as_it_is():
     cfg = AssistantConfig(model="llama3.1")
     assert cfg.model_name == "llama3.1"
     assert cfg.default_spec.supports_thinking is False
-    assert cfg.model_copy(update={"thinking": "on"}).thinking_on is False
+    assert cfg.model_copy(update={"thinking_default": "on"}).thinking_on is False
     assert cfg.cutoff_for() is None
 
 
+def test_thinking_needs_the_capability_and_the_admin():
+    on = AssistantConfig(thinking_default="on")
+    assert on.thinking_on is True
+    assert on.model_copy(update={"thinking": False}).thinking_on is False  # CHAT-THINK-9
+    assert on.model_copy(update={"thinking_allowed": False}).thinking_on is False
+
+
 def test_for_turn_switches_model_thinking_and_cutoff():
-    cfg = AssistantConfig()
+    cfg = AssistantConfig(model="gemma")
     qwen = cfg.for_turn("qwen", True)
-    assert qwen.model_name == "qwen3.5:9b-q4_K_M"
+    assert qwen.model == "qwen3.5:9b-q4_K_M"  # the served name, for every client
     assert qwen.thinking_on is True
     assert qwen.research.model_cutoff is None  # no research with Qwen
     gemma = cfg.for_turn(None, None)
-    assert gemma.model == "gemma" and gemma.thinking_on is False
+    assert gemma.model_name == "gemma4:12b-it-q4_K_M" and gemma.thinking_on is False
     assert gemma.research.model_cutoff == date(2025, 1, 31)
     # idempotent
     assert gemma.for_turn(None).research.model_cutoff == date(2025, 1, 31)
@@ -90,7 +103,7 @@ def test_for_turn_switches_model_thinking_and_cutoff():
 
 
 def test_research_cutoff_setting_belongs_to_the_default_model_only():
-    cfg = AssistantConfig()
+    cfg = AssistantConfig(model="gemma")
     cfg = cfg.model_copy(
         update={"research": cfg.research.model_copy(update={"model_cutoff": date(2025, 6, 30)})}
     )
@@ -104,8 +117,8 @@ def test_research_cutoff_setting_belongs_to_the_default_model_only():
 
 def test_thinking_raises_the_token_limit():
     cfg = AssistantConfig()
-    assert cfg.call_max_tokens == 1024
-    assert cfg.for_turn(thinking=True).call_max_tokens == 1024 + 4096  # answer + reasoning budget
+    assert cfg.call_max_tokens == 4096
+    assert cfg.for_turn(thinking=True).call_max_tokens == 4096 + 4096  # answer + reasoning budget
 
 
 def test_blank_values_mean_unset():
@@ -122,15 +135,15 @@ def test_blank_values_mean_unset():
 
 def test_env_overrides_the_assistant(monkeypatch):
     monkeypatch.setenv("STONKS_ASSISTANT_BASE_URL", "http://127.0.0.1:11434/v1")
-    monkeypatch.setenv("STONKS_ASSISTANT_MODEL", "qwen")
+    monkeypatch.setenv("STONKS_ASSISTANT_MODEL", "gemma")
     monkeypatch.setenv("STONKS_ASSISTANT_MAX_TOKENS", "2048")
     monkeypatch.setenv("STONKS_ASSISTANT_THINKING", "on")
     monkeypatch.setenv("STONKS_ASSISTANT_MODEL_CUTOFF", "2025-03-31")
     cfg = load_settings().assistant
     assert cfg.base_url == "http://127.0.0.1:11434/v1" and cfg.enabled
-    assert cfg.model == "qwen" and cfg.model_name == "qwen3.5:9b-q4_K_M"
+    assert cfg.model == "gemma" and cfg.model_name == "gemma4:12b-it-q4_K_M"
     assert cfg.max_tokens == 2048
-    assert cfg.thinking == "on"
+    assert cfg.thinking_default == "on" and cfg.thinking_on
     assert cfg.research.model_cutoff == date(2025, 3, 31)
     # the TOML's catalog and research budgets stay
     assert [m.id for m in cfg.models] == ["gemma", "qwen"]
@@ -147,7 +160,7 @@ def test_the_compose_name_of_the_endpoint_still_works(monkeypatch):
 
 def test_blank_env_changes_nothing(monkeypatch):
     monkeypatch.setenv("STONKS_ASSISTANT_MODEL", " ")
-    assert load_settings().assistant.model == "gemma"
+    assert load_settings().assistant.model == "qwen3.5:9b-q4_K_M"
 
 
 def test_bad_env_value_fails_loudly(monkeypatch):
@@ -162,10 +175,10 @@ def test_bad_env_value_fails_loudly(monkeypatch):
 @pytest.mark.parametrize(
     ("key", "value", "check"),
     [
-        ("assistant.base_url", "http://127.0.0.1:11434/v1", lambda a: a.enabled),
-        ("assistant.model", "qwen", lambda a: a.model_name == "qwen3.5:9b-q4_K_M"),
-        ("assistant.thinking", "on", lambda a: a.thinking_on),
-        ("assistant.max_tokens", 4096, lambda a: a.max_tokens == 4096),
+        ("assistant.thinking_default", "on", lambda a: a.thinking_on),
+        ("assistant.max_tokens", 2048, lambda a: a.max_tokens == 2048),
+        ("assistant.thinking_allowed", False, lambda a: not a.thinking_allowed),
+        ("assistant.lock_to_default", True, lambda a: a.lock_to_default),
         (
             "assistant.research.model_cutoff",
             "2025-01-31",
@@ -181,11 +194,14 @@ def test_console_may_edit_the_assistant(key, value, check):
     assert check(apply_override(settings, key, value).assistant)
 
 
-def test_console_refuses_a_bad_thinking_value_and_the_model_list():
+def test_console_refuses_a_bad_thinking_value_and_the_gated_settings():
     settings = load_settings()
     with pytest.raises(ValueError):
-        apply_override(settings, "assistant.thinking", "sometimes")
-    assert find_setting(settings, "assistant.models") is None
+        apply_override(settings, "assistant.thinking_default", "sometimes")
+    # the model list, the endpoint and the default model stay out of the
+    # console: remote hosts need acceptance, the default needs the eval gate
+    for key in ("assistant.models", "assistant.base_url", "assistant.model"):
+        assert find_setting(settings, key) is None, key
 
 
 # ---- the OpenAI-compatible client ----------------------------------------------------
@@ -295,4 +311,4 @@ def test_loop_streams_thinking_as_its_own_event_and_stores_only_the_answer(tmp_p
     stored = [m for m in store.messages(conv.id) if m.role == "assistant"]
     assert [m.content for m in stored] == ["The answer."]
     # thinking on asks for the larger token limit
-    assert model.requests[0][2] == 1024 + 4096
+    assert model.requests[0][2] == 4096 + 4096
