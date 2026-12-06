@@ -27,6 +27,7 @@ import { SetupCard } from './setup-card';
 import { SignalsCard } from './signals-card';
 import { StrategiesCard } from './strategies-card';
 import { TotalsCard } from './totals-card';
+import { RetiredHoldingsCard } from './retired-holdings-card';
 import { WaitingBlock } from './waiting-block';
 
 /** The data a standfirst is built from. */
@@ -128,6 +129,7 @@ function runTime(at: string, now: number): string {
     RouterLink,
     PageHeader,
     WaitingBlock,
+    RetiredHoldingsCard,
     PortfolioCard,
     HoldingsSection,
     TotalsCard,
@@ -143,6 +145,8 @@ function runTime(at: string, now: number): string {
     </app-page-header>
 
     <app-waiting-block class="waiting" />
+
+    <app-retired-holdings-card class="retired" />
 
     <app-setup-card class="setup" />
 
@@ -197,6 +201,7 @@ function runTime(at: string, now: number): string {
       min-height: 12rem;
     }
     .waiting:not(:empty),
+    .retired:not(:empty),
     .setup:not(:empty),
     .banner {
       display: block;
