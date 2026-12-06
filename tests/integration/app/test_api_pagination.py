@@ -33,6 +33,12 @@ CATALOGS = {
     # One row per quota kind and per notice: set by the code, not by use.
     "/api/account/quotas",
     "/api/auth/consents",
+    # One row per push provider and per forecaster module: set by the code.
+    "/api/calendars/push",
+    "/api/charts/forecast-models",
+    # The calendars the person can write to at Google: a short list Google
+    # returns whole, never paged.
+    "/api/calendars/push/calendars",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in
