@@ -357,15 +357,27 @@ class ParquetBarStore(BarStore):
         self, *, tickers: Iterable[str] | None = None, intervals: Iterable[str] | None = None
     ) -> list[Path]:
         """Every partition file (sentinel excluded), optionally narrowed to
-        some tickers / interval codes, sorted by path."""
-        wanted_t = None if tickers is None else set(tickers)
+        some tickers / interval codes, sorted by path.
+
+        With ``tickers`` only those tickers' series directories are listed
+        (never the whole store, which holds millions of files); a ticker is
+        matched by its exact spelling, as :meth:`series_globs` does."""
         wanted_i = None if intervals is None else set(intervals)
+        if tickers is not None:
+            codes = self._interval_codes()
+            if wanted_i is not None:
+                codes = [c for c in codes if c in wanted_i]
+            out = [
+                path
+                for code in codes
+                for ticker in _unique(tickers)
+                for path in _series_files(self.series_dir(code, ticker))
+            ]
+            return sorted(out)
         out = []
         for path in self.root.glob("interval=*/ticker=*/year=*/*.parquet"):
             interval, ticker, year = _partition_of(path)
             if (interval, ticker, year) == _SENTINEL:
-                continue
-            if wanted_t is not None and ticker not in wanted_t:
                 continue
             if wanted_i is not None and interval not in wanted_i:
                 continue
@@ -839,6 +851,27 @@ def _has_files(series: Path) -> bool:
         except OSError:
             continue
     return False
+
+
+def _series_files(series: Path) -> list[Path]:
+    """The partition files (``year=*/*.parquet``) of the series directory
+    ``series``, empty when it does not exist under exactly its own name
+    (not another ticker's that differs only by case, see :func:`_has_files`)."""
+    try:
+        with os.scandir(series) as entries:
+            years = [e.path for e in entries if e.name.startswith("year=") and e.is_dir()]
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    if not years or os.path.basename(os.path.realpath(series)) != series.name:
+        return []
+    out = []
+    for year in years:
+        try:
+            with os.scandir(year) as files:
+                out.extend(Path(f.path) for f in files if f.name.endswith(".parquet"))
+        except OSError:
+            continue
+    return out
 
 
 def _list(paths: Iterable[Path]) -> str:
