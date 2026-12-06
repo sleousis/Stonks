@@ -39,7 +39,7 @@ import math
 from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -159,19 +159,19 @@ def event_arrays(
     frame = _calendar(lake, [ticker])
     if frame is None or frame.empty:
         return to_reaction, on
-    frame = frame[frame["ticker"].astype(str) == ticker]
+    frame = cast(pd.DataFrame, frame.loc[(frame["ticker"].astype(str) == ticker).to_numpy()])
     if frame.empty:
         return to_reaction, on
     day = decision_day(as_of)
     horizon = pd.Timestamp(day + timedelta(days=SCHEDULE_DAYS))
     react = reaction_days(frame).dropna()
-    react = react[react <= horizon]
+    react = cast(pd.Series, react.loc[(react <= horizon).to_numpy()])
     if react.empty:
         return to_reaction, on
     days = np.asarray(stamps).astype("datetime64[D]")
     last = days[-1]
     positions: list[float] = []
-    for r in sorted({np.datetime64(pd.Timestamp(x).date(), "D") for x in react}):
+    for r in sorted({np.datetime64(pd.Timestamp(x).isoformat()[:10], "D") for x in react}):
         if r <= last:
             pos = int(np.searchsorted(days, r))  # the next session on a holiday
             if pos < n:
@@ -230,7 +230,9 @@ def _index_adds(lake: Any, tickers: Sequence[str], as_of: Any) -> set[str]:
     except Exception as exc:
         warn_once("index_changes_failed", error=str(exc))
         return set()
-    return {str(t) for t in frame["ticker"]} if frame is not None else set()
+    if not isinstance(frame, pd.DataFrame):
+        return set()
+    return {str(t) for t in frame["ticker"]}
 
 
 def catalysts(
@@ -257,16 +259,16 @@ def catalysts(
                 continue
             if frame is None:
                 continue
-            rows = frame[frame["ticker"].astype(str) == t]
+            rows = cast(pd.DataFrame, frame.loc[(frame["ticker"].astype(str) == t).to_numpy()])
             if rows.empty:
                 continue
             react = reaction_days(rows)
-            recent = rows[(react >= start).to_numpy()]
+            recent = cast(pd.DataFrame, rows.loc[(react >= start).to_numpy()])
             if recent.empty:
                 out[t] = "none"
                 continue
             row = recent.iloc[-1]
-            r_day = reaction_days(recent).iloc[-1]
+            r_day = cast(pd.Series, reaction_days(recent)).iloc[-1]
             out[t] = _status(row, r_day, cache, t, as_of)
     except Exception as exc:
         warn_once("catalysts_failed", error=str(exc))
@@ -291,7 +293,7 @@ def _status(row: Mapping[str, Any], r_day: Any, cache: Any, ticker: str, as_of: 
     if bars is None:
         return "unavailable"
     days = bars.stamps.astype("datetime64[D]")
-    pos = int(np.searchsorted(days, np.datetime64(pd.Timestamp(r_day).date(), "D")))
+    pos = int(np.searchsorted(days, np.datetime64(pd.Timestamp(r_day).isoformat()[:10], "D")))
     if pos <= 0 or pos > len(days) - 1:
         return "unavailable"
     pre = float(bars.close[pos - 1])

@@ -45,7 +45,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 
@@ -132,13 +132,17 @@ def _rows(lake: Any, statement: str, ticker: str, as_of: Any) -> pd.DataFrame:
 def _q(frame: pd.DataFrame) -> pd.DataFrame:
     if frame.empty or "frequency" not in frame:
         return frame
-    return frame[frame["frequency"] == "Q"].reset_index(drop=True)
+    return cast(pd.DataFrame, frame.loc[(frame["frequency"] == "Q").to_numpy()]).reset_index(
+        drop=True
+    )
 
 
 def _a(frame: pd.DataFrame) -> pd.DataFrame:
     if frame.empty or "frequency" not in frame:
         return frame
-    return frame[frame["frequency"] == "A"].reset_index(drop=True)
+    return cast(pd.DataFrame, frame.loc[(frame["frequency"] == "A").to_numpy()]).reset_index(
+        drop=True
+    )
 
 
 def _ttm(q: pd.DataFrame, col: str, back: int = 0) -> float | None:
@@ -220,7 +224,10 @@ def fundamentals_of(
         s = shares.sort_values("date")
         sh_now = _num(s["shares"].iloc[-1])
         last_day = pd.Timestamp(s["date"].iloc[-1])
-        older = s[pd.to_datetime(s["date"]) <= last_day - pd.Timedelta(days=330)]
+        older = cast(
+            pd.DataFrame,
+            s.loc[(pd.to_datetime(s["date"]) <= last_day - pd.Timedelta(days=330)).to_numpy()],
+        )
         if not older.empty:
             sh_before = _num(older["shares"].iloc[-1])
     dil = _growth(sh_now, sh_before)
@@ -354,11 +361,11 @@ def _shares(lake: Any, ticker: str, as_of: Any) -> pd.DataFrame:
     except Exception as exc:
         warn_once("shares_failed", error=str(exc))
         return pd.DataFrame()
-    if frame is None or frame.empty:
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
         return pd.DataFrame()
     if getattr(lake, "pit_session", None) is None:  # the view applies the lag itself
         cutoff = pd.Timestamp(decision_day(as_of) - timedelta(days=45))
-        frame = frame.loc[(pd.to_datetime(frame["date"]) <= cutoff).to_numpy()]
+        frame = cast(pd.DataFrame, frame.loc[(pd.to_datetime(frame["date"]) <= cutoff).to_numpy()])
     return frame
 
 
@@ -382,7 +389,9 @@ def fundamentals(
         for t in names:
             eps = pd.DataFrame()
             if reports is not None and not reports.empty:
-                eps = reports[reports["ticker"].astype(str) == t]
+                eps = cast(
+                    pd.DataFrame, reports.loc[(reports["ticker"].astype(str) == t).to_numpy()]
+                )
             bars = daily_bars(cache, t, as_of, 2)
             close = float(bars.close[-1]) if bars is not None else None
             out[t] = fundamentals_of(
@@ -412,7 +421,9 @@ def _days_to_report(lake: Any, ticker: str, day: Any) -> float | None:
         return None
     react = reaction_days(frame).dropna()
     horizon = pd.Timestamp(day) + pd.Timedelta(days=SCHEDULE_DAYS)
-    ahead = react[(react > pd.Timestamp(day)) & (react <= horizon)]
+    ahead = cast(
+        pd.Series, react.loc[((react > pd.Timestamp(day)) & (react <= horizon)).to_numpy()]
+    )
     if ahead.empty:
         return None
     return float((ahead.min() - pd.Timestamp(day)).days)

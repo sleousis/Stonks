@@ -33,6 +33,7 @@ decision bar. Values are aligned to the input (NaN in warm-up).
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -74,7 +75,7 @@ def obv(close: np.ndarray, volume: np.ndarray) -> np.ndarray:
 def _mean_before(values: np.ndarray, window: int) -> np.ndarray:
     """Mean of the ``window`` values before each bar (NaN in warm-up)."""
     s = pd.Series(_f(values))
-    return s.shift(1).rolling(window, min_periods=window).mean().to_numpy(dtype=float)
+    return np.asarray(s.shift(1).rolling(window, min_periods=window).mean(), dtype=float)
 
 
 def _close_location(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> np.ndarray:
@@ -96,7 +97,8 @@ def cmf(
     mfv = pd.Series(mult * v).rolling(n, min_periods=n).sum()
     vol = pd.Series(v).rolling(n, min_periods=n).sum()
     with np.errstate(invalid="ignore", divide="ignore"):
-        return (mfv / vol.where(vol > 0)).to_numpy(dtype=float)
+        va = np.asarray(vol, dtype=float)
+        return np.asarray(mfv, dtype=float) / np.where(va > 0, va, np.nan)
 
 
 def demand_days(
@@ -124,7 +126,7 @@ def repeated_demand(flags: np.ndarray, within: int = 10) -> np.ndarray:
     """Bool per bar: at least two demand days in the last ``within`` bars
     (the bar itself included)."""
     f = np.asarray(flags, dtype=float)
-    counts = pd.Series(f).rolling(within, min_periods=1).sum().to_numpy()
+    counts = np.asarray(pd.Series(f).rolling(within, min_periods=1).sum(), dtype=float)
     return counts >= 2
 
 
@@ -139,7 +141,8 @@ def up_down_volume_ratio(close: np.ndarray, volume: np.ndarray, n: int = 50) -> 
     up = pd.Series(np.where(d > 0, v, 0.0)).rolling(n, min_periods=n).sum()
     down = pd.Series(np.where(d < 0, v, 0.0)).rolling(n, min_periods=n).sum()
     with np.errstate(invalid="ignore", divide="ignore"):
-        return (up / down.where(down > 0)).to_numpy(dtype=float)
+        da = np.asarray(down, dtype=float)
+        return np.asarray(up, dtype=float) / np.where(da > 0, da, np.nan)
 
 
 def power_spike(volume: np.ndarray, mean50: np.ndarray, mult: float = 3.0) -> np.ndarray:
@@ -192,11 +195,15 @@ def new_highs_lows(closes_matrix: np.ndarray, n: int = 252) -> tuple[np.ndarray,
     if width < n or names == 0:
         return highs, lows
     windows = np.lib.stride_tricks.sliding_window_view(m, n, axis=1)  # names x (w-n+1) x n
-    full = ~np.isnan(windows).any(axis=2)
+    full = np.asarray(~np.isnan(windows).any(axis=2), dtype=bool)
     last = m[:, n - 1 :]
     with np.errstate(invalid="ignore"):
-        is_high = full & (last >= np.nanmax(np.where(full[..., None], windows, -np.inf), axis=2))
-        is_low = full & (last <= np.nanmin(np.where(full[..., None], windows, np.inf), axis=2))
+        is_high = np.asarray(full, dtype=bool) & np.asarray(
+            last >= np.nanmax(np.where(full[..., None], windows, -np.inf), axis=2), dtype=bool
+        )
+        is_low = np.asarray(full, dtype=bool) & np.asarray(
+            last <= np.nanmin(np.where(full[..., None], windows, np.inf), axis=2), dtype=bool
+        )
     highs[n - 1 :] = is_high.sum(axis=0)
     lows[n - 1 :] = is_low.sum(axis=0)
     return highs, lows
@@ -240,7 +247,7 @@ def historical_volatility(close: np.ndarray, n: int) -> float | None:
     return float(np.std(np.diff(np.log(c)), ddof=1) * math.sqrt(252.0))
 
 
-def flow_evidence(bars: object, ind: object | None = None, *, base_bars: int = 35) -> dict:
+def flow_evidence(bars: Any, ind: object | None = None, *, base_bars: int = 35) -> dict:
     """The flow evidence of one candidate on its last bar (design section
     4.3, rank family ``flow``). ``bars`` is a
     :class:`~stonks.strategies.examples._swing_types.Bars`; ``ind`` is

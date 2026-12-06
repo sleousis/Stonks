@@ -48,7 +48,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -172,6 +172,8 @@ def _profiles(lake: Any, tickers: Sequence[str]) -> dict[str, dict[str, Any]]:
         warn_once("profiles_failed", error=str(exc))
         return {}
     out: dict[str, dict[str, Any]] = {}
+    if not isinstance(frame, pd.DataFrame):
+        return out
     for row in frame.to_dict("records"):
         out[str(row["id"])] = row
     return out
@@ -188,10 +190,11 @@ def _fx(lake: Any, base: str, quote: str, as_of: Any) -> float | None:
     except Exception as exc:
         warn_once("fx_failed", error=str(exc))
         return None
-    if frame is None or frame.empty:
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
         return None
     for b, q, invert in ((base, quote, False), (quote, base, True)):
-        rows = frame[(frame["base_currency"] == b) & (frame["quote_currency"] == q)]
+        pick = (frame["base_currency"] == b) & (frame["quote_currency"] == q)
+        rows = cast(pd.DataFrame, frame.loc[pick.to_numpy()])
         if not rows.empty:
             rate = float(rows["rate"].iloc[-1])
             if rate > 0 and math.isfinite(rate):
@@ -208,7 +211,7 @@ def _members(lake: Any, as_of: Any) -> set[str] | None:
     except Exception as exc:
         warn_once("members_failed", error=str(exc))
         return None
-    return set(got) if got else None
+    return {str(t) for t in cast(list[str], got)} if got else None
 
 
 def _renamed(lake: Any, as_of: Any) -> set[str]:
@@ -229,7 +232,7 @@ def _renamed(lake: Any, as_of: Any) -> set[str]:
         except Exception as exc:
             warn_once("symbol_changes_failed", error=str(exc))
             frame = None
-        if frame is not None and not frame.empty:
+        if isinstance(frame, pd.DataFrame) and not frame.empty:
             known = pd.to_datetime(frame["known_at"]) <= pd.Timestamp(reach(lake, as_of))
             to = pd.to_datetime(frame["valid_to"])
             keep = known & (to >= pd.Timestamp(start)) & (to <= pd.Timestamp(day))
@@ -309,8 +312,8 @@ def _check_one(
                 ok = value >= EU_TURNOVER[want]
                 checks["eu_turnover"] = GateResult("pass" if ok else "fail", value, want)
     ipo = (profile or {}).get("ipo_date")
-    if ipo is not None and not (isinstance(ipo, float) and math.isnan(ipo)):
-        listed = np.datetime64(pd.Timestamp(ipo).date(), "D")
+    if ipo is not None and not pd.isna(ipo):
+        listed = np.datetime64(pd.Timestamp(ipo).isoformat()[:10], "D")
         days = bars.stamps[-252:].astype("datetime64[D]")
         before = int((days < listed).sum())
         inherited = before > 5 and listed > days[0]

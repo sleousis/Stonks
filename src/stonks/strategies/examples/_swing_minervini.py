@@ -128,13 +128,10 @@ def minervini_assess(
         composite[item] = "n/a"  # setup items: the report fills them from the plan
     for item in (12, 13, 14, 15, 16, 19):
         composite[item] = "unavailable"
-    sma50 = close.rolling(50, min_periods=50).mean()
-    if len(close) >= 71 and np.isfinite(sma50.iloc[-1]) and np.isfinite(sma50.iloc[-21]):
-        composite[18] = (
-            "pass"
-            if close.iloc[-1] > sma50.iloc[-1] and sma50.iloc[-1] > sma50.iloc[-21]
-            else "fail"
-        )
+    c = np.asarray(close, dtype=float)
+    sma50 = np.asarray(close.rolling(50, min_periods=50).mean(), dtype=float)
+    if len(c) >= 71 and np.isfinite(sma50[-1]) and np.isfinite(sma50[-21]):
+        composite[18] = "pass" if c[-1] > sma50[-1] and sma50[-1] > sma50[-21] else "fail"
     else:
         composite[18] = "unavailable"
     out["composite"] = GateResult("n/a", dict(sorted(composite.items())), "report only")

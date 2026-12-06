@@ -30,8 +30,9 @@ R-1940-1).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
+import numpy as np
 import pandas as pd
 
 from stonks.strategies.examples._swing_data import decision_day, reach, warn_once
@@ -75,7 +76,8 @@ def _insiders(lake: Any, ticker: str, as_of: Any, days: int) -> dict[str, Any] |
     known = accepted.where(accepted.notna(), by_filing)
     visible = (accepted.notna() & (accepted <= top)) | (accepted.isna() & (by_filing <= day))
     window = visible & (known > top - pd.Timedelta(days=days))
-    rows = rows.loc[window.to_numpy()].assign(_known=known[window].to_numpy())
+    keep = window.to_numpy()
+    rows = cast(pd.DataFrame, rows.loc[keep]).assign(_known=known.to_numpy()[keep])
     if rows.empty:
         return {"insider_buyers": 0, "insider_cluster": 0, "material_sales": False}
     owner = [
@@ -85,21 +87,29 @@ def _insiders(lake: Any, ticker: str, as_of: Any, days: int) -> dict[str, Any] |
     rows = rows.assign(_owner=owner).drop_duplicates(
         subset=["_owner", "transaction_date", "transaction_code", "shares", "price"]
     )
-    buys = rows[rows["transaction_code"] == "P"]
-    buyers = int(buys["_owner"].nunique())
+    buys = cast(pd.DataFrame, rows.loc[(rows["transaction_code"] == "P").to_numpy()])
+    buyers = len(set(buys["_owner"]))
     cluster = 0
     if not buys.empty:
-        stamps = pd.to_datetime(buys["transaction_date"]).fillna(buys["_known"])
+        traded = np.asarray(pd.to_datetime(buys["transaction_date"]), dtype="datetime64[ns]")
+        seen = np.asarray(buys["_known"], dtype="datetime64[ns]")
+        stamps = np.where(np.isnat(traded), seen, traded)
+        owners = np.asarray(buys["_owner"], dtype=object)
+        width = np.timedelta64(CLUSTER_DAYS, "D")
         for start in stamps:
-            span = (stamps >= start) & (stamps < start + pd.Timedelta(days=CLUSTER_DAYS))
-            cluster = max(cluster, int(buys.loc[span.to_numpy(), "_owner"].nunique()))
-    sales = rows[rows["transaction_code"] == "S"]
-    value = pd.to_numeric(sales.get("value"), errors="coerce")
-    if value is None or value.isna().all():
-        value = pd.to_numeric(sales["shares"], errors="coerce") * pd.to_numeric(
-            sales["price"], errors="coerce"
-        )
-    material = bool(value.fillna(0).abs().sum() >= MATERIAL_SALES_USD) or bool(
+            span = (stamps >= start) & (stamps < start + width)
+            cluster = max(cluster, len(set(owners[span])))
+    sales = cast(pd.DataFrame, rows.loc[(rows["transaction_code"] == "S").to_numpy()])
+
+    def _nums(col: str) -> np.ndarray:
+        if col not in sales:
+            return np.full(len(sales), np.nan)
+        return np.asarray(pd.to_numeric(sales[col], errors="coerce"), dtype=float)
+
+    value = _nums("value")
+    if np.isnan(value).all():
+        value = _nums("shares") * _nums("price")
+    material = bool(np.nansum(np.abs(value)) >= MATERIAL_SALES_USD) or bool(
         sales["_owner"].nunique() >= 3
     )
     return {"insider_buyers": buyers, "insider_cluster": cluster, "material_sales": material}

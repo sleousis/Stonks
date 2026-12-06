@@ -35,7 +35,8 @@ design section 4.3).
     GLD is reported only.
 
   The score is the mean of the available items (equal weights, an
-  assumption). The exposure level sits on a ``ramp_step`` grid. It falls
+  assumption). The exposure level is the score rounded to a
+  ``ramp_step`` grid. It falls
   at once to the score's level and rises one step only after the score
   held at or above the next level for ``ramp_sessions`` sessions
   (R-16-1: gradual restore once the improvement is confirmed). The ramp
@@ -161,11 +162,13 @@ def market_classic_values() -> dict[str, Any]:
 
 
 def _ema(values: np.ndarray, span: int) -> np.ndarray:
-    return pd.Series(values).ewm(span=span, adjust=False, ignore_na=True).mean().to_numpy(float)
+    return np.asarray(
+        pd.Series(values).ewm(span=span, adjust=False, ignore_na=True).mean(), dtype=float
+    )
 
 
 def _sma(values: np.ndarray, n: int) -> np.ndarray:
-    return pd.Series(values).rolling(n, min_periods=n).mean().to_numpy(float)
+    return np.asarray(pd.Series(values).rolling(n, min_periods=n).mean(), dtype=float)
 
 
 def _tri(good: np.ndarray, bad: np.ndarray, known: np.ndarray) -> np.ndarray:
@@ -229,7 +232,7 @@ def _matrix_items(m: np.ndarray, w: int, breadth_low: float, breadth_high: float
         counted = np.isfinite(hi).sum(axis=0)
         net = (m >= hi).sum(axis=0) - (m <= lo).sum(axis=0)
     net = np.where(counted > 0, net, np.nan).astype(float)
-    nhnl5 = pd.Series(net).rolling(5, min_periods=5).sum().to_numpy(float)
+    nhnl5 = np.asarray(pd.Series(net).rolling(5, min_periods=5).sum(), dtype=float)
     out["nh_nl"] = _tail(_tri(nhnl5 > 0, nhnl5 < 0, np.isfinite(nhnl5)), w)
     raw["nh_nl_5d"] = _tail(nhnl5, w)
 
@@ -309,7 +312,7 @@ def _label(value: float) -> str:
 def exposure_ramp(score: np.ndarray, step: float, sessions: int) -> np.ndarray:
     """The exposure level per session (R-16-1). ``score`` is the evidence
     score per session (NaN: no evidence, read as 1). The level of a score
-    is its floor on the ``step`` grid. Exposure falls at once to a lower
+    is the nearest point of the ``step`` grid. Exposure falls at once to a lower
     level and rises one step after the level stayed at or above the next
     step for ``sessions`` sessions in a row."""
     out = np.empty(len(score))
@@ -320,7 +323,7 @@ def exposure_ramp(score: np.ndarray, step: float, sessions: int) -> np.ndarray:
     def level(x: float) -> float:
         if not math.isfinite(x):
             return 1.0
-        return min(1.0, math.floor(x / step + 1e-9) * step)
+        return min(1.0, max(0.0, round(x / step) * step))
 
     cur = level(float(score[0]))
     run = 0
@@ -503,5 +506,5 @@ class _quiet:
         self._cm.__enter__()
         warnings.simplefilter("ignore", category=RuntimeWarning)
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(self, *exc: Any) -> None:
         self._cm.__exit__(*exc)
