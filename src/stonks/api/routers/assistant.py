@@ -306,18 +306,20 @@ def warm_model(
 
 
 @router.get(
-    "/model/switches", response_model=list[SwitchView], operation_id="listAssistantModelSwitches"
+    "/model/switches",
+    response_model=Page[SwitchView],
+    operation_id="listAssistantModelSwitches",
 )
 def list_switches(
     services: ServicesDep,
     principal: PrincipalDep,
+    page: PageDep,
     since: Annotated[
         datetime | None, Query(description="Only switches asked for since then.")
     ] = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 20,
-) -> list[SwitchView]:
+) -> Page[SwitchView]:
     """Your recent switches, newest first: what happened while you were away."""
-    return services.assistant_models.list_switches(principal, since=since, limit=limit)
+    return services.assistant_models.list_switches(principal, since=since, window=page)
 
 
 @router.get(

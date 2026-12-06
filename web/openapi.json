@@ -20714,6 +20714,37 @@
         "title": "Page[SubscriptionView]",
         "type": "object"
       },
+      "Page_SwitchView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SwitchView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[SwitchView]",
+        "type": "object"
+      },
       "Page_TickRun_": {
         "properties": {
           "items": {
@@ -40568,14 +40599,32 @@
             }
           },
           {
+            "description": "page size",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 20,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
               "type": "integer"
             }
           }
@@ -40585,11 +40634,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/SwitchView"
-                  },
-                  "title": "Response Listassistantmodelswitches",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Page_SwitchView_"
                 }
               }
             },
