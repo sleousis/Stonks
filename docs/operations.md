@@ -113,6 +113,8 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
 | `health`: checks, and opens or clears the operational halt | every 4 hours | none |
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
+| `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
+| `restore_drill`: restore the newest copy from the bucket into a scratch folder, timed against the RTO; runs when the last drill is 30 days old, skips while off-machine backup is off | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
@@ -339,6 +341,64 @@ uv run stonks backup prune
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
 `stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
+
+### Backups off the machine
+
+A backup on the same disk is lost with the disk. With `[backup.offsite]` on, the `offsite_backup` job sends an encrypted copy of the newest backup to a bucket each night at 05:45 UTC, after the 05:00 backup. Any S3-compatible bucket works: Backblaze B2 or Cloudflare R2 cost cents a month at this size.
+
+**Recovery targets.**
+
+| Target | Value | How Stonks meets it |
+|---|---|---|
+| Recovery point objective (RPO) | 24 hours: at most one day of data is lost | One backup a night, sent off the machine the same night. `stonks health` fails when the newest copy in the bucket is older than 48 hours (`stale_hours`). |
+| Recovery time objective (RTO) | 4 hours: the app runs again within 4 hours of a lost machine | The monthly restore drill times a full download, decrypt, verify, restore and check, and fails when it takes longer than 4 hours. |
+
+```mermaid
+flowchart LR
+  A["backup job<br/>05:00"] --> L[("local backups")]
+  L --> O["offsite_backup job<br/>05:45"]
+  O -->|"tar, AES-GCM with STONKS_BACKUP_KEYS"| B[("bucket<br/>B2 or R2")]
+  B --> D["restore_drill<br/>monthly"]
+  D --> R["drills.jsonl<br/>time against RTO"]
+```
+
+**Set it up.**
+
+1. Make a private bucket, and a key that can read, write, list and delete in that bucket only.
+2. Make the backup key: `uv run stonks backup offsite keygen`. Put the line in `.env` and in your password manager. Without it the copies cannot be opened. Keep `STONKS_SECRET_KEYS` in the password manager too: a restored state database needs it to open broker credentials.
+3. Put the bucket key in `.env` as `STONKS_OFFSITE_ACCESS_KEY_ID` and `STONKS_OFFSITE_SECRET_ACCESS_KEY`. Keys never go in TOML.
+4. Turn it on in your local config:
+
+```toml
+[backup.offsite]
+enabled = true
+endpoint_url = "https://s3.eu-central-003.backblazeb2.com"   # R2: https://<account id>.r2.cloudflarestorage.com
+bucket = "my-stonks-backups"
+region = "eu-central-003"                                     # R2: "auto"
+# retention: 7 daily, 4 weekly, 12 monthly copies, as for local backups
+```
+
+5. Send the first copy now and run a drill: `uv run stonks backup offsite push`, then `uv run stonks backup offsite drill`.
+
+| Task | Command |
+|---|---|
+| Send the newest backup now | `uv run stonks backup offsite push` |
+| What is in the bucket | `uv run stonks backup offsite list` |
+| Age of the newest copy, last drills | `uv run stonks backup offsite status` |
+| Restore drill into a scratch folder | `uv run stonks backup offsite drill [--keep]` |
+| Get a copy back for a real restore | `uv run stonks backup offsite fetch --to D:\restore`, then `uv run stonks backup restore <folder> --data-dir <new folder>` |
+
+How it works:
+
+- A copy is one object `stonks/<backup id>.tar.sbk`: the backup folder as a tar stream, sealed in 4 MiB chunks with AES-GCM under a fresh data key, which the backup key wraps. A chunk that is changed, moved or cut off fails to open. Nothing but the backup time is readable in the bucket.
+- `push` reads only the backups folder, so it runs while the app holds the lake. It checks the local backup again before sending, sends nothing the bucket already has, and prunes the bucket by `[backup.offsite.retention]`. A failed push keeps every local backup and is written to `<backups>/offsite/status.json`.
+- `stonks health` (and the scheduled health job) shows `offsite_backup`: the age of the newest copy against the RPO. It reads the status file, never the network, and never stops trading. The status page shows "Backups off the machine".
+- The `restore_drill` job checks each Sunday and runs when the last drill is 30 days old (`drill_every_days`). It never touches the live data, and appends each result, passed or failed, with its time per step, to `<backups>/offsite/drills.jsonl`. A failed drill fails the job, which alerts.
+- To change the backup key, put the new one first in `STONKS_BACKUP_KEYS` and keep the old one after it until the old copies have aged out of the bucket.
+- On B2, set the bucket's lifecycle to keep only the last version of each file, or deleted copies keep costing space.
+- The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead.
+
+Full restore steps after a lost machine: [runbooks/restore.md](runbooks/restore.md#from-the-bucket-after-a-lost-machine).
 
 ## Full backfill
 

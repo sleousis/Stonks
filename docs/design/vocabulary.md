@@ -102,6 +102,18 @@ A job is work Stonks does in the background: a lab run, a backtest, a data updat
 | All jobs | Opens the Jobs page. |
 | Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
 
+## Backup words
+
+| Words people see | Meaning |
+|---|---|
+| Backup | The nightly copy of the lake, the state database and the artifacts, on this machine. |
+| Backup off the machine | An encrypted copy of the newest backup in a cloud bucket (B2 or R2) or on another disk. Never "cloud sync" or "offsite". |
+| Backups off the machine (status page) | The age of the newest copy in the bucket: current, more than a day old, or too old. |
+| Restore drill | A practice restore from the bucket into a scratch folder, timed. It never touches the live data. |
+| Backup key | The key that encrypts the copies off the machine (`STONKS_BACKUP_KEYS`). Without it they cannot be opened. |
+| Recovery point (RPO) | How much data a restore may lose: 24 hours. |
+| Recovery time (RTO) | How long a restore after a lost machine may take: 4 hours. |
+
 ## Roles
 
 The Add person form shows one line per role. Trader is chosen first.

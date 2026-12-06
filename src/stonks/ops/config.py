@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class BackupRetention(BaseModel):
@@ -20,9 +21,59 @@ class BackupRetention(BaseModel):
     monthly: int = Field(default=12, ge=0)
 
 
+class OffsiteConfig(BaseModel):
+    """``[backup.offsite]``: an encrypted copy of the newest backup in a
+    bucket off the machine (REQ-OPS-BAK-13, docs/operations.md).
+
+    Nothing here is secret. The bucket keys come from
+    ``STONKS_OFFSITE_ACCESS_KEY_ID`` and ``STONKS_OFFSITE_SECRET_ACCESS_KEY``,
+    the encryption key from ``STONKS_BACKUP_KEYS``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    #: The object store kind (``stonks.ops.offsite.stores``): ``s3`` for any
+    #: S3-compatible bucket (Backblaze B2, Cloudflare R2), ``folder`` for a
+    #: mounted disk or network share.
+    store: str = Field(default="s3", min_length=1, max_length=40)
+    #: The S3 endpoint, for example ``https://s3.eu-central-003.backblazeb2.com``
+    #: (B2) or ``https://<account id>.r2.cloudflarestorage.com`` (R2).
+    endpoint_url: str | None = Field(default=None, pattern=r"^https?://\S+$")
+    bucket: str | None = Field(default=None, min_length=3, max_length=63)
+    #: ``auto`` suits R2; B2 takes the region in its endpoint (``eu-central-003``).
+    region: str = Field(default="auto", min_length=1, max_length=40)
+    #: Key prefix inside the bucket, so one bucket can hold other things.
+    prefix: str = Field(default="stonks/", max_length=200, pattern=r"^([A-Za-z0-9._-]+/)*$")
+    #: The folder for the ``folder`` store.
+    path: Path | None = None
+    #: Which copies the bucket keeps, the same rules as local backups.
+    retention: BackupRetention = Field(default_factory=BackupRetention)
+    #: Recovery point objective: at most this much data may be lost.
+    rpo_hours: float = Field(default=24.0, gt=0)
+    #: Health fails when the newest copy in the bucket is older than this.
+    stale_hours: float = Field(default=48.0, gt=0)
+    #: Recovery time objective: the app is back within this after a lost machine.
+    rto_hours: float = Field(default=4.0, gt=0)
+    #: The restore drill job runs when the last drill is at least this old.
+    drill_every_days: int = Field(default=30, ge=1, le=366)
+
+    @model_validator(mode="after")
+    def _store_settings(self) -> Self:
+        if not self.enabled:
+            return self
+        if self.store == "s3" and not self.bucket:
+            raise ValueError("[backup.offsite] store 's3' needs a bucket")
+        if self.store == "folder" and self.path is None:
+            raise ValueError("[backup.offsite] store 'folder' needs a path")
+        if self.stale_hours < self.rpo_hours:
+            raise ValueError("[backup.offsite] stale_hours must be at least rpo_hours")
+        return self
+
+
 class BackupConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Where local backups go. None: a ``backups`` folder next to the lake.
     dir: Path | None = None
     retention: BackupRetention = Field(default_factory=BackupRetention)
+    offsite: OffsiteConfig = Field(default_factory=OffsiteConfig)

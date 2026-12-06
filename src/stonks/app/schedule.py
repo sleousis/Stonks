@@ -88,8 +88,8 @@ class RunNowView(BaseModel):
 
 #: Why a job has nothing to do on this install: the intraday engine is off,
 #: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, or no strategy learns from data.
-#: The job still fires and skips. The console groups it apart and offers no
+#: broker, no broker connection exists, no strategy learns from data, or
+#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
 #: Run now.
 JobOffReason = Literal[
     "engine_off",
@@ -98,7 +98,11 @@ JobOffReason = Literal[
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "offsite_off",
 ]
+
+#: Jobs that need ``[backup.offsite]`` on.
+_OFFSITE_ACTIONS = frozenset({"offsite_backup", "restore_drill"})
 
 #: Jobs that act only on portfolios at a broker or past the simulated stage.
 _LIVE_ACTIONS = frozenset(
@@ -447,6 +451,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
+            return "offsite_off"
         return None
 
     def _outside_runs(self, jobs: list[ScheduledJobView], limit: int) -> list[ScheduledRunView]:

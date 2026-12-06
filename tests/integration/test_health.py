@@ -189,3 +189,32 @@ def test_freshness_across_the_thanksgiving_weekend(state, tmp_path, last_bar, ok
     finally:
         lake.close()
     assert _by_name(report)["freshness:AAPL.US"].ok is ok
+
+
+def test_offsite_backup_check_only_when_turned_on(state, lake_trending, tmp_path):
+    """REQ-OPS-BAK-13: an off-machine copy older than 48 hours fails health,
+    and never opens the operational halt."""
+    import json
+
+    from stonks.config import Settings
+    from stonks.ops.config import OffsiteConfig
+    from stonks.production.halts import OPERATIONAL_CHECKS
+
+    settings = Settings()
+    settings.backup = settings.backup.model_copy(update={"dir": tmp_path / "backups"})
+    off = check_health(state, lake_trending, UNIVERSE, HealthConfig(), now=NOW, settings=settings)
+    assert "offsite_backup" not in _by_name(off)
+
+    settings.backup = settings.backup.model_copy(
+        update={"offsite": OffsiteConfig(enabled=True, store="folder", path=tmp_path / "b")}
+    )
+    status = tmp_path / "backups" / "offsite" / "status.json"
+    status.parent.mkdir(parents=True)
+    newest = (NOW - timedelta(hours=50)).isoformat()
+    status.write_text(json.dumps({"newest_id": "stonks-x", "newest_created_at": newest}))
+    report = check_health(
+        state, lake_trending, UNIVERSE, HealthConfig(), now=NOW, settings=settings
+    )
+    check = _by_name(report)["offsite_backup"]
+    assert not check.ok and "50.0h old" in check.detail
+    assert "offsite_backup" not in OPERATIONAL_CHECKS

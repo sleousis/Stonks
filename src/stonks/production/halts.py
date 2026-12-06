@@ -399,13 +399,14 @@ def run_health(
     now: datetime | None = None,
     *,
     actor: str = HEALTH_ACTOR,
+    settings: Any | None = None,
 ) -> HealthReport:
     """:func:`check_health`, then :func:`sync_operational_halt` on its
     report (as ``actor``), with :func:`halt_health_check` appended. Only
     trusted entry points run it: the scheduled health job, ``stonks
     health`` and the admin route. Reads use :func:`read_health`. Without
     the halt table this is ``check_health`` alone."""
-    report = check_health(state, lake, universe, config, now=now)
+    report = check_health(state, lake, universe, config, now=now, settings=settings)
     if not halts_enabled(state):
         return report
     sync_operational_halt(state, report, actor=actor)
@@ -419,10 +420,12 @@ def read_health(
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
+    *,
+    settings: Any | None = None,
 ) -> HealthReport:
     """:func:`check_health` plus :func:`halt_health_check`, read-only: it
     never opens or clears a halt, whatever tickers it is asked about."""
-    report = check_health(state, lake, universe, config, now=now)
+    report = check_health(state, lake, universe, config, now=now, settings=settings)
     if not halts_enabled(state):
         return report
     halt_check = halt_health_check(state, report.checked_at.date())

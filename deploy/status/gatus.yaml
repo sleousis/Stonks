@@ -215,6 +215,7 @@ endpoints:
       - "[BODY].components.reconcile.state != down"
       - "[BODY].components.state_db.state != down"
       - "[BODY].components.backups.state != down"
+      - "[BODY].components.offsite_backups.state != down"
     alerts:
       - type: telegram
         success-threshold: 5
@@ -427,6 +428,13 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
       - "[BODY].components.backups.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Backups off the machine"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.offsite_backups.state == any(up, degraded, unknown, off)"
 
   # This page's own published route (port 8443). It does not depend on the
   # app, so a failure here means Tailscale or Funnel.

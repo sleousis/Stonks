@@ -532,6 +532,8 @@ When the power comes back:
 
 A backup on the same disk is not a backup. A dead SSD, a theft or a fire takes both copies.
 
+- Without Docker (the local PC install), turn on `[backup.offsite]`: see [operations.md](operations.md#backups-off-the-machine).
+
 - Use the `backup` profile (restic, encrypted) with a cloud bucket, as in [6. Backups](#6-backups). B2 or R2 cost cents a month at this size.
 - Or back up to another machine, for example `RESTIC_REPOSITORY=sftp:user@nas:/backups/stonks` or a restic REST server.
 - Test a restore now and then: `./backup/restore-test.sh`. The crontab runs it monthly.
@@ -670,6 +672,10 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
 
 DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version runs well.
+
+### Off-machine copies
+
+The nightly backup lands on the same disk. Turn on the encrypted copy to a B2 or R2 bucket, with its monthly restore drill: [operations.md](operations.md#backups-off-the-machine). Recovery targets: at most 24 hours of data lost, the app back within 4 hours.
 
 ### 6. Phone access with Tailscale
 
