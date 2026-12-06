@@ -10,6 +10,7 @@ import type { Page, ShadowPnlSummary, StrategySummary } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { StrategiesPage, asView } from './strategies.page';
 
 function strategy(id: string, status: StrategySummary['status'], cls: string): StrategySummary {
@@ -288,8 +289,13 @@ describe('StrategiesPage', () => {
     expect(row('momentum-v3').querySelectorAll('app-status-pill').length).toBe(1);
     // Approved without a passing check: a quiet tag, never an orange warning (F15).
     expect(row('momentum-v3').textContent).toContain('Approved');
-    expect(row('momentum-v3').textContent).toContain('by override');
+    // The override tag waits in the row detail, one pill in the row.
+    expect(row('momentum-v3').textContent).not.toContain('by override');
+    row('momentum-v3').querySelector<HTMLButtonElement>('button.row-toggle')!.click();
+    await settle();
+    expect(el.querySelector('tr.detail-row')?.textContent).toContain('Approved by override');
     expect(row('momentum-v3').querySelector('[data-tone="warn"]')).toBeNull();
+    expect(auditTable(el)).toEqual([]);
     expect(row('buyhold-spy').textContent).toContain('Needs more data');
   });
 
