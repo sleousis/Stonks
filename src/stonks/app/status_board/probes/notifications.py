@@ -7,6 +7,7 @@ from datetime import datetime
 
 from stonks.app.status_board.probes._common import delivery_result, recent_deliveries
 from stonks.app.status_board.registry import ProbeEnv, ProbeResult, status_probe
+from stonks.telegram.settings import bot_configured
 
 
 def _channel(env: ProbeEnv, channel: str) -> ProbeResult:
@@ -32,7 +33,6 @@ def push(env: ProbeEnv) -> ProbeResult:
 @status_probe("telegram", name="Telegram bot", group="notifications", order=51)
 def telegram(env: ProbeEnv) -> ProbeResult:
     """The hosted bot's last good poll, then its recent sends."""
-    from stonks.telegram.settings import bot_configured
 
     service = env.services.telegram
     if not service.config.enabled or not bot_configured():

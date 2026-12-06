@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import time
 
+from stonks.app.status_board.probes._common import parse_time
 from stonks.app.status_board.registry import ProbeEnv, ProbeResult, status_probe
+from stonks.ops import backup as backup_store
+from stonks.store import state as state_store
 
 
 @status_probe("state_db", name="State database", group="platform", order=70, on_error="down")
 def state_db(env: ProbeEnv) -> ProbeResult:
     """A timed ``SELECT 1`` and the slow queries the app logged lately."""
-    from stonks.store import state as state_store
 
     started = time.monotonic()
     with env.services.context.state() as state:
@@ -35,13 +37,11 @@ def state_db(env: ProbeEnv) -> ProbeResult:
 )
 def backups(env: ProbeEnv) -> ProbeResult:
     """The newest backup under the configured folder."""
-    from stonks.app.status_board.probes._common import parse_time
-    from stonks.ops.backup import configured_target
 
     jobs = env.services.schedule.overview(limit=1).jobs
     if not any(j.action == "backup" and not j.off_reason for j in jobs):
         return ProbeResult("off", "Scheduled backups are off.")
-    refs = configured_target(env.settings).list()
+    refs = backup_store.configured_target(env.settings).list()
     newest = parse_time(refs[0].created_at) if refs else None
     if newest is None:
         # a fresh install before its first scheduled backup

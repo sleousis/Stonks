@@ -62,10 +62,14 @@ def probe_token(auth, settings) -> str:
     return _token(auth, settings, "status@example.com", Role.ADMIN, ["status_probe"])
 
 
-def test_the_status_token_reads_the_components_quickly(http, probe_token):
+def test_the_status_token_reads_the_components_quickly(app, http, probe_token):
+    # The app's own first-request costs (imports, middleware) are not the
+    # board's: pay them on another route first.
+    assert http.get("/api/health").status_code == 200
+    budget = app.state.services.context.base_settings.status_board.response_budget_seconds
     started = time.monotonic()
     resp = http.get("/api/status/components", headers=_h(probe_token))
-    assert time.monotonic() - started < 3.0
+    assert time.monotonic() - started < budget + 2.0
     assert resp.status_code == 200
     body = resp.json()
     assert body["overall"] in ("up", "degraded", "down")

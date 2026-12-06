@@ -5,8 +5,10 @@ Never a halt reason, a portfolio, a person or an amount.
 
 from __future__ import annotations
 
-from stonks.app.status_board.probes._common import in_session, parse_time, trading_seconds
+from stonks.app.status_board.probes._common import in_session, late_seconds, parse_time
 from stonks.app.status_board.registry import ProbeEnv, ProbeResult, status_probe
+from stonks.production import broker_health
+from stonks.production import halts as halt_store
 
 
 @status_probe("tick", name="Daily tick", group="trading", order=40)
@@ -25,7 +27,12 @@ def tick(env: ProbeEnv) -> ProbeResult:
         if since > env.settings.production.health.stuck_tick_minutes * 60:
             return ProbeResult("down", "The daily tick looks stuck.")
         return ProbeResult("up", "The daily tick is running now.")
-    late = trading_seconds(started, env.now, env.config.calendar) if started else 0.0
+    cfg = env.config
+    late = (
+        late_seconds(started, env.now, cfg.calendar, over=cfg.tick_late_hours * 3600)
+        if started
+        else 0.0
+    )
     if late > 2 * env.config.tick_late_hours * 3600:
         return ProbeResult("down", "No daily tick has run for two trading days.")
     if status == "error":
@@ -40,10 +47,13 @@ def tick(env: ProbeEnv) -> ProbeResult:
 @status_probe("halts", name="Trading safety halts", group="trading", order=41)
 def halts(env: ProbeEnv) -> ProbeResult:
     """Halts in force today. Never down: a halt is the system working."""
-    from stonks.production.halts import halts_enabled, list_halts
 
     with env.services.context.state() as state:
-        active = list_halts(state, on=env.now.date()) if halts_enabled(state) else []
+        active = (
+            halt_store.list_halts(state, on=env.now.date())
+            if halt_store.halts_enabled(state)
+            else []
+        )
     if active:
         return ProbeResult("degraded", "Some trading is paused by a safety halt.")
     return ProbeResult("up", "No safety halt is in force.")
@@ -53,10 +63,9 @@ def halts(env: ProbeEnv) -> ProbeResult:
 def broker(env: ProbeEnv) -> ProbeResult:
     """The IB Gateways the broker health job checks. Down only while the
     market is open: outside it the broker's own resets are expected."""
-    from stonks.production.broker_health import gateway_statuses
 
     with env.services.context.state() as state:
-        gateways = gateway_statuses(state)
+        gateways = broker_health.gateway_statuses(state)
     if not gateways:
         if env.settings.brokers.kind == "simulated":
             return ProbeResult("off", "Orders go to the simulated broker.")
@@ -99,7 +108,12 @@ def reconcile(env: ProbeEnv) -> ProbeResult:
     oldest = min(
         (t for _, at in newest.values() if (t := parse_time(at)) is not None), default=None
     )
-    late = trading_seconds(oldest, env.now, env.config.calendar) if oldest else 0.0
+    cfg = env.config
+    late = (
+        late_seconds(oldest, env.now, cfg.calendar, over=cfg.reconcile_late_hours * 3600)
+        if oldest
+        else 0.0
+    )
     if late > env.config.reconcile_late_hours * 3600:
         return ProbeResult("degraded", "A live book has not been checked lately.")
     return ProbeResult("up", "Live books match the broker.")

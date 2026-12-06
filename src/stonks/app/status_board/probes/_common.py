@@ -64,6 +64,16 @@ def trading_seconds(start: datetime, end: datetime, calendar: str) -> float:
     return total
 
 
+def late_seconds(start: datetime, end: datetime, calendar: str, *, over: float) -> float:
+    """``trading_seconds``, read only when it can matter: trading time is
+    never longer than clock time, so below ``over`` seconds of clock time
+    the clock time is returned and no calendar is built."""
+    plain = max(0.0, (end - start).total_seconds())
+    if plain <= over:
+        return plain
+    return trading_seconds(start, end, calendar)
+
+
 def in_session(now: datetime, calendar: str) -> bool:
     """True while ``calendar``'s market is open at ``now``. When the
     calendar cannot be read, True on weekdays, so an outage still shows."""

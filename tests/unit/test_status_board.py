@@ -393,6 +393,19 @@ def test_trading_seconds_falls_back_to_weekdays_for_an_unknown_calendar():
     assert _common.trading_seconds(friday, monday, "NOPE") == 4 * 3600
 
 
+def test_late_seconds_builds_no_calendar_while_not_late(monkeypatch):
+    def boom(*args: Any) -> float:
+        raise AssertionError("calendar read")
+
+    monkeypatch.setattr(_common, "trading_seconds", boom)
+    start = NOW - timedelta(hours=2)
+    assert _common.late_seconds(start, NOW, "XNYS", over=26 * 3600) == 2 * 3600
+    monkeypatch.undo()
+    thursday = datetime(2026, 12, 24, 22, 0, tzinfo=UTC)
+    monday = datetime(2026, 12, 28, 2, 0, tzinfo=UTC)
+    assert _common.late_seconds(thursday, monday, "XNYS", over=3600) == 4 * 3600
+
+
 def test_in_session_follows_the_exchange_calendar():
     assert _common.in_session(IN_SESSION, "XNYS")
     assert not _common.in_session(NOW, "XNYS")

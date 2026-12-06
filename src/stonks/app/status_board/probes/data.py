@@ -7,7 +7,7 @@ import re
 import time
 from datetime import timedelta
 
-from stonks.app.status_board.probes._common import parse_time, trading_seconds
+from stonks.app.status_board.probes._common import late_seconds, parse_time
 from stonks.app.status_board.registry import ProbeEnv, ProbeResult, status_probe
 
 #: The vendor's newest ingest runs that the vendor rule reads.
@@ -165,7 +165,9 @@ def ingest(env: ProbeEnv) -> ProbeResult:
         return ProbeResult("off", "No daily prices ingest has run yet.")
     ran = parse_time(good["started_at"])
     cfg = env.config
-    late = trading_seconds(ran, env.now, cfg.calendar) if ran else 0.0
+    late = (
+        late_seconds(ran, env.now, cfg.calendar, over=cfg.ingest_late_hours * 3600) if ran else 0.0
+    )
     if late > cfg.ingest_down_hours * 3600:
         return ProbeResult("down", "The daily prices are more than two trading days old.")
     if str(finished[0]["status"]) == "failed":
