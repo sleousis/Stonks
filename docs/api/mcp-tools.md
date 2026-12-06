@@ -68,6 +68,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_market_breadth`](#get_market_breadth) | read | no |
 | [`get_model_calibration`](#get_model_calibration) | read | no |
 | [`get_model_version_history`](#get_model_version_history) | read | no |
+| [`get_my_quotas`](#get_my_quotas) | read | no |
 | [`get_my_risk_limits`](#get_my_risk_limits) | read | no |
 | [`get_news`](#get_news) | read | no |
 | [`get_notification_preferences`](#get_notification_preferences) | read | no |
@@ -147,6 +148,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_screens`](#list_screens) | read | no |
 | [`list_shadow_decisions`](#list_shadow_decisions) | read | no |
 | [`list_shadow_pnl`](#list_shadow_pnl) | read | no |
+| [`list_signups`](#list_signups) | read | no |
 | [`list_sources`](#list_sources) | read | no |
 | [`list_statement_flags`](#list_statement_flags) | read | no |
 | [`list_strategies`](#list_strategies) | read | no |
@@ -701,6 +703,17 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `strategy_id` | string | yes |  |  |
+
+### `get_my_quotas`
+
+Your use today against your limits: lab runs, data credits,
+alerts, assistant messages, data exports, portfolios and strategy
+follows. A null limit means
+none.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
 
 ### `get_my_risk_limits`
 
@@ -1606,6 +1619,20 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `since` | date \| null | no | `null` | YYYY-MM-DD; first day to include |
 | `limit` | integer | no | `50` | page size |
+| `offset` | integer | no | `0` | rows to skip |
+
+### `list_signups`
+
+Admins: the accounts people made by signing up, with when they
+signed up, whether their email is confirmed and whether they wait
+for approval. Needs users.read.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `approval` | "pending" \| "approved" \| null | no | `null` | pending: only accounts waiting for an admin |
+| `limit` | integer | no | `100` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
 ### `list_sources`

@@ -102,6 +102,7 @@ class DeliveryWorker:
     def run_once(self) -> WorkerStats:
         now = self._clock()
         stats = WorkerStats()
+        stats.sent += self._account_emails(now)
         rows = self._claim(now)
         if not rows:
             return stats
@@ -140,6 +141,22 @@ class DeliveryWorker:
                 message = Message.digest(user_id, len(group), ttl)
             self._deliver(group, message, now, stats)
         return stats
+
+    def _account_emails(self, now: datetime) -> int:
+        """Account emails (sign-up, reset) ride on the same pass, through
+        the email channel's SMTP transport (``stonks.signup.mailer``)."""
+        from stonks.notify.smtp import EmailChannel
+        from stonks.signup.mailer import deliver_account_emails, env_box
+
+        email = self._channels.get("email")
+        if not isinstance(email, EmailChannel):
+            return 0
+
+        try:
+            return deliver_account_emails(self._state, email, env_box(), now=now)
+        except Exception as exc:  # never block notifications on account mail
+            _log.error("notify.worker.account_emails_failed", error_type=type(exc).__name__)
+            return 0
 
     # ---- claiming ---------------------------------------------------------------
 

@@ -31,6 +31,12 @@ PUBLIC_UNSAFE = {
     ("POST", "/api/auth/mfa/enrol"),
     ("POST", "/api/auth/mfa/enrol/confirm"),
     ("POST", "/api/auth/mfa/verify"),
+    # Open sign-up: no principal exists yet (docs/design/open-signup.md 8.5).
+    ("POST", "/api/auth/signup"),
+    ("POST", "/api/auth/signup/verify"),
+    ("POST", "/api/auth/signup/resend"),
+    ("POST", "/api/auth/password/forgot"),
+    ("POST", "/api/auth/password/reset"),
 }
 
 

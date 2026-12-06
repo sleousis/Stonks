@@ -349,6 +349,15 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@register_action("account_cleanup")
+def account_cleanup_action(ctx: RunContext) -> JobOutcome:
+    """Open sign-up housekeeping: unconfirmed accounts, expired exports,
+    old rate-limit rows and spent links."""
+    from stonks.signup.cleanup import run_cleanup
+
+    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
 @register_action("screen_alerts")
 def screen_alerts_action(ctx: RunContext) -> JobOutcome:
     """Every due screen alert of every person, run in this process on the

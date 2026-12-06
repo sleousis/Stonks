@@ -14,6 +14,14 @@ import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { LoginPage } from './login.page';
 
+const SIGNUP_OPEN = {
+  mode: 'open',
+  email_available: true,
+  captcha: { provider: 'none', site_key: null },
+  versions: { terms: 1, privacy: 1, risk: 1 },
+  password: { min: 12, max: 256 },
+};
+
 describe('LoginPage', () => {
   let fixture: ComponentFixture<LoginPage>;
   let controller: HttpTestingController;
@@ -37,7 +45,11 @@ describe('LoginPage', () => {
     navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    // The sign-up mode for the line under the ticket: answered where a test cares.
+    for (const req of controller.match('/api/auth/signup')) req.flush(SIGNUP_OPEN);
+    controller.verify();
+  });
 
   function render(inputs: { step?: string; next?: string } = {}) {
     fixture = TestBed.createComponent(LoginPage);
@@ -106,9 +118,9 @@ describe('LoginPage', () => {
 
   it('says how to get a forgotten password back, and after two wrong tries (FR-19)', async () => {
     const el = render();
-    expect(el.querySelector('.forgot')?.textContent).toBe(
-      'Forgot your password? Ask your admin to reset it.',
-    );
+    const forgot = el.querySelector<HTMLAnchorElement>('a.forgot')!;
+    expect(forgot.textContent?.trim()).toBe('Forgot your password?');
+    expect(forgot.getAttribute('href')).toBe('/password/forgot');
     for (let i = 0; i < 2; i++) {
       type(el, '#login-email', 'ann@example.com');
       type(el, '#login-password', 'nope');
@@ -120,7 +132,7 @@ describe('LoginPage', () => {
       await settle();
     }
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
-      'Forgot your password? Ask your admin to reset it.',
+      'Forgot your password? Use the link below to reset it.',
     );
   });
 
@@ -140,12 +152,90 @@ describe('LoginPage', () => {
     const el = render({ next: '/lab' });
     // F26: the ticket head holds the title and a neutral stamp.
     expect(el.querySelector('.card-head h1')?.textContent?.trim()).toBe('Sign in');
-    expect(el.querySelector('.door-stamp')?.textContent?.trim()).toBe('Private');
+    expect(el.querySelector('.door-stamp')?.textContent?.trim()).toBe('Account');
     // F27: signing in moves no money, so no PAPER or LIVE stamp.
     expect(el.querySelector('app-mode-stamp')).toBeNull();
-    // F106: one sign-in design, so no "About Stonks" loop.
+    // Open sign-up (REQ-ACCT-SIGNUP-3, L4): the one link under the ticket is sign-up.
+    const link = el.querySelector<HTMLAnchorElement>('.foot a')!;
+    expect(link.textContent?.trim()).toBe('New here? Create an account');
+    expect(link.getAttribute('href')).toBe('/signup');
+    expect(el.textContent).not.toContain('No public sign-up');
+    expect(el.textContent).not.toContain('private');
+  });
+
+  it('says to ask an admin, with no sign-up link, when sign-up is closed (D3)', async () => {
+    const el = render();
+    (await nextRequest(controller, '/api/auth/signup')).flush({ ...SIGNUP_OPEN, mode: 'closed' });
+    await settle();
     expect(el.querySelector('.foot a')).toBeNull();
-    expect(el.querySelector('.foot')?.textContent).toContain('No public sign-up.');
+    expect(el.querySelector('.foot')?.textContent?.trim()).toBe('Need an account? Ask an admin.');
+  });
+
+  it('after a correct password, says the email is not confirmed and offers a new link (D15)', async () => {
+    const el = render();
+    type(el, '#login-email', 'new@example.com');
+    type(el, '#login-password', 'a long password here');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush(
+      { ...problem(403, 'email_unverified: confirm your email first'), code: 'email_unverified' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    expect(heading(el)).toBe('Sign in');
+    expect(el.textContent).toContain('Confirm your email first. Check your inbox for our link.');
+    const resend = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Send the link again'),
+    )!;
+    resend.click();
+    const req = await nextRequest(controller, '/api/auth/signup/resend', 'POST');
+    expect(req.request.body).toEqual({ email: 'new@example.com' });
+    req.flush(null, { status: 202, statusText: 'Accepted' });
+    await settle();
+    expect(resend.textContent).toMatch(/Send again in \d+ s/);
+  });
+
+  it('after a correct password, says the account waits for an admin (D16)', async () => {
+    const el = render();
+    type(el, '#login-email', 'new@example.com');
+    type(el, '#login-password', 'a long password here');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush(
+      problem(403, 'awaiting_approval: an admin has not approved this account'),
+      { status: 403, statusText: 'Forbidden' },
+    );
+    await settle();
+    expect(el.textContent).toContain('Your account is waiting for an admin to approve it.');
+    expect(el.textContent).not.toContain('Send the link again');
+  });
+
+  it('asks to accept the notices that changed before anything else (5.8)', async () => {
+    const el = render({ step: 'consent', next: '/orders' });
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    (await nextRequest(controller, '/api/auth/consents')).flush([
+      { kind: 'terms', version: 2, due: true, accepted_at: null, accepted_version: null },
+      { kind: 'privacy', version: 1, due: false, accepted_at: null, accepted_version: null },
+      { kind: 'risk', version: 2, due: true, accepted_at: null, accepted_version: null },
+    ]);
+    await settle();
+    expect(heading(el)).toBe('Before you continue');
+    expect(el.textContent).toContain(
+      'We updated the Terms and the Risk notice. Read them and accept to continue.',
+    );
+    const accept = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Accept and continue'),
+    )!;
+    expect(accept.disabled).toBe(true);
+    for (const box of Array.from(el.querySelectorAll<HTMLInputElement>('.consents input'))) {
+      box.click();
+    }
+    fixture.detectChanges();
+    expect(accept.disabled).toBe(false);
+    accept.click();
+    const post = await nextRequest(controller, '/api/auth/consents', 'POST');
+    expect(post.request.body).toEqual({ kinds: ['terms', 'risk'] });
+    post.flush([]);
+    await settle();
+    expect(navigate).toHaveBeenCalledWith('/orders');
   });
 
   it('first login: QR code, confirm, recovery codes once, then the push offer', async () => {

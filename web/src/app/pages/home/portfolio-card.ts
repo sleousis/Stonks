@@ -105,6 +105,8 @@ export { splitMoney } from '../../core/format/format';
           <app-loading-state label="Loading your portfolio" [rows]="4" />
         } @else if (store.portfolio.value() === null) {
           @if (viewer()) {
+            <!-- Read only: viewers hold paper.manage (open sign-up), so this is
+                 a credential without the paper scope. -->
             <app-empty-state
               title="No portfolio"
               message="As a viewer you can read every page, but you do not hold a portfolio."
@@ -370,7 +372,10 @@ export class PortfolioCard {
   protected readonly store = inject(HomeStore);
   /** Viewers see everything and change nothing: no portfolio to open (flow 1). */
   private readonly session = inject(SessionService);
-  protected readonly viewer = computed(() => this.session.role() === 'viewer');
+  /** Read only: no portfolio to open (a viewer token without the paper scope). */
+  protected readonly viewer = computed(
+    () => this.session.role() !== null && !this.session.can('paper.manage'),
+  );
   private readonly portfolioCtx = inject(PortfolioContextService);
 
   constructor() {

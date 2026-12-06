@@ -46,6 +46,7 @@ import { STATUS_WORDS } from '../../shared/governance-labels';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { TelegramLink } from '../notifications/telegram-link';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { COPY } from '../signup/signup-copy';
 
 /** The starting cash of a paper portfolio the guide opens. */
 const DEFAULT_PAPER_CASH = 100000;
@@ -160,6 +161,8 @@ export class WelcomePage {
   protected readonly listTickers = signal<string[]>([]);
   /** Typed codes that matched no instrument: the list waits until they are fixed. */
   protected readonly listUnknown = signal<string[]>([]);
+  /** D19: paper is for everyone, live stays with traders. */
+  protected readonly liveNeedsTrader = COPY.D19;
   protected readonly followStrategy = signal('');
   protected readonly followMode = signal<'notify' | 'paper'>('notify');
   protected readonly followPortfolio = signal('');

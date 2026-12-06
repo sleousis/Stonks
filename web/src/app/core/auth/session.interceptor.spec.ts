@@ -184,4 +184,36 @@ describe('sessionInterceptor', () => {
       expect(error).not.toHaveBeenCalled();
     });
   });
+
+  describe('consent_required (open sign-up, 5.8)', () => {
+    it('sends the person to the consent step and back to this page, without a toast', async () => {
+      await signIn();
+      const toasts = TestBed.inject(ToastService);
+      const toast = vi.spyOn(toasts, 'error');
+      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const done = firstValueFrom(http.post('/api/portfolios', {})).catch((e: unknown) => e);
+      (await nextRequest(controller, '/api/portfolios', 'POST')).flush(
+        { ...problem(403, 'consent_required: accept the new terms'), code: 'consent_required' },
+        FORBIDDEN,
+      );
+      await done;
+      await tick();
+      expect(nav).toHaveBeenCalledWith(['/login'], {
+        queryParams: { step: 'consent', next: router.url },
+      });
+      expect(session.consentDue()).toBeNull();
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('leaves the public sign-up routes to their pages', async () => {
+      const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const done = firstValueFrom(http.post('/api/auth/signup', {})).catch((e: unknown) => e);
+      (await nextRequest(controller, '/api/auth/signup', 'POST')).flush(
+        problem(401, 'not_authenticated: x'),
+        UNAUTHORIZED,
+      );
+      await done;
+      expect(nav).not.toHaveBeenCalled();
+    });
+  });
 });

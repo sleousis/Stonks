@@ -40,7 +40,14 @@ describe('ProfilePage', () => {
     controller = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    // Your data reads quotas and exports on its own; answered where a test cares.
+    for (const req of controller.match('/api/account/quotas')) req.flush([]);
+    for (const req of controller.match((r) => r.url.startsWith('/api/account/exports'))) {
+      req.flush(page([]));
+    }
+    controller.verify();
+  });
 
   async function render(me: MeView = TRADER, tokens: TokenView[] = [TOKEN]) {
     const session = TestBed.inject(SessionService);
@@ -93,7 +100,8 @@ describe('ProfilePage', () => {
       [...el.querySelectorAll('.scopes strong')].map((i) => i.textContent?.trim());
     const viewer = await render({ ...TRADER, role: 'viewer', scopes: ['read'] });
     openForm(viewer, 'New token…');
-    expect(scopes(viewer)).toEqual(['Read']);
+    // A viewer may paper trade (open sign-up), never trade for real.
+    expect(scopes(viewer)).toEqual(['Read', 'Paper']);
     expect(viewer.querySelector('.more-scopes')).toBeNull();
   });
 
@@ -124,12 +132,12 @@ describe('ProfilePage', () => {
     );
   });
 
-  it('offers a trader read, trade and lab scopes, lab under More permissions (F44)', async () => {
+  it('offers a trader read, paper, trade and lab scopes, lab under More permissions (F44)', async () => {
     const el = await render();
     openForm(el, 'New token…');
     expect(el.querySelector('.more-scopes strong')?.textContent?.trim()).toBe('Lab');
     const values = [...el.querySelectorAll('.scopes strong')].map((i) => i.textContent?.trim());
-    expect(values).toEqual(['Read', 'Trade', 'Lab']);
+    expect(values).toEqual(['Read', 'Paper', 'Trade', 'Lab']);
   });
 
   it('checks the new password before sending', async () => {

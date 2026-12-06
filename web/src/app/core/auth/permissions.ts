@@ -26,7 +26,7 @@ interface Rule {
 const ALL: readonly Role[] = ['viewer', 'trader', 'admin'];
 const TRADERS: readonly Role[] = ['trader', 'admin'];
 const ADMINS: readonly Role[] = ['admin'];
-const ALL_SCOPES: readonly ApiScope[] = ['read', 'trade', 'lab', 'admin', 'lab_worker'];
+const ALL_SCOPES: readonly ApiScope[] = ['read', 'paper', 'trade', 'lab', 'admin', 'lab_worker'];
 
 export const POLICY: Readonly<Record<Permission, Rule>> = {
   'data.read': { roles: ALL, scopes: ['read'] },
@@ -57,6 +57,12 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'lab.worker': { roles: ADMINS, scopes: ['lab_worker'] },
   'settings.read': { roles: ADMINS, scopes: ['admin'] },
   'settings.manage': { roles: ADMINS, scopes: ['admin'] },
+  // Open sign-up: paper portfolios and notify or paper follows for every role
+  // (no money moves); the person's own consents, export and deletion.
+  'paper.manage': { roles: ALL, scopes: ['paper', 'trade'] },
+  'account.self': { roles: ALL, scopes: ['read'], sessionOnly: true },
+  'account.export': { roles: ALL, scopes: ['read'], sessionOnly: true },
+  'account.delete': { roles: ALL, scopes: ['read'], sessionOnly: true },
 };
 
 /** True when `me` holds `permission` (false when nobody is signed in). */

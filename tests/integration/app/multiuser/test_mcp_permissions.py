@@ -543,6 +543,8 @@ CASES: dict[str, Case] = {
         "GET", "/api/watchlists/{watchlist_id}", lambda i: {"watchlist_id": i["watchlist"]}
     ),
     "get_my_risk_limits": _c("GET", "/api/risk/limits"),
+    "get_my_quotas": _c("GET", "/api/account/quotas"),
+    "list_signups": _c("GET", "/api/auth/users"),
     "get_calendar": _c("GET", "/api/calendars", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_news": _c("GET", "/api/calendars/news", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_earnings_warnings": _c(

@@ -1540,6 +1540,31 @@ fills in a form that ends in a 403. The server still decides.
   `permissions.spec.ts` fails if a route's permission has no rule.
 - The account menu behind the avatar shows the user's name and role.
 
+## Open sign-up
+
+Anyone can create an account (docs/design/open-signup.md). The public pages
+sit outside the app frame on one ticket, `app-public-sheet`:
+
+| Page | Address | What it does |
+| --- | --- | --- |
+| Create account | `/signup` | One form: email, name, password, the two notices. Closed mode shows "Ask an admin". |
+| Check your email | `/signup/sent` | Says where the link went, with Send it again after 60 s. |
+| Confirm your email | `/signup/verify#t=...` | Reads the token from the fragment, removes it from the address, spends it on a button press. |
+| Waiting for approval | `/signup/waiting` | Approval mode, after the email is confirmed. |
+| Forgot, reset password | `/password/forgot`, `/password/reset#t=...` | Reset by email link. No email on the server: ask an admin. |
+| Terms, Privacy, Risk | `/legal/:kind` | The notices, also opened in a sheet from the forms. |
+
+- All words come from one copy deck, `pages/signup/signup-copy.ts`.
+- Sign-in has a consent step (`/login?step=consent`): `consentGuard` sends a
+  signed-in person there while a notice is due, and the session interceptor
+  does the same on a 403 `consent_required`.
+- Profile, Your data: limits, Download my data and Delete my account.
+- People, New sign-ups (`/admin/users?view=signups`): waiting accounts on
+  top, Approve, Disable, Delete. The nav shows the waiting count.
+- System settings, Sign-up and quotas: the mode, the new role, limits.
+- A viewer opens paper portfolios and follows on paper (`paper.manage`).
+  Live trading needs the Trader role.
+
 ## Portfolio picker
 
 `core/portfolio/portfolio-context.service.ts` holds which portfolio the

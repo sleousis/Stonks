@@ -518,4 +518,63 @@ describe('SystemSettings', () => {
     await settle();
     expect(el.textContent).not.toContain('Use the default');
   });
+
+  describe('sign-up and quotas (open sign-up)', () => {
+    const MODE = item({
+      key: 'accounts.signup.mode',
+      group: 'accounts' as SystemSettingView['group'],
+      label: 'Sign-up',
+      help: 'open: anyone may create an account.',
+      value: 'open',
+      default: 'open',
+      choices: ['open', 'approval', 'closed'],
+    });
+    const LAB = item({
+      key: 'accounts.quotas.lab_jobs_per_day',
+      group: 'accounts' as SystemSettingView['group'],
+      label: 'Lab runs a day',
+      value: 20,
+      default: 20,
+    });
+
+    async function renderAccounts(emailAvailable: boolean): Promise<void> {
+      TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(SystemSettings);
+      el = fixture.nativeElement;
+      fixture.detectChanges();
+      (await nextRequest(http, '/api/settings/system')).flush({ items: [MODE, LAB] });
+      await settle();
+      (await nextRequest(http, '/api/auth/signup')).flush({
+        mode: 'open',
+        email_available: emailAvailable,
+        captcha: { provider: 'none', site_key: '' },
+        versions: { terms: 1, privacy: 1, risk: 1 },
+        password: { min: 12, max: 256 },
+      });
+      await settle();
+    }
+
+    it('shows its own group with the modes in words', async () => {
+      await renderAccounts(true);
+      const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
+      expect(titles).toContain('Sign-up and quotas');
+      const options = [...input('accounts.signup.mode').querySelectorAll('option')].map((o) =>
+        o.textContent?.trim(),
+      );
+      expect(options).toEqual([
+        'Open: anyone can create an account',
+        'Approval: an admin approves each account',
+        'Closed: only admins add people',
+      ]);
+      expect(el.querySelector('.email-warning')).toBeNull();
+    });
+
+    it('warns when sign-up is open but the server cannot send email', async () => {
+      await renderAccounts(false);
+      expect(el.querySelector('.email-warning')?.textContent).toContain(
+        'This server cannot send email',
+      );
+    });
+  });
 });

@@ -139,7 +139,10 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted(set(allowed)))
     # Outermost, so every response gets the CSP and the basic security
     # headers, the host check's 400 too (stonks.api.csp).
-    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        captcha=lambda: svc.context.settings.accounts.signup.captcha,
+    )
     return app
 
 

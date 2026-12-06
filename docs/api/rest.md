@@ -17,7 +17,18 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+
+## account endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| DELETE | `/api/account` | Delete My Account | `account.delete` | [DeleteAccountRequest](#deleteaccountrequest) |  |
+| GET | `/api/account/deletion` | Deletion Check | `account.self` |  | [DeletionCheckView](#deletioncheckview) |
+| GET | `/api/account/exports` | List Exports | `account.export` |  | [Page_ExportView_](#page_exportview_) |
+| POST | `/api/account/exports` | Request Export | `account.export` |  | [ExportView](#exportview) |
+| GET | `/api/account/exports/{export_id}/download` | Download Export | `account.export` |  | `application/zip` |
+| GET | `/api/account/quotas` | My Quotas | `data.read` |  | list[[QuotaUseView](#quotauseview)] |
 
 ## alerts endpoints
 
@@ -50,6 +61,9 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/auth/check` | Check Auth | sign-in |  | [AuthCheck](#authcheck) |
+| GET | `/api/auth/consents` | List Consents | `account.self` |  | list[[ConsentView](#consentview)] |
+| POST | `/api/auth/consents` | Accept Consents | `account.self` | [ConsentAcceptRequest](#consentacceptrequest) | list[[ConsentView](#consentview)] |
+| GET | `/api/auth/legal/{kind}` | Legal Document | none |  | [LegalDocumentView](#legaldocumentview) |
 | POST | `/api/auth/login` | Login | none | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | none |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
@@ -57,7 +71,14 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | POST | `/api/auth/password` | Change Password | `password.change` | [PasswordChangeRequest](#passwordchangerequest) |  |
+| POST | `/api/auth/password/forgot` | Forgot Password | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/password/reset` | Reset Password By Link | none | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
+| GET | `/api/auth/signup` | Signup Config | none |  | [SignupConfigView](#signupconfigview) |
+| POST | `/api/auth/signup` | Sign Up | none | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
+| POST | `/api/auth/signup/resend` | Resend Link | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
+| POST | `/api/auth/signup/verify` | Confirm Email | none | [TokenRequest](#tokenrequest) | [stonks__api__routers__auth__VerifyView](#stonks__api__routers__auth__verifyview) |
+| GET | `/api/auth/signups/pending` | Count Pending Signups | `users.read` |  | [SignupsPendingView](#signupspendingview) |
 | GET | `/api/auth/tokens` | List Tokens | sign-in |  | [Page_TokenView_](#page_tokenview_) |
 | POST | `/api/auth/tokens` | Create Token | `tokens.manage` | [TokenCreateRequest](#tokencreaterequest) | [TokenCreatedView](#tokencreatedview) |
 | DELETE | `/api/auth/tokens/{token_id}` | Revoke Token | `tokens.revoke` |  |  |
@@ -65,8 +86,12 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/auth/users` | List Users | `users.read` |  | [Page_UserView_](#page_userview_) |
 | POST | `/api/auth/users` | Create User | `users.manage` | [UserCreateRequest](#usercreaterequest) | [UserView](#userview) |
 | PATCH | `/api/auth/users/{user_id}` | Update User | `users.manage` | [UserUpdateRequest](#userupdaterequest) | [UserView](#userview) |
+| DELETE | `/api/auth/users/{user_id}` | Delete User | `users.manage` |  | [UserDeletedView](#userdeletedview) |
+| POST | `/api/auth/users/{user_id}/approve` | Approve User | `users.manage` |  | [UserView](#userview) |
 | DELETE | `/api/auth/users/{user_id}/mfa` | Reset User Mfa | `users.manage` |  |  |
 | POST | `/api/auth/users/{user_id}/password` | Reset User Password | `users.manage` | [PasswordResetRequest](#passwordresetrequest) |  |
+| GET | `/api/auth/users/{user_id}/quotas` | Get User Quotas | `users.read` |  | [QuotaOverridesView](#quotaoverridesview) |
+| PATCH | `/api/auth/users/{user_id}/quotas` | Set User Quotas | `users.manage` | [QuotaOverridesView](#quotaoverridesview) | [QuotaOverridesView](#quotaoverridesview) |
 
 ## backups endpoints
 
@@ -77,7 +102,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/backups/jobs/{job_id}/result` | Get Backup Result | `operations.run` |  | [BackupResultView](#backupresultview) |
 | GET | `/api/backups/restores/{job_id}/result` | Get Restore Result | `operations.run` |  | [RestoreResultView](#restoreresultview) |
 | POST | `/api/backups/{backup_id}/restore` | Restore Backup | `backups.restore` | [RestoreRequest](#restorerequest) | [Job](#job) |
-| POST | `/api/backups/{backup_id}/verify` | Verify Backup | `operations.run` |  | [VerifyView](#verifyview) |
+| POST | `/api/backups/{backup_id}/verify` | Verify Backup | `operations.run` |  | [stonks__app__backups__VerifyView](#stonks__app__backups__verifyview) |
 
 ## brokers endpoints
 
@@ -407,9 +432,9 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/portfolio/snapshots` | List Snapshots | sign-in |  | [Page_SnapshotView_](#page_snapshotview_) |
 | GET | `/api/portfolio/totals` | Get Totals | `portfolio.totals` |  | [PortfolioTotalsView](#portfoliototalsview) |
 | GET | `/api/portfolios` | List Portfolios | `data.read` |  | [Page_PortfolioSummaryView_](#page_portfoliosummaryview_) |
-| POST | `/api/portfolios` | Create Portfolio | `portfolio.manage` | [PortfolioCreate](#portfoliocreate) | [PortfolioSummaryView](#portfoliosummaryview) |
+| POST | `/api/portfolios` | Create Portfolio | `paper.manage` | [PortfolioCreate](#portfoliocreate) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/trading-modes` | List Trading Modes | `data.read` |  | [Page_TradingModeView_](#page_tradingmodeview_) |
-| PATCH | `/api/portfolios/{portfolio_id}` | Rename Portfolio | `portfolio.manage` | [PortfolioRename](#portfoliorename) | [PortfolioSummaryView](#portfoliosummaryview) |
+| PATCH | `/api/portfolios/{portfolio_id}` | Rename Portfolio | `paper.manage` | [PortfolioRename](#portfoliorename) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
 
@@ -565,8 +590,8 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/subscriptions` | List Subscriptions | `data.read` |  | [Page_SubscriptionView_](#page_subscriptionview_) |
-| POST | `/api/subscriptions` | Subscribe | `portfolio.trade` | [SubscribeRequest](#subscriberequest) | [SubscriptionView](#subscriptionview) |
-| PATCH | `/api/subscriptions/{subscription_id}` | Update Subscription | `portfolio.trade` | [SubscriptionUpdate](#subscriptionupdate) | [SubscriptionView](#subscriptionview) |
+| POST | `/api/subscriptions` | Subscribe | `paper.manage` | [SubscribeRequest](#subscriberequest) | [SubscriptionView](#subscriptionview) |
+| PATCH | `/api/subscriptions/{subscription_id}` | Update Subscription | `paper.manage` | [SubscriptionUpdate](#subscriptionupdate) | [SubscriptionView](#subscriptionview) |
 
 ## system-settings endpoints
 
@@ -656,6 +681,12 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | `days` | integer | yes | The average's length in sessions. |
 | `eligible` | integer | yes | Stocks with enough bars to have the average. |
 | `pct` | number \| null | yes | count / eligible; null when none is eligible. |
+
+### AcceptedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accepted` | true | no |  |
 
 ### AccountProfileBody
 
@@ -853,7 +884,7 @@ A trade's review. Replaces what was there.
 
 What a credential may do. A token never exceeds its user's role.
 
-Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker"
+Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "paper"
 
 ### ArtifactFile
 
@@ -1315,6 +1346,13 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 |-------|------|----------|-------------|
 | `enabled` | boolean | no |  |
 
+### CaptchaConfigView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `provider` | "none" \| "turnstile" \| "hcaptcha" | yes |  |
+| `site_key` | string | yes |  |
+
 ### CashFlowCreate
 
 | Field | Type | Required | Description |
@@ -1521,6 +1559,22 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | `status` | "pending" \| "active" \| "error" | yes |  |
 | `updated_at` | date-time | yes |  |
 
+### ConsentAcceptRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kinds` | list["terms" \| "privacy" \| "risk"] | yes |  |
+
+### ConsentView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accepted_at` | string \| null | yes |  |
+| `accepted_version` | integer \| null | yes |  |
+| `due` | boolean | yes |  |
+| `kind` | "terms" \| "privacy" \| "risk" | yes |  |
+| `version` | integer | yes |  |
+
 ### ControlsReviewView
 
 One quarter's controls review: what to check and whether it was signed off.
@@ -1657,6 +1711,21 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 | `block` | "backfill_status" \| "state_queries" \| "assistant_model" \| "lab_job" | yes | Which part of the app is degraded. |
 | `message` | string | yes | A plain sentence: what is wrong and what it means. |
 | `subject` | string \| null | no |  |
+
+### DeleteAccountRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `confirm` | string | yes |  |
+
+### DeletionCheckView
+
+What stops the account being deleted now. Empty and false: nothing.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `last_admin` | boolean | yes |  |
+| `portfolios` | list[[PortfolioBlockerView](#portfolioblockerview)] | yes |  |
 
 ### DemoPointView
 
@@ -1932,6 +2001,12 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `period` | string \| null | no |  |
 | `previous` | number \| null | no |  |
 
+### EmailRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `email` | string | yes |  |
+
 ### EngineView
 
 | Field | Type | Required | Description |
@@ -2062,6 +2137,18 @@ An exchange our instruments name, for the exchange picker.
 |-------|------|----------|-------------|
 | `name` | string | yes |  |
 | `params` | object | no |  |
+
+### ExportView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | string | yes |  |
+| `downloaded_at` | string \| null | yes |  |
+| `error` | string \| null | yes |  |
+| `expires_at` | string | yes |  |
+| `id` | string | yes |  |
+| `job_id` | string \| null | yes |  |
+| `status` | "queued" \| "ready" \| "failed" \| "expired" | yes |  |
 
 ### Exposure
 
@@ -2477,6 +2564,7 @@ Results of one group of closed legs, money in the base currency.
 | `detail` | string | yes |  |
 | `name` | string | yes |  |
 | `ok` | boolean | yes |  |
+| `warning` | boolean | no |  |
 
 ### HealthConfig
 
@@ -3230,6 +3318,22 @@ One recorded lab run: what was tested, why, and how it came out.
 | `score` | number \| null | yes | Objective score, null for a failed trial. |
 | `status` | "ok" \| "failed" | yes |  |
 | `trial_index` | integer | yes |  |
+
+### LegalDocumentView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "terms" \| "privacy" \| "risk" | yes |  |
+| `text` | string | yes |  |
+| `version` | integer | yes |  |
+
+### LegalVersionsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `privacy` | integer | yes |  |
+| `risk` | integer | yes |  |
+| `terms` | integer | yes |  |
 
 ### LimitLineView
 
@@ -4247,6 +4351,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_ExportView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[ExportView](#exportview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_FillView_
 
 | Field | Type | Required | Description |
@@ -4721,11 +4834,25 @@ A parent order Stonks works as child slices.
 | `current_password` | string | yes |  |
 | `new_password` | string | yes |  |
 
+### PasswordResetByLinkRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `password` | string | yes |  |
+| `token` | string | yes |  |
+
 ### PasswordResetRequest
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `new_password` | string | yes |  |
+
+### PasswordRulesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `max` | integer | yes |  |
+| `min` | integer | yes |  |
 
 ### PausedBookView
 
@@ -4968,6 +5095,14 @@ One row per day. ``strategy_id`` is ``None`` for the real portfolio and a shadow
 | `connection_id` | string | yes |  |
 | `expires_at` | date-time | yes |  |
 | `url` | string | yes |  |
+
+### PortfolioBlockerView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `stage` | string | yes |  |
 
 ### PortfolioCreate
 
@@ -5492,6 +5627,23 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 |-------|------|----------|-------------|
 | `end` | string \| null | no |  |
 | `start` | string \| null | no |  |
+
+### QuotaOverridesView
+
+Per-person quota overrides. A kind left out uses the default; null means no limit; 0 allows none.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `overrides` | dict[str, integer \| null] | yes |  |
+
+### QuotaUseView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | string | yes |  |
+| `limit` | integer \| null | yes |  |
+| `resets_at` | string \| null | yes |  |
+| `used` | integer | yes |  |
 
 ### RebalancePlanView
 
@@ -6277,6 +6429,44 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `top_quantile_turnover` | number \| null | no |  |
 | `window` | list[any] | yes |  |
 
+### SignupAcceptedView
+
+``check_email``: we sent a link (when the address is new). ``awaiting_approval``: an admin reviews the account first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `status` | "check_email" \| "awaiting_approval" | yes |  |
+
+### SignupConfigView
+
+What the sign-up page needs before the person types anything.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `captcha` | [CaptchaConfigView](#captchaconfigview) | yes |  |
+| `email_available` | boolean | yes |  |
+| `mode` | "open" \| "approval" \| "closed" | yes |  |
+| `password` | [PasswordRulesView](#passwordrulesview) | yes |  |
+| `versions` | [LegalVersionsView](#legalversionsview) | yes |  |
+
+### SignupRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accept_risk` | boolean | no |  |
+| `accept_terms` | boolean | no |  |
+| `captcha_token` | string \| null | no |  |
+| `display_name` | string | yes |  |
+| `email` | string | yes |  |
+| `password` | string | yes |  |
+| `website` | string \| null | no |  |
+
+### SignupsPendingView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `count` | integer | yes |  |
+
 ### SliceView
 
 | Field | Type | Required | Description |
@@ -6929,7 +7119,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `applies` | "next_run" \| "restart" | yes | next_run: the next trading run or job uses it. restart: the scheduler picks it up when it restarts. |
 | `choices` | list[string] \| null | no | The allowed values for a choice field (null: free input). For production.universe, the ids of the stored universes; a ticker list is also accepted. |
 | `default` | any | yes | The value from the TOML config and environment. |
-| `group` | "risk" \| "trading" \| "notifications" \| "schedule" | yes |  |
+| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" | yes |  |
 | `help` | string | yes |  |
 | `key` | string | yes | Dotted path in the config, e.g. production.risk.max_weight_per_ticker. |
 | `label` | string | yes |  |
@@ -7266,6 +7456,12 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `info` | [TokenView](#tokenview) | yes |  |
 | `token` | string | yes |  |
 
+### TokenRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `token` | string | yes |  |
+
 ### TokenView
 
 | Field | Type | Required | Description |
@@ -7518,6 +7714,14 @@ US regulatory transaction fees, passed through by IBKR on either plan.
 | `password` | string | yes |  |
 | `role` | [Role](#role) | yes |  |
 
+### UserDeletedView
+
+``purged``: an account that never signed in was removed. ``erased``: its personal data was deleted and the row kept without it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `result` | "purged" \| "erased" | yes |  |
+
 ### UserUpdateRequest
 
 | Field | Type | Required | Description |
@@ -7531,12 +7735,16 @@ Identity and status only. Admins never see holdings here.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `approval` | "pending" \| "approved" \| null | no |  |
 | `created_at` | string | yes |  |
+| `deleted_at` | string \| null | no |  |
 | `display_name` | string | yes |  |
 | `email` | string \| null | yes |  |
+| `email_verified_at` | string \| null | no |  |
 | `id` | string | yes |  |
 | `last_login_at` | string \| null | yes |  |
 | `mfa_enrolled` | boolean | yes |  |
+| `origin` | "admin" \| "self" | no |  |
 | `role` | [Role](#role) | yes |  |
 | `status` | "active" \| "disabled" | yes |  |
 
@@ -7600,14 +7808,6 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `checked` | integer | yes |  |
 | `moved` | list[string] | yes |  |
 | `reports` | list[[VerifyReportView](#verifyreportview)] | yes |  |
-
-### VerifyView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `backup_id` | string | yes |  |
-| `ok` | boolean | yes |  |
-| `problems` | list[string] | yes |  |
 
 ### VersionChangeRequest
 
@@ -7755,6 +7955,20 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 |-------|------|----------|-------------|
 | `stopped` | boolean | yes |  |
 | `worker_id` | string | yes |  |
+
+### stonks__api__routers__auth__VerifyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `status` | "verified" \| "awaiting_approval" | yes |  |
+
+### stonks__app__backups__VerifyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `backup_id` | string | yes |  |
+| `ok` | boolean | yes |  |
+| `problems` | list[string] | yes |  |
 
 ### stonks__app__brokers__BrokerAccountView
 

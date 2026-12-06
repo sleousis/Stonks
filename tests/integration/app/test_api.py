@@ -63,7 +63,16 @@ def _operations(app):
 
 def test_every_mutating_route_requires_token(app, client):
     # Sign-in and sign-out check their own credentials (tests/.../test_api_auth.py).
-    public = {"/api/auth/login", "/api/auth/logout"}
+    # Open sign-up and the reset link have no principal yet (open-signup.md 8.5).
+    public = {
+        "/api/auth/login",
+        "/api/auth/logout",
+        "/api/auth/signup",
+        "/api/auth/signup/verify",
+        "/api/auth/signup/resend",
+        "/api/auth/password/forgot",
+        "/api/auth/password/reset",
+    }
     mutating = [
         (m, p)
         for m, p, _ in _operations(app)

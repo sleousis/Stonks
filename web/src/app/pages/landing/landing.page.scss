@@ -219,6 +219,25 @@
   }
 }
 
+// A stranger's way in under the ticket's foot: one line and a secondary
+// button (Sign in stays the one primary).
+.join {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 22px 22px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+
+  p {
+    margin: 0;
+  }
+
+  @include bp.phone {
+    padding-inline: var(--space-4);
+  }
+}
+
 .signin-foot {
   display: flex;
   flex-wrap: wrap;
