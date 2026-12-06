@@ -1,8 +1,9 @@
 """Open sign-up journeys (docs/design/open-signup.md): a stranger creates an
-account, confirms the email, and signs in as a viewer who sets up the
-authenticator app before anything else; approval mode, where an admin
-approves the account from People, New sign-ups; and closed mode, where the
-pages send strangers to an admin.
+account, confirms the email, and signs in as a trader (paper, the lab and
+screens at once, Owner S1) who sets up the authenticator app before
+anything else; approval mode, where an admin approves the account from
+People, New sign-ups, and then allows real money for that person (Owner
+S2); and closed mode, where the pages send strangers to an admin.
 
 Each journey runs on desktop and on a phone (the ``viewport`` fixture) with
 its own address. The stack queues account emails instead of sending them
@@ -129,7 +130,7 @@ def enrol_new_account(v: Visit, person: Person) -> None:
 # ---- journeys ---------------------------------------------------------------------
 
 
-def test_a_stranger_signs_up_confirms_and_signs_in_as_a_viewer(
+def test_a_stranger_signs_up_confirms_and_signs_in_as_a_trader(
     browse, stack, viewport, signup_mode
 ):
     email = f"newcomer-{viewport}@stonks-e2e.dev"
@@ -186,13 +187,16 @@ def test_a_stranger_signs_up_confirms_and_signs_in_as_a_viewer(
     )
 
     # First sign-in: the authenticator app comes before anything else.
-    person = Person(email, NEW_PASSWORD, "", "", "viewer")
+    person = Person(email, NEW_PASSWORD, "", "", "trader")
     enrol_new_account(v, person)
     me = v.api("GET", "/api/auth/me").json()
-    assert me["role"] == "viewer", me
+    assert me["role"] == "trader", me
+    # Real money waits for an admin's say-so (REQ-ACCT-REG-20).
+    money = v.api("GET", "/api/auth/me/real-money").json()
+    assert money["blockers"] == ["ask an admin to allow real money for your account"], money
     shot(v.page, "signup-05-signed-in", viewport)
 
-    # A viewer runs paper portfolios; live stays with traders (D19).
+    # A trader runs paper portfolios at once.
     page = v.go("/welcome?step=follow")
     expect(page.get_by_role("heading", level=1)).to_be_visible()
     shot(page, "signup-06-welcome", viewport)
@@ -253,8 +257,22 @@ def test_in_approval_mode_an_admin_approves_the_new_account(browse, stack, viewp
     shot(apage, "approval-04-approved", viewport)
 
     # Now the person signs in and sets up the authenticator app.
-    person = Person(email, NEW_PASSWORD, "", "", "viewer")
+    person = Person(email, NEW_PASSWORD, "", "", "trader")
     enrol_new_account(browse(), person)
+
+    # The admin allows real money for them from People (REQ-ACCT-REG-20).
+    apage = admin.go("/admin/users")
+    row = apage.locator("tbody tr", has_text=name)
+    expect(row).to_contain_text("Paper only")
+    row.get_by_role("button", name=f"Actions for {name}").click()
+    row.get_by_role("button", name="Allow real money").click()
+    sheet = apage.locator("#real-money-form")
+    sheet.get_by_label("Reason").fill("family member, checked")
+    admin.check_page("people-allow-real-money")
+    shot(apage, "approval-05-allow-real-money", viewport)
+    sheet.get_by_role("button", name="Allow real money").click()
+    answer_step_up_if_asked(admin, stack.admin, toast(apage, f"Real money allowed for {name}."))
+    expect(apage.locator("tbody tr", has_text=name)).not_to_contain_text("Paper only")
 
 
 def test_in_closed_mode_strangers_are_sent_to_an_admin(browse, stack, viewport, signup_mode):

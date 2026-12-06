@@ -41,7 +41,7 @@ from stonks.signup.email_policy import DefaultEmailPolicy, EmailDomainPolicy, Em
 from stonks.signup.errors import CaptchaFailed, EmailUnavailable, LinkRefused, SignupClosed
 from stonks.signup.limits import SignupLimits
 from stonks.signup.mailer import TransactionalMailer
-from stonks.signup.settings import SignupSettings
+from stonks.signup.settings import SignupMode, SignupSettings, effective_mode
 from stonks.signup.tokens import AccountTokens, LinkError
 from stonks.store.state import SqliteState
 
@@ -138,12 +138,23 @@ class SignupService:
     def settings(self) -> SignupSettings:
         return self._settings()
 
+    @property
+    def https(self) -> bool:
+        """The console is reached over HTTPS (the public base URL says so)."""
+        return (self.mailer.base_url or "").startswith("https://")
+
+    def mode(self, s: SignupSettings | None = None) -> SignupMode:
+        """The mode in force: Open only with HTTPS and working email
+        (REQ-ACCT-REG-13, Owner S5)."""
+        s = s or self._settings()
+        return effective_mode(s.mode, https=self.https, email=self.mailer.available)
+
     # ---- public config -------------------------------------------------------
 
     def config(self) -> SignupConfig:
         s = self._settings()
         return SignupConfig(
-            mode=s.mode,
+            mode=self.mode(s),
             email_available=self.mailer.available,
             captcha_provider=s.captcha,
             captcha_site_key=s.captcha_site_key if s.captcha != "none" else "",
@@ -168,7 +179,7 @@ class SignupService:
         email_works = self.mailer.available
         neutral: SignupStatus = "check_email" if email_works else "awaiting_approval"
         with self._state() as state:
-            if s.mode == "closed":
+            if self.mode(s) == "closed":
                 self._blocked(state, "closed", ip)
                 raise SignupClosed()
             try:
@@ -264,7 +275,7 @@ class SignupService:
                 "signup.created",
                 "user",
                 user_id,
-                details={"role": role.value, "mode": s.mode, "status": status},
+                details={"role": role.value, "mode": self.mode(s), "status": status},
                 ip=ip,
             )
             ConsentService(state).accept(user_id, s.versions, s.versions, actor=actor, ip=ip)
@@ -423,7 +434,12 @@ class SignupService:
             "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?",
             [_iso(self._now()), user.id],
         )
-        if first_time and user.origin == "self" and user.approval is None and s.mode != "open":
+        if (
+            first_time
+            and user.origin == "self"
+            and user.approval is None
+            and self.mode(s) != "open"
+        ):
             state.execute(
                 "UPDATE users SET approval = 'pending', approval_reason = 'mode' WHERE id = ?",
                 [user.id],
@@ -619,6 +635,10 @@ class SignupService:
                 with state.transaction():
                     self._purge(state, user, actor=actor, reason="admin", ip=ip)
                 return "purged"
+            if by == "admin" and user.status == "active" and not user.deleted:
+                # REQ-ACCT-ID-12: an admin deletes an account someone used
+                # only after disabling it, so a delete is never one slip.
+                raise ConflictError("disable the account first, then delete it")
             folder = self._data_dir() if self._data_dir is not None else None
             AccountErasure(state, clock=self._clock, data_dir=folder).erase(
                 user_id, actor=actor, by=by, ip=ip

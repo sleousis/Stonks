@@ -361,13 +361,19 @@ class UniverseService:
                 tickers = lake.members_between(universe_id, request.start, request.end)
                 members.detail(f"{len(tickers)} members between {request.start} and {request.end}")
             settings = self._ctx.settings
+            from stonks.app.lab import vendor_budget_errors
+            from stonks.ingest.vendor_budget import VendorBudget
+
             ensurer = DataEnsurer(
                 lake,
                 source,
                 ensure_settings(settings),
                 pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
+                # REQ-UNIV-OPEN-4: the one global budget, never the reserve.
+                budget=VendorBudget(source.fetch_usage, ensure_settings(settings).vendor_budget),
             )
-            return ensurer.ensure(tickers, request.start, request.end, interval)
+            with vendor_budget_errors():
+                return ensurer.ensure(tickers, request.start, request.end, interval)
 
     # ---- helpers ----------------------------------------------------------------------
 
