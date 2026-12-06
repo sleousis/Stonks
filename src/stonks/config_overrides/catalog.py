@@ -6,8 +6,8 @@ risk limits use the names of the trader's own Risk limits tab, and the
 console shows fractions as percents), and
 when a change takes effect: ``next_run`` for blocks that read settings on
 every run (the trading run, its risk rules and notifier, and sign-up and
-quotas, read on every request), ``restart`` for the scheduler, which builds
-its job table when it starts.
+quotas, read on every request, and the assistant, read on every message),
+``restart`` for the scheduler, which builds its job table when it starts.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Group = Literal["risk", "trading", "notifications", "schedule", "accounts"]
+Group = Literal["risk", "trading", "notifications", "schedule", "accounts", "assistant"]
 Applies = Literal["next_run", "restart"]
 
 
@@ -322,6 +322,68 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
     ),
 )
 
+_ASSISTANT = "assistant"
+
+#: The AI assistant (docs/assistant.md). Read on every message, so a change
+#: applies to the next one. The model list itself stays in the TOML.
+_ASSISTANT_SETTINGS: tuple[EditableSetting, ...] = (
+    EditableSetting(
+        f"{_ASSISTANT}.base_url",
+        "assistant",
+        "Model endpoint",
+        "An OpenAI-compatible chat endpoint, e.g. http://127.0.0.1:11434/v1 for Ollama. "
+        "Leave it blank to turn the assistant off.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.model",
+        "assistant",
+        "Default model",
+        "The model a chat uses until the person picks another. Each person can switch per message.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.thinking",
+        "assistant",
+        "Thinking by default",
+        "off answers at once. on lets models that can think reason first: slower, and the "
+        "chat shows the thinking folded away. Each person can switch per message.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.max_tokens",
+        "assistant",
+        "Answer length",
+        "The longest answer the model writes per step, in model text units of about 4 "
+        "characters. Thinking gets its own room on top.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.thinking_allowed",
+        "assistant",
+        "Allow thinking",
+        "Off turns thinking off for every chat, whatever a person picks. The chat then says "
+        "thinking is turned off by your admin.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.think_timeout_seconds",
+        "assistant",
+        "Thinking time limit (s)",
+        "Longest a model thinks in one step. Past it the chat asks for the answer without "
+        "more thinking and says so.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.lock_to_default",
+        "assistant",
+        "Lock chats to the default model",
+        "On: every chat uses the default model and the others show as locked. Stops slow "
+        "model switches when several people chat at once.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.research.model_cutoff",
+        "assistant",
+        "Default model's training cutoff",
+        "A date (YYYY-MM-DD). Research validates only on data after it. Leave it blank to "
+        "use the model's own cutoff; a model without one cannot run research.",
+    ),
+)
+
 #: Trigger fields an admin may change per job, by trigger type. A session
 #: job's label names its edge: "minutes after the close".
 _TRIGGER_FIELDS: dict[str, tuple[str, str, str]] = {
@@ -359,7 +421,7 @@ def _job_settings(settings: Any) -> list[EditableSetting]:
 
 def editable_settings(settings: Any) -> list[EditableSetting]:
     """Every key an admin may override, the schedule's jobs included."""
-    return [*_STATIC, *_ACCOUNTS, *_job_settings(settings)]
+    return [*_STATIC, *_ACCOUNTS, *_ASSISTANT_SETTINGS, *_job_settings(settings)]
 
 
 def find_setting(settings: Any, key: str) -> EditableSetting | None:

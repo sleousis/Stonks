@@ -59,6 +59,11 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
     label: 'Sign-up and quotas',
     help: 'Who can create an account. There are no per-person limits unless you set one here. Admins have no limits.',
   },
+  {
+    id: 'assistant',
+    label: 'Assistant',
+    help: 'The local AI model the chat uses by default and whether it thinks first. Each person can switch both in the chat. Changes apply to the next message.',
+  },
 ];
 
 /** The sign-up mode setting, watched for the email warning. */
@@ -124,6 +129,7 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     closed: 'Closed: only admins add people',
   },
   'accounts.signup.default_role': { viewer: 'Viewer', trader: 'Trader' },
+  'assistant.thinking': { off: 'Off: answer at once', on: 'On: think first' },
   'accounts.signup.disposable_email': { allow: 'Allow', block: 'Refuse' },
   'accounts.signup.captcha': {
     none: 'None',
