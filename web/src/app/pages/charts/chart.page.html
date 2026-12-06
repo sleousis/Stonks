@@ -186,11 +186,6 @@
     }
   </section>
 
-  <app-instrument-facts [ticker]="symbol()" />
-  @if (session.canTrade()) {
-    <app-forecast-fan [ticker]="symbol()" />
-  }
-
   <div class="analysis" #analysis>
     <section class="page-section" aria-labelledby="compare-title">
       <header class="section-head">
@@ -302,6 +297,11 @@
       </div>
     </section>
   </div>
+
+  <app-instrument-facts [ticker]="symbol()" />
+  @if (session.canTrade()) {
+    <app-forecast-fan [ticker]="symbol()" />
+  }
 
   @if (chart.hasValue()) {
     <div class="lists">

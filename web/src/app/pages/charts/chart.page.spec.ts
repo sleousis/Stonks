@@ -117,7 +117,7 @@ describe('ChartPage', () => {
     http.match(
       (r) =>
         r.url.startsWith('/api/market/instruments/') ||
-        r.url.endsWith('/forecast') ||
+        r.url.split('?')[0].endsWith('/forecast') ||
         r.url === '/api/charts/forecast-models',
     );
     http.verify();
