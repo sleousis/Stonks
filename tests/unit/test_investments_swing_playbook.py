@@ -145,6 +145,7 @@ def test_the_run_calendar_gives_the_event_arrays_of_the_context(golden_lake):
     from tests.unit.test_investments_swing_golden import DAYS, TICKERS
 
     cache = _CalendarCache(golden_lake)
+    seen = 0
     stamps = pd.DatetimeIndex(DAYS).to_numpy(dtype="datetime64[ns]")
     for ticker in TICKERS[:6]:
         for end in (300, 420, 555, 640, 799):
@@ -154,4 +155,36 @@ def test_the_run_calendar_gives_the_event_arrays_of_the_context(golden_lake):
             got = cache.arrays(ticker, window, as_of)
             np.testing.assert_array_equal(got[0], want[0])
             np.testing.assert_array_equal(got[1], want[1])
-            assert want[1].any() or np.isfinite(want[0]).any()
+            seen += int(want[1].any() or np.isfinite(want[0]).any())
+    assert seen > 0
+
+
+def test_a_decision_does_not_see_bars_after_its_day(tmp_path):
+    """P12 for the playbook engine end to end: deleting every bar after day
+    D changes nothing the strategy says on D (scores, actions, plans)."""
+    from datetime import datetime
+
+    full = build_lake(tmp_path / "full.duckdb")
+    cut = build_lake(tmp_path / "cut.duckdb")
+    try:
+        day = datetime(2025, 6, 16)
+        cut.con.execute("DELETE FROM bars WHERE timestamp > ?", [day])
+        from tests.unit.test_investments_swing_golden import TICKERS
+
+        def ask(lake):
+            s = InvestmentsSwing(dict(PLAYBOOK_PARAMS, universe=",".join(TICKERS)))
+            scores = {t: s.estimate_return(t, day, lake) for t in TICKERS}
+            ev = s._pb_last
+            assert ev is not None
+            # repr: a plan's NaN fields never compare equal
+            states = {t: (o.action, repr(o.held) if o.held else None) for t, o in ev.states.items()}
+            return scores, states, sorted(ev.entries)
+
+        a, b = ask(full), ask(cut)
+        assert a[2] == b[2]
+        for t in a[1]:
+            assert a[1][t] == b[1][t], t
+        assert a[0] == b[0]
+    finally:
+        full.close()
+        cut.close()

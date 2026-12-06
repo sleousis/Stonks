@@ -279,29 +279,17 @@ def position_shares(
 def _lane_params() -> list[ParameterSpec]:
     """The parameters the playbook engine's setups and context declare
     (``_swing_setups.setup_params``, ``_swing_context.context_params``)."""
-    out: list[ParameterSpec] = []
-    try:  # LANE-SCAFFOLD: removed once both lanes have landed
-        from stonks.strategies.examples._swing_setups import setup_params
+    from stonks.strategies.examples._swing_context import context_params
+    from stonks.strategies.examples._swing_setups import setup_params
 
-        out += setup_params()
-    except ImportError:
-        pass
-    try:  # LANE-SCAFFOLD
-        from stonks.strategies.examples._swing_context import context_params
-
-        out += context_params()
-    except ImportError:
-        pass
-    return out
+    return [*setup_params(), *context_params()]
 
 
 def _default_setups() -> str:
     """The setups on by default: every registered setup the playbook makes
     a rule (design 4.2)."""
-    try:  # LANE-SCAFFOLD
-        from stonks.strategies.examples._swing_setups import default_setups
-    except ImportError:
-        return ",".join(BRANCHES)
+    from stonks.strategies.examples._swing_setups import default_setups
+
     return default_setups()
 
 

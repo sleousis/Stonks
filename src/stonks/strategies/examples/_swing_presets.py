@@ -66,20 +66,10 @@ CHANGED_DEFAULTS: Mapping[str, Any] = {
 
 def _lane_classic_values() -> dict[str, Any]:
     """The classic values the SETUPS and CONTEXT lanes declare."""
-    out: dict[str, Any] = {}
-    try:  # LANE-SCAFFOLD: removed once both lanes have landed
-        from stonks.strategies.examples._swing_setups import setups_classic_values
+    from stonks.strategies.examples._swing_context import context_classic_values
+    from stonks.strategies.examples._swing_setups import setups_classic_values
 
-        out.update(setups_classic_values())
-    except ImportError:
-        pass
-    try:  # LANE-SCAFFOLD
-        from stonks.strategies.examples._swing_context import context_classic_values
-
-        out.update(context_classic_values())
-    except ImportError:
-        pass
-    return out
+    return {**setups_classic_values(), **context_classic_values()}
 
 
 @cache
