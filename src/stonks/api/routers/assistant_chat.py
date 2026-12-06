@@ -1,0 +1,845 @@
+"""The agentic chat routes (design: docs/design/assistant-chat.md).
+
+Turns run on the server, not in the request: a send stores the message and
+answers 202, and the answer streams on the conversation's event stream
+(AG-UI events over SSE, ``GET /conversations/{id}/events``). Only the stop
+route cancels a turn; a dropped connection never does.
+
+Every route needs ``data.read`` (admin routes need settings permissions)
+and only ever sees the signed-in person's own chats, skills and
+attachments: anyone else's id answers 404, admins included.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, File, Form, Header, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
+
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.app.assistant_views import (
+    ActiveVersionSet,
+    AssistantMetricsView,
+    AssistantStatusView,
+    AttachmentView,
+    BranchImpactView,
+    CaseView,
+    ConversationCreate,
+    ConversationDetailView,
+    ConversationUpdate,
+    ConversationView,
+    DefaultModelSet,
+    FeedbackSet,
+    MessageSend,
+    MessageView,
+    PrefsUpdate,
+    PrefsView,
+    QueueItemUpdate,
+    QueueItemView,
+    QueueSnapshotView,
+    RegenerateRequest,
+    RemoteModelAccept,
+    ResumeRequest,
+    RetryRequest,
+    SearchPage,
+    SeenSet,
+    SendResult,
+    SkillImport,
+    SkillVersionView,
+    SkillView,
+    SkillWrite,
+    StarterView,
+    ToolCatalogView,
+    ToolResultView,
+    TurnAccepted,
+    TurnTraceView,
+)
+from stonks.app.pagination import Page
+from stonks.auth import Permission
+
+router = APIRouter(prefix="/api/assistant", tags=["assistant"], responses=PROBLEM_RESPONSES)
+
+READ = needs(Permission.READ)
+SSE_HEADERS = {
+    "Cache-Control": "no-cache",
+    "X-Accel-Buffering": "no",
+    "X-Stonks-Agui": "1",
+}
+
+
+# ---- status, warm, starters, tools ---------------------------------------------------
+
+
+@router.get("/status", response_model=AssistantStatusView, operation_id="getAssistantStatus")
+async def assistant_status(services: ServicesDep, principal: PrincipalDep) -> AssistantStatusView:
+    """The model, its health and limits, your envelope and caps. Bounded:
+    a stuck model server never stalls this route."""
+    return await services.assistant_chat.status(principal)
+
+
+@router.post("/warm", status_code=202, operation_id="warmAssistantModel", dependencies=READ)
+async def warm_model(services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Ask the model server to load the model now, with no generation.
+    At most once a minute, never during another person's turn."""
+    await services.assistant_chat.warm(principal)
+    return Response(status_code=202)
+
+
+@router.get("/starters", response_model=list[StarterView], operation_id="listAssistantStarters")
+def list_starters(services: ServicesDep, principal: PrincipalDep) -> list[StarterView]:
+    """Three or four starter prompts built from your own data and role."""
+    return services.assistant_chat.starters(principal)
+
+
+@router.get("/tools", response_model=ToolCatalogView, operation_id="listAssistantTools")
+def list_tools(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    conversation_id: Annotated[str | None, Query(max_length=40)] = None,
+) -> ToolCatalogView:
+    """The tools the assistant may use for you, by category, with the
+    writes that run without asking."""
+    return services.assistant_chat.tools(principal, conversation_id)
+
+
+# ---- conversations ------------------------------------------------------------------------
+
+
+@router.get(
+    "/conversations",
+    response_model=Page[ConversationView],
+    operation_id="listAssistantConversations",
+)
+def list_conversations(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    page: PageDep,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    archived: bool = False,
+    deleted: bool = False,
+) -> Page[ConversationView]:
+    """Your conversations: pinned first, then most recent. ``archived`` or
+    ``deleted`` (Recently deleted) list those instead."""
+    return services.assistant_chat.list(
+        principal, q=q, archived=archived, deleted=deleted, limit=page.limit, offset=page.offset
+    )
+
+
+@router.post(
+    "/conversations",
+    response_model=ConversationView,
+    status_code=201,
+    operation_id="createAssistantConversation",
+    dependencies=READ,
+)
+def create_conversation(
+    body: ConversationCreate, services: ServicesDep, principal: PrincipalDep
+) -> ConversationView:
+    """A new conversation. The console calls this on the first send."""
+    return services.assistant_chat.create(principal, body)
+
+
+@router.get(
+    "/conversations/{conversation_id}",
+    response_model=ConversationDetailView,
+    operation_id="getAssistantConversation",
+)
+def get_conversation(
+    conversation_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    before_id: Annotated[int | None, Query(ge=1)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 40,
+    focus_message_id: Annotated[int | None, Query(ge=1)] = None,
+) -> ConversationDetailView:
+    """One page of the active path (newest ``limit`` messages, or those
+    before ``before_id``), the version info at each branch point, the
+    queue, a pending card and what happened while you were away.
+    ``focus_message_id`` makes that message's branch the shown one."""
+    return services.assistant_chat.detail(
+        principal,
+        conversation_id,
+        before_id=before_id,
+        limit=limit,
+        focus_message_id=focus_message_id,
+    )
+
+
+@router.patch(
+    "/conversations/{conversation_id}",
+    response_model=ConversationView,
+    operation_id="updateAssistantConversation",
+    dependencies=READ,
+)
+def update_conversation(
+    conversation_id: str, body: ConversationUpdate, services: ServicesDep, principal: PrincipalDep
+) -> ConversationView:
+    """Rename, pin, archive, pin a skill or a portfolio, turn Thinking or
+    Ask before any change on or off, or set the tool categories."""
+    return services.assistant_chat.update(principal, conversation_id, body)
+
+
+@router.delete(
+    "/conversations/{conversation_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteAssistantConversation",
+    dependencies=READ,
+)
+def delete_conversation(
+    conversation_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    discard_orders: bool = False,
+) -> Response:
+    """Move a conversation to Recently deleted. It is purged after the
+    retention window. ``discard_orders`` also withdraws its pending
+    suggested orders; otherwise they stay in Approvals."""
+    services.assistant_chat.delete(principal, conversation_id, discard_orders=discard_orders)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/conversations/{conversation_id}/restore",
+    response_model=ConversationView,
+    operation_id="restoreAssistantConversation",
+    dependencies=READ,
+)
+def restore_conversation(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> ConversationView:
+    """Bring a conversation back from Recently deleted."""
+    return services.assistant_chat.restore(principal, conversation_id)
+
+
+@router.put(
+    "/conversations/{conversation_id}/seen",
+    status_code=204,
+    response_class=Response,
+    operation_id="markAssistantConversationSeen",
+    dependencies=READ,
+)
+def mark_seen(
+    conversation_id: str, body: SeenSet, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """You have seen this conversation's events up to ``seq``."""
+    services.assistant_chat.mark_seen(principal, conversation_id, body.seq)
+    return Response(status_code=204)
+
+
+@router.get("/search", response_model=SearchPage, operation_id="searchAssistantMessages")
+def search_messages(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    cursor: Annotated[str | None, Query(max_length=64)] = None,
+) -> SearchPage:
+    """Search the text of your messages and answers."""
+    return services.assistant_chat.search(principal, q, cursor=cursor)
+
+
+# ---- the event stream ----------------------------------------------------------------------
+
+
+@router.get(
+    "/conversations/{conversation_id}/events",
+    response_class=StreamingResponse,
+    operation_id="streamAssistantEvents",
+    responses={200: {"content": {"text/event-stream": {}}, "description": "AG-UI events"}},
+)
+async def stream_events(
+    conversation_id: str,
+    request: Request,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    after: Annotated[int | None, Query(ge=0, description="Same as Last-Event-ID.")] = None,
+    visible: Annotated[int, Query(ge=0, le=1)] = 1,
+) -> StreamingResponse:
+    """AG-UI events of this conversation (``web/src/app/api/assistant-events.ts``).
+    Each event has ``id: <seq>``; reconnect with ``Last-Event-ID`` to get
+    every event after it. A heartbeat comes every 15 s with no id."""
+    after_seq = after
+    if after_seq is None and last_event_id and last_event_id.strip().isdigit():
+        after_seq = int(last_event_id.strip())
+    stream: AsyncIterator[str] = await services.assistant_chat.open_events(
+        principal,
+        conversation_id,
+        after_seq=after_seq,
+        visible=bool(visible),
+        disconnected=request.is_disconnected,
+    )
+    return StreamingResponse(stream, media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+# ---- sending, versions and turns --------------------------------------------------------
+
+
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    response_model=SendResult,
+    status_code=202,
+    operation_id="sendAssistantMessage",
+    dependencies=READ,
+)
+def send_message(
+    conversation_id: str, body: MessageSend, services: ServicesDep, principal: PrincipalDep
+) -> SendResult:
+    """Store your message, then start the turn or queue it. The answer
+    streams on the event stream. Sending again with the same
+    ``clientMessageId`` returns the stored message and its turn."""
+    return services.assistant_chat.send(principal, conversation_id, body)
+
+
+@router.get(
+    "/conversations/{conversation_id}/branch-impact",
+    response_model=BranchImpactView,
+    operation_id="getAssistantBranchImpact",
+)
+def branch_impact(
+    conversation_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    from_message_id: Annotated[int, Query(ge=1)],
+) -> BranchImpactView:
+    """Suggested orders and changes after this message on the shown path:
+    what an edit or a regenerate would leave behind."""
+    return services.assistant_chat.branch_impact(principal, conversation_id, from_message_id)
+
+
+@router.put(
+    "/conversations/{conversation_id}/active-version",
+    response_model=ConversationDetailView,
+    operation_id="setAssistantActiveVersion",
+    dependencies=READ,
+)
+def set_active_version(
+    conversation_id: str, body: ActiveVersionSet, services: ServicesDep, principal: PrincipalDep
+) -> ConversationDetailView:
+    """Show another version: the newest path under that message."""
+    return services.assistant_chat.set_active_version(principal, conversation_id, body.message_id)
+
+
+@router.post(
+    "/messages/{message_id}/regenerate",
+    response_model=TurnAccepted,
+    status_code=202,
+    operation_id="regenerateAssistantAnswer",
+    dependencies=READ,
+)
+def regenerate(
+    message_id: int, body: RegenerateRequest, services: ServicesDep, principal: PrincipalDep
+) -> TurnAccepted:
+    """A new answer version for this user message (or the user message
+    above this answer). Writes are never run again."""
+    return services.assistant_chat.regenerate(principal, message_id, body)
+
+
+@router.post(
+    "/messages/{message_id}/branch-to-new",
+    response_model=ConversationView,
+    status_code=201,
+    operation_id="branchAssistantConversation",
+    dependencies=READ,
+)
+def branch_to_new(
+    message_id: int, services: ServicesDep, principal: PrincipalDep
+) -> ConversationView:
+    """A new conversation with the shown path up to this message."""
+    return services.assistant_chat.branch_to_new(principal, message_id)
+
+
+@router.put(
+    "/messages/{message_id}/feedback",
+    response_model=MessageView,
+    operation_id="setAssistantFeedback",
+    dependencies=READ,
+)
+def set_feedback(
+    message_id: int, body: FeedbackSet, services: ServicesDep, principal: PrincipalDep
+) -> MessageView:
+    """Thumbs up or down on an answer, with an optional note. Share for
+    review freezes a copy for the admins' eval set."""
+    return services.assistant_chat.feedback(principal, message_id, body)
+
+
+@router.get(
+    "/tool-results/{tool_call_id}",
+    response_model=ToolResultView,
+    operation_id="getAssistantToolResult",
+)
+def get_tool_result(
+    tool_call_id: str, services: ServicesDep, principal: PrincipalDep
+) -> ToolResultView:
+    """A tool's full result (the model saw a shortened one)."""
+    return services.assistant_chat.tool_result(principal, tool_call_id)
+
+
+@router.post(
+    "/turns/{turn_id}/stop",
+    status_code=202,
+    response_class=Response,
+    operation_id="stopAssistantTurn",
+    dependencies=READ,
+)
+async def stop_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Stop a running turn. The model request closes within a second, a
+    running write finishes, and the partial answer is kept. Idempotent."""
+    await services.assistant_chat.stop(principal, turn_id)
+    return Response(status_code=202)
+
+
+@router.post(
+    "/turns/{turn_id}/retry",
+    response_model=TurnAccepted,
+    status_code=202,
+    operation_id="retryAssistantTurn",
+    dependencies=READ,
+)
+def retry_turn(
+    turn_id: str, body: RetryRequest, services: ServicesDep, principal: PrincipalDep
+) -> TurnAccepted:
+    """Run a stopped or failed turn again as a new answer version."""
+    return services.assistant_chat.follow_up(principal, turn_id, "retry", body.client_message_id)
+
+
+@router.post(
+    "/turns/{turn_id}/continue",
+    response_model=TurnAccepted,
+    status_code=202,
+    operation_id="continueAssistantTurn",
+    dependencies=READ,
+)
+def continue_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnAccepted:
+    """Continue an answer cut off at the length limit."""
+    return services.assistant_chat.follow_up(principal, turn_id, "continue", None)
+
+
+@router.post(
+    "/turns/{turn_id}/keep-going",
+    response_model=TurnAccepted,
+    status_code=202,
+    operation_id="keepGoingAssistantTurn",
+    dependencies=READ,
+)
+def keep_going(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnAccepted:
+    """Give a turn that hit the step limit more steps."""
+    return services.assistant_chat.follow_up(principal, turn_id, "keep_going", None)
+
+
+@router.post(
+    "/turns/{turn_id}/resume",
+    response_model=TurnAccepted,
+    status_code=202,
+    operation_id="resumeAssistantTurn",
+    dependencies=READ,
+)
+def resume_turn(
+    turn_id: str, body: ResumeRequest, services: ServicesDep, principal: PrincipalDep
+) -> TurnAccepted:
+    """Answer a confirm card or a question. The first answer wins; a
+    second device gets 409."""
+    return services.assistant_chat.resume(principal, turn_id, body)
+
+
+@router.post(
+    "/turns/{turn_id}/refresh",
+    response_model=TurnAccepted,
+    status_code=202,
+    operation_id="refreshAssistantFigures",
+    dependencies=READ,
+)
+def refresh_figures(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnAccepted:
+    """Ask the same question again with current data."""
+    return services.assistant_chat.follow_up(principal, turn_id, "refresh", None)
+
+
+@router.get(
+    "/turns/{turn_id}/trace",
+    response_model=TurnTraceView,
+    operation_id="getAssistantTurnTrace",
+)
+def turn_trace(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnTraceView:
+    """A turn's metadata: model, timings, tool steps. Never payloads."""
+    return services.assistant_chat.trace(principal, turn_id)
+
+
+# ---- the queue --------------------------------------------------------------------------
+
+
+@router.get(
+    "/conversations/{conversation_id}/queue",
+    response_model=QueueSnapshotView,
+    operation_id="listAssistantQueue",
+)
+def list_queue(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> QueueSnapshotView:
+    return services.assistant_chat.queue(principal, conversation_id)
+
+
+@router.patch(
+    "/conversations/{conversation_id}/queue/{item_id}",
+    response_model=QueueItemView,
+    operation_id="updateAssistantQueueItem",
+    dependencies=READ,
+)
+def update_queue_item(
+    conversation_id: str,
+    item_id: str,
+    body: QueueItemUpdate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> QueueItemView:
+    """Edit a queued message before it starts."""
+    return services.assistant_chat.update_queue_item(principal, conversation_id, item_id, body)
+
+
+@router.delete(
+    "/conversations/{conversation_id}/queue/{item_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="removeAssistantQueueItem",
+    dependencies=READ,
+)
+def remove_queue_item(
+    conversation_id: str, item_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    services.assistant_chat.remove_queue_item(principal, conversation_id, item_id)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/conversations/{conversation_id}/queue/return",
+    response_model=list[QueueItemView],
+    operation_id="returnAssistantQueue",
+    dependencies=READ,
+)
+def return_queue(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> list[QueueItemView]:
+    """Take every queued message back, in order, in one step."""
+    return services.assistant_chat.return_queue(principal, conversation_id)
+
+
+@router.post(
+    "/conversations/{conversation_id}/queue/release",
+    status_code=202,
+    response_class=Response,
+    operation_id="releaseAssistantQueue",
+    dependencies=READ,
+)
+def release_queue(conversation_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Send now: start a held queue. An open card is then not run."""
+    services.assistant_chat.release_queue(principal, conversation_id)
+    return Response(status_code=202)
+
+
+@router.post(
+    "/conversations/{conversation_id}/summarize",
+    status_code=202,
+    response_class=Response,
+    operation_id="summarizeAssistantConversation",
+    dependencies=READ,
+)
+def summarize(conversation_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Summarise the oldest turns to free context. Originals stay readable."""
+    services.assistant_chat.summarize(principal, conversation_id)
+    return Response(status_code=202)
+
+
+# ---- export -------------------------------------------------------------------------------
+
+
+@router.get(
+    "/conversations/{conversation_id}/export",
+    response_class=Response,
+    operation_id="exportAssistantConversation",
+    responses={200: {"content": {"text/markdown": {}, "application/json": {}}}},
+)
+def export_conversation(
+    conversation_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    format: Literal["md", "json"] = "md",
+) -> Response:
+    """One conversation as Markdown or JSON. Account numbers are masked."""
+    body, media, name = services.assistant_chat.export(principal, conversation_id, format)
+    return Response(
+        body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@router.get(
+    "/export",
+    response_class=StreamingResponse,
+    operation_id="exportAllAssistantData",
+    responses={200: {"content": {"application/zip": {}}}},
+)
+def export_all(services: ServicesDep, principal: PrincipalDep) -> StreamingResponse:
+    """Every chat, skill and attachment of yours as one zip."""
+    chunks = services.assistant_chat.export_all(principal)
+    return StreamingResponse(
+        chunks,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="assistant-export.zip"'},
+    )
+
+
+# ---- skills -------------------------------------------------------------------------------
+
+
+@router.get("/skills", response_model=list[SkillView], operation_id="listAssistantSkills")
+def list_skills(services: ServicesDep, principal: PrincipalDep) -> list[SkillView]:
+    """Built-in skills and your own."""
+    return services.assistant_chat.skills(principal)
+
+
+@router.post(
+    "/skills",
+    response_model=SkillView,
+    status_code=201,
+    operation_id="createAssistantSkill",
+    dependencies=READ,
+)
+def create_skill(body: SkillWrite, services: ServicesDep, principal: PrincipalDep) -> SkillView:
+    return services.assistant_chat.create_skill(principal, body)
+
+
+@router.post(
+    "/skills/import",
+    response_model=SkillView,
+    status_code=201,
+    operation_id="importAssistantSkill",
+    dependencies=READ,
+)
+def import_skill(body: SkillImport, services: ServicesDep, principal: PrincipalDep) -> SkillView:
+    """A skill from a SKILL.md text."""
+    return services.assistant_chat.import_skill(principal, body.text)
+
+
+@router.get("/skills/{skill_id}", response_model=SkillView, operation_id="getAssistantSkill")
+def get_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> SkillView:
+    return services.assistant_chat.skill(principal, skill_id)
+
+
+@router.put(
+    "/skills/{skill_id}",
+    response_model=SkillView,
+    operation_id="updateAssistantSkill",
+    dependencies=READ,
+)
+def update_skill(
+    skill_id: str, body: SkillWrite, services: ServicesDep, principal: PrincipalDep
+) -> SkillView:
+    """Save a new version. A save from an older version answers 409
+    ``skill_conflict`` with the newer one under ``current``."""
+    return services.assistant_chat.update_skill(principal, skill_id, body)
+
+
+@router.delete(
+    "/skills/{skill_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteAssistantSkill",
+    dependencies=READ,
+)
+def delete_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    services.assistant_chat.delete_skill(principal, skill_id)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/skills/{skill_id}/versions",
+    response_model=list[SkillVersionView],
+    operation_id="listAssistantSkillVersions",
+)
+def skill_versions(
+    skill_id: str, services: ServicesDep, principal: PrincipalDep
+) -> list[SkillVersionView]:
+    return services.assistant_chat.skill_versions(principal, skill_id)
+
+
+@router.get(
+    "/skills/{skill_id}/export",
+    response_class=Response,
+    operation_id="exportAssistantSkill",
+    responses={200: {"content": {"text/markdown": {}}}},
+)
+def export_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    """The skill as a SKILL.md file."""
+    text, name = services.assistant_chat.export_skill(principal, skill_id)
+    return Response(
+        text,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}.md"'},
+    )
+
+
+# ---- attachments --------------------------------------------------------------------------
+
+
+@router.post(
+    "/attachments",
+    response_model=AttachmentView,
+    status_code=201,
+    operation_id="uploadAssistantAttachment",
+    dependencies=READ,
+)
+async def upload_attachment(
+    file: Annotated[UploadFile, File()],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    conversation_id: Annotated[str | None, Form()] = None,
+) -> AttachmentView:
+    """A text, CSV, Markdown, JSON or image file. The type comes from the
+    file's first bytes. Refusals answer 413, 415, 422 or 507 with a reason
+    code."""
+    return await services.assistant_chat.upload(principal, file, conversation_id)
+
+
+@router.post(
+    "/attachments/video",
+    response_model=AttachmentView,
+    status_code=201,
+    operation_id="uploadAssistantVideoFrames",
+    dependencies=READ,
+)
+async def upload_video_frames(
+    frames: Annotated[list[UploadFile], File()],
+    meta: Annotated[str, Form(max_length=4000)],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    conversation_id: Annotated[str | None, Form()] = None,
+) -> AttachmentView:
+    """Key frames (JPEG, at most 8) the browser cut from a video, with
+    ``meta`` JSON ``{name, durationS, width, height, frameTimes}``."""
+    return await services.assistant_chat.upload_video(principal, frames, meta, conversation_id)
+
+
+@router.get(
+    "/attachments/{attachment_id}/content",
+    response_class=Response,
+    operation_id="getAssistantAttachmentContent",
+    responses={200: {"content": {"application/octet-stream": {}}}},
+)
+def attachment_content(
+    attachment_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    variant: Literal["thumb", "full", "model"] = "full",
+) -> Response:
+    """Your attachment's bytes (never anyone else's)."""
+    data, media, name = services.assistant_chat.attachment_content(
+        principal, attachment_id, variant
+    )
+    return Response(
+        data,
+        media_type=media,
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
+@router.delete(
+    "/attachments/{attachment_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteAssistantAttachment",
+    dependencies=READ,
+)
+def delete_attachment(
+    attachment_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    services.assistant_chat.delete_attachment(principal, attachment_id)
+    return Response(status_code=204)
+
+
+# ---- prefs ---------------------------------------------------------------------------------
+
+
+@router.get("/prefs", response_model=PrefsView, operation_id="getAssistantPrefs")
+def get_prefs(services: ServicesDep, principal: PrincipalDep) -> PrefsView:
+    """Your custom instructions and chat settings."""
+    return services.assistant_chat.prefs(principal)
+
+
+@router.put(
+    "/prefs", response_model=PrefsView, operation_id="updateAssistantPrefs", dependencies=READ
+)
+def update_prefs(body: PrefsUpdate, services: ServicesDep, principal: PrincipalDep) -> PrefsView:
+    return services.assistant_chat.update_prefs(principal, body)
+
+
+# ---- admin ---------------------------------------------------------------------------------
+
+
+@router.post(
+    "/admin/remote-model/accept",
+    status_code=204,
+    response_class=Response,
+    operation_id="acceptAssistantRemoteModel",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+def accept_remote_model(
+    body: RemoteModelAccept, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Accept that chat text leaves this machine for this model host."""
+    services.assistant_chat.accept_remote_model(principal, body.host)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/admin/metrics",
+    response_model=AssistantMetricsView,
+    operation_id="getAssistantMetrics",
+    dependencies=needs(Permission.SETTINGS_READ),
+)
+def admin_metrics(services: ServicesDep, principal: PrincipalDep) -> AssistantMetricsView:
+    """Aggregates by model and prompt version. No message text."""
+    return services.assistant_chat.metrics(principal)
+
+
+@router.get(
+    "/admin/cases",
+    response_model=list[CaseView],
+    operation_id="listAssistantCases",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+def list_cases(services: ServicesDep, principal: PrincipalDep) -> list[CaseView]:
+    """Answers people shared for review."""
+    return services.assistant_chat.cases(principal)
+
+
+@router.post(
+    "/admin/cases/{case_id}/promote",
+    response_model=CaseView,
+    operation_id="promoteAssistantCase",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+def promote_case(case_id: str, services: ServicesDep, principal: PrincipalDep) -> CaseView:
+    """Strip personal data and add the case to the eval set."""
+    return services.assistant_chat.promote_case(principal, case_id)
+
+
+@router.post(
+    "/admin/default-model",
+    status_code=204,
+    response_class=Response,
+    operation_id="setAssistantDefaultModel",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+def set_default_model(
+    body: DefaultModelSet, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Refused unless the model has a recorded eval baseline that passes."""
+    services.assistant_chat.set_default_model(principal, body.model)
+    return Response(status_code=204)

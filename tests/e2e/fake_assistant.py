@@ -19,6 +19,37 @@ from collections.abc import AsyncIterator, Sequence
 
 from stonks.assistant.model import ChatMessage, ChatModel, ModelChunk, ModelTurn, ToolCall, ToolSpec
 
+#: Scripted behaviours for the agentic chat e2e tests (design section 13.2):
+#: a user message containing ``[[scenario:NAME]]`` makes the fake model follow
+#: that script. Console e2e tests use these names; keep them stable.
+SCENARIOS: dict[str, str] = {
+    "plain": "about 5 KB of markdown in 50 chunks over 2 s",
+    "kitchen_sink": "headings, lists, a table, links, inline and fenced code, an unclosed fence",
+    "xss": "the XSS corpus as answer text",
+    "thinking": "3 s of reasoning deltas, then text",
+    "empty_reasoning": "reasoning only, then length",
+    "length": "text then done_reason length",
+    "tool_read": "one read tool (get_portfolio), then grounded figures",
+    "tool_fail": "a tool that fails, then an answer citing it",
+    "tool_slow": "a read tool that takes 40 s (timeout at 30)",
+    "confirm_alert": "create_price_alert needing Confirm",
+    "suggest_order": "resolver with one listing, then draft_order on a PAPER portfolio",
+    "listings": "resolver with three listings (question card)",
+    "question_portfolio": "ask_user for a portfolio",
+    "widget_chart": "a price history result that shapes into a chart widget",
+    "widget_positions": "a positions result that shapes into a positions widget",
+    "run_card": "a lab run result that shapes into a run card",
+    "lab_run": "run_lab heavy job with progress",
+    "max_steps": "hit max steps",
+    "loop": "the same tool with the same arguments three times",
+    "repeat": "the repetition guard",
+    "slow_first_token": "first byte after 12 s",
+    "stall": "stops sending for 35 s mid-answer",
+    "unverified": "figures that match nothing",
+    "claim": "says 'I created an alert' with no tool call",
+    "long_answer_500": "builds a conversation of 500 messages",
+}
+
 GREETING = "Hello. Ask me about your portfolio."
 READ_ANSWER = "I read your portfolio: it holds only cash for now."
 DECLINED_ANSWER = "Understood. I left trading as it is."

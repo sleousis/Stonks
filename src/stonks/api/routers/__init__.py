@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from stonks.api.routers import (
     alerts,
     assistant,
+    assistant_chat,
     auth,
     backups,
     brokers,
@@ -122,6 +123,7 @@ API_ROUTERS: list[APIRouter] = [
     charts.router,
     exports.router,
     assistant.router,
+    assistant_chat.router,
     telegram.router,
     tax.router,
     tax.fx_router,
