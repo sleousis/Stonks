@@ -43,7 +43,8 @@ def test_round_trip_any_size(size):
     ring = _ring("k1")
     data = os.urandom(size)
     blob = _seal(ring, data)
-    assert data not in blob or size == 0
+    if size >= 16:  # a short random string can turn up in ciphertext by chance
+        assert data not in blob
     assert _open(ring, blob) == data
 
 
