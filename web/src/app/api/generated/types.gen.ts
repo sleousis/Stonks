@@ -10625,6 +10625,28 @@ export type PageResearchSessionView = {
 };
 
 /**
+ * Page[RetirementChoiceView]
+ */
+export type PageRetirementChoiceView = {
+    /**
+     * Items
+     */
+    items: Array<RetirementChoiceView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[RiskSnapshotView]
  */
 export type PageRiskSnapshotView = {
@@ -32053,7 +32075,18 @@ export type GetReconcileReportResponse = GetReconcileReportResponses[keyof GetRe
 export type ListRetirementChoicesData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
     url: '/api/retirement-choices';
 };
 
@@ -32084,11 +32117,9 @@ export type ListRetirementChoicesError = ListRetirementChoicesErrors[keyof ListR
 
 export type ListRetirementChoicesResponses = {
     /**
-     * Response Listretirementchoices
-     *
      * Successful Response
      */
-    200: Array<RetirementChoiceView>;
+    200: PageRetirementChoiceView;
 };
 
 export type ListRetirementChoicesResponse = ListRetirementChoicesResponses[keyof ListRetirementChoicesResponses];

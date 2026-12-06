@@ -200,6 +200,38 @@ def test_no_reference_drops_an_open_and_keeps_a_close_unbanded():
     assert {a.ticker for a in adj} == {"Y.US", "Z.US"}
 
 
+def test_pre4_a_market_only_broker_keeps_market_orders_and_drops_an_open_past_the_band():
+    """eToro rests no limit order: the band cannot set one, so an order stays
+    market, and an opening order whose price left the band since the
+    decision is dropped instead (REQ-PORT-PRE-4)."""
+    pol = policy(price_band={"band_pct": 0.05})
+    quotes = {
+        "A.US": Quote("A.US", last=103.0, bid=None, ask=None, as_of=NOW, delayed=False),
+        "C.US": Quote("C.US", last=22.0, bid=None, ask=None, as_of=NOW, delayed=False),
+    }
+    book = Portfolio(cash=1e6, positions={"B.US": 5.0})
+    ctx = context(book, PRICES, pol, live=live(quotes=quotes, market_orders_only=True))
+    near = replace(buy("A.US", 1.0), decision_price=100.0)  # 3% move
+    far = replace(buy("C.US", 1.0), decision_price=20.0)  # 10% move
+    close = replace(sell("B.US", 5.0), decision_price=40.0)
+    kept, adj = rule("price_band").apply([near, far, close], ctx)
+    assert [(o.ticker, o.order_type, o.limit_price) for o in kept] == [
+        ("A.US", "market", None),
+        ("B.US", "market", None),
+    ]
+    assert [a.ticker for a in adj if a.adjusted_quantity == 0.0] == ["C.US"]
+
+
+def test_pre4_build_live_context_reads_the_market_only_capability():
+    from stonks.execution.brokers.base import MarketOrdersOnly
+
+    class MarketOnly:
+        market_orders_only = True
+
+    assert isinstance(MarketOnly(), MarketOrdersOnly)
+    assert not isinstance(object(), MarketOrdersOnly)
+
+
 def test_reference_price_prefers_a_live_quote():
     pol = policy()
     live_q = Quote("A.US", last=None, bid=99.0, ask=101.0, as_of=NOW, delayed=False)

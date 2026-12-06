@@ -461,7 +461,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/retirement-choices` | List Retirement Choices | sign-in |  | list[[RetirementChoiceView](#retirementchoiceview)] |
+| GET | `/api/retirement-choices` | List Retirement Choices | sign-in |  | [Page_RetirementChoiceView_](#page_retirementchoiceview_) |
 | POST | `/api/retirement-choices/{choice_id}/answer` | Answer Retirement Choice | `portfolio.trade` | [RetirementChoiceAnswer](#retirementchoiceanswer) | [RetirementChoiceView](#retirementchoiceview) |
 
 ## risk endpoints
@@ -4522,6 +4522,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[ResearchSessionView](#researchsessionview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_RetirementChoiceView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RetirementChoiceView](#retirementchoiceview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

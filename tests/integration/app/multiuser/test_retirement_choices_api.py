@@ -26,13 +26,13 @@ def _ask(settings, owner_id: str) -> str:
 def test_the_owner_sees_and_answers_their_question(client, people, settings):
     alice, bob, vic = people["alice"], people["bob"], people["vic"]
     choice_id = _ask(settings, alice["id"])
-    [item] = client.get("/api/retirement-choices", headers=alice["headers"]).json()
+    [item] = client.get("/api/retirement-choices", headers=alice["headers"]).json()["items"]
     assert (item["id"], item["portfolio_name"], item["tickers"]) == (choice_id, "Main", ["UP.US"])
-    assert client.get("/api/retirement-choices", headers=bob["headers"]).json() == []
+    assert client.get("/api/retirement-choices", headers=bob["headers"]).json()["items"] == []
     url = f"/api/retirement-choices/{choice_id}/answer"
     assert client.post(url, json={"choice": "exit"}, headers=bob["headers"]).status_code == 404
     assert client.post(url, json={"choice": "exit"}, headers=vic["headers"]).status_code == 403
     r = client.post(url, json={"choice": "keep"}, headers=alice["headers"])
     assert r.status_code == 200 and r.json()["choice"] == "keep"
     assert client.post(url, json={"choice": "exit"}, headers=alice["headers"]).status_code == 409
-    assert client.get("/api/retirement-choices", headers=alice["headers"]).json() == []
+    assert client.get("/api/retirement-choices", headers=alice["headers"]).json()["items"] == []

@@ -17,6 +17,9 @@ decision price is dropped. An opening order with no reference at all is
 dropped. A closing order is never dropped (P28): with no reference it goes
 out unbanded and the adjustment says so. Only prices change, never a
 quantity. Acts only on live books. On by default at 5% (REQ-PORT-PRE-4).
+At a broker that rests no limit order (``MarketOrdersOnly``, eToro) an
+order stays market, and an opening order whose reference moved more than
+the band (or ``max_gap_pct`` when tighter) since its decision is dropped.
 """
 
 from __future__ import annotations
@@ -109,6 +112,11 @@ class PriceBand(RiskRule):
                 continue
             gap = _gap(order, ref)
             limit = settings.max_gap_pct
+            if ctx.live.market_orders_only:
+                # no limit can rest at this broker: the band bounds the move
+                # since the decision instead, and the order stays market
+                band = settings.band_pct or 0.0
+                limit = band if limit is None else min(limit, band)
             if opening and limit is not None and gap is not None and gap > limit:
                 adjustments.append(
                     adjustment(
@@ -118,6 +126,9 @@ class PriceBand(RiskRule):
                         f"price moved {gap:.2%} since the decision (limit {limit:.2%})",
                     )
                 )
+                continue
+            if ctx.live.market_orders_only:
+                kept.append(order)
                 continue
             banded = _banded(order, collar(order, ref, settings))
             if banded.limit_price != order.limit_price or banded.order_type != order.order_type:

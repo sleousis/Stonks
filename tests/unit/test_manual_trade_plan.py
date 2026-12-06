@@ -29,11 +29,12 @@ tick = _base.tick
 
 
 class FillingBroker(WorkingBroker):
-    """Fills market orders at once at 100; keeps stop orders working."""
+    """Fills market orders, and the marketable limit the price band makes of
+    them, at once at 100; keeps stop orders working."""
 
     def place_order(self, order: Order):
         super().place_order(order)
-        if order.order_type == "market":
+        if order.order_type in ("market", "limit"):
             st = self.orders[order.client_id]
             self.orders[order.client_id] = replace(
                 st, status="filled", filled_quantity=order.quantity, avg_fill_price=100.0

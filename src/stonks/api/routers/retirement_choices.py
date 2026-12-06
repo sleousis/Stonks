@@ -7,8 +7,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path
 
-from stonks.api.deps import PrincipalDep, ServicesDep, needs
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.app.pagination import Page, page_of
 from stonks.app.retirement_choices import RetirementChoiceAnswer, RetirementChoiceView
 from stonks.auth import Permission
 
@@ -19,13 +20,13 @@ router = APIRouter(
 ChoiceId = Annotated[str, Path(max_length=64)]
 
 
-@router.get("", response_model=list[RetirementChoiceView], operation_id="listRetirementChoices")
+@router.get("", response_model=Page[RetirementChoiceView], operation_id="listRetirementChoices")
 def list_retirement_choices(
-    services: ServicesDep, principal: PrincipalDep
-) -> list[RetirementChoiceView]:
+    services: ServicesDep, principal: PrincipalDep, page: PageDep
+) -> Page[RetirementChoiceView]:
     """Your open questions about the positions of strategies that stopped.
     The positions are held until you answer."""
-    return services.retirement_choices.list_open(principal)
+    return page_of(services.retirement_choices.list_open(principal), page)
 
 
 @router.post(
