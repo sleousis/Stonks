@@ -173,8 +173,10 @@ describe('CalendarPage', () => {
     fixture.detectChanges();
     const heads = [...el.querySelectorAll('thead th')];
     expect(heads.map((th) => th.textContent?.trim())).toEqual(
-      expect.arrayContaining(['Time', 'Release', 'Country', 'Importance']),
+      expect.arrayContaining(['Time', 'Release', 'Importance']),
     );
+    // Every release here is from one country: it shows once, above the table.
+    expect(el.querySelector('app-data-table')?.textContent).toContain('Same for every row');
     // Sortable column headers, first sorted by time.
     expect(heads[0].querySelector('button.sort')).not.toBeNull();
     expect(heads[0].getAttribute('aria-sort')).toBe('ascending');

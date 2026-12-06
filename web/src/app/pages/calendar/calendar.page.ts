@@ -317,9 +317,20 @@ export class CalendarPage implements OnInit {
   protected readonly earningsColumns: TableColumn<EarningsEvent>[] = [
     { key: 'report_date', label: 'Date', format: 'date' },
     { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'name', label: 'Company', mobile: 'hide' },
-    { key: 'when', label: 'When', value: (e) => timingLabel(e.before_after_market) },
-    { key: 'period_end', label: 'Quarter ending', format: 'date', mobile: 'hide' },
+    { key: 'name', label: 'Company', mobile: 'hide', wrap: true },
+    {
+      key: 'when',
+      label: 'When',
+      value: (e) => timingLabel(e.before_after_market),
+      facet: true,
+    },
+    {
+      key: 'period_end',
+      label: 'Quarter ending',
+      format: 'date',
+      priority: 3,
+      group: 'Report',
+    },
     { key: 'eps_estimate', label: 'EPS estimate', format: 'money', currency: (e) => e.currency },
     { key: 'eps_actual', label: 'EPS actual', format: 'money', currency: (e) => e.currency },
     {
@@ -334,17 +345,22 @@ export class CalendarPage implements OnInit {
   protected readonly dividendColumns: TableColumn<DividendEvent>[] = [
     { key: 'ex_date', label: 'Ex-dividend', format: 'date' },
     { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'name', label: 'Company', mobile: 'hide' },
+    { key: 'name', label: 'Company', mobile: 'hide', wrap: true },
     { key: 'amount', label: 'Amount', format: 'money', currency: (d) => d.currency },
-    { key: 'record_date', label: 'Record', format: 'date', mobile: 'hide' },
+    { key: 'record_date', label: 'Record', format: 'date', priority: 3, group: 'Dates' },
     { key: 'pay_date', label: 'Paid', format: 'date' },
   ];
   protected readonly economicColumns: TableColumn<EconomicEvent>[] = [
     { key: 'event_time', label: 'Time', format: 'datetime' },
     { key: 'event_type', label: 'Release', mobile: 'title', value: (e) => economicRelease(e) },
-    { key: 'country', label: 'Country' },
-    { key: 'importance', label: 'Importance', value: (e) => importanceLabel(e.importance) },
-    { key: 'period', label: 'Period', mobile: 'hide' },
+    { key: 'country', label: 'Country', facet: true },
+    {
+      key: 'importance',
+      label: 'Importance',
+      value: (e) => importanceLabel(e.importance),
+      facet: true,
+    },
+    { key: 'period', label: 'Period', priority: 3, group: 'Release' },
     economicFigure('actual', 'Actual'),
     economicFigure('estimate', 'Estimate'),
     { ...economicFigure('previous', 'Previous'), mobile: 'hide' },
@@ -352,15 +368,15 @@ export class CalendarPage implements OnInit {
   protected readonly filingColumns: TableColumn<FilingEvent>[] = [
     { key: 'accepted_at', label: 'Filed', format: 'datetime' },
     { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'name', label: 'Company', mobile: 'hide' },
-    { key: 'form', label: 'Form' },
+    { key: 'name', label: 'Company', mobile: 'hide', wrap: true },
+    // The form opens the document on SEC: no column of the same link text.
+    { key: 'form', label: 'Form', facet: true },
     {
       key: 'items',
       label: 'What it announces',
       value: (f) => filingItemsLabel(f),
-      sortable: false,
+      wrap: true,
     },
-    { key: 'url', label: 'Document', sortable: false },
   ];
   protected readonly safeUrl = safeUrl;
   protected readonly filingKey = (f: FilingEvent) => `${f.ticker}|${f.accepted_at}|${f.form}`;

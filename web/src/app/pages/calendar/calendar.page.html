@@ -256,19 +256,20 @@
                         f.ticker
                       }}</a>
                     </ng-template>
-                    <ng-template appCell="url" [appCellOf]="filings" let-f>
+                    <ng-template appCell="form" [appCellOf]="filings" let-f>
                       @if (safeUrl(f.url); as href) {
                         <a
                           class="filing-link text-link"
                           [href]="href"
                           target="_blank"
                           rel="noopener noreferrer"
-                          >Open on SEC<span class="visually-hidden">
-                            : {{ f.form }} of {{ f.ticker }}, opens in a new tab</span
+                          >{{ f.form
+                          }}<span class="visually-hidden">
+                            of {{ f.ticker }} on SEC, opens in a new tab</span
                           ></a
                         >
                       } @else {
-                        <span class="muted">No link</span>
+                        {{ f.form }}
                       }
                     </ng-template>
                   </app-data-table>
