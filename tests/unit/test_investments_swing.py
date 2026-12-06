@@ -786,3 +786,33 @@ def test_indicators_of_many_names_are_each_names_own_bit_for_bit():
             want = series.to_numpy(dtype=float).tobytes()
             assert getattr(ind, name).tobytes() == want, name
             assert getattr(alone, name).tobytes() == want, name
+
+
+def test_breakout_setups_are_reused_while_their_bars_do_not_change(make_lake, monkeypatch):
+    """A bar's base and Trend Template are checked again only when its bars
+    changed (a new split or dividend rescales them), not on every day it
+    stays in the window."""
+    bars = _breakout_bars(after=(102.0, 103.0))
+    lake = make_lake(_series("BRK.US", bars))
+    calls: list[int] = []
+    real = swing.detect_base
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(swing, "detect_base", counted)
+    s = _strategy(universe=_universe("BRK.US"), vix_ticker="")
+    days = [d.date() for d in bars.index[-3:]]
+    s.estimate_return("BRK.US", days[0], lake)
+    first = len(calls)
+    assert first > 0
+    s.estimate_return("BRK.US", days[1], lake)
+    s.estimate_return("BRK.US", days[2], lake)
+    assert len(calls) == first  # the same bars: nothing checked again
+    fresh = _strategy(universe=_universe("BRK.US"), vix_ticker="")
+    calls.clear()
+    fresh.estimate_return("BRK.US", days[2], lake)
+    assert len(calls) > 0  # a new instance computes them itself
+    assert s._last is not None and fresh._last is not None
+    assert s._last.states == fresh._last.states

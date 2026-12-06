@@ -57,6 +57,7 @@ sells names that left the picks.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import sys
 import weakref
@@ -373,6 +374,20 @@ def _index_from(history: _IndexCloses, since: np.datetime64) -> _IndexCloses | N
 _FLAT = TickerState("flat")
 
 
+@dataclass
+class _DayMemo:
+    """A memo that keeps what the last decision used: ``turn`` starts a new
+    decision, and entries the previous one never read are dropped."""
+
+    current: dict[bytes, Any] = field(default_factory=dict)
+    previous: dict[bytes, Any] = field(default_factory=dict)
+    day: Any = None
+
+    def turn(self, day: Any) -> None:
+        if day != self.day:
+            self.previous, self.current, self.day = self.current, {}, day
+
+
 # ---- the strategy ------------------------------------------------------------------
 
 
@@ -415,6 +430,8 @@ class InvestmentsSwing(BaseStrategy):
         )
         self._last: _Evaluation | None = None
         self._warned_index = False
+        #: Breakout setups by their bars' values (see ``_breakout_setup``).
+        self._setup_memo = _DayMemo()
         #: The index history of the last decision: ``(cache, cutoff, closes)``.
         self._index_memo: tuple[weakref.ref[Any], datetime, _IndexCloses] | None = None
 
@@ -636,8 +653,44 @@ class InvestmentsSwing(BaseStrategy):
 
     def _breakout(self, w: _Window, t: int, index: _IndexCloses | None) -> Entry | None:
         p = self.params
+        first = t - self._warm + 1
+        entry = self._breakout_setup(w, t, first)
+        # an empty index_ticker turns the RS line off; a named one without
+        # data fails the check (spec: missing data fails)
+        year = max(first, t + 1 - WARM_BARS)
+        if (
+            entry is None
+            or not bool(p["require_rs_high"])
+            or not self._index
+            or self._rs_high(
+                w.stamps[year : t + 1], w.close[year : t + 1], int(p["base_bars"]), index
+            )
+        ):
+            return entry
+        return None
+
+    def _breakout_setup(self, w: _Window, t: int, first: int) -> Entry | None:
+        """The breakout on bar ``t`` before the RS line check: the base and
+        the Trend Template, from the bars ``first`` to ``t`` only.
+
+        Memoized on those bars' exact values: a backtest asks again for the
+        same bar on every later day while it stays in the window, and with
+        unchanged bars (no new split or dividend behind them) the answer
+        cannot change. Entries unused for a whole decision are dropped."""
+        p = self.params
         base_bars = int(p["base_bars"])
         lo = max(0, t - max(base_bars, _DRY_UP_BARS))
+        digest = hashlib.blake2b(digest_size=16)
+        for values in (w.high[first : t + 1], w.low[first : t + 1], w.close[first : t + 1]):
+            digest.update(values.tobytes())
+        digest.update(w.volume[lo:t].tobytes())
+        key = digest.digest()
+        memo = self._setup_memo
+        if key in memo.current:
+            return memo.current[key]
+        if key in memo.previous:
+            found = memo.current[key] = memo.previous[key]
+            return found
         base = detect_base(
             w.high[lo:t],
             w.low[lo:t],
@@ -647,40 +700,31 @@ class InvestmentsSwing(BaseStrategy):
             max_base_depth=float(p["max_base_depth"]),
             max_last_contraction=float(p["max_last_contraction"]),
         )
-        if base is None or not base.contracting or not base.volume_dry:
-            return None
-        first = t - self._warm + 1
-        if bool(p["require_trend_template"]):
-            result = trend_template(
-                pd.Series(w.close[first : t + 1]),
-                pd.Series(w.high[first : t + 1]),
-                pd.Series(w.low[first : t + 1]),
-                None,
-                min_above_low=float(p["min_above_low"]),
-                max_below_high=float(p["max_below_high"]),
-                sma200_rising_bars=int(p["sma200_rising_bars"]),
-            )
-            if not all(result.checks[k] is True for k in _TEMPLATE_KEYS):
-                return None
-        # an empty index_ticker turns the RS line off; a named one without
-        # data fails the check (spec: missing data fails)
-        year = max(first, t + 1 - WARM_BARS)
-        if (
-            bool(p["require_rs_high"])
-            and self._index
-            and not self._rs_high(w.stamps[year : t + 1], w.close[year : t + 1], base_bars, index)
-        ):
-            return None
-        entry = float(w.close[t])
-        if not _finite(entry, base.pivot, base.low, base.last_contraction_low):
-            return None
-        return Entry(
-            branch="breakout",
-            entry=entry,
-            stop=base.last_contraction_low,
-            target=base.pivot + (base.pivot - base.low),
-            pivot=base.pivot,
-        )
+        entry: Entry | None = None
+        if base is not None and base.contracting and base.volume_dry:
+            passed = True
+            if bool(p["require_trend_template"]):
+                result = trend_template(
+                    pd.Series(w.close[first : t + 1]),
+                    pd.Series(w.high[first : t + 1]),
+                    pd.Series(w.low[first : t + 1]),
+                    None,
+                    min_above_low=float(p["min_above_low"]),
+                    max_below_high=float(p["max_below_high"]),
+                    sma200_rising_bars=int(p["sma200_rising_bars"]),
+                )
+                passed = all(result.checks[k] is True for k in _TEMPLATE_KEYS)
+            close = float(w.close[t])
+            if passed and _finite(close, base.pivot, base.low, base.last_contraction_low):
+                entry = Entry(
+                    branch="breakout",
+                    entry=close,
+                    stop=base.last_contraction_low,
+                    target=base.pivot + (base.pivot - base.low),
+                    pivot=base.pivot,
+                )
+        memo.current[key] = entry
+        return entry
 
     @staticmethod
     def _rs_high(
@@ -917,6 +961,7 @@ class InvestmentsSwing(BaseStrategy):
             return {}
         _, cutoff = session_cutoff(as_of)
         cache = self._bar_caches.for_lake(lake)
+        self._setup_memo.turn(cutoff)
         max_hold = int(self.params["max_hold_bars"])
         n = first_n or self._warm + _FIRST_HOLDS * max_hold
         windows: dict[str, _Window] = {}
