@@ -119,7 +119,7 @@ def test_a_scoped_session_lists_only_its_tickers(lake):
 
 
 def test_a_lab_backtest_lists_the_runs_data_tickers(lake):
-    dataset = _dataset(lake).for_strategy(InvestmentsSwing())
+    dataset = _dataset(lake).for_strategy(InvestmentsSwing({}))
     config = backtest_config(dataset, dataset.val_window)
     assert isinstance(config, BacktestConfig)
     assert config.listed_tickers is not None
@@ -139,8 +139,8 @@ def test_a_strategy_in_a_lab_backtest_never_sees_tickers_outside_the_run(lake, m
         return got
 
     monkeypatch.setattr(swing_module, "lake_universe", spy)
-    dataset = _dataset(lake).for_strategy(InvestmentsSwing())
-    run_backtest(InvestmentsSwing(), dataset, dataset.val_window)
+    dataset = _dataset(lake).for_strategy(InvestmentsSwing({}))
+    run_backtest(InvestmentsSwing({}), dataset, dataset.val_window)
     assert seen, "the strategy never asked for its universe"
     assert all(set(names) <= set(UNIVERSE) for names in seen)
 
@@ -158,7 +158,7 @@ def test_the_out_of_sample_test_no_longer_waits_on_a_whole_store_scan(lake, monk
         return real(self, interval, tickers=tickers)
 
     monkeypatch.setattr(DuckDBLake, "bar_first_stamps", whole_store_blocks)
-    strategy = InvestmentsSwing()
+    strategy = InvestmentsSwing({})
     dataset = _dataset(lake, ["SPY.US"]).for_strategy(strategy)
     outcome: dict[str, object] = {}
 
@@ -332,7 +332,7 @@ def test_a_quiet_cancellable_job_reads_as_stalled_with_its_step(store):
     store.stall_after_seconds = lambda: 30 * 60.0
     job = store.get(_quiet_running_job(store, minutes=31))
     assert job.stalled_since is not None
-    assert job.stalled_step == "Robustness tests: Out-of-sample test, Simulating: 0 of 14 days"
+    assert job.stalled_step == "Robustness tests: Out-of-sample test, Simulating, 0 of 14 days"
     assert job.eta_seconds is None  # a stale ETA is not shown
     assert job.cancellable
 
