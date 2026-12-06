@@ -357,6 +357,31 @@ def test_jobs_for_features_that_are_off_say_why(settings, seeded, fake_source, t
     }
 
 
+def test_runs_here_matches_the_schedule_without_working_out_fire_times(
+    settings, seeded, fake_source, tmp_path, monkeypatch
+):
+    """The status board asks only whether a job runs here; that answer
+    agrees with the schedule page and never computes a next fire time."""
+    config = _config(tmp_path)
+    config.jobs.append(
+        JobConfig(
+            name="engine_start",
+            action="engine_start",
+            trigger=IntervalTriggerConfig(every_minutes=60),
+        )
+    )
+    services = _services(settings, fake_source, config)
+    from stonks.scheduling import triggers
+
+    def no_fire(*args, **kwargs):
+        raise AssertionError("runs_here worked out a fire time")
+
+    monkeypatch.setattr(triggers.Trigger, "next_fire", no_fire)
+    assert services.schedule.runs_here("health") is True
+    assert services.schedule.runs_here("engine_start") is False  # engine_off
+    assert services.schedule.runs_here("backup") is False  # not scheduled
+
+
 def test_a_run_now_in_progress_is_not_a_running_scheduler(services):
     """Run now from the console runs on serve's own thread: no scheduler
     heartbeat, so the page must not claim a scheduler service runs."""
@@ -532,7 +557,7 @@ def _real_money_book(settings) -> str:
     with SqliteState(settings.state.path) as state:
         owner = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
         pid = PortfolioRepository(state).create(owner, name="Real", kind="broker").id
-        for stage in ("broker_paper", "live_small"):
+        for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(
                 state,
                 pid,

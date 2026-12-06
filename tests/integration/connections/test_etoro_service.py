@@ -256,8 +256,9 @@ def test_a_real_account_below_live_small_only_closes(
     fake = etoro_fake(env="real")
     fake.add_position(3001, 5, 150.0)
     w = World(state, box, clock, lake_trending, alice, fake, tmp_path, allow_real_money=True)
-    change_stage(state, w.pid, "broker_paper", actor="t", reason="setup",
-                 gate_report={"target": "broker_paper", "passed": True})  # fmt: skip
+    for stage in ("gateway_readonly", "broker_paper"):
+        change_stage(state, w.pid, stage, actor="t", reason="setup",
+                     gate_report={"target": stage, "passed": True})  # fmt: skip
     trader = w.trader()
     assert trader.real_money is True
     with pytest.raises(StageRefusedError):

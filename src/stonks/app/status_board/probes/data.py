@@ -149,8 +149,7 @@ _INGEST_ACTION = "ingest_prices"
 def ingest(env: ProbeEnv) -> ProbeResult:
     """The scheduled daily prices ingest's own runs (``scheduled_runs``),
     so backfill units never hide or fake its state."""
-    jobs = env.services.schedule.overview(limit=1).jobs
-    if not any(j.action == _INGEST_ACTION and not j.off_reason for j in jobs):
+    if not env.services.schedule.runs_here(_INGEST_ACTION):
         return ProbeResult("off", "The daily prices ingest is not scheduled here.")
     with env.services.context.state() as state:
         rows = state.sql(

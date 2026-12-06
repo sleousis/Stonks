@@ -197,7 +197,8 @@ jobs:
   # TT-12 (BE-48): pyproject says Python 3.12+, so the oldest supported
   # version runs the whole suite too (no coverage, "test" has it), in the
   # same shards. The full run is on push to main only; a pull request gets
-  # an import and collection smoke check under the same job name.
+  # an import and collection smoke check under the same job name. A
+  # docs-only pull request skips both (not a required check).
   test-python-3-12-shard:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -221,8 +222,8 @@ jobs:
           uv run --python 3.12 pytest -q -n auto "${files[@]}"
 
   test-python-3-12:
-    if: always()
-    needs: [test-python-3-12-shard]
+    if: always() && needs.changes.outputs.code == 'true'
+    needs: [changes, test-python-3-12-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -248,47 +249,60 @@ jobs:
           uv run --python 3.12 python -c "import stonks, stonks.app.services"
           uv run --python 3.12 pytest -q --co tests/unit -x | tail -1
 
+  # Required check: on a docs-only pull request the job still runs and
+  # reports success, but every step is skipped.
   ui:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install dependencies
+        if: needs.changes.outputs.code == 'true'
         run: npm ci
       - name: Generated API client is up to date
+        if: needs.changes.outputs.code == 'true'
         run: npm run api:check
       - name: Lint
+        if: needs.changes.outputs.code == 'true'
         run: npm run lint
       - name: Format
+        if: needs.changes.outputs.code == 'true'
         run: npm run format:check
       # Vitest coverage through the Angular unit-test builder. The v8
       # provider is installed for this run only, at vitest's own version, so
       # web/package.json is unchanged. Report only, no threshold yet
       # (measured 2026-09-26: 87.4 lines, 76.6 branches).
       - name: Test with coverage
+        if: needs.changes.outputs.code == 'true'
         run: |
           npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p "require('vitest/package.json').version")"
           npx ng test --watch=false --coverage --coverage-reporters=text-summary --coverage-reporters=lcov
       - name: Upload the coverage report
-        if: always()
+        if: always() && needs.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: web-coverage
           path: web/coverage
           if-no-files-found: ignore
       - name: Build
+        if: needs.changes.outputs.code == 'true'
         run: npm run build
 
   # ---- Security (Phase 12.8) ------------------------------------------------
   audit-python:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -306,6 +320,8 @@ jobs:
           uvx pip-audit --disable-pip --require-hashes -r requirements-audit.txt "${ignores[@]}"
 
   audit-npm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -321,6 +337,8 @@ jobs:
 
   # ---- Packaging and deploy files (Phases 12.7, 14) ---------------------------
   image:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -350,6 +368,8 @@ jobs:
           docker exec stonks-ci sh -c 'test "$(id -u)" = 10001'
 
   deploy-lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
