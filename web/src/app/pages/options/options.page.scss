@@ -90,6 +90,9 @@
 }
 
 .chain-wrap {
+  // Positioned, so the hidden header words stay inside the scroll box
+  // instead of widening the page on phones.
+  position: relative;
   min-width: 0;
   overflow-x: auto;
   border-top: 1px solid var(--rule);
