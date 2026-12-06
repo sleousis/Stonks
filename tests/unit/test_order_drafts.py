@@ -155,7 +155,7 @@ def test_a_kill_on_another_portfolio_holds_nothing(state, lake, owner, portfolio
     trip_halt(state, "kill", reason="x", actor="user:y", scope="portfolio", portfolio_id="pf_x")
     trip_halt(
         state,
-        "breaker",
+        "drawdown",
         reason="x",
         actor="service:risk",
         scope="portfolio",
