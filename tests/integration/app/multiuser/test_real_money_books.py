@@ -23,7 +23,7 @@ def _live_book(settings, user_id: str, *, stages: tuple[str, ...], mode: str = "
             " created_at, updated_at) VALUES (?, ?, 'bah_active', ?, ?, 'x', 'x')",
             [f"sub_{pid}", user_id, pid, mode],
         )
-        for stage in stages:
+        for stage in ("gateway_readonly", *stages):
             change_stage(state, pid, stage, actor="t", reason="setup",
                          gate_report={"target": stage, "passed": True})  # fmt: skip
     return pid

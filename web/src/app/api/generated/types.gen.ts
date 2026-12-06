@@ -191,6 +191,16 @@ export type ActionDecision = {
 };
 
 /**
+ * ActiveVersionSet
+ */
+export type ActiveVersionSet = {
+    /**
+     * Messageid
+     */
+    messageId: number;
+};
+
+/**
  * AdjustmentView
  */
 export type AdjustmentView = {
@@ -648,59 +658,179 @@ export type AssistantEventView = {
 };
 
 /**
- * AssistantStatusView
+ * AssistantHaltView
  */
-export type AssistantStatusView = {
-    /**
-     * Enabled
-     *
-     * True when a model endpoint is configured.
-     */
-    enabled: boolean;
-    /**
-     * Frozen Until
-     *
-     * A burst of writes froze your assistant until then.
-     */
-    frozen_until?: string | null;
-    /**
-     * Max Steps
-     */
-    max_steps: number;
-    /**
-     * Max Tokens
-     */
-    max_tokens: number;
-    /**
-     * Model
-     *
-     * The model name, when enabled.
-     */
-    model: string | null;
-    /**
-     * Order Tools
-     *
-     * The assistant may draft orders for you to approve.
-     */
-    order_tools?: boolean;
-    /**
-     * Prompt Version
-     */
-    prompt_version?: string;
+export type AssistantHaltView = {
     /**
      * Reason
      */
-    reason?: string | null;
+    reason: string;
     /**
-     * Research Only
+     * Scope
+     */
+    scope: string;
+    /**
+     * Since
+     */
+    since?: string | null;
+};
+
+/**
+ * AssistantMetricsView
+ */
+export type AssistantMetricsView = {
+    /**
+     * Rows
+     */
+    rows: Array<MetricsRowView>;
+};
+
+/**
+ * AssistantResumeRequest
+ */
+export type AssistantResumeRequest = {
+    /**
+     * Answer
+     */
+    answer?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Decision
+     */
+    decision: 'confirm' | 'cancel' | 'accept' | 'decline';
+    /**
+     * Interruptid
+     */
+    interruptId: string;
+};
+
+/**
+ * AssistantStatusView
+ *
+ * What the chat page needs to know before the first send.
+ */
+export type AssistantStatusView = {
+    capabilities?: CapabilitiesView;
+    caps: CapsView;
+    /**
+     * Configured
      *
-     * No write tool at all for you right now.
+     * True when a model endpoint is configured.
      */
-    research_only?: boolean;
+    configured: boolean;
     /**
-     * Timeout Seconds
+     * Contextfloorok
      */
-    timeout_seconds: number;
+    contextFloorOk?: boolean;
+    /**
+     * Contexttokens
+     */
+    contextTokens?: number | null;
+    envelope: EnvelopeView;
+    eval?: EvalStatusView;
+    /**
+     * Gpushare
+     *
+     * size_vram / size, 0 to 1.
+     */
+    gpuShare?: number | null;
+    /**
+     * Halts
+     */
+    halts?: Array<AssistantHaltView>;
+    /**
+     * Isadmin
+     */
+    isAdmin?: boolean;
+    limits: LimitsView;
+    /**
+     * Loaded
+     */
+    loaded?: boolean;
+    /**
+     * Maxsteps
+     */
+    maxSteps?: number;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Modeldigest
+     *
+     * Admins only.
+     */
+    modelDigest?: string | null;
+    /**
+     * Ollamaversion
+     */
+    ollamaVersion?: string | null;
+    /**
+     * Promptversion
+     */
+    promptVersion?: string;
+    /**
+     * Reachable
+     */
+    reachable?: boolean;
+    remoteModel?: RemoteModelView | null;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Visionmodelsinstalled
+     */
+    visionModelsInstalled?: Array<string>;
+    /**
+     * Warnings
+     */
+    warnings?: Array<StatusWarningView>;
+};
+
+/**
+ * AttachmentView
+ */
+export type AttachmentView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Height
+     */
+    height?: number | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'text' | 'image' | 'video';
+    /**
+     * Meta
+     */
+    meta?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Mime
+     */
+    mime: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sizebytes
+     */
+    sizeBytes: number;
+    /**
+     * Width
+     */
+    width?: number | null;
 };
 
 /**
@@ -1368,6 +1498,38 @@ export type BenchmarkStatsView = {
 };
 
 /**
+ * Body_uploadAssistantAttachment
+ */
+export type BodyUploadAssistantAttachment = {
+    /**
+     * Conversation Id
+     */
+    conversation_id?: string | null;
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
+ * Body_uploadAssistantVideoFrames
+ */
+export type BodyUploadAssistantVideoFrames = {
+    /**
+     * Conversation Id
+     */
+    conversation_id?: string | null;
+    /**
+     * Frames
+     */
+    frames: Array<Blob | File>;
+    /**
+     * Meta
+     */
+    meta: string;
+};
+
+/**
  * BorrowCheckSettings
  */
 export type BorrowCheckSettings = {
@@ -1407,6 +1569,24 @@ export type BorrowSettings = {
      * None
      */
     none?: Array<string>;
+};
+
+/**
+ * BranchImpactView
+ */
+export type BranchImpactView = {
+    /**
+     * Approvedorders
+     */
+    approvedOrders: Array<DraftRefView>;
+    /**
+     * Pendingorders
+     */
+    pendingOrders: Array<DraftRefView>;
+    /**
+     * Writes
+     */
+    writes: Array<WriteRefView>;
 };
 
 /**
@@ -1902,6 +2082,24 @@ export type CalibrationView = {
 };
 
 /**
+ * CapabilitiesView
+ */
+export type CapabilitiesView = {
+    /**
+     * Thinking
+     */
+    thinking?: boolean;
+    /**
+     * Tools
+     */
+    tools?: boolean;
+    /**
+     * Vision
+     */
+    vision?: boolean;
+};
+
+/**
  * CapitalRampSettings
  */
 export type CapitalRampSettings = {
@@ -1909,6 +2107,24 @@ export type CapitalRampSettings = {
      * Enabled
      */
     enabled?: boolean;
+};
+
+/**
+ * CapsView
+ */
+export type CapsView = {
+    /**
+     * Resetsat
+     */
+    resetsAt?: string | null;
+    /**
+     * Turnslefttoday
+     */
+    turnsLeftToday?: number | null;
+    /**
+     * Turnsperminute
+     */
+    turnsPerMinute: number;
 };
 
 /**
@@ -1923,6 +2139,28 @@ export type CaptchaConfigView = {
      * Site Key
      */
     site_key: string;
+};
+
+/**
+ * CaseView
+ */
+export type CaseView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Messageid
+     */
+    messageId: number | null;
+    /**
+     * Status
+     */
+    status: 'new' | 'stripped' | 'promoted' | 'dismissed';
 };
 
 /**
@@ -2509,6 +2747,44 @@ export type ConsentView = {
 };
 
 /**
+ * ContextRef
+ */
+export type ContextRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     *
+     * ticker, portfolio, strategy, run, universe
+     */
+    kind: string;
+};
+
+/**
+ * ContextRefView
+ */
+export type ContextRefView = {
+    /**
+     * Gone
+     */
+    gone?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * ControlsReviewView
  *
  * One quarter's controls review: what to check and whether it was signed off.
@@ -2559,11 +2835,23 @@ export type ControlsReviewView = {
  */
 export type ConversationCreate = {
     /**
-     * Research Only
+     * Portfolioid
+     */
+    portfolioId?: string | null;
+    /**
+     * Researchonly
      *
      * Offer no write tool at all in this conversation.
      */
-    research_only?: boolean;
+    researchOnly?: boolean;
+    /**
+     * Skillid
+     */
+    skillId?: string | null;
+    /**
+     * Thinking
+     */
+    thinking?: boolean;
     /**
      * Title
      */
@@ -2575,35 +2863,163 @@ export type ConversationCreate = {
  */
 export type ConversationDetailView = {
     /**
-     * Created At
+     * Activeleafid
      */
-    created_at: string;
+    activeLeafId?: number | null;
+    /**
+     * Archived
+     */
+    archived?: boolean;
+    /**
+     * Askbeforechange
+     */
+    askBeforeChange?: boolean;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Deleted
+     */
+    deleted?: boolean;
+    /**
+     * Hasmore
+     */
+    hasMore?: boolean;
     /**
      * Id
      */
     id: string;
     /**
+     * Lastseq
+     */
+    lastSeq?: number;
+    /**
      * Messages
+     *
+     * One page of the active path, oldest first.
      */
     messages: Array<MessageView>;
     /**
-     * Pending Actions
-     *
-     * Write actions waiting for you to approve or reject.
+     * Model
      */
-    pending_actions: Array<PendingActionView>;
+    model?: string | null;
+    pendingInterrupt?: InterruptView | null;
     /**
-     * Research Only
+     * Pendingorders
      */
-    research_only?: boolean;
+    pendingOrders?: number;
+    /**
+     * Pinned
+     */
+    pinned?: boolean;
+    portfolio?: PortfolioRefView | null;
+    /**
+     * Purgeafter
+     */
+    purgeAfter?: string | null;
+    queue: QueueSnapshotView;
+    /**
+     * Researchonly
+     */
+    researchOnly?: boolean;
+    /**
+     * Running
+     *
+     * A turn runs in this chat now.
+     */
+    running?: boolean;
+    runningTurn?: RunningTurnView | null;
+    skill?: SkillRefView | null;
+    /**
+     * Sourceconversationid
+     */
+    sourceConversationId?: string | null;
+    /**
+     * Stalerefs
+     */
+    staleRefs?: Array<ContextRefView>;
+    /**
+     * Thinking
+     */
+    thinking?: boolean;
     /**
      * Title
      */
     title: string;
     /**
-     * Updated At
+     * Titlesource
      */
-    updated_at: string;
+    titleSource?: 'auto' | 'user' | 'fallback';
+    /**
+     * Toolcategories
+     */
+    toolCategories?: Array<string>;
+    /**
+     * Unread
+     *
+     * Events after the last one you saw.
+     */
+    unread?: boolean;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Versions
+     */
+    versions?: Array<VersionInfoView>;
+    /**
+     * Waitingcard
+     */
+    waitingCard?: boolean;
+    whileAway?: WhileAwayView | null;
+};
+
+/**
+ * ConversationUpdate
+ */
+export type ConversationUpdate = {
+    /**
+     * Archived
+     */
+    archived?: boolean | null;
+    /**
+     * Askbeforechange
+     */
+    askBeforeChange?: boolean | null;
+    /**
+     * Clearportfolio
+     */
+    clearPortfolio?: boolean;
+    /**
+     * Clearskill
+     */
+    clearSkill?: boolean;
+    /**
+     * Pinned
+     */
+    pinned?: boolean | null;
+    /**
+     * Portfolioid
+     */
+    portfolioId?: string | null;
+    /**
+     * Skillid
+     */
+    skillId?: string | null;
+    /**
+     * Thinking
+     */
+    thinking?: boolean | null;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Toolcategories
+     */
+    toolCategories?: Array<string> | null;
 };
 
 /**
@@ -2611,25 +3027,91 @@ export type ConversationDetailView = {
  */
 export type ConversationView = {
     /**
-     * Created At
+     * Archived
      */
-    created_at: string;
+    archived?: boolean;
+    /**
+     * Askbeforechange
+     */
+    askBeforeChange?: boolean;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Deleted
+     */
+    deleted?: boolean;
     /**
      * Id
      */
     id: string;
     /**
-     * Research Only
+     * Lastseq
      */
-    research_only?: boolean;
+    lastSeq?: number;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Pendingorders
+     */
+    pendingOrders?: number;
+    /**
+     * Pinned
+     */
+    pinned?: boolean;
+    portfolio?: PortfolioRefView | null;
+    /**
+     * Purgeafter
+     */
+    purgeAfter?: string | null;
+    /**
+     * Researchonly
+     */
+    researchOnly?: boolean;
+    /**
+     * Running
+     *
+     * A turn runs in this chat now.
+     */
+    running?: boolean;
+    skill?: SkillRefView | null;
+    /**
+     * Sourceconversationid
+     */
+    sourceConversationId?: string | null;
+    /**
+     * Thinking
+     */
+    thinking?: boolean;
     /**
      * Title
      */
     title: string;
     /**
-     * Updated At
+     * Titlesource
      */
-    updated_at: string;
+    titleSource?: 'auto' | 'user' | 'fallback';
+    /**
+     * Toolcategories
+     */
+    toolCategories?: Array<string>;
+    /**
+     * Unread
+     *
+     * Events after the last one you saw.
+     */
+    unread?: boolean;
+    /**
+     * Updatedat
+     */
+    updatedAt: string;
+    /**
+     * Waitingcard
+     */
+    waitingCard?: boolean;
 };
 
 /**
@@ -2838,6 +3320,16 @@ export type DayChangeView = {
      * The book's value at the latest snapshot.
      */
     value: number;
+};
+
+/**
+ * DefaultModelSet
+ */
+export type DefaultModelSet = {
+    /**
+     * Model
+     */
+    model: string;
 };
 
 /**
@@ -3362,6 +3854,28 @@ export type DraftLabRunRequest = {
 };
 
 /**
+ * DraftRefView
+ */
+export type DraftRefView = {
+    /**
+     * Draftid
+     */
+    draftId: string;
+    /**
+     * Side
+     */
+    side: string;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * DraftUpdate
  */
 export type DraftUpdate = {
@@ -3876,6 +4390,36 @@ export type EnsureReport = {
 };
 
 /**
+ * EnvelopeView
+ */
+export type EnvelopeView = {
+    /**
+     * Capcurrency
+     */
+    capCurrency?: string;
+    /**
+     * Frozenuntil
+     */
+    frozenUntil?: string | null;
+    /**
+     * Livesuggestions
+     */
+    liveSuggestions?: boolean;
+    /**
+     * Mode
+     */
+    mode: 'research_only' | 'can_suggest' | 'frozen';
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Researchwrites
+     */
+    researchWrites?: Array<ToolRefView>;
+};
+
+/**
  * EquityPoint
  */
 export type EquityPoint = {
@@ -3901,6 +4445,24 @@ export type EquityPointView = {
      * Value
      */
     value: number;
+};
+
+/**
+ * EvalStatusView
+ */
+export type EvalStatusView = {
+    /**
+     * Lastrunat
+     */
+    lastRunAt?: string | null;
+    /**
+     * Passrate
+     */
+    passRate?: number | null;
+    /**
+     * Verified
+     */
+    verified: boolean;
 };
 
 /**
@@ -4526,6 +5088,24 @@ export type FeedView = {
 };
 
 /**
+ * FeedbackSet
+ */
+export type FeedbackSet = {
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Rating
+     */
+    rating: 'up' | 'down' | null;
+    /**
+     * Shareforreview
+     */
+    shareForReview?: boolean;
+};
+
+/**
  * FilingEvent
  *
  * A current report (8-K) a company filed (roadmap 23.13).
@@ -4744,7 +5324,7 @@ export type GateDayView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
     /**
      * Stuck Orders
      */
@@ -4774,7 +5354,7 @@ export type GateReportView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
     /**
      * Metrics
      */
@@ -4792,7 +5372,7 @@ export type GateReportView = {
     /**
      * Target
      */
-    target: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    target: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
 };
 
 /**
@@ -5993,6 +6573,44 @@ export type InstrumentView = {
      * Security Type
      */
     security_type?: string | null;
+};
+
+/**
+ * InterruptView
+ */
+export type InterruptView = {
+    /**
+     * Expired
+     */
+    expired?: boolean;
+    /**
+     * Expiresat
+     *
+     * Server epoch ms.
+     */
+    expiresAt: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    };
+    /**
+     * Reason
+     */
+    reason: 'confirm' | 'question';
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+    /**
+     * Turnid
+     */
+    turnId: string;
 };
 
 /**
@@ -7598,6 +8216,40 @@ export type LimitLineView = {
 };
 
 /**
+ * LimitsView
+ */
+export type LimitsView = {
+    /**
+     * Maxfilebytes
+     */
+    maxFileBytes: number;
+    /**
+     * Maxfiles
+     */
+    maxFiles: number;
+    /**
+     * Maxframes
+     */
+    maxFrames: number;
+    /**
+     * Maximageside
+     */
+    maxImageSide: number;
+    /**
+     * Maxvideoseconds
+     */
+    maxVideoSeconds: number;
+    /**
+     * Quotabytes
+     */
+    quotaBytes: number;
+    /**
+     * Usedbytes
+     */
+    usedBytes?: number;
+};
+
+/**
  * LinkAccountRequest
  */
 export type LinkAccountRequest = {
@@ -7771,7 +8423,7 @@ export type LivePreviewView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
     /**
      * Status
      */
@@ -7847,7 +8499,7 @@ export type LiveStageView = {
     /**
      * Next Stage
      */
-    next_stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale' | null;
+    next_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale' | null;
     /**
      * Portfolio Id
      */
@@ -7859,7 +8511,7 @@ export type LiveStageView = {
     /**
      * Stage
      */
-    stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -8842,6 +9494,40 @@ export type MembershipSpanView = {
 };
 
 /**
+ * MentionPage
+ */
+export type MentionPage = {
+    /**
+     * Items
+     */
+    items: Array<MentionView>;
+    /**
+     * Skipped
+     */
+    skipped?: Array<string>;
+};
+
+/**
+ * MentionView
+ *
+ * One thing the @ picker can insert (CHAT-CONV-11).
+ */
+export type MentionView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'ticker' | 'portfolio' | 'strategy' | 'watchlist' | 'universe' | 'lab_run' | 'screen';
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * MessageCreate
  */
 export type MessageCreate = {
@@ -8852,37 +9538,117 @@ export type MessageCreate = {
 };
 
 /**
+ * MessageSend
+ */
+export type MessageSend = {
+    /**
+     * Attachmentids
+     */
+    attachmentIds?: Array<string>;
+    /**
+     * Clientmessageid
+     */
+    clientMessageId: string;
+    /**
+     * Contextrefs
+     */
+    contextRefs?: Array<ContextRef>;
+    /**
+     * Editof
+     */
+    editOf?: number | null;
+    /**
+     * Parentid
+     *
+     * Edit: the edited message's parent. None: the active leaf.
+     */
+    parentId?: number | null;
+    /**
+     * Text
+     */
+    text?: string;
+    /**
+     * Withdrawdraftids
+     */
+    withdrawDraftIds?: Array<string>;
+};
+
+/**
  * MessageView
  */
 export type MessageView = {
+    /**
+     * Attachments
+     */
+    attachments?: Array<AttachmentView>;
+    /**
+     * Clientmessageid
+     */
+    clientMessageId?: string | null;
     /**
      * Content
      */
     content: string;
     /**
-     * Created At
+     * Contextrefs
      */
-    created_at: string;
+    contextRefs?: Array<ContextRefView>;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Feedback
+     */
+    feedback?: 'up' | 'down' | null;
     /**
      * Id
      */
     id: number;
     /**
+     * Meta
+     *
+     * Stored grounding, outcome, notices, widgets, tool metas and the suggested order of this message, in the event stream's shapes.
+     */
+    meta?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Parentid
+     */
+    parentId?: number | null;
+    /**
+     * Reasoning
+     */
+    reasoning?: string | null;
+    /**
+     * Reasoningms
+     */
+    reasoningMs?: number | null;
+    /**
      * Role
      */
-    role: 'user' | 'assistant' | 'tool';
+    role: 'user' | 'assistant' | 'tool' | 'system';
     /**
-     * Tool Call Id
+     * Status
      */
-    tool_call_id?: string | null;
+    status?: string;
     /**
-     * Tool Calls
+     * Toolcallid
      */
-    tool_calls?: Array<ToolCallView>;
+    toolCallId?: string | null;
     /**
-     * Tool Name
+     * Toolcalls
      */
-    tool_name?: string | null;
+    toolCalls?: Array<ToolCallView>;
+    /**
+     * Toolname
+     */
+    toolName?: string | null;
+    /**
+     * Turnid
+     */
+    turnId?: string | null;
 };
 
 /**
@@ -8930,6 +9696,44 @@ export type MetricView = {
      * Unit
      */
     unit: 'ratio' | 'percent' | 'money';
+};
+
+/**
+ * MetricsRowView
+ */
+export type MetricsRowView = {
+    /**
+     * Failedshare
+     */
+    failedShare?: number | null;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Promptversion
+     */
+    promptVersion: string;
+    /**
+     * Thumbsdownrate
+     */
+    thumbsDownRate?: number | null;
+    /**
+     * Tokenspersecond
+     */
+    tokensPerSecond?: number | null;
+    /**
+     * Ttftp50Ms
+     */
+    ttftP50Ms?: number | null;
+    /**
+     * Turns
+     */
+    turns: number;
+    /**
+     * Unverifiedshare
+     */
+    unverifiedShare?: number | null;
 };
 
 /**
@@ -9874,6 +10678,10 @@ export type OrderDraftView = {
      */
     client_id: string | null;
     /**
+     * Conversation Deleted
+     */
+    conversation_deleted?: boolean | null;
+    /**
      * Conversation Id
      */
     conversation_id: string | null;
@@ -9905,6 +10713,10 @@ export type OrderDraftView = {
      * Limit Price
      */
     limit_price: number | null;
+    /**
+     * Message Id
+     */
+    message_id?: number | null;
     /**
      * Notional
      *
@@ -9949,6 +10761,18 @@ export type OrderDraftView = {
      * Ticker
      */
     ticker: string;
+    /**
+     * User Message At
+     */
+    user_message_at?: string | null;
+    /**
+     * User Quote
+     */
+    user_quote?: string | null;
+    /**
+     * Void Reason
+     */
+    void_reason?: string | null;
 };
 
 /**
@@ -11630,38 +12454,6 @@ export type PdtView = {
 };
 
 /**
- * PendingActionView
- */
-export type PendingActionView = {
-    /**
-     * Arguments
-     */
-    arguments: {
-        [key: string]: unknown;
-    };
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Status
-     */
-    status: 'pending' | 'approved' | 'rejected' | 'done' | 'failed';
-    /**
-     * Tool Call Id
-     */
-    tool_call_id: string;
-    /**
-     * Tool Name
-     */
-    tool_name: string;
-};
-
-/**
  * PeriodICView
  */
 export type PeriodIcView = {
@@ -12241,6 +13033,28 @@ export type PortfolioCreate = {
 };
 
 /**
+ * PortfolioRefView
+ */
+export type PortfolioRefView = {
+    /**
+     * Gone
+     */
+    gone?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Stamp
+     */
+    stamp: 'PAPER' | 'LIVE';
+};
+
+/**
  * PortfolioRename
  */
 export type PortfolioRename = {
@@ -12315,7 +13129,7 @@ export type PortfolioSummaryView = {
     /**
      * Live Stage
      */
-    live_stage?: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
     /**
      * Name
      */
@@ -12692,6 +13506,74 @@ export type PreflightView = {
      * Skipped
      */
     skipped: boolean;
+};
+
+/**
+ * PrefsUpdate
+ */
+export type PrefsUpdate = {
+    /**
+     * Baseinstructionsversion
+     */
+    baseInstructionsVersion?: number | null;
+    /**
+     * Firstvisitdone
+     */
+    firstVisitDone?: boolean | null;
+    /**
+     * Instructions
+     */
+    instructions?: string | null;
+    /**
+     * Notifyonready
+     */
+    notifyOnReady?: boolean | null;
+    /**
+     * Retentiondays
+     */
+    retentionDays?: number | null;
+    /**
+     * Singlekeyshortcuts
+     */
+    singleKeyShortcuts?: boolean | null;
+    /**
+     * Timezone
+     */
+    timeZone?: string | null;
+};
+
+/**
+ * PrefsView
+ */
+export type PrefsView = {
+    /**
+     * Firstvisitdone
+     */
+    firstVisitDone?: boolean;
+    /**
+     * Instructions
+     */
+    instructions?: string;
+    /**
+     * Instructionsversion
+     */
+    instructionsVersion?: number;
+    /**
+     * Notifyonready
+     */
+    notifyOnReady?: boolean;
+    /**
+     * Retentiondays
+     */
+    retentionDays?: number | null;
+    /**
+     * Singlekeyshortcuts
+     */
+    singleKeyShortcuts?: boolean;
+    /**
+     * Timezone
+     */
+    timeZone?: string;
 };
 
 /**
@@ -13258,6 +14140,7 @@ export type ProblemDetails = {
      * Type
      */
     type?: string;
+    [key: string]: unknown;
 };
 
 /**
@@ -13586,6 +14469,16 @@ export type ProviderView = {
 };
 
 /**
+ * PurgeResult
+ */
+export type PurgeResult = {
+    /**
+     * Purged
+     */
+    purged: number;
+};
+
+/**
  * PushDeviceView
  *
  * A registered browser or installed app: no endpoint, no keys.
@@ -13678,6 +14571,80 @@ export type QuantileCurvesView = {
      * Spread
      */
     spread?: Array<number | null>;
+};
+
+/**
+ * QueueItemUpdate
+ */
+export type QueueItemUpdate = {
+    /**
+     * Attachmentids
+     */
+    attachmentIds?: Array<string> | null;
+    /**
+     * Text
+     */
+    text?: string | null;
+};
+
+/**
+ * QueueItemView
+ */
+export type QueueItemView = {
+    /**
+     * Attachmentids
+     */
+    attachmentIds?: Array<string>;
+    /**
+     * Clientmessageid
+     */
+    clientMessageId: string;
+    /**
+     * Contextrefs
+     */
+    contextRefs?: Array<ContextRefView>;
+    /**
+     * Createdat
+     *
+     * Server epoch ms.
+     */
+    createdAt: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Otherconversation
+     */
+    otherConversation?: {
+        [key: string]: string;
+    } | null;
+    /**
+     * State
+     */
+    state: 'queued' | 'held' | 'waiting_other_chat' | 'waiting_edit' | 'starting';
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * QueueSnapshotView
+ */
+export type QueueSnapshotView = {
+    /**
+     * Conversationid
+     */
+    conversationId: string;
+    /**
+     * Hold
+     */
+    hold?: 'card' | 'question' | 'stopped' | 'error' | 'suggested_order' | null;
+    /**
+     * Items
+     */
+    items?: Array<QueueItemView>;
 };
 
 /**
@@ -13957,6 +14924,20 @@ export type RecoveryCodesView = {
 };
 
 /**
+ * RegenerateRequest
+ */
+export type RegenerateRequest = {
+    /**
+     * Clientmessageid
+     */
+    clientMessageId: string;
+    /**
+     * Withdrawdraftids
+     */
+    withdrawDraftIds?: Array<string>;
+};
+
+/**
  * ReliabilityBinView
  */
 export type ReliabilityBinView = {
@@ -13980,6 +14961,30 @@ export type ReliabilityBinView = {
      * Upper
      */
     upper: number;
+};
+
+/**
+ * RemoteModelAccept
+ */
+export type RemoteModelAccept = {
+    /**
+     * Host
+     */
+    host: string;
+};
+
+/**
+ * RemoteModelView
+ */
+export type RemoteModelView = {
+    /**
+     * Accepted
+     */
+    accepted: boolean;
+    /**
+     * Host
+     */
+    host: string;
 };
 
 /**
@@ -14555,6 +15560,16 @@ export type RetrainResultView = {
 };
 
 /**
+ * RetryRequest
+ */
+export type RetryRequest = {
+    /**
+     * Clientmessageid
+     */
+    clientMessageId: string;
+};
+
+/**
  * RiskAdjustmentView
  *
  * One order the risk policy clipped or dropped.
@@ -14994,6 +16009,24 @@ export type RunNowView = {
      * Status
      */
     status?: string;
+};
+
+/**
+ * RunningTurnView
+ */
+export type RunningTurnView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Startedat
+     */
+    startedAt: string;
 };
 
 /**
@@ -15545,6 +16578,50 @@ export type ScreenUniverseView = {
 };
 
 /**
+ * SearchHitView
+ */
+export type SearchHitView = {
+    /**
+     * Conversationid
+     */
+    conversationId: string;
+    /**
+     * Conversationtitle
+     */
+    conversationTitle: string;
+    /**
+     * Matchend
+     */
+    matchEnd: number;
+    /**
+     * Matchstart
+     */
+    matchStart: number;
+    /**
+     * Messageid
+     */
+    messageId: number;
+    /**
+     * Snippet
+     */
+    snippet: string;
+};
+
+/**
+ * SearchPage
+ */
+export type SearchPage = {
+    /**
+     * Items
+     */
+    items: Array<SearchHitView>;
+    /**
+     * Nextcursor
+     */
+    nextCursor?: string | null;
+};
+
+/**
  * SectorCapSettings
  */
 export type SectorCapSettings = {
@@ -15556,6 +16633,28 @@ export type SectorCapSettings = {
      * Max Weight Per Sector
      */
     max_weight_per_sector?: number | null;
+};
+
+/**
+ * SeenSet
+ */
+export type SeenSet = {
+    /**
+     * Seq
+     */
+    seq: number;
+};
+
+/**
+ * SendResult
+ */
+export type SendResult = {
+    /**
+     * The stored user message; None while it waits in the queue.
+     */
+    message?: MessageView | null;
+    queueItem?: QueueItemView | null;
+    turn?: TurnRefView | null;
 };
 
 /**
@@ -16079,6 +17178,126 @@ export type SignupsPendingView = {
 };
 
 /**
+ * SkillImport
+ */
+export type SkillImport = {
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * SkillRefView
+ */
+export type SkillRefView = {
+    /**
+     * Deleted
+     */
+    deleted?: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * SkillVersionView
+ */
+export type SkillVersionView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * SkillView
+ */
+export type SkillView = {
+    /**
+     * Allowedtools
+     */
+    allowedTools?: Array<string> | null;
+    /**
+     * Body
+     */
+    body?: string | null;
+    /**
+     * Deleted
+     */
+    deleted?: boolean;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Readonly
+     */
+    readOnly: boolean;
+    /**
+     * Source
+     */
+    source: 'builtin' | 'user';
+    /**
+     * Updatedat
+     */
+    updatedAt?: string | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * SkillWrite
+ */
+export type SkillWrite = {
+    /**
+     * Allowedtools
+     */
+    allowedTools?: Array<string> | null;
+    /**
+     * Baseversion
+     *
+     * The version this edit started from (updates only).
+     */
+    baseVersion?: number | null;
+    /**
+     * Body
+     */
+    body: string;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * SliceView
  */
 export type SliceView = {
@@ -16263,7 +17482,7 @@ export type StageChangeView = {
     /**
      * From Stage
      */
-    from_stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    from_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
     /**
      * Gate Report
      */
@@ -16281,7 +17500,7 @@ export type StageChangeView = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -16295,7 +17514,7 @@ export type StageDemoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -16313,7 +17532,7 @@ export type StagePromoteBody = {
     /**
      * To Stage
      */
-    to_stage: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    to_stage: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
 };
 
 /**
@@ -16405,28 +17624,6 @@ export type StarterStrategyView = {
      * Title
      */
     title: string;
-};
-
-/**
- * StarterView
- */
-export type StarterView = {
-    /**
-     * Installed
-     *
-     * Every starter is registered (in any status).
-     */
-    installed: boolean;
-    /**
-     * Strategies
-     */
-    strategies: Array<StarterStrategyView>;
-    /**
-     * Universe
-     *
-     * The starter trading universe.
-     */
-    universe: Array<string>;
 };
 
 /**
@@ -16872,6 +18069,24 @@ export type StatusPageView = {
      * Url
      */
     url?: string | null;
+};
+
+/**
+ * StatusWarningView
+ */
+export type StatusWarningView = {
+    /**
+     * Adminfix
+     *
+     * Admins only: how to fix it.
+     */
+    adminFix?: string | null;
+    /**
+     * Code
+     *
+     * context_floor, gpu_share, ollama_version, unverified_model, ...
+     */
+    code: string;
 };
 
 /**
@@ -19053,6 +20268,130 @@ export type ToolCallView = {
 };
 
 /**
+ * ToolCatalogView
+ */
+export type ToolCatalogView = {
+    /**
+     * Catalogversion
+     */
+    catalogVersion: string;
+    /**
+     * Categories
+     */
+    categories: Array<ToolCategoryView>;
+    /**
+     * Researchwrites
+     */
+    researchWrites: Array<ToolRefView>;
+    /**
+     * Tools
+     */
+    tools: Array<ToolView>;
+};
+
+/**
+ * ToolCategoryView
+ */
+export type ToolCategoryView = {
+    /**
+     * About
+     */
+    about: string;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Tools
+     */
+    tools: Array<string>;
+};
+
+/**
+ * ToolRefView
+ */
+export type ToolRefView = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Tool
+     */
+    tool: string;
+};
+
+/**
+ * ToolResultView
+ */
+export type ToolResultView = {
+    /**
+     * Content
+     */
+    content: unknown;
+    /**
+     * Shownchars
+     */
+    shownChars: number;
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+    /**
+     * Totalchars
+     */
+    totalChars: number;
+};
+
+/**
+ * ToolView
+ */
+export type ToolView = {
+    /**
+     * Badge
+     */
+    badge: 'reads' | 'changes';
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * External
+     */
+    external?: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Mode
+     *
+     * research_write, confirm, vendor_budget, heavy_job or suggest_order for writes; None for reads.
+     */
+    mode?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Researchwrite
+     */
+    researchWrite?: boolean;
+    /**
+     * Verb
+     */
+    verb: string;
+};
+
+/**
  * ToolsetView
  *
  * One MCP tool group a token can be limited to.
@@ -19066,6 +20405,28 @@ export type ToolsetView = {
      * Name
      */
     name: string;
+};
+
+/**
+ * TraceStepView
+ */
+export type TraceStepView = {
+    /**
+     * Argumentssha256
+     */
+    argumentsSha256: string;
+    /**
+     * Durationms
+     */
+    durationMs: number;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Tool
+     */
+    tool: string;
 };
 
 /**
@@ -19393,7 +20754,7 @@ export type TradingModeView = {
      *
      * Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale.
      */
-    live_stage?: 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+    live_stage?: 'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
     /**
      * Name
      */
@@ -19465,6 +20826,130 @@ export type TunerInfo = {
     options_schema: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * TurnAccepted
+ */
+export type TurnAccepted = {
+    queueItem?: QueueItemView | null;
+    turn?: TurnRefView | null;
+};
+
+/**
+ * TurnRefView
+ */
+export type TurnRefView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
+ * TurnTraceView
+ *
+ * Trace metadata of one turn: never message text or tool payloads.
+ */
+export type TurnTraceView = {
+    /**
+     * Catalogversion
+     */
+    catalogVersion?: string | null;
+    /**
+     * Completiontokens
+     */
+    completionTokens?: number | null;
+    /**
+     * Errorcode
+     */
+    errorCode?: string | null;
+    /**
+     * Errordetail
+     *
+     * Admins only.
+     */
+    errorDetail?: string | null;
+    /**
+     * Finishedat
+     */
+    finishedAt?: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Loadms
+     */
+    loadMs?: number | null;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Modelcalls
+     */
+    modelCalls?: number;
+    /**
+     * Modeldigest
+     */
+    modelDigest?: string | null;
+    /**
+     * Outcome
+     */
+    outcome?: string | null;
+    /**
+     * Prompttokens
+     */
+    promptTokens?: number | null;
+    /**
+     * Promptversion
+     */
+    promptVersion: string;
+    /**
+     * Skillid
+     */
+    skillId?: string | null;
+    /**
+     * Skillversion
+     */
+    skillVersion?: number | null;
+    /**
+     * Startedat
+     */
+    startedAt: string;
+    /**
+     * Steps
+     */
+    steps?: Array<TraceStepView>;
+    /**
+     * Thinking
+     */
+    thinking?: boolean;
+    /**
+     * Tokenspersecond
+     */
+    tokensPerSecond?: number | null;
+    /**
+     * Toolms
+     */
+    toolMs?: number;
+    /**
+     * Ttftms
+     */
+    ttftMs?: number | null;
+    /**
+     * Turnid
+     */
+    turnId: string;
 };
 
 /**
@@ -20029,6 +21514,41 @@ export type VersionEventView = {
 };
 
 /**
+ * VersionInfoView
+ *
+ * A branch point: the sibling user messages (edits) or the answers
+ * (regenerates) under one parent.
+ */
+export type VersionInfoView = {
+    /**
+     * Changeddata
+     *
+     * Per sibling: whether its turns wrote anything (2/3, changed data).
+     */
+    changedData: Array<boolean>;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Index
+     *
+     * 1-based position of the shown version.
+     */
+    index: number;
+    /**
+     * Messageid
+     *
+     * The message shown on the active path.
+     */
+    messageId: number;
+    /**
+     * Siblingids
+     */
+    siblingIds: Array<number>;
+};
+
+/**
  * WalkForwardConfig
  *
  * Walk-forward settings. ``test_days=None`` splits the dataset's
@@ -20194,6 +21714,32 @@ export type WhatIfView = {
 };
 
 /**
+ * WhileAwayView
+ */
+export type WhileAwayView = {
+    /**
+     * Answers
+     */
+    answers?: number;
+    /**
+     * Failed
+     */
+    failed?: number;
+    /**
+     * Sinceseq
+     */
+    sinceSeq: number;
+    /**
+     * Suggestedorders
+     */
+    suggestedOrders?: number;
+    /**
+     * Waiting
+     */
+    waiting?: number;
+};
+
+/**
  * WorkerConfig
  *
  * The server's ``[lab.offload]`` timing, which the worker follows.
@@ -20314,6 +21860,24 @@ export type WorkerStopped = {
 };
 
 /**
+ * WriteRefView
+ */
+export type WriteRefView = {
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Tool
+     */
+    tool: string;
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+};
+
+/**
  * VerifyView
  */
 export type StonksApiRoutersAuthVerifyView = {
@@ -20321,6 +21885,26 @@ export type StonksApiRoutersAuthVerifyView = {
      * Status
      */
     status: 'verified' | 'awaiting_approval';
+};
+
+/**
+ * StarterView
+ */
+export type StonksAppAssistantViewsStarterView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     *
+     * portfolio, research, data, learn, ...
+     */
+    kind: string;
+    /**
+     * Text
+     */
+    text: string;
 };
 
 /**
@@ -20411,6 +21995,28 @@ export type StonksAppConnectionsBrokerAccountView = {
      * Portfolio Id
      */
     portfolio_id: string | null;
+};
+
+/**
+ * StarterView
+ */
+export type StonksAppStarterStarterView = {
+    /**
+     * Installed
+     *
+     * Every starter is registered (in any status).
+     */
+    installed: boolean;
+    /**
+     * Strategies
+     */
+    strategies: Array<StarterStrategyView>;
+    /**
+     * Universe
+     *
+     * The starter trading universe.
+     */
+    universe: Array<string>;
 };
 
 /**
@@ -20822,6 +22428,438 @@ export type ListAlertsResponses = {
 
 export type ListAlertsResponse = ListAlertsResponses[keyof ListAlertsResponses];
 
+export type ListAssistantCasesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/cases';
+};
+
+export type ListAssistantCasesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantCasesError = ListAssistantCasesErrors[keyof ListAssistantCasesErrors];
+
+export type ListAssistantCasesResponses = {
+    /**
+     * Response Listassistantcases
+     *
+     * Successful Response
+     */
+    200: Array<CaseView>;
+};
+
+export type ListAssistantCasesResponse = ListAssistantCasesResponses[keyof ListAssistantCasesResponses];
+
+export type PromoteAssistantCaseData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/admin/cases/{case_id}/promote';
+};
+
+export type PromoteAssistantCaseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PromoteAssistantCaseError = PromoteAssistantCaseErrors[keyof PromoteAssistantCaseErrors];
+
+export type PromoteAssistantCaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: CaseView;
+};
+
+export type PromoteAssistantCaseResponse = PromoteAssistantCaseResponses[keyof PromoteAssistantCaseResponses];
+
+export type SetAssistantDefaultModelData = {
+    body: DefaultModelSet;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/default-model';
+};
+
+export type SetAssistantDefaultModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAssistantDefaultModelError = SetAssistantDefaultModelErrors[keyof SetAssistantDefaultModelErrors];
+
+export type SetAssistantDefaultModelResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetAssistantDefaultModelResponse = SetAssistantDefaultModelResponses[keyof SetAssistantDefaultModelResponses];
+
+export type GetAssistantMetricsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/metrics';
+};
+
+export type GetAssistantMetricsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantMetricsError = GetAssistantMetricsErrors[keyof GetAssistantMetricsErrors];
+
+export type GetAssistantMetricsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AssistantMetricsView;
+};
+
+export type GetAssistantMetricsResponse = GetAssistantMetricsResponses[keyof GetAssistantMetricsResponses];
+
+export type PurgeAssistantChatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/purge';
+};
+
+export type PurgeAssistantChatsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PurgeAssistantChatsError = PurgeAssistantChatsErrors[keyof PurgeAssistantChatsErrors];
+
+export type PurgeAssistantChatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PurgeResult;
+};
+
+export type PurgeAssistantChatsResponse = PurgeAssistantChatsResponses[keyof PurgeAssistantChatsResponses];
+
+export type AcceptAssistantRemoteModelData = {
+    body: RemoteModelAccept;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/remote-model/accept';
+};
+
+export type AcceptAssistantRemoteModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AcceptAssistantRemoteModelError = AcceptAssistantRemoteModelErrors[keyof AcceptAssistantRemoteModelErrors];
+
+export type AcceptAssistantRemoteModelResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AcceptAssistantRemoteModelResponse = AcceptAssistantRemoteModelResponses[keyof AcceptAssistantRemoteModelResponses];
+
+export type UploadAssistantAttachmentData = {
+    body: BodyUploadAssistantAttachment;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/attachments';
+};
+
+export type UploadAssistantAttachmentErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UploadAssistantAttachmentError = UploadAssistantAttachmentErrors[keyof UploadAssistantAttachmentErrors];
+
+export type UploadAssistantAttachmentResponses = {
+    /**
+     * Successful Response
+     */
+    201: AttachmentView;
+};
+
+export type UploadAssistantAttachmentResponse = UploadAssistantAttachmentResponses[keyof UploadAssistantAttachmentResponses];
+
+export type UploadAssistantVideoFramesData = {
+    body: BodyUploadAssistantVideoFrames;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/attachments/video';
+};
+
+export type UploadAssistantVideoFramesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UploadAssistantVideoFramesError = UploadAssistantVideoFramesErrors[keyof UploadAssistantVideoFramesErrors];
+
+export type UploadAssistantVideoFramesResponses = {
+    /**
+     * Successful Response
+     */
+    201: AttachmentView;
+};
+
+export type UploadAssistantVideoFramesResponse = UploadAssistantVideoFramesResponses[keyof UploadAssistantVideoFramesResponses];
+
+export type DeleteAssistantAttachmentData = {
+    body?: never;
+    path: {
+        /**
+         * Attachment Id
+         */
+        attachment_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/attachments/{attachment_id}';
+};
+
+export type DeleteAssistantAttachmentErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteAssistantAttachmentError = DeleteAssistantAttachmentErrors[keyof DeleteAssistantAttachmentErrors];
+
+export type DeleteAssistantAttachmentResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteAssistantAttachmentResponse = DeleteAssistantAttachmentResponses[keyof DeleteAssistantAttachmentResponses];
+
+export type GetAssistantAttachmentContentData = {
+    body?: never;
+    path: {
+        /**
+         * Attachment Id
+         */
+        attachment_id: string;
+    };
+    query?: {
+        /**
+         * Variant
+         */
+        variant?: 'thumb' | 'full' | 'model';
+    };
+    url: '/api/assistant/attachments/{attachment_id}/content';
+};
+
+export type GetAssistantAttachmentContentErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantAttachmentContentError = GetAssistantAttachmentContentErrors[keyof GetAssistantAttachmentContentErrors];
+
+export type GetAssistantAttachmentContentResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type GetAssistantAttachmentContentResponse = GetAssistantAttachmentContentResponses[keyof GetAssistantAttachmentContentResponses];
+
 export type GetBriefingPrefsData = {
     body?: never;
     path?: never;
@@ -20950,6 +22988,18 @@ export type ListAssistantConversationsData = {
     path?: never;
     query?: {
         /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Archived
+         */
+        archived?: boolean;
+        /**
+         * Deleted
+         */
+        deleted?: boolean;
+        /**
          * Limit
          *
          * page size
@@ -21046,7 +23096,12 @@ export type DeleteAssistantConversationData = {
          */
         conversation_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Discard Orders
+         */
+        discard_orders?: boolean;
+    };
     url: '/api/assistant/conversations/{conversation_id}';
 };
 
@@ -21092,7 +23147,20 @@ export type GetAssistantConversationData = {
          */
         conversation_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Before Id
+         */
+        before_id?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Focus Message Id
+         */
+        focus_message_id?: number | null;
+    };
     url: '/api/assistant/conversations/{conversation_id}';
 };
 
@@ -21129,6 +23197,52 @@ export type GetAssistantConversationResponses = {
 };
 
 export type GetAssistantConversationResponse = GetAssistantConversationResponses[keyof GetAssistantConversationResponses];
+
+export type UpdateAssistantConversationData = {
+    body: ConversationUpdate;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}';
+};
+
+export type UpdateAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UpdateAssistantConversationError = UpdateAssistantConversationErrors[keyof UpdateAssistantConversationErrors];
+
+export type UpdateAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationView;
+};
+
+export type UpdateAssistantConversationResponse = UpdateAssistantConversationResponses[keyof UpdateAssistantConversationResponses];
 
 export type DecideAssistantActionData = {
     body: ActionDecision;
@@ -21178,8 +23292,263 @@ export type DecideAssistantActionResponses = {
     200: unknown;
 };
 
-export type SendAssistantMessageData = {
+export type SetAssistantActiveVersionData = {
+    body: ActiveVersionSet;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/active-version';
+};
+
+export type SetAssistantActiveVersionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAssistantActiveVersionError = SetAssistantActiveVersionErrors[keyof SetAssistantActiveVersionErrors];
+
+export type SetAssistantActiveVersionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationDetailView;
+};
+
+export type SetAssistantActiveVersionResponse = SetAssistantActiveVersionResponses[keyof SetAssistantActiveVersionResponses];
+
+export type GetAssistantBranchImpactData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query: {
+        /**
+         * From Message Id
+         */
+        from_message_id: number;
+    };
+    url: '/api/assistant/conversations/{conversation_id}/branch-impact';
+};
+
+export type GetAssistantBranchImpactErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantBranchImpactError = GetAssistantBranchImpactErrors[keyof GetAssistantBranchImpactErrors];
+
+export type GetAssistantBranchImpactResponses = {
+    /**
+     * Successful Response
+     */
+    200: BranchImpactView;
+};
+
+export type GetAssistantBranchImpactResponse = GetAssistantBranchImpactResponses[keyof GetAssistantBranchImpactResponses];
+
+export type StreamAssistantEventsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Last-Event-Id
+         */
+        'Last-Event-ID'?: string | null;
+    };
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: {
+        /**
+         * After
+         *
+         * Same as Last-Event-ID.
+         */
+        after?: number | null;
+        /**
+         * Visible
+         */
+        visible?: number;
+    };
+    url: '/api/assistant/conversations/{conversation_id}/events';
+};
+
+export type StreamAssistantEventsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StreamAssistantEventsError = StreamAssistantEventsErrors[keyof StreamAssistantEventsErrors];
+
+export type StreamAssistantEventsResponses = {
+    /**
+     * AG-UI events
+     */
+    200: unknown;
+};
+
+export type ExportAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: {
+        /**
+         * Format
+         */
+        format?: 'md' | 'json';
+    };
+    url: '/api/assistant/conversations/{conversation_id}/export';
+};
+
+export type ExportAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportAssistantConversationError = ExportAssistantConversationErrors[keyof ExportAssistantConversationErrors];
+
+export type ExportAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ExportAssistantConversationResponse = ExportAssistantConversationResponses[keyof ExportAssistantConversationResponses];
+
+export type SendAssistantMessageLegacyData = {
     body: MessageCreate;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/legacy-messages';
+};
+
+export type SendAssistantMessageLegacyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SendAssistantMessageLegacyError = SendAssistantMessageLegacyErrors[keyof SendAssistantMessageLegacyErrors];
+
+export type SendAssistantMessageLegacyResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type SendAssistantMessageData = {
+    body: MessageSend;
     path: {
         /**
          * Conversation Id
@@ -21219,8 +23588,488 @@ export type SendAssistantMessageResponses = {
     /**
      * Successful Response
      */
-    200: unknown;
+    202: SendResult;
 };
+
+export type SendAssistantMessageResponse = SendAssistantMessageResponses[keyof SendAssistantMessageResponses];
+
+export type ListAssistantQueueData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue';
+};
+
+export type ListAssistantQueueErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantQueueError = ListAssistantQueueErrors[keyof ListAssistantQueueErrors];
+
+export type ListAssistantQueueResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueueSnapshotView;
+};
+
+export type ListAssistantQueueResponse = ListAssistantQueueResponses[keyof ListAssistantQueueResponses];
+
+export type ReleaseAssistantQueueData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/release';
+};
+
+export type ReleaseAssistantQueueErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReleaseAssistantQueueError = ReleaseAssistantQueueErrors[keyof ReleaseAssistantQueueErrors];
+
+export type ReleaseAssistantQueueResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReleaseAssistantQueueResponse = ReleaseAssistantQueueResponses[keyof ReleaseAssistantQueueResponses];
+
+export type ReturnAssistantQueueData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/return';
+};
+
+export type ReturnAssistantQueueErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReturnAssistantQueueError = ReturnAssistantQueueErrors[keyof ReturnAssistantQueueErrors];
+
+export type ReturnAssistantQueueResponses = {
+    /**
+     * Response Returnassistantqueue
+     *
+     * Successful Response
+     */
+    200: Array<QueueItemView>;
+};
+
+export type ReturnAssistantQueueResponse = ReturnAssistantQueueResponses[keyof ReturnAssistantQueueResponses];
+
+export type RemoveAssistantQueueItemData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/{item_id}';
+};
+
+export type RemoveAssistantQueueItemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RemoveAssistantQueueItemError = RemoveAssistantQueueItemErrors[keyof RemoveAssistantQueueItemErrors];
+
+export type RemoveAssistantQueueItemResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveAssistantQueueItemResponse = RemoveAssistantQueueItemResponses[keyof RemoveAssistantQueueItemResponses];
+
+export type UpdateAssistantQueueItemData = {
+    body: QueueItemUpdate;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/{item_id}';
+};
+
+export type UpdateAssistantQueueItemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UpdateAssistantQueueItemError = UpdateAssistantQueueItemErrors[keyof UpdateAssistantQueueItemErrors];
+
+export type UpdateAssistantQueueItemResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueueItemView;
+};
+
+export type UpdateAssistantQueueItemResponse = UpdateAssistantQueueItemResponses[keyof UpdateAssistantQueueItemResponses];
+
+export type ReleaseAssistantQueueItemData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold';
+};
+
+export type ReleaseAssistantQueueItemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReleaseAssistantQueueItemError = ReleaseAssistantQueueItemErrors[keyof ReleaseAssistantQueueItemErrors];
+
+export type ReleaseAssistantQueueItemResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReleaseAssistantQueueItemResponse = ReleaseAssistantQueueItemResponses[keyof ReleaseAssistantQueueItemResponses];
+
+export type HoldAssistantQueueItemData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold';
+};
+
+export type HoldAssistantQueueItemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type HoldAssistantQueueItemError = HoldAssistantQueueItemErrors[keyof HoldAssistantQueueItemErrors];
+
+export type HoldAssistantQueueItemResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueueItemView;
+};
+
+export type HoldAssistantQueueItemResponse = HoldAssistantQueueItemResponses[keyof HoldAssistantQueueItemResponses];
+
+export type RestoreAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/restore';
+};
+
+export type RestoreAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreAssistantConversationError = RestoreAssistantConversationErrors[keyof RestoreAssistantConversationErrors];
+
+export type RestoreAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationView;
+};
+
+export type RestoreAssistantConversationResponse = RestoreAssistantConversationResponses[keyof RestoreAssistantConversationResponses];
+
+export type MarkAssistantConversationSeenData = {
+    body: SeenSet;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/seen';
+};
+
+export type MarkAssistantConversationSeenErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type MarkAssistantConversationSeenError = MarkAssistantConversationSeenErrors[keyof MarkAssistantConversationSeenErrors];
+
+export type MarkAssistantConversationSeenResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type MarkAssistantConversationSeenResponse = MarkAssistantConversationSeenResponses[keyof MarkAssistantConversationSeenResponses];
+
+export type SummarizeAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/summarize';
+};
+
+export type SummarizeAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SummarizeAssistantConversationError = SummarizeAssistantConversationErrors[keyof SummarizeAssistantConversationErrors];
+
+export type SummarizeAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SummarizeAssistantConversationResponse = SummarizeAssistantConversationResponses[keyof SummarizeAssistantConversationResponses];
 
 export type ListAssistantTurnsData = {
     body?: never;
@@ -21279,6 +24128,47 @@ export type ListAssistantTurnsResponses = {
 
 export type ListAssistantTurnsResponse = ListAssistantTurnsResponses[keyof ListAssistantTurnsResponses];
 
+export type ExportAllAssistantDataData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/export';
+};
+
+export type ExportAllAssistantDataErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportAllAssistantDataError = ExportAllAssistantDataErrors[keyof ExportAllAssistantDataErrors];
+
+export type ExportAllAssistantDataResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type ExportAllAssistantDataResponse = ExportAllAssistantDataResponses[keyof ExportAllAssistantDataResponses];
+
 export type ClearAssistantFreezeData = {
     body?: never;
     path?: never;
@@ -21319,6 +24209,280 @@ export type ClearAssistantFreezeResponses = {
 };
 
 export type ClearAssistantFreezeResponse = ClearAssistantFreezeResponses[keyof ClearAssistantFreezeResponses];
+
+export type SearchAssistantMentionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         */
+        q?: string;
+        /**
+         * Kinds
+         */
+        kinds?: Array<string> | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/assistant/mentions';
+};
+
+export type SearchAssistantMentionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SearchAssistantMentionsError = SearchAssistantMentionsErrors[keyof SearchAssistantMentionsErrors];
+
+export type SearchAssistantMentionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MentionPage;
+};
+
+export type SearchAssistantMentionsResponse = SearchAssistantMentionsResponses[keyof SearchAssistantMentionsResponses];
+
+export type BranchAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Message Id
+         */
+        message_id: number;
+    };
+    query?: never;
+    url: '/api/assistant/messages/{message_id}/branch-to-new';
+};
+
+export type BranchAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type BranchAssistantConversationError = BranchAssistantConversationErrors[keyof BranchAssistantConversationErrors];
+
+export type BranchAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    201: ConversationView;
+};
+
+export type BranchAssistantConversationResponse = BranchAssistantConversationResponses[keyof BranchAssistantConversationResponses];
+
+export type SetAssistantFeedbackData = {
+    body: FeedbackSet;
+    path: {
+        /**
+         * Message Id
+         */
+        message_id: number;
+    };
+    query?: never;
+    url: '/api/assistant/messages/{message_id}/feedback';
+};
+
+export type SetAssistantFeedbackErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAssistantFeedbackError = SetAssistantFeedbackErrors[keyof SetAssistantFeedbackErrors];
+
+export type SetAssistantFeedbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: MessageView;
+};
+
+export type SetAssistantFeedbackResponse = SetAssistantFeedbackResponses[keyof SetAssistantFeedbackResponses];
+
+export type RegenerateAssistantAnswerData = {
+    body: RegenerateRequest;
+    path: {
+        /**
+         * Message Id
+         */
+        message_id: number;
+    };
+    query?: never;
+    url: '/api/assistant/messages/{message_id}/regenerate';
+};
+
+export type RegenerateAssistantAnswerErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RegenerateAssistantAnswerError = RegenerateAssistantAnswerErrors[keyof RegenerateAssistantAnswerErrors];
+
+export type RegenerateAssistantAnswerResponses = {
+    /**
+     * Successful Response
+     */
+    202: TurnAccepted;
+};
+
+export type RegenerateAssistantAnswerResponse = RegenerateAssistantAnswerResponses[keyof RegenerateAssistantAnswerResponses];
+
+export type GetAssistantPrefsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/prefs';
+};
+
+export type GetAssistantPrefsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantPrefsError = GetAssistantPrefsErrors[keyof GetAssistantPrefsErrors];
+
+export type GetAssistantPrefsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PrefsView;
+};
+
+export type GetAssistantPrefsResponse = GetAssistantPrefsResponses[keyof GetAssistantPrefsResponses];
+
+export type UpdateAssistantPrefsData = {
+    body: PrefsUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/prefs';
+};
+
+export type UpdateAssistantPrefsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UpdateAssistantPrefsError = UpdateAssistantPrefsErrors[keyof UpdateAssistantPrefsErrors];
+
+export type UpdateAssistantPrefsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PrefsView;
+};
+
+export type UpdateAssistantPrefsResponse = UpdateAssistantPrefsResponses[keyof UpdateAssistantPrefsResponses];
 
 export type ListAssistantResearchData = {
     body?: never;
@@ -21459,6 +24623,456 @@ export type GetAssistantResearchResponses = {
 
 export type GetAssistantResearchResponse = GetAssistantResearchResponses[keyof GetAssistantResearchResponses];
 
+export type SearchAssistantMessagesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Q
+         */
+        q: string;
+        /**
+         * Cursor
+         */
+        cursor?: string | null;
+    };
+    url: '/api/assistant/search';
+};
+
+export type SearchAssistantMessagesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SearchAssistantMessagesError = SearchAssistantMessagesErrors[keyof SearchAssistantMessagesErrors];
+
+export type SearchAssistantMessagesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SearchPage;
+};
+
+export type SearchAssistantMessagesResponse = SearchAssistantMessagesResponses[keyof SearchAssistantMessagesResponses];
+
+export type ListAssistantSkillsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/skills';
+};
+
+export type ListAssistantSkillsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantSkillsError = ListAssistantSkillsErrors[keyof ListAssistantSkillsErrors];
+
+export type ListAssistantSkillsResponses = {
+    /**
+     * Response Listassistantskills
+     *
+     * Successful Response
+     */
+    200: Array<SkillView>;
+};
+
+export type ListAssistantSkillsResponse = ListAssistantSkillsResponses[keyof ListAssistantSkillsResponses];
+
+export type CreateAssistantSkillData = {
+    body: SkillWrite;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/skills';
+};
+
+export type CreateAssistantSkillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateAssistantSkillError = CreateAssistantSkillErrors[keyof CreateAssistantSkillErrors];
+
+export type CreateAssistantSkillResponses = {
+    /**
+     * Successful Response
+     */
+    201: SkillView;
+};
+
+export type CreateAssistantSkillResponse = CreateAssistantSkillResponses[keyof CreateAssistantSkillResponses];
+
+export type ImportAssistantSkillData = {
+    body: SkillImport;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/skills/import';
+};
+
+export type ImportAssistantSkillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ImportAssistantSkillError = ImportAssistantSkillErrors[keyof ImportAssistantSkillErrors];
+
+export type ImportAssistantSkillResponses = {
+    /**
+     * Successful Response
+     */
+    201: SkillView;
+};
+
+export type ImportAssistantSkillResponse = ImportAssistantSkillResponses[keyof ImportAssistantSkillResponses];
+
+export type DeleteAssistantSkillData = {
+    body?: never;
+    path: {
+        /**
+         * Skill Id
+         */
+        skill_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/skills/{skill_id}';
+};
+
+export type DeleteAssistantSkillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteAssistantSkillError = DeleteAssistantSkillErrors[keyof DeleteAssistantSkillErrors];
+
+export type DeleteAssistantSkillResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteAssistantSkillResponse = DeleteAssistantSkillResponses[keyof DeleteAssistantSkillResponses];
+
+export type GetAssistantSkillData = {
+    body?: never;
+    path: {
+        /**
+         * Skill Id
+         */
+        skill_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/skills/{skill_id}';
+};
+
+export type GetAssistantSkillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantSkillError = GetAssistantSkillErrors[keyof GetAssistantSkillErrors];
+
+export type GetAssistantSkillResponses = {
+    /**
+     * Successful Response
+     */
+    200: SkillView;
+};
+
+export type GetAssistantSkillResponse = GetAssistantSkillResponses[keyof GetAssistantSkillResponses];
+
+export type UpdateAssistantSkillData = {
+    body: SkillWrite;
+    path: {
+        /**
+         * Skill Id
+         */
+        skill_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/skills/{skill_id}';
+};
+
+export type UpdateAssistantSkillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UpdateAssistantSkillError = UpdateAssistantSkillErrors[keyof UpdateAssistantSkillErrors];
+
+export type UpdateAssistantSkillResponses = {
+    /**
+     * Successful Response
+     */
+    200: SkillView;
+};
+
+export type UpdateAssistantSkillResponse = UpdateAssistantSkillResponses[keyof UpdateAssistantSkillResponses];
+
+export type ExportAssistantSkillData = {
+    body?: never;
+    path: {
+        /**
+         * Skill Id
+         */
+        skill_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/skills/{skill_id}/export';
+};
+
+export type ExportAssistantSkillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ExportAssistantSkillError = ExportAssistantSkillErrors[keyof ExportAssistantSkillErrors];
+
+export type ExportAssistantSkillResponses = {
+    /**
+     * Successful Response
+     */
+    200: string;
+};
+
+export type ExportAssistantSkillResponse = ExportAssistantSkillResponses[keyof ExportAssistantSkillResponses];
+
+export type ListAssistantSkillVersionsData = {
+    body?: never;
+    path: {
+        /**
+         * Skill Id
+         */
+        skill_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/skills/{skill_id}/versions';
+};
+
+export type ListAssistantSkillVersionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantSkillVersionsError = ListAssistantSkillVersionsErrors[keyof ListAssistantSkillVersionsErrors];
+
+export type ListAssistantSkillVersionsResponses = {
+    /**
+     * Response Listassistantskillversions
+     *
+     * Successful Response
+     */
+    200: Array<SkillVersionView>;
+};
+
+export type ListAssistantSkillVersionsResponse = ListAssistantSkillVersionsResponses[keyof ListAssistantSkillVersionsResponses];
+
+export type ListAssistantStartersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/starters';
+};
+
+export type ListAssistantStartersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantStartersError = ListAssistantStartersErrors[keyof ListAssistantStartersErrors];
+
+export type ListAssistantStartersResponses = {
+    /**
+     * Response Listassistantstarters
+     *
+     * Successful Response
+     */
+    200: Array<StonksAppAssistantViewsStarterView>;
+};
+
+export type ListAssistantStartersResponse = ListAssistantStartersResponses[keyof ListAssistantStartersResponses];
+
 export type GetAssistantStatusData = {
     body?: never;
     path?: never;
@@ -21499,6 +25113,461 @@ export type GetAssistantStatusResponses = {
 };
 
 export type GetAssistantStatusResponse = GetAssistantStatusResponses[keyof GetAssistantStatusResponses];
+
+export type GetAssistantToolResultData = {
+    body?: never;
+    path: {
+        /**
+         * Tool Call Id
+         */
+        tool_call_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tool-results/{tool_call_id}';
+};
+
+export type GetAssistantToolResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantToolResultError = GetAssistantToolResultErrors[keyof GetAssistantToolResultErrors];
+
+export type GetAssistantToolResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: ToolResultView;
+};
+
+export type GetAssistantToolResultResponse = GetAssistantToolResultResponses[keyof GetAssistantToolResultResponses];
+
+export type ListAssistantToolsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Conversation Id
+         */
+        conversation_id?: string | null;
+    };
+    url: '/api/assistant/tools';
+};
+
+export type ListAssistantToolsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantToolsError = ListAssistantToolsErrors[keyof ListAssistantToolsErrors];
+
+export type ListAssistantToolsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ToolCatalogView;
+};
+
+export type ListAssistantToolsResponse = ListAssistantToolsResponses[keyof ListAssistantToolsResponses];
+
+export type ContinueAssistantTurnData = {
+    body?: never;
+    path: {
+        /**
+         * Turn Id
+         */
+        turn_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/turns/{turn_id}/continue';
+};
+
+export type ContinueAssistantTurnErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ContinueAssistantTurnError = ContinueAssistantTurnErrors[keyof ContinueAssistantTurnErrors];
+
+export type ContinueAssistantTurnResponses = {
+    /**
+     * Successful Response
+     */
+    202: TurnAccepted;
+};
+
+export type ContinueAssistantTurnResponse = ContinueAssistantTurnResponses[keyof ContinueAssistantTurnResponses];
+
+export type KeepGoingAssistantTurnData = {
+    body?: never;
+    path: {
+        /**
+         * Turn Id
+         */
+        turn_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/turns/{turn_id}/keep-going';
+};
+
+export type KeepGoingAssistantTurnErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type KeepGoingAssistantTurnError = KeepGoingAssistantTurnErrors[keyof KeepGoingAssistantTurnErrors];
+
+export type KeepGoingAssistantTurnResponses = {
+    /**
+     * Successful Response
+     */
+    202: TurnAccepted;
+};
+
+export type KeepGoingAssistantTurnResponse = KeepGoingAssistantTurnResponses[keyof KeepGoingAssistantTurnResponses];
+
+export type RefreshAssistantFiguresData = {
+    body?: never;
+    path: {
+        /**
+         * Turn Id
+         */
+        turn_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/turns/{turn_id}/refresh';
+};
+
+export type RefreshAssistantFiguresErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RefreshAssistantFiguresError = RefreshAssistantFiguresErrors[keyof RefreshAssistantFiguresErrors];
+
+export type RefreshAssistantFiguresResponses = {
+    /**
+     * Successful Response
+     */
+    202: TurnAccepted;
+};
+
+export type RefreshAssistantFiguresResponse = RefreshAssistantFiguresResponses[keyof RefreshAssistantFiguresResponses];
+
+export type ResumeAssistantTurnData = {
+    body: AssistantResumeRequest;
+    path: {
+        /**
+         * Turn Id
+         */
+        turn_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/turns/{turn_id}/resume';
+};
+
+export type ResumeAssistantTurnErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResumeAssistantTurnError = ResumeAssistantTurnErrors[keyof ResumeAssistantTurnErrors];
+
+export type ResumeAssistantTurnResponses = {
+    /**
+     * Successful Response
+     */
+    202: TurnAccepted;
+};
+
+export type ResumeAssistantTurnResponse = ResumeAssistantTurnResponses[keyof ResumeAssistantTurnResponses];
+
+export type RetryAssistantTurnData = {
+    body: RetryRequest;
+    path: {
+        /**
+         * Turn Id
+         */
+        turn_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/turns/{turn_id}/retry';
+};
+
+export type RetryAssistantTurnErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RetryAssistantTurnError = RetryAssistantTurnErrors[keyof RetryAssistantTurnErrors];
+
+export type RetryAssistantTurnResponses = {
+    /**
+     * Successful Response
+     */
+    202: TurnAccepted;
+};
+
+export type RetryAssistantTurnResponse = RetryAssistantTurnResponses[keyof RetryAssistantTurnResponses];
+
+export type StopAssistantTurnData = {
+    body?: never;
+    path: {
+        /**
+         * Turn Id
+         */
+        turn_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/turns/{turn_id}/stop';
+};
+
+export type StopAssistantTurnErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopAssistantTurnError = StopAssistantTurnErrors[keyof StopAssistantTurnErrors];
+
+export type StopAssistantTurnResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type StopAssistantTurnResponse = StopAssistantTurnResponses[keyof StopAssistantTurnResponses];
+
+export type GetAssistantTurnTraceData = {
+    body?: never;
+    path: {
+        /**
+         * Turn Id
+         */
+        turn_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/turns/{turn_id}/trace';
+};
+
+export type GetAssistantTurnTraceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantTurnTraceError = GetAssistantTurnTraceErrors[keyof GetAssistantTurnTraceErrors];
+
+export type GetAssistantTurnTraceResponses = {
+    /**
+     * Successful Response
+     */
+    200: TurnTraceView;
+};
+
+export type GetAssistantTurnTraceResponse = GetAssistantTurnTraceResponses[keyof GetAssistantTurnTraceResponses];
+
+export type WarmAssistantModelData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/warm';
+};
+
+export type WarmAssistantModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type WarmAssistantModelError = WarmAssistantModelErrors[keyof WarmAssistantModelErrors];
+
+export type WarmAssistantModelResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type WarmAssistantModelResponse = WarmAssistantModelResponses[keyof WarmAssistantModelResponses];
 
 export type CheckAuthData = {
     body?: never;
@@ -34647,7 +38716,7 @@ export type GetStarterSetResponses = {
     /**
      * Successful Response
      */
-    200: StarterView;
+    200: StonksAppStarterStarterView;
 };
 
 export type GetStarterSetResponse = GetStarterSetResponses[keyof GetStarterSetResponses];

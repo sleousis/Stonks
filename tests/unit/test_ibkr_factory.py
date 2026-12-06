@@ -142,7 +142,7 @@ def test_connect_ibkr_reads_the_portfolio_stage(state):
     order = Order(client_id="c1", ticker="AAPL.US", side="buy", quantity=1.0, decision_price=10.0)
     with pytest.raises(LiveTradingRefusedError, match="sim_paper"):
         broker.place_order(order)
-    for stage in ("broker_paper", "live_small"):
+    for stage in ("gateway_readonly", "broker_paper", "live_small"):
         change_stage(
             state, "pf_default", stage, actor="u", reason="r",
             gate_report={"target": stage, "passed": True},
@@ -175,3 +175,55 @@ def test_order_ref_lookup_maps_a_hashed_ref_back_through_the_ledger(state):
     add(f"{combo}:1")
     assert lookup(broker_ref(combo, 40)) == combo
     assert lookup("stk-unknownunknownunkn") is None
+
+
+def _owned(owner: str | None) -> IbkrBrokerConfig:
+    gw = {"host": "gw-2", "port": 4003, "mode": "paper", "portfolios": ["pf_default"]}
+    if owner is not None:
+        gw["owner"] = owner
+    return IbkrBrokerConfig(gateways={"login2": gw})
+
+
+def test_one_persons_gateway_never_serves_another_persons_portfolio(state):
+    """REQ-EXEC-CONN-10 (owner decision EXEC3): one gateway per IBKR login,
+    and a gateway that names its owner serves only that owner's portfolios."""
+    from stonks.execution.brokers.base import LiveTradingRefusedError
+
+    [row] = state.sql("SELECT owner_id FROM portfolios WHERE id = 'pf_default'")
+    fake = FakeIbGateway()
+    mine = connect_ibkr(
+        _owned(row["owner_id"]), portfolio_id="pf_default", state=state,
+        client_factory=lambda e: fake,
+    )  # fmt: skip
+    assert mine.portfolios == ("pf_default",)
+    with pytest.raises(LiveTradingRefusedError, match="another person"):
+        connect_ibkr(
+            _owned("usr_someone_else"), portfolio_id="pf_default", state=state,
+            client_factory=lambda e: fake,
+        )  # fmt: skip
+    # no owner named: the admin's shared gateway, as before
+    connect_ibkr(_owned(None), portfolio_id="pf_default", state=state,
+                 client_factory=lambda e: fake)  # fmt: skip
+
+
+def test_a_paper_auction_fallback_lands_in_the_audit_log(state):
+    """REQ-EXEC-BRK-19: the broker_paper gate report reads it."""
+    from stonks.core.types import Order
+    from stonks.production.live.gates import AUCTION_FALLBACK_ACTION
+
+    fake = FakeIbGateway()
+    broker = connect_ibkr(
+        _owned(None), portfolio_id="pf_default", state=state, client_factory=lambda e: fake
+    )
+    for stage in ("gateway_readonly", "broker_paper"):
+        from stonks.production.live.stages import change_stage
+
+        change_stage(state, "pf_default", stage, actor="u", reason="r",
+                     gate_report={"target": stage, "passed": True})  # fmt: skip
+    fake.reject_next = (201, "Order rejected - reason: OPG orders are not supported")
+    order = Order(client_id="c9", ticker="AAPL.US", side="buy", quantity=1.0, decision_price=10.0)
+    broker.place_order(order)
+    [row] = state.sql(
+        "SELECT target_id, portfolio_id FROM audit_log WHERE action = ?", [AUCTION_FALLBACK_ACTION]
+    )
+    assert tuple(row) == ("c9", "pf_default")
