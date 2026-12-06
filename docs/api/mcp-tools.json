@@ -3586,7 +3586,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "One of your portfolios' base currency and tax settings: the\njurisdiction (us, eu or uk), the lot method (fifo or specific) and\nwhether US wash sales are adjusted.",
+      "description": "One of your portfolios' base currency and tax settings: the\njurisdiction (us, eu, uk or cy), the lot method (fifo or specific),\nwhether US wash sales are adjusted and, under cy, the domicile.",
       "input_schema": {
         "properties": {
           "portfolio_id": {

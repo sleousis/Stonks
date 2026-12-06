@@ -194,6 +194,13 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Price alert | A rule on a ticker's daily close. |
 | Alert settings | The one page for what reaches you, where and when. |
 | Quiet hours | Hours when alerts wait for a morning summary. |
+| Cyprus, Domiciled, Non-domiciled | Where you file tax (`cy`) and whether you are domiciled in Cyprus for the Defence contribution. |
+| Defence contribution | Cyprus Special Defence Contribution on dividends of a domiciled person, at the rate of the dividend's year. |
+| Real money, Paper (in admin totals) | The two sums admin totals show, each book converted to EUR. Never added together. |
+| Real money since (a day) | The day a portfolio moved to real money: its profit, loss and returns count from then. |
+| Earlier results | A portfolio's paper history before real money, kept readable and labelled Paper. |
+| Day note | One note per trading day: the plan before the session and the review after it. |
+| Screenshots | Up to 3 chart images kept with a trade's review, seen only by you. |
 
 ## Stop buttons
 

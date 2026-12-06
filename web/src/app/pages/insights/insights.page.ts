@@ -195,6 +195,13 @@ export class InsightsPage {
     return formatMoney(value, { currency: this.currency() });
   }
   protected readonly moneyFormat = (value: number) => this.money(value);
+  /** Admin totals carry their own currency (EUR), never the book's. */
+  protected totalsMoney(value: number | null | undefined, currency?: string | null): string {
+    return formatMoney(value ?? 0, { currency: currency ?? 'EUR' });
+  }
+  protected day(value: string | null | undefined): string {
+    return value ? formatDate(value) : '';
+  }
   /** A change in money always carries its sign: "+$120.00" (UX-58). */
   protected signedMoney(value: number | null | undefined): string {
     return formatMoney(value, { signed: true, currency: this.currency() });

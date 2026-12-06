@@ -1002,8 +1002,8 @@ No inputs.
 ### `get_tax_settings`
 
 One of your portfolios' base currency and tax settings: the
-jurisdiction (us, eu or uk), the lot method (fifo or specific) and
-whether US wash sales are adjusted.
+jurisdiction (us, eu, uk or cy), the lot method (fifo or specific),
+whether US wash sales are adjusted and, under cy, the domicile.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

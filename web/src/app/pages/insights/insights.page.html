@@ -179,6 +179,12 @@
           <h2 id="months-title">Monthly returns</h2>
           <span class="muted head-note">Time-weighted <app-help-tip term="twr" /></span>
         </header>
+        @if (insights.hasValue() && insights.value().series === 'live') {
+          <p class="section-body hint series-note">
+            Real money since {{ day(insights.value().series_start) }}. Profit and loss and returns
+            count from that day; the paper history stays below.
+          </p>
+        }
         @if (insights.error()) {
           <p class="section-body muted">Monthly returns show once insights load.</p>
         } @else if (!insights.hasValue()) {
@@ -201,6 +207,25 @@
           />
         }
       </section>
+
+      @if (insights.hasValue() && (insights.value().past_series ?? []).length > 0) {
+        <section class="page-section" aria-labelledby="past-series-title">
+          <header class="section-head">
+            <h2 id="past-series-title">Earlier results</h2>
+          </header>
+          <ul class="section-body row-list">
+            @for (s of insights.value().past_series ?? []; track s.end) {
+              <li>
+                <span class="row-main">
+                  {{ s.kind === 'live' ? 'Real money' : 'Paper' }}:
+                  {{ s.start ? day(s.start) : 'from the start' }} to {{ day(s.end) }}
+                </span>
+                <span class="row-figure num">{{ pct(s.twr, true) }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
 
       <!-- Strategy agreement -------------------------------------------------->
       <section class="page-section" aria-labelledby="agree-title">
@@ -375,12 +400,12 @@
       <div class="section-body">
         <dl class="figures totals-strip">
           <div>
-            <dt>Total value</dt>
-            <dd class="num">{{ money(t.total_value) }}</dd>
+            <dt>Real money</dt>
+            <dd class="num">{{ totalsMoney(t.live?.total_value, t.currency) }}</dd>
           </div>
           <div>
-            <dt>Cash</dt>
-            <dd class="num">{{ money(t.cash) }}</dd>
+            <dt>Paper</dt>
+            <dd class="num">{{ totalsMoney(t.paper?.total_value, t.currency) }}</dd>
           </div>
           <div>
             <dt>Portfolios</dt>
@@ -401,7 +426,10 @@
             </div>
           }
         </dl>
-        <p class="hint">Sums only. Admins never see anyone's holdings.</p>
+        <p class="hint">
+          Sums only, each book in {{ t.currency ?? 'EUR' }}. Paper and real money are never added
+          together. Admins never see anyone's holdings.
+        </p>
       </div>
     </section>
   </div>

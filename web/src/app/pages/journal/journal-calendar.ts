@@ -12,6 +12,7 @@ import { MISSING, formatDate, formatMoney, isoDay, toneClass } from '../../core/
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatTile } from '../../shared/ui/stat-tile';
+import { JournalDayNote } from './journal-day-note';
 import { monthGrid, monthName, plural, shiftMonth } from './journal-format';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -24,7 +25,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 @Component({
   selector: 'app-journal-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatTile, EmptyState, ErrorState, LoadingState],
+  imports: [StatTile, EmptyState, ErrorState, LoadingState, JournalDayNote],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section" aria-labelledby="cal-title">
@@ -137,7 +138,20 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
                         [class]="tone(c.pnl)"
                       >
                         @if (c.iso) {
-                          <span class="day num">{{ c.day }}</span>
+                          <button
+                            type="button"
+                            class="day num day-pick"
+                            [attr.aria-label]="'Note for ' + dayText(c.iso)"
+                            [attr.aria-pressed]="picked() === c.iso"
+                            (click)="picked.set(c.iso)"
+                          >
+                            {{ c.day }}
+                          </button>
+                          @if (noted().has(c.iso)) {
+                            <span class="note-mark" title="Has a day note">
+                              <span class="visually-hidden">Has a day note</span>
+                            </span>
+                          }
                           @if (c.pnl !== null) {
                             <span class="amt num">{{ money(c.pnl) }}</span>
                             <span class="amt-short num" aria-hidden="true">{{ short(c.pnl) }}</span>
@@ -175,8 +189,29 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
             }
           </div>
         }
+        <app-journal-day-note [picked]="picked()" (saved)="calendar.reload()" />
       </div>
     </section>
+  `,
+  styles: `
+    .day-pick {
+      background: none;
+      border: 0;
+      padding: 0;
+      min-width: 44px;
+      min-height: 44px;
+      text-align: left;
+      color: inherit;
+      cursor: pointer;
+    }
+    .note-mark {
+      display: inline-block;
+      width: 0.4rem;
+      height: 0.4rem;
+      border-radius: 50%;
+      background: var(--accent, currentColor);
+      margin-left: var(--space-1);
+    }
   `,
 })
 export class JournalCalendar {
@@ -192,6 +227,16 @@ export class JournalCalendar {
     params: () => ({ portfolio: this.ctx.selectedId() }),
     loader: () => this.journal.calendar(),
   });
+
+  /** The day the note editor shows (null: today). */
+  protected readonly picked = signal<string | null>(null);
+  /** Days with a note, marked on the calendar. */
+  protected readonly noted = computed(
+    () =>
+      new Set(
+        this.calendar.hasValue() ? (this.calendar.value().day_notes ?? []).map((n) => n.day) : [],
+      ),
+  );
 
   protected readonly prev = computed(() => shiftMonth(this.month(), -1));
   protected readonly next = computed(() => shiftMonth(this.month(), 1));

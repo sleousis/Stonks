@@ -33,18 +33,29 @@ import { ErrorState } from '../../shared/ui/states';
         <div class="stat-strip tiles">
           <app-stat-tile
             bare
-            label="Total value"
-            [value]="value()"
-            [amount]="totalValue()"
-            [format]="money"
+            label="Real money"
+            [value]="liveValue()"
+            [detail]="liveDetail()"
             [help]="false"
           />
-          <app-stat-tile bare label="Cash" [value]="cash()" [help]="false" />
+          <app-stat-tile
+            bare
+            label="Paper"
+            [value]="paperValue()"
+            [detail]="paperDetail()"
+            [help]="false"
+          />
           <app-stat-tile bare label="Portfolios" [value]="portfolios()" [help]="false" />
           <app-stat-tile bare label="Traders" [value]="owners()" [help]="false" />
         </div>
         <div class="panel-body">
-          <p class="hint">Sums only. Admins never see anyone's holdings.</p>
+          <p class="hint">
+            Sums only, each book converted to {{ currency() }}. Paper and real money are never added
+            together. Admins never see anyone's holdings.
+          </p>
+          @if (missing(); as m) {
+            <p class="hint">Left out until an exchange rate is loaded: {{ m }}.</p>
+          }
         </div>
       </section>
     }
@@ -76,15 +87,26 @@ export class TotalsCard {
     () => this.totals.hasValue() && this.totals.value().suppressed === true,
   );
 
-  protected readonly value = computed(() =>
-    this.totals.hasValue() ? formatMoney(this.totals.value().total_value) : '',
+  protected readonly currency = computed(() =>
+    this.totals.hasValue() ? (this.totals.value().currency ?? 'EUR') : 'EUR',
   );
-  protected readonly totalValue = computed(() =>
-    this.totals.hasValue() ? this.totals.value().total_value : null,
+  private group(kind: 'paper' | 'live') {
+    return this.totals.hasValue() ? this.totals.value()[kind] : undefined;
+  }
+  protected readonly liveValue = computed(() =>
+    formatMoney(this.group('live')?.total_value ?? 0, { currency: this.currency() }),
   );
-  protected readonly money = (n: number) => formatMoney(n);
-  protected readonly cash = computed(() =>
-    this.totals.hasValue() ? formatMoney(this.totals.value().cash) : '',
+  protected readonly paperValue = computed(() =>
+    formatMoney(this.group('paper')?.total_value ?? 0, { currency: this.currency() }),
+  );
+  protected readonly liveDetail = computed(
+    () => `${formatNumber(this.group('live')?.portfolios ?? 0)} books`,
+  );
+  protected readonly paperDetail = computed(
+    () => `${formatNumber(this.group('paper')?.portfolios ?? 0)} books`,
+  );
+  protected readonly missing = computed(() =>
+    this.totals.hasValue() ? (this.totals.value().fx_missing ?? []).join(', ') : '',
   );
   protected readonly portfolios = computed(() =>
     this.totals.hasValue() ? formatNumber(this.totals.value().portfolios) : '',

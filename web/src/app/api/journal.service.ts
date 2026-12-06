@@ -4,24 +4,34 @@ import { PortfolioContextService } from '../core/portfolio/portfolio-context.ser
 
 import { unwrap } from './api-call';
 import {
+  addJournalTradeImage,
   createPlaybook,
+  deleteJournalImage,
   getJournalBreakdown,
+  getJournalImage,
   getJournalTrade,
   getPnlCalendar,
+  listJournalDayNotes,
   listJournalLabels,
+  listJournalTradeImages,
   listJournalTrades,
   listPlaybooks,
   reviewJournalTrade,
+  saveJournalDayNote,
   updatePlaybook,
 } from './generated/sdk.gen';
 import type {
   AnnotationRequest,
+  DayNoteRequest,
   GetJournalBreakdownData,
   GetPnlCalendarData,
   ListJournalTradesData,
   PlaybookCreate,
   PlaybookUpdate,
 } from './models';
+
+/** Image routes answer raw bytes. */
+const AS_BLOB = { responseType: 'blob' } as object;
 
 /** The round-trip journal (roadmap 23.3), for the picked portfolio. */
 @Injectable({ providedIn: 'root' })
@@ -48,6 +58,46 @@ export class JournalService {
 
   breakdown(query?: GetJournalBreakdownData['query']) {
     return unwrap(getJournalBreakdown({ query: { ...this.ctx.query(), ...query } }));
+  }
+
+  /** Your daily notes (plan before, review after), oldest first. */
+  dayNotes(since?: string, until?: string) {
+    return unwrap(
+      listJournalDayNotes({
+        query: { ...this.ctx.query(), since: since ?? null, until: until ?? null },
+      }),
+    );
+  }
+
+  /** Replace one day's note; both empty remove it (the answer is null). */
+  saveDayNote(day: string, body: DayNoteRequest) {
+    return unwrap(saveJournalDayNote({ path: { day }, query: this.ctx.query(), body }));
+  }
+
+  images(tradeId: number) {
+    return unwrap(listJournalTradeImages({ path: { trade_id: tradeId }, query: this.ctx.query() }));
+  }
+
+  /** Keep a screenshot (base64 PNG, JPEG or WebP, at most 5 MB) with the review. */
+  addImage(tradeId: number, data: string) {
+    return unwrap(
+      addJournalTradeImage({
+        path: { trade_id: tradeId },
+        query: this.ctx.query(),
+        body: { data },
+      }),
+    );
+  }
+
+  /** One screenshot's bytes, for an object URL (the API needs the session). */
+  imageBlob(imageId: string): Promise<Blob> {
+    return unwrap(
+      getJournalImage({ path: { image_id: imageId }, query: this.ctx.query(), ...AS_BLOB }),
+    ) as Promise<Blob>;
+  }
+
+  deleteImage(imageId: string) {
+    return unwrap(deleteJournalImage({ path: { image_id: imageId }, query: this.ctx.query() }));
   }
 
   labels() {

@@ -33,6 +33,7 @@ import {
   sleeveLabel,
 } from './journal-format';
 import { ValueText } from '../../shared/ui/value-text';
+import { JournalScreenshots } from './journal-screenshots';
 
 type Plan = 'followed' | 'broke' | 'unsaid';
 
@@ -56,6 +57,7 @@ const STOP_SOURCES: Record<string, string> = {
   selector: 'app-journal-trade-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    JournalScreenshots,
     ValueText,
     PageHeader,
     PermissionNote,
@@ -261,6 +263,7 @@ const STOP_SOURCES: Record<string, string> = {
           }
         </section>
       </div>
+      <app-journal-screenshots [tradeId]="tradeId()" />
     }
   `,
 })
