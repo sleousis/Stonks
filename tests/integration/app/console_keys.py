@@ -5,12 +5,12 @@ POST (session cookie, no bearer token) without one."""
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
-import httpx
 from fastapi.testclient import TestClient
 
 
-def _add_key(request: httpx.Request) -> None:
+def _add_key(request: Any) -> None:
     if request.method == "POST" and "idempotency-key" not in request.headers:
         request.headers["Idempotency-Key"] = uuid.uuid4().hex
 
