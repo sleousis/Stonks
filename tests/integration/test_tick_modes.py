@@ -530,3 +530,60 @@ def test_a_rejection_alert_names_holdings_only_to_the_owner(world):
         [world.bob.user_id],
     )
     assert owner and "UP.US" in owner[0]["message"]
+
+
+# ---- REQ-STRAT-XA-2: the owner decides what happens to a retired strategy's positions --
+
+
+def _retire_and_ask(world) -> str:
+    from stonks.accounts.retirement import ask_retirement_choices, open_choices
+
+    world.subs.subscribe(world.alice, strategy_id="bh_down", mode=Mode.PAPER,
+                         portfolio_id=world.sim)  # fmt: skip
+    world.tick(DAY1)
+    world.registry.set_status("bh_up", "retired", actor="t", reason="no edge left")
+    asked = ask_retirement_choices(world.state, "bh_up")
+    assert [(c.portfolio_id, c.tickers) for c in asked if c.portfolio_id == world.sim] == [
+        (world.sim, ("UP.US",))
+    ]
+    [mine] = open_choices(world.state, world.alice)
+    return mine.id
+
+
+def _day2_sells(world) -> list[tuple[str, str]]:
+    day2 = [o for o in world.orders(world.sim) if o["client_id"].startswith("2026-03-18")]
+    return [(o["ticker"], o["side"]) for o in day2 if o["side"] == "sell"]
+
+
+def test_xa2_positions_are_held_until_the_owner_answers(world):
+    """REQ-STRAT-XA-2: while the question is open the tick neither exits the
+    retired strategy's positions nor ends its follow."""
+    _retire_and_ask(world)
+    world.tick(DAY2)
+    assert _day2_sells(world) == []
+    assert world.subs.get(world.alice, world.alice_paper).enabled is True
+
+
+def test_xa2_exit_sells_at_the_next_run(world):
+    from stonks.accounts.retirement import answer_choice
+
+    choice_id = _retire_and_ask(world)
+    answer_choice(world.state, world.alice, choice_id, "exit")
+    world.tick(DAY2)
+    assert _day2_sells(world) == [("UP.US", "sell")]
+    assert world.subs.get(world.alice, world.alice_paper).enabled is False
+
+
+def test_xa2_keep_holds_the_positions(world):
+    from stonks.accounts.retirement import answer_choice
+
+    choice_id = _retire_and_ask(world)
+    answer_choice(world.state, world.alice, choice_id, "keep")
+    world.tick(DAY2)
+    assert _day2_sells(world) == []
+    [snap] = world.state.sql(
+        "SELECT positions_json FROM portfolio_snapshots WHERE portfolio_id = ?"
+        " ORDER BY as_of DESC, id DESC LIMIT 1",
+        [world.sim],
+    )
+    assert "UP.US" in snap["positions_json"]
