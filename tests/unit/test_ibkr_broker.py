@@ -735,3 +735,80 @@ def test_intraday_broker_refuses_an_opening_auction_order():
     with pytest.raises(OrderRejectedError, match="intraday"):
         broker.place_order(buy(time_in_force="opg"))
     assert gw.sent == []
+
+
+# ---- REQ-EXEC-BRK-19: opening orders at the opening auction ---------------------------
+
+_OPG_REFUSED = (201, "Order rejected - reason: OPG time in force is not supported")
+
+
+def test_a_live_opening_order_goes_to_the_opening_auction():
+    gw = FakeIbGateway(["U7654321"])
+    broker, _ = make(gw, mode="live", allow_live=True, stage_lookup=lambda: "live_small")
+    broker.place_order(buy())
+    [(_, request)] = gw.sent
+    assert (request.order_type, request.tif) == ("LMT", "OPG")
+
+
+def test_paper_falls_back_to_a_day_order_when_it_refuses_the_auction_and_records_it():
+    seen: list[tuple[str, str]] = []
+    broker, gw = make(on_auction_fallback=lambda order, detail: seen.append((order.client_id,
+                                                                            detail)))  # fmt: skip
+    gw.reject_next = _OPG_REFUSED
+    broker.place_order(buy())
+    assert [r.tif for _, r in gw.sent] == ["OPG", "DAY"]
+    assert seen == [("t1-s1-AAPL.US-buy", "IBKR 201: " + _OPG_REFUSED[1])]
+    state = broker.get_order_state("t1-s1-AAPL.US-buy")
+    assert state is not None and state.state != "rejected"
+
+
+def test_a_failing_fallback_record_never_stops_the_order():
+    def boom(order, detail):
+        raise RuntimeError("state db locked")
+
+    broker, gw = make(on_auction_fallback=boom)
+    gw.reject_next = _OPG_REFUSED
+    broker.place_order(buy())
+    assert [r.tif for _, r in gw.sent] == ["OPG", "DAY"]
+
+
+def test_paper_does_not_fall_back_for_other_rejections():
+    broker, gw = make(on_auction_fallback=lambda *a: pytest.fail("no fallback"))
+    gw.reject_next = (201, "Order rejected - reason: insufficient funds")
+    with pytest.raises(OrderRejectedError, match="insufficient"):
+        broker.place_order(buy())
+    assert len(gw.sent) == 1
+
+
+def test_a_live_gateway_never_falls_back():
+    gw = FakeIbGateway(["U7654321"])
+    broker, _ = make(gw, mode="live", allow_live=True, stage_lookup=lambda: "live_small",
+                     on_auction_fallback=lambda *a: pytest.fail("no fallback"))  # fmt: skip
+    gw.reject_next = _OPG_REFUSED
+    with pytest.raises(OrderRejectedError, match="OPG"):
+        broker.place_order(buy())
+    assert len(gw.sent) == 1
+
+
+def test_the_fallback_can_be_turned_off():
+    from stonks.execution.brokers.ibkr.settings import IbkrOrderSettings
+
+    broker, gw = make(order_settings=IbkrOrderSettings(paper_auction_fallback=False))
+    gw.reject_next = _OPG_REFUSED
+    with pytest.raises(OrderRejectedError):
+        broker.place_order(buy())
+    assert len(gw.sent) == 1
+
+
+# ---- REQ-EXEC-STAGE-14: the read-only gateway stage sends nothing --------------------
+
+
+@pytest.mark.parametrize("mode", ["paper", "live"])
+def test_the_read_only_stage_sends_no_order_but_reads_and_cancels(mode):
+    gw = FakeIbGateway(["U7654321"] if mode == "live" else ["DU1234567"])
+    broker, _ = make(gw, mode=mode, allow_live=True, stage_lookup=lambda: "gateway_readonly")
+    assert broker.fetch_portfolio() is not None  # account sync reads
+    for order in (buy(), buy("t1-s1-AAPL.US-sell", side="sell", position_effect="close")):
+        with pytest.raises(LiveTradingRefusedError, match="read-only"):
+            broker.place_order(order)
+    assert gw.sent == []

@@ -2413,7 +2413,7 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `orders_sent` | integer | yes |  |
 | `reject_rate` | number | yes |  |
 | `session_date` | date | yes |  |
-| `stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `stuck_orders` | integer | yes |  |
 | `tca_gap_bps` | number \| null | yes |  |
 | `tca_orders` | integer | yes |  |
@@ -2424,11 +2424,11 @@ A current report (8-K) a company filed (roadmap 23.13).
 |-------|------|----------|-------------|
 | `checks` | list[[GateCheckView](#gatecheckview)] | yes |  |
 | `computed_at` | date-time | yes |  |
-| `from_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `metrics` | object | yes |  |
 | `passed` | boolean | yes |  |
 | `portfolio_id` | string | yes |  |
-| `target` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
+| `target` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
 
 ### GatewayHealthView
 
@@ -3429,7 +3429,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `orders` | list[[PreviewOrderView](#previeworderview)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `reason` | string \| null | yes |  |
-| `stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `status` | string | yes |  |
 | `transmitted` | boolean | yes |  |
 | `what_if_available` | boolean | yes |  |
@@ -3458,10 +3458,10 @@ One recorded lab run: what was tested, why, and how it came out.
 |-------|------|----------|-------------|
 | `days` | list[[GateDayView](#gatedayview)] | yes |  |
 | `history` | list[[StageChangeView](#stagechangeview)] | yes |  |
-| `next_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
+| `next_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" \| null | yes |  |
 | `portfolio_id` | string | yes |  |
 | `real_money` | boolean | yes |  |
-| `stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### LoginRequest
 
@@ -5153,7 +5153,7 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `initial_cash` | number \| null | yes |  |
 | `is_default` | boolean | no |  |
 | `kind` | "simulated" \| "broker" | yes |  |
-| `live_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
+| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
 | `trading` | "paper" \| "live" | yes |  |
@@ -6568,18 +6568,18 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `actor` | string | yes |  |
 | `created_at` | date-time | yes |  |
 | `direction` | "promote" \| "demote" | yes |  |
-| `from_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `from_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 | `gate_report` | object \| null | yes |  |
 | `id` | integer | yes |  |
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### StageDemoteBody
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### StagePromoteBody
 
@@ -6587,7 +6587,7 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 |-------|------|----------|-------------|
 | `confirm` | string | yes |  |
 | `reason` | string | yes |  |
-| `to_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
+| `to_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
 ### StartPortalRequest
 
@@ -7652,7 +7652,7 @@ Whether a portfolio trades paper or live money, and through what.
 |-------|------|----------|-------------|
 | `broker` | "simulated" \| "alpaca" \| "ibkr" \| "connection" | yes | simulated (the Stonks ledger), alpaca (the configured account, default portfolio only), ibkr (the IB Gateway that serves the default portfolio) or connection (a linked broker account, synced read-only). |
 | `detail` | string | yes |  |
-| `live_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
+| `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
 | `name` | string | yes |  |
 | `portfolio_id` | string | yes |  |
 | `trading` | "paper" \| "live" | yes | paper: simulated fills or a paper broker account. live: real money. |

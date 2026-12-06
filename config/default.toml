@@ -221,6 +221,7 @@ deadline_minutes = 2               # unsent tickets expire at open minus this
 # Stage gates (roadmap 19.9). A promotion needs every check to pass, a
 # fresh second factor and a typed confirmation. A dirty week only alerts.
 min_paper_days = 20                # gate 1: paper days of every live subscription
+min_gateway_readonly_sessions = 5  # read-only gateway: clean, reconciled sessions, no order sent
 min_broker_paper_sessions = 20     # gate 2: sessions in broker_paper
 broker_paper_clean_sessions = 20   # gate 2: the last 4 weeks clean
 min_live_small_sessions = 40       # gate 3: 8 weeks in live_small

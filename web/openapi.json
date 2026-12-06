@@ -8615,6 +8615,7 @@
           "stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -8680,6 +8681,7 @@
           "from_stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -8705,6 +8707,7 @@
               {
                 "enum": [
                   "sim_paper",
+                  "gateway_readonly",
                   "broker_paper",
                   "live_small",
                   "live_scale"
@@ -14508,6 +14511,7 @@
           "stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -14629,6 +14633,7 @@
               {
                 "enum": [
                   "sim_paper",
+                  "gateway_readonly",
                   "broker_paper",
                   "live_small",
                   "live_scale"
@@ -14652,6 +14657,7 @@
           "stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -22171,6 +22177,7 @@
             "default": "sim_paper",
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -29575,6 +29582,7 @@
           "from_stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -29605,6 +29613,7 @@
           "to_stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -29638,6 +29647,7 @@
           "to_stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -29671,6 +29681,7 @@
           "to_stage": {
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"
@@ -35359,6 +35370,7 @@
             "description": "Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale.",
             "enum": [
               "sim_paper",
+              "gateway_readonly",
               "broker_paper",
               "live_small",
               "live_scale"

@@ -502,7 +502,7 @@ def test_a_real_money_connection_below_live_small_opens_nothing(world):
     world.book.real_money = True
     world.tick(DAY1)
     assert world.book.orders == {}, "no opening order reached the real-money account"
-    for stage in ("broker_paper", "live_small"):
+    for stage in ("gateway_readonly", "broker_paper", "live_small"):
         change_stage(world.state, world.live, stage, actor="t", reason="gates passed",
                      gate_report={"target": stage, "passed": True})  # fmt: skip
     world.tick(DAY2)
