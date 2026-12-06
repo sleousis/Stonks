@@ -1,6 +1,7 @@
 // Pure helpers about a table's rows as a whole: what is the same in every
 // row, whether every measure is zero, and filtering.
 
+import { formatDate } from '../../../core/format/format';
 import { isMissing, rawValue } from './cell-format';
 import type { TableColumn } from './table-types';
 
@@ -38,7 +39,11 @@ export function constantColumns<T>(
   cols.forEach((col, i) => {
     if (priorityFor(col, i) === 1 || col.hoist === 'never') return;
     if (!holdsValue(rows, col)) return;
-    const values = rows.map((r) => rawValue(r, col));
+    // A date column compares the day it shows, not the instant behind it.
+    const values = rows.map((r) => {
+      const v = rawValue(r, col);
+      return col.format === 'date' && !isMissing(v) ? formatDate(String(v)) : v;
+    });
     if (values.every(isMissing)) {
       dropped.push(col);
       return;

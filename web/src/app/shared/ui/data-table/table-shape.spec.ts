@@ -55,6 +55,12 @@ describe('constantColumns', () => {
     expect(out.dropped.map((c) => c.key)).toEqual(['note']);
   });
 
+  it('compares a date column by the day it shows', () => {
+    const rows = ROWS.map((r, i) => ({ ...r, note: `2026-12-01T10:0${i}:00Z` }));
+    const cols = COLS.map((c) => (c.key === 'note' ? { ...c, format: 'date' as const } : c));
+    expect(constantColumns(rows, cols).hoisted.map((c) => c.key)).toContain('note');
+  });
+
   it('treats 0 as a value, not empty', () => {
     const rows = ROWS.map((r) => ({ ...r, orders: 0 }));
     const out = constantColumns(rows, COLS);
