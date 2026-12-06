@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # ---- constants -------------------------------------------------------------
 
@@ -214,6 +214,9 @@ class HistoryRecord(_Model):
     migrations_applied: bool = False
     #: The release that ran before (for rollbacks and the DORA restore time).
     from_sha: str | None = None
+    #: A restart or a manual rollback is recorded too, but is not a deploy
+    #: for the DORA figures.
+    kind: Literal["deploy", "restart", "rollback"] = "deploy"
 
 
 # ---- control inbox (section 8) ----------------------------------------------
@@ -248,13 +251,38 @@ class ControlDone(ControlCommand):
 
 
 class Migrations(_Model):
-    """Migration names by store, e.g. ``["001_init", "068_drain"]``."""
+    """Migrations by store: file stems (``"068_drain"``) or the version
+    numbers the stores record (``68``). Compare with :meth:`all`, which
+    keeps only the leading number of each."""
 
     state: list[str] = Field(default_factory=list)
     lake: list[str] = Field(default_factory=list)
 
+    @field_validator("state", "lake", mode="before")
+    @classmethod
+    def _as_text(cls, value: object) -> object:
+        if isinstance(value, list):
+            return [str(item) for item in value]
+        return value
+
     def all(self) -> set[str]:
-        return {f"state:{m}" for m in self.state} | {f"lake:{m}" for m in self.lake}
+        """``{"state:68", "lake:28", ...}``."""
+        return {f"state:{n}" for n in _numbers(self.state)} | {
+            f"lake:{n}" for n in _numbers(self.lake)
+        }
+
+
+def _numbers(names: list[str]) -> set[int]:
+    out: set[int] = set()
+    for name in names:
+        digits = ""
+        for char in name:
+            if not char.isdigit():
+                break
+            digits += char
+        if digits:
+            out.add(int(digits))
+    return out
 
 
 class ReleasePointer(_Model):
@@ -266,6 +294,11 @@ class ReleasePointer(_Model):
     pr: int | None = None
     title: str | None = None
     since: datetime | None = None
+    #: Set while a deploy gates this release: ``run-app.ps1`` passes it as
+    #: ``STONKS_DEPLOY_AWAIT_RELEASE`` so the app holds parked and held work
+    #: until the deployer calls ``/api/ops/drain/release`` (CD-62). Cleared
+    #: once the gate passed.
+    await_release: str | None = None
 
 
 class ReleaseInfo(_Model):

@@ -30,7 +30,8 @@ def test_readiness_carries_a_drain_status() -> None:
     back = c.Readiness.model_validate_json(ready.model_dump_json())
     assert back == ready
     assert back.drain is not None and [i.kind for i in back.drain.busy()] == ["lab_run"]
-    assert back.migrations.all() == {"state:001_init", "lake:001_init"}
+    assert back.migrations.all() == {"state:1", "lake:1"}
+    assert c.Migrations.model_validate({"state": [1, 68]}).all() == {"state:1", "state:68"}
 
 
 def test_history_record_round_trips_and_ignores_unknown_fields() -> None:
