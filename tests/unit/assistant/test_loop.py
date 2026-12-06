@@ -94,7 +94,9 @@ def test_plain_answer(store):
     assert store.get(OWNER, conv.id).title == "hi"
     sent, tools, max_tokens = model.requests[0]
     assert sent[0].role == "system" and "Stonks" in sent[0].content
-    assert "get_portfolio" in tools and max_tokens == AssistantConfig(base_url="http://x").max_tokens
+    assert (
+        "get_portfolio" in tools and max_tokens == AssistantConfig(base_url="http://x").max_tokens
+    )
 
 
 def test_read_tool_runs_and_feeds_back(store):

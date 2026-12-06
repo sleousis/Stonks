@@ -78,6 +78,7 @@ SUMMARY_REQUEST = (
     "still open. Do not call any tool."
 )
 LOOP_REPEATS = 3
+SUMMARY_NOTE = "\nSummary of the earlier conversation (the originals are kept):\n"
 REPEAT_WINDOW = 50
 REPEAT_TIMES = 5
 MAX_PERIOD = 400
@@ -207,6 +208,8 @@ class ChatTurn:
         self._context_tokens = context_tokens or config.num_ctx
         self._vision = vision
         self._images_for = images_for
+        #: Which assistant message made each tool call (its tool metas go there).
+        self._call_parent: dict[str, int] = {}
 
     # ---- emitting ---------------------------------------------------------------
 
@@ -494,6 +497,7 @@ class ChatTurn:
         self._close_text(status="complete")
         for call in turn.tool_calls:
             s.open_calls[call.id] = call.name
+            self._call_parent[call.id] = parent
         waiting = False
         for call in turn.tool_calls:
             if waiting:
@@ -821,6 +825,11 @@ class ChatTurn:
         if change:
             meta["change"] = change
         self.emit("tool_meta", meta)
+        holder = self._call_parent.get(call.id) or self._caller_of(call.id)
+        if holder is not None:
+            # kept on the message, so a reload shows the same tool rows
+            stored = {k: v for k, v in meta.items() if k != "toolCallId"}
+            self._store.update_message(holder, meta={"tools": [{"toolCallId": call.id, **stored}]})
         self._store.audit(
             user_id=self.input.owner_id,
             conversation_id=self.input.conversation_id,
@@ -843,6 +852,12 @@ class ChatTurn:
         )
 
     # ---- resuming a card ------------------------------------------------------------
+
+    def _caller_of(self, tool_call_id: str) -> int | None:
+        for m in reversed(self._store.path(self.input.conversation_id, self.state.leaf_id)):
+            if any(c.id == tool_call_id for c in m.tool_calls):
+                return m.id
+        return None
 
     async def _resume(self, all_infos: dict[str, ToolInfo]) -> None:
         r = self.input.resume or {}
@@ -902,6 +917,12 @@ class ChatTurn:
     ) -> list[ChatMessage]:
         system = chat_system_prompt(self._system_extra)
         path = self._store.path(self.input.conversation_id, self.state.leaf_id)
+        summary = self._store.summary_for(self.input.conversation_id, [m.id for m in path])
+        if summary is not None:
+            # older turns were summarised: send the summary in their place
+            ids = [m.id for m in path]
+            path = path[ids.index(summary[0]) + 1 :]
+            system += SUMMARY_NOTE + summary[1]
         turns = _turns(
             _history(
                 path,

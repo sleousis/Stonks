@@ -159,6 +159,19 @@ class AssistantRuntime:
         self._running[plan.turn_id] = running
         self._tg.start_soon(self._run, running)
 
+    def spawn(self, job: Callable[[], Awaitable[None]], name: str = "job") -> None:
+        """Run a side job (a summary, a title) on the runtime; errors are logged."""
+        if self._tg is None:
+            raise RuntimeError("the assistant runtime is not started")
+
+        async def guarded() -> None:
+            try:
+                await job()
+            except Exception as exc:
+                _log.warning("assistant.side_job_failed", job=name, error=type(exc).__name__)
+
+        self._tg.start_soon(guarded)
+
     async def stop(self, turn_id: str) -> bool:
         """Stop a running turn (idempotent). False when it was not running."""
         running = self._running.get(turn_id)
@@ -273,6 +286,8 @@ class AssistantRuntime:
         if turn is not None:
             self._close_partial(turn, ending, error is not None)
             self._cancel_open_calls(turn)
+        if error is not None:
+            self._keep_error(plan, state, error["code"])
         if self._finisher is not None and turn is not None:
             try:
                 with anyio.move_on_after(5):
@@ -340,6 +355,31 @@ class AssistantRuntime:
             self.emit_queue(plan.conversation_id)
         elif waiting:
             self.emit_queue(plan.conversation_id)
+
+    def _keep_error(self, plan: TurnPlan, state: TurnState, code: str) -> None:
+        """The error stays on the turn's answer (a new empty one if none), so
+        a reload shows it too."""
+        from stonks.assistant.errors import failure as failure_of
+
+        f = failure_of(code)
+        mid = state.text_message_id or state.step_message_id
+        if mid is None:
+            conv = self.store.conversation(plan.conversation_id)
+            parent = (
+                state.leaf_id
+                if state.leaf_id is not None
+                else (conv.active_leaf_id if conv else None)
+            )
+            mid = self.store.add_message(
+                plan.conversation_id,
+                "assistant",
+                "",
+                parent_id=parent,
+                turn_id=plan.turn_id,
+                status="failed",
+            )
+            state.step_message_id = mid
+        self.store.update_message(mid, meta={"error": {"code": f.code, "message": f.message}})
 
     def _close_partial(self, turn: ChatTurn, ending: str, failed: bool) -> None:
         s = turn.state

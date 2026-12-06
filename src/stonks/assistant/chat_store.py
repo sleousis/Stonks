@@ -1032,3 +1032,32 @@ class ChatStore:
         with self._open() as state:
             rows = state.sql("SELECT status FROM users WHERE id = ?", [user_id])
         return bool(rows) and rows[0]["status"] == "active"
+
+    # ---- summaries -----------------------------------------------------------------------
+
+    def save_summary(
+        self, conversation_id: str, leaf_id: int, last_message_id: int, text: str
+    ) -> None:
+        with self._open() as state:
+            state.execute(
+                "INSERT OR REPLACE INTO assistant_summaries (conversation_id, leaf_id,"
+                " last_message_id, text, created_at) VALUES (?, ?, ?, ?, ?)",
+                [conversation_id, leaf_id, last_message_id, text, now_iso()],
+            )
+
+    def summary_for(self, conversation_id: str, path_ids: Sequence[int]) -> tuple[int, str] | None:
+        """The newest summary whose last message is on this path:
+        ``(last_message_id, text)``."""
+        if not path_ids:
+            return None
+        on_path = set(path_ids)
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT last_message_id, text FROM assistant_summaries WHERE conversation_id = ?"
+                " ORDER BY last_message_id DESC",
+                [conversation_id],
+            )
+        for r in rows:
+            if int(r["last_message_id"]) in on_path:
+                return int(r["last_message_id"]), str(r["text"])
+        return None

@@ -62,6 +62,7 @@ from stonks.app.assistant_views import (
     SkillView,
     SkillWrite,
     StarterView,
+    StatusWarningView,
     ToolCatalogView,
     ToolCategoryView,
     ToolRefView,
@@ -89,6 +90,7 @@ from stonks.assistant.chat_store import (
 )
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
+from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, version_tuple
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
@@ -101,6 +103,8 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.app.assistant_chat")
 
 HEARTBEAT_SECONDS = 15.0
+#: CHAT-MEM-1: the chat needs at least this much context.
+CONTEXT_FLOOR = 32768
 CATALOG_VERSION = "2026-12-06.1"
 STARTERS: tuple[tuple[str, str, str], ...] = (
     ("portfolio", "How is my portfolio doing this month?", "portfolio"),
@@ -109,6 +113,13 @@ STARTERS: tuple[tuple[str, str, str], ...] = (
     ("coverage", "Which tickers in my watchlists have stale prices?", "data"),
     ("learn", "Explain the go-live checks in plain words.", "learn"),
 )
+
+
+def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:
+    """A capability: forced on or off in settings, else what the server reports."""
+    if setting is True or setting is False:
+        return bool(setting)
+    return name in reported
 
 
 def _not_found(conversation_id: str) -> ChatError:
@@ -141,6 +152,11 @@ class AssistantChatService:
         self._principals: dict[str, Principal] = {}
         self._recent: dict[str, deque[float]] = {}
         self._streams: dict[str, int] = {}
+        #: Tests put a fake model server here (``httpx2.MockTransport``).
+        self.transport: Any = None
+        self._provider_cache: tuple[str, str, float] | None = None
+        self._info_cache: tuple[ModelInfo, float] | None = None
+        self._warmed_at = 0.0
 
     @property
     def config(self) -> AssistantConfig:
@@ -154,12 +170,65 @@ class AssistantChatService:
         async with self.runtime.serve():
             yield self
 
-    def _model(self) -> ChatModel:
-        if self._legacy is not None:
-            return self._legacy.model_factory(self.config)
+    def _custom_model_factory(self) -> bool:
         from stonks.app.assistant import default_model
 
-        return default_model(self.config)
+        return self._legacy is not None and self._legacy.model_factory is not default_model
+
+    async def _provider(self) -> str:
+        """``ollama`` or ``openai``: auto asks ``/api/version`` once (cached 5 min)."""
+        cfg = self.config
+        if cfg.provider != "auto":
+            return cfg.provider
+        url = cfg.base_url or ""
+        cached = self._provider_cache
+        if cached is not None and cached[0] == url and time.monotonic() - cached[2] < 300:
+            return cached[1]
+        version = await self._probe().version()
+        if version is None:
+            # no answer: an OpenAI-style ``/v1`` URL is OpenAI, else a down Ollama
+            # (not cached, so the next call asks again)
+            return "openai" if url.rstrip("/").endswith("/v1") else "ollama"
+        self._provider_cache = (url, "ollama", time.monotonic())
+        return "ollama"
+
+    def _probe(self) -> OllamaProbe:
+        return OllamaProbe(self.config.base_url or "", transport=self.transport)
+
+    async def _model(self, thinking: bool) -> ChatModel:
+        cfg = self.config
+        if self._custom_model_factory():
+            return self._legacy.model_factory(cfg)
+        if await self._provider() == "ollama":
+            prof = cfg.profile(thinking)
+            return OllamaChatModel(
+                cfg.base_url or "",
+                cfg.model,
+                num_ctx=cfg.num_ctx,
+                keep_alive=cfg.keep_alive,
+                connect_timeout=cfg.connect_timeout_seconds,
+                options={"top_p": prof.top_p, "top_k": prof.top_k},
+                transport=self.transport,
+            )
+        from stonks.app.assistant import default_model
+
+        return default_model(cfg)
+
+    async def _model_info(self) -> ModelInfo | None:
+        """The model server's state, cached 10 s; None for OpenAI endpoints."""
+        cfg = self.config
+        if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
+            return None
+        cached = self._info_cache
+        if cached is not None and time.monotonic() - cached[1] < 10:
+            return cached[0]
+        import anyio
+
+        with anyio.move_on_after(4):
+            info = await self._probe().info(cfg.model)
+            self._info_cache = (info, time.monotonic())
+            return info
+        return ModelInfo(error="timeout")
 
     def _bridge(self, principal: Principal) -> ToolBridge:
         if self._legacy is not None:
@@ -244,13 +313,74 @@ class AssistantChatService:
         )
         att = cfg.attachments
         is_admin = principal.role.value == "admin"
+        info = await self._model_info()
+        warnings: list[StatusWarningView] = []
+        caps = CapabilitiesView(
+            tools=cfg.tools is not False,
+            vision=cfg.vision is True,
+            thinking=cfg.thinking is True,
+        )
+        reachable = cfg.enabled and info is None  # OpenAI endpoints are not probed
+        loaded = False
+        gpu_share: float | None = None
+        context_ok = True
+        if info is not None:
+            reachable, loaded, gpu_share = info.reachable, info.loaded, info.gpu_share
+            if info.installed:
+                caps = CapabilitiesView(
+                    tools=_capable(cfg.tools, "tools", info.capabilities),
+                    vision=_capable(cfg.vision, "vision", info.capabilities),
+                    thinking=_capable(cfg.thinking, "thinking", info.capabilities),
+                )
+            elif reachable:
+                warnings.append(
+                    StatusWarningView(
+                        code="model_not_found",
+                        admin_fix=f"ollama pull {cfg.model}" if is_admin else None,
+                    )
+                )
+            if info.version and version_tuple(info.version) < version_tuple(cfg.min_ollama_version):
+                warnings.append(
+                    StatusWarningView(
+                        code="ollama_version",
+                        admin_fix=f"Update Ollama to {cfg.min_ollama_version} or later."
+                        if is_admin
+                        else None,
+                    )
+                )
+            if info.loaded_context is not None and info.loaded_context < CONTEXT_FLOOR:
+                context_ok = False
+                warnings.append(
+                    StatusWarningView(
+                        code="context_floor",
+                        admin_fix="Set OLLAMA_CONTEXT_LENGTH=32768 or [assistant] num_ctx."
+                        if is_admin
+                        else None,
+                    )
+                )
+            if gpu_share is not None and gpu_share < 1.0:
+                warnings.append(
+                    StatusWarningView(
+                        code="gpu_share",
+                        admin_fix="The model does not fit the GPU; pick a smaller one."
+                        if is_admin
+                        else None,
+                    )
+                )
+        if cfg.num_ctx < CONTEXT_FLOOR:
+            context_ok = False
         return AssistantStatusView(
             configured=cfg.enabled,
             model=cfg.model if cfg.enabled else None,
+            model_digest=(info.digest if info else None) if is_admin else None,
+            reachable=reachable,
+            loaded=loaded,
+            gpu_share=gpu_share,
+            context_floor_ok=context_ok,
+            ollama_version=info.version if info else None,
+            warnings=warnings,
             context_tokens=cfg.num_ctx,
-            capabilities=CapabilitiesView(
-                tools=True, vision=cfg.vision is True, thinking=cfg.thinking is not False
-            ),
+            capabilities=caps,
             envelope=envelope,
             caps=CapsView(turns_per_minute=cfg.turns_per_minute),
             limits=LimitsView(
@@ -268,7 +398,21 @@ class AssistantChatService:
         )
 
     async def warm(self, principal: Principal) -> None:
+        """Load the model now (no generation): at most once a minute, never
+        while someone else's turn holds the model."""
         require(principal, Permission.READ)
+        cfg = self.config
+        if not cfg.enabled or self._custom_model_factory() or await self._provider() != "ollama":
+            return
+        now = time.monotonic()
+        if now - self._warmed_at < 60 or self.runtime.scheduler.busy_for_other(principal.user_id):
+            return
+        self._warmed_at = now
+        import anyio
+
+        with anyio.move_on_after(cfg.first_byte_timeout_seconds):
+            await self._probe().warm(cfg.model, cfg.keep_alive)
+        self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
         require(principal, Permission.READ)
@@ -809,6 +953,12 @@ class AssistantChatService:
                 state, principal.user_id, cfg.envelope, research_only=conv.research_only
             )
         bridge = self._bridge(principal)
+        info = await self._model_info()
+        thinking = bool(conv.thinking) and (
+            _capable(cfg.thinking, "thinking", info.capabilities)
+            if info is not None and info.installed
+            else cfg.thinking is not False
+        )
 
         async def session_check() -> None:
             if not self.store.user_active(principal.user_id):
@@ -822,7 +972,7 @@ class AssistantChatService:
                 kind=plan.kind,
                 parent_id=plan.parent_id,
                 user_message_id=plan.user_message_id,
-                thinking=bool(conv.thinking and cfg.thinking is not False),
+                thinking=thinking,
                 ask_before_change=conv.ask_before_change,
                 research_only=conv.research_only,
                 resume=plan.extra.get("resume"),
@@ -831,7 +981,7 @@ class AssistantChatService:
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
             ),
             store=self.store,
-            model=self._model(),
+            model=await self._model(thinking),
             bridge=bridge,
             config=cfg,
             gate=gate,
@@ -857,6 +1007,34 @@ class AssistantChatService:
             meta["changes"] = state.changes
         if state.not_checked:
             meta["notChecked"] = state.not_checked
+        tps = (
+            round(state.completion_tokens / (state.eval_ms / 1000), 1)
+            if state.eval_ms and state.completion_tokens
+            else None
+        )
+        meta["info"] = {
+            "model": self.config.model,
+            "tokensPerSecond": tps,
+            "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
+            "promptVersion": PROMPT_VERSION,
+        }
+        if state.changes or state.draft_ids:
+            outcome = {
+                "runId": plan.turn_id,
+                "changes": [
+                    {
+                        "summary": c["summary"],
+                        "toolCallId": c["toolCallId"],
+                        "undo": bool(c.get("undo")),
+                        **({"link": c["link"]} if c.get("link") else {}),
+                    }
+                    for c in state.changes
+                ],
+                "suggestedOrders": len(state.draft_ids),
+                "ordersPlaced": 0,
+            }
+            meta["outcome"] = outcome
+            emit(ChatEvent("outcome", outcome, run_id=plan.turn_id))
         self.store.update_message(mid, meta=meta)
 
     def _dispatch(self, owner_id: str) -> None:
@@ -1230,7 +1408,31 @@ class AssistantChatService:
     # ---- later phases -----------------------------------------------------------------
 
     def summarize(self, principal: Principal, conversation_id: str) -> None:
-        raise not_implemented("summaries")
+        """Summarise the oldest turns in the background (lowest priority but titles)."""
+        conv = self._owned(principal, conversation_id)
+        self._configured()
+        self._running_runtime()
+        owner = principal.user_id
+
+        @asynccontextmanager
+        async def slot() -> AsyncIterator[None]:
+            async with self.runtime.scheduler.slot("briefing", owner=owner):
+                yield
+
+        async def job() -> None:
+            from stonks.assistant import summaries
+
+            model = await self._model(False)
+            result = await summaries.summarize(self.store, model, conv.id, slot=slot)
+            if result is not None:
+                self.events.append(
+                    conv.id,
+                    ChatEvent(
+                        "notice", {"kind": "summarized", "data": {"upToMessageId": result[0]}}
+                    ),
+                )
+
+        self.runtime.spawn(job, "summary")
 
     def export(
         self, principal: Principal, conversation_id: str, fmt: str

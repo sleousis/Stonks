@@ -274,3 +274,75 @@ def test_unknown_tool_category_is_refused(client, people, model):
     cid = _chat(client, alice)
     resp = client.patch(f"{API}/{cid}", json={"toolCategories": ["nope"]}, headers=alice)
     assert resp.status_code == 422
+
+
+# ---- native Ollama (fake server) ---------------------------------------------------------
+
+
+@pytest.fixture
+def ollama(app):
+    from tests.fakes.ollama_server import FakeOllama
+
+    services = app.state.services
+    services.context.settings.assistant.base_url = "http://ollama.test:11434"
+    fake = FakeOllama()
+    services.assistant_chat.transport = fake.transport()
+    services.assistant.bridge_factory = lambda app, principal: FakeBridge()
+    return fake
+
+
+def test_status_reads_the_model_server(app, client, people, ollama):
+    ollama.version = "0.11.0"
+    ollama.loaded["qwen3.5:9b-q4_K_M"] = {"size": 10, "size_vram": 8, "context_length": 8192}
+    ada, alice = people["ada"]["headers"], people["alice"]["headers"]
+    status = client.get("/api/assistant/status", headers=ada).json()
+    assert status["configured"] and status["reachable"] and status["loaded"]
+    assert status["capabilities"] == {"tools": True, "vision": False, "thinking": True}
+    assert status["gpuShare"] == 0.8 and status["contextFloorOk"] is False
+    codes = {w["code"] for w in status["warnings"]}
+    assert {"ollama_version", "context_floor", "gpu_share"} <= codes
+    assert status["modelDigest"] == "sha256:abc123"
+    # people who are not admins get the codes but no fixes or digest
+    plain = client.get("/api/assistant/status", headers=alice).json()
+    assert plain["modelDigest"] is None
+    assert all(w["adminFix"] is None for w in plain["warnings"])
+
+
+def test_status_when_the_server_is_down(app, client, people, ollama):
+    ollama.down = True
+    status = client.get("/api/assistant/status", headers=people["alice"]["headers"]).json()
+    assert status["configured"] is True and status["reachable"] is False
+
+
+def test_warm_loads_the_model_once_a_minute(app, client, people, ollama):
+    alice = people["alice"]["headers"]
+    assert client.post("/api/assistant/warm", headers=alice).status_code == 204
+    assert client.post("/api/assistant/warm", headers=alice).status_code == 204
+    generates = [p for p, _ in ollama.requests if p == "/api/generate"]
+    assert generates == ["/api/generate"]
+
+
+def test_a_turn_through_native_ollama(app, client, people, ollama):
+    from tests.fakes.ollama_server import fixture
+
+    ollama.chats.append(fixture("plain"))
+    alice = people["alice"]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "cash?", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert detail["messages"][-1]["content"] == "Your cash is 1,000 EUR."
+    _, body = next((p, b) for p, b in ollama.requests if p == "/api/chat")
+    assert body["options"]["num_ctx"] == 32768 and body["think"] is False
+
+
+def test_a_missing_model_is_a_plain_error(app, client, people, ollama):
+    ollama.models.clear()
+    alice = people["alice"]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "hi", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    last = next(w for w in reversed(_wire(app, cid)) if w["type"] == "RUN_ERROR")
+    assert last["code"] == "model_not_found"
+    trace = client.get(f"/api/assistant/turns/{tid}/trace", headers=people["ada"]["headers"])
+    assert trace.status_code == 404  # another person's turn

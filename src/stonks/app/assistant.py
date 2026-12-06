@@ -211,9 +211,14 @@ def _action_view(a: PendingAction) -> PendingActionView:
 
 
 def default_model(config: AssistantConfig) -> ChatModel:
+    """The OpenAI-compatible endpoint (legacy turns, briefings, research).
+    A native Ollama root URL gets its ``/v1`` added."""
     assert config.base_url is not None
+    url = config.base_url.rstrip("/")
+    if config.provider != "openai" and not url.endswith("/v1"):
+        url += "/v1"
     return OpenAICompatibleModel(
-        config.base_url,
+        url,
         config.model,
         api_key=AssistantConfig.api_key(),
         timeout=config.deadline_seconds,
