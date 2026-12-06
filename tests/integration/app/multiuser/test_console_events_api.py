@@ -9,6 +9,7 @@ import json
 import threading
 from datetime import UTC, datetime
 
+from stonks.api.routers import console_events as console_events_router
 from stonks.app.console_events import TOPICS, changed_topics, read_versions
 from stonks.production.halts import clear_halt, trip_halt
 from stonks.store.state import SqliteState
@@ -30,19 +31,30 @@ def _events(client, headers, on_event=None) -> list[tuple[str, dict]]:
     return events
 
 
-def test_a_halt_from_another_process_reaches_the_stream(app, client, people, settings):
+def test_a_halt_from_another_process_reaches_the_stream(app, client, people, settings, monkeypatch):
     app.state.sse_poll_seconds = 0.05
-    settings.api.console_stream_seconds = 1.5
+    settings.api.console_stream_seconds = 3.0
     alice = people["alice"]
     tripped: dict[str, datetime] = {}
+    reads = threading.Semaphore(0)
+
+    def counted(state):
+        reads.release()
+        return read_versions(state)
+
+    # The stream reads versions once for ready, then every poll.
+    monkeypatch.setattr(console_events_router, "read_versions", counted)
 
     def trip() -> None:
+        # Wait until the stream has sent ready and polled once.
+        for _ in range(2):
+            assert reads.acquire(timeout=10)
         # Another process (the CLI) writes the state database directly.
         with SqliteState(settings.state.path) as state:
             trip_halt(state, "kill", reason="cli", actor="user:cli", scope="global")
         tripped["at"] = datetime.now(UTC)
 
-    timer = threading.Timer(0.5, trip)
+    timer = threading.Thread(target=trip)
     timer.start()
     try:
         events = _events(client, alice["headers"])
