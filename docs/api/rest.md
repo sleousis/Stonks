@@ -6055,7 +6055,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `jobs` | list[[ScheduledJobView](#scheduledjobview)] | yes |  |
 | `market` | [MarketSessionsView](#marketsessionsview) \| null | no |  |
 | `recent` | list[[ScheduledRunView](#scheduledrunview)] | yes |  |
-| `running` | boolean | no |  |
+| `running` | boolean \| null | no |  |
 
 ### ScheduledJobView
 

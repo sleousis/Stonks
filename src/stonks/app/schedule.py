@@ -206,10 +206,11 @@ class MarketSessionsView(BaseModel):
 class ScheduleView(BaseModel):
     #: The backend ``[scheduler].backend`` resolves to.
     backend: str
-    #: True while this API process hosts the scheduler loop.
+    #: True while this API process hosts the scheduler loop (its thread is alive).
     hosted: bool
-    #: A scheduler (here or on its own) heartbeated lately or is running a job.
-    running: bool = False
+    #: A scheduler (here or on its own) heartbeated lately or is running a
+    #: job. Null when the heartbeat could not be read (unknown).
+    running: bool | None = False
     jobs: list[ScheduledJobView]
     recent: list[ScheduledRunView]
     #: Market session times from the calendar (null if it cannot be read).
@@ -287,12 +288,15 @@ class ScheduleService:
         then serve's own delivery worker (``[notify] deliver_in_serve``:
         in ``auto`` a standby worker that sends only while no scheduler
         holds the lock)."""
-        if self.handle is None and resolve_backend(self.config, os.environ) == "in_process":
+        backend = resolve_backend(self.config, os.environ)
+        if self.handle is None and backend == "in_process":
             self.handle = start_in_process_scheduler(
                 self._services, self._ctx.settings, config=self.config
             )
             if self.handle is not None:
                 _log.info("scheduler.hosted")
+        if self.handle is None and backend == "local":
+            self._warn_if_no_scheduler()
         if self.delivery is None:
             self.delivery = delivery.start_serve_delivery_worker(
                 self._ctx.settings,
@@ -301,6 +305,29 @@ class ScheduleService:
                 hosted_delivery=self.handle is not None and self.handle.delivery is not None,
             )
         return self.handle
+
+    def _warn_if_no_scheduler(self) -> None:
+        """Serve hosts no scheduler and expects a separate ``local`` one:
+        say so when none has a fresh heartbeat. On 2026-12-06 the Local PC
+        install had run without any scheduler since v1.0, silently."""
+        try:
+            alive = self._scheduler_running(self._store(), [], self._clock())
+        except Exception:
+            alive = None
+        if alive:
+            return
+        _log.warning(
+            "scheduler.none",
+            backend="local",
+            hint="no scheduler runs scheduled jobs; set STONKS_SCHEDULER_BACKEND=in_process "
+            "to run it inside stonks serve, or start `python -m stonks.scheduling run`",
+        )
+
+    def hosting(self) -> bool:
+        """Whether this process's scheduler thread is alive right now."""
+        handle = self.handle
+        thread = getattr(handle, "thread", None)
+        return handle is not None and thread is not None and thread.is_alive()
 
     def stop_hosted(self, timeout: float = 30.0) -> None:
         worker, self.delivery = self.delivery, None
@@ -339,7 +366,7 @@ class ScheduleService:
         )[:limit]
         return ScheduleView(
             backend=resolve_backend(self.config, os.environ),
-            hosted=self.handle is not None,
+            hosted=self.hosting(),
             running=self._scheduler_running(store, recent, now),
             jobs=jobs,
             recent=recent,
@@ -418,10 +445,12 @@ class ScheduleService:
 
     def _scheduler_running(
         self, store: RunStore, recent: list[ScheduledRunView], now: datetime
-    ) -> bool:
+    ) -> bool | None:
         """A fresh heartbeat, or a scheduled run in progress (the heartbeat
         is written between jobs, so a long trading run is not a silence).
-        A Run now runs on serve's own thread, so it never counts."""
+        A Run now runs on serve's own thread, so it never counts. None
+        when the heartbeat could not be read (a slow or locked state
+        database): unknown, never "stopped"."""
         if any(r.status == "running" and r.origin == "schedule" for r in recent):
             return True
         silence = max(timedelta(minutes=5), timedelta(seconds=3 * self.config.watchdog_seconds))
@@ -429,7 +458,7 @@ class ScheduleService:
             return scheduler_liveness(store, now=now, max_silence=silence).ok
         except Exception as exc:
             _log.warning("schedule.liveness_failed", error_type=type(exc).__name__)
-            return False
+            return None
 
     def market_sessions(self, now: datetime | None = None) -> MarketSessionsView | None:
         """Pre-open, open and close for today and the next session, from

@@ -434,3 +434,77 @@ def test_a_broker_portfolio_turns_the_live_jobs_on(settings, seeded, fake_source
     with TestClient(create_app(settings, services=services), client=LOOPBACK) as c:
         jobs = {j["name"]: j["off_reason"] for j in c.get("/api/schedule").json()["jobs"]}
     assert jobs["live_submit"] is None
+
+
+# ---- 2026-12-06: the scheduler never ran on the Local PC install ---------------------
+
+
+def test_a_failed_liveness_read_is_unknown_not_stopped(services, monkeypatch):
+    """A slow or locked state DB must not show a live scheduler as Stopped."""
+    from datetime import UTC, datetime
+
+    import stonks.app.schedule as schedule_mod
+
+    def boom(*_a, **_k):
+        raise TimeoutError("database is locked")
+
+    monkeypatch.setattr(schedule_mod, "scheduler_liveness", boom)
+    schedule = services.schedule
+    assert schedule._scheduler_running(schedule._store(), [], datetime.now(UTC)) is None
+
+
+def test_a_dead_hosted_scheduler_thread_is_not_hosted(services):
+    import threading
+
+    from stonks.scheduling.in_process import SchedulerHandle
+
+    dead = threading.Thread(target=lambda: None)
+    dead.start()
+    dead.join()
+    services.schedule.handle = SchedulerHandle(scheduler=None, thread=dead, lock=None)
+    try:
+        assert services.schedule.overview().hosted is False
+    finally:
+        services.schedule.handle = None
+
+
+def test_the_environment_makes_serve_host_the_scheduler(
+    settings, seeded, fake_source, tmp_path, monkeypatch
+):
+    """``STONKS_SCHEDULER_BACKEND=in_process`` from the start script, since
+    the Local PC install has no local config layer for ``[scheduler]``."""
+    from stonks.config import load_settings
+
+    (tmp_path / "s.toml").write_text("")
+    monkeypatch.setenv("STONKS_SCHEDULER_BACKEND", "in_process")
+    assert load_settings(tmp_path / "s.toml").scheduler.backend == "in_process"
+
+    config = _config(tmp_path)
+    config.backend = load_settings(tmp_path / "s.toml").scheduler.backend
+    services = _services(settings, fake_source, config)
+    with TestClient(create_app(settings, services=services), client=LOOPBACK) as c:
+        assert c.get("/api/schedule").json()["hosted"] is True
+
+
+def test_a_bad_scheduler_backend_in_the_environment_is_refused(tmp_path, monkeypatch):
+    from stonks.config import load_settings
+
+    (tmp_path / "s.toml").write_text("")
+    monkeypatch.setenv("STONKS_SCHEDULER_BACKEND", "cron")
+    with pytest.raises(ValueError, match="backend"):
+        load_settings(tmp_path / "s.toml")
+
+
+def test_serve_without_any_scheduler_says_so_in_the_log(services, monkeypatch):
+    """No scheduler hosted and none configured elsewhere: a warning, never silence."""
+    from stonks.app import schedule as schedule_mod
+
+    events: list[str] = []
+    monkeypatch.setattr(schedule_mod._log, "warning", lambda event, **_k: events.append(event))
+    monkeypatch.delenv("STONKS_API_URL", raising=False)
+    services.schedule.stop_hosted()
+    services.schedule.start_hosted()
+    try:
+        assert "scheduler.none" in events
+    finally:
+        services.schedule.stop_hosted()
