@@ -60,6 +60,7 @@ from stonks.insights.returns import monthly_twr, mwr, net_flows
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl
+from stonks.store.bars import prices_relation
 
 _log = get_logger("stonks.app.insights")
 
@@ -679,7 +680,7 @@ class InsightsService:
             return {}
         with self._ctx.lake() as lake:
             df = lake.sql(
-                "SELECT ticker, arg_max(close, date) AS close FROM prices"
+                f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, tickers)}"
                 " WHERE ticker = ANY(?) GROUP BY ticker",
                 [tickers],
             )
@@ -689,7 +690,10 @@ class InsightsService:
     def _last_price_day(lake: Any, tickers: list[str]) -> date | None:
         if not tickers:
             return None
-        df = lake.sql("SELECT max(date) AS d FROM prices WHERE ticker = ANY(?)", [tickers])
+        df = lake.sql(
+            f"SELECT max(date) AS d FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?)",
+            [tickers],
+        )
         value = df["d"].iloc[0] if not df.empty else None
         return _day(value)
 
@@ -701,7 +705,8 @@ class InsightsService:
             if end is None:
                 return pd.DataFrame()
             df = lake.sql(
-                "SELECT ticker, date, COALESCE(adj_close, close) AS px FROM prices"
+                "SELECT ticker, date, COALESCE(adj_close, close) AS px"
+                f" FROM {prices_relation(lake, tickers)}"
                 " WHERE ticker = ANY(?) AND date > ? AND date <= ? ORDER BY date",
                 [tickers, end - timedelta(days=LOOKBACK_DAYS), end],
             )

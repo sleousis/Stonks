@@ -15,6 +15,7 @@ from stonks.app.serialize import finite
 from stonks.breadth import Breadth
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
+from stonks.store.bars import bars_relation, prices_relation
 
 DEFAULT_BAR_LIMIT = 5_000
 MAX_BAR_LIMIT = 50_000
@@ -161,8 +162,9 @@ class MarketDataService:
         with self._ctx.lake() as lake:
             # newest ``limit + 1`` rows, so we can tell whether we truncated
             df = lake.sql(
-                """
-                SELECT timestamp, open, high, low, close, adj_close, volume FROM bars
+                f"""
+                SELECT timestamp, open, high, low, close, adj_close, volume
+                  FROM {bars_relation(lake, [ticker], iv)}
                  WHERE ticker = ? AND interval = ? AND timestamp BETWEEN ? AND ?
                  ORDER BY timestamp DESC LIMIT ?
                 """,
@@ -197,6 +199,17 @@ class MarketDataService:
             params.append(_parse_interval(interval).code)
         clause = f" WHERE {' AND '.join(where)}" if where else ""
         with self._ctx.lake() as lake:
+            if _bar_index_ready(lake):
+                # one row per series: never lists the Parquet bar files
+                total = int(lake.sql(f"SELECT COUNT(*) AS n FROM bar_series{clause}", params).n[0])
+                df = lake.sql(
+                    "SELECT ticker, interval, first_bar, last_bar, rows "
+                    f"FROM bar_series{clause} ORDER BY ticker, interval LIMIT ? OFFSET ?",
+                    [*params, limit, offset],
+                )
+                return Page[CoverageRow](
+                    items=_coverage_rows(df), total=total, limit=limit, offset=offset
+                )
             total = int(
                 lake.sql(
                     f"SELECT COUNT(*) AS n FROM (SELECT DISTINCT ticker, interval FROM bars{clause})",
@@ -209,17 +222,7 @@ class MarketDataService:
                 "ORDER BY ticker, interval LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
-        items = [
-            CoverageRow(
-                ticker=r["ticker"],
-                interval=r["interval"],
-                first_bar=_pydatetime(r["first_bar"]),
-                last_bar=_pydatetime(r["last_bar"]),
-                rows=int(r["rows"]),
-            )
-            for r in df.to_dict(orient="records")
-        ]
-        return Page[CoverageRow](items=items, total=total, limit=limit, offset=offset)
+        return Page[CoverageRow](items=_coverage_rows(df), total=total, limit=limit, offset=offset)
 
     # ---- breadth (roadmap 23.14) -----------------------------------------------
 
@@ -245,7 +248,8 @@ class MarketDataService:
             members = self._breadth_members(lake, settings, end)
             bars = (
                 lake.sql(
-                    "SELECT ticker, date, COALESCE(adj_close, close) AS close FROM prices"
+                    "SELECT ticker, date, COALESCE(adj_close, close) AS close"
+                    f" FROM {prices_relation(lake, members)}"
                     " WHERE ticker = ANY(?) AND date > ? AND date <= ?",
                     [members, start, end],
                 )
@@ -254,7 +258,8 @@ class MarketDataService:
             )
             index = (
                 lake.sql(
-                    "SELECT date, COALESCE(adj_close, close) AS close, volume FROM prices"
+                    "SELECT date, COALESCE(adj_close, close) AS close, volume"
+                    f" FROM {prices_relation(lake, [settings.index])}"
                     " WHERE ticker = ? AND date > ? AND date <= ? ORDER BY date",
                     [settings.index, start, end],
                 )
@@ -339,8 +344,32 @@ def _universe_label(universe_id: str | None) -> str:
     return f"universe {universe_id}" if universe_id else "every stock in the lake"
 
 
+def _coverage_rows(df: pd.DataFrame) -> list[CoverageRow]:
+    return [
+        CoverageRow(
+            ticker=r["ticker"],
+            interval=r["interval"],
+            first_bar=_pydatetime(r["first_bar"]),
+            last_bar=_pydatetime(r["last_bar"]),
+            rows=int(r["rows"]),
+        )
+        for r in df.to_dict(orient="records")
+    ]
+
+
+def _bar_index_ready(lake: Any) -> bool:
+    """Whether whole-store summaries can read the ``bar_series`` index
+    (a Parquet lake whose index is complete, see ``store/bar_series.py``)."""
+    ready = getattr(lake, "bar_series_ready", None)
+    return bool(ready()) if callable(ready) else False
+
+
 def _last_price_day(lake: Any) -> date | None:
-    df = lake.sql("SELECT max(date) AS d FROM prices")
+    if _bar_index_ready(lake):
+        sql = "SELECT CAST(max(last_bar) AS DATE) AS d FROM bar_series WHERE interval = '1d'"
+    else:
+        sql = "SELECT max(date) AS d FROM prices"
+    df = lake.sql(sql)
     value = df["d"].iloc[0] if not df.empty else None
     if value is None or pd.isna(value):
         return None

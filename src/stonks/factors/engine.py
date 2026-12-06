@@ -43,6 +43,7 @@ from stonks.factors.expression import Node, lookback
 from stonks.factors.sql import compile_sql
 from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.logging import get_logger
+from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.duck import registered
 from stonks.store.pit import PointInTimeLake
@@ -128,7 +129,7 @@ def read_bars(
                 out[col] = np.nan
         return pd.DataFrame(out[_BAR_COLUMNS])
     return lake.sql(
-        f"SELECT {', '.join(_BAR_COLUMNS)} FROM bars "
+        f"SELECT {', '.join(_BAR_COLUMNS)} FROM {bars_relation(lake, tickers, interval)} "
         "WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ? "
         "ORDER BY ticker, timestamp",
         [tickers, interval.code, start, end],

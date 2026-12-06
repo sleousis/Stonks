@@ -23,6 +23,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.fx import FxRates, load_fx_rates
+from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 from stonks.tax import (
     DIVIDEND_COLUMNS,
@@ -581,7 +582,7 @@ class TaxService:
             return {}
         with self._ctx.lake() as lake:
             df = lake.sql(
-                "SELECT ticker, arg_max(close, date) AS close FROM prices"
+                f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, tickers)}"
                 " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
                 [tickers, day],
             )

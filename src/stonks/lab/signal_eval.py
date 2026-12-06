@@ -80,6 +80,7 @@ from stonks.lab.parallel import (
 )
 from stonks.logging import get_logger
 from stonks.stats.hac import newey_west_se
+from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.strategies._common import decision_interval
 from stonks.strategies.base import strategy_data_tickers
@@ -126,9 +127,9 @@ def window_bars(dataset: Any, window: tuple[date, date]) -> dict[str, TickerBars
     interval = getattr(dataset, "interval", Interval.DAY_1)
     universe = list(dataset.universe)
     frame = dataset.lake.sql(
-        """
+        f"""
         SELECT ticker, timestamp, open, close, adj_close
-          FROM bars
+          FROM {bars_relation(dataset.lake, universe, interval)}
          WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
          ORDER BY ticker, timestamp
         """,
@@ -675,7 +676,8 @@ def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
         start, end = args.start, args.end
         if start is None or end is None:
             row = lake.sql(
-                "SELECT MIN(timestamp) AS lo, MAX(timestamp) AS hi FROM bars"
+                "SELECT MIN(timestamp) AS lo, MAX(timestamp) AS hi"
+                f" FROM {bars_relation(lake, tickers, args.interval)}"
                 " WHERE ticker = ANY(?) AND interval = ?",
                 [tickers, args.interval],
             ).iloc[0]

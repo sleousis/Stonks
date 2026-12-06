@@ -58,6 +58,7 @@ from stonks.core.corporate_actions import CorporateAction, CorporateActions, Div
 from stonks.core.types import Portfolio
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.production.ledger import ledger_filter
+from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.state import SqliteState
 
@@ -431,7 +432,7 @@ def _last_bar_dates(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str,
     if not tickers or not hasattr(lake, "sql"):
         return {}
     df = lake.sql(
-        "SELECT ticker, MAX(date) AS latest FROM prices"
+        f"SELECT ticker, MAX(date) AS latest FROM {prices_relation(lake, tickers)}"
         " WHERE ticker = ANY(?) AND date <= ? GROUP BY ticker",
         [list(tickers), as_of],
     )

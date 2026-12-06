@@ -45,6 +45,7 @@ from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
 from stonks.production.manual import ManualBook
 from stonks.production.risk import RiskResult
+from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 
 Who = Principal | Scope
@@ -563,7 +564,7 @@ class ExecutionService:
             return {}, {}
         with self._ctx.lake() as lake:
             df = lake.sql(
-                "SELECT ticker, arg_max(close, date) AS close FROM prices"
+                f"SELECT ticker, arg_max(close, date) AS close FROM {prices_relation(lake, tickers)}"
                 " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
                 [tickers, day],
             )

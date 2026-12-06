@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.store.bars import bars_relation
 from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -116,8 +117,8 @@ class ScreenData:
         if not self.tickers:
             return pd.DataFrame(columns=cols)
         df = self.lake.con.execute(
-            """SELECT ticker, CAST(timestamp AS DATE) AS day, close, adj_close, volume
-                 FROM bars
+            f"""SELECT ticker, CAST(timestamp AS DATE) AS day, close, adj_close, volume
+                 FROM {bars_relation(self.lake, self.tickers, Interval.DAY_1)}
                 WHERE interval = ? AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?
               QUALIFY max(timestamp) OVER (PARTITION BY ticker) >= ?
                 ORDER BY ticker, timestamp""",
@@ -153,7 +154,7 @@ class ScreenData:
             f"""WITH b AS (
                     SELECT ticker, timestamp, {_nan_null("close")} AS close,
                            {_nan_null("adj_close")} AS adj_close, volume
-                      FROM bars
+                      FROM {bars_relation(self.lake, self.tickers, Interval.DAY_1)}
                      WHERE interval = ? AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?
                    QUALIFY max(timestamp) OVER (PARTITION BY ticker) >= ?
                 ),

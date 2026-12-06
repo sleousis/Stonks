@@ -21,6 +21,7 @@ from stonks.ingest.backfill.base import (
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import Unit, UnitSpec
+from stonks.store.bars import bars_relation
 
 _KINDS = ("common_stock", "adr", "etf")
 
@@ -99,7 +100,9 @@ class IntradayPhase(BackfillPhase):
 
 def _first_daily_bar(ctx: BackfillContext, ticker: str) -> date | None:
     span = ctx.lake.con.execute(
-        "SELECT MIN(timestamp) FROM bars WHERE ticker = ? AND interval = '1d'", [ticker]
+        f"SELECT MIN(timestamp) FROM {bars_relation(ctx.lake, [ticker], '1d')}"
+        " WHERE ticker = ? AND interval = '1d'",
+        [ticker],
     ).fetchone()
     value = span[0] if span else None
     if value is None:

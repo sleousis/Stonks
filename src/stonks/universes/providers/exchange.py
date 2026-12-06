@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.interval import Interval
 from stonks.ingest.schemas import SecurityType, SymbolListing, TickerProfile
+from stonks.store.bars import bars_relation
 from stonks.universes.base import (
     EARLIEST,
     Materialized,
@@ -129,11 +130,12 @@ def _known_dates(
     if not tickers:
         return {}
     df = lake.con.execute(
-        """
+        f"""
         WITH wanted AS (SELECT UNNEST(?) AS ticker),
         span AS (
             SELECT b.ticker, MIN(b.timestamp) AS first_bar, MAX(b.timestamp) AS last_bar
-              FROM bars b JOIN wanted w ON w.ticker = b.ticker
+              FROM {bars_relation(lake, tickers, Interval.DAY_1)} b
+              JOIN wanted w ON w.ticker = b.ticker
              WHERE b.interval = ? GROUP BY b.ticker
         )
         SELECT w.ticker, i.ipo_date, i.delisted_date, s.first_bar, s.last_bar

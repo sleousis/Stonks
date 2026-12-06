@@ -35,6 +35,7 @@ from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import day_end, day_start
 from stonks.core.types import Fill, Portfolio
+from stonks.store.bars import bars_relation
 
 #: Starting cash for every lab backtest. Scores are scale-free
 #: (Sharpe, returns), so the value only needs to be consistent.
@@ -138,9 +139,9 @@ def _trade_bars(lake: Any, config: BacktestConfig, tickers: list[str]) -> pd.Dat
     if not tickers:
         return None
     return lake.sql(
-        """
+        f"""
         SELECT ticker, timestamp, high, low, close
-          FROM bars
+          FROM {bars_relation(lake, tickers, config.interval)}
          WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
          ORDER BY ticker, timestamp
         """,

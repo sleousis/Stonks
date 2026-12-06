@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -25,6 +25,7 @@ from stonks.core.timeutil import day_end, day_start
 from stonks.frames import columns
 from stonks.frames import rows as masked
 from stonks.logging import get_logger
+from stonks.store import bar_series
 from stonks.store.bars import (
     BAR_COLUMNS,
     BAR_KEY,
@@ -512,7 +513,11 @@ class DuckDBLake:
         self.con.execute(f"ATTACH '{path_sql}' AS {alias}")
         try:
             self.con.execute(f'COPY FROM DATABASE "{source}" TO {alias}')
+            indexed = bar_series.table_exists(self.con)
             if backend == "parquet":
+                if indexed and self.bar_backend == "duckdb":
+                    # the copy's index, from the table its files come from
+                    bar_series.fill_from_relation(self.con, "SELECT * FROM main.bars", schema=alias)
                 self.con.execute(f"DROP TABLE IF EXISTS {alias}.bars")
                 self.con.execute(
                     f"INSERT OR REPLACE INTO {alias}.lake_settings VALUES (?, 'parquet')",
@@ -524,6 +529,8 @@ class DuckDBLake:
                 self.con.execute(
                     f"DELETE FROM {alias}.lake_settings WHERE key = ?", [_BAR_BACKEND_KEY]
                 )
+                if indexed:
+                    bar_series.clear(self.con, schema=alias)
         finally:
             self.con.execute(f"DETACH {alias}")
         if backend == "parquet":
@@ -549,6 +556,43 @@ class DuckDBLake:
     def bars_root(self) -> Path:
         """Where the Parquet bar store keeps (or would keep) its files."""
         return self._path.parent / "bars"
+
+    def bars_for(self, tickers: Iterable[str], interval: Interval | str | None = None) -> str:
+        """A parenthesised SELECT over the bars of ``tickers`` (of
+        ``interval`` when given), with the ``bars`` columns, for use after
+        ``FROM``. Every read of a known ticker set goes through it: on a
+        Parquet lake the ``bars`` view lists every partition file before a
+        ticker filter can prune, while this names only those tickers' files
+        (see :meth:`~stonks.store.bars.BarStore.relation`)."""
+        return self._bars.relation(tickers, interval)
+
+    def prices_for(self, tickers: Iterable[str]) -> str:
+        """The ``prices`` view (daily bars, ``date`` for ``timestamp``)
+        over only ``tickers``; see :meth:`bars_for`."""
+        return (
+            "(SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low, close, "
+            f"adj_close, volume FROM {self.bars_for(tickers, '1d')} WHERE interval = '1d')"
+        )
+
+    def bar_series_ready(self) -> bool:
+        """Whether whole-store bar summaries can read the ``bar_series``
+        index instead of the bars (see ``store/bar_series.py``): only on a
+        Parquet lake whose index is complete."""
+        return self.bar_backend == "parquet" and bar_series.is_ready(self.con)
+
+    def rebuild_bar_series(
+        self, *, batch_size: int = 2000, progress: Any = None
+    ) -> bar_series.RebuildReport:
+        """Fill the ``bar_series`` index from every Parquet file, for a store
+        that held bars before migration 027. Stop ``stonks serve`` first:
+        no other writer may touch the store meanwhile."""
+        if not isinstance(self._bars, ParquetBarStore):
+            raise RuntimeError("the lake keeps its bars in the DuckDB table, which needs no index")
+        if self.read_only:
+            raise duckdb.InvalidInputException("a read-only lake cannot rebuild its index")
+        return bar_series.rebuild_from_parquet(
+            self.con, self._bars, batch_size=batch_size, progress=progress
+        )
 
     def migrate_bars_to_parquet(self) -> BarsMigrationReport:
         """Copy every bar from the ``bars`` table into Parquet partitions
@@ -599,6 +643,8 @@ class DuckDBLake:
                 )
                 _verify_checksums(expected, checksums(self.con, "SELECT * FROM main.bars"))
                 self.con.execute("DELETE FROM lake_settings WHERE key = ?", [_BAR_BACKEND_KEY])
+                if bar_series.table_exists(self.con):
+                    bar_series.clear(self.con)
         except BaseException:
             self._install_bar_view(store)
             raise
@@ -616,6 +662,7 @@ class DuckDBLake:
         if self._persisted_bar_backend() == "parquet":
             store = ParquetBarStore(self.bars_root, self.con, read_only=self.read_only)
             self._install_bar_view(store)
+            self._watch_bar_series(store)
             return store
         return DuckDBTableBarStore(self)
 
@@ -663,6 +710,9 @@ class DuckDBLake:
 
     def _switch_to_parquet(self, store: ParquetBarStore) -> None:
         with self.transaction():
+            if bar_series.table_exists(self.con):
+                # the table holds exactly the bars just copied to ``store``
+                bar_series.fill_from_relation(self.con, "SELECT * FROM main.bars")
             self.con.execute("DROP TABLE main.bars")
             self.con.execute(
                 "INSERT OR REPLACE INTO lake_settings VALUES (?, 'parquet')", [_BAR_BACKEND_KEY]
@@ -670,6 +720,31 @@ class DuckDBLake:
         self._column_type_cache.pop("bars", None)
         self._bars = store
         self._install_bar_view(store)
+        self._watch_bar_series(store)
+
+    def _watch_bar_series(self, store: ParquetBarStore) -> None:
+        """Keep the ``bar_series`` index current on every write to ``store``."""
+        if not self.read_only:
+            store.listener = bar_series.Indexer(self.con, store)
+
+    def _prepare_bar_series(self) -> None:
+        """After migrating: an empty Parquet store's index is complete as
+        is. A store that already holds bars waits for the one-time rebuild
+        (``python -m stonks.store.bars_migrate --rebuild-index``); until
+        then summaries read the bars."""
+        if self.read_only or not isinstance(self._bars, ParquetBarStore):
+            return
+        self._watch_bar_series(self._bars)  # the tables may be new
+        if not bar_series.table_exists(self.con) or bar_series.is_ready(self.con):
+            return
+        if bar_series.has_series(self._bars):
+            get_logger("stonks.store.lake").warning(
+                "lake.bar_series.not_ready",
+                hint="run `python -m stonks.store.bars_migrate --rebuild-index` "
+                "with stonks serve stopped",
+            )
+            return
+        bar_series.set_ready(self.con, True)
 
     def _install_bar_view(self, store: ParquetBarStore) -> None:
         """Expose the Parquet bars as a session-local ``bars`` view, so SQL
@@ -729,6 +804,7 @@ class DuckDBLake:
                 # The migration may have reshaped any table.
                 self._column_type_cache.clear()
         self._reconcile_bar_backend()
+        self._prepare_bar_series()
 
     def _guard_destructive_drops(self, sql: str, *, version: int, name: str, log: Any) -> None:
         """Refuse to apply a migration whose ``DROP TABLE`` (incl.
@@ -1367,13 +1443,13 @@ class DuckDBLake:
         lo = day_start(_as_calendar_date(start))
         hi = day_end(_as_calendar_date(end))
         return self.con.execute(
-            """
+            f"""
             SELECT ticker,
                    MIN(timestamp) FILTER (WHERE timestamp >= ?) AS first_bar,
                    MAX(timestamp) FILTER (WHERE timestamp >= ?) AS last_bar,
                    COUNT(*) FILTER (WHERE timestamp >= ?) AS n_window,
                    COUNT(*) FILTER (WHERE timestamp < ?) AS n_before
-              FROM bars
+              FROM {self.bars_for(tickers, interval)}
              WHERE ticker = ANY(?) AND interval = ? AND timestamp <= ?
              GROUP BY ticker ORDER BY ticker
             """,
