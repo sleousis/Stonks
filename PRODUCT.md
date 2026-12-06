@@ -8,7 +8,7 @@ web
 
 ## Users
 
-A private group: the owner plus traders the owner invites. An admin creates every account. There is no public sign-up and no billing. Roles are viewer, trader and admin, and every sign-in needs two-factor authentication. People use the console on desktop and often on a phone, to check the day, approve tickets or stop trading.
+Anyone who reaches the platform can create an account. An admin can also create accounts and can pause or close sign-up. A new account starts with the least privilege (see REQ-ACCT-REG-4 in [the requirements](docs/requirements/README.md)) and needs a verified email and an authenticator before any real-money action. There is no billing. Roles are viewer, trader and admin, and every sign-in needs two-factor authentication. People use the console on desktop and often on a phone, to check the day, approve tickets or stop trading.
 
 ## Product Purpose
 
