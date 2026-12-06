@@ -199,29 +199,32 @@ def text_el(face: Face, text: str, size: float, x: float, y: float, fill: str, *
 
 
 def stamp(
-    faces: dict[str, Face], label: str, x: float, y: float, kind: str, t: dict[str, str]
+    faces: dict[str, Face],
+    label: str,
+    x: float,
+    y: float,
+    kind: str,
+    t: dict[str, str],
+    size: float = 15.0,
 ) -> tuple[str, float]:
     """A mode stamp, left edge at x, vertical centre at y. Returns (svg, width).
     Kinds: paper (dashed, secondary ink), live (brass), neutral (muted, solid
-    edge), chrome-paper (the dashed stamp on the ink rail)."""
-    size, track, pad_x, h = 15.0, 0.12, 9.0, 26.0
+    edge)."""
+    track = 0.12
+    pad_x, h = size * 0.6, size * 1.75
     mono = faces["mono"]
     w = mono.width(label, size, track) - track * size + 2 * pad_x
     top = y - h / 2
     base = y + size * 0.36
     if kind == "live":
-        box = f'<rect x="{x}" y="{top}" width="{w:.1f}" height="{h}" rx="3" fill="{BRASS_FILL}"/>'
+        box = f'<rect x="{x}" y="{top:.1f}" width="{w:.1f}" height="{h:.1f}" rx="3" fill="{BRASS_FILL}"/>'
         ink = ON_BRASS
     else:
-        edge = {
-            "paper": t["ink2"],
-            "neutral": t["muted"],
-            "chrome-paper": t["chrome_muted"],
-        }[kind]
-        ink = {"paper": t["ink2"], "neutral": t["muted"], "chrome-paper": t["chrome_ink"]}[kind]
-        dash = ' stroke-dasharray="4 3"' if kind in ("paper", "chrome-paper") else ""
+        edge = {"paper": t["ink2"], "neutral": t["muted"]}[kind]
+        ink = edge
+        dash = ' stroke-dasharray="5 4"' if kind == "paper" else ""
         box = (
-            f'<rect x="{x + 0.75}" y="{top + 0.75}" width="{w - 1.5:.1f}" height="{h - 1.5}"'
+            f'<rect x="{x + 0.75}" y="{top + 0.75:.1f}" width="{w - 1.5:.1f}" height="{h - 1.5:.1f}"'
             f' rx="3" fill="none" stroke="{edge}" stroke-width="1.5"{dash}/>'
         )
     return box + text_el(mono, label, size, x + pad_x, base, ink, tracking=track), w
@@ -254,8 +257,12 @@ BANNER_TITLE = "Stonks. Research, test and trade strategies on your own server."
 
 
 def banner(faces: dict[str, Face], theme: str) -> str:
+    """The lockup and the promise above the session rail: the trading day
+    spine from pre-open to the next run, with "now" early in the afternoon.
+    Sized for the README column: the promise stays about 13 px on a phone
+    and the rail labels at least 13 px at 830 px wide."""
     t = THEMES[theme]
-    w, h, rail = 1280, 360, 84
+    w, h, rail = 1040, 340, 84
     rail_top = h - rail
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}"'
@@ -266,42 +273,34 @@ def banner(faces: dict[str, Face], theme: str) -> str:
         f'<rect width="{w}" height="{h}" fill="{t["bg"]}"/>',
         f'<rect y="{rail_top}" width="{w}" height="{rail}" fill="{t["chrome"]}"/>',
     ]
-    # The lockup, centred: 144 by 24 lockup units.
-    scale = 3.7
+    scale = 3.0
     lw = 144 * scale
-    parts.append(lockup(t, t["ink"], scale, (w - lw) / 2, 58, f"b{theme}"))
-    # The promise.
+    parts.append(lockup(t, t["ink"], scale, (w - lw) / 2, 44, f"b{theme}"))
     parts.append(
         text_el(
             faces["text"],
             "Research, test and trade strategies on your own server.",
-            33,
+            38,
             w / 2,
-            216,
+            190,
             t["ink2"],
             anchor="middle",
         )
     )
-    # The session rail: a PAPER stamp, then the trading day spine.
-    cy = rail_top + rail / 2 + 6
-    st, sw = stamp(faces, "PAPER", 72, cy, "chrome-paper", t)
-    parts.append(st)
-    x0, x1 = 72 + sw + 48, w - 72
+    # Pre-open 04:00, open 09:30, close 16:00, next run 22:00 on an 18-hour day.
+    x0, x1 = 56, w - 56
     span = x1 - x0
-    # Pre-open 04:00, open 09:30, close 16:00, next run 22:00: positions on an
-    # 18-hour day. "Now" sits early in the afternoon.
     stops = [("Pre-open", 0.0), ("Open", 5.5 / 18), ("Close", 12 / 18), ("Next run", 1.0)]
     now = 9.0 / 18
-    track_y = cy + 8
+    track_y = rail_top + 56
+    label_y = track_y - 20
+    mono, size = faces["mono"], 18
     parts.append(
         f'<line x1="{x0}" y1="{track_y}" x2="{x1}" y2="{track_y}" stroke="{t["chrome_rule"]}"'
         ' stroke-width="4" stroke-linecap="round"/>'
-    )
-    parts.append(
         f'<line x1="{x0}" y1="{track_y}" x2="{x0 + span * now:.1f}" y2="{track_y}"'
         f' stroke="{t["chrome_accent"]}" stroke-width="4" stroke-linecap="round"/>'
     )
-    label_face = faces["text"]
     for name, at in stops:
         x = x0 + span * at
         done = at <= now
@@ -310,18 +309,14 @@ def banner(faces: dict[str, Face], theme: str) -> str:
             f' stroke="{t["chrome_accent"] if done else t["chrome_muted"]}" stroke-width="2"/>'
         )
         anchor = "start" if at == 0 else "end" if at == 1 else "middle"
-        parts.append(
-            text_el(label_face, name, 17, x, track_y - 17, t["chrome_muted"], anchor=anchor)
-        )
+        parts.append(text_el(mono, name, size, x, label_y, t["chrome_muted"], anchor=anchor))
     nx = x0 + span * now
     parts.append(
         f'<circle cx="{nx:.1f}" cy="{track_y}" r="9" fill="{t["chrome"]}"'
         f' stroke="{t["chrome_accent"]}" stroke-width="3"/>'
         f'<circle cx="{nx:.1f}" cy="{track_y}" r="3.5" fill="{t["chrome_accent"]}"/>'
     )
-    parts.append(
-        text_el(faces["text_strong"], "Now", 17, nx, track_y - 17, t["chrome_ink"], anchor="middle")
-    )
+    parts.append(text_el(mono, "Now", size, nx, label_y, t["chrome_ink"], anchor="middle"))
     parts.append("</g>")
     parts.append(
         f'<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="11.5" fill="none"'
@@ -334,18 +329,26 @@ def banner(faces: dict[str, Face], theme: str) -> str:
 FLOW_TITLE = (
     "How Stonks works. Data goes into a local lake. The Lab tunes a strategy and tests it"
     " against the survival suite. The registry holds strategies on trial, approved or retired."
-    " The daily trading run turns signals into orders through risk checks. Each portfolio"
+    " The daily trading run turns signals into orders. Before any order reaches a portfolio,"
+    " halts, a kill switch, risk rules and broker reconcile checks look at it. Each portfolio"
     " follows strategies as alerts only, paper, approve each trade or automatic. Signals go"
     " to Telegram, Web Push or email, paper trades to the simulated broker, and real money"
     " to a broker only after the live stage gates."
 )
 
-STATIONS = [
-    ("Data", "Prices, fundamentals and macro in a local lake"),
-    ("Lab", "Tune, then test against the survival suite"),
-    ("Registry", "On trial, approved or retired"),
-    ("Trading run", "Signals, risk checks and orders, once a day"),
-    ("Portfolios", "Alerts only, paper, approve each trade or automatic"),
+#: Two rows of three. The safety checks sit on the path between the trading
+#: run and the portfolios, because they look at every order.
+ROWS = [
+    [
+        ("Data", "Prices, fundamentals and macro in a local lake"),
+        ("Lab", "Tune, then test against the survival suite"),
+        ("Registry", "On trial, approved or retired"),
+    ],
+    [
+        ("Trading run", "Signals into orders, once a day"),
+        ("Safety", "Halts, a kill switch, risk rules and broker reconcile checks on every order"),
+        ("Portfolios", "Alerts only, paper, approve each trade or automatic"),
+    ],
 ]
 
 OUTPUTS = [
@@ -354,92 +357,98 @@ OUTPUTS = [
     ("live", "LIVE", "Real money at your broker, after the stage gates"),
 ]
 
-CHECKS = [
-    "Halts and a kill switch",
-    "Risk rules on every portfolio",
-    "Broker reconcile checks",
-]
-
 
 def flow(faces: dict[str, Face], theme: str) -> str:
+    """800 wide so body text holds about 11 px on a phone (358 px column)
+    and 25 px on a desktop README column."""
     t = THEMES[theme]
-    w, h = 1200, 516
-    left, right = 24, 1176
-    col = (right - left) / len(STATIONS)
-    gap = 30
-    title_y, rule_y, desc_y, lead = 64, 84, 124, 30
-    title_size, desc_size = 25, 21
-    parts = [
+    w = 800
+    left, right = 16, 784
+    gap = 34
+    col = (right - left + gap) / 3
+    cw = col - gap
+    title_size, desc_size, lead = 28, 25, 33
+    disp, text = faces["display"], faces["text"]
+    body: list[str] = []
+
+    def arrow_down(x: float, y0: float, y1: float) -> str:
+        return (
+            f'<path d="M{x:.1f} {y0:.1f}V{y1:.1f}" fill="none" stroke="{t["control"]}"'
+            ' stroke-width="2"/>'
+            f'<path d="M{x - 7:.1f} {y1 - 7:.1f}l7 7 7-7" fill="none" stroke="{t["control"]}"'
+            ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+
+    def row(stations: list[tuple[str, str]], title_y: float) -> float:
+        rule_y, desc_y = title_y + 20, title_y + 62
+        bottom = rule_y
+        for i, (name, desc) in enumerate(stations):
+            x = left + i * col
+            size = title_size
+            while disp.width(name, size) > cw and size > 22:
+                size -= 1
+            body.append(text_el(disp, name, size, x, title_y, t["ink"]))
+            now = name == "Trading run"
+            body.append(
+                f'<rect x="{x:.1f}" y="{rule_y - 1}" width="{cw:.1f}" height="2"'
+                f' fill="{t["accent"] if now else t["rule_strong"]}"/>'
+            )
+            if now:
+                body.append(f'<circle cx="{x + 5:.1f}" cy="{rule_y}" r="6" fill="{t["accent"]}"/>')
+            lines = text.wrap(desc, desc_size, cw)
+            for j, line in enumerate(lines):
+                body.append(text_el(text, line, desc_size, x, desc_y + j * lead, t["muted"]))
+            bottom = max(bottom, desc_y + (len(lines) - 1) * lead)
+            if i < len(stations) - 1:
+                ax = x + cw + gap / 2
+                body.append(
+                    f'<path d="M{ax - 5:.1f} {rule_y - 7}l7 7-7 7" fill="none"'
+                    f' stroke="{t["control"]}" stroke-width="2" stroke-linecap="round"'
+                    ' stroke-linejoin="round"/>'
+                )
+        return bottom
+
+    # Row one, then a return line from under the Registry to the trading run.
+    bottom = row(ROWS[0], 44)
+    turn_y = bottom + 34
+    second_title = turn_y + 70
+    reg_x = left + 2 * col + 5
+    body.append(
+        f'<path d="M{reg_x:.1f} {bottom + 16:.1f}V{turn_y:.1f}H{left + 5:.1f}V{second_title - 40:.1f}"'
+        f' fill="none" stroke="{t["control"]}" stroke-width="2" stroke-linejoin="round"/>'
+        f'<path d="M{left - 2:.1f} {second_title - 47:.1f}l7 7 7-7" fill="none"'
+        f' stroke="{t["control"]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+    bottom = row(ROWS[1], second_title)
+    # From Portfolios down into "Where it goes".
+    port_x = left + 2 * col + 5
+    port_bottom = second_title + 62 + 2 * lead
+    sec_title_y = bottom + 84
+    body.append(arrow_down(port_x, port_bottom + 16, sec_title_y - 34))
+    sec_rule_y = sec_title_y + 20
+    body.append(text_el(disp, "Where it goes", title_size, left, sec_title_y, t["ink"]))
+    body.append(
+        f'<rect x="{left}" y="{sec_rule_y - 1}" width="{right - left}" height="2"'
+        f' fill="{t["rule_strong"]}"/>'
+    )
+    row_h, stamp_col = 72, 148
+    for i, (kind, label, line) in enumerate(OUTPUTS):
+        cy = sec_rule_y + row_h * i + row_h / 2
+        st, _ = stamp(faces, label, left, cy, kind, t, size=21)
+        body.append(st)
+        body.append(text_el(text, line, desc_size, left + stamp_col, cy + 9, t["ink2"]))
+        if i < len(OUTPUTS) - 1:
+            ry = sec_rule_y + row_h * (i + 1)
+            body.append(
+                f'<rect x="{left}" y="{ry}" width="{right - left}" height="1" fill="{t["rule"]}"/>'
+            )
+    h = round(sec_rule_y + row_h * len(OUTPUTS) + 8)
+    head = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}"'
         ' role="img" aria-labelledby="t">',
         f'<title id="t">{FLOW_TITLE}</title>',
     ]
-    disp, text = faces["display"], faces["text"]
-    for i, (name, desc) in enumerate(STATIONS):
-        x = left + i * col
-        cw = col - gap
-        size = title_size
-        while disp.width(name, size) > cw and size > 18:
-            size -= 1
-        parts.append(text_el(disp, name, size, x, title_y, t["ink"]))
-        now = name == "Trading run"
-        parts.append(
-            f'<rect x="{x:.1f}" y="{rule_y - 1}" width="{cw:.1f}" height="2"'
-            f' fill="{t["accent"] if now else t["rule_strong"]}"/>'
-        )
-        if now:
-            parts.append(f'<circle cx="{x + 5:.1f}" cy="{rule_y}" r="6" fill="{t["accent"]}"/>')
-        for j, line in enumerate(text.wrap(desc, desc_size, cw)):
-            parts.append(text_el(text, line, desc_size, x, desc_y + j * lead, t["muted"]))
-        if i < len(STATIONS) - 1:
-            ax = x + cw + gap / 2
-            parts.append(
-                f'<path d="M{ax - 5:.1f} {rule_y - 7}l7 7-7 7" fill="none" stroke="{t["control"]}"'
-                ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
-            )
-    # From Portfolios down into "Where it goes".
-    out_x = left + 2 * col
-    out_w = right - out_x
-    sec_title_y, sec_rule_y = 300, 320
-    port_x = left + 4 * col + 5
-    parts.append(
-        f'<path d="M{port_x:.1f} 228V{sec_title_y - 34}" fill="none" stroke="{t["control"]}"'
-        ' stroke-width="2"/>'
-        f'<path d="M{port_x - 7:.1f} {sec_title_y - 41}l7 7 7-7" fill="none"'
-        f' stroke="{t["control"]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
-    )
-    for x0, width, title in (
-        (out_x, out_w, "Where it goes"),
-        (left, out_x - left - gap, "Before every order"),
-    ):
-        parts.append(text_el(disp, title, 22, x0, sec_title_y, t["ink"]))
-        parts.append(
-            f'<rect x="{x0:.1f}" y="{sec_rule_y - 1}" width="{width:.1f}" height="2"'
-            f' fill="{t["rule_strong"]}"/>'
-        )
-    row_h = 66
-    stamp_col = 112
-    for i, (kind, label, line) in enumerate(OUTPUTS):
-        cy = sec_rule_y + row_h * i + row_h / 2
-        st, _ = stamp(faces, label, out_x, cy, kind, t)
-        parts.append(st)
-        parts.append(text_el(text, line, desc_size, out_x + stamp_col, cy + 7, t["ink2"]))
-        if i < len(OUTPUTS) - 1:
-            ry = sec_rule_y + row_h * (i + 1)
-            parts.append(
-                f'<rect x="{out_x:.1f}" y="{ry}" width="{out_w:.1f}" height="1" fill="{t["rule"]}"/>'
-            )
-    chk_w = out_x - left - gap
-    for i, line in enumerate(CHECKS):
-        cy = sec_rule_y + row_h * i + row_h / 2
-        parts.append(text_el(text, line, desc_size, left, cy + 7, t["ink2"]))
-        if i < len(CHECKS) - 1:
-            ry = sec_rule_y + row_h * (i + 1)
-            parts.append(
-                f'<rect x="{left}" y="{ry}" width="{chk_w:.1f}" height="1" fill="{t["rule"]}"/>'
-            )
-    parts.append("</svg>")
-    return "".join(parts)
+    return "".join([*head, *body, "</svg>"])
 
 
 def main() -> None:

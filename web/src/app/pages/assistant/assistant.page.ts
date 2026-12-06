@@ -142,7 +142,8 @@ export class AssistantPage {
 
   /** One sentence from the assistant's state: its model and how many conversations you have. */
   protected readonly standfirst = computed(() => {
-    const words = 'It uses your tools, as you, and asks before it changes anything.';
+    const words =
+      'It uses your tools, as you. Research runs at once, and any other change waits for you.';
     const st = this.status.value();
     if (!st?.enabled) return `Ask about your portfolio, strategies and research. ${words}`;
     const n = this.list.hasValue() ? this.list.value().length : null;
