@@ -2,7 +2,9 @@
 
 Design for continuous deploy of `main` to the owner's PC. The owner asked: "a CI/CD so that the app running on the PC automatically updates when a new PR gets merged on main, automatically and immediately."
 
-Status: design. Requirements: [ops.md](../requirements/ops.md) section 9 (`REQ-OPS-CD-1` to `REQ-OPS-CD-41`). Build lanes are in section 12.
+Status: design. Requirements: [ops.md](../requirements/ops.md) section 9 (`REQ-OPS-CD-1` to `REQ-OPS-CD-62`). The graceful drain that every deploy and restart uses is section 12. Build lanes are in section 13.
+
+Owner rule (2026-12-06), the bar for all of it: deployment is safe and **nothing running is lost**. A restart waits for work to reach a safe point, keeps what was asked for meanwhile, and resumes it after. It never kills the app unless an admin presses Force.
 
 ## 1. Where we start
 
@@ -81,6 +83,7 @@ flowchart LR
   state.json                            phase, target sha, blockers, paused, updated_at
   history.jsonl                         append-only deploy records (CD-25)
   journal.jsonl                         step log of the deploy in progress (crash recovery)
+  control\hold                          present while the deployer swaps; the launcher waits (section 12.4)
   control\inbox\*.json                  commands from the console or the CLI
   control\done\*.json                   processed commands with their outcome
   outbox\*.json                         notices not yet delivered
@@ -91,7 +94,7 @@ flowchart LR
 ```
 
 - `env_file` points at `C:\Git\Stonks\.env` (one copy of the secrets). `data_dir` points at `C:\Git\Stonks\data\eodhd`. Neither moves (CD-16, CD-36).
-- `run-app.ps1` reads `current.json`, sets the working folder to the release (so `config/default.toml` and `web/dist` come from the release), loads the env file without echoing it, sets `STONKS_DATA_DIR`, runs `stonks db init` and then `stonks serve` from the release `.venv`, logging to `data\eodhd\app.log` as today.
+- `run-app.ps1` runs `stonks serve` in a loop (section 12.4: exit code 75 means a drained restart; it waits while `control\hold` exists), reads `current.json` on each start, sets the working folder to the release (so `config/default.toml` and `web/dist` come from the release), loads the env file without echoing it, sets `STONKS_DATA_DIR`, runs `stonks db init` and then `stonks serve` from the release `.venv`, logging to `data\eodhd\app.log` as today.
 - Pointers are JSON files written by write-then-rename, never junctions: a recursive delete cannot follow them into the data folder.
 
 ## 6. One deploy, step by step
@@ -127,11 +130,11 @@ stateDiagram-v2
 5. **Build** into `releases\<sha>` while the old app serves: `git worktree add --detach` from `mirror.git`, `uv sync --frozen --no-dev`, console build (`npm ci`, `npm run build`) under the shared heavy lock at below-normal priority, write `RELEASE.json` (CD-13, CD-15).
 6. **Rehearse** (CD-17): import check, `stonks --version`, pending migrations applied to a scratch copy of the last state backup, then `stonks serve` on a scratch port (8011) with a scratch data folder must answer `/api/health` within 60 s. Then it is stopped.
 7. **Readiness** (CD-8, CD-9): `GET /api/deploy/readiness`. Blockers: a trading job running or due within 15 min, an open submit window or approved tickets in one, the intraday engine, a backup or restore, a running lab run or app job. Busy means `deferred` with the blocker named, one notice per blocker, repeated at most every 6 h.
-8. **Heads-up and drain** (CD-10, CD-30): banner to signed-in users ("Stonks is updating, back in about a minute"), then `POST /api/deploy/drain` with an expiry of 15 min. New jobs queue, the scheduler holds new fires, the backfill pauses between batches. If readiness is not clear within 10 min, undrain and defer.
-9. **Backup** (CD-18): `POST /api/backups` and wait for the verified result. State DB always; the lake DB file too when the new release has a pending lake migration. A failure undrains and aborts.
-10. **Swap** (CD-19): stop the `Stonks app` task, wait for the process tree to exit and port 8001 to free (kill after 60 s), write `previous.json` and then `current.json`, start the task.
+8. **Heads-up and drain** (CD-10, CD-30, section 12): create `control\hold`, banner to signed-in users ("Stonks is updating, back in about a minute"), then `POST /api/ops/drain` with the deploy id, a 10 min deadline and a 15 min expiry. New jobs are held, the scheduler holds new fires, the backfill and checkpoint jobs park, lab runs are waited for. Not `drained` by the deadline: the drain lifts itself, `hold` is removed, the deploy is `deferred` and admins are told what still runs. Nothing is stopped.
+9. **Backup** (CD-18): `POST /api/backups` with the drain id and wait for the verified result. It is the one job a drain lets start, because it runs on the quiet stores (the drain's `jobs` participant exempts a backup that carries the current drain id). State DB always; the lake DB file too when the new release has a pending lake migration. A failure undrains and aborts.
+10. **Swap** (CD-19, CD-54): `POST /api/ops/drain/exit`; the app shuts down normally with exit code 75. Wait for the process tree to exit and port 8001 to free. Write `previous.json` and then `current.json`, delete `hold`; the launcher loop starts the new release. A process still alive 60 s after the exit request is never killed: the deployer undrains it if it answers, removes `hold`, defers and alerts.
 11. **Health gate** (CD-20): `/api/health` 200 within 60 s of `serve` starting (the `db init` time before it is measured separately, limit 10 min), then `GET /api/deploy/readiness` reports the new sha and every migration in the release applied, then 2 minutes with no crash and health still 200.
-12. **Done.** Resume the backfill if it ran before (CD-24), notice `done`, history record, prune old releases (keep 5 plus current, previous and the deployer's own).
+12. **Done.** `POST /api/ops/drain/release` lets the new app resume what was parked and held (section 12.7, CD-24, CD-58, CD-62); a release that fails the gate never starts that work, so a rollback cannot cut it a second time. The `done` notice lists what was paused and what resumed, from the app's resume report. History record, prune old releases (keep 5 plus current, previous and the deployer's own).
 13. **Gate failed.** No migration applied: start the previous release and gate it (CD-21). A migration applied: leave the app stopped and alert (CD-22, section 7).
 
 Every step writes `journal.jsonl` before it starts and after it ends, so a crash or reboot resumes at the right step (CD-34).
@@ -165,15 +168,16 @@ Old code on a migrated store can corrupt data or crash in ways the gate does not
 | Call | Purpose |
 |---|---|
 | `GET /api/deploy/readiness` | blockers, next trading fire, sha, version, applied migrations (state and lake), backfill running |
-| `POST /api/deploy/drain` `{deploy_id, expires_at}` and `POST /api/deploy/undrain` | hold new work; the drain ends by itself at `expires_at` |
+| `POST /api/ops/drain` `{origin, reason, deadline_s, expiry_s}`, `GET /api/ops/drain`, `POST /api/ops/drain/cancel`, `POST /api/ops/drain/exit` | the app's own drain (section 12), shared with the console Restart; the drain ends by itself at its expiry |
+| `GET /api/ops/drain/resume-report` | after a start: what was paused and what resumed, for the `done` notice |
 | `POST /api/deploy/notice` `{deploy_id, kind, sha, pr, title, reason}` | admins' Telegram and push, idempotent on `(deploy_id, kind)` |
 | `POST /api/deploy/banner` `{eta_seconds}` | the heads-up banner |
 | `GET /api/deploy/roster` | admin Telegram chat ids, cached in `roster.json` for app-down alerts |
-| existing `POST /api/backups`, backfill pause and resume | reused, the token's permission covers them |
+| existing `POST /api/backups` | reused, the token's permission covers it |
 
 **Notices** (CD-29): started, done, deferred, failed, rolled back, failed-down, paused, resumed. With the app up they go through the app's notify block to every admin (OPS6). With the app down the deployer sends Telegram itself from `roster.json` with the bot token from the env file, and queues the notice in `outbox\` for push once the app is back. Each notice is delivered once.
 
-**Console** (CD-26): Operations, Deploys, admins only. Running release (sha, PR, since), the phase and what it waits for, the last 50 deploys, the DORA figures, and the buttons Pause, Resume, Deploy now and Roll back. Each takes a reason, writes an `audit_log` row and drops a command in the inbox. Deploy now can force past a lab run or app job (CD-11), never past a tick, a submit window or the intraday engine.
+**Console** (CD-26): Operations, Deploys, admins only. Running release (sha, PR, since), the phase and what it waits for, the last 50 deploys, the DORA figures, and the buttons Pause, Resume, Deploy now and Roll back. Each takes a reason, writes an `audit_log` row and drops a command in the inbox. Deploy now skips the quiet period but still drains and waits for lab runs (CD-11). Next to them, from section 12: Restart (drain and restart the same release), Cancel restart, and Force (typed phrase, never during a tick or submit window).
 
 **Status page** (CD-28): an "Updates" part in the Platform group of the public status page (`docs/status-page.md`, in progress on `feat/status-page`). Working when the last deploy succeeded or none is pending, degraded when paused, deferred for over 24 h or rolled back. A swap in progress shows as an update, not an outage. No sha, host or error text.
 
@@ -197,7 +201,7 @@ Done once, in the Ship phase, at a quiet time. It never touches the data folder 
 1. `deploy\pc\install.ps1` (no admin): creates the deploy home and `deploy.toml` (env file and data folder point at today's paths), clones `mirror.git`, copies `supervisor.ps1` and `run-app.ps1` to `bin\`, adds `STONKS_DEPLOY_TOKEN` to the env file only if missing (it creates the machine token through the running app and never prints it), and registers `Stonks deployer` paused.
 2. Records the dev checkout as release `devcheckout` in `previous.json`, so the first rollback target is today's working app.
 3. Builds and rehearses the newest green `main` commit while the old app serves.
-4. Runs the normal drain, backup and swap, but the swap repoints the `Stonks app` task action from `data\run-app.ps1` to `bin\run-app.ps1`. Port 8001 stays, so `tailscale serve` needs no change.
+4. Runs the normal drain (section 12) and backup. The old app exits by itself through `POST /api/ops/drain/exit` (so this first stop is graceful too), and `data\run-app.ps1`, which has no loop, ends the task. The swap then repoints the `Stonks app` task action from `data\run-app.ps1` to `bin\run-app.ps1` and starts it. `data\run-app.ps1` itself is not edited. Port 8001 stays, so `tailscale serve` needs no change. This needs the drain (lane B) merged and running in the dev checkout first: the cutover is the second restart, and the first is a plain one done through Prepare for restart, after which the owner (or the Ship phase) stops the task only once it shows Drained.
 5. Gate passes: unpause the deployer. Gate fails: the task goes back to `data\run-app.ps1` and the dev checkout serves again.
 
 After this, agent work in `C:\Git\Stonks` never changes the running app (CD-40). The data folder still sits inside the dev checkout's ignored `data\`. Moving it is an open question (section 11).
@@ -222,6 +226,14 @@ Rules on every surface: every state has text and an icon, not colour alone (REQ-
 | Paused | View banner, notice | "Automatic updates are paused by Ana: 'family dinner demo'. 3 versions are waiting." | Resume | Stays until resumed, across restarts | Minor |
 | Installer update waiting | View | "This version changes the installer. Run `install.ps1` once on the PC to finish." | Run it on the PC | Until done | Minor |
 | Updating (everyone) | Banner on every page | "Stonks is updating. Back in about a minute." Then "Stonks was updated." | Keep working; unsaved forms stay in the page | Banner 60 s before the swap; the console reconnects by itself | Minor |
+| Drain past its deadline | Operations, notice | "The restart was put off: lab run 'Momentum S&P 500' is still running (about 25 min left). Nothing was stopped. The update tries again when it ends." | Wait; Deploy now is the same wait; Force with phrase | Re-tried when the blocker ends; repeat notice at most every 6 h | Major |
+| Draining (admin) | Operations, drain panel | "Preparing to restart (3:40 left): waiting for ingest (batch 4 of 9), backfill storing unit DU:2026-11-30. Held: 2 jobs." Each item with since and expected end | Cancel restart; Force | Live list, refreshed every 2 s; ends in Drained, Cancelled or put off | Major |
+| Order while updating | Order ticket, Telegram | "Stonks is updating. Your order was not sent. Confirm it again after the update." The draft is kept | Confirm again after the update, with a fresh price | Draft opens on return with "Prices changed since you wrote this" when they did | Critical |
+| Did not resume | Notice, Operations | "Ingest of 812 tickers did not resume: its settings are not valid in the new version (field 'source')." | Start it again from the job page | Listed once in the update notice and on the job | Major |
+| Chat turn paused | Assistant | "Paused for an update, continues by itself." Under the message, no spinner | Read the conversation; send a new message (kept) | Continues within a minute of the restart; on return the answer is in place | Major |
+| Job held | Jobs list, lab page | "Starts after the update" with the time it was asked for | Cancel it | Starts within a minute of the restart, in order | Minor |
+| Job parked | Jobs list, backfill page | "Paused for the update at 812 of 1,240 tickers, continues by itself" | Cancel it | Resumes after the start; the page says "Continued after the update" | Minor |
+| Force confirm | Operations | "Force restart stops: lab run 'X' (will be lost unless it can park), 1 backtest. Type FORCE RESTART." | Confirm with reason, or go back | Refused during a tick or submit window with the reason | Major |
 | First use | View | "Automatic updates are on. The first update installs after the next green change on main." | Pause | | Cosmetic |
 
 ### Edge case catalog
@@ -243,6 +255,14 @@ Rules on every surface: every state has text and an icon, not colour alone (REQ-
 | Two admins act at once (Pause and Deploy now) | Inbox commands run in arrival order; each outcome in `control\done` | | Minor |
 | Release folder locked by a running exe during prune | Skip it, retry next prune | | Cosmetic |
 | An agent runs `git clean -xdf` in the dev checkout | It would delete `data\` today, deploy or not | Open question 1 | Critical |
+| A tick comes due 12 minutes into a drain | The drain is cancelled, held jobs start, the restart is put off to after the tick | CD-50 | Critical |
+| The deployer dies while the app is drained | The drain expires after 15 min; held jobs start; `hold` makes the launcher wait at most 30 min if the app had already exited | CD-10, section 12.4 | Critical |
+| The app crashes while draining | Parked jobs and the drain row are in the state DB, so they resume; only jobs that were really running are marked interrupted | CD-57 | Major |
+| Two drains asked at once (console Restart and a deploy) | One drain; the second joins it and shares its result | CD-42 | Minor |
+| A checkpoint job never reaches a checkpoint (one ticker hangs) | Per-ticker timeouts end the batch (XC-2); otherwise the drain expires and defers | CD-56 | Major |
+| A held job's kind is gone or its parameters changed in the new release | It ends `failed` with a plain sentence and is listed in the notice | CD-58 | Major |
+| A drained app does not exit within 60 s of the exit request | Not killed: the deployer undrains it, defers and alerts | CD-19 | Major |
+| An offloaded lab worker loses the API during the swap | It keeps computing and retries its calls for 30 min | section 12.2 | Minor |
 | A commit changes the deployer and breaks it | Self-check and crash counter fall back to the previous deployer | CD-35 | Major |
 
 ### Open questions
@@ -250,20 +270,150 @@ Rules on every surface: every state has text and an icon, not colour alone (REQ-
 1. Move the data folder and `.env` out of the dev checkout (for example `D:\StonksData`)? Today any `git clean -xdf` there deletes the live data. The move is a planned stop-and-copy done once by the owner, not by the deployer.
 2. Should a docs-only change still restart the app so the in-app help pages update? The design says no (CD-6); the help pages served from `docs/` would lag until the next code change.
 3. The WinSW service (REQ-OPS-DEP-26) needs admin once. Until the owner runs that install, the scheduled-task runner stays, which needs the owner signed in.
+4. Does a hidden `conhost --headless` process get the Windows shutdown and sign-out events (CD-61)? If not, a Windows Update restart can still cut a backfill unit; the fallback is to pause the backfill from a Windows shutdown script or set Windows Update active hours. To be proven on the PC.
+5. Long jobs during a deploy: the default waits for lab runs and defers (`[deploy] long_jobs = "wait"`). Should the owner prefer `checkpoint`, deploys during long lab runs go through sooner, at the cost of a resumed tuner run (CD-49).
 
-## 12. Build lanes
+## 12. Graceful drain: restart without losing anything
 
-Two lanes in separate worktrees off `feat/auto-deploy`. Lane A writes `contract.py` first (from section 8) and pushes it, so lane B codes against it without editing it.
+Owner rule (2026-12-06): a deploy, and any other restart, must lose nothing that runs. That day a plain restart killed the backfill while it was writing, and unit `DU:2026-11-30` got a crash record. Rows: `REQ-OPS-CD-42` to `REQ-OPS-CD-62`. The drain is part of the app, not the deployer, so every restart path uses it (CD-55).
+
+### 12.1 Why a restart loses work today
+
+| Step today | What goes wrong | Evidence |
+|---|---|---|
+| The task is stopped with `Stop-ScheduledTask` or the process is ended | The process dies without running the app's shutdown, so the backfill's `stop_hosted` never parks its unit. `in_flight_at` stays set and the next start counts a crash (`recover_crashed`). | `api/app.py` lifespan; `ingest/backfill/state.py` `recover_crashed`; the DU:2026-11-30 crash. Lane B confirms the kill behaviour with a scratch task before building on it. |
+| A clean shutdown | `JobRunner.shutdown` cancels queued jobs ("server shut down before start") and asks lab runs to cancel. | `app/jobs.py` `shutdown` |
+| The next start | `JobStore.recover_interrupted` fails every `queued` and `running` local job; `RunStore.recover_interrupted` fails running scheduled runs. | `app/jobs.py`, `scheduling/runs.py` |
+| A chat stream or an order in flight | Cut with the connection; nothing records where it stopped. | `api/routers/assistant.py` |
+
+So the drain has two halves: get every block to a safe point **before** the process ends, and make the next start **keep and resume** what was held or parked instead of failing it.
+
+### 12.2 Restart policy per job kind (CD-46)
+
+Each `runner.register(...)` call gains `restart=` with one of three policies. A unit test lists every registered kind and fails when one has none, so a new job kind cannot forget it.
+
+| Policy | Meaning under drain | Kinds |
+|---|---|---|
+| `wait` | Runs to its end; the drain waits up to its deadline. With `[deploy] long_jobs = "checkpoint"` (owner's choice, default `wait`) the lab-type kinds stop after their current trial and park instead. | `tick` (also a hard blocker, 12.5), `lab_run`, `lab_sweep`, `studio_lab_run`, `lab_verify`, `model_retrain`, `backtest`, `studio_backtest`, `options_backtest`, `signal_ic`, `factor_tearsheet`, `assistant_research`, `backup` |
+| `checkpoint` | Stops at its next safe point, records a cursor, ends `parked`, resumes from the cursor after the start. | `ingest`, `lab_ensure`, `backfill_topup`, universe refresh kinds, `calendar_refresh`; the hosted backfill (not a job, same rule) |
+| `rerun` | Idempotent and short. Not started while draining (held); a running one gets 60 s, then is parked with no cursor and run again from the start. | `account_export`, `screen_run` |
+
+`restore` is never drained around: a running restore is a blocker (CD-8) and a drain cannot start.
+
+Lab-type checkpointing (only when the owner chose it): the job stops after the trial it is scoring, the trial ledger (`lab/trials.py`) already holds every finished trial, and the resumed run feeds those trials back to the tuner (Optuna `enqueue`/`add_trial`, the grid skips them) so nothing is scored twice. A tuner that cannot take finished trials declares `resumable = False`, and its runs stay `wait`.
+
+Offloaded lab jobs (`[lab.offload] executor = "worker"`) run in the separate worker process and do not stop with the app. The drain does not wait for them. The worker keeps computing while the API is down and retries its heartbeat and result calls for up to 30 minutes.
+
+### 12.3 New job states
+
+| Status | Meaning | Set by | At next start |
+|---|---|---|---|
+| `held` | Asked for while draining; never started. Shows "Starts after the update". | `submit` while draining (CD-43) | Started in arrival order, one at a time per lane, after the app serves |
+| `parked` | Stopped at a safe point; `resume_json` holds the cursor (tickers left, trials done). Shows "Paused for the update, continues by itself". | the job at its checkpoint (CD-48, CD-49) | Resumed from the cursor |
+| `queued` | Unchanged | | Kept and started (no longer failed) |
+| `running` with no drain | A real crash | | Failed as interrupted, as today |
+
+State migration (next free number, 068 today, renumbered at merge) adds `jobs.resume_json`, `jobs.held_at`, the `held` and `parked` statuses, and the table `app_drain (id, requested_by, reason, origin, started_at, deadline_at, expires_at, state, force, manifest_json, ended_at)`. The drain state lives in the state DB so a crash while draining is visible at the next start.
+
+### 12.4 The drain, step by step
+
+```mermaid
+stateDiagram-v2
+  [*] --> Normal
+  Normal --> Refused: tick running or due within 15 min, submit window open, engine, restore
+  Normal --> Draining: Prepare for restart (admin, CLI, deployer token)
+  Draining --> Drained: every participant quiet
+  Draining --> Cancelled: admin cancels, or a hard blocker comes due
+  Draining --> Expired: deadline (10 min) passed
+  Cancelled --> Normal: held jobs start now
+  Expired --> Normal: held jobs start now, admins alerted
+  Drained --> Exiting: exit requested
+  Drained --> Expired: no exit within expiry (15 min, deployer gone)
+  Exiting --> [*]: normal shutdown, exit code 75, manifest saved
+```
+
+`DrainController` (`app/drain.py`) holds the state and asks **participants**, discovered from `app/drain_participants/` (a registry, one module per block). Each participant has `begin(drain)`, `status() -> Quiet | Busy(label, since, eta)`, `cancel()` and `resume(manifest)`.
+
+| Participant | `begin` | Quiet when |
+|---|---|---|
+| `http` (middleware) | counts requests in progress; new non-stream requests still served | no request in progress, or only ones older than 60 s that it names (CD-45) |
+| `jobs` | `submit` stores new jobs as `held`; `checkpoint` and `rerun` jobs are asked to park | no local job `running` except `wait` jobs, which keep it Busy |
+| `scheduler` | the loop stops starting runs; due fires stay due for catch-up (CD-44) | no scheduled run `running` |
+| `backfill` | `stop_hosted`-style stop after the unit in flight, saved wish stays `running` (CD-47) | thread ended and no unit has `in_flight_at` |
+| `notify` | worker sends what is due now, stops claiming, releases claims it has not sent (CD-52) | no claimed row held by this process |
+| `orders` | new manual orders, ticket approvals and Telegram orders become held drafts; sends in progress finish (CD-51) | no order between "sending" and "broker answer recorded" |
+| `assistant` | new messages are stored and wait; turns in progress get 2 minutes, then stop at the next step (CD-53) | no turn running |
+| `telegram` | the poller stops reading new updates after storing the last offset | poller stopped |
+| `engine`, `submit window`, `tick` | blockers only: a drain cannot start, and one coming due cancels the drain (CD-50) | never Busy during a drain, by construction |
+
+When all are Quiet the state becomes `drained` and the app writes the **restart manifest** into `app_drain.manifest_json`: held jobs, parked jobs with cursors, `wait` jobs that finished during the drain, backfill unit and wish, paused chat turns, held order drafts (CD-54).
+
+**Exit.** `POST /api/ops/drain/exit` (admin or deploy token, only in `drained`) sets uvicorn's `should_exit`. The normal lifespan shutdown then runs with nothing left to stop, and `stonks serve` returns exit code 75 ("restart requested"). Nothing kills the process.
+
+**Launcher loop.** `deploy/pc/run-app.ps1` (lane A) runs `stonks serve` in a loop: on exit 75 it waits while `control\hold` exists in the deploy home (at most 30 minutes, then it starts anyway and logs), reads `current.json`, and starts again. Any other exit code is a crash: it restarts with backoff, as a supervisor does. The deployer's swap is therefore: create `hold`, drain, exit, wait for the process tree and port 8001 to free, write `previous.json` then `current.json`, delete `hold`. A console Restart needs no deployer: drain, exit, the loop starts the same release. Before the cutover the task still runs `data\run-app.ps1`, which has no loop and must not be edited (it lives in `data\`): until the cutover the console offers Prepare for restart only, and says the owner stops the task after it shows Drained.
+
+**Deadline and Force (CD-56).** The drain deadline is 10 minutes by default (`[deploy] drain_max_minutes`). When it passes the drain is lifted, held jobs start, nothing is stopped, admins get a notice naming what still runs, and the deployer records `deferred`. Force, in the console only, needs a reason and the typed phrase FORCE RESTART and is refused while a tick runs or a submit window is open. It parks what can park, asks `wait` jobs to cancel (lab-type jobs park at the next trial when they can, others end `interrupted by Force` with the reason), waits 60 s, then exits; if the process still lives the runner ends the task. Every Force writes an `audit_log` row and appears in the notice.
+
+**Expiry.** A drained app that is not asked to exit within 15 minutes (the deployer died) lifts the drain by itself. A drain never outlives its expiry, so a dead deployer cannot leave the app holding work.
+
+### 12.5 Trading is never inside a restart (CD-50, CD-51)
+
+- The drain checks blockers before it starts and on every status poll: a tick running or due within 15 minutes, a live submit window open or holding approved tickets, the intraday engine running, a restore. A blocker before the start refuses the drain with its name. A blocker that comes due during the drain cancels the drain, so the tick runs on time and the restart waits for after it.
+- The order path gets a gate in `execution/` used by manual orders, tickets and Telegram: while draining, a new order is saved as a held draft and its owner gets "Stonks is updating. Your order was not sent. Confirm it again after the update." After the restart the draft opens with a fresh price and must be confirmed again. A held order is never sent by itself: a late order is worse than no order (P49).
+- An order already between "sending" and "broker answer recorded" keeps the drain Busy until the answer is stored, bounded by the broker call timeout.
+
+### 12.6 Chat streams (CD-53)
+
+- A turn in progress gets 2 minutes to finish. After that the agent loop stops at its next step boundary (after a model reply or a tool result is stored, never inside a tool call), saves the turn, and the stream sends `event: paused` with `{conversation_id, turn_id, resume_after: "update"}` and closes.
+- The console shows "Paused for an update, continues by itself" under the message and reconnects after the restart. The turn continues from the saved step on the server, so a tool that already ran (and a drafted order) is never run again.
+- A message sent while draining is stored with the turn marked waiting; the console shows it as sent with "Answered after the update".
+- This touches the agent loop that `feat/agentic-chat` is changing. Lane B builds the participant against whatever is on `main` when it starts, and the chat rows in `assistant-chat.md` get a cross-reference.
+
+### 12.7 After the start (CD-57, CD-58)
+
+1. Startup stays light (P49): the app serves first. A background thread then reads the last `app_drain` row. When the deployer started this release it waits for `POST /api/ops/drain/release` after the health gate (at most 5 minutes, then it resumes by itself), so work is not resumed in a release that is about to be rolled back (CD-62). Ticks and other trading jobs never wait for this: the scheduler runs them as usual.
+2. Parked jobs resume from `resume_json`, held and queued jobs start in arrival order, one at a time per lane. A job whose kind no longer exists in the new release, or whose saved parameters fail validation, ends `failed` with a plain sentence and is listed.
+3. The backfill starts through `start_hosted` from its saved wish, as today; no unit is in flight, so no crash is counted.
+4. The scheduler's normal catch-up runs the fires that fell due, with their own session dates.
+5. The app compares the manifest with what resumed and sends one notice to admins (the deployer's `done` notice carries it when a deploy caused the restart): "Paused for the update: backfill (unit DU:2026-11-30), ingest of 1,240 tickers (812 left), 2 held jobs, 1 chat turn. Resumed: all." Anything that did not resume is named with its reason.
+
+### 12.8 When Windows ends the session (CD-61)
+
+A Windows shutdown, restart or sign-out cannot wait 10 minutes. The app registers a console control handler. On `CTRL_SHUTDOWN_EVENT` or `CTRL_LOGOFF_EVENT` it starts a fast drain: the backfill parks the unit in flight, checkpoint jobs park at once, and the app records `interrupted by the PC` for the rest. Windows gives a few seconds, and whether a hidden `conhost --headless` process receives these events is not confirmed: lane B proves it on the PC with a sign-out test before claiming it. Open question 4.
+
+### 12.9 Tests (CD-60)
+
+| Scenario | Proof |
+|---|---|
+| Restart during a backfill unit | fake source blocks mid-unit; drain; unit finished or parked, `in_flight_at` NULL, `crashes` unchanged; after start the backfill resumes and the unit completes once |
+| Restart during an ingest | 3 batches of tickers, drain after batch 1; job `parked` with the tickers left; after start only those are fetched (fake source call log), two `ingest_runs` rows, no ticker twice |
+| Restart during a lab run | `wait`: the drain stays Busy, then expires and defers, the run finishes untouched. `checkpoint` setting: parks after the current trial, resumes, total trials equal the budget, no trial scored twice |
+| Restart during a chat stream | fake model with slow steps; `paused` event with marker; after start the turn finishes; the fake tool's call count is 1 |
+| Restart during a tick | the drain is refused while the tick runs, and cancelled when a tick comes due during it; the tick finishes and its orders are recorded once |
+| Held and queued jobs | jobs submitted while draining are `held`; after exit and a fresh app on the same state DB they start in order and succeed; none is `cancelled` or `failed` |
+| Order during drain | a manual order while draining becomes a held draft; the fake broker gets no call before or after the restart until it is confirmed again |
+| Notices across a restart | a claimed, unsent delivery is released and sent exactly once after the start |
+| Deadline and Force | a never-ending `wait` job: expiry lifts the drain and nothing is killed; Force during a tick is refused |
+| Every case | no `jobs.status = 'failed'` with `interrupted`, no `scheduled_runs` left `running`, no `crashes` increment |
+
+Unit tests use fakes for each participant. The integration test starts the real app in a subprocess on a scratch port and scratch data folder, drains it, calls exit, checks exit code 75, starts a second process on the same folders and checks the resume. It runs under the heavy lock with `-n 2`.
+
+## 13. Build lanes
+
+Two lanes in separate worktrees off `feat/auto-deploy`. Lane A writes `src/stonks/autodeploy/contract.py` first (the file shapes of section 8 plus the drain models `DrainRequest`, `DrainStatus`, `DrainItem`, `ResumeReport`) and pushes it, so lane B codes against it without editing it. A change either lane needs in the contract goes through lane A.
+
+Order inside lane B: the drain (section 12) comes first and ships before any automatic deploy is switched on, because the cutover itself needs it (section 10 step 4). The owner rule holds from the first restart.
 
 ### Lane A: deployer core
 
 | Owns | What |
 |---|---|
-| `src/stonks/autodeploy/` | `contract.py`, `settings.py` (`deploy.toml` model), `github.py` (ls-remote, checks API, ETag, backoff), `planner.py` (quiet period, superseded, newest green, runtime-change filter), `guards.py` (memory, disk, heavy lock), `release.py` (mirror, worktree, uv, npm, `RELEASE.json`, prune), `rehearsal.py`, `app_client.py` (readiness, drain, notice, banner, roster, backup, backfill), `runner.py` (`AppRunner`, `ScheduledTaskRunner`), `swap.py`, `gate.py`, `rollback.py`, `journal.py`, `history.py`, `control.py` (inbox, pause, locks), `notices.py` (outbox, direct Telegram), `selfupdate.py`, `agent.py` (main loop), `__main__.py` and `cli.py` (`stonks-deploy run, status, pause, resume, deploy-now, rollback [--restore ID], self-check`) |
-| `deploy/pc/` | `install.ps1`, `supervisor.ps1`, `run-app.ps1`, `deploy.example.toml` |
+| `src/stonks/autodeploy/` | `contract.py`, `settings.py` (`deploy.toml` model), `github.py` (ls-remote, checks API, ETag, backoff), `planner.py` (quiet period, superseded, newest green, runtime-change filter), `guards.py` (memory, disk, heavy lock), `release.py` (mirror, worktree, uv, npm, `RELEASE.json`, prune), `rehearsal.py`, `app_client.py` (readiness, drain, drain status, exit, resume report, notice, banner, roster, backup), `runner.py` (`AppRunner`, `ScheduledTaskRunner`; its `stop` is used only by Force), `swap.py` (hold file, drain, exit, wait, pointers), `gate.py`, `rollback.py`, `journal.py`, `history.py`, `control.py` (inbox, pause, locks), `notices.py` (outbox, direct Telegram, the paused and resumed list), `selfupdate.py`, `agent.py` (main loop), `__main__.py` and `cli.py` (`stonks-deploy run, status, pause, resume, deploy-now, restart, rollback [--restore ID], self-check`) |
+| `deploy/pc/` | `install.ps1`, `supervisor.ps1`, `run-app.ps1` (the serve loop, exit code 75, `hold` wait, crash backoff), `restart-app.ps1` (a graceful restart for scripts and agents: drain, wait, exit; never `Stop-ScheduledTask`), `deploy.example.toml` |
 | `pyproject.toml` | the `stonks-deploy` script entry only |
-| `tests/unit/autodeploy/` | every module, with fakes for GitHub, the app, the runner and the clock; no network, no real task |
-| `docs/deploy.md` | the "Local PC without Docker" section: auto deploy, install, cutover, CLI |
+| `tests/unit/autodeploy/` | every module, with fakes for GitHub, the app (including a drain that expires, a process that does not exit), the runner and the clock; no network, no real task |
+| `tests/integration/autodeploy/` | scratch deploy home, a local bare repo as origin, two tiny releases, deploy, gate failure, rollback |
+| `docs/deploy.md` | the "Local PC without Docker" section: auto deploy, install, cutover, restart, CLI |
 
 Rule: `stonks.autodeploy` imports only the standard library, `httpx` and `pydantic`, never the app, so it starts in under a second and cannot break when app code breaks.
 
@@ -271,21 +421,34 @@ Rule: `stonks.autodeploy` imports only the standard library, `httpx` and `pydant
 
 | Owns | What |
 |---|---|
-| `src/stonks/app/deploys.py` | readiness (blockers from scheduled runs, jobs, lab runs, tickets and submit windows, engine status, backups), drain with expiry, history and state readers, command writer, notice fan-out, roster, health warning |
-| `src/stonks/app/deploy_settings.py`, `config/default.toml` | `[deploy] home = ""` (off when empty), `drain_max_minutes`, `trading_lead_minutes` |
-| `src/stonks/api/routers/deploys.py` | agent routes (section 8) and admin routes: `GET /api/deploys`, `GET /api/deploys/state`, `POST /api/deploys/commands` |
-| `src/stonks/auth/policy.py` | `Permission.DEPLOY_AGENT`, `Permission.DEPLOY_MANAGE` (admin), the machine token principal |
-| drain hooks | `src/stonks/app/jobs.py` (queue, do not start), the scheduler hold, the backfill pause reuse |
-| `src/stonks/notify/events.py` | deploy event kinds and templates |
+| `src/stonks/app/drain.py`, `src/stonks/app/drain_participants/` (`http`, `jobs`, `scheduler`, `backfill`, `notify`, `orders`, `assistant`, `telegram`, `blockers`) | the drain controller, the participant registry, the manifest, the resume after start, the resume report, the Windows console handler (CD-42 to CD-61) |
+| `src/stonks/app/jobs.py` | `restart=` on `register`, `held` and `parked`, `resume_json`, `submit` while draining, `shutdown` and `recover_interrupted` that keep held and parked jobs |
+| `restart=` on every `runner.register` call | `app/account.py`, `assistant_research.py`, `backfill_topup.py`, `backups.py`, `calendars.py`, `factors.py`, `ingest.py`, `lab.py`, `lab_verify.py`, `model_versions.py`, `options.py`, `screener.py`, `signals.py`, `studio.py`, `ticks.py`, `universes.py` (one-line changes, plus the checkpoint code in `ingest.py`, `backfill_topup.py`, `calendars.py`, `universes.py`, and the trial resume in `lab.py` and `studio.py`) |
+| `src/stonks/app/backfill_job.py`, `src/stonks/ingest/backfill/runner.py` | park the unit in flight under a drain, wish stays `running` |
+| `src/stonks/scheduling/in_process.py`, `scheduling/scheduler.py` | hold new fires while draining |
+| `src/stonks/notify/worker.py` | stop claiming, release unsent claims |
+| `src/stonks/app/assistant.py`, `src/stonks/api/routers/assistant.py`, the assistant agent loop | step-boundary pause, `paused` event, server-side continue |
+| `src/stonks/execution/` order gate, `app/manual_orders.py`, `app/orders.py`, `production/tickets.py` approve path, `telegram/` order path | held order drafts |
+| `src/stonks/api/app.py`, `src/stonks/cli` `serve` and `ops restart` | exit on request with code 75, the lifespan shutdown that parks rather than cancels |
+| `src/stonks/store/migrations_sqlite/068_drain.sql` (renumber at merge) | `jobs.resume_json`, `jobs.held_at`, `app_drain` |
+| `src/stonks/app/deploys.py` | readiness (blockers), history and state readers, command writer, notice fan-out, roster, health warning |
+| `src/stonks/app/deploy_settings.py`, `config/default.toml` | `[deploy] home = ""` (off when empty), `drain_max_minutes = 10`, `drain_expiry_minutes = 15`, `trading_lead_minutes = 15`, `long_jobs = "wait"`, `chat_turn_grace_seconds = 120` |
+| `src/stonks/api/routers/deploys.py`, `src/stonks/api/routers/ops_drain.py` | agent routes, admin routes (`GET /api/deploys`, `GET /api/deploys/state`, `POST /api/deploys/commands`), the drain routes of section 8 |
+| `src/stonks/auth/policy.py` | `Permission.DEPLOY_AGENT`, `Permission.DEPLOY_MANAGE` and `Permission.APP_RESTART` (admin), the machine token principal |
+| `src/stonks/notify/events.py` | deploy and restart event kinds and templates |
 | `src/stonks/app/status_board/probes/updates.py` | only after `feat/status-page` merges |
-| `web/src/app/pages/ops/deploys.page.*`, `ops.routes.ts`, the shell banner, the generated client | Deploys view, buttons, update banner |
-| `tests/unit/` and `tests/integration/` for the above, `tests/e2e/` one journey for the Deploys view | |
-| `docs/operations.md`, `docs/api/*` (generated) | |
+| `web/src/app/pages/ops/deploys.page.*`, the drain panel, `ops.routes.ts`, the shell banner, job list labels (held, parked), the chat paused line, the held order draft, the generated client | console |
+| `tests/unit/` and `tests/integration/` for the above (the CD-60 scenarios of section 12.9), `tests/e2e/` one journey for the Deploys view and one for Restart | |
+| `docs/operations.md` (restart section), `docs/backfill.md` (restart note), `docs/principles.md` (P49 enforcement line), `docs/api/*` (generated) | |
 
 Integration (the orchestrator, not a lane): `docs/requirements/ops.md` statuses, the requirements index, this file.
 
+Merge order: lane A's contract, then lane B's drain (deployable on its own: the owner's restarts become safe at once), then lane A's deployer and lane B's console, then the cutover in the Ship phase.
+
 ### Test plan
 
-- Unit: the planner over sequences of heads and check results (burst, red head, cancelled E2E, missing check); guards with fake memory and disk; the swap and gate against a fake runner and fake app (timeouts, a process that will not exit, a migration applied then failure); journal recovery at every step; inbox and pause; self-update fallback. Each requirement ID sits in its test's docstring.
-- Integration: a scratch deploy home, a local bare repo as "origin", two tiny releases of the real app on a scratch port and scratch data folder, deploy, a forced gate failure and rollback. Runs under the heavy lock with `-n 2`.
-- Live on the PC (Ship phase): the cutover of section 10, then one no-op docs merge (`no_runtime_change`) and one real change end to end, timing merge to running.
+- Unit, deployer: the planner over sequences of heads and check results (burst, red head, cancelled E2E, missing check); guards with fake memory and disk; the swap and gate against a fake runner and fake app (a drain that expires, a process that will not exit after the exit request, a migration applied then failure); journal recovery at every step; inbox and pause; self-update fallback.
+- Unit, drain: each participant with fakes; the controller over Quiet and Busy sequences, a blocker coming due, expiry, cancel, Force refused during a tick; the registry test that every job kind has a restart policy.
+- Integration: the restart scenarios of section 12.9 against the real app in a subprocess; the deploy and rollback of lane A. Both under the heavy lock with `-n 2`.
+- Every test names its requirement ID in its docstring.
+- Live on the PC (Ship phase): Prepare for restart while the backfill runs (no crash record after), then the cutover of section 10, then one docs-only merge (`no_runtime_change`) and one real change end to end, timing merge to running and checking the notice lists the backfill as paused and resumed.
