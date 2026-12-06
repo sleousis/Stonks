@@ -136,8 +136,9 @@ def test_a_held_job_can_still_be_cancelled(tmp_path):
         job = runner.submit("work", {})
         time.sleep(0.1)
         assert runner.cancel(job.id).status == "cancelled"
-        runner.set_start_gate(None)
-        time.sleep(0.2)
+        # the gate still holds, yet the cancelled job stops being retried
+        time.sleep(0.3)
+        assert not runner.is_tracked(job.id)
         assert store.get(job.id).status == "cancelled"
         assert not ran
     finally:

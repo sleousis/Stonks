@@ -1003,7 +1003,10 @@ class JobRunner:
         if gate is None:
             return False
         try:
-            return not gate(kind, self._store.get(job_id).owner_id)
+            job = self._store.get(job_id)
+            if job.status != "queued":  # cancelled while it waited: the claim skips it
+                return False
+            return not gate(kind, job.owner_id)
         except Exception as exc:  # a broken gate never blocks work
             _log.warning("job.start_gate_failed", job_id=job_id, error=str(exc))
             return False
