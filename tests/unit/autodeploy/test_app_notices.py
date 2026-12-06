@@ -69,36 +69,48 @@ def test_no_answer_is_unavailable_and_409_is_refused() -> None:
 
 
 def test_backup_waits_for_the_job_and_verifies() -> None:
-    """REQ-OPS-CD-18."""
+    """REQ-OPS-CD-18: through the deploy routes the deploy token may call."""
     http = FakeHttp()
     clock = FakeClock()
-    http.on("POST", f"{BASE}/api/backups", json_response(202, {"id": "j1", "status": "queued"}))
-    states = iter(["running", "succeeded"])
     http.on(
-        "GET",
-        f"{BASE}/api/jobs/j1",
-        lambda *a: json_response(200, {"id": "j1", "status": next(states)}),
+        "POST", f"{BASE}/api/deploy/backup", json_response(202, {"id": "j1", "status": "queued"})
     )
-    http.on(
-        "GET",
-        f"{BASE}/api/backups/jobs/j1/result",
-        json_response(200, {"backup_id": "b1", "pruned": []}),
+    states = iter(
+        [
+            {"id": "j1", "status": "running"},
+            {"id": "j1", "status": "succeeded", "backup_id": "b1"},
+        ]
     )
+    http.on("GET", f"{BASE}/api/deploy/backup/j1", lambda *a: json_response(200, next(states)))
     http.on(
         "POST",
-        f"{BASE}/api/backups/b1/verify",
+        f"{BASE}/api/deploy/backup/j1/verify",
         json_response(200, {"backup_id": "b1", "ok": True, "problems": []}),
     )
     assert _client(http).backup(clock, drain_id="d1", timeout_s=600) == "b1"
-    assert http.requests[0]["body"] == {"drain_id": "d1"}
+    assert all("/api/backups" not in r["url"] for r in http.requests)
     http.on(
         "POST",
-        f"{BASE}/api/backups/b1/verify",
+        f"{BASE}/api/deploy/backup/j1/verify",
         json_response(200, {"backup_id": "b1", "ok": False, "problems": ["checksum"]}),
     )
-    states = iter(["succeeded"])
+    states = iter([{"id": "j1", "status": "succeeded", "backup_id": "b1"}])
     with pytest.raises(BackupFailed, match="checksum"):
         _client(http).backup(clock, drain_id=None, timeout_s=600)
+
+
+def test_a_failed_backup_job_names_its_error() -> None:
+    http = FakeHttp()
+    http.on(
+        "POST", f"{BASE}/api/deploy/backup", json_response(202, {"id": "j2", "status": "queued"})
+    )
+    http.on(
+        "GET",
+        f"{BASE}/api/deploy/backup/j2",
+        json_response(200, {"id": "j2", "status": "failed", "error": "disk full"}),
+    )
+    with pytest.raises(BackupFailed, match="disk full"):
+        _client(http).backup(FakeClock(), drain_id=None, timeout_s=600)
 
 
 def _notifier(tmp_path: Path, http: FakeHttp, app: AppClient) -> Notifier:

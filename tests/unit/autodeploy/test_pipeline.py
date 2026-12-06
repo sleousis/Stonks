@@ -399,3 +399,34 @@ def test_a_down_app_the_owner_stopped_is_not_deployed_over(tmp_path: Path) -> No
     outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
     assert isinstance(outcome, Deferred) and "stopped on purpose" in outcome.reason
     assert h.current().sha == OLD
+
+
+def test_cutover_installs_the_first_release_while_the_app_is_stopped(tmp_path: Path) -> None:
+    """Section 10: the dev checkout's app was stopped by hand; the cutover
+    builds, rehearses, backs up offline, switches, starts and gates."""
+    from stonks.autodeploy.contract import CURRENT_POINTER
+    from stonks.autodeploy.system import RunResult
+
+    h = make_harness(tmp_path)
+    (h.home / CURRENT_POINTER).unlink()
+    h.app.up = False
+    h.builder.shell = h.shell  # type: ignore[attr-defined]
+    h.shell.on(
+        lambda a: a[1:3] == ["backup", "backup"],
+        RunResult(0, "backup b-cut written to D:/backups/b-cut\n", ""),
+    )
+    h.shell.on(lambda a: a[1:3] == ["backup", "verify"], RunResult(0, "backup b-cut OK\n", ""))
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "deployed", done.record.reason
+    assert done.record.backup_id == "b-cut"
+    assert h.current().sha == NEW
+    assert h.pipeline.swapper.pointers.previous() is None  # no dev checkout to go back to
+    backup_env = next(c["env"] for c in h.shell.calls if c["args"][1:3] == ["backup", "backup"])
+    assert backup_env["STONKS_DATA_DIR"] == str(tmp_path / "data")
+
+
+def test_cutover_refuses_while_the_app_runs(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    outcome = h.pipeline.cutover(NEW, "owner", "first release")
+    assert isinstance(outcome, Deferred) and "still runs" in outcome.reason
+    assert h.builder.builds == []

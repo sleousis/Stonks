@@ -72,12 +72,19 @@ class Rollback:
         ``stop``, so a crash loop really ended."""
         swapper = self.swapper
         swapper.hold_off()
+
+        def starts() -> int | None:
+            launcher = swapper.launcher()
+            return launcher.start_count if launcher is not None else None
+
+        first = starts()
         waited = 0.0
         stable = swapper.app.health()
         while stable and waited < stable_s:
             swapper.clock.sleep(2)
             waited += 2
-            stable = swapper.app.health()
+            # Restarted by its launcher in the meantime: a crash loop, not stable.
+            stable = swapper.app.health() and starts() == first
         if stable:
             return StopOutcome(False, "the release still serves", kept=True)
         swapper.stop_on(reason)

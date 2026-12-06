@@ -313,7 +313,7 @@ Offloaded lab jobs (`[lab.offload] executor = "worker"`) run in the separate wor
 | `queued` | Unchanged | | Kept and started (no longer failed) |
 | `running` with no drain | A real crash | | Failed as interrupted, as today |
 
-State migration (next free number, 068 today, renumbered at merge) adds `jobs.resume_json`, `jobs.held_at`, the `held` and `parked` statuses, and the table `app_drain (id, requested_by, reason, origin, started_at, deadline_at, expires_at, state, force, manifest_json, ended_at)`. The drain state lives in the state DB so a crash while draining is visible at the next start.
+State migration `071_drain` adds `jobs.resume_json`, `jobs.held_at`, the `held` and `parked` statuses, and the table `app_drain (id, requested_by, reason, origin, started_at, deadline_at, expires_at, state, force, manifest_json, ended_at)`. The drain state lives in the state DB so a crash while draining is visible at the next start.
 
 ### 12.4 The drain, step by step
 
@@ -398,6 +398,45 @@ A Windows shutdown, restart or sign-out cannot wait 10 minutes. The app register
 
 Unit tests use fakes for each participant. The integration test starts the real app in a subprocess on a scratch port and scratch data folder, drains it, calls exit, checks exit code 75, starts a second process on the same folders and checks the resume. It runs under the heavy lock with `-n 2`.
 
+### 12.10 What was built, and how it differs from the plan
+
+Lane B shipped the drain with these choices. Each is narrower than the plan above and says so in the console and the notices.
+
+| Plan | Built | Why |
+|---|---|---|
+| `held` and `parked` job statuses | Rows stay `queued`; `jobs.held_at`, `jobs.parked_at` and `jobs.resume_json` mark them (migration 071) | No rebuild of the `status` CHECK on a large table |
+| Lab runs park and feed finished trials back to the tuner | With `long_jobs = "checkpoint"` a lab run is asked to stop at its next trial and parks; after the start it runs again from the beginning | Trial reuse needs tuner support that is not there yet. The default `wait` never stops a lab run. |
+| Orders during a drain become held drafts | A manual order or a change is refused with 409: "Stonks is updating. Your order was not sent. Confirm it again after the update." | Nothing is sent late, and nothing is stored that could be sent by mistake (P49) |
+| A paused chat turn continues on the server | The stream stops between two events with `event: paused`; the message is sent again after the update | No server-side continuation exists yet. A tool never stops in the middle. |
+| A Telegram participant | None: the bot poller stops with the normal shutdown and keeps its offset | It holds nothing a restart can lose |
+| CD-61, sign-out of Windows | Not handled. A sign-out or a forced shutdown still ends the app at once; the next start records it as a crash. | Unproven that a hidden process gets the console events. Sign out only after Prepare for restart shows Drained. |
+
+The deployer side follows the review of 2026-12-06. Its findings and the fixes:
+
+| Finding | Fix |
+|---|---|
+| Files written by Windows PowerShell 5.1 start with a BOM | Python reads every deploy-home file with `utf-8-sig`; the scripts write UTF-8 without a BOM |
+| A put-off drain is tried again every poll | Drains back off 5, 10, 20 up to 60 minutes; one notice per blocker set |
+| A drained app could expire while its backup runs | Every backup status call renews the drain |
+| A down app was deployed over without a backup | Only a launcher in `waiting_stop` (failed-down) or `backoff` (crash loop) is deployed over; an app stopped on purpose (exit code 0) is left alone |
+| The dev checkout was a rollback target | It never is; the cutover records no release for it |
+| Any branch could be built, or an older commit | The mirror holds `main` only; an older commit, a missing migration or a migration number another file took is refused |
+| The app could be undrained after its exit was asked | The app refuses it, and the deployer never asks |
+| Only the app's 15-minute trading lead was checked | The next trading fire must be later than the longest update (drain, backup, exit, start and gate) |
+| Failed-down stopped a release that still served | A migrated release that keeps answering for a minute stays up; otherwise `stop` holds the launcher and the deployer waits for `waiting_stop` |
+| No alert while the app was down outside a deploy | After 10 minutes down, an `app_down` notice goes out (Telegram directly while the app cannot), then every 2 hours |
+| Locks trusted a pid Windows may give to another process | Locks record the process start time; a second deployer exits with code 4, which the supervisor does not count as a crash |
+| A crash between the pointer switch and its journal line | The journal writes the switch intent first |
+| The launcher passed every env file line to the app | `env_keys` in `bin\app-env.json` can list the keys; keys removed from the file are cleared |
+| The rehearsal could answer for another process | It uses a free port, checks the sha the serve reports and stops the whole process tree |
+| Aborted deploys retried at a fixed pace | The wait doubles, up to 16 times the base |
+| The supervisor's fallback deployer could be pruned | It is kept |
+| One error ended the deployer loop | A failed pass is logged in `state.json` and the loop goes on |
+| A backup on another drive was not checked for space | It is, against `min_free_disk_gb` |
+| `uninstall.ps1` ran mid-deploy | It refuses unless the deployer is idle and the launcher is not held |
+| `hold` was set for the whole drain | It is set just before the exit request |
+| Logs grew without limit | The launcher and supervisor logs are cut at 50 MB, one older copy kept |
+
 ## 13. Build lanes
 
 Two lanes in separate worktrees off `feat/auto-deploy`. Lane A writes `src/stonks/autodeploy/contract.py` first (the file shapes of section 8 plus the drain models `DrainRequest`, `DrainStatus`, `DrainItem`, `ResumeReport`) and pushes it, so lane B codes against it without editing it. A change either lane needs in the contract goes through lane A.
@@ -430,7 +469,7 @@ Rule: `stonks.autodeploy` imports only the standard library, `httpx` and `pydant
 | `src/stonks/app/assistant.py`, `src/stonks/api/routers/assistant.py`, the assistant agent loop | step-boundary pause, `paused` event, server-side continue |
 | `src/stonks/execution/` order gate, `app/manual_orders.py`, `app/orders.py`, `production/tickets.py` approve path, `telegram/` order path | held order drafts |
 | `src/stonks/api/app.py`, `src/stonks/cli` `serve` and `ops restart` | exit on request with code 75, the lifespan shutdown that parks rather than cancels |
-| `src/stonks/store/migrations_sqlite/068_drain.sql` (renumber at merge) | `jobs.resume_json`, `jobs.held_at`, `app_drain` |
+| `src/stonks/store/migrations_sqlite/071_drain.sql` | `jobs.resume_json`, `jobs.held_at`, `app_drain` |
 | `src/stonks/app/deploys.py` | readiness (blockers), history and state readers, command writer, notice fan-out, roster, health warning |
 | `src/stonks/app/deploy_settings.py`, `config/default.toml` | `[deploy] home = ""` (off when empty), `drain_max_minutes = 10`, `drain_expiry_minutes = 15`, `trading_lead_minutes = 15`, `long_jobs = "wait"`, `chat_turn_grace_seconds = 120` |
 | `src/stonks/api/routers/deploys.py`, `src/stonks/api/routers/ops_drain.py` | agent routes, admin routes (`GET /api/deploys`, `GET /api/deploys/state`, `POST /api/deploys/commands`), the drain routes of section 8 |

@@ -778,18 +778,19 @@ The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eod
    Remove-Item token.txt
    ```
 
-**Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder:
+**Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder. The dev checkout runs a version without the drain, so this one stop is done by hand, the same careful way:
 
-1. In Operations, press **Prepare for restart** and wait until it shows **Drained**. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`. Nothing is cut, because the app has nothing left running.
+1. Pause the backfill so it stops between two write batches (`stonks ingest backfill pause --server http://127.0.0.1:8001`). Wait until no unit is in flight, no job runs, and no tick or submit window is due within the hour. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`.
 2. Point the app task at the launcher loop. This saves the old task first:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -RepointAppTask
-   Start-ScheduledTask -TaskName 'Stonks app'
    ```
 
-   `current.json` still names the dev checkout, so the same code starts, now under the loop.
-3. Resume automatic deploys: `stonks-deploy resume` (or Resume on the Deploys page). The next green `main` commit installs. The dev checkout stays the rollback target until that first update passes its health check.
+3. Install the newest green `main` commit while the app is stopped: `stonks-deploy cutover --reason "first release"`. It builds and rehearses the release, takes a verified backup with the stopped app's data, writes `current.json` and starts the task. The health gate then checks it like any update. The backfill resumes by itself (its saved wish).
+4. Resume automatic deploys: `stonks-deploy resume` (or Resume on the Deploys page).
+
+The dev checkout is never a release and never a rollback target.
 
 After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sync`) never changes the running app.
 
@@ -826,9 +827,21 @@ powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "s
 | `restart --reason R` | Drain, restart the same release, resume |
 | `rollback --reason R` | Back to the previous release, when no database change came since |
 | `rollback --restore ID --reason R` | Restore a backup and start the previous release (failed-down only) |
+| `cutover --reason R [--sha S]` | Once: install a release while the app is stopped (see Cutover) |
 | `self-check` | Check this copy can run |
 
-**Uninstall.** Removes the deployer task; the app keeps running. `-RestoreAppTask` puts back the app task saved at the cutover. The deploy home is kept:
+**Owner controls.**
+
+| Want | Console | On the PC |
+|---|---|---|
+| Pause automatic updates | Deploys page, Pause | `stonks-deploy pause --reason R` |
+| Install now | Deploys page, Deploy now | `stonks-deploy deploy-now --reason R` |
+| Roll back | Deploys page, Roll back | `stonks-deploy rollback --reason R` |
+| Restart safely | | `restart-app.ps1 -Reason R` |
+
+**Sign-out and Windows updates.** The app runs in your Windows session. Signing out, or a restart Windows forces, still ends it at once, and work in flight is recorded as interrupted. Before you sign out or restart Windows, use Prepare for restart and wait until it shows Drained.
+
+**Uninstall.** Removes the deployer task; the app keeps running. It refuses while an update runs. `-RestoreAppTask` puts back the app task saved at the cutover. The deploy home is kept:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -RestoreAppTask

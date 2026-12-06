@@ -1,5 +1,5 @@
 """``stonks-deploy run | status | pause | resume | deploy-now | restart |
-rollback [--restore ID] | self-check`` (docs/deploy.md, Local PC without
+rollback [--restore ID] | cutover | self-check`` (docs/deploy.md, Local PC without
 Docker).
 
 Commands for a running deployer go through its inbox, so they run in
@@ -101,6 +101,11 @@ def _parser() -> argparse.ArgumentParser:
         "--confirm", default=None, help=f"type {RESTORE_PHRASE} (asked when missing)"
     )
     rollback.add_argument("--wait", type=int, default=1800)
+    cutover = sub.add_parser(
+        "cutover", help="once: install the first release while the app is stopped"
+    )
+    cutover.add_argument("--reason", required=True)
+    cutover.add_argument("--sha", default=None, help="default: the head of main")
     sub.add_parser("self-check", help="check this copy of the deployer can run")
     return parser
 
@@ -151,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         parts.inbox.submit(command)
         return _wait_outcome(parts, command.id, 120)
+    if args.command == "cutover":
+        return _cutover(parts, args, actor)
     if args.command == "rollback" and args.restore:
         return _restore(parts, args, actor)
     action = "restart" if args.command == "restart" else "rollback"
@@ -162,6 +169,29 @@ def main(argv: list[str] | None = None) -> int:
     print(_outcome_text(parts, command.id))
     done = parts.inbox.outcome(command.id)
     return 0 if done is not None and done.outcome == "done" else 1
+
+
+def _cutover(parts, args, actor: str) -> int:
+    from stonks.autodeploy.pipeline import Deferred
+
+    if _deployer_running(parts):
+        print("stop the 'Stonks deployer' task first; the cutover runs alone", file=sys.stderr)
+        return 1
+    parts.mirror.fetch()
+    sha = args.sha or parts.remote.head()
+    outcome = parts.pipeline.cutover(sha, actor, args.reason)
+    if isinstance(outcome, Deferred):
+        print(f"not done: {outcome.reason}", file=sys.stderr)
+        return 1
+    record = outcome.record
+    print(f"{record.result}: {record.sha[:7]} {record.reason or ''}".strip())
+    return 0 if record.result == "deployed" else 1
+
+
+def _deployer_running(parts) -> bool:
+    from stonks.autodeploy.control import InstanceLock
+
+    return InstanceLock(parts.home, parts.machine.probe).running_pid() is not None
 
 
 def _outcome_text(parts, command_id: str) -> str:

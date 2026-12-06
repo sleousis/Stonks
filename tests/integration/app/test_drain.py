@@ -25,9 +25,7 @@ WAIT = 30.0
 
 
 def _request(**extra) -> DrainRequest:
-    return DrainRequest(
-        origin="deploy", reason="test", deadline_s=600, expiry_s=600, **extra
-    )
+    return DrainRequest(origin="deploy", reason="test", deadline_s=600, expiry_s=600, **extra)
 
 
 def _fresh(settings, source) -> Services:
@@ -67,7 +65,8 @@ class BlockingSource(FakeDataSource):
     """Holds the fetch of ``hold`` until ``release`` is set."""
 
     def __init__(self, tickers: list[str], hold: str) -> None:
-        bar = dict(open=10.0, high=11.0, low=9.0, close=10.5, adj_close=10.5, volume=100)
+        bar = {"open": 10.0, "high": 11.0, "low": 9.0, "close": 10.5}
+        bar |= {"adj_close": 10.5, "volume": 100}
         super().__init__(
             prices={
                 t: [RawPriceBar(ticker=t, date=date(2026, 4, 1), **bar)]  # type: ignore[arg-type]
@@ -133,9 +132,7 @@ def test_the_deploy_backup_still_runs_while_drained(settings, seeded):
 # ---- an ingest parks between batches ----------------------------------------------------
 
 
-def test_an_ingest_parks_between_batches_and_resumes_with_the_rest(
-    settings, seeded, monkeypatch
-):
+def test_an_ingest_parks_between_batches_and_resumes_with_the_rest(settings, seeded, monkeypatch):
     import stonks.app.ingest as ingest_mod
 
     monkeypatch.setattr(ingest_mod, "CHECKPOINT_BATCH", 1)
@@ -281,9 +278,8 @@ def test_orders_are_refused_while_draining_and_open_after(settings, seeded):
     svc = _fresh(settings, FakeDataSource())
     try:
         svc.drain.start(_request(), actor="test")
-        with pytest.raises(ConflictError, match="updating"):
-            with svc.order_gate.send():
-                pass
+        with pytest.raises(ConflictError, match="updating"), svc.order_gate.send():
+            pass
         svc.drain.cancel("changed my mind")
         with svc.order_gate.send():
             pass

@@ -10,6 +10,7 @@ back (no migration) or left stopped (failed-down).
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -749,6 +750,127 @@ class Pipeline:
         text = f"{reason}. The previous version did not start either: {rolled.reason}"
         self._notice(run, "failed", text, extra="The launcher keeps retrying it.", critical=True)
         return Done(self._record(run, "failed_down", text))
+
+    # ---- the cutover from the dev checkout (section 10) ------------------------------
+
+    def cutover(self, sha: str, actor: str, reason: str) -> Outcome:
+        """Install the first release while the app is stopped: the dev
+        checkout ran a version without the drain, so the owner stopped it
+        by hand after pausing the backfill. Build, rehearse, an offline
+        backup, switch, start, gate. Refused while the app answers."""
+        if self.app.health() or not self.swapper.port_free():
+            label = "The app still runs; pause the backfill and stop it first (docs/deploy.md)."
+            return Deferred([Blocker(kind="app_unavailable", label=label, hard=True)], label, sha)
+        current = self.swapper.pointers.current()
+        if current is not None and current.sha != DEVCHECKOUT_SHA:
+            label = f"Already cut over: {current.sha[:7]} runs from a release."
+            return Deferred([Blocker(kind="config", label=label, hard=True)], label, sha)
+        try:
+            details = self.mirror.details(sha)
+            ref = CommitRef(sha=sha, pr=details.pr, title=details.title)
+        except BuildFailed:
+            ref = CommitRef(sha=sha)
+        run = self._new_run("deploy", ref, "manual", actor)
+        run.old = None
+
+        def body() -> Outcome:
+            blockers = resource_blockers(
+                self.probe,
+                disk_path=self.home,
+                min_memory_gb=self.s.min_free_memory_gb,
+                min_disk_gb=self.s.min_free_disk_gb,
+                now=self.clock.now(),
+            )
+            if blockers:
+                return Deferred(blockers, blockers[0].label, sha)
+            self._step(run, "plan", sha=sha, kind="deploy", trigger="manual", actor=actor)
+            self._phase("building", run)
+            self._step(run, "build")
+            try:
+                info = self.builder.build(sha)
+            except (BuildFailed, HeavyLockTimeout, OSError) as exc:
+                self._step(run, "build", "fail", error=str(exc)[:300])
+                return Done(self._record(run, "aborted", f"build failed: {exc}"))
+            release = self.builder.pointer(info)
+            self._step(run, "build", "end", release=release.model_dump(mode="json"))
+            self._phase("rehearsing", run)
+            self._step(run, "rehearse")
+            rehearsed = self.rehearsal.run(Path(release.path), sha)
+            if not rehearsed.ok:
+                self._step(run, "rehearse", "fail", error=rehearsed.reason)
+                return Done(self._record(run, "aborted", f"rehearsal failed: {rehearsed.reason}"))
+            self._step(run, "rehearse", "end")
+            self._phase("backing_up", run)
+            self._step(run, "backup")
+            try:
+                backup_id = self.offline_backup(Path(release.path))
+            except BackupFailed as exc:
+                self._step(run, "backup", "fail", error=str(exc))
+                return Done(self._record(run, "aborted", str(exc)))
+            run.backup_id = backup_id
+            self._step(run, "backup", "end", backup_id=backup_id)
+            self._phase("swapping", run)
+            self.swapper.hold_on()
+            new = release.model_copy(
+                update={"since": self.clock.now(), "await_release": run.deploy_id}
+            )
+            self._step(run, "swap", "start", intent=new.model_dump(mode="json"), old=None)
+            self.swapper.pointers.switch(new, None)
+            write_app_env(self.home, self.s)
+            self.swapper.stop_off()
+            exit_at = self.clock.now()
+            self._step(
+                run,
+                "swap",
+                "end",
+                release=new.model_dump(mode="json"),
+                backup_id=backup_id,
+                exit_at=exit_at.isoformat(),
+                baseline=None,
+            )
+            self.swapper.hold_off()
+            self.swapper.start_if_needed()
+            run.exit_at = exit_at
+            return self._after_swap(run, release, _Switch(backup_id, exit_at, None))
+
+        return self._locked(run, body)
+
+    def offline_backup(self, release: Path) -> str:
+        """``stonks backup backup`` then ``verify`` with the release's own CLI,
+        while the app is stopped (it holds the lake when it runs)."""
+        import re
+
+        from stonks.autodeploy.rehearsal import venv_exe
+        from stonks.autodeploy.settings import read_env_file
+
+        env = {
+            **os.environ,
+            **read_env_file(self.s.env_file),
+            **self.s.app_env,
+            "STONKS_DATA_DIR": str(self.s.data_dir),
+        }
+        stonks = str(venv_exe(release, "stonks"))
+        shell = self.builder.shell
+        made = shell.run(
+            [stonks, "backup", "backup"],
+            cwd=release,
+            env=env,
+            timeout=self.s.backup_timeout_seconds,
+        )
+        found = re.search(r"^backup (\S+) written", made.stdout, re.MULTILINE)
+        if not made.ok or found is None:
+            raise BackupFailed(f"the backup failed: {(made.stderr or made.stdout).strip()[-300:]}")
+        backup_id = found.group(1)
+        checked = shell.run(
+            [stonks, "backup", "verify", backup_id],
+            cwd=release,
+            env=env,
+            timeout=self.s.backup_timeout_seconds,
+        )
+        if not checked.ok:
+            text = (checked.stderr or checked.stdout).strip()[-300:]
+            raise BackupFailed(f"backup {backup_id} failed verification: {text}")
+        return backup_id
 
     # ---- restart and manual rollback ------------------------------------------------
 

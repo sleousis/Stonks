@@ -137,35 +137,47 @@ class AppClient:
         return _parse(Roster, self._get("/api/deploy/roster"), "roster")
 
     def backup(self, clock: Clock, *, drain_id: str | None, timeout_s: float) -> str:
-        """Take a backup through the app, wait for it, verify it; returns the
-        backup id (REQ-OPS-CD-18). Raises :class:`BackupFailed`."""
+        """Take a backup through the app's deploy routes (the one job a
+        drained app still starts), wait for it, verify it; returns the backup
+        id (REQ-OPS-CD-18). Raises :class:`BackupFailed`. Every status call
+        keeps the drained app drained while the backup runs (finding 3)."""
         try:
-            job = self._post("/api/backups", {"drain_id": drain_id} if drain_id else {})
+            job = self._post("/api/deploy/backup")
             job_id = str(job["id"])
         except (AppUnavailable, AppRefused, KeyError, TypeError) as exc:
             raise BackupFailed(f"the backup could not start: {exc}") from None
         waited = 0.0
         status = str(job.get("status", "queued"))
+        backup_id: str | None = None
         while status not in ("succeeded", "failed", "cancelled"):
             if waited >= timeout_s:
                 raise BackupFailed(f"the backup did not finish within {int(timeout_s)} s")
             clock.sleep(5)
             waited += 5
             try:
-                status = str(self._get(f"/api/jobs/{job_id}").get("status"))
+                seen = self._get(f"/api/deploy/backup/{job_id}")
             except AppUnavailable:
                 continue
+            except AppRefused as exc:
+                raise BackupFailed(f"the backup status was refused: {exc}") from None
+            status = str(seen.get("status"))
+            backup_id = seen.get("backup_id")
+            if status == "failed":
+                raise BackupFailed(f"the backup failed: {seen.get('error') or 'no reason given'}")
         if status != "succeeded":
             raise BackupFailed(f"the backup job ended {status}")
         try:
-            backup_id = str(self._get(f"/api/backups/jobs/{job_id}/result")["backup_id"])
-            verdict = self._post(f"/api/backups/{backup_id}/verify", timeout=timeout_s)
+            if backup_id is None:
+                backup_id = self._get(f"/api/deploy/backup/{job_id}").get("backup_id")
+            if not backup_id:
+                raise KeyError("backup_id")
+            verdict = self._post(f"/api/deploy/backup/{job_id}/verify", timeout=timeout_s)
         except (AppUnavailable, AppRefused, KeyError, TypeError) as exc:
             raise BackupFailed(f"the backup could not be verified: {exc}") from None
         if not verdict.get("ok"):
             problems = "; ".join(verdict.get("problems") or [])[:300]
             raise BackupFailed(f"backup {backup_id} failed verification: {problems}")
-        return backup_id
+        return str(backup_id)
 
 
 def _parse(model, data: Any, what: str):
