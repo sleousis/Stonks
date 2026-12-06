@@ -116,7 +116,9 @@ def _base_lake(lake: Any) -> Any:
 
 
 def _cache(lake: Any, bar_caches: LakeBarCaches | None) -> Any:
-    return (bar_caches or LakeBarCaches()).for_lake(lake)
+    # not ``bar_caches or ...``: an empty LakeBarCaches is falsy (__len__),
+    # and a fresh one per call reloads every series from the lake
+    return (bar_caches if bar_caches is not None else LakeBarCaches()).for_lake(lake)
 
 
 def _fresh_closes(cache: Any, ticker: str, cutoff: datetime, n: int) -> np.ndarray | None:
@@ -156,16 +158,18 @@ def _index_above(cache: Any, index: str, cutoff: datetime) -> bool | None:
 def _breadth(cache: Any, universe: Sequence[str], cutoff: datetime) -> float | None:
     """Share of ``universe`` closing above its 50 day EMA, over the names
     with enough fresh bars; ``None`` when none has."""
-    above = counted = 0
+    closes: list[np.ndarray] = []
     for ticker in dict.fromkeys(universe):
         if not is_fresh(cache, ticker, cutoff):
             continue
-        closes = cache.last_n_closes(ticker, Interval.DAY_1, cutoff, _BREADTH_BARS)
-        if len(closes) < _BREADTH_MIN_BARS:
-            continue
-        series = pd.Series(np.asarray(closes, dtype=float))
-        ema = series.ewm(span=BREADTH_EMA, adjust=False).mean()
-        last, avg = float(series.iloc[-1]), float(ema.iloc[-1])
+        values = np.asarray(
+            cache.last_n_closes(ticker, Interval.DAY_1, cutoff, _BREADTH_BARS), dtype=float
+        )
+        if len(values) >= _BREADTH_MIN_BARS:
+            closes.append(values)
+    above = counted = 0
+    for values, avg in zip(closes, _ema_last(closes, BREADTH_EMA).tolist(), strict=True):
+        last = float(values[-1])
         if not (np.isfinite(last) and np.isfinite(avg)):
             continue
         counted += 1
@@ -174,6 +178,38 @@ def _breadth(cache: Any, universe: Sequence[str], cutoff: datetime) -> float | N
         _warn_once("breadth_unavailable", names=len(universe))
         return None
     return above / counted
+
+
+def _ema_last(series: Sequence[np.ndarray], span: int) -> np.ndarray:
+    """The last value of ``pd.Series(s).ewm(span=span, adjust=False).mean()``
+    for each of ``series``, bit for bit, run on all of them at once: the
+    same steps as pandas' EWM (``alpha = 1 / (1 + com)``, a missing value
+    ages the weight, a value equal to the average keeps it), one numpy
+    operation per bar for every name instead of one pandas call per name.
+    Shorter series are padded in front with NaN, which pandas treats as
+    the series starting later."""
+    if not series:
+        return np.array([], dtype=float)
+    width = max(len(s) for s in series)
+    rows = np.full((len(series), width), np.nan)
+    for r, values in enumerate(series):
+        if len(values):
+            rows[r, width - len(values) :] = values
+    alpha = 1.0 / (1.0 + (span - 1) / 2.0)
+    old_factor = 1.0 - alpha
+    weighted = rows[:, 0].copy()
+    old = np.ones(len(series))
+    with np.errstate(invalid="ignore"):
+        for i in range(1, width):
+            cur = rows[:, i]
+            seen = cur == cur
+            have = weighted == weighted
+            old = np.where(have, old * old_factor, old)
+            moved = have & seen & (weighted != cur)
+            blended = np.where(moved, (old * weighted + alpha * cur) / (old + alpha), weighted)
+            old = np.where(have & seen, 1.0, old)
+            weighted = np.where(~have & seen, cur, blended)
+    return weighted
 
 
 def _vix(cache: Any, vix_ticker: str, cutoff: datetime) -> float | None:

@@ -1,4 +1,8 @@
-"""Known ticker changes for index histories, bundled with Stonks.
+"""CURATED SEED: known ticker changes for index histories, bundled with Stonks.
+
+This list is written by hand, not fetched. Vendor rows and rows an
+operator adds live in the lake's ``symbol_changes`` table (migration
+028); the resolver reads both.
 
 An index history names a member by the symbol it had then. The vendor
 keeps a renamed company's whole history under its new symbol, and a
@@ -21,6 +25,9 @@ from datetime import date
 US_SYMBOL_CHANGES: tuple[tuple[str, str, date], ...] = (
     # ACE bought Chubb and took its name and symbol
     ("ACE.US", "CB.US", date(2016, 1, 15)),
+    # so before that day CB named the old Chubb Corp, whose history is not
+    # under CB.US (that is ACE's); the vendor keeps such history as _old
+    ("CB.US", "CB_old.US", date(2016, 1, 15)),
     # McGraw Hill Financial became S&P Global
     ("MHFI.US", "SPGI.US", date(2016, 4, 28)),
     # Priceline Group became Booking Holdings
@@ -34,4 +41,15 @@ US_SYMBOL_CHANGES: tuple[tuple[str, str, date], ...] = (
     ("FB.US", "META.US", date(2022, 6, 9)),
     # Everest Re Group became Everest Group
     ("RE.US", "EG.US", date(2023, 7, 10)),
+    # Found in the S&P 500 prep of 2026-12 (members whose key now holds a
+    # later company or nothing); dates as the index history records them.
+    # Northeast Utilities became Eversource Energy
+    ("NU.US", "ES.US", date(2015, 2, 19)),
+    # Under Armour: class A moved from UA to UAA, class C from UA-C to UA
+    ("UA.US", "UAA.US", date(2016, 12, 7)),
+    ("UA-C.US", "UA.US", date(2016, 12, 7)),
+    # Quintiles IMS became IQVIA (Q later named Qnity Electronics)
+    ("Q.US", "IQV.US", date(2017, 11, 15)),
+    # Welltower moved from HCN to WELL
+    ("HCN.US", "WELL.US", date(2018, 2, 28)),
 )

@@ -1520,6 +1520,42 @@ class DuckDBLake:
             pk=("universe_id", "ticker", "start_date"),
         )
 
+    # ---- symbol changes (migration 028) ---------------------------------------
+
+    _SYMBOL_CHANGE_COLS = ("old_symbol", "new_symbol", "valid_from", "valid_to", "source", "note")
+
+    def upsert_symbol_changes(self, df: pd.DataFrame, *, known_at: datetime | None = None) -> int:
+        """Upsert ticker changes keyed on ``(old_symbol, valid_to, source)``
+        (see migration 028). ``valid_from`` and ``note`` are optional
+        columns. ``known_at`` (default now) stamps new rows only: an update
+        keeps the time the row was first seen."""
+        if df.empty:
+            return 0
+        df = df.reindex(columns=list(self._SYMBOL_CHANGE_COLS))
+        df = df.assign(
+            valid_from=[None if pd.isna(d) else pd.Timestamp(d).date() for d in df["valid_from"]],
+            valid_to=[pd.Timestamp(d).date() for d in df["valid_to"]],
+            note=[None if pd.isna(n) else str(n) for n in df["note"]],
+            known_at=known_at or datetime.now(UTC).replace(tzinfo=None),
+        )
+        pk = ("old_symbol", "valid_to", "source")
+        cols = (*self._SYMBOL_CHANGE_COLS, "known_at")
+        with self._registered(_last_per_key(columns(df, cols), pk)):
+            self.con.execute(
+                f"INSERT INTO symbol_changes ({', '.join(cols)}) SELECT {', '.join(cols)} FROM _in "
+                "ON CONFLICT (old_symbol, valid_to, source) DO UPDATE SET "
+                "new_symbol = EXCLUDED.new_symbol, valid_from = EXCLUDED.valid_from, "
+                "note = EXCLUDED.note"
+            )
+        return len(df)
+
+    def get_symbol_changes(self) -> pd.DataFrame:
+        """Every stored ticker change, oldest ``valid_to`` first."""
+        df = self.con.execute(
+            "SELECT * FROM symbol_changes ORDER BY valid_to, old_symbol, source"
+        ).fetchdf()
+        return _dates_to_python(df, ("valid_from", "valid_to"))
+
     def members_as_of(self, universe_id: str, as_of: Any) -> list[str]:
         """Tickers in ``universe_id`` on ``as_of``, sorted."""
         return self.members_between(universe_id, as_of, as_of)

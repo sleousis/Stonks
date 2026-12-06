@@ -32,7 +32,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
@@ -55,12 +55,14 @@ _EARLIEST = date(1900, 1, 1)
 
 @dataclass(frozen=True)
 class SymbolChange:
-    """Before ``effective`` the company traded as ``old``; its history now
-    sits under ``new``."""
+    """Before ``effective`` (from ``valid_from``, or always when it is
+    ``None``) the company traded as ``old``; its history now sits under
+    ``new``."""
 
     old: str
     new: str
     effective: date
+    valid_from: date | None = None
 
 
 class SymbolChangeSource(ABC):
@@ -82,10 +84,37 @@ class StaticSymbolChanges(SymbolChangeSource):
 
 
 class BundledSymbolChanges(StaticSymbolChanges):
-    """The changes shipped with Stonks (:mod:`stonks.universes.symbol_changes`)."""
+    """The curated changes shipped with Stonks
+    (:mod:`stonks.universes.symbol_changes`)."""
 
     def __init__(self) -> None:
         super().__init__(SymbolChange(o, n, d) for o, n, d in US_SYMBOL_CHANGES)
+
+
+def stored_symbol_changes(lake: Any) -> list[SymbolChange]:
+    """The changes in the lake's ``symbol_changes`` table (migration 028):
+    vendor rows and rows an operator added. Empty for a lake without it."""
+    reader = getattr(lake, "get_symbol_changes", None)
+    if not callable(reader):
+        return []
+    frame = cast(pd.DataFrame, reader())
+    out: list[SymbolChange] = []
+    row: Any
+    for row in frame.itertuples(index=False):
+        start = row.valid_from
+        out.append(
+            SymbolChange(
+                str(row.old_symbol),
+                str(row.new_symbol),
+                _as_date(row.valid_to),
+                None if start is None or pd.isna(start) else _as_date(start),
+            )
+        )
+    return out
+
+
+def _as_date(value: Any) -> date:
+    return value if type(value) is date else cast(date, pd.Timestamp(value).date())
 
 
 @dataclass
@@ -127,7 +156,8 @@ def _is_old(ticker: str) -> bool:
 
 class LakeMemberKeyResolver(MemberKeyResolver):
     """Resolves keys against what the lake stores: daily bar series and
-    ``instruments`` ids. See the module doc."""
+    ``instruments`` ids. The symbol changes are those of the source plus
+    the lake's ``symbol_changes`` rows. See the module doc."""
 
     def __init__(self, changes: SymbolChangeSource | None = None) -> None:
         self._changes = changes or BundledSymbolChanges()
@@ -136,27 +166,31 @@ class LakeMemberKeyResolver(MemberKeyResolver):
         self, lake: DuckDBLake, spans: Sequence[MembershipSpan], as_of: date
     ) -> ResolvedMembers:
         by_old: dict[str, list[SymbolChange]] = {}
-        for change in self._changes.changes():
+        for change in [*self._changes.changes(), *stored_symbol_changes(lake)]:
             by_old.setdefault(change.old.casefold(), []).append(change)
         for changes in by_old.values():
             changes.sort(key=lambda c: c.effective)
-        split = [(span.ticker, part) for span in spans for part in _apply_changes(span, by_old, 0)]
+        split = [
+            (span.ticker, part) for span in spans for part in _apply_changes(span, by_old, 0, None)
+        ]
         families = _stored_families(lake, {family(p.ticker) for _, p in split})
         candidates = {
             p.ticker: _candidates(p.ticker, families.get(family(p.ticker), [])) for _, p in split
         }
-        coverage = _coverage(lake, sorted({c for cs in candidates.values() for c in cs}), as_of)
+        coverage = daily_coverage(
+            lake, sorted({c for cs in candidates.values() for c in cs}), as_of
+        )
         # a lake that lists no instrument yet cannot tell an unknown symbol apart
         listed = bool(families) or _lists_instruments(lake)
         out = ResolvedMembers(spans=[])
-        resolved: list[MembershipSpan] = []
+        resolved: list[tuple[MembershipSpan, bool]] = []
         for origin, span in split:
             key, warning = _pick(span, candidates[span.ticker], coverage, as_of, listed=listed)
             if warning:
                 out.warnings.append(warning)
             if key != origin:
                 out.renamed[origin] = key
-            resolved.append(MembershipSpan(key, span.start_date, span.end_date))
+            resolved.append((MembershipSpan(key, span.start_date, span.end_date), key != origin))
         out.spans = _merge(resolved)
         if out.renamed:
             _log.info("universe.member_keys.resolved", renamed=len(out.renamed))
@@ -164,24 +198,43 @@ class LakeMemberKeyResolver(MemberKeyResolver):
 
 
 def _apply_changes(
-    span: MembershipSpan, by_old: dict[str, list[SymbolChange]], hops: int
+    span: MembershipSpan,
+    by_old: dict[str, list[SymbolChange]],
+    hops: int,
+    after: date | None,
 ) -> list[MembershipSpan]:
     """``span`` split at the first symbol change of its key inside it: the
-    part before reads the new key (following that key's own changes), the
-    part after keeps the key."""
+    part of the change's window in the span reads the new key (following
+    that key's own later changes), the rest keeps the key. ``after``: only
+    changes effective after it count (a chain follows the new key's
+    *later* renames; on the change day itself the new key's own change
+    concerns another company, see Under Armour's UA and UA-C)."""
+    floor = span.start_date if after is None else max(span.start_date, after)
     change = next(
-        (c for c in by_old.get(span.ticker.casefold(), []) if c.effective > span.start_date),
+        (
+            c
+            for c in by_old.get(span.ticker.casefold(), [])
+            if c.effective > floor
+            and (c.valid_from is None or span.end_date is None or c.valid_from < span.end_date)
+        ),
         None,
     )
     if change is None or hops >= _MAX_HOPS:
         return [span]
     end = span.end_date
+    begin = span.start_date
+    parts: list[MembershipSpan] = []
+    if change.valid_from is not None and change.valid_from > begin:
+        parts.append(MembershipSpan(span.ticker, begin, change.valid_from))
+        begin = change.valid_from
     crosses = end is None or change.effective < end
     cut = change.effective if crosses else end
-    parts = _apply_changes(MembershipSpan(change.new, span.start_date, cut), by_old, hops + 1)
+    parts += _apply_changes(
+        MembershipSpan(change.new, begin, cut), by_old, hops + 1, change.effective
+    )
     if crosses:
         parts += _apply_changes(
-            MembershipSpan(span.ticker, change.effective, end), by_old, hops + 1
+            MembershipSpan(span.ticker, change.effective, end), by_old, hops + 1, None
         )
     return parts
 
@@ -225,7 +278,7 @@ def _candidates(ticker: str, stored: list[str]) -> list[str]:
     return same + [k for k in stored if _is_old(k)]
 
 
-def _coverage(lake: DuckDBLake, keys: list[str], as_of: date) -> dict[str, tuple[date, date]]:
+def daily_coverage(lake: DuckDBLake, keys: list[str], as_of: date) -> dict[str, tuple[date, date]]:
     """``{key: (first daily bar, last daily bar)}`` for keys with bars."""
     if not keys:
         return {}
@@ -294,20 +347,26 @@ def _pick(
     )
 
 
-def _merge(spans: list[MembershipSpan]) -> list[MembershipSpan]:
-    """Spans of one key that overlap or touch, joined."""
+def _merge(spans: list[tuple[MembershipSpan, bool]]) -> list[MembershipSpan]:
+    """Spans of one key that overlap or touch, joined when one of them was
+    renamed (the flag): the parts of a renamed history and the key's own
+    spans become one. Two spans the index lists under the key itself stay
+    apart, so a reused symbol's spans (old Fox, new Fox) are judged
+    alone."""
     out: list[MembershipSpan] = []
-    by_key: dict[str, list[MembershipSpan]] = {}
-    for span in spans:
-        by_key.setdefault(span.ticker, []).append(span)
+    by_key: dict[str, list[tuple[MembershipSpan, bool]]] = {}
+    for span, renamed in spans:
+        by_key.setdefault(span.ticker, []).append((span, renamed))
     for key, group in by_key.items():
-        group.sort(key=lambda s: s.start_date)
-        start, end = group[0].start_date, group[0].end_date
-        for span in group[1:]:
-            if end is None or span.start_date <= end:
+        group.sort(key=lambda sr: sr[0].start_date)
+        first, renamed = group[0]
+        start, end = first.start_date, first.end_date
+        for span, span_renamed in group[1:]:
+            if (renamed or span_renamed) and (end is None or span.start_date <= end):
                 end = None if end is None or span.end_date is None else max(end, span.end_date)
+                renamed = True
                 continue
             out.append(MembershipSpan(key, start, end))
-            start, end = span.start_date, span.end_date
+            start, end, renamed = span.start_date, span.end_date, span_renamed
         out.append(MembershipSpan(key, start, end))
     return out

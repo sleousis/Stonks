@@ -115,6 +115,9 @@ that day. Buys of any other ticker are dropped, and a holding that is no
 longer a member is sold in full (client id ``universe:<bar>:<ticker>:sell``).
 A universe ticker with no span in that universe never trades. Without a
 ``universe_id`` every universe ticker trades on every bar, as before.
+A span whose key holds a later company's bars (a reused ticker, see
+``stonks.universes.member_series``) is dropped from the membership, so
+those bars never trade as the member (``BacktestConfig.reused_members``).
 
 Delistings (P14)
 ----------------
@@ -221,6 +224,7 @@ if TYPE_CHECKING:
     from stonks.config import RiskPolicy
     from stonks.portfolio.base import TargetBook
     from stonks.portfolio.pipeline import ConstructionSettings
+    from stonks.universes.member_series import ReusedSpan
 
 _log = get_logger("stonks.backtest.engine")
 
@@ -248,6 +252,11 @@ class BacktestConfig:
     #: Stored universe whose membership spans gate trading (see the module
     #: doc); ``None`` trades every universe ticker on every bar.
     universe_id: str | None = None
+    #: Member spans of ``universe_id`` whose key holds a later company's
+    #: bars (``universes.member_series``), dropped from the membership.
+    #: ``None``: the engine finds them in the lake; the lab finds them once
+    #: per run and passes them here.
+    reused_members: tuple[ReusedSpan, ...] | None = None
     #: The book may hold short positions (see the module doc). The broker
     #: must allow shorts too.
     allow_short: bool = False
@@ -824,6 +833,22 @@ class Backtester:
             spans.setdefault(str(row.ticker), []).append((_as_date(row.start_date), end))
         if not spans:
             _log.warning("universe_membership_empty", universe_id=universe_id)
+            return spans
+        # ``stonks.universes`` imports the ingest and so the config: lazily
+        from stonks.universes.member_series import find_reused, without_reused
+
+        reused = self._config.reused_members
+        if reused is None:
+            reused = tuple(
+                find_reused(self._lake, universe_id, sorted(spans), _as_date(self._config.end))
+            )
+        if reused:
+            _log.warning(
+                "universe_membership.reused_ticker",
+                universe_id=universe_id,
+                tickers=sorted({r.ticker for r in reused}),
+            )
+            spans = without_reused(spans, reused)
         return spans
 
     def _members_on(self, as_of: datetime) -> set[str] | None:

@@ -46,7 +46,9 @@ import pandas as pd
 
 from stonks.core.corporate_actions import CorporateAction, Split
 
-_PRICE_COLS = ("open", "high", "low", "close")
+#: The columns a price factor scales (volume has its own factor).
+PRICE_COLUMNS = ("open", "high", "low", "close")
+_PRICE_COLS = PRICE_COLUMNS
 
 
 @dataclass(frozen=True)

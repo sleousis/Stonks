@@ -23,6 +23,8 @@ Everything else is a warning, and an error with ``strict=True``:
   bias (P14);
 * ``membership_gap``: members of the named universe during the window
   are missing from the dataset (often the delisted ones);
+* ``reused_ticker``: a member's key holds a later company's bars (the
+  symbol was reused), so the backtest drops that member for its span;
 * ``unknown_universe`` (always an error): the named universe has no rows;
 * ``no_delisted``: a window of five years or more with no delisted name;
 * ``zero_costs``: the dataset charges no costs (BL-13);
@@ -158,6 +160,8 @@ def run_preflight(
     _coverage(lake, universe, start, end, interval, _required_history(strategy), add)
     _quality(lake, universe, start, end, interval, add)
     _membership(lake, universe, start, end, universe_id, add)
+    if universe_id is not None and universe_id in lake.universe_ids():
+        _reused(dataset, lake, universe, start, end, universe_id, add)
     _costs_and_benchmark(lake, dataset, universe, add)
     _references(lake, dataset, strategy, universe, add)
 
@@ -381,6 +385,39 @@ def _membership(
             f"a {years:.1f} year window with no delisted name in the universe is "
             "probably survivors only (P14)",
         )
+
+
+def _reused(
+    dataset: Any,
+    lake: Any,
+    universe: list[str],
+    start: date,
+    end: date,
+    universe_id: str,
+    add: Any,
+) -> None:
+    reused = getattr(dataset, "reused_members", None)
+    if reused is None:
+        from stonks.universes.member_series import find_reused
+
+        reused = find_reused(lake, universe_id, universe, end)
+    inside = [
+        r for r in reused if r.start_date <= end and (r.end_date is None or r.end_date > start)
+    ]
+    if not inside:
+        return
+    tickers = sorted({r.ticker for r in inside})
+    shown = "; ".join(r.describe() for r in inside[:_SHOWN])
+    extra = len(inside) - _SHOWN
+    add(
+        "reused_ticker",
+        f"{len(tickers)} members of {universe_id!r} read a ticker whose stored bars start well "
+        "after they joined: the symbol was reused by a later company, so the backtest drops "
+        f"them for those spans: {shown}"
+        + (f" and {extra} more" if extra > 0 else "")
+        + ". Add a symbol change if the member was renamed",
+        tickers=tickers,
+    )
 
 
 def _costs_and_benchmark(lake: Any, dataset: Any, universe: list[str], add: Any) -> None:
