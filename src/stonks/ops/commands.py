@@ -261,7 +261,7 @@ def check_restore_cmd(
 # ---- off the machine (REQ-OPS-BAK-13, REQ-OPS-BAK-17) ----------------------------------
 
 offsite_app = typer.Typer(
-    help="Encrypted backups off the machine ([backup.offsite]): push, list, fetch, drill.",
+    help="Encrypted backups off the machine (\\[backup.offsite]): push, list, fetch, drill.",
     no_args_is_help=True,
 )
 app.add_typer(offsite_app, name="offsite")
