@@ -157,6 +157,17 @@ class ScreenAlertService:
         changing the cadence does not alert about every name again."""
         require(principal, Permission.NOTIFICATIONS_MANAGE)
         now = iso_now()
+        if body.enabled:
+            from stonks.quotas.service import quotas_for
+
+            with self._ctx.state() as state:
+                on = state.sql(
+                    "SELECT 1 FROM screen_alerts WHERE screen_id = ? AND owner_id = ?"
+                    " AND enabled = 1",
+                    [screen_id, principal.user_id],
+                )
+            if not on:
+                quotas_for(self._ctx).check(principal.user_id, "screen_alerts_active")
         with self._ctx.state() as state, state.transaction():
             self._screen(state, principal, screen_id)
             state.execute(

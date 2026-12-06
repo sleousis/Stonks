@@ -640,6 +640,45 @@ max_failures = 5                  # per account, per second factor and per IP
 failure_window_minutes = 15.0
 totp_issuer = "Stonks"
 
+[accounts.signup]
+# Open sign-up (docs/signup.md). Every key here is also editable in the
+# console under System settings, Sign-up and quotas.
+# open: anyone may create an account and use it once the email is confirmed.
+# approval: an admin approves every new account. closed: admins only.
+mode = "open"
+default_role = "viewer"            # viewer or trader; admin is refused
+disposable_email = "block"         # allow | block
+blocked_domains = []
+allowed_domains = []               # when set, only these domains may sign up
+max_new_accounts_per_day = 50      # past it, new accounts wait for an admin
+per_ip_per_hour = 5
+per_ip_per_day = 20
+emails_per_address_per_hour = 3
+emails_per_address_per_day = 10
+verify_link_hours = 24.0
+reset_link_minutes = 30.0
+unverified_days = 7                # unconfirmed accounts are deleted after this
+captcha = "none"                   # none | turnstile | hcaptcha; secret in STONKS_CAPTCHA_SECRET
+captcha_site_key = ""
+notify_admins = "approval_only"    # approval_only | every_account
+terms_version = 1                  # raise a version to make everyone accept again
+privacy_version = 1
+risk_version = 1
+password_screen_online = false     # also ask Have I Been Pwned (network)
+
+[accounts.quotas]
+# Per-person limits. Admins are exempt. Days are UTC. Leave a key out (or
+# set it in the console to empty) for no limit, 0 allows none.
+lab_jobs_per_day = 20
+lab_jobs_running = 2
+vendor_credits_per_day = 1000
+price_alerts_active = 50
+screen_alerts_active = 10
+assistant_messages_per_day = 100
+data_exports_per_day = 1
+portfolios_active = 5              # books not archived; each runs in the daily tick
+subscriptions_active = 20          # strategy follows that are on
+
 [golive]
 # `stonks golive check <id>` limits for a paper-trading period (shadow P&L for
 # shadow strategies, the real simulated portfolio for active ones). Missing

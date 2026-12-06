@@ -328,6 +328,9 @@ class AssistantService:
         require(principal, Permission.READ)
         self._configured()
         conv = self._owned(principal, conversation_id)
+        from stonks.quotas.service import quotas_for
+
+        quotas_for(self._ctx).charge(principal.user_id, "assistant_messages_per_day")
         return self._run(
             principal,
             app,

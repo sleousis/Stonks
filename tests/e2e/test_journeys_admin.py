@@ -66,9 +66,22 @@ def _enrol_at_first_sign_in(v: Visit, person: Person, password: str) -> None:
     page.get_by_role("button", name="Continue").click()
     heading = page.get_by_role("heading", level=1)
     not_now = page.get_by_role("button", name="Not now")
+    accept = page.get_by_role("button", name="Accept and continue")
     expect(heading.or_(not_now).first).to_be_visible()
     if not_now.is_visible():
         not_now.click()
+    # An account an admin made accepts the notices once, at its first sign-in
+    # (open sign-up, 5.8): the consent step comes after the codes.
+    for _ in range(60):
+        if accept.is_visible():
+            notices = page.get_by_role("group", name="Notices to accept")
+            for box in notices.get_by_role("checkbox").all():
+                box.check()
+            accept.click()
+            break
+        if "/login" not in page.url:
+            break
+        page.wait_for_timeout(250)
     expect(page).not_to_have_url(re.compile(r"/login"))
     expect(heading).to_be_visible()
 

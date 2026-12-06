@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { type Params, type RedirectFunction, Router, type Routes } from '@angular/router';
 
 import { adminGuard } from './core/auth/auth.guards';
+import { consentGuard } from './core/auth/consent.guard';
 
 /**
  * A redirect for a page that moved: to `path` with `extra` query values,
@@ -20,7 +21,20 @@ export function movedTo(path: string, extra: Params = {}): RedirectFunction {
  * wraps this list with `protectRoutes()`. Mark a page `data: { public: true }`
  * to skip that, and `bare: true` to show it without the app frame.
  */
-export const routes: Routes = [
+/**
+ * Every app page asks for the current notices first (open sign-up, 5.8):
+ * `protectRoutes()` puts `authGuard` in front, so the order is sign-in,
+ * then consent, then the page's own guards.
+ */
+export function withConsent(list: Routes): Routes {
+  return list.map((route) =>
+    route.data?.['public'] || route.redirectTo !== undefined
+      ? route
+      : { ...route, canActivate: [consentGuard, ...(route.canActivate ?? [])] },
+  );
+}
+
+export const routes: Routes = withConsent([
   // Sign-in and the trader's own pages (S9) --------------------------------
   {
     path: 'login',
@@ -32,6 +46,23 @@ export const routes: Routes = [
     path: 'landing',
     data: { public: true, bare: true },
     loadChildren: () => import('./pages/landing/landing.routes'),
+  },
+  // Open sign-up (docs/design/open-signup.md): create an account, confirm the
+  // email, wait for an admin, reset a password, read the notices.
+  {
+    path: 'signup',
+    data: { public: true, bare: true },
+    loadChildren: () => import('./pages/signup/signup.routes'),
+  },
+  {
+    path: 'password',
+    data: { public: true, bare: true },
+    loadChildren: () => import('./pages/password/password.routes'),
+  },
+  {
+    path: 'legal',
+    data: { public: true, bare: true },
+    loadChildren: () => import('./pages/legal/legal.routes'),
   },
   { path: '', pathMatch: 'full', loadChildren: () => import('./pages/home/home.routes') },
   { path: 'profile', loadChildren: () => import('./pages/profile/profile.routes') },
@@ -150,4 +181,4 @@ export const routes: Routes = [
     title: 'Not found',
     loadComponent: () => import('./pages/not-found.page').then((m) => m.NotFoundPage),
   },
-];
+]);

@@ -91,3 +91,30 @@ class TooManyAttempts(AuthError):
 
 class AuthNotConfigured(ConfigurationError):
     """A secret the auth layer needs (STONKS_API_TOKEN, STONKS_SECRET_KEYS) is missing."""
+
+
+class AccountNotReady(PermissionDenied):
+    """A correct password for an account that may not sign in yet:
+    ``email_unverified`` (the confirmation link was not used) or
+    ``awaiting_approval`` (an admin has not approved it). Raised only after
+    the password matched, so the code tells a stranger nothing."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code  # type: ignore[misc]  # one class, two codes
+        messages = {
+            "email_unverified": "confirm your email first; check your inbox for our link",
+            "awaiting_approval": "your account is waiting for an admin to approve it",
+        }
+        super().__init__(messages.get(code, code))
+
+
+class ConsentRequired(PermissionDenied):
+    """The account has not accepted the current terms, privacy notice or
+    risk notice. Every unsafe request except consent, sign-out, data export
+    and account deletion is refused until it does."""
+
+    code = "consent_required"
+
+    def __init__(self, kinds: list[str]) -> None:
+        super().__init__("accept the updated " + ", ".join(kinds) + " to continue")
+        self.kinds = list(kinds)

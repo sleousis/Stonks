@@ -16,3 +16,5 @@ export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = ['succeeded', 'failed
 
 /** An account a broker connection found (the connections flavour of BrokerAccountView). */
 export type { StonksAppConnectionsBrokerAccountView as ConnectedAccountView } from './generated/types.gen';
+// Two VerifyView models (backups, email confirm): the backups one keeps the short name.
+export type { StonksAppBackupsVerifyView as VerifyView } from './generated/types.gen';

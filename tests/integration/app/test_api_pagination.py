@@ -30,6 +30,9 @@ CATALOGS = {
     "/api/options/structures",
     "/api/statement-imports/presets",
     "/api/market/indices",
+    # One row per quota kind and per notice: set by the code, not by use.
+    "/api/account/quotas",
+    "/api/auth/consents",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

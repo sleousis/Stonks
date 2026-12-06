@@ -417,6 +417,7 @@ class StudioService:
                 BacktestRequest(strategy=ref, **request.model_dump()), owner_id=owner_id
             )
         loaded = self._checked_code(draft)
+        self._lab.check_lab_quota(owner_id)
         return self._runner.submit(
             STUDIO_BACKTEST_JOB,
             {
@@ -434,6 +435,7 @@ class StudioService:
     ) -> Job:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
+        self._lab.check_lab_quota(owner_id)
         if request.registers and draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"

@@ -1,0 +1,133 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+.signups-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+
+  h2 {
+    font-size: var(--text-section);
+    font-weight: var(--weight-bold);
+  }
+
+  p {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+}
+
+.callout {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+// One row per account: who and state, the three dates, then the actions.
+// Pending rows carry the warning tone on the whole row, never a side bar.
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 2fr) auto;
+  grid-template-areas: 'who state facts actions';
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--rule);
+
+  &[data-pending] {
+    background: var(--warn-soft);
+  }
+
+  @include bp.below-desktop {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'who state'
+      'facts facts'
+      'actions actions';
+  }
+}
+
+.who {
+  grid-area: who;
+  display: grid;
+  min-width: 0;
+
+  .name {
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .email {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+}
+
+.state {
+  grid-area: state;
+}
+
+.facts {
+  grid-area: facts;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+
+  dt {
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @include bp.phone {
+    grid-template-columns: minmax(0, 1fr);
+
+    div {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+  }
+}
+
+.actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+
+  .btn {
+    min-height: var(--touch-min);
+  }
+
+  @include bp.below-desktop {
+    justify-content: flex-start;
+  }
+
+  @include bp.phone {
+    .btn {
+      flex: 1 1 0;
+    }
+  }
+}

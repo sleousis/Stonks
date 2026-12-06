@@ -50,7 +50,7 @@ def list_portfolios(
     status_code=201,
     response_model=PortfolioSummaryView,
     operation_id="createPortfolio",
-    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+    dependencies=needs(Permission.PAPER_MANAGE),
 )
 def create_portfolio(
     body: PortfolioCreate, services: ServicesDep, principal: PrincipalDep
@@ -65,7 +65,7 @@ def create_portfolio(
     "/{portfolio_id}",
     response_model=PortfolioSummaryView,
     operation_id="renamePortfolio",
-    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+    dependencies=needs(Permission.PAPER_MANAGE),
 )
 def rename_portfolio(
     portfolio_id: PortfolioId,
@@ -73,7 +73,8 @@ def rename_portfolio(
     services: ServicesDep,
     principal: PrincipalDep,
 ) -> PortfolioSummaryView:
-    """Rename one of your portfolios (404 when it isn't yours)."""
+    """Rename one of your portfolios (404 when it isn't yours). A broker
+    portfolio needs the trader role."""
     return services.portfolio.rename(principal, portfolio_id, body)
 
 
@@ -109,13 +110,15 @@ def list_subscriptions(
     status_code=201,
     response_model=SubscriptionView,
     operation_id="subscribe",
-    dependencies=needs(Permission.PORTFOLIO_TRADE),
+    dependencies=needs(Permission.PAPER_MANAGE),
 )
 def subscribe(
     body: SubscribeRequest, services: ServicesDep, principal: PrincipalDep
 ) -> SubscriptionView:
     """Follow a strategy: ``notify`` (signals only) or ``paper`` on one of
-    your portfolios. ``auto`` is never the starting mode (409)."""
+    your portfolios. ``auto`` is never the starting mode (409). Every role
+    may follow in notify or paper mode on a simulated portfolio; a broker
+    portfolio or ``approve`` needs the trader role."""
     return services.subscriptions.subscribe(principal, body)
 
 
@@ -123,7 +126,7 @@ def subscribe(
     "/{subscription_id}",
     response_model=SubscriptionView,
     operation_id="updateSubscription",
-    dependencies=needs(Permission.PORTFOLIO_TRADE),
+    dependencies=needs(Permission.PAPER_MANAGE),
 )
 def update_subscription(
     subscription_id: SubscriptionId,

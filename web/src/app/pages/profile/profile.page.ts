@@ -24,6 +24,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { ProfileDisplay } from './profile-display';
+import { YourData } from './your-data';
 
 interface ScopeOption {
   value: ApiScope;
@@ -44,6 +45,12 @@ const SCOPES: readonly ScopeOption[] = [
     roles: ['viewer', 'trader', 'admin'],
   },
   {
+    value: 'paper',
+    label: 'Paper',
+    help: 'Open paper portfolios and follow strategies on paper. No money moves.',
+    roles: ['viewer', 'trader', 'admin'],
+  },
+  {
     value: 'trade',
     label: 'Trade',
     help: 'Change modes and place orders. Asks for a code.',
@@ -58,6 +65,9 @@ const SCOPES: readonly ScopeOption[] = [
     roles: ADMINS,
   },
 ];
+
+/** The scopes shown up front; the rest fold under More permissions (F44). */
+const MAIN_SCOPES: readonly ApiScope[] = ['read', 'paper', 'trade'];
 
 const EXPIRY: readonly { days: number | null; label: string }[] = [
   { days: 30, label: '30 days' },
@@ -90,6 +100,7 @@ const ROLE_LABELS: Record<string, string> = {
     EmptyState,
     ErrorState,
     ProfileDisplay,
+    YourData,
   ],
   templateUrl: './profile.page.html',
   styleUrl: './profile.page.scss',
@@ -131,6 +142,8 @@ export class ProfilePage {
     ...(this.me() ? [{ id: 'security', label: 'Security' }] : []),
     { id: 'display', label: 'Display' },
     { id: 'tokens', label: 'API tokens' },
+    // Export and deletion are browser-session actions with a fresh code (open sign-up, 5.11).
+    ...(this.me() && this.viaSession() ? [{ id: 'data', label: 'Your data' }] : []),
   ]);
   /** The section in view, marked in the list. */
   protected readonly active = signal('account');
@@ -175,13 +188,13 @@ export class ProfilePage {
     const role = this.session.role();
     return SCOPES.filter((s) => role !== null && s.roles.includes(role));
   });
-  /** Read and Trade, shown up front (F44). */
+  /** Read, Paper and Trade, shown up front (F44). */
   protected readonly mainScopes = computed(() =>
-    this.scopes().filter((s) => s.value === 'read' || s.value === 'trade'),
+    this.scopes().filter((s) => MAIN_SCOPES.includes(s.value)),
   );
   /** Lab, and for admins Admin and Lab worker, under More permissions (F44). */
   protected readonly moreScopes = computed(() =>
-    this.scopes().filter((s) => s.value !== 'read' && s.value !== 'trade'),
+    this.scopes().filter((s) => !MAIN_SCOPES.includes(s.value)),
   );
 
   /** The password and token forms open from a secondary button (F48). */
@@ -244,6 +257,7 @@ export class ProfilePage {
   protected readonly tokenForm = this.fb.group({
     name: ['', [Validators.required, Validators.maxLength(100)]],
     read: [true],
+    paper: [false],
     trade: [false],
     lab: [false],
     admin: [false],
