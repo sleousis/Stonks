@@ -216,6 +216,7 @@ MERGE_RULES: dict[str, dict[str, Callable[[Any, Any], Any]]] = {
         "max_amihud": _min_optional,
     },
     "circuit_breaker": {
+        "max_day_loss": _min_optional,
         "max_month_loss": _min_optional,
         "max_week_loss": _min_optional,
         "max_drawdown_halt": _min_optional,
