@@ -28,7 +28,7 @@ uv run pytest -m e2e tests/e2e
 
 Add `--headed` to watch the browser, or `--slowmo 300` to slow it down. Run one journey with `-k`, for example `-k "kill_switch and phone"`.
 
-The e2e tests run one after another on one server. Do not add `-n`.
+To run the journeys in parallel, add `-n 2 --dist loadgroup`. Each xdist worker builds its own stack: its own temp folder, stores, seeded people and free port. `tests/e2e/conftest.py` puts each journey in the group `<file>::<viewport>`, and `--dist loadgroup` runs a group on one worker, in order. So a file's desktop and phone journeys may run on different stacks: never let one viewport rely on state the other left. Keep each worker count low on a small machine: every worker runs a server and a browser.
 
 ## What the suite starts
 
@@ -98,7 +98,7 @@ Each journey also checks:
 
 ## When a test fails
 
-Traces, the axe report and the server log land in `test-results/`. Open a trace with:
+Traces, the axe report and the server log land in `test-results/`. Under xdist the report and log names carry the worker, for example `axe-report-gw0.json` and `server-gw0.log`. Open a trace with:
 
 ```bash
 uv run playwright show-trace test-results/<test>/trace-0.zip
@@ -178,12 +178,14 @@ The long run prints one line, for example `62 sessions, 62 ticks, 61 orders, 61 
 
 ## In CI
 
-`.github/workflows/e2e.yml` runs the journeys in 4 parallel shards. Each shard builds the console, caches the Playwright browsers, starts its own stack and runs its share of the files headless in Chromium. When a shard fails it uploads its `test-results/` as `e2e-results-shard-N`.
+`.github/workflows/e2e.yml` builds the console once in the job `console` and uploads `web/dist`. It then runs the journeys in 4 parallel shards. Each shard downloads the built console, caches the Playwright browsers and runs its share of the files headless in Chromium with 3 xdist workers (`-n 3 --dist loadgroup`), each worker on its own stack. Each shard uploads its junit report as `junit-e2e-N`. When a shard fails it also uploads its `test-results/` as `e2e-results-shard-N`.
 
-`tools/ci_shards.py` makes the split, the same one the unit shards use. It works by file and is deterministic: the largest files go first, each to the shard with the fewest bytes so far. A new `tests/e2e/test_*.py` file joins a shard on its own, with no list to edit. So keep each journey file self-contained: never rely on state another file left on the stack. See a shard's files with:
+`tools/ci_shards.py` makes the split, the same one the unit shards use. It works by file and is deterministic: it balances the files by their measured time in `tools/test_durations.json`, longest first. A new `tests/e2e/test_*.py` file joins a shard on its own, with no list to edit. So keep each journey file self-contained: never rely on state another file left on the stack. See a shard's files with:
 
 ```bash
 uv run python -m tools.ci_shards 2 4 tests/e2e
 ```
 
-The job `e2e` waits for every shard and fails if any shard failed. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count, edit the `shard` list and `E2E_SHARDS` together.
+A pull request that only changes docs (files under `docs/` or `*.md`) skips the console and the shards. A push to main always runs them.
+
+The job `e2e` waits for every shard and fails if any shard failed. It passes when a docs-only change skipped the shards. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count, edit the `shard` list and `E2E_SHARDS` together.

@@ -16,6 +16,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -142,6 +143,38 @@ def create_app(
     return app
 
 
+def _component_schema(model: type[BaseModel], schemas: dict[str, Any]) -> dict[str, Any]:
+    """``model``'s response schema as a component: its nested models point at
+    the components FastAPI already made (the ``-Output`` twin when a model is
+    also a request body), and any it did not make are added, so every
+    ``$ref`` resolves and no ``$defs`` stay nested."""
+    schema = model.model_json_schema(
+        ref_template="#/components/schemas/{model}", mode="serialization"
+    )
+    defs: dict[str, Any] = schema.pop("$defs", {})
+    prefix = "#/components/schemas/"
+
+    def target(name: str) -> str:
+        if name not in schemas and f"{name}-Output" in schemas:
+            return f"{name}-Output"
+        return name
+
+    def relink(node: Any) -> Any:
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith(prefix):
+                return {**node, "$ref": prefix + target(ref[len(prefix) :])}
+            return {key: relink(value) for key, value in node.items()}
+        if isinstance(node, list):
+            return [relink(value) for value in node]
+        return node
+
+    for name, sub in defs.items():
+        if target(name) not in schemas:
+            schemas[name] = relink(sub)
+    return relink(schema)
+
+
 def _install_openapi_postprocessing(app: FastAPI) -> None:
     """Error responses are ``application/problem+json`` whatever the route's
     success media type, and the SSE route's ``data`` payload is typed as
@@ -154,9 +187,7 @@ def _install_openapi_postprocessing(app: FastAPI) -> None:
         spec = base_openapi()
         problem_ref = {"$ref": "#/components/schemas/ProblemDetails"}
         schemas = spec.setdefault("components", {}).setdefault("schemas", {})
-        schemas["JobEvent"] = JobEvent.model_json_schema(
-            ref_template="#/components/schemas/{model}"
-        )
+        schemas["JobEvent"] = _component_schema(JobEvent, schemas)
         for item in spec.get("paths", {}).values():
             for op in item.values():
                 for code, resp in op.get("responses", {}).items():

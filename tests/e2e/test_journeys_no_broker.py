@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.conftest import RESULTS_DIR, Visit
+from tests.e2e.conftest import RESULTS_DIR, WORKER_SUFFIX, Visit
 from tests.e2e.fake_telegram import LOG_ENV, read_sent
 from tests.e2e.stack import DEFAULT_DIST, Stack, build_stack, start_server, stop_server
 from tests.e2e.test_journeys import fill_status_dialog
@@ -71,7 +71,9 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         stop_server(built)
         if built.log_path is not None:
             RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-            (RESULTS_DIR / "server-no-broker.log").write_bytes(built.log_path.read_bytes())
+            (RESULTS_DIR / f"server-no-broker{WORKER_SUFFIX}.log").write_bytes(
+                built.log_path.read_bytes()
+            )
 
 
 def _state(stack: Stack):

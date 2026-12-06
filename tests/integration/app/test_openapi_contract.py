@@ -43,3 +43,31 @@ def test_checked_in_openapi_is_current():
     assert checked_in == json.loads(render_openapi()), (
         "web/openapi.json is stale: run `uv run python -m stonks.api.openapi` and commit it"
     )
+
+
+def test_every_schema_ref_resolves():
+    """A ``$ref`` to a schema the spec does not define makes the generated
+    client skip the type (the job event's progress tree did)."""
+    spec = json.loads(render_openapi())
+    schemas = spec["components"]["schemas"]
+    dangling: set[str] = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            prefix = "#/components/schemas/"
+            if (
+                isinstance(ref, str)
+                and ref.startswith(prefix)
+                and ref[len(prefix) :] not in schemas
+            ):
+                dangling.add(ref)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(spec)
+    assert not dangling, sorted(dangling)
+    assert all("$defs" not in s for s in schemas.values()), "nested $defs in a component"

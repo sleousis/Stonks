@@ -206,4 +206,55 @@ describe('BackfillPage', () => {
       ['Data quality', '/ops/data-quality'],
     ]);
   });
+  it('shows the live progress of the running phase when the server sends it', async () => {
+    const now = new Date().toISOString();
+    await render({
+      ...RUNNING,
+      progress: {
+        root: {
+          key: 'backfill',
+          label: 'Backfill',
+          status: 'running',
+          done: 0,
+          children: [
+            {
+              key: 'prices',
+              label: 'Daily prices',
+              status: 'running',
+              done: 900,
+              total: 1000,
+              unit: 'part',
+              detail: '3,700 of 5,000 calls left',
+              weight: 1,
+            },
+            { key: 'fundamentals', label: 'Fundamentals', status: 'pending', done: 0 },
+          ],
+        },
+        fraction: 0.45,
+        active_path: [
+          {
+            key: 'prices',
+            label: 'Daily prices',
+            done: 900,
+            total: 1000,
+            unit: 'part',
+            detail: '3,700 of 5,000 calls left',
+          },
+        ],
+        updated_at: now,
+        alive_at: now,
+      },
+    } as BackfillStatusView);
+    const live = el.querySelector('.live-section app-live-progress')!;
+    expect(live).not.toBeNull();
+    expect(live.querySelector('.job-line')).toBeNull();
+    expect(live.textContent).toContain('45%');
+    expect(live.textContent).toContain('Daily prices: 900 of 1,000 parts');
+    expect(live.textContent).toContain('3,700 of 5,000 calls left');
+  });
+
+  it('shows no live progress from a server that does not send it', async () => {
+    await render();
+    expect(el.querySelector('app-live-progress')).toBeNull();
+  });
 });

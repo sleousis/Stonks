@@ -835,6 +835,7 @@ export type BackfillStatusView = {
      * Phases
      */
     phases: Array<BackfillPhaseView>;
+    progress?: JobProgressOutput | null;
     request?: BackfillStartRequest | null;
     /**
      * Run In App
@@ -5938,6 +5939,18 @@ export type IntradayStaleDataSettings = {
  */
 export type Job = {
     /**
+     * Alive At
+     */
+    alive_at?: string | null;
+    /**
+     * Cancel Requested
+     */
+    cancel_requested?: boolean;
+    /**
+     * Cancellable
+     */
+    cancellable?: boolean;
+    /**
      * Created At
      */
     created_at: string;
@@ -5949,6 +5962,10 @@ export type Job = {
      * Error Detail
      */
     error_detail?: string | null;
+    /**
+     * Eta Seconds
+     */
+    eta_seconds?: number | null;
     /**
      * Finished At
      */
@@ -5979,10 +5996,15 @@ export type Job = {
      * Progress
      */
     progress: number;
+    progress_tree?: JobProgressOutput | null;
     /**
      * Result
      */
     result?: unknown;
+    /**
+     * Server Time
+     */
+    server_time?: string | null;
     /**
      * Started At
      */
@@ -5991,6 +6013,14 @@ export type Job = {
      * Status
      */
     status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    /**
+     * Steps
+     */
+    steps?: Array<ProgressStep>;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
 };
 
 /**
@@ -6000,9 +6030,25 @@ export type Job = {
  */
 export type JobEvent = {
     /**
+     * Alive At
+     */
+    alive_at?: string | null;
+    /**
+     * Cancel Requested
+     */
+    cancel_requested?: boolean;
+    /**
+     * Cancellable
+     */
+    cancellable?: boolean;
+    /**
      * Error
      */
     error?: string | null;
+    /**
+     * Eta Seconds
+     */
+    eta_seconds?: number | null;
     /**
      * Job Id
      */
@@ -6015,14 +6061,101 @@ export type JobEvent = {
      * Progress
      */
     progress: number;
+    progress_tree?: JobProgressOutput | null;
     /**
      * Reason
      */
     reason?: 'timeout' | 'untracked' | null;
     /**
+     * Server Time
+     */
+    server_time?: string | null;
+    /**
      * Status
      */
     status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    /**
+     * Steps
+     */
+    steps?: Array<ProgressStep>;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+};
+
+/**
+ * JobProgress
+ *
+ * A job's progress tree (docs/design/live-progress.md, section 2.1).
+ */
+export type JobProgressInput = {
+    /**
+     * Active Path
+     */
+    active_path?: Array<ProgressStep>;
+    /**
+     * Alive At
+     */
+    alive_at?: string | null;
+    /**
+     * Eta Basis
+     */
+    eta_basis?: 'step' | 'rough' | null;
+    /**
+     * Eta Seconds
+     */
+    eta_seconds?: number | null;
+    /**
+     * Fraction
+     */
+    fraction?: number;
+    root: ProgressNodeInput;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+    /**
+     * Version
+     */
+    version?: number;
+};
+
+/**
+ * JobProgress
+ *
+ * A job's progress tree (docs/design/live-progress.md, section 2.1).
+ */
+export type JobProgressOutput = {
+    /**
+     * Active Path
+     */
+    active_path?: Array<ProgressStep>;
+    /**
+     * Alive At
+     */
+    alive_at?: string | null;
+    /**
+     * Eta Basis
+     */
+    eta_basis?: 'step' | 'rough' | null;
+    /**
+     * Eta Seconds
+     */
+    eta_seconds?: number | null;
+    /**
+     * Fraction
+     */
+    fraction?: number;
+    root: ProgressNodeOutput;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+    /**
+     * Version
+     */
+    version?: number;
 };
 
 /**
@@ -6571,6 +6704,36 @@ export type LabRunRequest = {
 };
 
 /**
+ * LabRunTrials
+ */
+export type LabRunTrials = {
+    /**
+     * Best Index
+     */
+    best_index?: number | null;
+    /**
+     * Job Id
+     */
+    job_id: string;
+    /**
+     * Run Id
+     */
+    run_id?: string | null;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    /**
+     * Total Planned
+     */
+    total_planned?: number | null;
+    /**
+     * Trials
+     */
+    trials?: Array<LabTrialView>;
+};
+
+/**
  * LabRunView
  */
 export type LabRunView = {
@@ -6627,6 +6790,44 @@ export type LabRunView = {
      * Verdict
      */
     verdict: 'pass' | 'fail';
+};
+
+/**
+ * LabTrialView
+ */
+export type LabTrialView = {
+    /**
+     * Finish Order
+     */
+    finish_order?: number | null;
+    /**
+     * N Bars
+     */
+    n_bars?: number | null;
+    /**
+     * Params
+     */
+    params: {
+        [key: string]: unknown;
+    };
+    /**
+     * Score
+     *
+     * Objective score, null for a failed trial.
+     */
+    score: number | null;
+    /**
+     * Seed
+     */
+    seed?: number | null;
+    /**
+     * Status
+     */
+    status: 'ok' | 'failed';
+    /**
+     * Trial Index
+     */
+    trial_index: number;
 };
 
 /**
@@ -12555,6 +12756,190 @@ export type ProblemDetails = {
      * Type
      */
     type?: string;
+};
+
+/**
+ * ProgressNode
+ *
+ * A step of a job's progress tree, with its children in plan order.
+ */
+export type ProgressNodeInput = {
+    /**
+     * Children
+     */
+    children?: Array<ProgressNodeInput>;
+    /**
+     * Detail
+     */
+    detail?: string | null;
+    /**
+     * Done
+     */
+    done?: number;
+    /**
+     * Eta Seconds
+     */
+    eta_seconds?: number | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+    /**
+     * Fraction
+     */
+    fraction?: number;
+    /**
+     * Hidden Done
+     */
+    hidden_done?: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'skipped';
+    /**
+     * Total
+     */
+    total?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+    /**
+     * Weight
+     */
+    weight?: number;
+};
+
+/**
+ * ProgressNode
+ *
+ * A step of a job's progress tree, with its children in plan order.
+ */
+export type ProgressNodeOutput = {
+    /**
+     * Children
+     */
+    children?: Array<ProgressNodeOutput>;
+    /**
+     * Detail
+     */
+    detail?: string | null;
+    /**
+     * Done
+     */
+    done?: number;
+    /**
+     * Eta Seconds
+     */
+    eta_seconds?: number | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+    /**
+     * Fraction
+     */
+    fraction?: number;
+    /**
+     * Hidden Done
+     */
+    hidden_done?: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'skipped';
+    /**
+     * Total
+     */
+    total?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+    /**
+     * Weight
+     */
+    weight?: number;
+};
+
+/**
+ * ProgressStep
+ *
+ * One running step on the active path (task, step, sub-step, ...).
+ */
+export type ProgressStep = {
+    /**
+     * Detail
+     */
+    detail?: string | null;
+    /**
+     * Done
+     */
+    done?: number;
+    /**
+     * Eta Seconds
+     */
+    eta_seconds?: number | null;
+    /**
+     * Fraction
+     */
+    fraction?: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Status
+     */
+    status?: 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'skipped';
+    /**
+     * Total
+     */
+    total?: number | null;
+    /**
+     * Unit
+     */
+    unit?: string | null;
 };
 
 /**
@@ -18831,6 +19216,7 @@ export type WorkerHeartbeat = {
      * Progress
      */
     progress?: number;
+    progress_tree?: JobProgressInput | null;
     /**
      * Worker Id
      */
@@ -25417,6 +25803,52 @@ export type GetLabRunResultResponses = {
 };
 
 export type GetLabRunResultResponse = GetLabRunResultResponses[keyof GetLabRunResultResponses];
+
+export type GetLabRunTrialsData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/lab/runs/{job_id}/trials';
+};
+
+export type GetLabRunTrialsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLabRunTrialsError = GetLabRunTrialsErrors[keyof GetLabRunTrialsErrors];
+
+export type GetLabRunTrialsResponses = {
+    /**
+     * Successful Response
+     */
+    200: LabRunTrials;
+};
+
+export type GetLabRunTrialsResponse = GetLabRunTrialsResponses[keyof GetLabRunTrialsResponses];
 
 export type StartSignalIcData = {
     body: SignalIcRequest;

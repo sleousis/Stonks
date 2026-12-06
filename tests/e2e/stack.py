@@ -392,7 +392,24 @@ def _server_env(stack: Stack) -> dict[str, str]:
 
 
 def start_server(stack: Stack, *, port: int | None = None, timeout: float = 60.0) -> Stack:
-    port = port or free_port()
+    """Start ``stonks serve`` and wait for ``/api/health``. With no ``port``
+    it picks a free one, and picks again if the server could not bind it:
+    parallel xdist workers each pick a port, and two picks can race."""
+    attempts = 1 if port is not None else 3
+    for attempt in range(attempts):
+        try:
+            return _start_server_once(stack, port or free_port(), timeout)
+        except _PortTaken:
+            if attempt == attempts - 1:
+                raise
+    raise AssertionError("unreachable")
+
+
+class _PortTaken(RuntimeError):
+    pass
+
+
+def _start_server_once(stack: Stack, port: int, timeout: float) -> Stack:
     stack.log_path = stack.root / "server.log"
     log = open(stack.log_path, "wb")  # noqa: SIM115 - closed with the process
     stack.process = subprocess.Popen(
@@ -406,9 +423,11 @@ def start_server(stack: Stack, *, port: int | None = None, timeout: float = 60.0
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if stack.process.poll() is not None:
-            raise RuntimeError(
-                f"server exited early:\n{stack.log_path.read_text(errors='replace')}"
-            )
+            log.close()
+            text = stack.log_path.read_text(errors="replace")
+            if "address already in use" in text.lower() or "10048" in text:
+                raise _PortTaken(f"port {port} taken:\n{text}")
+            raise RuntimeError(f"server exited early:\n{text}")
         try:
             with urllib.request.urlopen(f"{stack.base_url}/api/health", timeout=2) as resp:
                 if resp.status == 200:

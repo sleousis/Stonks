@@ -317,6 +317,7 @@ Every lab run is a row in `lab_runs` and every trial a row in `lab_trials` (P2).
 - When every trial of the search fails, the run ends as `error` with "Every trial of the search failed". Admins see the first trial error in the run's details. Look there for a missing table or a strategy bug.
 - The run stores the tuner's winner (`best_trial_index`, `best_params_json`), never a heatmap cell, and each trial's seed.
 - `[lab.parallel] max_workers` caps every pool in the run: the tuner, the heatmap and every survival test. Set it to 1 to keep a run in one process.
+- `[lab.parallel] worker_memory_gb` also caps the pool by memory: at most `(machine memory - memory_reserve_gb) / worker_memory_gb` workers, at least one. It is 0 (off) by default. A wide universe runs out of memory before it runs out of cores: one `investments_swing` backtest on the 720 S&P 500 members (2016 to 2023) peaks at about 1.5 GB. On a 31 GB PC that keeps 8 GB free, `worker_memory_gb = 2.0` starts 11 workers.
 
 ## Backups and restore
 

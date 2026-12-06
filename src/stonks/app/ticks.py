@@ -20,6 +20,7 @@ from stonks.app.pagination import Page
 from stonks.app.strategy_names import strategy_title
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.progress import step
 from stonks.core.types import AssetClass
 from stonks.execution.brokers.base import BrokerMode
 from stonks.production.settings_builder import build_tick_runtime
@@ -210,7 +211,9 @@ class TickService:
         return request_universe(self._ctx.settings, lake, request)
 
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> TickResultView:
-        return self.run(TickRequest.model_validate(params))
+        request = TickRequest.model_validate(params)
+        with step("tick", "Trading run", detail=str(request.as_of or "today")):
+            return self.run(request)
 
 
 def request_universe(settings: Any, lake: Any, request: TickRequest) -> list[str]:

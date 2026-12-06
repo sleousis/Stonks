@@ -297,7 +297,15 @@ def _run_fits(
     )
     workers = planned_workers(len(tasks), max_workers=max_workers, settings=parallel)
     if workers <= 1:
-        return run_tasks(_fit_one, tasks, payload=base, max_workers=1, checkpoint=checkpoint)
+        return run_tasks(
+            _fit_one,
+            tasks,
+            payload=base,
+            max_workers=1,
+            checkpoint=checkpoint,
+            label="Retraining",
+            unit="model",
+        )
     extra = sorted({t for task in tasks for t in _task_references(task)})
     with dataset_snapshot(base, extra) as shipped:
         return run_tasks(
@@ -308,6 +316,8 @@ def _run_fits(
             max_workers=workers,
             settings=parallel,
             checkpoint=checkpoint,
+            label="Retraining",
+            unit="model",
         )
 
 

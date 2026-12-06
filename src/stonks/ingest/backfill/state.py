@@ -26,13 +26,13 @@ MAX_CRASHES = 2
 CRASH_ERROR = "the process crashed while writing this unit"
 
 #: The status per phase and status, answered from the covering index
-#: ``ix_backfill_units_summary`` (migration 064, P49).
+#: ``ix_backfill_units_summary`` (migration 065, P49).
 SUMMARY_SQL = (
     "SELECT phase, status, COUNT(*) AS n, SUM(calls) AS calls, SUM(rows) AS rows "
     "FROM backfill_units GROUP BY phase, status"
 )
 #: Units marked in flight, read from the partial index
-#: ``ix_backfill_units_in_flight`` (migration 064, P49).
+#: ``ix_backfill_units_in_flight`` (migration 065, P49).
 IN_FLIGHT_SQL = (
     "SELECT phase, unit_key, crashes FROM backfill_units "
     "WHERE in_flight_at IS NOT NULL ORDER BY phase, unit_key"

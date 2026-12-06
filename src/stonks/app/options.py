@@ -23,6 +23,7 @@ from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.serialize import FiniteFloat, to_jsonable
 from stonks.app.strategies import SurvivalReportView
+from stonks.core.progress import current, plan, step
 from stonks.options.analytics import analyze
 from stonks.options.chain import ChainSnapshot, OptionQuote
 from stonks.options.payoff import MAX_DTE, payoff_structures, structure_payoff
@@ -470,21 +471,22 @@ class OptionsService:
             underlyings=request.underlyings,
             initial_cash=request.cash,
         )
-        if progress is not None:
-            progress.progress(0.1, f"backtesting {request.strategy}")
-        result = OptionsBacktester(cls(params), data, config).run()
+        plan([("backtest", "Backtesting", 5), ("checks", "Running the validation checks", 5)])
+        with step("backtest", "Backtesting", weight=5, detail=request.strategy):
+            result = OptionsBacktester(cls(params), data, config).run()
         reports: list[SurvivalReportView] = []
         if request.validation:
-            if progress is not None:
-                progress.progress(0.5, "running the validation checks")
-            reports = [
-                SurvivalReportView(
-                    test_id=r.test_id, passed=r.passed, metrics=dict(r.metrics), notes=r.notes
-                )
-                for r in validate_option_strategy(
-                    cls, params, data, config, OptionValidationSettings(n_trials=request.trials)
-                )
-            ]
+            with step("checks", "Running the validation checks", weight=5):
+                reports = [
+                    SurvivalReportView(
+                        test_id=r.test_id, passed=r.passed, metrics=dict(r.metrics), notes=r.notes
+                    )
+                    for r in validate_option_strategy(
+                        cls, params, data, config, OptionValidationSettings(n_trials=request.trials)
+                    )
+                ]
+        else:
+            current().child_status("checks", "skipped")
         r = result.report
         verdict: Literal["passed", "failed", "not_run"] = (
             "not_run" if not reports else "passed" if all(x.passed for x in reports) else "failed"

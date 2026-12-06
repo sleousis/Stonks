@@ -120,6 +120,9 @@ class LabRunSpec:
     manifest: dict[str, Any] = field(default_factory=dict)
     #: The research session the run belongs to (roadmap 22.9), else None.
     family: str | None = None
+    #: The job running it, so its trials can be read while it runs
+    #: (docs/design/live-progress.md); None outside a job.
+    job_id: str | None = None
 
 
 @dataclass
@@ -160,8 +163,8 @@ class TrialLedger:
             """
             INSERT INTO lab_runs
                 (id, strategy_class, hypothesis, premortem, tuner, objective, budget, seed,
-                 dataset_json, manifest_json, started_at, family)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 dataset_json, manifest_json, started_at, family, job_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 rid,
@@ -176,6 +179,7 @@ class TrialLedger:
                 _dumps(spec.manifest),
                 _iso_now(),
                 spec.family,
+                spec.job_id,
             ],
         )
         return rid
@@ -372,6 +376,22 @@ class TrialLedger:
     def run(self, run_id: str) -> dict[str, Any] | None:
         rows = self.state.sql("SELECT * FROM lab_runs WHERE id = ?", [run_id])
         return _run_dict(rows[0]) if rows else None
+
+    def run_id_for_job(self, job_id: str) -> str | None:
+        """The ledger run a job started (its latest, should it start two)."""
+        rows = self.state.sql(
+            "SELECT id FROM lab_runs WHERE job_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+            [job_id],
+        )
+        return str(rows[0]["id"]) if rows else None
+
+    def finish_order(self, run_id: str) -> dict[int, int]:
+        """``trial_index -> n``: the order the run's trials were recorded in
+        (1 first). Trials written as they finish keep their finish order."""
+        rows = self.state.sql(
+            "SELECT trial_index FROM lab_trials WHERE run_id = ? ORDER BY rowid", [run_id]
+        )
+        return {int(r["trial_index"]): n for n, r in enumerate(rows, start=1)}
 
     def runs(self, strategy_class: str | None = None) -> list[dict[str, Any]]:
         """Runs, newest first (optionally for one class)."""

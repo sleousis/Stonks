@@ -90,9 +90,10 @@ def test_a_first_test_changes_only_the_strategy_and_the_tickers(browse, stack: S
     assert date.fromisoformat(body["start"]) == _one_year_before(end)
     assert "register_if_passes" not in body and "register_strategy" not in body
 
-    # One polite live region: the start, then the verdict, never a percentage.
+    # The page's polite live region: the start, then the verdict, never a
+    # percentage. The live progress block keeps its own region for steps.
     result = page.locator(".result-panel")
-    live = result.locator("[aria-live]")
+    live = result.locator(".panel-body > [aria-live]")
     expect(live).to_have_count(1)
     expect(live).to_have_attribute("aria-live", "polite")
     expect(live).to_have_text(re.compile(r"Test started|Held up\.|Did not hold up\."))
@@ -101,6 +102,9 @@ def test_a_first_test_changes_only_the_strategy_and_the_tickers(browse, stack: S
     expect(verdict).to_have_text(re.compile(r"^(Held up|Did not hold up)\.$"), timeout=180_000)
     expect(live).to_have_text(re.compile(r"^(Held up|Did not hold up)\. It "))
     assert "%" not in live.inner_text()
+    for region in result.locator("[aria-live]").all():
+        assert region.get_attribute("aria-live") == "polite"
+        assert "%" not in region.inner_text()
     # Focus lands on the verdict heading; a failed verdict leads with the failed tests.
     expect(verdict).to_be_focused()
     expect(result.locator(".best-score")).to_contain_text("Best score on past data (tuned):")

@@ -59,6 +59,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/insights/totals': 'portfolio.totals',
   'GET /api/lab/ledger': 'lab.run',
   'GET /api/lab/ledger/{run_id}': 'lab.run',
+  'GET /api/lab/runs/{job_id}/trials': 'data.read',
   'GET /api/lab/worker/snapshots/{name}': 'lab.worker',
   'GET /api/market/breadth': 'data.read',
   'GET /api/onboarding/system': 'operations.run',

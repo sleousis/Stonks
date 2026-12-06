@@ -25,6 +25,7 @@ from stonks.app.lab import (
     survival_test_catalog,
     tuner_catalog,
 )
+from stonks.app.lab_trials import LabRunTrials, lab_run_trials
 from stonks.app.sweep import SweepRequest, SweepResultView
 from stonks.auth import Permission, require
 from stonks.ingest.ensure import EnsureReport
@@ -79,6 +80,20 @@ def get_lab_run_result(
 ) -> LabRunView:
     """The result of a succeeded lab-run job (409 until it has succeeded)."""
     return services.jobs.typed_result(job_id, LAB_RUN_JOB, LabRunView, principal)
+
+
+@router.get(
+    "/runs/{job_id}/trials",
+    response_model=LabRunTrials,
+    operation_id="getLabRunTrials",
+    dependencies=needs(Permission.READ),
+)
+def get_lab_run_trials(job_id: str, services: ServicesDep, principal: PrincipalDep) -> LabRunTrials:
+    """The trials a lab-run job recorded so far, by trial index, while it
+    runs and after: ``run_id`` is null and the list empty until the run is
+    pre-registered. Another user's job is a 404, like its result."""
+    job = services.jobs.get(job_id, principal)
+    return lab_run_trials(services.context, job)
 
 
 @router.post(

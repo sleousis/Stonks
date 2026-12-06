@@ -63,4 +63,18 @@ describe('LabService', () => {
     (await nextRequest(controller, '/api/lab/ledger/lab_1')).flush({ id: 'lab_1', trials: [] });
     expect((await run).id).toBe('lab_1');
   });
+  it('reads the trials a running lab run has finished so far', async () => {
+    const trials = lab.labRunTrials('job 1');
+    (await nextRequest(controller, '/api/lab/runs/job%201/trials')).flush({
+      run_id: 'lab_1',
+      status: 'running',
+      trials: [{ trial_index: 0, params: { lookback: 20 }, score: 1.2, status: 'ok' }],
+      total_planned: 20,
+      best_index: 0,
+    });
+    const view = await trials;
+    expect(view.run_id).toBe('lab_1');
+    expect(view.trials[0].params).toEqual({ lookback: 20 });
+    expect(view.best_index).toBe(0);
+  });
 });

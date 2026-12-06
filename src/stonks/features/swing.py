@@ -48,7 +48,9 @@ __all__ = [
     "detect_range",
     "ibd_weighted_return",
     "kdj",
+    "kdj_arrays",
     "percentile_ranks",
+    "rolling_extreme",
     "rs_line",
     "trend_template",
     "volume_multiple",
@@ -70,14 +72,45 @@ def kdj(
 
     A bar whose window holds a NaN is NaN and leaves K and D unchanged.
     """
+    k_out, d_out = kdj_arrays(
+        np.asarray(high, dtype=float),
+        np.asarray(low, dtype=float),
+        np.asarray(close, dtype=float),
+        n,
+        m1,
+        m2,
+    )
+    out = pd.DataFrame({"k": k_out, "d": d_out}, index=close.index)
+    out["j"] = 3 * out["k"] - 2 * out["d"]
+    return out
+
+
+def rolling_extreme(values: np.ndarray, n: int, *, highest: bool) -> np.ndarray:
+    """The max (``highest``) or min of each ``n``-bar window ending at each
+    bar, NaN for the first ``n - 1`` bars and for a window holding a NaN:
+    the values of pandas' ``rolling(n).max()`` (or ``min``), which are
+    exact, without its per-call cost."""
+    x = np.asarray(values, dtype=float)
+    out = np.full(len(x), np.nan)
+    if n < 1 or len(x) < n:
+        return out
+    windows = np.lib.stride_tricks.sliding_window_view(x, n)
+    out[n - 1 :] = windows.max(axis=1) if highest else windows.min(axis=1)
+    return out
+
+
+def kdj_arrays(
+    high: np.ndarray, low: np.ndarray, close: np.ndarray, n: int = 9, m1: int = 3, m2: int = 3
+) -> tuple[np.ndarray, np.ndarray]:
+    """K and D of :func:`kdj` as float arrays (J is ``3 * K - 2 * D``)."""
     if n < 1 or m1 < 1 or m2 < 1:
         raise ValueError("n, m1 and m2 must be >= 1")
-    hh = high.rolling(n, min_periods=n).max().to_numpy(dtype=float)
-    ll = low.rolling(n, min_periods=n).min().to_numpy(dtype=float)
-    c = close.to_numpy(dtype=float)
+    hh = rolling_extreme(high, n, highest=True).tolist()
+    ll = rolling_extreme(low, n, highest=False).tolist()
+    c = np.asarray(close, dtype=float).tolist()
     size = len(c)
-    k_out = np.full(size, np.nan)
-    d_out = np.full(size, np.nan)
+    k_out = [math.nan] * size
+    d_out = [math.nan] * size
     k_prev = d_prev = 50.0
     for i in range(size):
         if math.isnan(hh[i]) or math.isnan(ll[i]) or math.isnan(c[i]):
@@ -89,9 +122,7 @@ def kdj(
             d_prev = (1 - 1 / m2) * d_prev + k_prev / m2
         k_out[i] = k_prev
         d_out[i] = d_prev
-    out = pd.DataFrame({"k": k_out, "d": d_out}, index=close.index)
-    out["j"] = 3 * out["k"] - 2 * out["d"]
-    return out
+    return np.array(k_out, dtype=float), np.array(d_out, dtype=float)
 
 
 def bollinger(close: pd.Series, n: int = 20, k: float = 2.0) -> pd.DataFrame:
@@ -231,10 +262,10 @@ class Base:
 
 
 def detect_base(
-    high: pd.Series,
-    low: pd.Series,
-    close: pd.Series,
-    volume: pd.Series,
+    high: pd.Series | np.ndarray,
+    low: pd.Series | np.ndarray,
+    close: pd.Series | np.ndarray,
+    volume: pd.Series | np.ndarray,
     *,
     base_bars: int = 35,
     max_base_depth: float = 0.35,
@@ -247,8 +278,8 @@ def detect_base(
     """
     if base_bars < 3 or len(high) < base_bars or len(low) < base_bars or len(close) < base_bars:
         return None
-    h = high.iloc[-base_bars:].to_numpy(dtype=float)
-    lo = low.iloc[-base_bars:].to_numpy(dtype=float)
+    h = np.asarray(high, dtype=float)[-base_bars:]
+    lo = np.asarray(low, dtype=float)[-base_bars:]
     if np.isnan(h).any() or np.isnan(lo).any():
         return None
     pivot = float(h.max())
@@ -269,7 +300,7 @@ def detect_base(
     contracting = non_increasing and last_depth <= max_last_contraction
     volume_dry = False
     if len(volume) >= 50:
-        vol50 = volume.iloc[-50:].to_numpy(dtype=float)
+        vol50 = np.asarray(volume, dtype=float)[-50:]
         if not np.isnan(vol50).any():
             volume_dry = bool(vol50[-10:].mean() <= vol50.mean())
     return Base(
@@ -296,8 +327,8 @@ class Range:
 
 
 def detect_range(
-    high: pd.Series,
-    low: pd.Series,
+    high: pd.Series | np.ndarray,
+    low: pd.Series | np.ndarray,
     *,
     range_bars: int = 20,
     max_range_height: float = 0.15,
@@ -313,8 +344,8 @@ def detect_range(
     """
     if range_bars < 1 or len(high) < range_bars or len(low) < range_bars:
         return None
-    h = high.iloc[-range_bars:].to_numpy(dtype=float)
-    lo = low.iloc[-range_bars:].to_numpy(dtype=float)
+    h = np.asarray(high, dtype=float)[-range_bars:]
+    lo = np.asarray(low, dtype=float)[-range_bars:]
     if np.isnan(h).any() or np.isnan(lo).any():
         return None
     upper = float(h.max())

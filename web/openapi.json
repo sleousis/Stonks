@@ -1335,6 +1335,16 @@
             "title": "Phases",
             "type": "array"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobProgress-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "request": {
             "anyOf": [
               {
@@ -10904,6 +10914,28 @@
       },
       "Job": {
         "properties": {
+          "alive_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alive At"
+          },
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "cancellable": {
+            "default": false,
+            "title": "Cancellable",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10930,6 +10962,17 @@
               }
             ],
             "title": "Error Detail"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
           },
           "finished_at": {
             "anyOf": [
@@ -10982,8 +11025,30 @@
             "title": "Progress",
             "type": "number"
           },
+          "progress_tree": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobProgress-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "result": {
             "title": "Result"
+          },
+          "server_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Time"
           },
           "started_at": {
             "anyOf": [
@@ -11007,6 +11072,26 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProgressStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -11023,6 +11108,29 @@
       "JobEvent": {
         "description": "One ``data:`` payload of the job event stream.",
         "properties": {
+          "alive_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Alive At"
+          },
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "cancellable": {
+            "default": false,
+            "title": "Cancellable",
+            "type": "boolean"
+          },
           "error": {
             "anyOf": [
               {
@@ -11034,6 +11142,18 @@
             ],
             "default": null,
             "title": "Error"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Eta Seconds"
           },
           "job_id": {
             "title": "Job Id",
@@ -11055,6 +11175,17 @@
             "title": "Progress",
             "type": "number"
           },
+          "progress_tree": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobProgress-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "reason": {
             "anyOf": [
               {
@@ -11071,6 +11202,19 @@
             "default": null,
             "title": "Reason"
           },
+          "server_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Server Time"
+          },
           "status": {
             "enum": [
               "queued",
@@ -11081,6 +11225,27 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProgressStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Updated At"
           }
         },
         "required": [
@@ -11089,6 +11254,168 @@
           "progress"
         ],
         "title": "JobEvent",
+        "type": "object"
+      },
+      "JobProgress-Input": {
+        "description": "A job's progress tree (docs/design/live-progress.md, section 2.1).",
+        "properties": {
+          "active_path": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProgressStep"
+            },
+            "title": "Active Path",
+            "type": "array"
+          },
+          "alive_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alive At"
+          },
+          "eta_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "step",
+                  "rough"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Basis"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "fraction": {
+            "default": 0.0,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "root": {
+            "$ref": "#/components/schemas/ProgressNode-Input"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "root"
+        ],
+        "title": "JobProgress",
+        "type": "object"
+      },
+      "JobProgress-Output": {
+        "description": "A job's progress tree (docs/design/live-progress.md, section 2.1).",
+        "properties": {
+          "active_path": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProgressStep"
+            },
+            "title": "Active Path",
+            "type": "array"
+          },
+          "alive_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alive At"
+          },
+          "eta_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "step",
+                  "rough"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Basis"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "fraction": {
+            "default": 0.0,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "root": {
+            "$ref": "#/components/schemas/ProgressNode-Output"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "root"
+        ],
+        "title": "JobProgress",
         "type": "object"
       },
       "JournalEntryView": {
@@ -12280,6 +12607,72 @@
         "title": "LabRunRequest",
         "type": "object"
       },
+      "LabRunTrials": {
+        "properties": {
+          "best_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Index"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_planned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Planned"
+          },
+          "trials": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LabTrialView"
+            },
+            "title": "Trials",
+            "type": "array"
+          }
+        },
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "LabRunTrials",
+        "type": "object"
+      },
       "LabRunView": {
         "properties": {
           "benchmark": {
@@ -12408,6 +12801,80 @@
           "registered_strategy_id"
         ],
         "title": "LabRunView",
+        "type": "object"
+      },
+      "LabTrialView": {
+        "properties": {
+          "finish_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish Order"
+          },
+          "n_bars": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Bars"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Objective score, null for a failed trial.",
+            "title": "Score"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trial_index": {
+            "title": "Trial Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "trial_index",
+          "params",
+          "score",
+          "status"
+        ],
+        "title": "LabTrialView",
         "type": "object"
       },
       "LastRunTotalsView": {
@@ -22834,6 +23301,384 @@
           "status"
         ],
         "title": "ProblemDetails",
+        "type": "object"
+      },
+      "ProgressNode-Input": {
+        "description": "A step of a job's progress tree, with its children in plan order.",
+        "properties": {
+          "children": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProgressNode-Input"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "done": {
+            "default": 0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "fraction": {
+            "default": 0.0,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "hidden_done": {
+            "default": 0,
+            "title": "Hidden Done",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "cancelled",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "weight": {
+            "default": 1.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "status"
+        ],
+        "title": "ProgressNode",
+        "type": "object"
+      },
+      "ProgressNode-Output": {
+        "description": "A step of a job's progress tree, with its children in plan order.",
+        "properties": {
+          "children": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProgressNode-Output"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "done": {
+            "default": 0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "fraction": {
+            "default": 0.0,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "hidden_done": {
+            "default": 0,
+            "title": "Hidden Done",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "cancelled",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "weight": {
+            "default": 1.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "status"
+        ],
+        "title": "ProgressNode",
+        "type": "object"
+      },
+      "ProgressStep": {
+        "description": "One running step on the active path (task, step, sub-step, ...).",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "done": {
+            "default": 0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "fraction": {
+            "default": 0.0,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "default": "running",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "cancelled",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "ProgressStep",
         "type": "object"
       },
       "PromotionChecklistView": {
@@ -34678,6 +35523,16 @@
             "title": "Progress",
             "type": "number"
           },
+          "progress_tree": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobProgress-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "worker_id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
             "title": "Worker Id",
@@ -45973,7 +46828,7 @@
     },
     "/api/jobs/{job_id}/events": {
       "get": {
-        "description": "Server-sent events with the job's status/progress until it finishes.\n\nEvents: ``status`` on every change, then ``done`` when the job reaches\na terminal status, or ``end`` (with ``reason``) when the stream gives up\nfirst: after ``api.sse_max_stream_seconds``, or when no worker in this\nprocess tracks the job any more. The stream also ends when the client\ndisconnects; the store is polled off the event loop.",
+        "description": "Server-sent events with the job's status/progress until it finishes.\n\nEvents: ``status`` on every change (with the progress tree), ``beat``\nwhen only the heartbeat moved (``alive_at``, no tree), then ``done``\nwhen the job reaches a terminal status, or ``end`` (with ``reason``)\nwhen the stream gives up first: after ``api.sse_max_stream_seconds``,\nor when no worker in this process tracks the job any more. The stream\nalso ends when the client disconnects; the store is polled off the\nevent loop.",
         "operationId": "streamJobEvents",
         "parameters": [
           {
@@ -48331,6 +49186,95 @@
         "tags": [
           "lab"
         ]
+      }
+    },
+    "/api/lab/runs/{job_id}/trials": {
+      "get": {
+        "description": "The trials a lab-run job recorded so far, by trial index, while it\nruns and after: ``run_id`` is null and the list empty until the run is\npre-registered. Another user's job is a 404, like its result.",
+        "operationId": "getLabRunTrials",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabRunTrials"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Lab Run Trials",
+        "tags": [
+          "lab"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/lab/signal-ic": {

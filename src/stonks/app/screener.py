@@ -33,6 +33,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.universes import UniverseCreate, UniverseService, UniverseView
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.progress import step
 from stonks.logging import get_logger
 from stonks.screener import (
     ScreenResult,
@@ -285,11 +286,14 @@ class ScreenerService:
         spec = ScreenSpec.model_validate(params["spec"])
         as_of = date.fromisoformat(params["as_of"])
 
-        def progress(fraction: float, message: str) -> None:
-            ctx.check_cancelled()
-            ctx.progress(fraction, message)
+        with step("screen", "Screening") as screening:
 
-        return self._run(spec, as_of, progress=progress)
+            def progress(fraction: float, message: str) -> None:
+                ctx.check_cancelled()
+                screening.detail(message)
+                ctx.progress(fraction, message)
+
+            return self._run(spec, as_of, progress=progress)
 
     def _run(self, spec: ScreenSpec, as_of: date, progress: Progress | None = None) -> ScreenResult:
         hit = self._cache.get(spec, as_of)

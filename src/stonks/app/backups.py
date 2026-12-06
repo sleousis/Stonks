@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.core.progress import step
 from stonks.ops.backup import (
     BackupError,
     DataPaths,
@@ -154,7 +155,10 @@ class BackupService:
             raise NotFoundError(f"no backup {backup_id!r}") from None
 
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> BackupResultView:
-        return self.run()
+        with step("backup", "Copying the lake and state"):
+            return self.run()
 
     def _handle_restore(self, params: dict[str, Any], ctx: JobContext) -> RestoreResultView:
-        return self.restore(str(params["backup_id"]))
+        backup_id = str(params["backup_id"])
+        with step("restore", "Restoring", detail=backup_id):
+            return self.restore(backup_id)

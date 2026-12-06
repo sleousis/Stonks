@@ -18,6 +18,7 @@ from stonks.features.swing import (
     ibd_weighted_return,
     kdj,
     percentile_ranks,
+    rolling_extreme,
     rs_line,
     trend_template,
     volume_multiple,
@@ -306,3 +307,15 @@ def test_volume_multiple():
     nan = _s([100.0] * 20 + [float("nan")])
     assert volume_multiple(nan) is None
     assert not math.isnan(volume_multiple(_s([1.0] * 3), window=2) or 0.0)
+
+
+@pytest.mark.parametrize("n", [1, 3, 9, 50])
+def test_rolling_extreme_is_pandas_rolling_max_and_min_bit_for_bit(n):
+    rng = np.random.default_rng(7)
+    x = 100 * np.exp(np.cumsum(rng.normal(0, 0.02, 120)))
+    x[[5, 40, 41]] = np.nan
+    series = pd.Series(x)
+    for highest, expected in ((True, series.rolling(n).max()), (False, series.rolling(n).min())):
+        got = rolling_extreme(x, n, highest=highest)
+        assert got.tobytes() == expected.to_numpy(dtype=float).tobytes()
+    assert np.isnan(rolling_extreme(x[:2], 9, highest=True)).all()

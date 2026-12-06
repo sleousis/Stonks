@@ -28,6 +28,11 @@ tuned set right after tuning (:mod:`stonks.lab.heatmap`, 22.5). Every
 cell joins the run's trials before the suite sees the count (P2), the
 winner stays the tuner's (the ledger stores its trial index and params),
 and the plateau report is laid over the map.
+
+Progress (docs/design/live-progress.md, 4.1): the run plans its stages
+(:func:`lab_run_stages`) on the current progress step and reports each one,
+so a job shows "Tuning: trial 7 of 20" instead of one number for hours.
+With a ``job_id`` the ledger row links the job to its trials.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.config import Settings, configured_secrets
+from stonks.core.progress import current, plan, step
 from stonks.core.protocols import (
     Objective,
     Strategy,
@@ -101,9 +107,36 @@ __all__ = [
     "LabRunResult",
     "LabRunner",
     "costs_are_zero",
+    "lab_run_stages",
     "suite_dataset",
     "with_strategy_references",
 ]
+
+
+def lab_run_stages(
+    *,
+    ensure: bool = False,
+    heatmap: bool = False,
+    benchmark: bool = False,
+    register: bool = False,
+) -> list[tuple[str, str, float]]:
+    """A lab run's progress stages ``(key, label, weight)`` in the order
+    they run. Weights are rough shares of the run's time: tuning and the
+    survival suite are nearly all of it. ``benchmark`` and ``register`` are
+    the service's stages after the runner's (``app.lab``)."""
+    stages: list[tuple[str, str, float]] = []
+    if ensure:
+        stages.append(("ensure", "Fetching missing data", 4))
+    stages += [("data", "Loading data", 2), ("preflight", "Checking data", 1)]
+    stages += [("tuning", "Tuning", 45), ("fit", "Fitting the best settings", 2)]
+    if heatmap:
+        stages.append(("heatmap", "Parameter heatmap", 10))
+    stages += [("survival", "Robustness tests", 44), ("verdict", "Deciding the verdict", 1)]
+    if benchmark:
+        stages.append(("benchmark", "Comparing with the benchmark", 1))
+    if register:
+        stages.append(("register", "Putting it on trial", 1))
+    return stages
 
 
 def costs_are_zero(costs: Any) -> bool:
@@ -224,6 +257,7 @@ class LabRunner:
         data_ensurer: Any = None,
         heatmap: HeatmapOptions | None = None,
         parallel: ParallelSettings | None = None,
+        job_id: str | None = None,
     ) -> None:
         """``ledger`` persists runs and trials (``None``: in-memory only);
         ``settings`` feeds the manifest's config hash and default costs.
@@ -232,7 +266,8 @@ class LabRunner:
         warning an error. ``data_ensurer`` (a
         :class:`~stonks.ingest.ensure.DataEnsurer`, opt in) fetches the
         universe's missing bars before the preflight. ``heatmap`` sweeps two
-        parameters after tuning on ``parallel`` workers (module doc)."""
+        parameters after tuning on ``parallel`` workers (module doc).
+        ``job_id`` is the job running the run, stored on its ledger row."""
         self._tuner = tuner
         self._objective = objective
         self._suite = suite
@@ -244,6 +279,7 @@ class LabRunner:
         self._data_ensurer = data_ensurer
         self._heatmap = heatmap
         self._parallel = parallel
+        self._job_id = job_id
 
     def run(
         self,
@@ -270,13 +306,16 @@ class LabRunner:
         if cutoff_issues:
             _log.error("lab.forecast_cutoff", strategy=class_path)
             raise PreflightError(PreflightReport(cutoff_issues))
-        dataset, ensured = prepare_dataset(
-            dataset, ensurer=self._data_ensurer, strategy=strategy_cls
-        )
-        dataset = with_strategy_references(dataset, strategy_cls, fixed_params)
-        preflight, preflight_record = self._run_preflight(
-            strategy_cls, dataset, class_path, fixed_params
-        )
+        plan(lab_run_stages(heatmap=self._heatmap is not None))
+        with step("data", "Loading data", weight=2):
+            dataset, ensured = prepare_dataset(
+                dataset, ensurer=self._data_ensurer, strategy=strategy_cls
+            )
+            dataset = with_strategy_references(dataset, strategy_cls, fixed_params)
+        with step("preflight", "Checking data", weight=1):
+            preflight, preflight_record = self._run_preflight(
+                strategy_cls, dataset, class_path, fixed_params
+            )
         seeds = collect_seeds(self._tuner, self._suite.tests)
         manifest = self._manifest(dataset, seeds, strategy_cls, fixed_params)
         if ensured is not None:
@@ -299,6 +338,7 @@ class LabRunner:
                     dataset=manifest.get("dataset") or {},
                     manifest=manifest,
                     family=family,
+                    job_id=self._job_id,
                 ),
                 run_id=run_id,
             )
@@ -415,8 +455,11 @@ class LabRunner:
         sink.store(trials, matrix)
         best_index = _winner_index(trials, tuned.best_params, tuned.best_score)
         heatmap: ParameterHeatmap | None = None
+        stages = current()
         if self._heatmap is not None:
             tuned, heatmap = self._sweep(strategy_cls, dataset, setup, tuned, run_id)
+            if heatmap is None:
+                stages.child_status("heatmap", "skipped")
             if heatmap is not None:  # the cells join the trials after the sweep
                 trials, matrix = sink.records(tuned)
                 sink.store(trials, matrix)
@@ -466,10 +509,11 @@ class LabRunner:
             self._ledger.update_seeds(run_id, manifest["seeds"])
 
         reports = suite.run(strategy, suite_dataset(dataset, strategy))
-        if heatmap is not None:
-            heatmap = self._overlay(heatmap, strategy_cls, setup, reports)
-        # RS-39: an empty suite tested nothing, so it can't pass
-        verdict = "pass" if reports and all(r.passed for r in reports) else "fail"
+        with step("verdict", "Deciding the verdict", weight=1):
+            if heatmap is not None:
+                heatmap = self._overlay(heatmap, strategy_cls, setup, reports)
+            # RS-39: an empty suite tested nothing, so it can't pass
+            verdict = "pass" if reports and all(r.passed for r in reports) else "fail"
 
         _log.info(
             "lab.survival.done",

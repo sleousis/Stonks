@@ -28,9 +28,14 @@ import {
   vendorLine,
 } from './backfill-state';
 import { DataTabs } from './data-tabs';
+import type { JobStatus } from '../../api/models';
+import type { JobProgressDoc } from '../../core/jobs/progress';
+import { LiveProgress } from '../../shared/ui/live-progress';
 
 /** Read again this often: a running backfill moves every few seconds. */
 const REFRESH_MS = 15_000;
+/** While the server sends live progress for a running backfill, read this often. */
+const LIVE_MS = 3_000;
 
 /**
  * System > Data > Backfill: the full vendor backfill that runs inside the
@@ -51,6 +56,7 @@ const REFRESH_MS = 15_000;
     PermissionNote,
     ErrorState,
     LoadingState,
+    LiveProgress,
   ],
   template: `
     <app-page-header title="Backfill" [description]="standfirst()">
@@ -97,6 +103,15 @@ const REFRESH_MS = 15_000;
         }
         <app-permission-note permission="operations.run" />
       </section>
+
+      @if (liveProgress(); as p) {
+        <section class="page-section live-section" aria-labelledby="live-title">
+          <div class="section-head">
+            <h2 id="live-title">Progress</h2>
+          </div>
+          <app-live-progress label="Backfill" [progress]="p" [status]="liveStatus()" headless />
+        </section>
+      }
 
       @if (v.state === 'off') {
         <section class="page-section off" aria-labelledby="off-title">
@@ -281,6 +296,11 @@ export class BackfillPage {
 
   protected readonly status = resource({ loader: () => this.api.backfillStatus() });
   protected readonly auto = autoRefresh(() => [this.status], { everyMs: REFRESH_MS });
+  /** Faster reads while a running backfill reports its live progress. */
+  protected readonly live = autoRefresh(
+    () => (this.liveProgress() && this.liveStatus() === 'running' ? [this.status] : []),
+    { everyMs: LIVE_MS },
+  );
 
   protected readonly busy = signal(false);
 
@@ -288,6 +308,28 @@ export class BackfillPage {
   protected readonly shown = linkedSignal<BackfillStatusView | null>(() =>
     this.status.hasValue() ? this.status.value() : null,
   );
+
+  /** The backfill's own progress tree (`BackfillStatusView.progress`), when the server sends it. */
+  protected readonly liveProgress = computed(
+    () => (this.shown() as { progress?: JobProgressDoc | null } | null)?.progress ?? null,
+  );
+  /** The backfill state as a job status, for the live progress. */
+  protected readonly liveStatus = computed<JobStatus | null>(() => {
+    switch (this.shown()?.state) {
+      case 'running':
+      case 'pausing':
+        return 'running';
+      case 'finished':
+        return 'succeeded';
+      case 'failed':
+        return 'failed';
+      case 'paused':
+      case 'stopped':
+        return 'cancelled';
+      default:
+        return null;
+    }
+  });
 
   protected readonly canRun = computed(() => this.session.can('operations.run'));
   protected readonly words = BACKFILL_STATE_WORDS;
