@@ -125,6 +125,22 @@ describe('SignupsView', () => {
     expect(el.textContent).toContain('No new sign-ups.');
   });
 
+  it('deletes a used account only once it is disabled, with the typed word (REQ-ACCT-ID-12)', async () => {
+    const used = { ...NEW, last_login_at: '2026-12-05T11:00:00Z' };
+    const el = await render([used]);
+    expect(buttonOf(el.querySelector('.row')!, 'Delete')).toBeFalsy();
+    fixture.destroy();
+    const off = await render([{ ...used, status: 'disabled' as const }]);
+    buttonOf(off.querySelector('.row')!, 'Delete')!.click();
+    await tick();
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ tone: 'danger', typedConfirmation: 'DELETE' }),
+    );
+    (await nextRequest(controller, '/api/auth/users/u2', 'DELETE')).flush(null);
+    (await nextRequest(controller, '/api/auth/users')).flush(page([]));
+    await settle();
+  });
+
   it('disables only after the confirm', async () => {
     confirm.mockResolvedValueOnce(false);
     const el = await render([NEW]);

@@ -6,6 +6,10 @@
 - A daily cap on new self-service accounts: past it, new accounts wait for
   an admin instead of being refused.
 
+Every limit is off by default (Owner S7: a family install reached over
+Tailscale). A ``None`` setting skips its window; attempts are still
+recorded, so turning a limit on counts from the past hour at once.
+
 ``client_ip`` already applies ``X-Forwarded-For`` from trusted proxies
 only, so a client can't spoof its way around the IP limits. An IPv6 client
 usually owns a whole /64, so the limits key on that network
@@ -71,10 +75,18 @@ class SignupLimits:
     def _now(self) -> datetime:
         return self._clock().astimezone(UTC)
 
-    def _check(self, column: str, value: str, kinds: tuple[str, ...], limits) -> None:
+    def _check(
+        self,
+        column: str,
+        value: str,
+        kinds: tuple[str, ...],
+        limits: tuple[tuple[timedelta, int | None], ...],
+    ) -> None:
         now = self._now()
         marks = ", ".join("?" for _ in kinds)
         for window, limit in limits:
+            if limit is None:
+                continue
             since = now - window
             rows = self._state.sql(
                 f"SELECT created_at FROM signup_attempts WHERE kind IN ({marks})"
@@ -140,7 +152,8 @@ class SignupLimits:
         return int(row[0]["n"])
 
     def over_daily_cap(self) -> bool:
-        return self.new_accounts_today() >= self._s.max_new_accounts_per_day
+        cap = self._s.max_new_accounts_per_day
+        return cap is not None and self.new_accounts_today() >= cap
 
 
 class ProxyWatch:

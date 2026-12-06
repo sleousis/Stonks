@@ -44,6 +44,9 @@ export const ROLES: readonly { value: Role; label: string; help: string }[] = [
   { value: 'admin', label: 'Admin', help: 'Everything, including people and settings.' },
 ];
 
+/** The shortest reason the audit log keeps for a real-money grant. */
+export const MIN_GRANT_REASON = 5;
+
 /** "sees everything, changes nothing.": the help as it reads after "Viewer: ". */
 export function roleLine(help: string): string {
   return help.charAt(0).toLowerCase() + help.slice(1);
@@ -355,6 +358,53 @@ export class AdminUsersPage {
       // The error interceptor already showed the API's message.
     } finally {
       this.resetBusy.set(false);
+    }
+  }
+
+  /** The person whose real money is being allowed or taken back (the sheet is open). */
+  protected readonly granting = signal<UserView | null>(null);
+  protected readonly grantReason = signal('');
+  protected readonly grantBusy = signal(false);
+  protected readonly minReason = MIN_GRANT_REASON;
+  protected readonly canGrant = computed(
+    () => !this.grantBusy() && this.grantReason().trim().length >= MIN_GRANT_REASON,
+  );
+
+  /** A trader without real money yet: "Paper only" next to the role. */
+  protected paperOnly(user: UserView): boolean {
+    return user.role === 'trader' && !user.real_money_granted;
+  }
+
+  protected openGrant(user: UserView): void {
+    this.grantReason.set('');
+    this.granting.set(user);
+  }
+
+  protected closeGrant(): void {
+    this.granting.set(null);
+    this.grantReason.set('');
+  }
+
+  /** Allow or take back real money (REQ-ACCT-REG-20): a reason, then a fresh code. */
+  protected async saveGrant(): Promise<void> {
+    const user = this.granting();
+    if (!user || !this.canGrant()) return;
+    const allow = !user.real_money_granted;
+    if (!(await this.stepUp.ensure(allow ? 'Allow real money' : 'Take back real money'))) return;
+    this.grantBusy.set(true);
+    try {
+      await this.api.setRealMoney(user.id, allow, this.grantReason().trim());
+      this.closeGrant();
+      this.users.reload();
+      this.toasts.success(
+        allow
+          ? `Real money allowed for ${user.display_name}.`
+          : `Took back real money for ${user.display_name}. Their approve and automatic follows paused.`,
+      );
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.grantBusy.set(false);
     }
   }
 

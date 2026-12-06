@@ -1,4 +1,5 @@
-"""``AccountErasure``: delete a person's account (REQ-ACCT-SIGNUP-25).
+"""``AccountErasure``: delete a person's account (REQ-ACCT-SIGNUP-25,
+REQ-ACCT-ID-12, Owner ACCT5).
 
 One transaction. Refused while the person is the last active admin, or owns
 a broker portfolio above ``broker_paper`` or one with open orders (close it
@@ -8,19 +9,20 @@ What goes:
 
 - every session and API token (revoked), recovery codes, link tokens,
   queued account emails, data exports (rows and files);
-- follows; push devices, Telegram links, notification settings and the
-  feed; price and screen alerts, screens, watchlists; assistant and
+- follows; push devices, Telegram links, notification settings and
+  deliveries; price and screen alerts, screens, watchlists; assistant and
   research history; onboarding; Studio drafts that were never registered;
   journal playbooks; broker connections and their stored credentials;
-- simulated portfolios with their orders, fills, snapshots and journal
-  (a simulated book whose history another append-only table holds is
-  archived and renamed instead).
+- the free text a person wrote on their portfolios (journal notes, trade
+  notes and labels, cash-flow notes).
 
-What stays, without a name: the ``users`` row (scrubbed: no email, no
-password, no second factor, ``display_name = 'Deleted user'``, disabled,
-``deleted_at`` set) so other tables' references stay valid; broker
-portfolios' orders and fills; ``audit_log`` and ``consents`` (append only);
-registered strategies in the shared catalog.
+What stays, anonymised (Owner ACCT5): the ``users`` row (scrubbed: no
+email, no password, no second factor, ``display_name = 'Deleted user'``,
+disabled, ``deleted_at`` set) is the pseudonymous id the kept rows point
+at. Every portfolio's orders and fills (simulated ones are archived and
+renamed ``Deleted portfolio <id>``) for the tax and journal history; the
+feed (``alerts``); ``audit_log`` and ``consents`` (append only); registered
+strategies in the shared catalog.
 """
 
 from __future__ import annotations
@@ -55,7 +57,6 @@ _PERSONAL: tuple[tuple[str, str], ...] = (
     ("notification_prefs", "user_id"),
     ("notification_deliveries", "user_id"),
     ("notification_outbox", "user_id"),
-    ("alerts", "user_id"),
     ("event_alert_prefs", "user_id"),
     ("economic_alert_prefs", "user_id"),
     ("briefing_prefs", "user_id"),
@@ -78,8 +79,13 @@ _PERSONAL: tuple[tuple[str, str], ...] = (
     ("sessions", "user_id"),
 )
 
-#: Kept, as the docstring says (shown in the dialog and the audit row).
-KEPT = ("live portfolio orders and fills", "security log", "accepted terms")
+#: Kept without a name, as the docstring says (shown in the dialog and the
+#: audit row).
+KEPT = ("orders and fills", "alert feed", "security log", "accepted terms")
+
+#: Free text a person wrote on a portfolio, deleted with the account. The
+#: portfolio's orders and fills stay.
+_PORTFOLIO_TEXT: tuple[str, ...] = ("trade_labels", "trade_annotations", "journal_notes")
 
 _LIVE_STAGES = ("live_small", "live_scale")
 
@@ -180,7 +186,7 @@ class AccountErasure:
                 self._delete(table, f"{column} = ?", [user_id])
             self._drafts(user_id)
             self._connections(user_id)
-            self._simulated_portfolios(user_id)
+            self._portfolios(user_id)
             self._state.execute(
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
                 " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
@@ -284,27 +290,21 @@ class AccountErasure:
             self._state.execute("ROLLBACK TO erase_secret")
         self._state.execute("RELEASE erase_secret")
 
-    def _portfolio_tables(self) -> list[str]:
-        rows = self._state.sql("SELECT name FROM sqlite_master WHERE type = 'table'")
-        names = [r["name"] for r in rows if r["name"] != "portfolios"]
-        return [n for n in names if "portfolio_id" in self._columns(n)]
-
-    def _simulated_portfolios(self, user_id: str) -> None:
-        ids = [
-            r["id"]
-            for r in self._state.sql(
-                "SELECT id FROM portfolios WHERE owner_id = ? AND kind = 'simulated'", [user_id]
-            )
-        ]
-        if not ids:
-            return
-        tables = self._portfolio_tables()
-        for pid in ids:
-            # A few passes: children go before the rows they reference.
-            for _ in range(3):
-                for table in tables:
-                    self._delete(table, "portfolio_id = ?", [pid])
-            if not self._delete("portfolios", "id = ?", [pid]):
+    def _portfolios(self, user_id: str) -> None:
+        """Keep every portfolio's orders and fills under the pseudonymous
+        id, delete the free text written on them, and archive and rename
+        the simulated ones (a broker portfolio keeps its name for the
+        broker's statements)."""
+        rows = self._state.sql("SELECT id, kind FROM portfolios WHERE owner_id = ?", [user_id])
+        for row in rows:
+            pid = row["id"]
+            for table in _PORTFOLIO_TEXT:
+                self._delete(table, "portfolio_id = ?", [pid])
+            if self._has("portfolio_cash_flows"):
+                self._state.execute(
+                    "UPDATE portfolio_cash_flows SET note = NULL WHERE portfolio_id = ?", [pid]
+                )
+            if row["kind"] == "simulated":
                 self._state.execute(
                     "UPDATE portfolios SET status = 'archived', name = ? WHERE id = ?",
                     [f"Deleted portfolio {pid}", pid],

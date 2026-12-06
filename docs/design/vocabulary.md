@@ -112,6 +112,18 @@ The Add person form shows one line per role. Trader is chosen first.
 | Trader | Trader: follows strategies and approves orders on their own portfolios. |
 | Admin | Admin: everything, including people and settings. |
 
+### Real money for one person
+
+A new account is a Trader with paper money at once. Real money waits for the account checks and an admin's say-so for that person (decisions S1, S2).
+
+| Word | Where | Meaning |
+|---|---|---|
+| Real money allowed | People page, Going live | An admin allowed real money for this person. Admins always are. |
+| Paper only | People page, next to the role | A trader without real money yet. |
+| Allow real money | People page action | The admin's grant, with a reason and a fresh code. |
+| Take back real money | People page action | Removes the grant. Their approve and automatic follows pause. |
+| Ask an admin to allow real money for your account | Every refusal for a missing grant | What the person does next. |
+
 ## Today and Approvals words
 
 | Words people see | Meaning |

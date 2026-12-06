@@ -72,7 +72,7 @@ class StrategyStop:
 
 
 def stops_enabled(state: SqliteState) -> bool:
-    """The state DB carries the table (migration 068)."""
+    """The state DB carries the table (migration 069)."""
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE])
     return bool(rows)
 

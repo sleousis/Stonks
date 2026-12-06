@@ -10,6 +10,7 @@ import {
   listUsers,
   resetUserMfa,
   resetUserPassword,
+  setUserRealMoney,
   updateUser,
 } from './generated/sdk.gen';
 import type { UserCreateRequest, UserUpdateRequest, UserView } from './models';
@@ -58,6 +59,11 @@ export class UsersService {
   /** Removes a pending account; erases an active one (the same erasure as Delete my account). */
   remove(userId: string) {
     return unwrap(deleteUser({ path: { user_id: userId } }));
+  }
+
+  /** Allow or take back real money for one person, with a reason (REQ-ACCT-REG-20). */
+  setRealMoney(userId: string, granted: boolean, reason: string) {
+    return unwrap(setUserRealMoney({ path: { user_id: userId }, body: { granted, reason } }));
   }
 
   resetPassword(userId: string, newPassword: string) {

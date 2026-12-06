@@ -1477,6 +1477,15 @@ cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
 mcp = "list_signups"
 
 [[capability]]
+id = "users.real_money"
+domain = "accounts"
+title = "Allow or take back real money for one person (admin), and see what a person still misses before real money"
+routes = ["GET /api/auth/me/real-money", "GET /api/auth/users/{user_id}/real-money", "PUT /api/auth/users/{user_id}/real-money"]
+console = "setUserRealMoney"
+cli = "stonks users real-money"
+mcp = { limited = "granting real money needs an admin with a fresh second factor" }
+
+[[capability]]
 id = "account.quotas"
 domain = "accounts"
 title = "See your own usage against your limits"

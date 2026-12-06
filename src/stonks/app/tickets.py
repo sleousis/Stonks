@@ -258,6 +258,13 @@ class TicketService:
         _allow(principal, Permission.ORDER_APPROVE)
         if isinstance(principal, Scope) and (confirmation or "").strip() != APPROVE_PHRASE:
             raise ValidationError(f"type {APPROVE_PHRASE!r} to approve tickets")
+        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: approving sends real orders.
+        from stonks.accounts.real_money import require_real_money
+
+        with self._ctx.state() as state:
+            require_real_money(
+                state, principal.user_id, self._ctx.settings.accounts.signup.versions
+            )
         return self._decide(principal, body.ticket_ids, approve=True, reason=None)
 
     def reject(self, principal: Who, ticket_id: str, body: TicketRejection) -> TicketView:

@@ -127,6 +127,7 @@ uv run stonks starter install|list   # three simple strategies On trial and a sm
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
+uv run stonks users real-money --email E --grant|--revoke --reason "..."   # per-person real-money grant (REQ-ACCT-REG-20)
 uv run stonks users signups [--pending] | approve --email E | delete --email E --yes   # open sign-up (docs/signup.md)
 
 # Operator entry points
