@@ -248,7 +248,7 @@ def update_playbook(
     return found
 
 
-# ---- daily notes (SQLite 070, REQ-BOOKS-JRN-17) -----------------------------------
+# ---- daily notes (SQLite 072, REQ-BOOKS-JRN-17) -----------------------------------
 
 MAX_NOTE = 4000
 
@@ -325,7 +325,7 @@ def load_day_notes(
     ]
 
 
-# ---- review screenshots (SQLite 070, REQ-BOOKS-JRN-19) ----------------------------
+# ---- review screenshots (SQLite 072, REQ-BOOKS-JRN-19) ----------------------------
 
 MAX_IMAGES = 3
 MAX_IMAGE_BYTES = 5 * 1024 * 1024

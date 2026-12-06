@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## account endpoints
 
@@ -475,6 +475,13 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/reconcile/reports` | List Reconcile Reports | `data.read` |  | [Page_ReconcileReportView_](#page_reconcilereportview_) |
 | GET | `/api/reconcile/reports/{report_id}` | Get Reconcile Report | `data.read` |  | [ReconcileReportView](#reconcilereportview) |
+
+## retirement-choices endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/retirement-choices` | List Retirement Choices | sign-in |  | [Page_RetirementChoiceView_](#page_retirementchoiceview_) |
+| POST | `/api/retirement-choices/{choice_id}/answer` | Answer Retirement Choice | `portfolio.trade` | [RetirementChoiceAnswer](#retirementchoiceanswer) | [RetirementChoiceView](#retirementchoiceview) |
 
 ## risk endpoints
 
@@ -1446,6 +1453,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cooldown` | "rest_of_month" \| "none" | no |  |
+| `max_day_loss` | number \| null | no |  |
 | `max_drawdown_halt` | number \| null | no |  |
 | `max_month_loss` | number \| null | no |  |
 | `max_week_loss` | number \| null | no |  |
@@ -2610,7 +2618,7 @@ Results of one group of closed legs, money in the base currency.
 | `expires_on` | date \| null | yes |  |
 | `halt` | "buys" \| "all" | yes |  |
 | `id` | integer | yes |  |
-| `kind` | "month_loss" \| "week_loss" \| "drawdown" \| "operational" \| "kill" \| "runaway" \| "broker_drift" \| "intraday_loss" | yes |  |
+| `kind` | "day_loss" \| "month_loss" \| "week_loss" \| "drawdown" \| "operational" \| "kill" \| "runaway" \| "broker_drift" \| "intraday_loss" | yes |  |
 | `portfolio_id` | string \| null | yes |  |
 | `real_money` | boolean | no |  |
 | `reason` | string | yes |  |
@@ -3287,6 +3295,18 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `status` | "ok" \| "failed" | yes |  |
 | `trial_index` | integer | yes |  |
 
+### LargeOrderView
+
+A large opening order (REQ-PORT-PRE-14): type ``notional`` back as ``confirm_amount`` to place it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string | yes |  |
+| `equity` | number | yes | The portfolio's value it was compared with. |
+| `median` | number \| null | no | Your median manual order. |
+| `notional` | number | yes | The order's value in the portfolio currency. |
+| `reasons` | list[string] | yes |  |
+
 ### LastRunTotalsView
 
 Counts of one trading run over every book, for admins only.
@@ -3685,6 +3705,7 @@ A new quantity or limit for one of your working manual orders. It is cancelled a
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `allow_reduce` | boolean | no |  |
+| `confirm_amount` | number \| null | no | A large replacement's amount typed back. |
 | `limit_price` | number \| null | no |  |
 | `portfolio_id` | string \| null | no |  |
 | `quantity` | number \| null | no |  |
@@ -3698,6 +3719,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 |-------|------|----------|-------------|
 | `allow_reduce` | boolean | no | Place a smaller order when a risk rule shrinks it. Off: the order is refused and the answer says what the rules allow. |
 | `client_id` | string \| null | no | Your idempotency key. The same key places the order once. |
+| `confirm_amount` | number \| null | no | A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the preview's large_order is set. |
 | `limit_price` | number \| null | no | Needed for a limit order. |
 | `order_type` | "market" \| "limit" | no |  |
 | `portfolio_id` | string \| null | no | One of your portfolios. Default: your own book. |
@@ -3717,6 +3739,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `duplicate` | boolean | no | The client id was placed before. |
 | `fill_price` | number \| null | no |  |
 | `halt` | string \| null | no | A halt that limits the book. |
+| `large_order` | [LargeOrderView](#largeorderview) \| null | no | Set when the order needs its amount typed to place it. |
 | `limit_price` | number \| null | yes |  |
 | `live` | boolean | yes | The book trades real money. |
 | `order_type` | "market" \| "limit" | yes |  |
@@ -4645,6 +4668,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_RetirementChoiceView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RetirementChoiceView](#retirementchoiceview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_RiskSnapshotView_
 
 | Field | Type | Required | Description |
@@ -5563,6 +5595,7 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `errors` | list[object] \| null | no |  |
 | `failing_checks` | list[[FailingCheck](#failingcheck)] \| null | no |  |
 | `instance` | string \| null | no |  |
+| `large_order` | object \| null | no |  |
 | `next_step` | string \| null | no |  |
 | `risk_adjustments` | list[object] \| null | no |  |
 | `status` | integer | yes |  |
@@ -5733,6 +5766,19 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 |-------|------|----------|-------------|
 | `end` | string \| null | no |  |
 | `start` | string \| null | no |  |
+
+### QuitRuleView
+
+The quit rule as it applies to this strategy (REQ-STRAT-MON-7).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `auto_demote` | boolean | yes |  |
+| `auto_demote_setting` | "real_money" \| "always" \| "never" | yes |  |
+| `followed_with_real_money` | boolean | yes |  |
+| `limit` | number \| null | yes |  |
+| `limit_source` | string \| null | yes |  |
+| `quit_multiple` | number | yes |  |
 
 ### QuotaOverridesView
 
@@ -5966,6 +6012,29 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | `confirmation` | string | no |  |
 | `override_checks` | boolean | no |  |
 | `reason` | string | yes |  |
+
+### RetirementChoiceAnswer
+
+``exit``: sell the positions at the next run. ``keep``: hold them; the strategy trades them no more.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `choice` | "exit" \| "keep" | yes |  |
+
+### RetirementChoiceView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `answered_at` | string \| null | yes |  |
+| `asked_at` | string | yes |  |
+| `choice` | "exit" \| "keep" \| null | yes |  |
+| `id` | string | yes |  |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string | yes |  |
+| `reminded_at` | string \| null | yes |  |
+| `strategy_id` | string | yes |  |
+| `strategy_name` | string | yes |  |
+| `tickers` | list[string] | yes |  |
 
 ### RetrainOutcomeView
 
@@ -6226,7 +6295,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | `jobs` | list[[ScheduledJobView](#scheduledjobview)] | yes |  |
 | `market` | [MarketSessionsView](#marketsessionsview) \| null | no |  |
 | `recent` | list[[ScheduledRunView](#scheduledrunview)] | yes |  |
-| `running` | boolean | no |  |
+| `running` | boolean \| null | no |  |
 
 ### ScheduledJobView
 
@@ -6940,6 +7009,7 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
 | `name` | string | no |  |
 | `params` | object | yes |  |
+| `quit_rule` | [QuitRuleView](#quitruleview) | yes |  |
 | `retrainable` | boolean | no |  |
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |

@@ -103,6 +103,7 @@ const RULES = 'production.risk.rules.';
 export const PERCENT_KEYS: ReadonlySet<string> = new Set([
   'production.risk.max_weight_per_ticker',
   'production.risk.cash_buffer_fraction',
+  `${RULES}circuit_breaker.max_day_loss`,
   `${RULES}circuit_breaker.max_month_loss`,
   `${RULES}circuit_breaker.max_week_loss`,
   `${RULES}circuit_breaker.max_drawdown_halt`,

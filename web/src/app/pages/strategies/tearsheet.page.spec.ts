@@ -6,7 +6,7 @@ import type { TearSheetView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
-import { STRATEGY_METADATA, paper } from '../../../testing/strategy-fixtures';
+import { QUIT_RULE, STRATEGY_METADATA, paper } from '../../../testing/strategy-fixtures';
 import { PrintService } from '../../shared/print.service';
 import { curveSeries, yearRows } from './tearsheet-data';
 import { TearsheetPage } from './tearsheet.page';
@@ -45,6 +45,7 @@ const SHEET: TearSheetView = {
       { test_id: 'pbo', passed: false, metrics: { pbo: 0.6 }, notes: '' },
     ],
     status_history: [],
+    quit_rule: QUIT_RULE,
   },
   paper: paper({ days: 2, trades: 1 }),
   curve: CURVE,
