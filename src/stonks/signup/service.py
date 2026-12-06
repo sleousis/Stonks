@@ -434,7 +434,12 @@ class SignupService:
             "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?",
             [_iso(self._now()), user.id],
         )
-        if first_time and user.origin == "self" and user.approval is None and self.mode(s) != "open":
+        if (
+            first_time
+            and user.origin == "self"
+            and user.approval is None
+            and self.mode(s) != "open"
+        ):
             state.execute(
                 "UPDATE users SET approval = 'pending', approval_reason = 'mode' WHERE id = ?",
                 [user.id],

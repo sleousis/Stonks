@@ -110,9 +110,7 @@ def _documents_due(
     return due
 
 
-def _blockers_for(
-    state: SqliteState, row: Row, versions: Mapping[str, int] | None
-) -> list[str]:
+def _blockers_for(state: SqliteState, row: Row, versions: Mapping[str, int] | None) -> list[str]:
     if row["kind"] != "human":
         return []
     out: list[str] = []
