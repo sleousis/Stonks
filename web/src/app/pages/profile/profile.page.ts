@@ -57,6 +57,12 @@ const SCOPES: readonly ScopeOption[] = [
     help: 'For a lab worker on another machine, alone. Asks for a code.',
     roles: ADMINS,
   },
+  {
+    value: 'status_probe',
+    label: 'Status page',
+    help: 'For the public status page, alone. Reads health only.',
+    roles: ADMINS,
+  },
 ];
 
 const EXPIRY: readonly { days: number | null; label: string }[] = [
@@ -248,6 +254,7 @@ export class ProfilePage {
     lab: [false],
     admin: [false],
     lab_worker: [false],
+    status_probe: [false],
     expires: ['90'],
   });
   /** MCP tool groups a token can be limited to (roadmap 23.8), read on first open. */

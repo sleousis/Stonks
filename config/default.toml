@@ -766,3 +766,32 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+
+[status_board]
+# GET /api/status/components: each component's state for the public status
+# page that runs outside the app (deploy/status). It reads the route with a
+# status_probe API token from the environment, never from TOML. Every check
+# is served from its last reading after response_budget_seconds (P49).
+# page_url = "https://example.ts.net:8443/"   # the account menu links to it
+response_budget_seconds = 0.8
+refresh_seconds = 30
+freshness_refresh_seconds = 600
+backups_refresh_seconds = 900
+stale_after_seconds = 900
+backfill_stale_minutes = 5
+allowance_low_fraction = 0.1
+lake_slow_seconds = 0.5
+ingest_late_hours = 26          # weekends left out
+ingest_down_hours = 50
+queue_slow_minutes = 30
+queue_down_minutes = 120
+tick_late_hours = 26
+reconcile_late_hours = 26
+delivery_window_hours = 1
+delivery_pending_minutes = 10
+delivery_degraded_fraction = 0.2
+telegram_late_minutes = 3
+telegram_down_minutes = 15
+state_slow_seconds = 0.2
+backup_late_hours = 26
+backup_down_hours = 72

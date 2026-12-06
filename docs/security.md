@@ -42,6 +42,8 @@ A token never exceeds its user's role. If the role is lowered later, the token s
 
 `lab_worker` is for a lab worker on another machine ([deploy.md](deploy.md#10-lab-offload)). Give that token this scope alone: such a token reaches the `/api/lab/worker/*` routes and nothing else, not even reads. Creating it needs a fresh second factor, like `trade` and `admin`. The one exception is a POST whose permission is `data.read` (a stream token, marking your feed read): it only touches your own things, so viewers may call it.
 
+`status_probe` is for the public status page that runs outside the app. Give that token this scope alone: it reaches `GET /api/status/components` and nothing else, and reads only coarse states and plain sentences (no names, tickers, amounts or error text). Admins only. The route always needs a credential, even from 127.0.0.1, because `tailscale serve` hands tailnet requests to the app from loopback.
+
 ## Permissions
 
 Every route that changes something names one permission. A test walks the route table and fails if one is missing. The OpenAPI spec shows it as `x-permission`, and `docs/api/rest.md` lists it per route. The table lives in `src/stonks/auth/policy.py`.

@@ -49,6 +49,7 @@ from stonks.app.price_checks import PriceCheckService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screener import ScreenerService
 from stonks.app.signals import SignalService
+from stonks.app.status_board import StatusBoardService
 from stonks.app.strategies import StrategyService
 from stonks.app.stream_tokens import IssuedStreamToken, StreamTokenSigner
 from stonks.app.studio import RuleStrategySource, StudioService, user_strategies_dir
@@ -247,6 +248,8 @@ class Services:
     backfill: BackfillJobService
     #: What is degraded right now, for the health report (P49).
     degraded: DegradedService
+    #: Every component's coarse health for the public status page (P49).
+    status_board: StatusBoardService = field(init=False)
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -355,6 +358,8 @@ class Services:
             degraded=degraded,
         )
         services.schedule.bind(services)
+        # The base settings: the status answer never waits on the overrides.
+        services.status_board = StatusBoardService(services, settings=lambda: context.base_settings)
         return services
 
     def start(self) -> None:

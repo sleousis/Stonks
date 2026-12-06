@@ -25,6 +25,9 @@ class ApiScope(StrEnum):
     #: that holds only this scope reaches the lab worker routes and nothing
     #: else (see :data:`CONFINED_SCOPES`).
     LAB_WORKER = "lab_worker"
+    #: The status page outside the app: reads ``GET /api/status/components``
+    #: and nothing else (confined, read-only). Admins only.
+    STATUS_PROBE = "status_probe"
 
 
 ROLE_SCOPES: dict[Role, frozenset[ApiScope]] = {
@@ -38,7 +41,7 @@ WRITE_SCOPES = frozenset({ApiScope.TRADE, ApiScope.LAB, ApiScope.ADMIN, ApiScope
 
 #: Machine scopes: a credential holding only these may call just the routes
 #: whose permission one of them grants, reads included.
-CONFINED_SCOPES = frozenset({ApiScope.LAB_WORKER})
+CONFINED_SCOPES = frozenset({ApiScope.LAB_WORKER, ApiScope.STATUS_PROBE})
 
 #: ``assistant`` and ``telegram``: a signed-in user acting through the in-app
 #: assistant or a linked Telegram chat. Like a token, they never pass step-up.

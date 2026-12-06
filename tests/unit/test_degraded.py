@@ -291,3 +291,18 @@ def test_an_assistant_ping_that_fails_unexpectedly_is_listed_as_offline():
     [block] = service.blocks()
     assert block.block == "assistant_model"
     assert "RuntimeError: bad base url" in block.message
+
+
+def test_assistant_reachable_shares_the_ping_and_says_up_or_down():
+    service, assistant = _service(base_url="http://127.0.0.1:11434/v1")
+    assert service.assistant_reachable() is True
+    assert service.blocks() == []
+    assert assistant.built == 1  # one shared ping
+    down, _ = _service(base_url="http://127.0.0.1:11434/v1", model=FakeChatModel(offline="x"))
+    assert down.assistant_reachable() is False
+
+
+def test_assistant_reachable_is_none_while_the_assistant_is_off():
+    service, assistant = _service()
+    assert service.assistant_reachable() is None
+    assert assistant.built == 0
