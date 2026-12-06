@@ -391,5 +391,11 @@ describe('StrategiesPage', () => {
     for (const req of controller.match(isBoard)) req.flush({ ...BOARD, rows: [] });
     await settle();
     expect(el.querySelector('app-ranked-view')).not.toBeNull();
+    // A slow runner can send the ranked board's request after settle() ends;
+    // answer late ones so verify() sees no open request.
+    for (let i = 0; i < 10; i++) {
+      await tick(10);
+      for (const req of controller.match(isBoard)) req.flush(BOARD);
+    }
   });
 });

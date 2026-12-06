@@ -175,11 +175,17 @@ def test_a_provider_without_its_secret_refuses_every_check():
 
 
 def test_csp_allows_the_captcha_provider_only_when_on():
-    strict = console_policy()
-    assert "frame-src" not in strict and "challenges.cloudflare.com" not in strict
-    loose = console_policy(PROVIDER_ORIGINS["turnstile"])
-    assert "frame-src https://challenges.cloudflare.com" in loose
-    assert "script-src 'self'" in loose and "challenges.cloudflare.com" in loose
+    def directives(policy: str) -> dict[str, list[str]]:
+        parts = (d.split() for d in policy.split(";") if d.strip())
+        return {p[0]: p[1:] for p in parts}
+
+    origin = "https://challenges.cloudflare.com"
+    strict = directives(console_policy())
+    assert "frame-src" not in strict
+    assert all(origin not in sources for sources in strict.values())
+    loose = directives(console_policy(PROVIDER_ORIGINS["turnstile"]))
+    assert origin in loose["frame-src"]
+    assert "'self'" in loose["script-src"] and origin in loose["script-src"]
 
 
 # ---- tokens and the email queue ----------------------------------------------------
