@@ -66,7 +66,7 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
     const el = await render();
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('Create your Stonks account');
     expect(el.textContent).toContain(
-      'You start with paper money. Live trading needs the Trader role, a broker and every live check.',
+      'You start with paper money, the lab and screens. Real money needs an admin to allow it, a broker and every live check.',
     );
     expect(el.textContent).toContain('At least 12 characters. A short sentence works well.');
     expect(el.textContent).toContain('I accept the Terms and the Privacy notice.');

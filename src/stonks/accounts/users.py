@@ -53,10 +53,17 @@ class UserRepository:
         timezone: str = "UTC",
     ) -> User:
         user_id = f"usr_{uuid.uuid4().hex[:12]}"
+        now = iso_now()
+        # An admin (or the shell) creating a person vouches for them: the
+        # account holds the real-money grant from that admin (REQ-ACCT-REG-20,
+        # ``accounts/real_money.py``). Self-registered accounts never come
+        # through here and start without it.
+        granted_by = actor.removeprefix("user:") if kind == "human" else None
         with self._state.transaction():
             self._state.execute(
-                "INSERT INTO users (id, kind, email, display_name, role, timezone, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO users (id, kind, email, display_name, role, timezone, created_at,"
+                " real_money_granted_at, real_money_granted_by)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     user_id,
                     kind,
@@ -64,11 +71,17 @@ class UserRepository:
                     display_name,
                     Role(role).value,
                     timezone,
-                    iso_now(),
+                    now,
+                    now if granted_by else None,
+                    granted_by,
                 ],
             )
             self._audit.record(
-                actor, "user.create", "user", user_id, details={"role": Role(role).value}
+                actor,
+                "user.create",
+                "user",
+                user_id,
+                details={"role": Role(role).value, "real_money": bool(granted_by)},
             )
         return self.get(user_id)
 

@@ -58,12 +58,19 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
     // The generated union catches up when the client is regenerated.
     id: 'accounts' as SystemSettingView['group'],
     label: 'Sign-up and quotas',
-    help: 'Who can create an account, and how much each person may use a day. Admins have no limits.',
+    help: 'Who can create an account. There are no per-person limits unless you set one here. Admins have no limits.',
   },
 ];
 
 /** The sign-up mode setting, watched for the email warning. */
 export const SIGNUP_MODE_KEY = 'accounts.signup.mode';
+
+/** The sign-up modes in words, for the mode-in-force note. */
+const MODE_WORDS: Readonly<Record<string, string>> = {
+  open: 'Open',
+  approval: 'Approval',
+  closed: 'Closed',
+};
 
 /** The switch that turns every risk check on or off: its own guarded row (F7). */
 export const MASTER_KEY = 'production.risk.enabled';
@@ -395,6 +402,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
               </summary>
               <div class="group-body">
                 <p class="group-help">{{ g.help }}</p>
+                @if (g.id === accountsGroup && modeNote(); as note) {
+                  <p class="callout mode-note" role="note">{{ note }}</p>
+                }
                 @if (g.id === accountsGroup && emailWarning()) {
                   <p class="callout email-warning" data-tone="warn" role="note">
                     This server cannot send email, so new accounts cannot confirm their address. Set
@@ -907,6 +917,21 @@ export class SystemSettings {
     const mode = this.items().find((i) => i.key === SIGNUP_MODE_KEY);
     if (!mode || !this.signup.hasValue() || this.signup.value().email_available) return false;
     return String(this.raw(mode)) !== 'closed';
+  });
+  /**
+   * The sign-up mode in force when it differs from the setting (Owner S5):
+   * unset is Open with HTTPS and email, Approval otherwise; Open without both
+   * works as Approval.
+   */
+  protected readonly modeNote = computed(() => {
+    const item = this.items().find((i) => i.key === SIGNUP_MODE_KEY);
+    if (!item || !this.signup.hasValue()) return null;
+    const now = this.signup.value().mode;
+    if (item.value === now) return null;
+    const words = MODE_WORDS[now] ?? now;
+    return item.value == null
+      ? `Sign-up is ${words} now. Left unset, it is Open when the console uses HTTPS and email works, and Approval otherwise.`
+      : `Sign-up works as ${words} now: Open needs HTTPS and working email.`;
   });
   /** Items the server sent back after a save, by key: newer than the list. */
   private readonly saved = signal<Record<string, SystemSettingView>>({});

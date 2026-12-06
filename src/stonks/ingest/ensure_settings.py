@@ -9,6 +9,24 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 
+class VendorBudgetSettings(BaseModel):
+    """``[ensure.vendor_budget]``: on-demand fetches people start (a
+    universe or lab ensure) draw from the vendor's one daily allowance and
+    stop short of a reserve the daily tick and the backfill keep
+    (REQ-QUAL-OPEN-20, ``ingest/vendor_budget.py``). There is no per-person
+    share (Owner S6)."""
+
+    #: Off: on-demand fetches are never refused for the budget.
+    enabled: bool = True
+    #: Part of the daily limit kept for the tick and the backfill.
+    reserve_fraction: float = Field(default=0.1, ge=0, lt=1)
+    #: A fixed reserve in vendor units; wins over ``reserve_fraction``.
+    reserve_calls: int | None = Field(default=None, ge=0)
+    #: The daily limit when the vendor does not name one (``None``: unknown,
+    #: then nothing is refused).
+    daily_limit: int | None = Field(default=None, ge=1)
+
+
 class EnsureSettings(BaseModel):
     """How the ensurer fetches. Owned by the ingest block; the app reads it
     from the ``[ensure]`` settings section."""
@@ -41,3 +59,5 @@ class EnsureSettings(BaseModel):
     #: Relative change of ``adj_close / close`` on an overlapping bar that
     #: counts as a new adjustment and triggers a full history re-fetch.
     adjustment_tolerance: float = Field(default=5e-4, gt=0)
+    #: The global vendor budget on-demand fetches draw from (Owner S6).
+    vendor_budget: VendorBudgetSettings = Field(default_factory=VendorBudgetSettings)

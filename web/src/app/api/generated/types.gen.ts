@@ -3711,6 +3711,10 @@ export type EnsureReport = {
      */
     end: string;
     /**
+     * Estimated Calls
+     */
+    estimated_calls?: number;
+    /**
      * Failed
      */
     failed?: Array<string>;
@@ -13468,6 +13472,52 @@ export type QuotaUseView = {
 };
 
 /**
+ * RealMoneyGrantRequest
+ */
+export type RealMoneyGrantRequest = {
+    /**
+     * Granted
+     */
+    granted: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * RealMoneyView
+ *
+ * Where one person stands on the way to real money.
+ */
+export type RealMoneyView = {
+    /**
+     * Blockers
+     */
+    blockers?: Array<string>;
+    /**
+     * Granted
+     */
+    granted: boolean;
+    /**
+     * Granted At
+     */
+    granted_at?: string | null;
+    /**
+     * Granted By
+     */
+    granted_by?: string | null;
+    /**
+     * Unlocked
+     */
+    unlocked: boolean;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * RebalancePlanView
  */
 export type RebalancePlanView = {
@@ -19220,6 +19270,10 @@ export type UserView = {
      * Origin
      */
     origin?: 'admin' | 'self';
+    /**
+     * Real Money Granted
+     */
+    real_money_granted?: boolean;
     role: Role;
     /**
      * Status
@@ -21278,6 +21332,55 @@ export type GetMeResponses = {
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
+export type GetMyRealMoneyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/real-money';
+};
+
+export type GetMyRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMyRealMoneyError = GetMyRealMoneyErrors[keyof GetMyRealMoneyErrors];
+
+export type GetMyRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type GetMyRealMoneyResponse = GetMyRealMoneyResponses[keyof GetMyRealMoneyResponses];
+
 export type StartMfaEnrolmentData = {
     body?: never;
     path?: never;
@@ -22587,6 +22690,114 @@ export type SetUserQuotasResponses = {
 };
 
 export type SetUserQuotasResponse = SetUserQuotasResponses[keyof SetUserQuotasResponses];
+
+export type GetUserRealMoneyData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/real-money';
+};
+
+export type GetUserRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetUserRealMoneyError = GetUserRealMoneyErrors[keyof GetUserRealMoneyErrors];
+
+export type GetUserRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type GetUserRealMoneyResponse = GetUserRealMoneyResponses[keyof GetUserRealMoneyResponses];
+
+export type SetUserRealMoneyData = {
+    body: RealMoneyGrantRequest;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/real-money';
+};
+
+export type SetUserRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetUserRealMoneyError = SetUserRealMoneyErrors[keyof SetUserRealMoneyErrors];
+
+export type SetUserRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type SetUserRealMoneyResponse = SetUserRealMoneyResponses[keyof SetUserRealMoneyResponses];
 
 export type ListBackupsData = {
     body?: never;

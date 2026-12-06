@@ -321,7 +321,16 @@ class ConnectionsAppService:
 
     # ---- writes (audited by ConnectionService) --------------------------------
 
+    def _require_real_money(self, scope: Scope) -> None:
+        """REQ-ACCT-REG-5, REQ-ACCT-REG-20: a broker connection reaches real
+        money, so it waits for the account checks and the admin grant."""
+        from stonks.accounts.real_money import require_real_money
+
+        with self._ctx.state() as state:
+            require_real_money(state, scope.user_id, self._ctx.settings.accounts.signup.versions)
+
     def connect_with_keys(self, scope: Scope, request: ConnectWithKeysRequest) -> ConnectionView:
+        self._require_real_money(scope)
         fields = {k: v.get_secret_value() for k, v in request.fields.items()}
         if any(len(v) > CREDENTIAL_MAX for v in fields.values()):
             raise ValidationError(f"credential values must be at most {CREDENTIAL_MAX} characters")
@@ -330,6 +339,7 @@ class ConnectionsAppService:
             return _view(svc, record)
 
     def start_portal(self, scope: Scope, request: StartPortalRequest) -> PortalLinkView:
+        self._require_real_money(scope)
         with self._service() as svc:
             link = svc.start_portal(
                 scope,

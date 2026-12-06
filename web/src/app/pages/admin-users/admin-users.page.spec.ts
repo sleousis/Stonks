@@ -319,6 +319,38 @@ describe('AdminUsersPage', () => {
     expect(el.querySelector('#reset-password-form')).toBeNull();
   });
 
+  it('marks a trader without real money as Paper only (REQ-ACCT-REG-20)', async () => {
+    const el = await render([{ ...ANN, real_money_granted: false }, ME]);
+    expect(rowOf(el, 'Ann').textContent).toContain('Paper only');
+    expect(rowOf(el, 'Boss').textContent).not.toContain('Paper only');
+    expect(button(rowOf(el, 'Boss'), 'Allow real money')).toBeUndefined();
+  });
+
+  it('allows real money with a reason and a fresh code (REQ-ACCT-REG-20)', async () => {
+    const el = await render([{ ...ANN, real_money_granted: false }, ME]);
+    button(rowOf(el, 'Ann'), 'Allow real money').click();
+    fixture.detectChanges();
+    const sheet = el.querySelector('#real-money-form')!;
+    expect(sheet.textContent).toContain('authenticator app');
+    const submit = button(sheet, 'Allow real money');
+    expect(submit.disabled).toBe(true);
+    const reason = el.querySelector<HTMLTextAreaElement>('#grant-reason')!;
+    reason.value = 'my brother, checked';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    await tick();
+    expect(ensure).toHaveBeenCalledWith('Allow real money');
+    const req = await nextRequest(controller, '/api/auth/users/usr_1/real-money', 'PUT');
+    expect(req.request.body).toEqual({ granted: true, reason: 'my brother, checked' });
+    req.flush({ user_id: 'usr_1', granted: true, blockers: [], unlocked: true });
+    await reload([{ ...ANN, real_money_granted: true }, ME]);
+    expect(el.querySelector('#real-money-form')).toBeNull();
+    expect(rowOf(el, 'Ann').textContent).not.toContain('Paper only');
+    expect(button(rowOf(el, 'Ann'), 'Take back real money')).toBeTruthy();
+  });
+
   it('is called People, and Close is a secondary button so Add person is the one primary', async () => {
     const el = await render();
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('People');
