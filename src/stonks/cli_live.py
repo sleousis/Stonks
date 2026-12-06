@@ -276,7 +276,9 @@ def register(halts_app: typer.Typer) -> None:
 
 
 _REASON = typer.Option(..., "--reason", help="why (logged with the change)")
-_TO = typer.Option(..., "--to", help="sim_paper, broker_paper, live_small or live_scale")
+_TO = typer.Option(
+    ..., "--to", help="sim_paper, gateway_readonly, broker_paper, live_small or live_scale"
+)
 
 
 def _service() -> Any:

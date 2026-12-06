@@ -209,7 +209,7 @@ def _move(settings, pid: str, *stages: str) -> None:
     from stonks.production.live.stages import change_stage
 
     with SqliteState(settings.state.path) as state:
-        for stage in stages:
+        for stage in ("gateway_readonly", *stages):
             change_stage(
                 state, pid, stage, actor="t", reason="setup",
                 gate_report={"target": stage, "passed": True},
@@ -235,18 +235,18 @@ def test_stage_starts_in_sim_paper_and_promotion_needs_a_step_up(app, client, se
     view = got.json()
     assert (view["stage"], view["next_stage"], view["real_money"]) == (
         "sim_paper",
-        "broker_paper",
+        "gateway_readonly",
         False,
     )
     assert view["history"] == [] and view["days"] == []
     url = f"/api/portfolios/{pid}/live/stage/promote"
-    body = {"to_stage": "broker_paper", "reason": "soak", "confirm": "broker_paper"}
+    body = {"to_stage": "gateway_readonly", "reason": "soak", "confirm": "gateway_readonly"}
     refused = client.post(url, json=body, headers=alice)
     assert refused.status_code == 403 and refused.json()["code"] == "step_up_required"
 
     allow_step_up(app)
     report = client.get(f"/api/portfolios/{pid}/live/gate-report", headers=alice).json()
-    assert report["target"] == "broker_paper" and report["passed"] is False
+    assert report["target"] == "gateway_readonly" and report["passed"] is False
     failed = client.post(url, json=body, headers=alice)
     assert failed.status_code == 409 and "paper_days" in failed.json()["detail"]
     wrong = client.post(url, json={**body, "confirm": "yes"}, headers=alice)
@@ -256,7 +256,7 @@ def test_stage_starts_in_sim_paper_and_promotion_needs_a_step_up(app, client, se
     ok = client.post(url, json=body, headers=alice)
     assert ok.status_code == 200, ok.text
     view = ok.json()
-    assert view["stage"] == "broker_paper"
+    assert view["stage"] == "gateway_readonly"
     [change] = view["history"]
     assert change["direction"] == "promote" and change["gate_report"]["passed"] is True
     skip = {"to_stage": "live_scale", "reason": "x", "confirm": "live_scale"}
@@ -283,7 +283,7 @@ def test_a_promotion_replays_recent_sessions_first(app, client, settings, people
     settings.production.universe = ["DOWN.US"]  # BuyAndHold on UP.US has no view here
     blocked = replay()
     assert blocked["passed"] is False and "no decision" in blocked["detail"]
-    body = {"to_stage": "broker_paper", "reason": "soak", "confirm": "broker_paper"}
+    body = {"to_stage": "gateway_readonly", "reason": "soak", "confirm": "gateway_readonly"}
     refused = client.post(f"/api/portfolios/{pid}/live/stage/promote", json=body, headers=alice)
     assert refused.status_code == 409 and "recent_replay" in refused.json()["detail"]
 

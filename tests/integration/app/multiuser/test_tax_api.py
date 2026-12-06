@@ -95,7 +95,7 @@ def test_live_account_facts_are_locked_while_real_money_trades(client, people, b
     alice = people["alice"]["headers"]
     q = {"portfolio_id": book["pid"]}
     with SqliteState(settings.state.path) as state:
-        for stage in ("broker_paper", "live_small"):
+        for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(
                 state, book["pid"], stage, actor="u", reason="r",
                 gate_report={"target": stage, "passed": True},

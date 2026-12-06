@@ -291,7 +291,7 @@ class PortfolioSummaryView(BaseModel):
     initial_cash: float | None
     broker_connection_id: str | None
     trading: Trading
-    #: Where the portfolio stands on the way to real money (``sim_paper``,
+    #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
     #: ``broker_paper``, ``live_small``, ``live_scale``).
     live_stage: LiveStage = "sim_paper"
     created_at: datetime
