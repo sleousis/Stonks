@@ -151,6 +151,7 @@ export const PRODUCT_KEYS = [
   'verdict',
   'portfolio_stage',
   'simulated',
+  'broker_read_only',
   'broker_paper',
   'real_money_small',
   'real_money_full',
@@ -454,6 +455,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     short:
       'A portfolio stage: Stonks fills orders itself. Nothing reaches a broker. No real money.',
     aliases: ['Simulated paper'],
+  },
+  broker_read_only: {
+    term: 'Broker read-only',
+    short:
+      'A portfolio stage: Stonks reads your broker account (holdings, cash, prices) and checks it matches. No order is sent.',
+    aliases: ['Read-only gateway'],
   },
   broker_paper: {
     term: 'Broker paper',

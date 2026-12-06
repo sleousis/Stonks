@@ -532,7 +532,7 @@ def _real_money_book(settings) -> str:
     with SqliteState(settings.state.path) as state:
         owner = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
         pid = PortfolioRepository(state).create(owner, name="Real", kind="broker").id
-        for stage in ("broker_paper", "live_small"):
+        for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(
                 state,
                 pid,

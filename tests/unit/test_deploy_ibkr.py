@@ -14,6 +14,9 @@ COMPOSE = DEPLOY / "compose.yaml"
 GATEWAYS = {
     "ib-gateway-paper": ("ibkr-paper", "paper", "4004"),
     "ib-gateway-live": ("ibkr-live", "live", "4003"),
+    # a second person's own login (REQ-EXEC-CONN-10)
+    "ib-gateway-2-paper": ("ibkr-2-paper", "paper", "4004"),
+    "ib-gateway-2-live": ("ibkr-2-live", "live", "4003"),
 }
 CORE = ("api", "caddy")
 STONKS_APPS = ("api", "scheduler", "lab-worker")
@@ -178,3 +181,15 @@ def test_the_gateway_secret_folder_is_ignored_by_git():
     root_ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "deploy/ibkr/secrets/*" in root_ignore
     assert "!deploy/ibkr/secrets/.gitignore" in root_ignore
+
+
+def test_every_ibkr_login_has_its_own_gateway_and_secret_files():
+    """Owner decision EXEC3: one gateway container per IBKR login. No two
+    gateways share a secret file, so no login serves two containers."""
+    compose = _compose()
+    owners: dict[str, str] = {}
+    for name in GATEWAYS:
+        for secret in _secret_names(compose["services"][name]):
+            source = compose["secrets"][secret]["file"]
+            assert source not in owners, f"{name} and {owners[source]} share {source}"
+            owners[source] = name

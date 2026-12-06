@@ -51,10 +51,11 @@ def test_the_job_skips_without_live_portfolios(tmp_path, registry):
 def test_the_job_records_the_session_and_alerts_a_dirty_week(tmp_path):
     settings = _settings(tmp_path)
     with SqliteState(settings.state.path) as state:
-        change_stage(
-            state, "pf_default", "broker_paper", actor="t", reason="soak",
-            gate_report={"target": "broker_paper", "passed": True},
-        )  # fmt: skip
+        for stage in ("gateway_readonly", "broker_paper"):
+            change_stage(
+                state, "pf_default", stage, actor="t", reason="soak",
+                gate_report={"target": stage, "passed": True},
+            )  # fmt: skip
         for i in range(5):
             day = SESSION - timedelta(days=i)
             state.execute(
