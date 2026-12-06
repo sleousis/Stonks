@@ -649,6 +649,11 @@ max_failures = 5                  # per account, per second factor and per IP
 failure_window_minutes = 15.0
 totp_issuer = "Stonks"
 
+[accounts]
+# Admin totals convert every book to this currency and show paper and
+# real-money books apart (REQ-ACCT-TEN-6).
+totals_currency = "EUR"
+
 [accounts.signup]
 # Open sign-up (docs/signup.md). Every key here is also editable in the
 # console under System settings, Sign-up and quotas.

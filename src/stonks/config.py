@@ -576,6 +576,8 @@ class AccountsConfig(BaseModel):
 
     signup: SignupSettings = Field(default_factory=SignupSettings)
     quotas: QuotaSettings = Field(default_factory=QuotaSettings)
+    #: The currency admin totals convert every book to (REQ-ACCT-TEN-6).
+    totals_currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
 
 
 class McpConfig(BaseModel):

@@ -8,9 +8,9 @@ portfolio is a 404. Reviewing a trade and editing playbooks needs
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Response
 
 from stonks.api.deps import PageDep, PortfolioIdDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
@@ -19,6 +19,9 @@ from stonks.app.journal import (
     AnnotationView,
     BreakdownBy,
     BreakdownView,
+    DayNoteRequest,
+    DayNoteView,
+    ImageUpload,
     JournalLabelsView,
     JournalService,
     JournalTradeDetailView,
@@ -29,6 +32,7 @@ from stonks.app.journal import (
     PlaybookUpdate,
     PlaybookView,
     PnlCalendarView,
+    ReviewImageView,
     TradeFilter,
     TradeStatus,
 )
@@ -45,6 +49,7 @@ def get_journal(services: ServicesDep) -> JournalService:
 JournalDep = Annotated[JournalService, Depends(get_journal)]
 TradeId = Annotated[int, Path(ge=1, description="the id of the fill that opened the trade")]
 PlaybookId = Annotated[str, Path(max_length=64)]
+ImageId = Annotated[str, Path(pattern=r"^img_[0-9a-f]{16}$")]
 Since = Annotated[date | None, Query(description="closed on or after this day (open: entered)")]
 Until = Annotated[date | None, Query(description="closed on or before this day (open: entered)")]
 Sleeve = Annotated[str | None, Query(max_length=128, description="one strategy id, or manual")]
@@ -66,6 +71,10 @@ def list_journal_trades(
     mistake: Annotated[str | None, Query(max_length=40)] = None,
     playbook_id: Annotated[str | None, Query(max_length=64)] = None,
     plan: Annotated[PlanFilter | None, Query(description="followed, broke or not_said")] = None,
+    series: Annotated[
+        Literal["paper", "live"] | None,
+        Query(description="paper or live: trades entered in that return series"),
+    ] = None,
 ) -> Page[JournalTradeView]:
     """Your round trips built from fills, open first then newest exit
     first: P&L, holding time, excursions, R multiple and exit efficiency,
@@ -81,6 +90,7 @@ def list_journal_trades(
         mistake=mistake,
         playbook_id=playbook_id,
         plan=plan,
+        series=series,
     )
     return journal.trades(portfolio_id, filters, limit=page.limit, offset=page.offset)
 
@@ -127,6 +137,100 @@ def get_pnl_calendar(
     """Realised P&L by exit day with weekly and monthly totals, in the
     portfolio's base currency."""
     return journal.calendar(portfolio_id, since=since, until=until, sleeve=sleeve, origin=origin)
+
+
+@router.get("/days", response_model=list[DayNoteView], operation_id="listJournalDayNotes")
+def list_journal_day_notes(
+    journal: JournalDep, portfolio_id: PortfolioIdDep, since: Since = None, until: Until = None
+) -> list[DayNoteView]:
+    """Your daily notes (plan before, review after), oldest first."""
+    return journal.day_notes(portfolio_id, since=since, until=until)
+
+
+@router.put(
+    "/days/{day}",
+    response_model=DayNoteView | None,
+    operation_id="saveJournalDayNote",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def save_journal_day_note(
+    day: date,
+    body: DayNoteRequest,
+    journal: JournalDep,
+    portfolio_id: PortfolioIdDep,
+    principal: PrincipalDep,
+) -> DayNoteView | None:
+    """Write one trading day's note: the plan before and the review after.
+    Replaces what was there; both empty remove it (the answer is null)."""
+    return journal.save_day_note(principal, portfolio_id, day, body)
+
+
+@router.get(
+    "/trades/{trade_id}/images",
+    response_model=list[ReviewImageView],
+    operation_id="listJournalTradeImages",
+)
+def list_journal_trade_images(
+    trade_id: TradeId, journal: JournalDep, portfolio_id: PortfolioIdDep
+) -> list[ReviewImageView]:
+    """The screenshots kept with a trade's review, oldest first."""
+    return journal.images(portfolio_id, trade_id)
+
+
+@router.post(
+    "/trades/{trade_id}/images",
+    status_code=201,
+    response_model=ReviewImageView,
+    operation_id="addJournalTradeImage",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def add_journal_trade_image(
+    trade_id: TradeId,
+    body: ImageUpload,
+    journal: JournalDep,
+    portfolio_id: PortfolioIdDep,
+    principal: PrincipalDep,
+) -> ReviewImageView:
+    """Keep a chart screenshot with the trade's review: PNG, JPEG or WebP,
+    at most 5 MB, at most 3 per trade. Only you can see it."""
+    return journal.add_image(principal, portfolio_id, trade_id, body)
+
+
+@router.get(
+    "/images/{image_id}",
+    operation_id="getJournalImage",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}, "image/webp": {}}}},
+)
+def get_journal_image(
+    image_id: ImageId, journal: JournalDep, portfolio_id: PortfolioIdDep
+) -> Response:
+    """One screenshot's bytes."""
+    view, data = journal.image(portfolio_id, image_id)
+    return Response(
+        content=data,
+        media_type=view.content_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+        },
+    )
+
+
+@router.delete(
+    "/images/{image_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteJournalImage",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def delete_journal_image(
+    image_id: ImageId, journal: JournalDep, portfolio_id: PortfolioIdDep, principal: PrincipalDep
+) -> Response:
+    """Remove a screenshot from a trade review."""
+    journal.delete_image(principal, portfolio_id, image_id)
+    return Response(status_code=204)
 
 
 @router.get("/breakdown", response_model=BreakdownView, operation_id="getJournalBreakdown")
