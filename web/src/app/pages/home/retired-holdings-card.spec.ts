@@ -6,7 +6,7 @@ import { provideApi } from '../../api/provide-api';
 import type { RetirementChoiceView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { nextRequest, tick } from '../../../testing/http';
+import { nextRequest, page, tick } from '../../../testing/http';
 import { RetiredHoldingsCard, heldWords } from './retired-holdings-card';
 
 const CHOICE: RetirementChoiceView = {
@@ -37,7 +37,7 @@ describe('RetiredHoldingsCard (REQ-STRAT-XA-2)', () => {
     vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
     fixture = TestBed.createComponent(RetiredHoldingsCard);
     fixture.detectChanges();
-    (await nextRequest(http, '/api/retirement-choices')).flush(choices);
+    (await nextRequest(http, '/api/retirement-choices')).flush(page(choices));
     await settle();
     return fixture.nativeElement as HTMLElement;
   }
@@ -66,7 +66,7 @@ describe('RetiredHoldingsCard (REQ-STRAT-XA-2)', () => {
     const answer = await nextRequest(http, '/api/retirement-choices/rc_1/answer', 'POST');
     expect(answer.request.body).toEqual({ choice: 'exit' });
     answer.flush({ ...CHOICE, choice: 'exit', answered_at: '2026-12-02T10:00:00Z' });
-    (await nextRequest(http, '/api/retirement-choices')).flush([]);
+    (await nextRequest(http, '/api/retirement-choices')).flush(page([]));
     await settle();
     expect(el.querySelector('section')).toBeNull();
   });
