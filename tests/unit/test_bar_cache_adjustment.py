@@ -148,3 +148,27 @@ def test_split_is_not_a_donchian_breakdown(lake):
     features = strat.extract_features("X.US", _as_of(30), lake)
     assert features.get("signal") == 1.0  # still in the up-trend, not a -1 breakdown
     assert strat.estimate_return("X.US", _as_of(30), lake) is not None
+
+
+@pytest.mark.parametrize("basis", ["adjusted", "raw"])
+@pytest.mark.parametrize("i", [5, 29, 30, 39])
+@pytest.mark.parametrize("n", [1, 12, 40, 500])
+def test_last_n_arrays_are_the_last_n_bars_columns_bit_for_bit(lake, basis, i, n):
+    """The array reader skips the frame but returns exactly its values."""
+    cache = BarCache(lake)
+    frame = cache.last_n_bars("X.US", Interval.DAY_1, _as_of(i), n, basis=basis)
+    stamps, cols = cache.last_n_arrays(
+        "X.US", Interval.DAY_1, _as_of(i), n, ("close", "high", "low", "volume"), basis=basis
+    )
+    assert stamps.tolist() == pd.to_datetime(frame["timestamp"]).to_numpy().tolist()
+    for name, values in cols.items():
+        assert values.dtype == np.float64
+        assert values.tobytes() == frame[name].to_numpy(dtype=float).tobytes(), name
+    values[:] = -1.0  # a copy: the cache is not poisoned
+    again = cache.last_n_arrays("X.US", Interval.DAY_1, _as_of(i), n, ("volume",), basis=basis)
+    assert (again[1]["volume"] >= 0).all()
+
+
+def test_last_n_arrays_of_an_unknown_ticker_are_empty(lake):
+    stamps, cols = BarCache(lake).last_n_arrays("NOPE.US", Interval.DAY_1, _as_of(5), 5, ("close",))
+    assert len(stamps) == 0 and len(cols["close"]) == 0

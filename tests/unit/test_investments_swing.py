@@ -716,3 +716,33 @@ def test_index_series_covers_the_ticker_frame_whatever_the_gaps(make_lake):
     assert index_close is not None
     assert index_close.index[0] == first
     assert index_close.index[-1] == pd.Timestamp(END)
+
+
+def test_context_of_a_past_day_is_computed_once_per_backtest(make_lake, monkeypatch):
+    """A backtest hands the strategy a new point-in-time view every day;
+    the RS ranks and the regime of a past day read only bars up to that
+    day, so the views of one run share them instead of recomputing them
+    each day (``_resolve`` asks for every past bar with two branches)."""
+    from stonks.store.pit import PitSession
+
+    lake = make_lake(_series("BRK.US", _breakout_bars()))
+    calls: list[datetime] = []
+
+    def counted(lake_, at, *args, **kwargs):
+        calls.append(at)
+        return _regime("uptrend")
+
+    monkeypatch.setattr(swing, "market_regime", counted)
+    s = _strategy(universe=_universe("BRK.US"), vix_ticker="")
+    session = PitSession(lake)
+    past = datetime(2025, 6, 20)
+    universe = [*FILLERS, "BRK.US"]
+    for day in (datetime(2025, 6, 26), datetime(2025, 6, 27), datetime(2025, 6, 30)):
+        view = session.at(day, decision_interval=swing.Interval.DAY_1)
+        s._regime_at(view, universe, past)
+        s._ranks_at(view, universe, past)
+    assert calls == [past]
+    # another run (a permuted lake in the lab) never shares them
+    other = PitSession(lake).at(datetime(2025, 6, 30), decision_interval=swing.Interval.DAY_1)
+    s._regime_at(other, universe, past)
+    assert calls == [past, past]

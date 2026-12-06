@@ -151,8 +151,9 @@ def build_lake(path: Path) -> DuckDBLake:
             "updated_at": datetime(2026, 1, 1),
         }
         for i, t in enumerate(TICKERS)
-        for d in pd.date_range(date(2025, 1, 20) + timedelta(days=5 * i), periods=4, freq="91D")
-        .date.tolist()
+        for d in pd.date_range(
+            date(2025, 1, 20) + timedelta(days=5 * i), periods=4, freq="91D"
+        ).date.tolist()
     ]
     frame = pd.DataFrame(reports)
     lake.con.register("_e", frame)
@@ -195,7 +196,9 @@ def compute_outputs(lake: DuckDBLake) -> dict[str, Any]:
             for t in trades
         ],
         "positions": {t: q for t, q in sorted(positions.items()) if q != 0},
-        "equity": [[_enc(d), v] for d, v in zip(report.equity_dates, report.equity_curve, strict=True)],
+        "equity": [
+            [_enc(d), v] for d, v in zip(report.equity_dates, report.equity_curve, strict=True)
+        ],
     }
 
 
@@ -250,4 +253,4 @@ if __name__ == "__main__":
             lake.close()
     GOLDEN.parent.mkdir(parents=True, exist_ok=True)
     GOLDEN.write_text(json.dumps(outputs, indent=1, sort_keys=True) + "\n")
-    print(f"wrote {GOLDEN}: {len(outputs['fills'])} fills, {len(outputs['trades'])} trades")
+    print(f"wrote {GOLDEN}: {len(outputs['fills'])} fills")  # noqa: T201

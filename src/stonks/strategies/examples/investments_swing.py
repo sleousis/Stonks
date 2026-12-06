@@ -58,11 +58,12 @@ sells names that left the picks.
 from __future__ import annotations
 
 import math
+import sys
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import Any, ClassVar, Literal, cast
+from typing import Any, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
@@ -70,19 +71,17 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import AssetClass, Features, Order, Portfolio
-from stonks.features.indicators import atr
 from stonks.features.swing import (
-    bollinger,
     detect_base,
     detect_range,
     ibd_weighted_return,
-    kdj,
+    kdj_arrays,
     percentile_ranks,
-    rs_line,
+    rolling_extreme,
     trend_template,
 )
 from stonks.logging import get_logger
-from stonks.strategies._common import LakeBarCaches, as_datetime, iso
+from stonks.strategies._common import LakeBarCaches, as_datetime, iso, memo_scope
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
@@ -128,7 +127,7 @@ WARM_BARS = 252
 _SMA200 = 200
 #: Closes the IBD weighted return reads.
 _RS_BARS = 253
-#: Context evaluations (RS ranks, regimes) kept per lake.
+#: Context evaluations (RS ranks, regimes) kept per run.
 _CONTEXT_MEMO = 256
 #: KDJ (9, 3, 3), Bollinger (20, 2), the correction high and the 20
 #: session high of the rebound branch, and the ATR of the range stop.
@@ -285,6 +284,66 @@ def _finite(*values: float) -> bool:
     return all(math.isfinite(v) for v in values)
 
 
+_COLUMNS = ("close", "high", "low", "volume")
+#: An index series as arrays: bar stamps and closes.
+_IndexCloses = tuple[np.ndarray, np.ndarray]
+
+
+@dataclass(frozen=True)
+class _Window:
+    """One ticker's bars as float arrays, oldest first, with their stamps."""
+
+    stamps: np.ndarray
+    close: np.ndarray
+    high: np.ndarray
+    low: np.ndarray
+    volume: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.close)
+
+    @classmethod
+    def of(cls, bars: pd.DataFrame) -> _Window:
+        return cls(
+            pd.DatetimeIndex(bars.index).to_numpy(dtype="datetime64[ns]"),
+            *(_col(bars, name).to_numpy() for name in _COLUMNS),
+        )
+
+
+def _shifted(values: np.ndarray) -> np.ndarray:
+    """``values`` one bar later (pandas' ``shift(1)``): NaN first."""
+    return np.concatenate([[np.nan], values[:-1]])
+
+
+def _atr_sma(high: np.ndarray, low: np.ndarray, close: np.ndarray, n: int) -> np.ndarray:
+    """:func:`stonks.features.indicators.atr` with ``method="sma"`` on
+    arrays, the same values: the true range (NaN on the first bar) and its
+    pandas rolling mean."""
+    prev = _shifted(close)
+    ranges = np.stack([high - low, np.abs(high - prev), np.abs(low - prev)], axis=1)
+    true_range = ranges.max(axis=1)
+    return pd.Series(true_range).rolling(n).mean().to_numpy(dtype=float)
+
+
+def _index_history(cache: Any, index: str, cutoff: datetime) -> _IndexCloses:
+    """Every index close complete at ``cutoff``, adjusted as of it."""
+    stamps, cols = cache.last_n_arrays(index, Interval.DAY_1, cutoff, sys.maxsize, ("close",))
+    return stamps, cols["close"]
+
+
+def _index_from(history: _IndexCloses, since: np.datetime64) -> _IndexCloses | None:
+    stamps, closes = history
+    if len(stamps) == 0:
+        return None
+    lo = int(np.searchsorted(stamps, np.datetime64(since).astype(stamps.dtype), side="left"))
+    if lo >= len(stamps):
+        return None
+    return stamps[lo:], closes[lo:]
+
+
+_FLAT = TickerState("flat")
+
+
 # ---- the strategy ------------------------------------------------------------------
 
 
@@ -327,6 +386,8 @@ class InvestmentsSwing(BaseStrategy):
         )
         self._last: _Evaluation | None = None
         self._warned_index = False
+        #: The index history of the last decision: ``(cache, cutoff, closes)``.
+        self._index_memo: tuple[weakref.ref[Any], datetime, _IndexCloses] | None = None
 
     def param_metadata(self) -> dict[str, int]:
         return {
@@ -447,78 +508,90 @@ class InvestmentsSwing(BaseStrategy):
         with fewer than :func:`warm_bars` bars behind them never trigger. A
         bar that triggers several branches gets the first, with the others
         as its ``alternates``."""
-        n = len(bars)
+        window = _Window.of(bars)
+        index = None
+        if index_close is not None:
+            index = (
+                pd.DatetimeIndex(index_close.index).to_numpy(dtype="datetime64[ns]"),
+                index_close.to_numpy(dtype=float),
+            )
+        return self._scan(window, index, self._volume_mean(window.volume))
+
+    def _volume_mean(self, volume: np.ndarray) -> np.ndarray:
+        """The mean of the ``vol_window`` volumes before each bar (the
+        entries' volume multiple and the failed breakout's volume test)."""
+        mean = pd.Series(volume).shift(1).rolling(int(self.params["vol_window"])).mean()
+        return mean.to_numpy(dtype=float)
+
+    def _scan(
+        self, w: _Window, index: _IndexCloses | None, vmean: np.ndarray
+    ) -> list[Entry | None]:
+        n = len(w)
         out: list[Entry | None] = [None] * n
         if n < self._warm:
             return out
         p = self.params
-        close = _col(bars, "close")
-        high = _col(bars, "high")
-        low = _col(bars, "low")
-        volume = _col(bars, "volume")
-        vol_window = int(p["vol_window"])
-        vol_mult = (volume / volume.shift(1).rolling(vol_window).mean()).to_numpy()
+        c, h, lo = w.close, w.high, w.low
+        with np.errstate(divide="ignore", invalid="ignore"):
+            vol_mult = w.volume / vmean
         candidates: dict[int, list[Entry]] = {}
+        min_rr = float(p["min_rr"])
 
         def add(i: int, entry: Entry | None) -> None:
-            if entry is not None and entry.reward_risk >= float(p["min_rr"]):
+            if entry is not None and entry.reward_risk >= min_rr:
                 candidates.setdefault(i, []).append(entry)
 
         first = self._warm - 1
         ext = float(p["max_extension"])
         if "breakout" in self._setups:
-            pivot = high.shift(1).rolling(int(p["base_bars"])).max().to_numpy()
-            c = close.to_numpy()
+            pivot = rolling_extreme(_shifted(h), int(p["base_bars"]), highest=True)
             hits = (c > pivot) & (c <= pivot * (1 + ext)) & (vol_mult >= float(p["vol_mult"]))
             for i in np.flatnonzero(hits):
                 if i >= first:
-                    add(int(i), self._breakout(bars, int(i), index_close))
+                    add(int(i), self._breakout(w, int(i), index))
         if "range_breakout" in self._setups:
             rb = int(p["range_bars"])
-            upper = high.shift(1).rolling(rb).max().to_numpy()
-            lower = low.shift(1).rolling(rb).min().to_numpy()
-            c = close.to_numpy()
+            upper = rolling_extreme(_shifted(h), rb, highest=True)
+            lower = rolling_extreme(_shifted(lo), rb, highest=False)
             with np.errstate(invalid="ignore", divide="ignore"):
                 tight = (upper - lower) / lower <= float(p["max_range_height"])
             hits = (
                 (c > upper) & (c <= upper * (1 + ext)) & (vol_mult >= float(p["vol_mult"])) & tight
             )
             if hits[first:].any():
-                atrs = atr(high, low, close, _ATR_BARS, method="sma").to_numpy()
+                atrs = _atr_sma(h, lo, c, _ATR_BARS)
                 for i in np.flatnonzero(hits):
                     if i >= first:
-                        add(int(i), self._range(bars, int(i), float(atrs[i])))
+                        add(int(i), self._range(w, int(i), float(atrs[i])))
         if "oversold_rebound" in self._setups:
-            for i, entry in self._rebounds(bars, first):
+            for i, entry in self._rebounds(w, first):
                 add(i, entry)
         for i, found in candidates.items():
             ordered = sorted(found, key=lambda e: BRANCHES.index(e.branch))
             out[i] = replace(ordered[0], alternates=tuple(ordered[1:]))
         return out
 
-    def _breakout(self, bars: pd.DataFrame, t: int, index_close: pd.Series | None) -> Entry | None:
+    def _breakout(self, w: _Window, t: int, index: _IndexCloses | None) -> Entry | None:
         p = self.params
         base_bars = int(p["base_bars"])
         lo = max(0, t - max(base_bars, _DRY_UP_BARS))
-        before = bars.iloc[lo:t]
         base = detect_base(
-            before["high"],
-            before["low"],
-            before["close"],
-            before["volume"],
+            w.high[lo:t],
+            w.low[lo:t],
+            w.close[lo:t],
+            w.volume[lo:t],
             base_bars=base_bars,
             max_base_depth=float(p["max_base_depth"]),
             max_last_contraction=float(p["max_last_contraction"]),
         )
         if base is None or not base.contracting or not base.volume_dry:
             return None
-        history = bars.iloc[t - self._warm + 1 : t + 1]
-        year = history.iloc[-WARM_BARS:]
+        first = t - self._warm + 1
         if bool(p["require_trend_template"]):
             result = trend_template(
-                history["close"],
-                history["high"],
-                history["low"],
+                pd.Series(w.close[first : t + 1]),
+                pd.Series(w.high[first : t + 1]),
+                pd.Series(w.low[first : t + 1]),
                 None,
                 min_above_low=float(p["min_above_low"]),
                 max_below_high=float(p["max_below_high"]),
@@ -528,13 +601,14 @@ class InvestmentsSwing(BaseStrategy):
                 return None
         # an empty index_ticker turns the RS line off; a named one without
         # data fails the check (spec: missing data fails)
+        year = max(first, t + 1 - WARM_BARS)
         if (
             bool(p["require_rs_high"])
             and self._index
-            and not self._rs_high(year, base_bars, index_close)
+            and not self._rs_high(w.stamps[year : t + 1], w.close[year : t + 1], base_bars, index)
         ):
             return None
-        entry = float(bars["close"].iloc[t])
+        entry = float(w.close[t])
         if not _finite(entry, base.pivot, base.low, base.last_contraction_low):
             return None
         return Entry(
@@ -546,31 +620,41 @@ class InvestmentsSwing(BaseStrategy):
         )
 
     @staticmethod
-    def _rs_high(year: pd.DataFrame, base_bars: int, index_close: pd.Series | None) -> bool:
-        """The RS line's 52 week high falls in the base or on the signal
-        bar (the last ``base_bars + 1`` bars of ``year``)."""
-        if index_close is None or index_close.empty:
+    def _rs_high(
+        stamps: np.ndarray, close: np.ndarray, base_bars: int, index: _IndexCloses | None
+    ) -> bool:
+        """The RS line (:func:`rs_line`: the close over the index close on
+        their common dates) has its 52 week high in the base or on the
+        signal bar (the last ``base_bars + 1`` of the year's ``stamps``)."""
+        if index is None or len(index[0]) == 0:
             return False
-        rs = rs_line(_col(year, "close"), index_close)
-        signal = year.index[-1]
-        if rs.empty or rs.index[-1] != signal:
+        index_stamps, index_close = index
+        pos = np.searchsorted(index_stamps, stamps)
+        at = np.minimum(pos, len(index_stamps) - 1)
+        common = (pos < len(index_stamps)) & (index_stamps[at] == stamps)
+        c = close[common]
+        i = index_close[at[common]]
+        with np.errstate(invalid="ignore"):
+            keep = ~np.isnan(c) & ~np.isnan(i) & (i > 0)
+        rs = c[keep] / i[keep]
+        rs_stamps = stamps[common][keep]
+        if len(rs) == 0 or rs_stamps[-1] != stamps[-1]:
             return False
-        recent = rs.loc[rs.index >= year.index[-base_bars - 1]]
+        recent = rs[rs_stamps >= stamps[-base_bars - 1]]
         return bool(recent.max() >= rs.max())
 
-    def _range(self, bars: pd.DataFrame, t: int, atr_now: float) -> Entry | None:
+    def _range(self, w: _Window, t: int, atr_now: float) -> Entry | None:
         p = self.params
         rb = int(p["range_bars"])
-        before = bars.iloc[t - rb : t]
         rng = detect_range(
-            before["high"],
-            before["low"],
+            w.high[t - rb : t],
+            w.low[t - rb : t],
             range_bars=rb,
             max_range_height=float(p["max_range_height"]),
             min_touches=int(p["min_touches"]),
             touch_tolerance=float(p["touch_tolerance"]),
         )
-        entry = float(bars["close"].iloc[t])
+        entry = float(w.close[t])
         if rng is None or not _finite(atr_now, entry):
             return None
         stop = max(rng.lower, rng.upper - float(p["stop_atr_mult"]) * atr_now)
@@ -582,15 +666,13 @@ class InvestmentsSwing(BaseStrategy):
             pivot=rng.upper,
         )
 
-    def _rebounds(self, bars: pd.DataFrame, first: int) -> list[tuple[int, Entry]]:
+    def _rebounds(self, w: _Window, first: int) -> list[tuple[int, Entry]]:
         p = self.params
-        close = _col(bars, "close")
-        high = _col(bars, "high")
-        low = _col(bars, "low")
-        j = kdj(high, low, close, n=_KDJ_N)["j"].to_numpy()
-        middle = bollinger(close, _BAND_N, _BAND_K)["middle"].to_numpy()
-        high60 = high.rolling(_CORRECTION_BARS).max().to_numpy()
-        c, h, lo = close.to_numpy(), high.to_numpy(), low.to_numpy()
+        c, h, lo = w.close, w.high, w.low
+        k, d = kdj_arrays(h, lo, c, n=_KDJ_N)
+        j = 3 * k - 2 * d
+        middle = pd.Series(c).rolling(_BAND_N, min_periods=_BAND_N).mean().to_numpy(dtype=float)
+        high60 = rolling_extreme(h, _CORRECTION_BARS, highest=True)
         prev_j = np.concatenate([[np.nan], j[:-1]])
         with np.errstate(invalid="ignore"):
             gate = (
@@ -602,18 +684,21 @@ class InvestmentsSwing(BaseStrategy):
         window = int(p["trigger_window"])
         lookback = int(p["stop_lookback"])
         out: list[tuple[int, Entry]] = []
-        for g in np.flatnonzero(gate):
-            g = int(g)
-            for t in range(g + 1, min(g + window, len(c) - 1) + 1):
-                if not math.isfinite(c[t]):
+        gates = np.flatnonzero(gate)
+        if len(gates) == 0:
+            return out
+        cl, hl, ll = c.tolist(), h.tolist(), lo.tolist()
+        for g in gates.tolist():
+            for t in range(g + 1, min(g + window, len(cl) - 1) + 1):
+                if not math.isfinite(cl[t]):
                     break
-                if c[t] > h[g]:
+                if cl[t] > hl[g]:
                     if t >= first:
                         entry = self._rebound_entry(c, h, lo, middle, t, lookback)
                         if entry is not None:
                             out.append((t, entry))
                     break  # the first break of the gate bar's high only
-                if c[t] < lo[g]:
+                if cl[t] < ll[g]:
                     break  # cancelled
         # a later gate wins on a bar two gates trigger: keep the last per bar
         return list(dict(out).items())
@@ -642,22 +727,26 @@ class InvestmentsSwing(BaseStrategy):
     ) -> TickerState:
         """Replay positions from flat at bar ``start`` to the last bar and
         return what happened on the last bar."""
+        window = _Window.of(bars)
+        return self._replay(window, self._volume_mean(window.volume), entries, start)
+
+    def _replay(
+        self, w: _Window, vmean: np.ndarray, entries: Sequence[Entry | None], start: int
+    ) -> TickerState:
         p = self.params
-        close = _col(bars, "close")
-        c = close.to_numpy()
-        volume = _col(bars, "volume")
-        v = volume.to_numpy()
-        vmean = np.asarray(volume.shift(1).rolling(int(p["vol_window"])).mean(), dtype=float)
-        ema = close.ewm(span=int(p["trail_ema"]), adjust=False).mean().to_numpy()
-        state = TickerState("flat")
+        c = w.close.tolist()
+        v = w.volume.tolist()
+        vm = vmean.tolist()
+        ema = pd.Series(w.close).ewm(span=int(p["trail_ema"]), adjust=False).mean().tolist()
+        state = _FLAT
         pos: Position | None = None
-        for i in range(start, len(bars)):
+        for i in range(start, len(c)):
             if pos is not None:
-                pos, state = self._manage(pos, i, c[i], v[i], vmean[i], ema[i])
+                pos, state = self._manage(pos, i, c[i], v[i], vm[i], ema[i])
                 continue
             entry = entries[i]
             if entry is None:
-                state = TickerState("flat")
+                state = _FLAT
                 continue
             pos = Position(
                 branch=entry.branch,
@@ -714,8 +803,9 @@ class InvestmentsSwing(BaseStrategy):
             return leave("failed_breakout")
         if held >= int(p["time_stop_bars"]) and c <= pos.entry:
             return leave("time_stop")
-        moved = replace(pos, up_1r=up_1r, stop=stop)
-        return moved, TickerState("hold", moved, held)
+        if up_1r != pos.up_1r or stop != pos.stop:
+            pos = replace(pos, up_1r=up_1r, stop=stop)
+        return pos, TickerState("hold", pos, held)
 
     @staticmethod
     def _settle_point(triggers: np.ndarray, max_hold: int, warm: int = WARM_BARS) -> int | None:
@@ -754,38 +844,47 @@ class InvestmentsSwing(BaseStrategy):
         max_hold = int(self.params["max_hold_bars"])
         n = first_n or self._warm + _FIRST_HOLDS * max_hold
         while True:
-            frame = cache.last_n_bars(ticker, Interval.DAY_1, cutoff, n)
-            if len(frame) < self._warm:
+            stamps, cols = cache.last_n_arrays(ticker, Interval.DAY_1, cutoff, n, _COLUMNS)
+            if len(stamps) < self._warm:
                 return None
-            bars = self._frame(frame)
-            index_close = None
+            w = _Window(stamps, cols["close"], cols["high"], cols["low"], cols["volume"])
+            index = None
             if self._index:
-                index_close = self._index_close(cache, self._index, cutoff, bars.index[0])
-                if index_close is None and not self._warned_index:
+                index = self._index_since(cache, cutoff, stamps[0])
+                if index is None and not self._warned_index:
                     self._warned_index = True
                     _log.warning("investments_swing.index_unavailable", index=self._index)
-            entries = self.scan_entries(bars, index_close)
+            vmean = self._volume_mean(w.volume)
+            entries = self._scan(w, index, vmean)
             triggers = np.array([e is not None for e in entries])
             settle = self._settle_point(triggers, max_hold, self._warm)
-            if settle is not None or len(frame) < n:
+            if settle is not None or len(stamps) < n:
                 break
             n *= 2
         start = settle + 1 if settle is not None else self._warm - 1
         if any(e is not None and e.alternates for e in entries[start:]):
             names = list(universe) if universe is not None else self._universe(lake)
-            stamps = pd.DatetimeIndex(bars.index)
-            entries = self._resolve(entries, stamps, start, ticker, as_of, lake, names)
-        state = self.replay(bars, entries, start)
-        closes = bars["close"].to_numpy(dtype=float)
-        return _TickerEval(state, ibd_weighted_return(closes), settle is not None)
+            entries = self._resolve(
+                entries, pd.DatetimeIndex(w.stamps), start, ticker, as_of, lake, names
+            )
+        state = self._replay(w, vmean, entries, start)
+        return _TickerEval(state, ibd_weighted_return(w.close), settle is not None)
 
-    @staticmethod
-    def _frame(frame: pd.DataFrame) -> pd.DataFrame:
-        index = pd.DatetimeIndex(pd.to_datetime(frame["timestamp"]))
-        return pd.DataFrame(
-            {k: frame[k].to_numpy(dtype=float) for k in ("close", "high", "low", "volume")},
-            index=index,
-        )
+    def _index_since(
+        self, cache: Any, cutoff: datetime, since: np.datetime64
+    ) -> _IndexCloses | None:
+        """:meth:`_index_close` as arrays, the index read once per decision
+        (every name on the day asks for it)."""
+        memo = self._index_memo
+        if memo is not None and memo[0]() is cache and memo[1] == cutoff:
+            history = memo[2]
+        else:
+            history = _index_history(cache, self._index, cutoff)
+            try:
+                self._index_memo = (weakref.ref(cache), cutoff, history)
+            except TypeError:  # a cache that can't be weakly referenced
+                self._index_memo = None
+        return _index_from(history, since)
 
     @staticmethod
     def _index_close(
@@ -794,19 +893,10 @@ class InvestmentsSwing(BaseStrategy):
         """The index closes complete at ``cutoff`` from ``since`` on: by
         date, so the RS line's window does not depend on how many bars the
         ticker has (gaps, halts)."""
-        n = 512
-        while True:
-            frame = cache.last_n_bars(index, Interval.DAY_1, cutoff, n)
-            if frame.empty:
-                return None
-            stamps = pd.DatetimeIndex(pd.to_datetime(frame["timestamp"]))
-            if cast(pd.Timestamp, stamps[0]) <= since or len(frame) < n:
-                break
-            n *= 2
-        keep = stamps >= since
-        if not keep.any():
+        got = _index_from(_index_history(cache, index, cutoff), np.datetime64(since))
+        if got is None:
             return None
-        return pd.Series(frame["close"].to_numpy(dtype=float)[keep], index=stamps[keep])
+        return pd.Series(got[1], index=pd.DatetimeIndex(got[0]))
 
     def data_tickers(self) -> tuple[str, ...]:
         return context_tickers(str(self.params["index_ticker"]), str(self.params["vix_ticker"]))
@@ -826,8 +916,13 @@ class InvestmentsSwing(BaseStrategy):
     # ---- the context of a day -----------------------------------------------------------
 
     def _memoized(self, lake: Any, key: tuple[Any, ...], compute: Callable[[], Any]) -> Any:
+        """``compute()`` once per run and ``key``. Keyed by the run's
+        session (:func:`memo_scope`), not the day's view: a context value
+        of a day reads only bars up to that day, which every later view of
+        the run shows the same, so ``_resolve`` does not recompute a past
+        day's ranks and regime on every new day."""
         try:
-            slot = self._context.setdefault(lake, {})
+            slot = self._context.setdefault(memo_scope(lake), {})
         except TypeError:  # a lake that can't be weakly referenced
             return compute()
         if key not in slot:
