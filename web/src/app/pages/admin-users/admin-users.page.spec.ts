@@ -11,6 +11,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { AdminUsersPage } from './admin-users.page';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 
 const ANN: UserView = {
   id: 'usr_1',
@@ -65,8 +66,23 @@ describe('AdminUsersPage', () => {
     fixture.detectChanges();
   }
 
+  /** A person's row in the table (not the detail band under it). */
   function rowOf(el: HTMLElement, name: string) {
-    return [...el.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes(name))!;
+    return [...el.querySelectorAll('tbody tr')].find(
+      (tr) => tr.querySelector('.who') && tr.textContent?.includes(name),
+    )!;
+  }
+
+  /** Opens a person's detail, where the role and every change sit, and returns it. */
+  function actionsOf(el: HTMLElement, name: string): HTMLElement {
+    const toggle = rowOf(el, name).querySelector<HTMLButtonElement>(
+      'button[aria-label^="Details for"]',
+    )!;
+    if (toggle.getAttribute('aria-expanded') !== 'true') {
+      toggle.click();
+      fixture.detectChanges();
+    }
+    return el.querySelector<HTMLElement>('.person-detail')!;
   }
 
   function button(root: Element, text: string) {
@@ -85,12 +101,42 @@ describe('AdminUsersPage', () => {
     expect(names[0]).toContain('Ann');
     expect(names[1]).toContain('Boss');
     expect(el.textContent).toContain('Never signed in');
-    expect(button(rowOf(el, 'Boss'), 'Disable').disabled).toBe(true);
-    expect(button(rowOf(el, 'Ann'), 'Disable').disabled).toBe(false);
+    expect(button(actionsOf(el, 'Boss'), 'Disable').disabled).toBe(true);
+    expect(button(actionsOf(el, 'Ann'), 'Disable').disabled).toBe(false);
     // Resetting your own sign-in would end your session: Profile is the place for that.
-    expect(button(rowOf(el, 'Boss'), 'Reset authenticator app').disabled).toBe(true);
-    expect(button(rowOf(el, 'Boss'), 'Reset password').disabled).toBe(true);
-    expect(button(rowOf(el, 'Ann'), 'Reset password').disabled).toBe(false);
+    expect(button(actionsOf(el, 'Boss'), 'Reset authenticator app').disabled).toBe(true);
+    expect(button(actionsOf(el, 'Boss'), 'Reset password').disabled).toBe(true);
+    expect(button(actionsOf(el, 'Ann'), 'Reset password').disabled).toBe(false);
+  });
+
+  it('shows when each person was last seen, with the full time for readers', async () => {
+    const el = await render([{ ...ANN, last_login_at: '2026-12-01T09:30:00Z' }, ME]);
+    const time = rowOf(el, 'Ann').querySelector('time')!;
+    expect(time.getAttribute('datetime')).toBe('2026-12-01T09:30:00.000Z');
+    expect(rowOf(el, 'Ann').querySelector('time + .visually-hidden')?.textContent).toContain(
+      '2026-12-01',
+    );
+    expect(rowOf(el, 'Boss').textContent).toContain('Never signed in');
+  });
+
+  it('keeps the role and every change in the row detail, named for the person', async () => {
+    const el = await render();
+    expect(rowOf(el, 'Ann').querySelector('select')).toBeNull();
+    const toggle = rowOf(el, 'Ann').querySelector('button[aria-label^="Details for"]')!;
+    expect(toggle.getAttribute('aria-label')).toBe('Details for Ann');
+    const detail = actionsOf(el, 'Ann');
+    expect(detail.querySelector('label')?.textContent).toContain('Role for Ann');
+    expect(detail.textContent).toContain('ann@example.com');
+    expect(detail.textContent).toContain('Joined');
+  });
+
+  it('meets the table bar', async () => {
+    const el = await render([
+      ANN,
+      { ...ME, last_login_at: '2026-12-06T08:00:00Z' },
+      { ...ANN, id: 'usr_2', display_name: 'Cy', email: 'cy@example.com', role: 'viewer' },
+    ]);
+    expect(auditTable(el, { table: 'People with an account' })).toEqual([]);
   });
 
   it('says how to add the next person when the admin is alone', async () => {
@@ -173,7 +219,7 @@ describe('AdminUsersPage', () => {
     fixture.detectChanges();
     expect(first.type).toBe('text');
 
-    button(rowOf(el, 'Ann'), 'Reset password').click();
+    button(actionsOf(el, 'Ann'), 'Reset password').click();
     fixture.detectChanges();
     const reset = el.querySelector<HTMLInputElement>('#reset-password')!;
     expect(reset.getAttribute('autocomplete')).toBe('off');
@@ -210,7 +256,7 @@ describe('AdminUsersPage', () => {
   it('makes someone an admin only after a red confirm and a fresh code (F92)', async () => {
     const success = vi.spyOn(TestBed.inject(ToastService), 'success');
     const el = await render();
-    const select = rowOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
+    const select = actionsOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
     select.value = 'admin';
     select.dispatchEvent(new Event('change'));
     const req = await nextRequest(controller, '/api/auth/users/usr_1', 'PATCH');
@@ -233,7 +279,7 @@ describe('AdminUsersPage', () => {
 
   it('changes a lesser role with a plain confirm and no code', async () => {
     const el = await render();
-    const select = rowOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
+    const select = actionsOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
     select.value = 'viewer';
     select.dispatchEvent(new Event('change'));
     const req = await nextRequest(controller, '/api/auth/users/usr_1', 'PATCH');
@@ -257,7 +303,7 @@ describe('AdminUsersPage', () => {
   it('puts the role back when the change is cancelled', async () => {
     confirm.mockResolvedValue(false);
     const el = await render();
-    const select = rowOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
+    const select = actionsOf(el, 'Ann').querySelector<HTMLSelectElement>('select')!;
     select.value = 'viewer';
     select.dispatchEvent(new Event('change'));
     await tick();
@@ -267,7 +313,7 @@ describe('AdminUsersPage', () => {
 
   it('disables a person, saying what pauses', async () => {
     const el = await render();
-    button(rowOf(el, 'Ann'), 'Disable').click();
+    button(actionsOf(el, 'Ann'), 'Disable').click();
     const req = await nextRequest(controller, '/api/auth/users/usr_1', 'PATCH');
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -278,13 +324,13 @@ describe('AdminUsersPage', () => {
     expect(req.request.body).toEqual({ status: 'disabled' });
     req.flush({ ...ANN, status: 'disabled' });
     await reload([{ ...ANN, status: 'disabled' }, ME]);
-    expect(button(rowOf(el, 'Ann'), 'Enable')).toBeTruthy();
+    expect(button(actionsOf(el, 'Ann'), 'Enable')).toBeTruthy();
   });
 
   it('resets the authenticator', async () => {
     const el = await render();
     // The spoken name starts with the visible words (WCAG 2.5.3, FR-14).
-    const reset = button(rowOf(el, 'Ann'), 'Reset authenticator app');
+    const reset = button(actionsOf(el, 'Ann'), 'Reset authenticator app');
     expect(reset.getAttribute('aria-label')).toMatch(/^Reset authenticator app for /);
     reset.click();
     (await nextRequest(controller, '/api/auth/users/usr_1/mfa', 'DELETE')).flush(null, {
@@ -297,7 +343,7 @@ describe('AdminUsersPage', () => {
 
   it('resets a password with no typed email (F92)', async () => {
     const el = await render();
-    button(rowOf(el, 'Ann'), 'Reset password').click();
+    button(actionsOf(el, 'Ann'), 'Reset password').click();
     fixture.detectChanges();
     const sheet = el.querySelector('#reset-password-form')!;
     expect(sheet.textContent).toContain('signed out');
@@ -323,12 +369,12 @@ describe('AdminUsersPage', () => {
     const el = await render([{ ...ANN, real_money_granted: false }, ME]);
     expect(rowOf(el, 'Ann').textContent).toContain('Paper only');
     expect(rowOf(el, 'Boss').textContent).not.toContain('Paper only');
-    expect(button(rowOf(el, 'Boss'), 'Allow real money')).toBeUndefined();
+    expect(button(actionsOf(el, 'Boss'), 'Allow real money')).toBeUndefined();
   });
 
   it('allows real money with a reason and a fresh code (REQ-ACCT-REG-20)', async () => {
     const el = await render([{ ...ANN, real_money_granted: false }, ME]);
-    button(rowOf(el, 'Ann'), 'Allow real money').click();
+    button(actionsOf(el, 'Ann'), 'Allow real money').click();
     fixture.detectChanges();
     const sheet = el.querySelector('#real-money-form')!;
     expect(sheet.textContent).toContain('authenticator app');
@@ -348,7 +394,7 @@ describe('AdminUsersPage', () => {
     await reload([{ ...ANN, real_money_granted: true }, ME]);
     expect(el.querySelector('#real-money-form')).toBeNull();
     expect(rowOf(el, 'Ann').textContent).not.toContain('Paper only');
-    expect(button(rowOf(el, 'Ann'), 'Take back real money')).toBeTruthy();
+    expect(button(actionsOf(el, 'Ann'), 'Take back real money')).toBeTruthy();
   });
 
   it('is called People, and Close is a secondary button so Add person is the one primary', async () => {

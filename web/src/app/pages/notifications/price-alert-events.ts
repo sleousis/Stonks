@@ -129,7 +129,7 @@ export class PriceAlertEvents {
       mobile: 'hide',
     },
     { key: 'observed_at', label: 'Price of', format: 'date' },
-    { key: 'created_at', label: 'Fired', format: 'datetime', mobile: 'hide' },
+    { key: 'created_at', label: 'Fired', format: 'ago', mobile: 'hide' },
   ];
   protected readonly key = (e: PriceAlertEventView) => String(e.id);
   protected title(a: PriceAlertView): string {

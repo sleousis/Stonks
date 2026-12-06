@@ -42,10 +42,11 @@ def _row(v: Visit, email: str):
 
 
 def _person_action(v: Visit, name: str, action: str) -> None:
-    """Open the row's Actions menu and pick one action."""
+    """Open the person's row detail and pick one of its actions."""
     page = v.page
-    page.get_by_role("button", name=f"Actions for {name}").click()
     menu = page.get_by_role("group", name=f"Actions for {name}")
+    if not menu.is_visible():
+        page.get_by_role("button", name=f"Details for {name}").click()
     menu.get_by_role("button", name=re.compile(rf"^{re.escape(action)}")).click()
 
 

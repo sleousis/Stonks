@@ -56,34 +56,13 @@
   gap: var(--space-2);
 }
 
-// People: a table with a squircle avatar, role chips and an overflow panel.
-.people {
-  td {
-    height: var(--row-h-2);
-  }
-
-  .who {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-
-  .seen {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    white-space: nowrap;
-  }
-
-  .more {
-    position: relative;
-    width: 1%;
-    text-align: right;
-  }
-
-  tr.open td {
-    background: var(--sunk);
-  }
+// People: a squircle avatar, name and email, role chips. Changes sit in the
+// row's detail, so no overflow panel has to escape the table's scroll box.
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .avatar {
@@ -99,8 +78,7 @@
   font-weight: var(--weight-bold);
 }
 
-tr:hover .avatar,
-tr.open .avatar {
+tr:hover .avatar {
   background: var(--raise);
 }
 
@@ -143,143 +121,27 @@ tr.open .avatar {
   white-space: nowrap;
 }
 
-.more-button svg {
-  width: 16px;
-  height: 16px;
-}
-
-// The overflow panel: a small sheet under the button.
-.row-menu {
-  position: absolute;
-  top: calc(100% - 6px);
-  right: 0;
-  z-index: var(--z-menu);
+// The row's detail: the account facts, then the role and every change.
+.person-detail {
   display: grid;
-  gap: var(--space-3);
-  width: 260px;
-  padding: var(--space-3);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-sheet);
-  background: var(--raise);
-  box-shadow: var(--shadow-overlay);
-  text-align: left;
-  transform-origin: top right;
-  animation: menu-in var(--dur-menu) var(--ease-out);
-
-  &[hidden] {
-    display: none;
-  }
+  gap: var(--space-5);
 }
 
-.menu-actions {
-  display: grid;
-  margin: 0 calc(-1 * var(--space-2));
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--rule);
-}
-
-.menu-item {
+.detail-controls {
   display: flex;
-  align-items: center;
-  min-height: var(--control-h);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: none;
-  color: var(--ink);
-  font-size: var(--text-md);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out);
-
-  &:hover:not(:disabled) {
-    background: var(--sunk);
-  }
-
-  &.danger {
-    color: var(--down);
-  }
-
-  &:disabled {
-    color: var(--muted);
-    cursor: not-allowed;
-  }
-
-  @include bp.coarse {
-    min-height: var(--touch-min);
-  }
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-5);
 }
 
-// Phones: each person is a list item. Avatar, name and email on the left,
-// the overflow button on the right, the chips and last sign-in below.
-@include bp.phone {
-  .people {
-    thead {
-      display: none;
-    }
+.role-field {
+  min-width: 12rem;
+}
 
-    tbody {
-      display: block;
-    }
-
-    tr {
-      position: relative;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-3) 0;
-      border-bottom: 1px solid var(--rule);
-    }
-
-    td {
-      display: block;
-      height: auto;
-      padding: 0;
-      border: 0;
-    }
-
-    tbody tr:hover td,
-    tr.open td {
-      background: none;
-    }
-
-    .who {
-      display: flex;
-      flex: 1 1 calc(100% - var(--touch-min) - var(--space-4));
-      min-width: 0;
-    }
-
-    // The overflow button sits beside the name, the chips wrap below.
-    .more {
-      position: static;
-      flex: none;
-      order: 1;
-      width: auto;
-    }
-
-    .role-cell,
-    .status-cell,
-    .seen {
-      order: 2;
-    }
-
-    .role-cell {
-      margin-left: calc(32px + var(--space-1));
-    }
-
-    .seen {
-      width: 100%;
-      padding-left: calc(32px + var(--space-3));
-    }
-  }
-
-  .row-menu {
-    top: 56px;
-    right: 0;
-    left: 0;
-    width: auto;
-  }
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 // First run: only the admin exists yet, say how to add the next person.
