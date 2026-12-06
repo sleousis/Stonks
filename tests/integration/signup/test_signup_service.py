@@ -9,7 +9,7 @@ from contextlib import contextmanager
 import pytest
 
 from stonks.accounts import Role
-from stonks.app.errors import FieldError, RateLimitedError
+from stonks.app.errors import ConflictError, FieldError, RateLimitedError
 from stonks.auth import InvalidCredentials
 from stonks.auth.errors import AccountNotReady
 from stonks.signup.errors import CaptchaFailed, EmailUnavailable, LinkRefused, SignupClosed
@@ -367,6 +367,10 @@ def test_admin_delete_erases_an_account_that_signed_in(svc, db, auth, mailer):
     auth.login(EMAIL, PASSWORD, ip="10.0.0.1")
     (user,) = _users(db)
     admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
+    # REQ-ACCT-ID-12: an admin deletes an account that was used only once it is disabled.
+    with pytest.raises(ConflictError, match="disable"):
+        svc.delete_account(admin, user["id"])
+    auth.update_user(admin, user["id"], status="disabled")
     assert svc.delete_account(admin, user["id"]) == "erased"
     (gone,) = _users(db)
     assert gone["deleted_at"] is not None and gone["email"] is None

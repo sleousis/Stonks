@@ -93,7 +93,7 @@ The vendor's own count of today's calls is read first (free on EODHD), so the ba
 
 ## For admins
 
-- Console: Admin, Users, New sign-ups. Approve or delete waiting accounts.
+- Console: Admin, Users, New sign-ups. Approve or delete waiting accounts. An account someone used is disabled first, then deleted with the typed word DELETE.
 - Console: People, row menu, Allow real money or Take back real money.
 - Shell: `stonks users signups [--pending]`, `stonks users approve --email E`, `stonks users delete --email E --yes`, `stonks users real-money --email E --grant|--revoke --reason "..."`.
 - MCP: `list_signups` and `get_my_quotas` (read only).

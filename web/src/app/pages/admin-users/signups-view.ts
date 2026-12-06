@@ -92,8 +92,21 @@ export class SignupsView {
     });
   }
 
+  /** Never used and still waiting: removed outright (the server's purge rule). */
+  private unused(u: SignupUserView): boolean {
+    return !u.last_login_at && (u.approval === 'pending' || !u.email_verified_at);
+  }
+
+  /**
+   * A waiting account can be removed at once; one someone used is disabled
+   * first, then deleted with the typed word (REQ-ACCT-ID-12).
+   */
+  protected canDelete(u: SignupUserView): boolean {
+    return this.unused(u) || u.status !== 'active';
+  }
+
   protected async remove(u: SignupUserView): Promise<void> {
-    const pending = u.approval === 'pending' || !u.last_login_at;
+    const pending = this.unused(u);
     const ok = await this.confirm.confirm({
       title: `Delete ${u.display_name}?`,
       message: pending
@@ -101,6 +114,7 @@ export class SignupsView {
         : 'Their email, name, password, follows, alerts, connections and notes are erased. Their orders and fills, alert feed and the security log are kept without their name. This cannot be undone.',
       confirmLabel: COPY.A1.delete,
       tone: 'danger',
+      ...(pending ? {} : { typedConfirmation: 'DELETE' }),
     });
     if (!ok) return;
     await this.act(u, async () => {

@@ -591,6 +591,10 @@ class SignupService:
                 with state.transaction():
                     self._purge(state, user, actor=actor, reason="admin", ip=ip)
                 return "purged"
+            if by == "admin" and user.status == "active" and not user.deleted:
+                # REQ-ACCT-ID-12: an admin deletes an account someone used
+                # only after disabling it, so a delete is never one slip.
+                raise ConflictError("disable the account first, then delete it")
             folder = self._data_dir() if self._data_dir is not None else None
             AccountErasure(state, clock=self._clock, data_dir=folder).erase(
                 user_id, actor=actor, by=by, ip=ip

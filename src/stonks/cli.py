@@ -1618,8 +1618,10 @@ def users_delete(
     yes: bool = typer.Option(False, "--yes", help="confirm: this can't be undone"),
 ) -> None:
     """Delete an account. One that never signed in and still waits is
-    removed; any other has its personal data erased (the row stays without
-    it). Refused for the last admin and for live portfolios."""
+    removed; any other is disabled first (``stonks users disable``) and then
+    has its personal data erased (the row stays without it; orders, fills,
+    the feed and the audit log stay without a name). Refused for the last
+    admin and for live portfolios."""
     if not yes:
         console.print("[red]error:[/red] deleting an account can't be undone; add --yes")
         raise typer.Exit(1)
