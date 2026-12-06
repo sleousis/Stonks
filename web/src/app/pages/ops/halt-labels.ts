@@ -3,6 +3,7 @@ import { killStopsText } from '../../core/halts/kill-ticket';
 
 export const HALT_KIND_LABEL: Record<HaltView['kind'], string> = {
   kill: 'Stop trading',
+  day_loss: 'Daily loss',
   month_loss: 'Monthly loss',
   week_loss: 'Weekly loss',
   drawdown: 'Drawdown',
