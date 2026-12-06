@@ -13,6 +13,7 @@ import pytest
 from stonks.core.interval import Interval
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
+from stonks.strategies._common import LakeBarCaches
 from stonks.strategies.examples._swing_context import (
     SECTOR_ETFS,
     Regime,
@@ -191,6 +192,35 @@ def test_regime_never_sees_bars_after_as_of(make_lake):
     assert market_regime(view, stamp, UNIVERSE, vix_ticker="").index_above_200 is True
     assert market_regime(lake, day, UNIVERSE, vix_ticker="").index_above_200 is True
     assert _regime(lake).index_above_200 is False
+
+
+def _count_bar_reads(monkeypatch, lake) -> list[str]:
+    reads: list[str] = []
+    real = lake.get_bars
+
+    def counted(ticker, *args, **kwargs):
+        reads.append(ticker)
+        return real(ticker, *args, **kwargs)
+
+    monkeypatch.setattr(lake, "get_bars", counted)
+    return reads
+
+
+def test_regime_and_sector_leaders_reuse_the_callers_bar_caches(make_lake, monkeypatch):
+    # an empty LakeBarCaches is falsy (it has __len__): it must still be used,
+    # or every call reloads every series from the lake
+    lake = make_lake({"SPY.US": _trend(0.001), **_breadth_series(7), **_etf_series(["XLE.US"])})
+    reads = _count_bar_reads(monkeypatch, lake)
+    caches = LakeBarCaches()
+    for day in (AS_OF - timedelta(days=3), AS_OF):
+        market_regime(lake, day, UNIVERSE, vix_ticker="", bar_caches=caches)
+        sector_leaders(lake, day, bar_caches=caches)
+    assert sorted(reads) == sorted(set(reads))
+    view = PitSession(lake).at(datetime(2025, 6, 27), decision_interval=Interval.DAY_1)
+    reads.clear()
+    market_regime(view, datetime(2025, 6, 27), UNIVERSE, vix_ticker="", bar_caches=caches)
+    market_regime(view, datetime(2025, 6, 26), UNIVERSE, vix_ticker="", bar_caches=caches)
+    assert sorted(reads) == sorted(set(reads))
 
 
 def test_regime_fails_soft_on_a_lake_without_readers():

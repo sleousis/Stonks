@@ -116,7 +116,9 @@ def _base_lake(lake: Any) -> Any:
 
 
 def _cache(lake: Any, bar_caches: LakeBarCaches | None) -> Any:
-    return (bar_caches or LakeBarCaches()).for_lake(lake)
+    # not ``bar_caches or ...``: an empty LakeBarCaches is falsy (__len__),
+    # and a fresh one per call reloads every series from the lake
+    return (bar_caches if bar_caches is not None else LakeBarCaches()).for_lake(lake)
 
 
 def _fresh_closes(cache: Any, ticker: str, cutoff: datetime, n: int) -> np.ndarray | None:
