@@ -260,6 +260,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/lab/objectives` | List Lab Objectives | sign-in |  | list[[ObjectiveInfo](#objectiveinfo)] |
 | POST | `/api/lab/runs` | Start Lab Run | `lab.run` | [LabRunRequest](#labrunrequest) | [Job](#job) |
 | GET | `/api/lab/runs/{job_id}/result` | Get Lab Run Result | sign-in |  | [LabRunView](#labrunview) |
+| GET | `/api/lab/runs/{job_id}/trials` | Get Lab Run Trials | `data.read` |  | [LabRunTrials](#labruntrials) |
 | POST | `/api/lab/signal-ic` | Start Signal Ic | `lab.run` | [SignalICRequest](#signalicrequest) | [Job](#job) |
 | GET | `/api/lab/signal-ic/{job_id}/result` | Get Signal Ic Result | sign-in |  | [SignalICView](#signalicview) |
 | GET | `/api/lab/survival-presets` | List Survival Presets | sign-in |  | list[[SurvivalPresetInfo](#survivalpresetinfo)] |
@@ -940,6 +941,7 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `last_stop` | string \| null | no |  |
 | `paused` | boolean | yes |  |
 | `phases` | list[[BackfillPhaseView](#backfillphaseview)] | yes |  |
+| `progress` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
 | `request` | [BackfillStartRequest](#backfillstartrequest) \| null | no |  |
 | `run_in_app` | boolean | yes |  |
 | `running` | boolean | yes |  |
@@ -2780,9 +2782,13 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `alive_at` | date-time \| null | no |  |
+| `cancel_requested` | boolean | no |  |
+| `cancellable` | boolean | no |  |
 | `created_at` | date-time | yes |  |
 | `error` | string \| null | no |  |
 | `error_detail` | string \| null | no |  |
+| `eta_seconds` | number \| null | no |  |
 | `finished_at` | date-time \| null | no |  |
 | `id` | string | yes |  |
 | `kind` | string | yes |  |
@@ -2790,9 +2796,13 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `owner_id` | string \| null | no |  |
 | `params` | object | yes |  |
 | `progress` | number | yes |  |
+| `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
 | `result` | any | no |  |
+| `server_time` | date-time \| null | no |  |
 | `started_at` | date-time \| null | no |  |
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `steps` | list[[ProgressStep](#progressstep)] | no |  |
+| `updated_at` | date-time \| null | no |  |
 
 ### JobEvent
 
@@ -2800,12 +2810,50 @@ One ``data:`` payload of the job event stream.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `alive_at` | date-time \| null | no |  |
+| `cancel_requested` | boolean | no |  |
+| `cancellable` | boolean | no |  |
 | `error` | string \| null | no |  |
+| `eta_seconds` | number \| null | no |  |
 | `job_id` | string | yes |  |
 | `message` | string \| null | no |  |
 | `progress` | number | yes |  |
+| `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
 | `reason` | "timeout" \| "untracked" \| null | no |  |
+| `server_time` | date-time \| null | no |  |
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `steps` | list[[ProgressStep](#progressstep)] | no |  |
+| `updated_at` | date-time \| null | no |  |
+
+### JobProgress-Input
+
+A job's progress tree (docs/design/live-progress.md, section 2.1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `active_path` | list[[ProgressStep](#progressstep)] | no |  |
+| `alive_at` | date-time \| null | no |  |
+| `eta_basis` | "step" \| "rough" \| null | no |  |
+| `eta_seconds` | number \| null | no |  |
+| `fraction` | number | no |  |
+| `root` | [ProgressNode-Input](#progressnode-input) | yes |  |
+| `updated_at` | date-time \| null | no |  |
+| `version` | integer | no |  |
+
+### JobProgress-Output
+
+A job's progress tree (docs/design/live-progress.md, section 2.1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `active_path` | list[[ProgressStep](#progressstep)] | no |  |
+| `alive_at` | date-time \| null | no |  |
+| `eta_basis` | "step" \| "rough" \| null | no |  |
+| `eta_seconds` | number \| null | no |  |
+| `fraction` | number | no |  |
+| `root` | [ProgressNode-Output](#progressnode-output) | yes |  |
+| `updated_at` | date-time \| null | no |  |
+| `version` | integer | no |  |
 
 ### JournalEntryView
 
@@ -2969,6 +3017,17 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `universe_id` | string \| null | no |  |
 | `walk_forward` | [WalkForwardConfig](#walkforwardconfig) \| null | no |  |
 
+### LabRunTrials
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `best_index` | integer \| null | no |  |
+| `job_id` | string | yes |  |
+| `run_id` | string \| null | no |  |
+| `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
+| `total_planned` | integer \| null | no |  |
+| `trials` | list[[LabTrialView](#labtrialview)] | no |  |
+
 ### LabRunView
 
 | Field | Type | Required | Description |
@@ -2988,6 +3047,18 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `run_id` | string | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `verdict` | "pass" \| "fail" | yes |  |
+
+### LabTrialView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `finish_order` | integer \| null | no |  |
+| `n_bars` | integer \| null | no |  |
+| `params` | object | yes |  |
+| `score` | number \| null | yes | Objective score, null for a failed trial. |
+| `seed` | integer \| null | no |  |
+| `status` | "ok" \| "failed" | yes |  |
+| `trial_index` | integer | yes |  |
 
 ### LastRunTotalsView
 
@@ -5176,6 +5247,67 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `status` | integer | yes |  |
 | `title` | string | yes |  |
 | `type` | string | no |  |
+
+### ProgressNode-Input
+
+A step of a job's progress tree, with its children in plan order.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `children` | list[[ProgressNode-Input](#progressnode-input)] | no |  |
+| `detail` | string \| null | no |  |
+| `done` | integer | no |  |
+| `eta_seconds` | number \| null | no |  |
+| `finished_at` | date-time \| null | no |  |
+| `fraction` | number | no |  |
+| `hidden_done` | integer | no |  |
+| `key` | string | yes |  |
+| `label` | string | yes |  |
+| `started_at` | date-time \| null | no |  |
+| `status` | "pending" \| "running" \| "done" \| "failed" \| "cancelled" \| "skipped" | yes |  |
+| `total` | integer \| null | no |  |
+| `unit` | string \| null | no |  |
+| `updated_at` | date-time \| null | no |  |
+| `weight` | number | no |  |
+
+### ProgressNode-Output
+
+A step of a job's progress tree, with its children in plan order.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `children` | list[[ProgressNode-Output](#progressnode-output)] | no |  |
+| `detail` | string \| null | no |  |
+| `done` | integer | no |  |
+| `eta_seconds` | number \| null | no |  |
+| `finished_at` | date-time \| null | no |  |
+| `fraction` | number | no |  |
+| `hidden_done` | integer | no |  |
+| `key` | string | yes |  |
+| `label` | string | yes |  |
+| `started_at` | date-time \| null | no |  |
+| `status` | "pending" \| "running" \| "done" \| "failed" \| "cancelled" \| "skipped" | yes |  |
+| `total` | integer \| null | no |  |
+| `unit` | string \| null | no |  |
+| `updated_at` | date-time \| null | no |  |
+| `weight` | number | no |  |
+
+### ProgressStep
+
+One running step on the active path (task, step, sub-step, ...).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `detail` | string \| null | no |  |
+| `done` | integer | no |  |
+| `eta_seconds` | number \| null | no |  |
+| `fraction` | number | no |  |
+| `key` | string | yes |  |
+| `label` | string | yes |  |
+| `started_at` | date-time \| null | no |  |
+| `status` | "pending" \| "running" \| "done" \| "failed" \| "cancelled" \| "skipped" | no |  |
+| `total` | integer \| null | no |  |
+| `unit` | string \| null | no |  |
 
 ### PromotionChecklistView
 
@@ -7450,6 +7582,7 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 |-------|------|----------|-------------|
 | `message` | string \| null | no |  |
 | `progress` | number | no |  |
+| `progress_tree` | [JobProgress-Input](#jobprogress-input) \| null | no |  |
 | `worker_id` | string | yes |  |
 
 ### WorkerHello

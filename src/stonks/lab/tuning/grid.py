@@ -23,6 +23,7 @@ from stonks.lab.tuning.base import (
     best_of,
     evaluate_candidates,
     expand_grid,
+    expect_trials,
     grid_axes,
     grid_size_of,
     merge_with_defaults,
@@ -78,7 +79,7 @@ class GridTuner:
             candidates = sample_grid(axes, budget, random.Random(self._seed))
         else:
             candidates = list(expand_grid(param_space, self._grid_size))
-
+        expect_trials(len(candidates))  # a grid smaller than the budget
         trials = evaluate_candidates(
             strategy_cls,
             [merge_with_defaults(c, param_space) for c in candidates],

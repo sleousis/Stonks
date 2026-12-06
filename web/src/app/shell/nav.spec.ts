@@ -158,6 +158,7 @@ describe('navigation', () => {
       expect(group(el, 'System')).toEqual([
         'Dashboard',
         'Schedule',
+        'Jobs',
         'Data',
         'Intraday engine',
         'Halts',

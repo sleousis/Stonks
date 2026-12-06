@@ -5,6 +5,7 @@ import {
   getBacktestResult,
   getLabEnsureResult,
   getLabRunResult,
+  getLabRunTrials,
   getLedgerRun,
   getSweepResult,
   listCostModels,
@@ -17,7 +18,18 @@ import {
   startLabRun,
   startSweep,
 } from './generated/sdk.gen';
-import type { BacktestRequest, LabRunRequest, ListLedgerRunsData, SweepRequest } from './models';
+import type {
+  BacktestRequest,
+  LabRunRequest,
+  LabRunTrials,
+  LabTrialView,
+  ListLedgerRunsData,
+  SweepRequest,
+} from './models';
+
+/** The trials a lab run recorded so far, always with a list (`GET /api/lab/runs/{job_id}/trials`). */
+export type LabRunTrialsView = LabRunTrials & { trials: LabTrialView[] };
+export type { LabTrialView };
 
 /**
  * Backtests, lab runs and sweeps (background jobs), their results, the test
@@ -39,6 +51,12 @@ export class LabService {
 
   labRunResult(jobId: string) {
     return unwrap(getLabRunResult({ path: { job_id: jobId } }));
+  }
+
+  /** The trials a lab run job finished so far, in trial order; read while it runs. */
+  async labRunTrials(jobId: string): Promise<LabRunTrialsView> {
+    const view = await unwrap(getLabRunTrials({ path: { job_id: jobId } }));
+    return { ...view, trials: view.trials ?? [] };
   }
 
   /** The report of a lab run's data job (its `ensure_job_id`): what it fetched. */

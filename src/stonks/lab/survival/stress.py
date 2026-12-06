@@ -221,6 +221,8 @@ class StressTest:
     stay above -0.5, and the 95th-percentile drawdown within the limit."""
 
     id = "stress"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 2
 
     class Options(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -298,6 +300,8 @@ class StressTest:
                 window=window,
             ),
             max_workers=o.max_workers,
+            label="Scenarios",
+            unit="scenario",
         )
         sharpes = np.array([s for s, _ in results], dtype=float)
         drawdowns = np.array([d for _, d in results], dtype=float)

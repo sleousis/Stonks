@@ -193,6 +193,8 @@ class VsRandomOptions(BaseModel):
 
 class VsRandomTest:
     id = "vs_random"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 2
     Options = VsRandomOptions
 
     def __init__(self, options: VsRandomOptions | None = None, **overrides: Any) -> None:
@@ -253,7 +255,15 @@ class VsRandomTest:
                 _log.warning("vs_random.parallel.unavailable", workers=workers, reason=problem)
                 workers = 1
         _log.info("vs_random.start", k=opts.k, workers=workers, seed=opts.seed)
-        results = run_tasks(_score, tasks, payload=state, max_workers=workers)
+        results = run_tasks(
+            _score,
+            tasks,
+            payload=state,
+            max_workers=workers,
+            label="Random strategies",
+            unit="strategy",
+            task_label=lambda i: "Your strategy" if i == 0 else f"Random strategy {i}",
+        )
         return self._verdict(results, setup.objective, state)
 
     def _verdict(

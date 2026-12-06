@@ -249,10 +249,19 @@ def map_over_tickers[T, R](
                     setup=_open_state,
                     payload=_StrategyState(saved, None, shipped),
                     max_workers=workers,
+                    label="Scoring signals",
+                    unit="ticker",
                 )
         _log.warning(f"{log_prefix}.parallel.unavailable", workers=workers, reason=problem)
     state = _StrategyState(None, strategy, dataset)
-    return run_tasks(_run_fn, [(fn, t) for t in tasks], payload=state, max_workers=1)
+    return run_tasks(
+        _run_fn,
+        [(fn, t) for t in tasks],
+        payload=state,
+        max_workers=1,
+        label="Scoring signals",
+        unit="ticker",
+    )
 
 
 def _run_fn(state: _StrategyState, task: tuple[Callable[..., Any], Any]) -> Any:

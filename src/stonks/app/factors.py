@@ -17,6 +17,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.core.interval import Interval
+from stonks.core.progress import step
 from stonks.factors.base import Factor
 from stonks.factors.bench import BenchResult, factor_bench, record_bench
 from stonks.factors.dataset import factor_dataset
@@ -398,10 +399,12 @@ class FactorService:
             min_names=request.min_names,
         )
         with self._ctx.lake() as lake:
-            panel_request = self._panel_request(lake, request, interval)
-            return factor_tearsheet(
-                factor, lake, panel_request, options, engine=FactorEngine(lake, self.cache)
-            )
+            with step("panel", "Finding the names", weight=1):
+                panel_request = self._panel_request(lake, request, interval)
+            with step("tearsheet", "Building the tearsheet", weight=9, detail=request.factor):
+                return factor_tearsheet(
+                    factor, lake, panel_request, options, engine=FactorEngine(lake, self.cache)
+                )
 
     def run_tearsheet(self, request: FactorTearSheetRequest) -> FactorTearSheetView:
         sheet = self.compute_tearsheet(request)

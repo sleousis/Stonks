@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.core.progress import step
 from stonks.lab.verify import VerifyReport, resolve_target, verify
 from stonks.logging import get_logger
 
@@ -100,24 +101,30 @@ class LabVerifyService:
             targets = list(request.targets) or [
                 h.id for status in cfg.statuses for h in registry.list_all(status)
             ]
-            for key in targets:
-                if checkpoint is not None:
-                    checkpoint()
-                try:
-                    target = resolve_target(state, registry, artifacts, key)
-                except KeyError:
-                    if request.targets:
-                        raise NotFoundError(f"no lab run or strategy {key!r}") from None
-                    continue
-                reports.append(
-                    verify(
-                        target,
-                        lake=lake,
-                        settings=settings,
-                        tolerance=tolerance,
-                        objectives=self._objectives,
-                    )
-                )
+            with step("verify", "Verifying", total=len(targets), unit="run") as verifying:
+                for i, key in enumerate(targets):
+                    if checkpoint is not None:
+                        checkpoint()
+                    verifying.detail(key)
+                    try:
+                        target = resolve_target(state, registry, artifacts, key)
+                    except KeyError:
+                        if request.targets:
+                            raise NotFoundError(f"no lab run or strategy {key!r}") from None
+                        verifying.advance()
+                        continue
+                    # each run's rescore reports inside its own step
+                    with step(f"task-{i}", f"Run {i + 1}", detail=key):
+                        reports.append(
+                            verify(
+                                target,
+                                lake=lake,
+                                settings=settings,
+                                tolerance=tolerance,
+                                objectives=self._objectives,
+                            )
+                        )
+                    verifying.advance()
         moved = [r.target for r in reports if r.moved]
         alerted = bool(request.alert and moved) and self._alert(reports)
         return VerifyResultView(

@@ -21,15 +21,27 @@ function handle(
     errorDetail: signal(extra.detail ?? null),
     done: signal(done),
     finished: Promise.resolve(null),
+    tree: signal(null),
+    steps: signal([]),
+    eta: signal(null),
+    etaBasis: signal(null),
+    updatedAt: signal(null),
+    aliveAt: signal(null),
+    serverTime: signal(null),
+    skewMs: signal(0),
+    cancellable: signal(null),
+    cancelRequested: signal(false),
+    contactLost: signal(false),
+    retryNow: () => undefined,
     stop: () => undefined,
   } as JobHandle;
 }
 
 describe('JobProgress', () => {
   it('describes each state in plain words', () => {
-    expect(jobText(handle(null))).toBe('Waiting for a worker…');
+    expect(jobText(handle(null))).toBe('Waiting for a worker');
     expect(jobText(handle('running', { message: 'Copying the lake' }))).toBe('Copying the lake');
-    expect(jobText(handle('running'))).toBe('Running…');
+    expect(jobText(handle('running'))).toBe('Running');
     expect(jobText(handle('succeeded'))).toBe('Finished.');
     expect(jobText(handle('failed'))).toBe('Failed.');
   });
@@ -37,10 +49,14 @@ describe('JobProgress', () => {
   it('shows progress while running and the error when it fails', () => {
     const fixture = TestBed.createComponent(JobProgress);
     fixture.componentRef.setInput('label', 'Backup');
-    fixture.componentRef.setInput('handle', handle('running'));
+    fixture.componentRef.setInput('handle', handle('running', { message: 'Copying the lake' }));
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent).toContain('Backup: Running…');
+    // The live progress component does the work: bar, percent and the job's own line.
+    expect(el.querySelector('app-live-progress')).not.toBeNull();
+    expect(el.textContent).toContain('Backup');
+    expect(el.textContent).toContain('Copying the lake');
+    expect(el.textContent).toContain('40%');
     expect(el.querySelector('progress')!.value).toBeCloseTo(0.4);
 
     fixture.componentRef.setInput('handle', handle('failed', { error: 'disk full' }));

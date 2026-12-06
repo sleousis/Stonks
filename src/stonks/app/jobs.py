@@ -44,6 +44,14 @@ Concurrency model
 - **Shutdown** cancels queued jobs and asks cancellable running jobs to
   stop; other running jobs finish. See :meth:`JobRunner.shutdown` for why
   ``wait=False`` does not make the process exit earlier.
+- **Progress** (docs/design/live-progress.md). Every handler runs with its
+  context's :class:`~stonks.core.progress.ProgressTracker` bound as the
+  ambient tracker, so code anywhere below it reports with
+  :func:`~stonks.core.progress.step`. One :class:`ProgressWriter` thread
+  stores each running job's tree at most every ``progress_interval``
+  seconds, and a heartbeat (``alive_at``) every ``heartbeat_seconds`` even
+  when nothing moved. A failed progress write is logged and never fails the
+  job. ``finish`` stores the frozen tree in the same ``UPDATE``.
 """
 
 from __future__ import annotations
@@ -67,6 +75,15 @@ from pydantic import BaseModel
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.serialize import to_jsonable
+from stonks.core.progress import (
+    ProgressTracker,
+    StepHandle,
+    freeze_snapshot,
+    parse_document,
+    progress_sentence,
+    step,
+    tracking,
+)
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.lab.offload.executor import InProcessLabExecutor, LabExecutor
 from stonks.logging import get_logger
@@ -83,6 +100,72 @@ JOB_CRASH_MESSAGE = (
 )
 
 _log = get_logger("stonks.app.jobs")
+
+StepStatus = Literal["pending", "running", "done", "failed", "cancelled", "skipped"]
+
+#: What a job says while a cancel it was asked for is on its way.
+CANCEL_REQUESTED_MESSAGE = "cancellation requested"
+
+
+class ProgressStep(BaseModel):
+    """One running step on the active path (task, step, sub-step, ...)."""
+
+    key: str
+    label: str
+    status: StepStatus = "running"
+    done: int = 0
+    #: Units planned; ``null`` when the step cannot count.
+    total: int | None = None
+    #: Singular noun for a unit ("trial", "fold", "ticker").
+    unit: str | None = None
+    detail: str | None = None
+    fraction: float = 0.0
+    #: Seconds left in this step, once known (counted steps only).
+    eta_seconds: float | None = None
+    started_at: datetime | None = None
+
+
+class ProgressNode(BaseModel):
+    """A step of a job's progress tree, with its children in plan order."""
+
+    key: str
+    label: str
+    status: StepStatus
+    done: int = 0
+    total: int | None = None
+    unit: str | None = None
+    #: Share of the parent's work relative to its siblings.
+    weight: float = 1.0
+    #: Rolled-up completion, 0 to 1.
+    fraction: float = 0.0
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    #: Last time this step or one below it moved.
+    updated_at: datetime | None = None
+    eta_seconds: float | None = None
+    detail: str | None = None
+    #: Finished children left out of ``children`` to keep the tree small.
+    hidden_done: int = 0
+    children: list[ProgressNode] = []
+
+
+class JobProgress(BaseModel):
+    """A job's progress tree (docs/design/live-progress.md, section 2.1)."""
+
+    version: int = 1
+    #: The job itself; its children are the stages.
+    root: ProgressNode
+    fraction: float = 0.0
+    #: Overall seconds left, once known.
+    eta_seconds: float | None = None
+    #: ``step``: from counted units; ``rough``: elapsed time over fraction.
+    eta_basis: Literal["step", "rough"] | None = None
+    #: The running steps from the first stage down to the deepest one.
+    active_path: list[ProgressStep] = []
+    #: Last change anywhere in the tree.
+    updated_at: datetime | None = None
+    #: Last heartbeat of the process running the job, moved or not.
+    alive_at: datetime | None = None
 
 
 class Job(BaseModel):
@@ -105,6 +188,25 @@ class Job(BaseModel):
     #: Who queued it (``null`` for the scheduler and other services). Only
     #: the owner and admins see a job.
     owner_id: str | None = None
+    #: The whole progress tree: on single reads and events, ``null`` in
+    #: lists and for jobs that never reported.
+    progress_tree: JobProgress | None = None
+    #: The running steps, task first (the tree's active path), on every read.
+    steps: list[ProgressStep] = []
+    #: Overall seconds left, once known.
+    eta_seconds: float | None = None
+    #: Last change of the progress tree.
+    updated_at: datetime | None = None
+    #: Last heartbeat of the process running the job.
+    alive_at: datetime | None = None
+    #: True when a cancel would be accepted now: a queued job, or a running
+    #: job of a cancellable kind (lab runs). Cancelling ops kinds still
+    #: needs an admin.
+    cancellable: bool = False
+    #: A cancel was asked and the job has not stopped yet.
+    cancel_requested: bool = False
+    #: The server's clock at this read, to count "updated N s ago" against.
+    server_time: datetime | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -116,6 +218,9 @@ class JobStore:
 
     def __init__(self, state_path: str | Path) -> None:
         self._path = Path(state_path)
+        #: Whether a running job of a kind can be cancelled; the job runner
+        #: that owns this store sets it, so reads fill ``Job.cancellable``.
+        self.cancellable_kind: Callable[[str], bool] | None = None
 
     def _state(self) -> SqliteState:
         return SqliteState(self._path)
@@ -193,6 +298,34 @@ class JobStore:
                 [clamped, message, job_id],
             )
 
+    def write_progress(
+        self, job_id: str, progress: float, message: str | None, progress_json: str | None
+    ) -> bool:
+        """Store a running job's progress tree with the old fraction and
+        message columns. A message set by a cancel request is kept. False
+        when the job is no longer running (nothing written)."""
+        clamped = min(1.0, max(0.0, float(progress)))
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE jobs SET progress=?, "
+                "progress_message=CASE WHEN cancel_requested_at IS NULL THEN ? "
+                "ELSE progress_message END, progress_json=? "
+                "WHERE id=? AND status='running'",
+                [clamped, message, progress_json, job_id],
+            )
+            return cur.rowcount == 1
+
+    def request_cancel(self, job_id: str, message: str = CANCEL_REQUESTED_MESSAGE) -> bool:
+        """Flag a running job's cancel (``Job.cancel_requested``) and say so
+        in its message; later progress writes keep that message."""
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE jobs SET cancel_requested_at=COALESCE(cancel_requested_at, ?), "
+                "progress_message=? WHERE id=? AND status='running'",
+                [_now(), message, job_id],
+            )
+            return cur.rowcount == 1
+
     def finish(
         self,
         job_id: str,
@@ -201,14 +334,19 @@ class JobStore:
         result: Any = None,
         error: str | None = None,
         error_detail: str | None = None,
+        progress_json: str | None = None,
     ) -> None:
+        """Move a queued or running job to ``status``. ``progress_json`` is
+        the frozen progress tree, stored in the same ``UPDATE``; without one
+        the stored tree stays, and reads close it."""
         result_json = None if result is None else json.dumps(to_jsonable(result), allow_nan=False)
         progress_sql = ", progress=1" if status == "succeeded" else ""
         with self._state() as s:
             s.execute(
                 "UPDATE jobs SET status=?, result_json=?, error=?, error_detail=?, "
+                "progress_json=COALESCE(?, progress_json), "
                 f"finished_at=?{progress_sql} WHERE id=? AND status IN ('queued', 'running')",
-                [status, result_json, error, error_detail, _now(), job_id],
+                [status, result_json, error, error_detail, progress_json, _now(), job_id],
             )
 
     def cancel(self, job_id: str) -> Job:
@@ -245,7 +383,10 @@ class JobStore:
             rows = s.sql("SELECT * FROM jobs WHERE id=?", [job_id])
         if not rows:
             raise NotFoundError(f"no job with id {job_id!r}")
-        return _row_to_job(rows[0])
+        return self._job(rows[0], tree=True)
+
+    def _job(self, row: Any, *, tree: bool = False) -> Job:
+        return _row_to_job(row, tree=tree, cancellable_kind=self.cancellable_kind)
 
     def executor_of(self, job_id: str) -> str:
         """Who runs the job: ``"local"`` (this process) or ``"worker"``."""
@@ -267,7 +408,7 @@ class JobStore:
                 " ORDER BY created_at, rowid",
                 wanted,
             )
-        return [_row_to_job(r) for r in rows]
+        return [self._job(r) for r in rows]
 
     def list(
         self,
@@ -297,7 +438,7 @@ class JobStore:
                 [*params, limit, offset],
             )
         return Page[Job](
-            items=[_row_to_job(r) for r in rows], total=total, limit=limit, offset=offset
+            items=[self._job(r) for r in rows], total=total, limit=limit, offset=offset
         )
 
 
@@ -317,13 +458,51 @@ class JobContext:
     job_id: str
     _store: JobStore
     _cancel: threading.Event = field(default_factory=threading.Event)
+    #: The job's progress tree. The runner binds it as the ambient tracker
+    #: around the handler, so :func:`stonks.core.progress.step` anywhere
+    #: below reports into it.
+    tracker: ProgressTracker = field(default_factory=ProgressTracker)
+    #: Set while a :class:`ProgressWriter` stores this job's progress.
+    _writer: ProgressWriter | None = field(default=None, repr=False)
 
     def progress(self, fraction: float, message: str | None = None) -> None:
-        """Best effort: a failed progress write never fails the job."""
+        """The legacy call: the overall fraction is at least ``fraction``
+        and ``message`` is the job's detail line. Best effort: a failed
+        progress write never fails the job."""
+        self.tracker.floor(fraction, message)
+        if self._writer is not None:
+            return  # the writer thread stores it
         try:
             self._store.set_progress(self.job_id, fraction, message)
         except Exception as exc:
             _log.warning("job.progress_write_failed", job_id=self.job_id, error=str(exc))
+
+    def step(
+        self,
+        key: str,
+        label: str | None = None,
+        *,
+        total: int | None = None,
+        unit: str | None = None,
+        weight: float | None = None,
+        detail: str | None = None,
+    ) -> Any:
+        """``with ctx.step(...) as s:`` a child of the current step of this
+        job's tracker (see :func:`stonks.core.progress.step`)."""
+        return step(
+            key,
+            label,
+            total=total,
+            unit=unit,
+            weight=weight,
+            detail=detail,
+            tracker=self.tracker,
+        )
+
+    @property
+    def root(self) -> StepHandle:
+        """The job's root step (plan the stages on it)."""
+        return self.tracker.root
 
     def request_cancel(self) -> None:
         self._cancel.set()
@@ -340,6 +519,117 @@ class JobContext:
 
 
 JobHandler = Callable[[dict[str, Any], JobContext], Any]
+
+
+@dataclass
+class _Watch:
+    ctx: JobContext
+    version: int = -1
+    last_write: float = float("-inf")
+    last_beat: float = float("-inf")
+    last_error_log: float = float("-inf")
+
+
+class ProgressWriter:
+    """Stores the progress of every running job of one runner.
+
+    A daemon thread calls :meth:`tick` every ``interval`` seconds: each job
+    whose tree changed since its last write is written (so at most one write
+    per job per ``interval``), and each job not written for
+    ``beat_seconds`` gets a heartbeat write that moves ``alive_at`` only. A
+    failed write is logged at most once per ``error_log_seconds`` per job
+    and tried again at the next tick; it never raises into the job."""
+
+    def __init__(
+        self,
+        store: JobStore,
+        *,
+        interval: float = 0.5,
+        beat_seconds: float = 15.0,
+        error_log_seconds: float = 60.0,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._store = store
+        self.interval = float(interval)
+        self.beat_seconds = float(beat_seconds)
+        self._error_log_seconds = float(error_log_seconds)
+        self._monotonic = monotonic
+        self._jobs: dict[str, _Watch] = {}
+        self._guard = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def add(self, ctx: JobContext) -> None:
+        ctx._writer = self
+        with self._guard:
+            self._jobs[ctx.job_id] = _Watch(ctx)
+
+    def remove(self, job_id: str) -> None:
+        with self._guard:
+            watch = self._jobs.pop(job_id, None)
+        if watch is not None:
+            watch.ctx._writer = None
+
+    def start(self) -> None:
+        """Start the thread once (until :meth:`stop`)."""
+        with self._guard:
+            if self._thread is not None or self._stop.is_set():
+                return
+            self._thread = threading.Thread(
+                target=self._loop, name="stonks-job-progress", daemon=True
+            )
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=5)
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self.interval):
+            self.tick()
+
+    def tick(self) -> None:
+        """One pass over the running jobs (the thread's body; tests call it)."""
+        with self._guard:
+            watches = list(self._jobs.values())
+        for watch in watches:
+            now = self._monotonic()
+            changed = watch.ctx.tracker.version != watch.version
+            if (changed and now - watch.last_write >= self.interval - 1e-9) or (
+                now - watch.last_beat >= self.beat_seconds - 1e-9
+            ):
+                self._write(watch, now)
+
+    def flush(self, job_id: str) -> None:
+        """Write one job now, whatever the throttle says."""
+        with self._guard:
+            watch = self._jobs.get(job_id)
+        if watch is not None:
+            self._write(watch, self._monotonic())
+
+    def _write(self, watch: _Watch, now: float) -> None:
+        ctx = watch.ctx
+        try:
+            tracker = ctx.tracker
+            version = tracker.version
+            tracker.beat()
+            doc = tracker.snapshot()
+            self._store.write_progress(
+                ctx.job_id,
+                float(doc["fraction"]),
+                progress_sentence(doc),
+                _dumps_progress(doc),
+            )
+        except Exception as exc:
+            if now - watch.last_error_log >= self._error_log_seconds:
+                watch.last_error_log = now
+                _log.warning("job.progress_write_failed", job_id=ctx.job_id, error=str(exc))
+            return
+        watch.version = version
+        watch.last_write = now
+        watch.last_beat = now
 
 
 @dataclass(frozen=True)
@@ -364,14 +654,23 @@ class JobRunner:
         secrets: Callable[[], Iterable[str]] = tuple,
         retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
         lab_executor: LabExecutor | None = None,
+        progress_interval: float = 0.5,
+        heartbeat_seconds: float = 15.0,
     ) -> None:
         """``max_workers`` bounds the general pool (unlocked jobs); every
         lock name gets one extra dedicated worker (see the module doc).
         ``secrets`` returns credential values scrubbed from every stored and
         logged job error (on top of generic ``token=...`` patterns).
         ``lab_executor`` decides which jobs a lab worker process runs
-        instead (roadmap 14.9); the default runs everything here."""
+        instead (roadmap 14.9); the default runs everything here.
+        ``progress_interval`` and ``heartbeat_seconds`` pace the progress
+        writer (at most one write per job per interval, and a heartbeat
+        while nothing moves)."""
         self._store = store
+        store.cancellable_kind = self._cancellable_kind
+        self._writer = ProgressWriter(
+            store, interval=progress_interval, beat_seconds=heartbeat_seconds
+        )
         self._lab_executor: LabExecutor = lab_executor or InProcessLabExecutor()
         self.secrets = secrets
         self._retry_delays = tuple(retry_delays)
@@ -501,6 +800,10 @@ class JobRunner:
                 ) from None
             return future.result()  # it started just now: let it finish
 
+    def _cancellable_kind(self, kind: str) -> bool:
+        reg = self._handlers.get(kind)
+        return reg is not None and reg.cancellable
+
     def lane(self, kind: str) -> str | None:
         """The lock lane ``kind`` runs on, or ``None`` for the general pool."""
         reg = self._handlers.get(kind)
@@ -528,11 +831,14 @@ class JobRunner:
                 ctx = self._contexts.get(job_id)
             if reg is not None and reg.cancellable and ctx is not None:
                 ctx.request_cancel()
-                ctx.progress(job.progress, "cancellation requested")
+                try:
+                    self._store.request_cancel(job_id)
+                except Exception as exc:  # the flag in memory still stops it
+                    _log.warning("job.cancel_flag_failed", job_id=job_id, error=str(exc))
                 _log.info("job.cancel_requested", job_id=job_id, kind=job.kind)
                 return self._store.get(job_id)
             if reg is not None and reg.cancellable and self._lab_executor.request_cancel(job_id):
-                self._store.set_progress(job_id, job.progress, "cancellation requested")
+                self._store.set_progress(job_id, job.progress, CANCEL_REQUESTED_MESSAGE)
                 _log.info("job.cancel_requested", job_id=job_id, kind=job.kind, lane="worker")
                 return self._store.get(job_id)
             raise ConflictError(f"job {job_id} is running and cannot be cancelled")
@@ -614,6 +920,7 @@ class JobRunner:
         if wait:
             for executor in executors:
                 executor.shutdown(wait=True)
+            self._writer.stop()
 
     # ---- internals ---------------------------------------------------------
 
@@ -650,6 +957,7 @@ class JobRunner:
         result: Any = None,
         error: str | None = None,
         error_detail: str | None = None,
+        progress_json: str | None = None,
     ) -> bool:
         """Last-resort terminal write: retried, and never raises. When it
         still fails the row stays non-terminal until the next startup's
@@ -660,7 +968,12 @@ class JobRunner:
                 "finish",
                 job_id,
                 lambda: self._store.finish(
-                    job_id, status, result=result, error=error, error_detail=error_detail
+                    job_id,
+                    status,
+                    result=result,
+                    error=error,
+                    error_detail=error_detail,
+                    progress_json=progress_json,
                 ),
             )
             return True
@@ -674,10 +987,31 @@ class JobRunner:
             )
             return False
 
-    def _finish_crashed(self, job_id: str, message: str) -> bool:
+    def _finish_crashed(self, job_id: str, message: str, progress_json: str | None = None) -> bool:
         """Fail a job that raised an unexpected exception: a plain sentence
         for everyone, the (redacted) exception text for admins."""
-        return self._finish_safely(job_id, "failed", error=JOB_CRASH_MESSAGE, error_detail=message)
+        return self._finish_safely(
+            job_id,
+            "failed",
+            error=JOB_CRASH_MESSAGE,
+            error_detail=message,
+            progress_json=progress_json,
+        )
+
+    def _frozen(
+        self, ctx: JobContext, status: Literal["succeeded", "failed", "cancelled"]
+    ) -> str | None:
+        """Stop writing ``ctx``'s progress and return its tree closed as
+        ``status`` (``None`` when the job never started reporting)."""
+        self._writer.remove(ctx.job_id)
+        try:
+            if not ctx.tracker.started:
+                return None
+            ctx.tracker.freeze(status)
+            return _dumps_progress(ctx.tracker.snapshot())
+        except Exception as exc:  # never lose the outcome over progress
+            _log.warning("job.progress_freeze_failed", job_id=ctx.job_id, error=str(exc))
+            return None
 
     def _run(self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext) -> None:
         log = _log.bind(job_id=job_id, kind=kind)
@@ -707,28 +1041,45 @@ class JobRunner:
             log.info("job.skipped", reason="not queued (cancelled)")
             return
         log.info("job.started")
+        ctx.tracker.start(_kind_label(kind))
+        self._writer.add(ctx)
+        self._writer.start()
         try:
-            result = reg.handler(params, ctx)
+            with tracking(ctx.tracker):
+                result = reg.handler(params, ctx)
         except JobCancelled:
             log.info("job.cancelled_while_running")
-            self._finish_safely(job_id, "cancelled", error="cancelled while running")
+            self._finish_safely(
+                job_id,
+                "cancelled",
+                error="cancelled while running",
+                progress_json=self._frozen(ctx, "cancelled"),
+            )
             return
         except AppError as exc:
             message = redact_secrets(str(exc), self.secrets())
             log.warning("job.failed", error=message, error_type=type(exc).__name__)
-            self._finish_safely(job_id, "failed", error=message)
+            self._finish_safely(
+                job_id, "failed", error=message, progress_json=self._frozen(ctx, "failed")
+            )
             return
         except Exception as exc:
             message = format_exception(exc, self.secrets())
             trace = redact_secrets("".join(traceback.format_exception(exc)), self.secrets())
             log.error("job.crashed", error=message, error_type=type(exc).__name__, traceback=trace)
-            self._finish_crashed(job_id, message)
+            self._finish_crashed(job_id, message, self._frozen(ctx, "failed"))
             return
+        except BaseException:
+            self._writer.remove(job_id)
+            raise
+        frozen = self._frozen(ctx, "succeeded")
         try:
             self._retrying(
                 "finish",
                 job_id,
-                lambda: self._store.finish(job_id, "succeeded", result=result),
+                lambda: self._store.finish(
+                    job_id, "succeeded", result=result, progress_json=frozen
+                ),
             )
         except sqlite3.Error as exc:
             log.error("job.finish_failed", status="succeeded", error=str(exc))
@@ -742,12 +1093,44 @@ class JobRunner:
         log.info("job.succeeded")
 
 
-def _row_to_job(row: Any) -> Job:
+def _row_to_job(
+    row: Any,
+    *,
+    tree: bool = False,
+    cancellable_kind: Callable[[str], bool] | None = None,
+) -> Job:
+    keys = row.keys()
+    status = row["status"]
+    kind = row["kind"]
+    doc = parse_document(row["progress_json"]) if "progress_json" in keys else None
+    if doc is not None and status in TERMINAL_STATUSES and _has_live_nodes(doc):
+        # The process ended without closing the tree (it died, or a remote
+        # worker's last heartbeat came before the end): close it the way
+        # the job ended.
+        doc = freeze_snapshot(doc, status)
+    progress_tree: JobProgress | None = None
+    steps: list[ProgressStep] = []
+    if doc is not None:
+        try:
+            if tree:
+                progress_tree = JobProgress.model_validate(doc)
+                steps = list(progress_tree.active_path)
+            else:
+                steps = [ProgressStep.model_validate(s) for s in doc.get("active_path") or []]
+        except Exception:  # a document this server cannot read: the bar only
+            doc, progress_tree, steps = None, None, []
+    if status == "queued":
+        cancellable = True
+    elif status == "running":
+        cancellable = cancellable_kind is not None and cancellable_kind(kind)
+    else:
+        cancellable = False
+    cancel_at = row["cancel_requested_at"] if "cancel_requested_at" in keys else None
     return Job(
         id=row["id"],
-        kind=row["kind"],
+        kind=kind,
         params=json.loads(row["params_json"]),
-        status=row["status"],
+        status=status,
         progress=float(row["progress"]),
         message=row["progress_message"],
         result=None if row["result_json"] is None else json.loads(row["result_json"]),
@@ -757,7 +1140,41 @@ def _row_to_job(row: Any) -> Job:
         started_at=_parse_ts(row["started_at"]),
         finished_at=_parse_ts(row["finished_at"]),
         owner_id=row["owner_id"],
+        progress_tree=progress_tree,
+        steps=steps,
+        eta_seconds=None if doc is None else doc.get("eta_seconds"),
+        updated_at=None if doc is None else _parse_ts(doc.get("updated_at")),
+        alive_at=None if doc is None else _parse_ts(doc.get("alive_at")),
+        cancellable=cancellable,
+        cancel_requested=status == "running" and cancel_at is not None,
+        server_time=datetime.now(UTC),
     )
+
+
+def _has_live_nodes(doc: dict[str, Any]) -> bool:
+    """True while a stored tree still says something runs."""
+    if doc.get("active_path") or doc.get("eta_seconds") is not None:
+        return True
+    root = doc.get("root") or {}
+    if root.get("status") in ("running", "pending"):
+        return True
+    stack = list(root.get("children") or [])
+    while stack:
+        node = stack.pop()
+        if node.get("status") == "running":
+            return True
+        stack.extend(node.get("children") or [])
+    return False
+
+
+def _dumps_progress(doc: dict[str, Any]) -> str:
+    return json.dumps(doc, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def _kind_label(kind: str) -> str:
+    """``lab_run`` -> "Lab run": the root step's label."""
+    words = kind.replace("_", " ").strip()
+    return words[:1].upper() + words[1:] if words else "Job"
 
 
 def _parse_ts(value: str | None) -> datetime | None:

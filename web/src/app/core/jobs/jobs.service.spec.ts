@@ -295,4 +295,113 @@ describe('JobsService', () => {
     added.mockRestore();
     removed.mockRestore();
   });
+  it('exposes the progress tree, steps, ETA and liveness of a job', async () => {
+    const tree = {
+      root: { key: 'job', label: 'Lab run', status: 'running', done: 0, children: [] },
+      fraction: 0.42,
+      eta_seconds: 600,
+      eta_basis: 'rough',
+      active_path: [{ key: 'tuning', label: 'Tuning', done: 7, total: 20, unit: 'trial' }],
+      updated_at: '2026-12-06T10:00:00Z',
+      alive_at: '2026-12-06T10:00:05Z',
+      version: 1,
+    };
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: sseBody([
+        event('status', {
+          progress: 0.42,
+          progress_tree: tree,
+          steps: tree.active_path,
+          eta_seconds: 600,
+          updated_at: tree.updated_at,
+          alive_at: tree.alive_at,
+          server_time: '2026-12-06T10:00:06Z',
+          cancel_requested: false,
+          cancellable: true,
+        } as Partial<JobEvent>),
+        'event: beat\ndata: {"job_id":"j1","alive_at":"2026-12-06T10:00:20Z","server_time":"2026-12-06T10:00:21Z"}\n\n',
+      ]),
+    });
+
+    const handle = jobs.track('j1');
+    await vi.waitFor(() => expect(handle.aliveAt()).toBe('2026-12-06T10:00:20Z'));
+
+    expect(handle.tree()?.fraction).toBe(0.42);
+    expect(handle.steps().map((s) => s.label)).toEqual(['Tuning']);
+    expect(handle.eta()).toBe(600);
+    expect(handle.etaBasis()).toBe('rough');
+    expect(handle.updatedAt()).toBe('2026-12-06T10:00:00Z');
+    expect(handle.serverTime()).toBe('2026-12-06T10:00:21Z');
+    expect(handle.cancellable()).toBe(true);
+    expect(handle.cancelRequested()).toBe(false);
+    // A beat moves nothing: the tree and the percent stay.
+    expect(handle.progress()).toBe(0.42);
+    expect(
+      Math.abs(handle.skewMs() - (Date.parse('2026-12-06T10:00:21Z') - Date.now())),
+    ).toBeLessThan(5000);
+    handle.stop();
+    // The stream ended without "done", so a poll was on its way.
+    controller.match('/api/jobs/j1').forEach((r) => r.flush(job({ progress: 0.42 })));
+  });
+
+  it('reads an old server without a tree as before', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: sseBody([event('done', { status: 'succeeded', progress: 1, message: 'ok' })]),
+    });
+    const handle = jobs.track('j1');
+    await handle.finished;
+    expect(handle.tree()).toBeNull();
+    expect(handle.steps()).toEqual([]);
+    expect(handle.eta()).toBeNull();
+    expect(handle.cancellable()).toBeNull();
+    expect(handle.aliveAt()).toBeNull();
+  });
+
+  it('re-emits a polled job when only its tree or heartbeat moved', async () => {
+    fetchMock.mockRejectedValue(new TypeError('network'));
+    const done = firstValueFrom(jobs.watch('j1').pipe(toArray()));
+    const tree = (updated: string, alive: string) => ({
+      root: { key: 'job', label: 'Lab run', status: 'running', done: 0 },
+      fraction: 0.3,
+      updated_at: updated,
+      alive_at: alive,
+    });
+    (await nextRequest(controller, '/api/jobs/j1')).flush(
+      job({ progress: 0.3, progress_tree: tree('10:00', '10:00') } as Partial<Job>),
+    );
+    (await nextRequest(controller, '/api/jobs/j1')).flush(
+      job({ progress: 0.3, progress_tree: tree('10:00', '10:15') } as Partial<Job>),
+    );
+    (await nextRequest(controller, '/api/jobs/j1')).flush(
+      job({ status: 'succeeded', progress: 1 }),
+    );
+    const events = await done;
+    expect(events).toHaveLength(3);
+    expect((events[1] as { alive_at?: string }).alive_at).toBe('10:15');
+  });
+
+  it('keeps polling through a lost connection and says so', async () => {
+    fetchMock.mockRejectedValue(new TypeError('network'));
+    const handle = jobs.track('j1');
+    for (let i = 0; i < 4; i++) {
+      (await nextRequest(controller, '/api/jobs/j1')).flush(
+        { title: 'Bad Gateway', status: 502 },
+        { status: 502, statusText: 'Bad Gateway' },
+      );
+    }
+    await tick();
+    expect(handle.contactLost()).toBe(true);
+    expect(handle.done()).toBe(false);
+
+    handle.retryNow();
+    (await nextRequest(controller, '/api/jobs/j1')).flush(job({ progress: 0.5 }));
+    await vi.waitFor(() => expect(handle.contactLost()).toBe(false));
+    expect(handle.progress()).toBe(0.5);
+    handle.stop();
+    controller.match('/api/jobs/j1').forEach((r) => r.flush(job({ progress: 0.5 })));
+  });
 });
