@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from stonks.app.errors import (
@@ -28,6 +28,9 @@ _log = get_logger("stonks.api.errors")
 
 
 class ProblemDetails(BaseModel):
+    #: Errors may add their own fields next to ``code`` (``current``, ``resetsAt``).
+    model_config = ConfigDict(extra="allow")
+
     type: str = "about:blank"
     title: str
     status: int

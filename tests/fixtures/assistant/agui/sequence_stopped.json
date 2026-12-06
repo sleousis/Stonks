@@ -1,0 +1,135 @@
+{
+  "name": "sequence_stopped",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "run_started",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "userMessageId": 11,
+        "kind": "message"
+      }
+    },
+    {
+      "kind": "text_start",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12
+      }
+    },
+    {
+      "kind": "text_delta",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12,
+        "delta": "Partial ans"
+      }
+    },
+    {
+      "kind": "text_end",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12
+      }
+    },
+    {
+      "kind": "outcome",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "runId": "trn_00112233aabbccdd",
+        "changes": [],
+        "suggestedOrders": 0,
+        "ordersPlaced": 0
+      }
+    },
+    {
+      "kind": "done",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "ending": "stopped",
+        "assistantMessageId": 12
+      }
+    },
+    {
+      "kind": "queue",
+      "runId": null,
+      "data": {
+        "conversationId": "cnv_0123456789abcdef",
+        "items": [],
+        "hold": "stopped"
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_STARTED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "input": {
+        "userMessageId": 11,
+        "kind": "message"
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    },
+    {
+      "type": "TEXT_MESSAGE_START",
+      "messageId": 12,
+      "role": "assistant",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 2,
+      "timestamp": 1765000000020
+    },
+    {
+      "type": "TEXT_MESSAGE_CONTENT",
+      "messageId": 12,
+      "delta": "Partial ans",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 3,
+      "timestamp": 1765000000030
+    },
+    {
+      "type": "TEXT_MESSAGE_END",
+      "messageId": 12,
+      "runId": "trn_00112233aabbccdd",
+      "seq": 4,
+      "timestamp": 1765000000040
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.outcome",
+      "value": {
+        "runId": "trn_00112233aabbccdd",
+        "changes": [],
+        "suggestedOrders": 0,
+        "ordersPlaced": 0
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 5,
+      "timestamp": 1765000000050
+    },
+    {
+      "type": "RUN_FINISHED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "outcome": "success",
+      "result": {
+        "ending": "stopped",
+        "assistantMessageId": 12
+      },
+      "seq": 6,
+      "timestamp": 1765000000060
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.queue",
+      "value": {
+        "conversationId": "cnv_0123456789abcdef",
+        "items": [],
+        "hold": "stopped"
+      },
+      "seq": 7,
+      "timestamp": 1765000000070
+    }
+  ]
+}

@@ -341,6 +341,8 @@ uv run stonks backup prune
 
 A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet bars (hard-linked), artifacts and a `manifest.json` of hashes and row counts. It goes to `[backup].dir`, or `backups/` next to the lake. Pruning keeps the newest backup of each of the last 7 days, 4 weeks and 12 months. A backup that finds no state DB or no lake (wrong data paths) fails, and nothing is pruned.
 
+Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at least 7 years). Orders, fills, tickets, halts, stage changes, kill switch drills and reconcile reports stay in the state DB for good: a database trigger refuses any delete, so no retention job can remove them, and every backup holds the whole state DB. Backup pruning only removes old backup folders, never rows. An account deletion keeps orders and fills under a pseudonymous id.
+
 `stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
 
 ## Full backfill
@@ -550,12 +552,32 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
-1. Run a model server that speaks the OpenAI chat API with tool calls: Ollama, vLLM or a llama.cpp server. Pick a model that supports tools.
-2. Set `[assistant] base_url` and `model` in `config/default.toml`, for example `base_url = "http://127.0.0.1:11434/v1"` and `model = "llama3.1"` for Ollama.
+1. Run a model server. Ollama is the default and is used natively (`/api/chat`). vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `qwen3.5:9b-q4_K_M`.
+2. Set `[assistant] base_url` and `model` in your local config, for example `base_url = "http://127.0.0.1:11434"` for Ollama. `provider = "auto"` uses native Ollama when `/api/version` answers.
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
-4. Restart `stonks serve`. `GET /api/assistant/status` shows whether it is on.
+4. Restart `stonks serve`. `GET /api/assistant/status` shows whether the model is reachable and loaded, its GPU share, and any warning with the fix (admins only).
 
-Limits per turn, all under `[assistant]`: `max_steps` model calls (default 8), `max_tokens` per call (1024), `timeout_seconds` for the whole turn with its tool calls (120), `max_conversation_messages` sent to the model (40) and `max_tool_result_chars` of each tool result (8000).
+The chat is described in [assistant.md](assistant.md) and its design in [design/assistant-chat.md](design/assistant-chat.md).
+
+Limits, all under `[assistant]`:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `num_ctx` | 32768 | Context sent on every native call. Below 32k the status warns. |
+| `keep_alive` | 30m | How long Ollama keeps the model loaded. The chat warms it on open. |
+| `connect_timeout_seconds` | 3 | To reach the server. |
+| `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
+| `idle_timeout_seconds` | 30 | Between tokens. |
+| `turn_deadline_seconds` | 300 | One whole turn. |
+| `tool_timeout_seconds` | 30 | One tool call. |
+| `max_steps` | 8 | Model calls per turn. |
+| `turns_per_minute`, `max_tokens_per_day` | 6, 1.5M | Per person. |
+| `queue_cap` | 10 | Messages waiting per chat. |
+| `deleted_retention_days`, `retention_days` | 7, 180 | Recently deleted, then old chats. The daily `assistant_purge` job removes them. |
+| `auto_titles` | true | The model names a chat after its first answer. |
+| `[assistant.attachments]` | 20 MB a file, 500 MB a person | Uploads pause below `min_free_disk_mb`. |
+
+A model host outside loopback or the LAN, or a model name ending in `-cloud`, refuses every turn until an admin accepts the host: `POST /api/assistant/admin/remote-model/accept`.
 
 Read tools run at once, and so do research writes (strategy drafts, lab jobs, price alerts). Any other tool that changes something waits: the chat shows what it will do, and runs it only when the person approves. Actions that need a fresh second factor stay in the web app. Conversations and every turn (model, prompt version, tool calls, drafts) are stored per person in the state database.
 
@@ -641,6 +663,8 @@ pick won), `constructor` (no weight), `buffer` (inside the no-trade band),
 **Insights, Risk** under "Why not X", with `GET /api/decisions`, the MCP
 tool `list_trade_decisions`, or by asking the assistant. Rows older than
 `[production.decisions] keep_days` (120) are pruned after each run.
+
+Change the default model with `POST /api/assistant/admin/default-model`. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
 
 Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1 --model qwen2.5` checks a real model on the same tasks (a planted prompt injection included). The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails.
 

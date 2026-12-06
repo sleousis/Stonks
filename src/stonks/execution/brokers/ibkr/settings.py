@@ -18,6 +18,15 @@ Example::
     portfolios = ["pf_live"]
     account_id = "U1234567"   # the expected account, not a secret
 
+    # another person's own IBKR login: its own gateway container
+    # (deploy/compose.yaml profile ibkr-2-live), serving only their books
+    [brokers.ibkr.gateways.login2_live]
+    host = "ib-gateway-2-live"
+    port = 4003
+    mode = "live"
+    owner = "usr_..."          # their Stonks user id
+    portfolios = ["pf_..."]
+
 Only non-secret settings live here. A username, password or token in TOML
 is refused: the IBKR login lives in the gateway's Docker secret files, and
 the optional Flex token comes from ``STONKS_IBKR_FLEX_TOKEN``.
@@ -69,6 +78,10 @@ class IbkrGatewayConfig(BaseModel):
     #: ``cash`` trades long only. ``margin`` may short, each opening sell
     #: checked against IBKR's locate first (roadmap 19.3).
     account_type: Literal["cash", "margin"] = "cash"
+    #: The Stonks user id whose IBKR login this gateway holds (one gateway
+    #: container per login, REQ-EXEC-CONN-10). When set, the gateway serves
+    #: only that person's portfolios. ``None``: the admin's shared gateway.
+    owner: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="before")
     @classmethod
@@ -140,6 +153,11 @@ class IbkrOrderSettings(BaseModel):
     #: The time in force of an order that names none. ``opg`` joins the
     #: opening auction, the fill the backtest assumes (P21).
     default_time_in_force: Literal["day", "opg"] = "opg"
+    #: A paper gateway that refuses an opening-auction order for its time in
+    #: force sends it again as a day order and records it, so the
+    #: ``broker_paper`` gate report says the auction path was not proven
+    #: (REQ-EXEC-BRK-19). A live gateway never falls back.
+    paper_auction_fallback: bool = True
     #: A market order with a reference price goes out as a limit this far
     #: through the reference (the fat-finger band). 0 sends plain market
     #: orders for closes only.

@@ -10,6 +10,7 @@ import { SessionService } from '../core/auth/session.service';
 import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
+import { ConnectivityService } from '../core/pwa/connectivity.service';
 import { TRADER } from '../../testing/auth-fixtures';
 import { tick } from '../../testing/http';
 import { Shell } from './shell';
@@ -45,6 +46,7 @@ describe('Shell', () => {
         provideRouter([
           { path: '', component: TodayPage },
           { path: 'orders', component: OrdersPage },
+          { path: 'chat', component: OrdersPage, data: { worksOffline: true } },
           { path: 'login', component: LoginPage, data: { bare: true } },
         ]),
         {
@@ -84,6 +86,22 @@ describe('Shell', () => {
     expect(chrome.querySelector('app-session-strip')).not.toBeNull();
     expect(el.querySelector('app-bottom-nav nav.bottom-nav')).not.toBeNull();
     expect(el.querySelector('main#main h1')!.textContent).toBe('Today');
+  });
+
+  it('offline, a page shows the offline notice instead of failing reads', async () => {
+    TestBed.inject(ConnectivityService).online.set(false);
+    await settle();
+    expect(el.querySelector('main#main app-offline-page')).not.toBeNull();
+    expect(el.querySelector('main#main h1')!.textContent).not.toBe('Today');
+  });
+
+  it('CHAT-STATE-8, CHAT-PHONE-17: a page marked worksOffline stays, with its own offline state', async () => {
+    await router.navigateByUrl('/chat');
+    await settle();
+    TestBed.inject(ConnectivityService).online.set(false);
+    await settle();
+    expect(el.querySelector('main#main app-offline-page')).toBeNull();
+    expect(el.querySelector('main#main h1')!.textContent).toBe('Orders');
   });
 
   it('renders sign-in bare, without the frame', async () => {

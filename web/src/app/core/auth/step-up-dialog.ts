@@ -80,6 +80,7 @@ import { passkeyErrorText } from './webauthn';
                 [attr.aria-describedby]="error() ? 'step-up-error' : null"
                 [value]="value()"
                 (input)="value.set($any($event.target).value)"
+                (paste)="pasteCode($event)"
               />
             }
             @if (error(); as err) {
@@ -146,6 +147,15 @@ export class StepUpDialog {
     effect(() => {
       if (this.request()) untracked(() => this.focusCode());
     });
+  }
+
+  /** A pasted code keeps only its digits ("123 456", "123-456"), CHAT-A11Y-18. */
+  protected pasteCode(e: ClipboardEvent): void {
+    const text = e.clipboardData?.getData('text') ?? '';
+    const digits = text.replace(/\D+/g, '');
+    if (!digits || digits === text) return;
+    e.preventDefault();
+    this.value.set(digits.slice(0, 8));
   }
 
   protected toggleRecovery(): void {

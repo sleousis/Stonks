@@ -199,6 +199,68 @@ A trader links a broker portfolio to a gateway through a connection. The connect
 
 The sync reads cash, positions and the day's executions every few minutes (API client id 12). An auto book trades through the same gateway (client id 11). Manual orders from the web app use client id 16. The account can also hold your own trades. Stonks only trades what it opened, and your holdings stay external.
 
+## Another person's IBKR login
+
+Owner decision EXEC3 (REQ-EXEC-CONN-10): each person who brings their own IBKR login gets their own gateway container. One login is never shared, and one person's gateway never serves another person's portfolio.
+
+| Service | Profile | Secret files |
+|---------|---------|--------------|
+| `ib-gateway-2-paper` | `ibkr-2-paper` | `2_paper_username.txt`, `2_paper_password.txt` |
+| `ib-gateway-2-live` | `ibkr-2-live` | `2_live_username.txt`, `2_live_password.txt` |
+
+1. That person creates their own secondary IBKR username (see [A dedicated username](#a-dedicated-username)) and types it into the secret files on the server, as above.
+2. Add the gateway to TOML and name its owner by Stonks user id (`stonks users list`). Never an email:
+
+```toml
+[brokers.ibkr.gateways.login2_live]
+host = "ib-gateway-2-live"
+port = 4003
+mode = "live"
+owner = "usr_..."        # their Stonks user id
+portfolios = ["pf_..."]  # only their portfolios
+account_id = "U..."      # their account, not a secret
+```
+
+3. Start the profile. The weekly 2FA approval goes to that person's phone, not yours.
+
+A gateway with an `owner` refuses to connect for a portfolio that person does not own. The client ids stay per role (`[brokers.ibkr.client_ids]`): each gateway is its own IBKR session, so the same ids never collide. For a third login, copy the pair in `deploy/compose.yaml` with the next number.
+
+## Order precautions stay bypassed
+
+Owner decision EXEC6 (REQ-EXEC-SAFE-12). In IBKR's API settings, keep **Bypass Order Precautions for API Orders** on. Without it IBKR shows a warning dialog for some orders, and a headless gateway waits on it forever.
+
+Stonks' own caps are the first guard: the risk rules, the fat-finger check, the runaway ceiling, the daily loss limit and the stage caps. As a second guard, set IBKR's account-level precautionary limits at or below Stonks' caps, and write the values down in the deploy checklist:
+
+| IBKR precautionary setting | Set it to | Record it |
+|---|---|---|
+| Total value limit per order | no more than the book's largest allowed order (the fat-finger check, 10% of equity) | in the deploy checklist |
+| Size limit per order (shares) | no more than that order's shares at today's prices | in the deploy checklist |
+| Price percentage cap | no tighter than the collar, `[brokers.ibkr.orders] collar_bps` (1%), or IBKR rejects collared orders | in the deploy checklist |
+
+## The first live account: IBKR Ireland in EUR
+
+Owner decision EXEC7 (REQ-EXEC-SAFE-16). The first live account is held by Interactive Brokers Ireland (an EU entity) with EUR as its base currency. Set its account profile in the console (Going live, Account profile) to:
+
+| Field | Value |
+|---|---|
+| Jurisdiction | `eu` |
+| Base currency | `EUR` |
+| Account type | `cash` |
+| Client class | `retail` |
+| FX policy | `convert` (each US stock buy converts EUR to USD for that trade) |
+
+Until the FX conversion order is built, a buy in USD only spends the USD the account holds (`fx_funding` clips it). See [docs/design/live-trading.md](../../docs/design/live-trading.md) section 7.
+
+## Orders at the opening auction
+
+Owner decision EXEC1 (REQ-EXEC-BRK-19). The daily tick's orders go to IBKR as opening-auction orders (`OPG`, a limit-on-open with the collar), the fill the backtest assumes. `[brokers.ibkr.orders] default_time_in_force = "opg"` sets it.
+
+IBKR's paper account does not always take auction orders. When the paper gateway refuses one for its time in force, Stonks sends it again as a day order and writes an audit row (`broker.auction_fallback`). The `live_small` gate report then says that paper could not prove the auction path. It does not block. A live gateway never falls back. Turn the fallback off with `paper_auction_fallback = false`.
+
+## The read-only gateway stage
+
+Owner decision EXEC4 (REQ-EXEC-STAGE-14). A portfolio moves `sim_paper`, then `gateway_readonly`, then `broker_paper`. At `gateway_readonly` the gateway is connected and the sync, the reconcile checks and the preview run against it, but no order is sent, not even a close. Moving on to `broker_paper` needs its own gate report: `[production.live.stages] min_gateway_readonly_sessions` sessions (5), each one reconciled and clean, and no order sent.
+
 ## Optional Flex statements
 
 A Flex statement adds older trades, dividends, interest, fees and cash moves to the sync.
