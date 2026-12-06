@@ -170,7 +170,10 @@ export class WatchlistsPage {
       format: 'money',
       currency: (q) => q.currency,
       mobile: 'figure',
+      // A live market figure: one row moving must not move the column.
+      hoist: 'never',
       help: false,
+      missing: (q) => this.missingPrice(q),
     },
     {
       key: 'change',
@@ -179,6 +182,7 @@ export class WatchlistsPage {
       digits: 2,
       tone: true,
       mobile: 'figure',
+      hoist: 'never',
       help: false,
     },
     {
@@ -192,6 +196,15 @@ export class WatchlistsPage {
       help: false,
     },
   ];
+
+  /**
+   * Why a row has no price: past the quote limit ("Not loaded", press Show
+   * all) or read with no data ("No price"). Null while the quotes load.
+   */
+  protected missingPrice(q: TickerQuote): string | null {
+    if (!this.quotes.hasValue()) return null;
+    return this.quotes.value().has(q.ticker) ? 'No price' : 'Not loaded';
+  }
 
   protected quote(ticker: string): TickerQuote | null {
     return this.quotes.hasValue() ? (this.quotes.value().get(ticker) ?? null) : null;

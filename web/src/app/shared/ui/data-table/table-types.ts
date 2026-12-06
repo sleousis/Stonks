@@ -43,6 +43,11 @@ export interface TableColumn<T> {
    * Sorting still uses `value`. Empty values show a dash without calling it.
    */
   display?: (row: T) => string;
+  /**
+   * A short reason word for an empty cell when the cause is known ("Not
+   * recorded", "No price yet"), so a dash never reads as zero or broken.
+   */
+  missing?: string | ((row: T) => string | null);
   /** Defaults to `end` for numeric formats. */
   align?: 'start' | 'end';
   /**

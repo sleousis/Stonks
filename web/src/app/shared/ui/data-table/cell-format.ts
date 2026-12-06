@@ -59,14 +59,10 @@ const NUMERIC: ReadonlySet<CellFormat> = new Set([
   'score',
 ]);
 
-const FIGURES: ReadonlySet<CellFormat> = new Set([
-  ...NUMERIC,
-  'date',
-  'datetime',
-  'time',
-  'ago',
-  'duration',
-]);
+// Bare figures and stamps: Martian Mono. Words next to figures ("1h ago",
+// "Under 1 s") stay in the text face with tabular figures (`.num-text`).
+const FIGURES: ReadonlySet<CellFormat> = new Set([...NUMERIC, 'date', 'datetime', 'time']);
+const TEXT_FIGURES: ReadonlySet<CellFormat> = new Set(['ago', 'duration']);
 
 /** Right-aligned, sorts high to low first. */
 export function isNumericFormat(format: CellFormat | undefined): boolean {
@@ -76,6 +72,19 @@ export function isNumericFormat(format: CellFormat | undefined): boolean {
 /** Set in the mono figure face. */
 export function isFigureFormat(format: CellFormat | undefined): boolean {
   return !!format && FIGURES.has(format);
+}
+
+/** Words with figures: the text face with tabular figures. */
+export function isTextFigureFormat(format: CellFormat | undefined): boolean {
+  return !!format && TEXT_FIGURES.has(format);
+}
+
+/**
+ * A word in a figure column ("Not listed yet", "3% in 5 days"): set in the
+ * text face, not mono. Upper-case unit labels (US$, CHF) are not words.
+ */
+export function isWordText(text: string | null | undefined): boolean {
+  return !!text && /[a-z]{2,}/.test(text);
 }
 
 export function isMissing(value: unknown): boolean {

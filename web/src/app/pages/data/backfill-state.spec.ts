@@ -56,9 +56,7 @@ describe('backfill phase table', () => {
   });
 
   it('says why every count is zero, from the state', () => {
-    expect(phaseZeroNote({ ...RUNNING, state: 'off' })).toBe(
-      'Nothing has run here yet: the backfill is off in the app on this server.',
-    );
+    expect(phaseZeroNote({ ...RUNNING, state: 'off' })).toBe('Nothing has run here yet.');
     expect(phaseZeroNote({ ...RUNNING, state: 'idle' })).toBe(
       'Not started yet: each phase lists its parts when the backfill first runs.',
     );

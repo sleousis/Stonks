@@ -69,7 +69,7 @@ export interface DetailGroup {
     @for (group of groups(); track group.title) {
       <section class="group" [attr.aria-label]="group.title">
         @if (groups().length > 1 || group.title !== 'More') {
-          <h4 class="heading">{{ group.title }}</h4>
+          <p class="heading">{{ group.title }}</p>
         }
         <dl>
           @for (item of group.items; track item.label) {

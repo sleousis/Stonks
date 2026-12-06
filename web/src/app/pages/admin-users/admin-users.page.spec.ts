@@ -126,7 +126,8 @@ describe('AdminUsersPage', () => {
     expect(toggle.getAttribute('aria-label')).toBe('Details for Ann');
     const detail = actionsOf(el, 'Ann');
     expect(detail.querySelector('label')?.textContent).toContain('Role for Ann');
-    expect(detail.textContent).toContain('ann@example.com');
+    // The email sits under the name already: the detail does not repeat it.
+    expect(detail.textContent).not.toContain('ann@example.com');
     expect(detail.textContent).toContain('Joined');
   });
 

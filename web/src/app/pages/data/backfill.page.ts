@@ -352,8 +352,11 @@ export class BackfillPage {
     const v = this.shown();
     return v ? backfillSentence(v) : '';
   });
-  protected readonly standfirst = computed(
-    () => this.sentence() || 'The full vendor backfill that runs inside the app.',
+  // Off: the "Turn it on" section says why, once; the standfirst stays general.
+  protected readonly standfirst = computed(() =>
+    this.shown()?.state === 'off'
+      ? 'The full vendor backfill that runs inside the app.'
+      : this.sentence() || 'The full vendor backfill that runs inside the app.',
   );
   protected readonly startedLine = computed(() => {
     const v = this.shown();

@@ -121,7 +121,8 @@ export function phaseEta(p: BackfillPhaseView, dailyBudget: number): string {
 export function phaseZeroNote(v: Pick<BackfillStatusView, 'state'>): string {
   switch (v.state) {
     case 'off':
-      return 'Nothing has run here yet: the backfill is off in the app on this server.';
+      // "Turn it on" above says why; the note does not repeat it.
+      return 'Nothing has run here yet.';
     case 'idle':
       return 'Not started yet: each phase lists its parts when the backfill first runs.';
     case 'running':

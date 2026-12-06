@@ -510,7 +510,8 @@ export class StrategiesPage {
       help: false,
       value: (s) => s.following?.words ?? null,
     },
-    { key: 'kind', label: 'Kind', mobile: 'hide', help: false },
+    // Shown under the name already: here only so the filter finds it.
+    { key: 'kind', label: 'Kind', priority: 3, group: 'About', help: false, searchable: true },
     { key: 'created_at', label: 'Added', format: 'date', mobile: 'hide' },
     {
       key: 'summary',
@@ -519,14 +520,6 @@ export class StrategiesPage {
       group: 'About',
       help: false,
       value: (s) => s.summary,
-    },
-    {
-      key: 'override',
-      label: 'Approval',
-      priority: 3,
-      group: 'About',
-      help: false,
-      value: (s) => (s.decision.tag ? `Approved ${s.decision.tag}` : null),
     },
   ];
   protected readonly strategyKey = (s: StrategyRow) => s.id;

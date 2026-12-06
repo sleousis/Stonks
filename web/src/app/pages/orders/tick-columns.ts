@@ -19,6 +19,11 @@ export function tickCount(t: TickRun, key: 'orders_placed' | 'fills'): number | 
   return typeof n === 'number' ? n : 0;
 }
 
+/** Older runs kept no summary: say so instead of a bare dash. */
+function notRecorded(t: TickRun): string | null {
+  return t.summary ? null : 'Not recorded';
+}
+
 /** "Dry run", "PAPER" or "LIVE", as the row's stamp reads; null for old runs. */
 export function modeWord(t: TickRun): string | null {
   const mode = tickMode(t.summary);
@@ -52,9 +57,20 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
     key: 'status',
     label: 'Status',
     mobile: 'inline',
+    // A failed run must stay a red cell where the trader always looks.
+    hoist: 'never',
     value: (t) => tickStatusLabel(t.status),
   },
-  { key: 'outcome', label: 'Result', mobile: 'show', value: (t) => tickOutcome(t.summary).text },
+  {
+    key: 'outcome',
+    label: 'Result',
+    mobile: 'show',
+    value: (t) => {
+      const text = tickOutcome(t.summary).text;
+      return text === '–' ? null : text;
+    },
+    missing: notRecorded,
+  },
   {
     key: 'orders',
     label: 'Orders',
@@ -62,6 +78,7 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
     mobile: 'figure',
     measure: true,
     value: (t) => tickCount(t, 'orders_placed'),
+    missing: notRecorded,
   },
   {
     key: 'fills',
@@ -69,6 +86,7 @@ export const TICK_COLUMNS: TableColumn<TickRun>[] = [
     format: 'integer',
     measure: true,
     value: (t) => tickCount(t, 'fills'),
+    missing: notRecorded,
   },
   // Dry run, PAPER or LIVE: whether the run sent anything, and where (F69).
   { key: 'mode', label: 'Ran as', mobile: 'inline', value: (t) => modeWord(t) },

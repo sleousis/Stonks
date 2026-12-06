@@ -37,7 +37,7 @@ export interface FacetGroup {
             autocomplete="off"
             spellcheck="false"
             (input)="queryChange.emit($any($event.target).value)"
-            (keydown.escape)="queryChange.emit('')"
+            (keydown.escape)="clear($event)"
           />
         </label>
       }
@@ -79,10 +79,16 @@ export class TableToolbar {
   readonly queryChange = output<string>();
   readonly facetChange = output<{ key: string; value: string }>();
 
+  protected clear(event: Event): void {
+    event.stopPropagation();
+    this.queryChange.emit('');
+  }
+
   protected readonly shownText = computed(() => {
     const shown = this.shown();
     const total = this.total();
-    if (shown === total) return `${formatNumber(total, { digits: 0 })} rows`;
+    // The section title already counts the list: say only what a filter hides.
+    if (shown === total) return '';
     return `Showing ${formatNumber(shown, { digits: 0 })} of ${formatNumber(total, { digits: 0 })}`;
   });
 }

@@ -13,7 +13,7 @@ import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { SideTag } from '../../shared/ui/side-tag';
 import { canChange } from './manual-order-actions';
-import { mostlyEmpty, orderDetail } from './order-detail';
+import { orderDetail } from './order-detail';
 import { OrderStatus, orderReason, stopWords } from './order-status';
 
 /**
@@ -69,7 +69,7 @@ import { OrderStatus, orderReason, stopWords } from './order-status';
         } @else if (o.limit_price !== null && o.limit_price !== undefined) {
           <span class="num">{{ money(o.limit_price) }}</span>
         } @else {
-          <span class="muted" aria-label="Market order">–</span>
+          <span class="muted">Market</span>
         }
       </ng-template>
       <ng-template appCell="side" [appCellOf]="rows()" let-o>
@@ -160,14 +160,17 @@ export class OrdersTable {
   ];
   protected readonly columns = computed<TableColumn<OrderView>[]>(() => {
     const rows = this.rows();
-    // Market orders have no limit: a column of dashes moves into the row detail.
+    // The column set stays stable while the trader pages: Limit or stop shows
+    // whenever any order here has one (market rows say "Market"), else it
+    // waits in the row detail.
     let cols = this.baseColumns.map((c) =>
-      c.key === 'limit_price' && mostlyEmpty(rows, (o: OrderView) => o.stop_price ?? o.limit_price)
+      c.key === 'limit_price' && !rows.some((o) => (o.stop_price ?? o.limit_price) != null)
         ? { ...c, priority: 3 as const }
         : c,
     );
+    // Cost shows whenever the list holds a filled order (what the page promises).
     const costs = this.costs();
-    if (costs && !mostlyEmpty(rows, (o: OrderView) => costs.get(o.client_id))) {
+    if (costs && rows.some((o) => costs.get(o.client_id) != null || hasFill(o))) {
       const at = cols.findIndex((c) => c.key === 'status') + 1;
       cols = [
         ...cols.slice(0, at),
@@ -192,4 +195,9 @@ export class OrdersTable {
   protected readonly money = (value: number) => formatMoney(value);
   protected readonly stop = (o: OrderView) => stopWords(o, this.money);
   protected readonly changeable = (o: OrderView) => this.canTrade() && canChange(o);
+}
+
+/** The order filled, in part or in full. */
+function hasFill(o: OrderView): boolean {
+  return o.status === 'filled' || o.status === 'partially_filled';
 }

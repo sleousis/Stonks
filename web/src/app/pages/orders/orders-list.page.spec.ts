@@ -108,7 +108,7 @@ describe('OrdersListPage', () => {
     const { el } = await render([order(0)]);
     const cell = (label: string) => el.querySelector(`td[data-label="${label}"]`)!;
     expect(cell('Created').classList).not.toContain('hide-phone');
-    // Market orders have no limit or stop: the column of dashes moves into the detail.
+    // No order here has a limit or stop: the column waits in the detail.
     expect(el.querySelector('td[data-label="Limit or stop"]')).toBeNull();
   });
 

@@ -59,6 +59,8 @@ import {
   headerCurrency,
   isFigureFormat,
   isMissing,
+  isTextFigureFormat,
+  isWordText,
   isNumericFormat,
   rawValue,
 } from './cell-format';
@@ -281,10 +283,14 @@ export class DataTable<T extends object> {
     if (this.serverMode() || !this.hoist()) return { hoisted: [], dropped: [] };
     return constantColumns(this.rows(), this.columns());
   });
-  protected readonly hoisted = computed(() => this.shape().hoisted);
   protected readonly zeroed = computed(
     () => !!this.zeroNote() && allZero(this.rows(), this.columns()),
   );
+  /** While the zero note shows, the hidden measures stay out of this line too. */
+  protected readonly hoisted = computed(() => {
+    const zeroed = this.zeroed();
+    return this.shape().hoisted.filter((c) => !(zeroed && c.measure));
+  });
 
   /** Per column: one precision and a shared currency. */
   private readonly colCtx = computed(() => {
@@ -480,8 +486,8 @@ export class DataTable<T extends object> {
   protected readonly rangeLabel = computed(() => {
     const total = this.totalRows();
     const size = this.pageSize();
-    if (total === 0) return '0 rows';
-    if (size <= 0) return `${total} rows`;
+    if (total === 0) return 'None';
+    if (size <= 0) return `${total} in all`;
     const start = this.page() * size + 1;
     const end = Math.min(total, start + size - 1);
     return `${start}–${end} of ${total}`;
@@ -500,6 +506,35 @@ export class DataTable<T extends object> {
     Array.from({ length: Math.min(5, this.pageSize() || 5) }, (_, i) => i),
   );
   protected readonly colSpan = computed(() => this.placed().length + (this.hasToggle() ? 1 : 0));
+
+  /**
+   * Each Details button's row name, unique on the page: the title, then the
+   * row's other decision values ("AAA.US, Buy, 2026-12-06 19:49"), then its
+   * position when two rows still read the same.
+   */
+  protected readonly toggleNames = computed(() => {
+    const rows = this.visibleRows();
+    const label = this.rowLabel();
+    const placed = this.placed();
+    const title = placed.find((p) => p.col.mobile === 'title')?.col ?? this.columns()[0];
+    const others = placed.filter((p) => p.priority === 1 && p.col !== title).map((p) => p.col);
+    const base = rows.map((row) => (label ? label(row) : title ? this.cell(row, title).text : ''));
+    const names = rows.map((row, i) => {
+      if (label) return base[i];
+      const parts = [base[i]];
+      for (const col of others) {
+        if (base.filter((b) => b === base[i]).length < 2 && parts.length > 0) break;
+        if (this.missing(row, col)) continue;
+        const text = this.cell(row, col).text;
+        if (text) parts.push(text);
+        if (parts.length >= 3) break;
+      }
+      return parts.filter(Boolean).join(', ');
+    });
+    return names.map((name, i) =>
+      names.filter((n) => n === name).length > 1 ? `${name}, row ${i + 1}` : name,
+    );
+  });
 
   constructor() {
     effect(() => {
@@ -520,6 +555,26 @@ export class DataTable<T extends object> {
       digits: ctx?.digits,
       headerCurrency: ctx?.headerCurrency,
     });
+  }
+
+  /** A column kept in the table even when every row reads the same (sameness is news). */
+  protected steady(col: TableColumn<T>): boolean {
+    return (
+      col.hoist === 'never' ||
+      col.format === 'status' ||
+      !!col.measure ||
+      priorityFor(col, this.columns().indexOf(col)) === 1
+    );
+  }
+
+  /** Words with figures ("1h ago"): the text face with tabular figures. */
+  protected isTextFigure(col: TableColumn<T>): boolean {
+    return isTextFigureFormat(col.format);
+  }
+
+  /** A word fallback in a figure column ("Not listed yet") reads as a word. */
+  protected isWord(text: string | null | undefined): boolean {
+    return isWordText(text);
   }
 
   protected isNumeric(col: TableColumn<T>): boolean {
@@ -635,6 +690,13 @@ export class DataTable<T extends object> {
     return isMissing(rawValue(row, col));
   }
 
+  /** The column's reason word for an empty cell, if it gives one. */
+  protected missingWord(row: T, col: TableColumn<T>): string | null {
+    const m = col.missing;
+    if (!m) return null;
+    return typeof m === 'function' ? m(row) : m;
+  }
+
   protected trackRow = (index: number, row: T): unknown => this.rowKey()?.(row) ?? row;
 
   // Row detail -------------------------------------------------------------
@@ -658,6 +720,9 @@ export class DataTable<T extends object> {
 
   protected closeDetail(event: Event): void {
     if (this.openKey() === null) return;
+    // Esc in the filter field clears the field; it leaves the open row be.
+    const target = event.target as Element | null;
+    if (target?.closest?.('app-table-toolbar')) return;
     const open = this.host.nativeElement.querySelector<HTMLButtonElement>(
       'button.row-toggle[aria-expanded="true"]',
     );
@@ -666,11 +731,8 @@ export class DataTable<T extends object> {
     open?.focus();
   }
 
-  protected rowName(row: T): string {
-    const label = this.rowLabel();
-    if (label) return label(row);
-    const first = this.columns()[0];
-    return first ? this.cell(row, first).text : '';
+  protected rowName(index: number): string {
+    return this.toggleNames()[index] ?? '';
   }
 
   /** The same rows reloaded: as many, with the same keys when rows have one. */

@@ -54,6 +54,9 @@ export function auditTable(root: Element, opts: { table?: string } = {}): string
       for (let c = 0; c < width; c++) {
         const cells = rows.map((tr) => tr.querySelectorAll(':scope > td')[c]);
         if (cells.some((td) => !td) || cells[0].classList.contains('toggle-cell')) continue;
+        // A status, a count or a decision column stays even when every row
+        // agrees: its sameness is news (the table marks it `data-steady`).
+        if (headers[c]?.hasAttribute('data-steady')) continue;
         const values = cells.map(visibleText);
         // Icon actions name their row for screen readers: not a repeat.
         const named = cells.every((td) => {
@@ -70,6 +73,15 @@ export function auditTable(root: Element, opts: { table?: string } = {}): string
           problems.push(`${name}: ${label} is "${values[0]}" in every row.`);
         }
       }
+    }
+    // Every Details button names its own row: a screen reader lists them.
+    const names = [...table.querySelectorAll('button.row-toggle')].map(
+      (b) => b.getAttribute('aria-label') ?? '',
+    );
+    const seen = new Set<string>();
+    for (const n of names) {
+      if (seen.has(n)) problems.push(`${name}: two Details buttons read "${n}".`);
+      seen.add(n);
     }
     const empty = text(table.querySelector('.empty-row'));
     if (DEFAULT_EMPTY.includes(empty)) problems.push(`${name}: the empty message is the default.`);

@@ -370,7 +370,7 @@ describe('DataTable, the shape of the rows', () => {
     search.value = 'zzz';
     search.dispatchEvent(new Event('input'));
     await fixture.whenStable();
-    expect(el.querySelector('.empty-row')?.textContent).toContain('No rows match "zzz"');
+    expect(el.querySelector('.empty-row')?.textContent).toContain('Nothing matches "zzz"');
     el.querySelector<HTMLButtonElement>('.empty-row button')!.click();
     await fixture.whenStable();
     expect(el.querySelectorAll('tbody tr').length).toBe(25);
@@ -379,6 +379,49 @@ describe('DataTable, the shape of the rows', () => {
   it('passes the table audit', async () => {
     const { el } = await renderRuns();
     expect(auditTable(el)).toEqual([]);
+  });
+
+  it('keeps the hidden measures out of the Same for every row line', async () => {
+    const { el } = await renderRuns({ zeroNote: 'Nothing has run yet.' });
+    expect(el.querySelector('.same')?.textContent ?? '').not.toContain('Orders');
+  });
+
+  it('names each Details button for its own row, even when titles repeat', async () => {
+    const rows = RUNS.map((r) => ({ ...r, name: 'Apple' }));
+    const { el } = await renderRuns({ rows });
+    const names = [...el.querySelectorAll('button.row-toggle')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(new Set(names).size).toBe(3);
+    expect(names[0]).toContain('Details for Apple');
+    expect(auditTable(el)).toEqual([]);
+  });
+
+  it('points aria-controls at the detail only while it is open', async () => {
+    const { fixture, el } = await renderRuns();
+    const toggle = el.querySelector<HTMLButtonElement>('button.row-toggle')!;
+    expect(toggle.hasAttribute('aria-controls')).toBe(false);
+    toggle.click();
+    await fixture.whenStable();
+    expect(toggle.getAttribute('aria-controls')).toBe(el.querySelector('tr.detail-row')?.id);
+  });
+
+  it('keeps a row open when Escape clears the filter field', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => ({
+      ...RUNS[0],
+      name: `Run ${i}`,
+      orders: i,
+      error: `Error ${i}`,
+    }));
+    const { fixture, el } = await renderRuns({ rows, pageSize: 0 });
+    // Nothing is filtered: the section title counts the list, not the toolbar.
+    expect(el.querySelector('.shown')?.textContent?.trim()).toBe('');
+    el.querySelector<HTMLButtonElement>('button.row-toggle')!.click();
+    await fixture.whenStable();
+    const search = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect(el.querySelectorAll('tr.detail-row').length).toBe(1);
   });
 });
 

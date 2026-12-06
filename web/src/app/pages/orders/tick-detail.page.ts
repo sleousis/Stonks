@@ -31,9 +31,9 @@ import { OrdersTable } from './orders-table';
 import { TickModeTag } from './tick-mode';
 import { humanize, tickNotes, tickOutcome, tickStatusLabel } from './tick-summary';
 
-/** A strategy on trial's check, in words: "Checked", "Skipped", "Error". */
+/** A test book's result in this run, in words: "Updated", "Skipped", "Error". */
 export function shadowStatusWord(o: ShadowOutcomeView): string {
-  return o.status === 'evaluated' ? 'Checked' : humanize(o.status);
+  return o.status === 'evaluated' ? 'Updated' : humanize(o.status);
 }
 
 /** Fills shown on a run's page; the fills page has the rest. */
@@ -91,10 +91,13 @@ export const TICK_FILLS_LIMIT = 200;
         <h2>{{ heading() }}</h2>
         <app-status-pill [status]="t.status" [label]="statusLabel(t.status)" />
         <app-tick-mode [summary]="s" />
-        <span class="run-id muted"
-          >Ran <span class="num">{{ dateTime(t.started_at) }}</span> · Reference
-          <span class="mono">{{ t.id }}</span></span
-        >
+        <span class="run-id muted">
+          Ran <span class="num-text">{{ dateTime(t.started_at) }}</span>
+          <details class="run-ref">
+            <summary>Reference for support</summary>
+            <span class="mono">{{ t.id }}</span>
+          </details>
+        </span>
       </div>
 
       <section class="tiles tile-grid" aria-label="Trading run summary">
@@ -245,22 +248,22 @@ export const TICK_FILLS_LIMIT = 200;
 
         <section class="panel panel-flush span-6" aria-labelledby="shadow-title">
           <div class="panel-head">
-            <h2 id="shadow-title">Strategies on trial</h2>
-            <a class="cell-link" routerLink="/shadow">Open paper trading</a>
+            <h2 id="shadow-title">Test books</h2>
+            <a class="cell-link" routerLink="/shadow">Open trial results</a>
           </div>
           @if (s?.shadow_error) {
             <p class="alert-line callout" data-tone="loss" role="alert">
-              Strategies on trial could not be checked: {{ s?.shadow_error }}
+              The test books could not be updated: {{ s?.shadow_error }}
             </p>
           }
           @if (shadows().length === 0) {
             <app-empty-state
-              title="No strategies on trial checked"
-              message="Strategies on trial are checked after real trading runs, not dry runs."
+              title="No test books updated"
+              message="Each strategy's test book is updated after real trading runs, not dry runs."
             />
           } @else {
             <app-data-table
-              caption="How each strategy on trial did"
+              caption="How each test book did"
               [rows]="shadows()"
               [columns]="shadowColumns"
               [rowKey]="shadowKey"
@@ -278,9 +281,16 @@ export const TICK_FILLS_LIMIT = 200;
   styleUrl: './orders-views.scss',
   styles: `
     .run-id {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-1) var(--space-3);
       flex-basis: 100%;
       font-size: var(--text-xs);
       overflow-wrap: anywhere;
+    }
+    .run-ref summary {
+      cursor: pointer;
     }
   `,
 })
@@ -322,7 +332,9 @@ export class TickDetailPage {
   protected readonly startedDetail = computed(() => {
     if (!this.tick.hasValue()) return null;
     const time = formatTime(this.tick.value().started_at);
-    return `${time}, took ${this.took()}`;
+    // Mid-sentence: "took under 1 s", never "took Under 1 s".
+    const took = this.took();
+    return `${time}, took ${took.charAt(0).toLowerCase()}${took.slice(1)}`;
   });
   /** The winner's name, or the words for why there is none (never a bare dash). */
   protected readonly outcomeValue = computed(() => {
@@ -341,7 +353,7 @@ export class TickDetailPage {
   });
   protected readonly shadowCount = computed(() => {
     const n = this.shadows().length;
-    return n ? `${n} strateg${n === 1 ? 'y' : 'ies'} on trial checked` : null;
+    return n ? `${n} test book${n === 1 ? '' : 's'} updated` : null;
   });
 
   /** "Trading run for 2026-12-02": the trading day it was for, not the time it ran. */
@@ -390,7 +402,7 @@ export class TickDetailPage {
       value: (o) => rowStrategyName(o),
     },
     { key: 'total_value', label: 'Value', format: 'money', mobile: 'figure', hoist: 'never' },
-    // "Checked" on every row shows once above the table.
+    // "Updated" on every row shows once above the table.
     { key: 'status', label: 'Status', mobile: 'inline', value: shadowStatusWord },
     { key: 'decisions', label: 'Decisions', format: 'integer', measure: true },
     { key: 'fills', label: 'Fills', format: 'integer', measure: true },

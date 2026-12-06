@@ -63,8 +63,26 @@ describe('constantColumns', () => {
 
   it('treats 0 as a value, not empty', () => {
     const rows = ROWS.map((r) => ({ ...r, orders: 0 }));
-    const out = constantColumns(rows, COLS);
+    const cols = COLS.map((c) => (c.key === 'orders' ? { ...c, measure: false } : c));
+    const out = constantColumns(rows, cols);
     expect(out.hoisted.map((c) => c.key)).toContain('orders');
+    expect(out.dropped.map((c) => c.key)).not.toContain('orders');
+  });
+
+  it('never hoists a status or a measure: their sameness is news', () => {
+    const rows = ROWS.map((r) => ({ ...r, status: 'done', orders: 0 }));
+    const out = constantColumns(rows, COLS);
+    expect(out.hoisted.map((c) => c.key)).toEqual(['interval']);
+  });
+
+  it('drops a decision column that is empty in every row, but never the title', () => {
+    const cols: TableColumn<Row>[] = COLS.map((c) =>
+      c.key === 'note' ? { ...c, priority: 1 as const } : c,
+    );
+    const out = constantColumns(ROWS, cols);
+    expect(out.dropped.map((c) => c.key)).toEqual(['note']);
+    const blank = ROWS.map((r) => ({ ...r, name: '' }));
+    expect(constantColumns(blank, COLS).dropped.map((c) => c.key)).not.toContain('name');
   });
 });
 

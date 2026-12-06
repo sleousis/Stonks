@@ -199,7 +199,7 @@ describe('TickDetailPage', () => {
     expect(el.querySelector('.detail-head')?.textContent).toContain('Dry run');
     expect(el.textContent).not.toMatch(/shadow|\bticks?\b/i);
     expect(el.textContent).not.toContain('evaluated');
-    expect(el.textContent).toContain('Strategies on trial');
+    expect(el.textContent).toContain('Test books');
     expect(el.textContent).not.toMatch(/paper trading strateg/i);
   });
 
@@ -231,7 +231,8 @@ describe('TickDetailPage', () => {
     // an old run without its trading day reads by the time it ran
     expect(h2).toContain('Trading run of');
     expect(h2).not.toContain('t1');
-    expect(el.querySelector('.run-id')?.textContent).toContain('t1');
+    // The id is for support: behind a disclosure, never in the visible line.
+    expect(el.querySelector('.run-id details')?.textContent).toContain('t1');
     const risk = el.querySelector('section[aria-labelledby="risk-title"]');
     expect(risk?.querySelector('app-side-tag')?.textContent).toContain('Buy');
     expect(el.querySelector('.back-link')?.textContent).toContain('All trading runs');

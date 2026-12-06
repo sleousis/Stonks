@@ -3,7 +3,11 @@
   @if (cellTemplates().get(col.key); as tpl) {
     <ng-container *ngTemplateOutlet="tpl; context: { $implicit: row }" />
   } @else if (missing(row, col)) {
-    <app-value text="" />
+    @if (missingWord(row, col); as word) {
+      <span class="muted word">{{ word }}</span>
+    } @else {
+      <app-value text="" />
+    }
   } @else {
     @let c = cell(row, col);
     @switch (col.format) {
@@ -16,11 +20,11 @@
             <span class="tag">{{ tag }}</span>
           }
           @if ((c.tags?.length ?? 0) > 3) {
-            <span
-              class="tag more"
-              [attr.aria-label]="c.tags!.length - 3 + ' more: ' + c.tags!.slice(3).join(', ')"
-            >
-              +{{ c.tags!.length - 3 }}
+            <span class="tag more" [attr.title]="c.tags!.slice(3).join(', ')">
+              <span aria-hidden="true">+{{ c.tags!.length - 3 }}</span>
+              <span class="visually-hidden"
+                >{{ c.tags!.length - 3 }} more: {{ c.tags!.slice(3).join(', ') }}</span
+              >
             </span>
           }
         </span>
@@ -37,7 +41,7 @@
         }}</time><span class="visually-hidden">{{ c.aria }}</span>
       }
       @default {
-        <app-value [text]="c.text" [attr.title]="c.title ?? null" />
+        <app-value [class.word]="isWord(c.text)" [text]="c.text" [attr.title]="c.title ?? null" />
       }
     }
   }
@@ -86,7 +90,11 @@
         @for (col of hoisted(); track col.key) {
           <div>
             <dt>{{ cardLabel(col) }}</dt>
-            <dd [class.num]="isFigure(col)" [class.ticker]="isTickerCell(col)">
+            <dd
+              [class.num]="isFigure(col)"
+              [class.num-text]="isTextFigure(col)"
+              [class.ticker]="isTickerCell(col)"
+            >
               <ng-container
                 *ngTemplateOutlet="cellTpl; context: { $implicit: rows()[0], col: col }"
               />
@@ -120,6 +128,7 @@
               [class.hide-phone]="p.col.mobile === 'hide' || p.cardExtra"
               [class.hide-tablet]="p.tabletHide"
               [attr.aria-sort]="ariaSort(p.col)"
+              [attr.data-steady]="steady(p.col) ? '' : null"
             >
               <span class="th-inner">
                 @if (sortable(p.col)) {
@@ -177,6 +186,7 @@
                   [attr.data-label]="cardLabel(p.col)"
                   [class.end]="alignEnd(p.col)"
                   [class.num]="isFigure(p.col)"
+                  [class.num-text]="isTextFigure(p.col)"
                   [class.ticker]="isTickerCell(p.col)"
                   [class.cell-title]="p.col.mobile === 'title'"
                   [class.cell-figure]="p.col.mobile === 'figure'"
@@ -198,8 +208,8 @@
                     class="row-toggle"
                     [id]="toggleId(i)"
                     [attr.aria-expanded]="open"
-                    [attr.aria-controls]="detailId(i)"
-                    [attr.aria-label]="'Details for ' + rowName(row)"
+                    [attr.aria-controls]="open ? detailId(i) : null"
+                    [attr.aria-label]="'Details for ' + rowName(i)"
                     (click)="toggleDetail(row, i)"
                   >
                     <span class="toggle-text" aria-hidden="true">Details</span>
@@ -218,7 +228,7 @@
                       @for (group of detailGroups(); track group.title) {
                         <section class="group" [attr.aria-label]="group.title">
                           @if (detailGroups().length > 1 || group.title !== 'More') {
-                            <h4 class="group-heading">{{ group.title }}</h4>
+                            <p class="group-heading">{{ group.title }}</p>
                           }
                           <dl>
                             @for (e of group.entries; track e.col.key) {
@@ -231,6 +241,7 @@
                                 <dt>{{ cardLabel(e.col) }}</dt>
                                 <dd
                                   [class.num]="isFigure(e.col)"
+                                  [class.num-text]="isTextFigure(e.col)"
                                   [class.ticker]="isTickerCell(e.col)"
                                 >
                                   <ng-container
@@ -255,7 +266,7 @@
               <td [attr.colspan]="colSpan()">
                 @if (filtering()) {
                   <span class="no-match">
-                    No rows match{{
+                    Nothing matches{{
                       query().trim() ? ' "' + query().trim() + '"' : ' these filters'
                     }}.
                   </span>

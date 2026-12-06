@@ -26,7 +26,8 @@ function sameKey(value: unknown): string {
 /**
  * Columns that are the same in every row (`hoisted`, shown once above the
  * table) or empty in every row (`dropped` without mention). Computed on the
- * full row set; never the title, a `hoist: 'never'` column, or under 3 rows.
+ * full row set; never the title, and never under 3 rows. Only reference
+ * facts hoist: not decision columns, statuses, measures or `hoist: 'never'`.
  */
 export function constantColumns<T>(
   rows: readonly T[],
@@ -37,8 +38,13 @@ export function constantColumns<T>(
   const dropped: TableColumn<T>[] = [];
   if (rows.length < min) return { hoisted, dropped };
   cols.forEach((col, i) => {
-    if (priorityFor(col, i) === 1 || col.hoist === 'never') return;
+    // The row's name never moves. A decision column, a `hoist: 'never'`
+    // column, a status or a measure (sameness there is news) can still be
+    // dropped when empty in every row, but never hoisted.
+    if (i === 0 || col.mobile === 'title') return;
     if (!holdsValue(rows, col)) return;
+    const canHoist =
+      priorityFor(col, i) !== 1 && col.hoist !== 'never' && col.format !== 'status' && !col.measure;
     // A date column compares the day it shows, not the instant behind it.
     const values = rows.map((r) => {
       const v = rawValue(r, col);
@@ -49,7 +55,9 @@ export function constantColumns<T>(
       return;
     }
     const first = sameKey(values[0]);
-    if (!isMissing(values[0]) && values.every((v) => sameKey(v) === first)) hoisted.push(col);
+    if (canHoist && !isMissing(values[0]) && values.every((v) => sameKey(v) === first)) {
+      hoisted.push(col);
+    }
   });
   return { hoisted, dropped };
 }

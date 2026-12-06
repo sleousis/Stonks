@@ -280,6 +280,7 @@ export class PriceAlertsPage {
       digits: 2,
       mobile: 'figure',
       help: false,
+      missing: 'No price yet',
     },
     {
       key: 'distance',
@@ -309,8 +310,7 @@ export class PriceAlertsPage {
 
   /**
    * What the row's detail adds: the rule in full, its history and the last
-   * price per ticker. One untitled group: the shared group headings are h4,
-   * which would skip a level under this page's h2.
+   * price per ticker, in one untitled group.
    */
   protected detailGroups(a: PriceAlertView): DetailGroup[] {
     const seen = Object.entries(a.last_seen ?? {}) as [
