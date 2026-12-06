@@ -141,7 +141,7 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | 1 other portfolio stopped, 2 other portfolios stopped | A neutral chip for halts on portfolios other than the picked one. The rail stays calm. |
 | N orders waiting for your approval are held and come back when you resume. | What Stop trading does to suggested orders in its scope. They cannot be approved and do not expire while trading is stopped. |
 | Held while trading is stopped. It comes back when you resume. | The line on a suggested order Stop trading holds. Approve is off until trading resumes. |
-| Trading stopped in Telegram, from the command line, with an API token, by the assistant, by Stonks | The red rail's title when Stop trading was turned on outside the console. The console itself adds nothing. |
+| Trading stopped in Telegram, on the server (the CLI), with an API token, by the assistant, by Stonks | The red rail's title when Stop trading was turned on outside the console. The console itself adds nothing. |
 | Daily loss limit (halt kind `day_loss`) | A portfolio lost more than 3% since the last run: no new buys for the rest of that day. |
 | Resume trading (paper) | Ends a Stop trading that covers paper only. A reason is enough: no typed words, no fresh code. |
 | Resume trading (LIVE) | Ends a Stop trading over real money. The reason, the typed words RESUME TRADING and a fresh code. |

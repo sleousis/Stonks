@@ -18,14 +18,14 @@ type HaltSource = NonNullable<HaltView['source']>;
 const SOURCE_TEXT: Record<HaltSource, string | null> = {
   console: null,
   telegram: 'in Telegram',
-  cli: 'from the command line',
+  cli: 'on the server',
   api: 'with an API token',
   assistant: 'by the assistant',
   system: 'by Stonks',
 };
 
 /**
- * "in Telegram", "from the command line", ... for a halt turned on outside
+ * "in Telegram", "on the server", ... for a halt turned on outside
  * the console, or null (the console itself, or not known).
  */
 export function haltSourceText(source: HaltView['source']): string | null {
