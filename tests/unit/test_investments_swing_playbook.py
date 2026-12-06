@@ -188,3 +188,46 @@ def test_a_decision_does_not_see_bars_after_its_day(tmp_path):
     finally:
         full.close()
         cut.close()
+
+
+def test_supplementary_setups_are_never_called_initial_breakouts(golden_lake):
+    """R-1710-1, R-1805-1, R-1835-1: only the primary breakout setups may
+    label a plan an initial breakout; supplementary setups carry their own
+    label in every plan and every order."""
+    from datetime import datetime
+
+    import numpy as np
+
+    from stonks.core.interval import Interval
+    from stonks.strategies.examples._swing_setups import (
+        indicator_needs,
+        instantiate,
+        scan_plans,
+        setup_classes,
+    )
+    from stonks.strategies.examples._swing_setups._indicators import build_banks
+    from stonks.strategies.examples._swing_types import Bars, ScanInputs
+    from tests.unit.test_investments_swing_golden import TICKERS
+
+    ids = [c.id for c in setup_classes()]
+    primary = {"breakout", "range_breakout"}
+    s = InvestmentsSwing(dict(PLAYBOOK_PARAMS, setups=",".join(ids)))
+    cache = s._bar_caches.for_lake(golden_lake)
+    cols = ("open", "high", "low", "close", "volume")
+    windows = []
+    for t in TICKERS:
+        stamps, c = cache.last_n_arrays(t, Interval.DAY_1, datetime(2026, 1, 1), 10_000, cols)
+        windows.append(Bars(stamps, c["open"], c["high"], c["low"], c["close"], c["volume"]))
+    banks = build_banks(windows, indicator_needs(ids, s.params), s.params)
+    labels: dict[str, set[str]] = {}
+    for bars, ind in zip(windows, banks, strict=True):
+        n = len(bars)
+        inputs = ScanInputs(None, None, np.zeros(n, bool), np.zeros(n, bool), s._warm - 1)
+        for plan in scan_plans(instantiate(ids, s.params), bars, ind, inputs):
+            for p in (plan, *(plan.alternates if plan else ())):
+                if p is not None:
+                    labels.setdefault(p.setup, set()).add(p.label)
+    assert len(labels) >= 4, labels
+    for setup, found in labels.items():
+        if setup not in primary:
+            assert not any("initial breakout" in label for label in found), (setup, found)
