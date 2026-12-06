@@ -566,8 +566,15 @@ describe('orderLines', () => {
       'Type',
       'Last close',
       'About',
+      'Costs and fees',
     ]);
     expect(lines.find((l) => l.label === 'About')?.value).toBe('$100.00');
+  });
+
+  it("shows the cost model's estimate on a paper ticket too (REQ-UX-MONEY-8)", () => {
+    const costs = { spread_and_impact: 0.2, fees: 1, total: 1.2, model: 'cost_model' as const };
+    const lines = orderLines(result({ estimated_costs: costs }), 'Book', 'USD');
+    expect(lines.find((l) => l.label === 'Costs and fees')?.value).toBe('about $1.20');
   });
 
   it('says a paper market order fills at the last close (PO-16)', () => {

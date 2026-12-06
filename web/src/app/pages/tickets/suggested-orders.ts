@@ -23,6 +23,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
+import { costsLine } from '../../shared/ui/order-costs';
 import { refusalOf } from '../orders/order-refusal';
 import { TaxPreviewPanel, type TaxQuestion } from '../orders/tax-preview';
 
@@ -288,6 +289,7 @@ export class SuggestedOrders {
       },
       { label: 'Last close', value: formatMoney(d.reference_price, { currency }) },
       { label: 'About', value: formatMoney(d.notional, { currency }) },
+      costsLine(d.estimated_costs?.total ?? null, currency),
     ];
   }
 

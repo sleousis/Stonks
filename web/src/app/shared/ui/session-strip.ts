@@ -13,7 +13,7 @@ import { RouterLink } from '@angular/router';
 
 import type { MarketSessionsView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
-import { formatTime, formatWeekday } from '../../core/format/format';
+import { exchangeTime, formatTime, formatWeekday } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
@@ -59,6 +59,8 @@ export interface SessionPhase {
   /** What happens next and when: "Opens", "Closes", with its time. */
   event: string;
   at: string;
+  /** The same moment in the exchange's zone, for the tooltip (REQ-UX-DS-7). */
+  atExchange: string | null;
   /** Milliseconds until that event. */
   inMs: number;
   /** Today's session, or null on a day without one. */
@@ -103,6 +105,7 @@ export function sessionPhase(market: MarketSessionsView, now: number): SessionPh
       at: sameDay
         ? formatTime(future.open)
         : `${formatWeekday(future.open)} ${formatTime(future.open)}`,
+      atExchange: exchangeTime(future.open, market.time_zone),
       inMs: openAt - now,
       track,
     };
@@ -117,6 +120,7 @@ export function sessionPhase(market: MarketSessionsView, now: number): SessionPh
       label: 'Market open',
       event: 'Closes',
       at: formatTime(today!.close),
+      atExchange: exchangeTime(today!.close, market.time_zone),
       inMs: day.close - now,
       track,
     };
@@ -127,6 +131,7 @@ export function sessionPhase(market: MarketSessionsView, now: number): SessionPh
       label: 'Pre-market',
       event: 'Opens',
       at: formatTime(today!.open),
+      atExchange: exchangeTime(today!.open, market.time_zone),
       inMs: day.open - now,
       track,
     };
@@ -193,7 +198,7 @@ function runTime(iso: string, now: number): string {
                 } @else {
                   <span class="phase-label">{{ day.label }}</span>
                 }
-                <span class="meta phase-event">
+                <span class="meta phase-event" [attr.title]="day.atExchange">
                   {{ day.event }} <span class="num">{{ day.at }}</span>
                 </span>
               </p>
@@ -225,7 +230,7 @@ function runTime(iso: string, now: number): string {
                 </a>
               }
             } @else if (next(); as n) {
-              <a class="rail-chip next" [routerLink]="schedulePath()" [attr.title]="n.trigger">
+              <a class="rail-chip next" [routerLink]="schedulePath()" [attr.title]="n.title">
                 <!-- The name comes from the visible text plus hidden words, never an
                      aria-label (axe label-content-name-mismatch). -->
                 <span class="visually-hidden">Next: </span>
@@ -670,11 +675,13 @@ export class SessionStrip {
     const now = this.now();
     const job = this.nextRun();
     if (!job?.next_run_at) return null;
+    const exchange = exchangeTime(job.next_run_at, this.market()?.time_zone);
+    const title = [job.trigger_text, exchange].filter(Boolean).join('. ');
     return {
       label: jobLabel(job),
       at: runTime(job.next_run_at, now),
       in: countdown(Date.parse(job.next_run_at) - now),
-      trigger: job.trigger_text || null,
+      title: title || null,
     };
   });
 

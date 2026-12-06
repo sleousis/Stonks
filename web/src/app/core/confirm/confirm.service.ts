@@ -6,6 +6,8 @@ export interface TicketLine {
   value: string;
   /** Free text someone typed (a reason): wraps in plain type instead of one mono line. */
   text?: boolean;
+  /** A tooltip on the value: the exchange's own time for a market time (REQ-UX-DS-7). */
+  title?: string | null;
 }
 
 /**

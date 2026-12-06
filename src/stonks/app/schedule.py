@@ -224,6 +224,9 @@ class MarketSessionsView(BaseModel):
     today: SessionTimesView | None
     #: The first session after today.
     next: SessionTimesView
+    #: The exchange's IANA time zone, for the console's "exchange time"
+    #: tooltip next to times shown in the person's own zone (REQ-UX-DS-7).
+    time_zone: str = "UTC"
 
 
 class ScheduleView(BaseModel):
@@ -509,6 +512,7 @@ class ScheduleService:
             is_open=today is not None and today.open <= now < today.close,
             today=times(today) if today is not None else None,
             next=times(upcoming),
+            time_zone=calendar.time_zone,
         )
 
     # ---- run now ---------------------------------------------------------------------

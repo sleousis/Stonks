@@ -71,6 +71,9 @@
   <app-shortcut-help />
 }
 <app-confirm-dialog />
+@if (session.me()?.idle_sign_out_seconds) {
+  <app-idle-warning />
+}
 @defer (when !!stepUp.request()) {
   <app-step-up-dialog />
 }

@@ -152,6 +152,45 @@ jobs:
           path: test-results/
           retention-days: 14
 
+  # Lighthouse on Today, Portfolio and Strategies at phone settings, and the
+  # 320 px reflow check (REQ-UX-PERF-1). Warnings only: the job never fails
+  # the build and "e2e" below does not wait on it. The numbers land in the
+  # job summary and the reports in the perf-report artifact.
+  perf:
+    needs: [changes, console]
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the built console
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: console-dist
+          path: web/dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+      - name: Lighthouse and the 320 px reflow check (warnings only)
+        continue-on-error: true
+        run: uv run python -m tests.e2e.perf_check --out perf-report --runs 3
+      - name: Upload the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-report
+          path: perf-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The check to require. It passes only when every shard passed, or when the
   # journeys were skipped for a docs-only change, so its name stays "e2e"
   # when shards are added or removed.

@@ -121,6 +121,8 @@ def test_full_sign_in_then_me_then_logout(remote, settings):
     me = remote.get("/api/auth/me").json()
     assert me["user_id"] == uid and me["via"] == "session" and me["mfa_enrolled"]
     assert me["scopes"] == ["read", "trade", "lab", "paper"] and me["mfa_fresh"]
+    # The console warns 2 minutes before the idle sign-out (REQ-UX-A11Y-9).
+    assert me["idle_sign_out_seconds"] == int(settings.auth.session_idle_hours * 3600)
     # Unsafe methods need the CSRF header with the cookie.
     body = {"name": "script", "scopes": ["read"]}
     assert remote.post("/api/auth/tokens", json=body).status_code == 403
@@ -235,6 +237,7 @@ def test_personal_token_works_as_bearer_and_respects_scopes(remote, settings):
         assert script.get("/api/strategies", headers=bearer).status_code == 200
         me = script.get("/api/auth/me", headers=bearer).json()
         assert me["via"] == "token" and me["scopes"] == ["read"]
+        assert me["idle_sign_out_seconds"] is None  # a token never idles out
         # Read-only token: every unsafe method is refused by the floor.
         denied = script.post("/api/strategies/bah_shadow/promote", headers=bearer)
         assert denied.status_code == 403

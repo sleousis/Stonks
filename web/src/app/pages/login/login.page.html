@@ -49,6 +49,11 @@
         </ol>
       }
 
+      @if (idle() && current() === 'password' && !error()) {
+        <p class="callout" role="status">
+          You were signed out after a long time without activity. Sign in to carry on.
+        </p>
+      }
       @if (error(); as err) {
         <p class="callout" data-tone="error" role="alert">{{ err }}</p>
       }

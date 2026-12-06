@@ -40,6 +40,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import close_broker
+from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
 from stonks.production.manual import (
     CancelResult,
@@ -192,6 +193,10 @@ class ManualOrderResult(BaseModel):
     )
     protective_stop: str | None = Field(
         default=None, description="The client id of the stop order placed at the broker."
+    )
+    estimated_costs: OrderCostEstimate | None = Field(
+        default=None,
+        description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
     )
 
 
@@ -510,6 +515,12 @@ class ManualOrdersService:
             target_price=result.target_price,
             reward_risk=result.reward_risk,
             protective_stop=result.protective_stop,
+            estimated_costs=OrderCostEstimator.from_settings(self._ctx.settings).estimate(
+                side=row.get("side") or order.side,
+                quantity=result.quantity,
+                price=(row["limit_price"] if row else order.limit_price) or result.reference_price,
+                ticker=row.get("ticker") or order.ticker,
+            ),
         )
 
 

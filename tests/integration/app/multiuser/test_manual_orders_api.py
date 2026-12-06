@@ -80,6 +80,10 @@ def test_preview_places_nothing(client, people, settings):
     pid = _book(settings, alice["id"])
     r = client.post("/api/orders/manual/preview", json=_body(pid), headers=alice["headers"])
     assert r.status_code == 200 and r.json()["status"] == "preview"
+    # Every ticket shows the cost model's estimate, paper included (REQ-UX-MONEY-8).
+    costs = r.json()["estimated_costs"]
+    assert costs is not None and costs["total"] >= 0
+    assert costs["total"] == pytest.approx(costs["spread_and_impact"] + costs["fees"])
     assert (
         client.get("/api/orders", params={"portfolio_id": pid}, headers=alice["headers"]).json()[
             "total"
