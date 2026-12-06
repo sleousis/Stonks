@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import type { LeaderboardRow } from '../../../api/models';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import { StatusPill } from '../../../shared/ui/status-pill';
 import type { Decision } from '../decision';
 import { DecisionPill } from '../decision-pill';
 
@@ -20,7 +21,7 @@ export interface ReviewRow extends LeaderboardRow {
 @Component({
   selector: 'app-review-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DataTable, TableCell, DecisionPill],
+  imports: [RouterLink, DataTable, TableCell, DecisionPill, StatusPill],
   template: `
     <app-data-table
       class="review-table"
@@ -43,6 +44,9 @@ export interface ReviewRow extends LeaderboardRow {
       </ng-template>
       <ng-template appCell="decision" [appCellOf]="rows()" let-r>
         <app-decision-pill [decision]="r.decision" evidence />
+        @if (r.review_due) {
+          <app-status-pill status="warn" label="Review due" />
+        }
       </ng-template>
       <ng-template appCell="open" [appCellOf]="rows()" let-r>
         <svg

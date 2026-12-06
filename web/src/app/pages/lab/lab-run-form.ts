@@ -63,7 +63,6 @@ const ADVANCED_FIELDS = new Set([
   'trainRatio',
   'embargoBars',
   'benchmarkTicker',
-  'premortem',
   'wfSplits',
   'wfTestDays',
   'wfMinWfe',

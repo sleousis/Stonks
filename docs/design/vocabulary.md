@@ -148,6 +148,20 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Controls review | The quarterly check of every risk limit, the halts that tripped and the Stop trading drill, signed off by an admin. Nothing blocks while it waits. |
 | Stop trading drill | A Stop trading run on scratch state with a simulated broker, to prove it works. |
 
+## Lab words
+
+| Words people see | Meaning |
+|---|---|
+| Hypothesis | What edge a strategy exploits and who pays for it, written before the run. A run that registers a strategy and every sweep need one of at least 20 characters. |
+| What could go wrong | The premortem: how the strategy is expected to fail. Needed with the hypothesis. |
+| Lockbox | The last 12 months before today, kept back from every lab run and sweep so a final check sees data nobody tuned on. Only an admin opens it, with a reason. |
+| Open the lockbox | The admin's action on a lab run: the run may read the lockbox, and the reason is recorded. |
+| Lab jobs at once | The fairness cap: each person runs at most 2 lab jobs and queues at most 10 more. Admins are exempt. |
+| Stalled | A lab run whose progress has not moved for 30 minutes. Its owner and the admins get one alert. Nothing stops it. |
+| Counts as a trial | A signal IC run or a factor tear sheet is recorded in the trial ledger, because looking and then tuning is a search too. |
+| Review due | An approved strategy past its next review date (90 days after approval or its last review). Admins get one alert. Trading goes on. |
+| Mark reviewed | The admin's action that records a review and sets the next review date. |
+
 ## Error titles
 
 An error says what happened and what to do. The title comes from the status, never from the server, and no HTTP status name, field name or id (`sub_`, `pf_`, `tk_`, hex strings) shows.

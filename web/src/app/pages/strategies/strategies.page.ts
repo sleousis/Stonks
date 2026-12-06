@@ -28,6 +28,7 @@ import { STATUS_WORDS, modeLabel } from '../../shared/governance-labels';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
+import { StatusPill } from '../../shared/ui/status-pill';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { DaysRing } from '../../shared/ui/days-ring';
@@ -228,6 +229,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
     DataTable,
     TableCell,
     DecisionPill,
+    StatusPill,
     ModeStamp,
     Sparkline,
     DaysRing,

@@ -42,13 +42,17 @@
 </section>
 
 @if (approved().length) {
-  <details class="page-section approved-group">
+  <details class="page-section approved-group" [open]="reviewsDue() > 0">
     <summary class="section-head">
       <h2>
         Approved <span class="count num">{{ approved().length }}</span>
+        @if (reviewsDue(); as n) {
+          <span class="summary-note">{{ n }} review{{ n === 1 ? '' : 's' }} due</span>
+        }
       </h2>
       <span class="summary-note"
-        >Already approved. Open one to retire it or put it back on trial.</span
+        >Already approved. Each one is reviewed every 90 days. Open one to review it, retire it
+        or put it back on trial.</span
       >
     </summary>
     <app-review-table [rows]="approved()" caption="Approved strategies" />

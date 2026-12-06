@@ -221,6 +221,11 @@ benchmark = "{BENCHMARK}"
 [lab.parallel]
 max_workers = 1
 
+# The journeys run the lab on the last weeks of synthetic bars, which the
+# lockbox (REQ-LAB-DATA-12) would keep back. Its own tests turn it on.
+[lab.lockbox]
+months = 0
+
 [brokers]
 kind = "simulated"
 

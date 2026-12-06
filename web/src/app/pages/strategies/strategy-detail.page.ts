@@ -87,7 +87,7 @@ export function asTab(value: string | null | undefined): DetailTab {
 }
 
 /** A status action: the lifecycle steps, plus the admin's override (UX-23). */
-export type DetailAction = LifecycleAction | 'override';
+export type DetailAction = LifecycleAction | 'override' | 'review';
 
 export interface ActionButton {
   key: DetailAction;
@@ -530,6 +530,38 @@ export class StrategyDetailPage {
   });
 
   protected readonly canPromote = computed(() => this.session.can('strategy.promote'));
+
+  /** The periodic review in one line (REQ-STRAT-MON-4); empty unless approved. */
+  protected readonly reviewLine = computed(() => {
+    const s = this.detail();
+    if (!s || s.status !== 'active') return '';
+    const r = s.review;
+    const last = r?.last_reviewed_at
+      ? `Last reviewed on ${r.last_reviewed_at}.`
+      : r?.approved_at
+        ? `Approved on ${r.approved_at}, not reviewed since.`
+        : 'Not reviewed yet.';
+    if (!r?.next_review_on) return `${last} Mark it reviewed to set the next date.`;
+    return r.due
+      ? `${last} The review was due on ${r.next_review_on}. Trading goes on while it waits.`
+      : `${last} Next review by ${r.next_review_on}.`;
+  });
+
+  /** Record the periodic review: the next one is due 90 days from today. */
+  protected async markReviewed(): Promise<void> {
+    const s = this.detail();
+    if (!s || this.busy() !== null) return;
+    this.busy.set('review');
+    try {
+      await this.strategiesApi.markReviewed(s.id);
+      this.toasts.success('Marked reviewed.');
+      this.strategy.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(null);
+    }
+  }
 
   /** The header's forward step, in the order offered. */
   protected readonly actions = computed<ActionButton[]>(() => {

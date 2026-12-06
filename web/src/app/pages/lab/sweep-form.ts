@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 
 import type { IntervalInfo, StrategyClassInfo, SweepRequest, UniverseView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { HelpTip } from '../../shared/ui/help-tip';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SUITES, parseTickers, strategyTitle, withUnresolved } from './lab-requests';
@@ -26,7 +27,7 @@ import {
 @Component({
   selector: 'app-sweep-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, RouterLink, TickerInput],
+  imports: [HelpTip, PermissionNote, RouterLink, TickerInput],
   templateUrl: './sweep-form.html',
   styleUrls: ['./lab-form.scss', './research-form.scss'],
 })

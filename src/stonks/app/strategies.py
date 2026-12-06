@@ -11,10 +11,12 @@ audit row. Views carry each strategy's metadata card (BL-26) and history.
 from __future__ import annotations
 
 import math
+from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from stonks.accounts.audit import AuditLog
 from stonks.accounts.default_book import default_mode, ensure_default_subscription
 from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
@@ -25,6 +27,7 @@ from stonks.app.strategy_names import draft_refs, strategy_display_name
 from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
+from stonks.registry.reviews import ReviewState, record_review, review_states
 from stonks.registry.store import (
     GovernanceError,
     PromotionRefused,
@@ -143,6 +146,37 @@ class StarterLabelView(BaseModel):
     summary: str
 
 
+class StrategyReviewView(BaseModel):
+    """The periodic review of an approved strategy (REQ-STRAT-MON-4)."""
+
+    approved_at: date | None = None
+    last_reviewed_at: date | None = None
+    last_reviewed_by: str | None = None
+    #: Set while the strategy is approved: the last review (or the
+    #: approval) plus ``[registry] review_every_days``.
+    next_review_on: date | None = None
+    #: The next review date has passed: "Review due". Trading goes on.
+    due: bool = False
+
+    @classmethod
+    def of(cls, state: ReviewState) -> StrategyReviewView:
+        return cls(
+            approved_at=state.approved_at,
+            last_reviewed_at=state.last_reviewed_at,
+            last_reviewed_by=state.last_reviewed_by,
+            next_review_on=state.next_review_on,
+            due=state.due,
+        )
+
+
+class ReviewRequest(BaseModel):
+    """Body of ``POST /api/strategies/{id}/review``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notes: str = Field(default="", max_length=2_000)
+
+
 class StrategySummary(BaseModel):
     id: str
     #: The name people read: a starter's title, the Studio draft's name, or
@@ -164,6 +198,10 @@ class StrategySummary(BaseModel):
     updated_at: str
     starter: StarterLabelView | None = Field(
         default=None, description="Set for a starter strategy: its plain title and summary."
+    )
+    review: StrategyReviewView = Field(
+        default_factory=StrategyReviewView,
+        description="The periodic review: next date and whether it is due (approved only).",
     )
 
 
@@ -203,7 +241,8 @@ class StrategyService:
         page = handles[offset : offset + limit]
         with self._ctx.state() as state:
             drafts = draft_refs(state, [h.id for h in page])
-        items = [self._summary(h, drafts.get(h.id)) for h in page]
+            reviews = self._reviews(state, [h.id for h in page])
+        items = [self._summary(h, drafts.get(h.id), reviews.get(h.id)) for h in page]
         return Page[StrategySummary](items=items, total=len(handles), limit=limit, offset=offset)
 
     def counts(self) -> StrategyStatusCounts:
@@ -226,8 +265,9 @@ class StrategyService:
             history = registry.status_history(strategy_id)
         with self._ctx.state() as state:
             draft = draft_refs(state, [strategy_id]).get(strategy_id)
+            review = self._reviews(state, [strategy_id]).get(strategy_id)
         return StrategyDetail(
-            **self._summary(handle, draft).model_dump(),
+            **self._summary(handle, draft, review).model_dump(),
             survival_reports=[
                 SurvivalReportView(
                     test_id=r.test_id,
@@ -278,6 +318,31 @@ class StrategyService:
     ) -> StrategyDetail:
         return self.set_status(strategy_id, "shadow", actor=actor, reason=reason)
 
+    def mark_reviewed(self, strategy_id: str, *, actor: str, notes: str = "") -> StrategyDetail:
+        """Record an admin's periodic review of an approved strategy
+        (REQ-STRAT-MON-4): the next review is due ``review_every_days``
+        from now. Only an approved strategy is reviewed."""
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
+            if not rows:
+                raise NotFoundError(f"no strategy with id {strategy_id!r}")
+            if rows[0]["status"] != "active":
+                raise ConflictError("only an approved strategy has a periodic review")
+            with state.transaction():
+                record_review(state, strategy_id, actor=actor, notes=notes)
+                AuditLog(state).record(
+                    actor, "strategy.reviewed", "strategy", strategy_id, details={"notes": notes}
+                )
+        return self.get(strategy_id)
+
+    def _reviews(self, state: Any, ids: list[str]) -> dict[str, StrategyReviewView]:
+        today = datetime.now(UTC).date()
+        every = self._ctx.settings.registry.review_every_days
+        return {
+            r.strategy_id: StrategyReviewView.of(r)
+            for r in review_states(state, today, every, strategy_ids=ids)
+        }
+
     def promotion_warnings(self, strategy_id: str) -> list[str]:
         """Non-blocking concerns to show before promoting (e.g. an empty
         hypothesis card, P1)."""
@@ -315,7 +380,12 @@ class StrategyService:
             except KeyError:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
 
-    def _summary(self, h: StrategyHandle, draft: tuple[str, str] | None = None) -> StrategySummary:
+    def _summary(
+        self,
+        h: StrategyHandle,
+        draft: tuple[str, str] | None = None,
+        review: StrategyReviewView | None = None,
+    ) -> StrategySummary:
         from stonks.starter import starter_info
 
         meta = _describe(h.class_path, h.params)
@@ -343,6 +413,7 @@ class StrategyService:
             starter=StarterLabelView(title=starter.title, summary=starter.summary)
             if starter is not None
             else None,
+            review=review or StrategyReviewView(),
         )
 
 

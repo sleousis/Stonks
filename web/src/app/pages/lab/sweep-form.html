@@ -141,6 +141,52 @@
   </fieldset>
 
   <fieldset class="group">
+    <legend>Why this sweep</legend>
+    <div class="field">
+      <label for="sw-hypothesis">Hypothesis <app-help-tip term="hypothesis" /></label>
+      <textarea
+        id="sw-hypothesis"
+        class="input textarea"
+        rows="3"
+        maxlength="4000"
+        placeholder="What are you looking for, and who pays for it?"
+        aria-describedby="sw-hypothesis-hint"
+        aria-required="true"
+        [value]="form().hypothesis"
+        [attr.aria-invalid]="!!errors()['hypothesis']"
+        (input)="patch({ hypothesis: $any($event.target).value })"
+      ></textarea>
+      @if (errors()['hypothesis']; as e) {
+        <span class="error" id="sw-hypothesis-hint">{{ e }}</span>
+      } @else {
+        <span class="hint" id="sw-hypothesis-hint">
+          At least 20 characters. A sweep is a search, so it says what it looks for first.
+        </span>
+      }
+    </div>
+    <div class="field">
+      <label for="sw-premortem">What could go wrong <app-help-tip term="premortem" /></label>
+      <textarea
+        id="sw-premortem"
+        class="input textarea"
+        rows="2"
+        maxlength="4000"
+        placeholder="How will these strategies fail? e.g. they all bet on one trend."
+        aria-describedby="sw-premortem-hint"
+        aria-required="true"
+        [value]="form().premortem"
+        [attr.aria-invalid]="!!errors()['premortem']"
+        (input)="patch({ premortem: $any($event.target).value })"
+      ></textarea>
+      @if (errors()['premortem']; as e) {
+        <span class="error" id="sw-premortem-hint">{{ e }}</span>
+      } @else {
+        <span class="hint" id="sw-premortem-hint">Saved with every run of the sweep.</span>
+      }
+    </div>
+  </fieldset>
+
+  <fieldset class="group">
     <legend>Tests</legend>
     <div class="grid-2">
       <div class="field span-2">

@@ -76,7 +76,7 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
-    #: ``account_cleanup``).
+    #: ``account_cleanup``, ``lab_stalls``, ``strategy_reviews``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -127,6 +127,10 @@ def default_jobs() -> list[JobConfig]:
     VWAP parents at a broker that does not run them, and skips while no
     parent is working. ``backfill_topup`` (03:30 UTC, off by default) tops
     up the backfilled lake through the API's lake writer.
+    ``lab_stalls`` (every 10 minutes) alerts the owner and the admins of a
+    lab job with no progress for 30 minutes, once per job.
+    ``strategy_reviews`` (08:15 UTC) alerts the admins of approved
+    strategies due for their periodic review, once per due date.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
     quarterly controls review once per quarter until it is signed off."""
     return [
@@ -357,6 +361,22 @@ def default_jobs() -> list[JobConfig]:
             name="controls_review",
             action="controls_review",
             trigger=DailyTriggerConfig(at=time(8, 0), weekdays=[0]),
+            catch_up="none",
+        ),
+        # LAB1: a lab job with no progress for 30 minutes alerts its owner
+        # and the admins once. Nothing stops it.
+        JobConfig(
+            name="lab_stalls",
+            action="lab_stalls",
+            trigger=IntervalTriggerConfig(every_minutes=10),
+            catch_up="none",
+        ),
+        # STRAT5: approved strategies due for their 90-day review alert the
+        # admins once per due date. Trading goes on.
+        JobConfig(
+            name="strategy_reviews",
+            action="strategy_reviews",
+            trigger=DailyTriggerConfig(at=time(8, 15)),
             catch_up="none",
         ),
         # The finished EODHD backfill's lake kept current: yesterday's bars

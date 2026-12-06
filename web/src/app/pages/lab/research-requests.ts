@@ -1,8 +1,10 @@
 import type { SignalIcRequest, SweepRequest } from '../../api/models';
 import {
   type FormErrors,
+  MIN_HYPOTHESIS_CHARS,
   type SuitePreset,
   type WindowForm,
+  defaultLabWindow,
   defaultWindow,
   parseTickers,
   windowErrors,
@@ -29,6 +31,10 @@ export interface SweepForm {
   tuner: 'grid' | 'random';
   budget: number | null;
   objective: NonNullable<SweepRequest['objective']>;
+  /** What the sweep looks for and who pays for it (P1, at least 20 characters). */
+  hypothesis: string;
+  /** How the strategies are expected to fail. */
+  premortem: string;
 }
 
 export function defaultSweepForm(today?: Date): SweepForm {
@@ -36,13 +42,15 @@ export function defaultSweepForm(today?: Date): SweepForm {
     basket: 'tickers',
     tickers: '',
     universeId: '',
-    ...defaultWindow(today),
+    ...defaultLabWindow(today),
     interval: '1d',
     strategies: [],
     suite: 'quick',
     tuner: 'random',
     budget: 20,
     objective: 'sharpe',
+    hypothesis: '',
+    premortem: '',
   };
 }
 
@@ -61,6 +69,11 @@ export function sweepErrors(f: SweepForm): FormErrors {
   if (f.basket === 'universe' && !f.universeId) e['universe'] = 'Pick a universe.';
   if (f.budget === null || !Number.isInteger(f.budget) || f.budget < 1 || f.budget > 1000)
     e['budget'] = 'Between 1 and 1000.';
+  if (f.hypothesis.trim().length < MIN_HYPOTHESIS_CHARS)
+    e['hypothesis'] = `Write at least ${MIN_HYPOTHESIS_CHARS} characters: what the sweep looks for and who pays.`;
+  if (f.hypothesis.length > 4000) e['hypothesis'] = 'At most 4000 characters.';
+  if (!f.premortem.trim()) e['premortem'] = 'Say how the strategies could fail.';
+  if (f.premortem.length > 4000) e['premortem'] = 'At most 4000 characters.';
   return e;
 }
 
@@ -73,6 +86,8 @@ export function buildSweepRequest(f: SweepForm): SweepRequest {
     tuner: f.tuner,
     budget: f.budget ?? 20,
     objective: f.objective,
+    hypothesis: f.hypothesis.trim(),
+    premortem: f.premortem.trim(),
   };
   if (f.basket === 'universe') body.universe_id = f.universeId;
   else body.universe = parseTickers(f.tickers);

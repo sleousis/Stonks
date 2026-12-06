@@ -171,6 +171,9 @@
           </ng-template>
           <ng-template appCell="status" [appCellOf]="visible()" let-s>
             <app-decision-pill [decision]="s.decision" />
+            @if (s.review?.due) {
+              <app-status-pill status="warn" label="Review due" />
+            }
           </ng-template>
           <ng-template appCell="curve" [appCellOf]="visible()" let-s>
             @if (s.curve && s.curve.length > 1) {

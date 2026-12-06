@@ -12,15 +12,21 @@ from typing import Any, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.strategies import StrategyRef, StrategyService
 from stonks.core.interval import Interval
 from stonks.lab.dataset import LabDataset
+from stonks.lab.research_trials import record_signal_ic
 from stonks.lab.signal_eval import DEFAULT_HORIZONS, signal_ic
+from stonks.lab.trials import TrialLedger
+from stonks.logging import get_logger
 
 SIGNAL_IC_JOB = "signal_ic"
+
+_log = get_logger("stonks.app.signals")
 
 MAX_HORIZON_BARS = 504
 
@@ -113,7 +119,9 @@ class SignalService:
             SIGNAL_IC_JOB, request.model_dump(mode="json"), owner_id=owner_id
         )
 
-    def run_signal_ic(self, request: SignalICRequest) -> SignalICView:
+    def run_signal_ic(self, request: SignalICRequest, *, job_id: str | None = None) -> SignalICView:
+        """Score the signal and count the look as a trial of its strategy
+        class (REQ-LAB-SIG-6), under the job's owner when it runs as a job."""
         strategy = self._strategies.resolve(request.strategy)
         parallel = self._ctx.settings.lab.parallel
         with self._ctx.lake() as lake:
@@ -133,7 +141,32 @@ class SignalService:
                 min_names=request.min_names,
                 max_workers=parallel.max_workers or None,
             )
-        return SignalICView.model_validate(result.to_dict())
+        payload = result.to_dict()
+        self._record(class_path_of(type(strategy)), payload, request, job_id)
+        return SignalICView.model_validate(payload)
+
+    def _record(
+        self,
+        strategy_class: str,
+        payload: dict[str, Any],
+        request: SignalICRequest,
+        job_id: str | None,
+    ) -> None:
+        """A failed ledger write is logged; the IC still returns."""
+        try:
+            with self._ctx.state() as state:
+                state.migrate()  # idempotent: a fresh install may not have the ledger yet
+                ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
+                record_signal_ic(
+                    ledger,
+                    strategy_class,
+                    payload,
+                    params=request.strategy.params,
+                    interval=request.interval,
+                    job_id=job_id,
+                )
+        except Exception as exc:
+            _log.warning("signal_ic.trial_failed", error=str(exc), job_id=job_id)
 
     def _handle_signal_ic(self, params: dict[str, Any], ctx: JobContext) -> SignalICView:
-        return self.run_signal_ic(SignalICRequest.model_validate(params))
+        return self.run_signal_ic(SignalICRequest.model_validate(params), job_id=ctx.job_id)

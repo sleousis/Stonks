@@ -132,8 +132,11 @@ class LabWorker:
         queue: LabQueue,
         worker_id: str | None = None,
         cpus: int | None = None,
+        max_running_per_owner: int | None = None,
     ) -> None:
         self.settings = settings
+        #: The fairness cap (REQ-LAB-PAR-5): a person's lab jobs running at once.
+        self.max_running_per_owner = max_running_per_owner
         self.runner = runner
         self.context = context
         self.queue = queue
@@ -162,7 +165,9 @@ class LabWorker:
         if reaped:
             _log.warning("lab_worker.reaped_lost_jobs", jobs=reaped)
         self.queue.beat_worker(self.worker_id, None)
-        job_id = self.queue.claim_next(self.worker_id, self.settings.kinds)
+        job_id = self.queue.claim_next(
+            self.worker_id, self.settings.kinds, max_running_per_owner=self.max_running_per_owner
+        )
         if job_id is None:
             return None
         self._run(job_id)
@@ -257,4 +262,5 @@ def build_worker(settings: Settings, *, worker_id: str | None = None) -> LabWork
         queue=LabQueue(settings.state.path),
         worker_id=worker_id,
         cpus=cpus,
+        max_running_per_owner=settings.lab.fairness.max_running,
     )
