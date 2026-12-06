@@ -56,7 +56,7 @@ def _ev(**kw) -> Evidence:
 )
 def test_classic_mode_is_todays_formula(ticker, buyers, want):
     params = {**rank_classic_values(), "sector_priority": 0.25, "insider_priority": 0.25}
-    ev = _ev(ownership={"insider_buyers": buyers} if buyers else {})
+    ev = _ev(ownership={"declared_buyers": buyers} if buyers else {})
     assert score(_plan(), ev, VIEW, ticker, params) == pytest.approx(want)
 
 
@@ -82,7 +82,7 @@ def test_families_are_capped_so_overlaps_do_not_double_count():
             "ud_constructive": True,
             "canslim_volume": True,
         },
-        ownership={"insider_buyers": 4, "insider_cluster": 3, "inst_corroborated": True},
+        ownership={"declared_buyers": 4, "insider_cluster": 3, "inst_corroborated": True},
         business={
             "verdict": "stronger",
             "canslim_c": GateResult("pass"),

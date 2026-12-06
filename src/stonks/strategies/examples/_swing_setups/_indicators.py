@@ -30,7 +30,7 @@ import pandas as pd
 from stonks.features import swing_patterns as sp
 from stonks.strategies.examples._swing_types import Bars
 
-__all__ = ["Bank", "build_banks", "kdj_columns"]
+__all__ = ["Bank", "build_banks", "kdj_columns", "long_emas", "warm_up_bars"]
 
 _KDJ = (9, 3, 3)
 
@@ -205,6 +205,37 @@ class Bank:
 
     def names(self) -> Iterable[str]:
         return self._values.keys()
+
+    def put(self, name: str, values: np.ndarray) -> None:
+        """Replace ``name`` with ``values`` (the window's length)."""
+        if len(values) != len(self._bars):
+            raise ValueError(f"{name}: {len(values)} values for {len(self._bars)} bars")
+        self._values[name] = values
+
+
+def long_emas(
+    histories: Sequence[np.ndarray], span: int, lengths: Sequence[int]
+) -> list[np.ndarray]:
+    """The ``span`` EMA (``adjust=False``) of each close history, cut to its
+    last ``lengths[k]`` values. A history reaches ``warm_up_bars(span)``
+    bars further back than the window, so the seed's weight at the window's
+    first bar is under 0.04%: the value no longer depends on where the
+    window starts (design C8)."""
+    out: list[np.ndarray | None] = [None] * len(histories)
+    groups: dict[int, list[int]] = {}
+    for k, h in enumerate(histories):
+        groups.setdefault(len(h), []).append(k)
+    for keys in groups.values():
+        frame = pd.DataFrame(np.column_stack([histories[k] for k in keys]).astype(float))
+        ema = frame.ewm(span=span, adjust=False).mean().to_numpy(dtype=float)
+        for col, k in enumerate(keys):
+            out[k] = ema[-lengths[k] :, col].copy()
+    return [e for e in out if e is not None]
+
+
+def warm_up_bars(span: int) -> int:
+    """Extra closes a long EMA reads before its window (4 spans)."""
+    return 4 * int(span)
 
 
 def build_banks(

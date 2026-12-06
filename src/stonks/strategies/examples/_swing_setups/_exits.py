@@ -3,22 +3,33 @@
 The order on each bar:
 
 1. Fill check, on the first bar after the trigger (R-1851-1, R-1896-1,
-   R-3003-1, R-1810-1): with ``max_fill_policy=exit`` an open above the
-   maximum entry closes the position, "extended, no chase". With
-   ``r_from_fill`` the fill is that open and R is measured from it
-   (R-1766-1, R-1897-1).
+   R-3003-1, R-1810-1): with ``max_fill_policy=exit`` the buy is a limit
+   at the maximum entry, modelled as sent: an open at or under it fills at
+   the open, an open above it fills at the limit when the low reaches it,
+   and otherwise the order never fills, "extended, no chase" (reason
+   ``limit_unfilled``: the position never existed, so no trade is
+   recorded). With ``r_from_fill`` R is measured from the fill (R-1766-1,
+   R-1897-1).
 2. Stop (R-8-2, R-534-1, R-639-1, R-3953-1, R-4004-6, R-4004-8):
    ``intraday`` when the low touches it, ``close`` on a completed close
    under it. Nothing delays a triggered stop, and a stop is never widened
    (R-880-1, R-1311-1).
 3. The rebound's target exits everything (``target_exits_all``, R-1180-1).
+   A rebound that closes under the prior day's low in its first two
+   sessions has failed (``rebound_fail_exit``, R-1179-1).
 4. Max hold: a position never outlives ``max_hold_bars``.
 5. Earnings (R-1770-1, R-3444-1): with ``earnings_hold=exit`` sell when
    the reaction session is one or two sessions ahead, so the next-open
    fill comes before it.
 6. Impulse red, for Elder-filtered plans only (R-2993-1, R-808-1).
 7. Partial at ``targets[0]`` or at ``partial_r`` R, once (R-29-3, R-98-1,
-   R-111-2, R-882-1, R-1138-1).
+   R-111-2, R-882-1, R-1282-1). The source makes partial sales optional and
+   says not to invent a universal share (R-1282-1). With
+   ``partial_policy=setup`` (the playbook default) only a setup whose own
+   plan names a share sells part: the daily flag sells 1/3 at 3R and trails
+   the rest under EMA10 (R-163-1). Every other setup sells nothing at its
+   first target; the trail starts there. ``partial_policy=all`` (classic)
+   sells ``partial_fraction`` at the first target for every setup.
 8. Breakeven once up 1R (``breakeven_at_1r``, R-898-1, R-1309-1).
 9. Trail (R-111-2, R-1852-1, R-899-1, R-1828-1): ``ema`` (a close under
    the trailing EMA), ``higher_low`` (the stop rises to each new confirmed
@@ -26,12 +37,14 @@ The order on each bar:
    low); after the partial, and before it once up 1R for the breakout and
    retest families. Stops only ratchet up. The Velez plan always trails
    prior-day lows (R-1828-1).
-10. Failed breakout (R-1001-1, R-1282-1, R-1677-1, R-2871-1, R-3426-1): a
-    close under the pivot on volume above its mean.
+10. Failed breakout (R-1001-1, R-1677-1, R-2871-1, R-3426-1): a close
+    under the pivot on volume above its mean.
 11. Time stop (R-1899-1, R-3160-1): after ``time_stop_bars`` a trade at or
     under its fill is closed; a predeclared review only (R-78-1).
 
 Review flags cause no exit (R-69-1, R-88-1, R-1087-1, R-1150-1, R-3235-1,
+R-1138-1: a range breakout that slides back under its range's middle is
+flagged; the source says not to infer an exit from it,
 R-2854-1: an RSI over 70 is never an exit, R-1853-1: a gap up is never an
 exit on its own): see :func:`review_flags`.
 
@@ -73,14 +86,26 @@ from stonks.strategies.examples._swing_types import (
     Held,
     IndicatorBank,
     Outcome,
+    Plan,
 )
 
-__all__ = ["EXIT_CLASSIC", "EXIT_PARAMS", "exit_needs", "manage", "review_flags"]
+__all__ = [
+    "EXIT_CLASSIC",
+    "EXIT_PARAMS",
+    "exit_needs",
+    "manage",
+    "partial_plan",
+    "review_flags",
+]
 
 #: Families whose positions trail once up 1R and fail back under the pivot.
 PIVOT_FAMILIES = frozenset({"breakout", "retest"})
 #: Sessions ahead of the reaction session at which a held name is sold.
 EARNINGS_EXIT_SESSIONS = 2
+#: The daily flag's own partial plan (R-163-1): 1/3 at 3R, the rest under EMA10.
+FLAG_PARTIAL = (1.0 / 3.0, 3.0, 10)
+#: Sessions after the entry in which a rebound under the prior low fails.
+REBOUND_FAIL_SESSIONS = 2
 
 EXIT_PARAMS: list[ParameterSpec] = [
     spec(
@@ -121,6 +146,21 @@ EXIT_PARAMS: list[ParameterSpec] = [
         "How the stop trails: the EMA close, higher swing lows, or the prior day's low.",
     ),
     spec("allow_adds", "bool", False, None, "Add on a fresh retest or flag while up 1R."),
+    spec(
+        "partial_policy",
+        "categorical",
+        "setup",
+        ["setup", "all"],
+        "setup: only a setup whose plan names a share sells part (daily flag 1/3 at 3R); "
+        "all: every setup sells partial_fraction at its first target.",
+    ),
+    spec(
+        "rebound_fail_exit",
+        "bool",
+        True,
+        None,
+        "A rebound closing under the prior day's low in its first two sessions exits.",
+    ),
 ]
 EXIT_CLASSIC: dict[str, Any] = {
     "stop_trigger": "close",
@@ -131,11 +171,29 @@ EXIT_CLASSIC: dict[str, Any] = {
     "partial_r": 2.0,
     "trail_mode": "ema",
     "allow_adds": False,
+    "partial_policy": "all",
+    "rebound_fail_exit": False,
 }
+
+
+def partial_plan(plan: Plan, params: Mapping[str, Any]) -> tuple[float, float | None, int]:
+    """``(share sold, R multiple or None for the first target, trail EMA)``
+    of ``plan``'s partial sale; a share of 0 sells nothing (module doc)."""
+    trail = int(params["trail_ema"])
+    if str(params.get("partial_policy", "all")) == "all":
+        at = float(params["partial_r"]) if str(params["partial_at"]) == "r_multiple" else None
+        return float(params["partial_fraction"]), at, trail
+    if plan.setup == "daily_flag":
+        share, r_mult, ema = FLAG_PARTIAL
+        return share, r_mult, ema
+    at = float(params["partial_r"]) if str(params["partial_at"]) == "r_multiple" else None
+    return 0.0, at, trail
 
 
 def exit_needs(params: Mapping[str, Any]) -> frozenset[str]:
     out = {f"vmean:{int(params['vol_window'])}", f"ema:{int(params['trail_ema'])}"}
+    if str(params.get("partial_policy", "all")) == "setup":
+        out.add(f"ema:{FLAG_PARTIAL[2]}")
     if str(params["trail_mode"]) == "higher_low":
         out.add(f"swing_low:{int(params['swing_k'])}")
     return frozenset(out)
@@ -161,10 +219,15 @@ def manage(
 
     if n_held == 1:
         o = float(bars.open[i])
+        fill = o
         if str(p["max_fill_policy"]) == "exit" and math.isfinite(o) and o > plan.max_entry:
-            return leave("over_max_entry")
-        if bool(p["r_from_fill"]) and math.isfinite(o) and o > held.stop:
-            held = replace(held, fill=o, risk=o - plan.stop)
+            # the limit at the maximum entry, as sent (module doc)
+            low = float(bars.low[i])
+            if not (math.isfinite(low) and low <= plan.max_entry):
+                return leave("limit_unfilled")
+            fill = plan.max_entry
+        if bool(p["r_from_fill"]) and math.isfinite(fill) and fill > held.stop:
+            held = replace(held, fill=fill, risk=fill - plan.stop)
 
     if not math.isfinite(c):
         # no close, no price rule; the max hold still ends the trade
@@ -185,6 +248,15 @@ def manage(
     target = plan.targets[0]
     if plan.exit_plan == "target_exits_all" and c >= target:
         return leave("target")
+    if (
+        plan.family == "rebound"
+        and bool(p.get("rebound_fail_exit", False))
+        and 1 <= n_held <= REBOUND_FAIL_SESSIONS
+        and i >= 1
+        and math.isfinite(bars.low[i - 1])
+        and c < float(bars.low[i - 1])
+    ):
+        return leave("rebound_failed")
     if n_held >= max_hold:
         return leave("max_hold")
     if str(p["earnings_hold"]) == "exit":
@@ -195,21 +267,29 @@ def manage(
         imp = float(ind.get("impulse")[i])
         if imp < 0:
             return leave("impulse_red")
-    if not held.partial_taken:
-        if str(p["partial_at"]) == "r_multiple":
-            reached = c >= held.fill + float(p["partial_r"]) * held.risk
-        else:
-            reached = c >= target
-        if reached:
-            moved = replace(held, partial_taken=True, up_1r=up_1r, stop=stop)
+    share, r_mult, trail_n = partial_plan(plan, p)
+    if not held.partial_taken and not held.trail_on:
+        level = held.fill + r_mult * held.risk if r_mult is not None else target
+        reached = c >= level
+        if reached and share > 0:
+            moved = replace(
+                held,
+                partial_taken=True,
+                up_1r=up_1r,
+                stop=stop,
+                partial_fraction=share,
+                partial_price=c,
+            )
             return moved, Outcome("partial", moved, n_held)
+        if reached:
+            held = replace(held, trail_on=True)
     mode = "prior_day_low" if plan.exit_plan == "velez" else str(p["trail_mode"])
-    trailing = held.partial_taken or (plan.family in PIVOT_FAMILIES and up_1r)
+    trailing = held.partial_taken or held.trail_on or (plan.family in PIVOT_FAMILIES and up_1r)
     if plan.exit_plan == "velez":
         trailing = True
     if trailing:
         if mode == "ema":
-            ema = float(ind.get(f"ema:{int(p['trail_ema'])}")[i])
+            ema = float(ind.get(f"ema:{trail_n}")[i])
             if math.isfinite(ema) and c < ema:
                 return leave("trail")
         elif mode == "prior_day_low":
@@ -259,6 +339,9 @@ def review_flags(
     ema8 = float(ind.get("ema:8")[i])
     if math.isfinite(ema8) and c[i] < ema8:
         flags.append("lost_ema8")  # R-3235-1
+    mid = held.plan.evidence.get("range_mid") if held.plan.setup == "range_breakout" else None
+    if isinstance(mid, float) and math.isfinite(mid) and c[i] < mid:
+        flags.append("range_reentry_mid")  # R-1138-1: review, never an exit
     atr = float(ind.get("atr:14")[i])
     if (
         math.isfinite(atr)

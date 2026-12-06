@@ -40,6 +40,7 @@ __all__ = [
     "setup_classes",
     "setup_params",
     "setups_classic_values",
+    "share_structures",
 ]
 
 #: The classic engine's three branches, in its priority order.
@@ -108,9 +109,24 @@ def parse_setups(spec: str) -> tuple[str, ...]:
 
 
 def instantiate(active: Sequence[str], params: Mapping[str, Any]) -> tuple[SwingSetup, ...]:
-    """Instances of the ``active`` setups, in priority order."""
+    """Instances of the ``active`` setups, in priority order, sharing the
+    breakout and range structure memos (``pivot_retest`` reads the same
+    bases as ``breakout``)."""
     known = _by_id()
-    return tuple(known[name](params) for name in parse_setups(",".join(active)))
+    out = tuple(known[name](params) for name in parse_setups(",".join(active)))
+    share_structures(out)
+    return out
+
+
+def share_structures(setups: Sequence[SwingSetup]) -> None:
+    """Let every setup that re-reads breakout bases use the breakout and
+    range breakout instances of ``setups`` (one memo, one computation)."""
+    by_id = {s.id: s for s in setups}
+    for s in setups:
+        if s.id != "breakout" and "breakout" in by_id and hasattr(s, "_breakout"):
+            s._breakout = by_id["breakout"]  # type: ignore[attr-defined]
+        if s.id != "range_breakout" and "range_breakout" in by_id and hasattr(s, "_range"):
+            s._range = by_id["range_breakout"]  # type: ignore[attr-defined]
 
 
 def indicator_needs(active: Sequence[str], params: Mapping[str, Any]) -> frozenset[str]:

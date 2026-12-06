@@ -116,10 +116,9 @@ def test_a_lab_run_keeps_the_preset(lake, params, preset):
     reloaded = InvestmentsSwing(best)
     assert reloaded.params == InvestmentsSwing(reloaded.params).params
     if preset == "classic":
-        # the two tuned discipline knobs may move; every other new rule stays off
-        tuned = {p.name for p in InvestmentsSwing.parameter_spec() if p.tunable}
+        # classic forces every new rule off, whatever the tuner sampled
         for name, value in new_switch_classic().items():
-            if name not in tuned:
-                assert reloaded.params[name] == value, name
+            assert reloaded.params[name] == value, name
+        assert reloaded._engine == "classic"
     else:
         assert reloaded._engine == "playbook"

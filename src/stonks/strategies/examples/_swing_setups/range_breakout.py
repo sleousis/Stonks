@@ -11,7 +11,10 @@ upper plus the height (R-1140-1).
 The playbook adds the breakout's trigger discipline (entry window, late
 volume, strong close, maximum entry). A false breakout, a pierce that
 closes back inside, never triggers. A sector ETF at its own 20 session
-high on the trigger bar is evidence only (R-1136-1).
+high on the trigger bar is evidence only (R-1136-1). A slide back under
+the range's middle is the plan's structural invalidation: it cancels the
+opportunity and flags a held position for review, never an exit on its
+own (R-1138-1).
 """
 
 from __future__ import annotations
@@ -140,7 +143,11 @@ class RangeBreakout(SwingSetup):
                     measured=rng.upper + (rng.upper - rng.lower),
                     pivot=rng.upper,
                     leg_low=rng.lower,
-                    evidence={"sector_confirms": sector_confirms(inputs.sector_close, t)},
+                    invalidation=(rng.upper + rng.lower) / 2.0,
+                    evidence={
+                        "sector_confirms": sector_confirms(inputs.sector_close, t),
+                        "range_mid": (rng.upper + rng.lower) / 2.0,
+                    },
                 )
                 return finish(raw, bars, ind, p)
 

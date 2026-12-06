@@ -97,6 +97,12 @@ class PlaybookEvaluation:
     sectors: SectorView | None = None
 
 
+def _replace_plan(plan: Plan, **changes: Any) -> Plan:
+    from dataclasses import replace
+
+    return replace(plan, **changes)
+
+
 def _adv_dollars(bars: Bars) -> float | None:
     """Mean dollar volume of the last 20 completed sessions."""
     c, v = bars.close[-_ADV_BARS:], bars.volume[-_ADV_BARS:]
@@ -212,15 +218,19 @@ class PlaybookEngine:
             indicator_needs,
             parse_setups,
             setup_classes,
+            share_structures,
         )
 
         ids = parse_setups(str(self.params["setups"]))
         self._pb_active = tuple(cls(self.params) for cls in setup_classes() if cls.id in ids)
+        share_structures(self._pb_active)
         self._pb_needs = indicator_needs(ids, self.params)
         self._pb_ledger = RiskLedger()
         #: Buys sent and not yet seen in the portfolio: ticker -> (price, stop, at).
         self._pb_pending: dict[str, tuple[float, float, datetime]] = {}
         self._pb_last: PlaybookEvaluation | None = None
+        #: Names whose profiles the next profile read fetches together.
+        self._pb_profile_batch: list[str] = []
         #: Rules that read the report days (C17, C18).
         self._pb_events = str(self.params.get("earnings_hold", "hold")) == "exit" or bool(
             self.params.get("earnings_wait", False)
@@ -264,6 +274,52 @@ class PlaybookEngine:
 
         return self._memoized(lake, ("eligible", at, ticker), compute)  # type: ignore[attr-defined]
 
+    def _pb_long_trend_ema(
+        self, cache: Any, cutoff: datetime, windows: Mapping[str, Bars], banks: Sequence[Any]
+    ) -> None:
+        """The trend gate's EMA from a history 4 spans longer than the
+        window, so a past bar's gate does not depend on how many bars the
+        decision read (design C8, R-3233-1)."""
+        from stonks.strategies.examples._swing_setups._indicators import long_emas, warm_up_bars
+
+        span = int(self.params.get("trend_gate_ema", 0))
+        if span <= 0 or not windows:
+            return
+        name = f"ema:{span}"
+        histories: list[np.ndarray] = []
+        lengths: list[int] = []
+        for ticker, bars in windows.items():
+            n = len(bars) + warm_up_bars(span)
+            _, cols = cache.last_n_arrays(ticker, Interval.DAY_1, cutoff, n, ("close",))
+            closes = cols["close"]
+            if len(closes) < len(bars):  # a shorter read than the window: keep the bank's
+                closes = bars.close
+            histories.append(closes[-n:])
+            lengths.append(len(bars))
+        for bank, ema in zip(banks, long_emas(histories, span, lengths), strict=True):
+            bank.put(name, ema)
+
+    def _pb_eligible_series(self, lake: Any, ticker: str, bars: Bars) -> np.ndarray | None:
+        """The universe gate of every bar of a US window at once, from its
+        own bars and the static profile (read once per run); ``None`` for a
+        listing that needs the per-day check."""
+        from stonks.strategies.examples._swing_data import base_lake
+        from stonks.strategies.examples._swing_universe import eligible_series, profiles
+
+        base = base_lake(lake)
+        memo = self.__dict__.get("_pb_profiles")
+        if memo is None or memo[0] is not base:
+            memo = (base, {})
+            self.__dict__["_pb_profiles"] = memo
+        known: dict[str, dict[str, Any] | None] = memo[1]
+        if ticker not in known:
+            names = [t for t in self._pb_profile_batch if t not in known] or [ticker]
+            found = profiles(lake, names)
+            for t in names:
+                known[t] = found.get(t)
+            known.setdefault(ticker, None)
+        return eligible_series(ticker, bars, known[ticker], self.params)
+
     # ---- per ticker -----------------------------------------------------------------
 
     def _pb_ticker_states(
@@ -293,7 +349,11 @@ class PlaybookEngine:
                     stamps, cols["open"], cols["high"], cols["low"], cols["close"], cols["volume"]
                 )
         names = list(universe) if universe is not None else self._universe(lake)  # type: ignore[attr-defined]
-        banks = build_banks(list(windows.values()), self._pb_needs, self.params)
+        self._pb_profile_batch = list(windows)
+        span = int(self.params.get("trend_gate_ema", 0))
+        needs = self._pb_needs - {f"ema:{span}"} if span > 0 else self._pb_needs
+        banks = build_banks(list(windows.values()), needs, self.params)
+        self._pb_long_trend_ema(cache, cutoff, windows, banks)
         out: dict[str, PlaybookEval] = {}
         for (ticker, bars), ind in zip(windows.items(), banks, strict=True):
             ev = self._pb_window(ticker, bars, ind, n, cache, cutoff, as_of, lake, names)
@@ -405,6 +465,7 @@ class PlaybookEngine:
         stamps = bars.stamps
         wait = bool(self.params.get("earnings_wait", False))
         gates_on = bool(self.params.get("universe_gates", False))
+        series = self._pb_eligible_series(lake, ticker, bars) if gates_on else None
 
         def gate(i: int, plan: Plan) -> GateDecision:
             # R-4004-9: no entry on a report's reaction session; the bar is
@@ -412,11 +473,14 @@ class PlaybookEngine:
             if wait and bool(inputs.reaction_session[i]):
                 return GateDecision(0.0, occupy=False, reasons=("earnings_reaction",))
             day = as_of if i == last else stamps[i].astype("datetime64[us]").item()
-            if gates_on and not self._eligible_at(lake, ticker, day):
-                return GateDecision(0.0, occupy=False, reasons=("universe",))
-            if not plan.alternates and i != last and not gates_on:
+            if gates_on:
+                ok = bool(series[i]) if series is not None else self._eligible_at(lake, ticker, day)
+                if not ok:
+                    return GateDecision(0.0, occupy=False, reasons=("universe",))
+            if not plan.alternates and i != last:
                 # a lone past plan occupies the replay whatever its context
-                # says (classic ``_resolve``), so its day need not be read
+                # says (classic ``_resolve``), so its day need not be read;
+                # the universe gate above can still skip it
                 return GateDecision(1.0)
             return self._pb_context_gate(ticker, plan, lake, universe, day)
 
@@ -426,10 +490,12 @@ class PlaybookEngine:
         self, ticker: str, plan: Plan, lake: Any, universe: Sequence[str], day: Any
     ) -> GateDecision:
         """The RS rank and the market state of ``day`` (classic ``_gate``)."""
+        from stonks.strategies.examples._swing_setups.breakout import template_gates
+
         p = self.params
         if (
             plan.setup in _RS_GATED
-            and bool(p["require_trend_template"])
+            and template_gates(p)
             and self._ranks_at(lake, universe, day).get(ticker, -1.0) < float(p["min_rs_rank"])  # type: ignore[attr-defined]
         ):
             return GateDecision(0.0, reasons=("rs_rank",))
@@ -465,6 +531,14 @@ class PlaybookEngine:
                 )(len(evals[t].bars) - 1, plan)
                 if decision.multiplier > 0:
                     admitted[t] = Admitted(plan, decision.multiplier)
+            if admitted and bool(self.params.get("index_first", False)):
+                from stonks.strategies.examples._swing_universe import index_first, index_union
+
+                members = index_union(lake, as_of, self.params)
+                kept, dropped = index_first({t: a.plan.setup for t, a in admitted.items()}, members)
+                if dropped:
+                    _log.info("investments_swing.index_first", waiting=sorted(dropped))
+                admitted = {t: a for t, a in admitted.items() if t in kept}
             admitted = self._pb_rank_and_report(admitted, evals, ranks, view, as_of, lake)
         scores: dict[str, float] = {}
         for t, s in states.items():
@@ -593,6 +667,7 @@ class PlaybookEngine:
         as_of: Any,
     ) -> list[Order]:
         from stonks.strategies.examples._swing_portfolio import portfolio_check
+        from stonks.strategies.examples._swing_setups._exits import partial_plan
         from stonks.strategies.examples._swing_sizing import size_order
 
         p = self.params
@@ -609,8 +684,8 @@ class PlaybookEngine:
             price = prices.get(t)
             if t not in picked:
                 orders.append(self._order("sell", t, qty, at))  # type: ignore[attr-defined]
-            elif state is not None and state.action == "partial":
-                part = qty * float(p["partial_fraction"])
+            elif state is not None and state.action == "partial" and state.held is not None:
+                part = qty * partial_plan(state.held.plan, p)[0]
                 if part <= 0:
                     continue
                 orders.append(self._order("sell", t, part, at, token="partial"))  # type: ignore[attr-defined]
@@ -626,9 +701,24 @@ class PlaybookEngine:
         equity = float(portfolio.cash) + sum(
             q * float(prices.get(t) or 0.0) for t, q in held.items()
         )
-        month_start = self._pb_ledger.month_start_equity(at, equity)
+        memory = str(p.get("risk_memory", "none")) == "run"
+        month_start = self._pb_ledger.month_start_equity(at, equity) if memory else equity
         open_count = sum(1 for t in held if t in picked)
         outcomes = {t: ev.states[t] for t in held if t in ev.states}
+        # adds to winners (``allow_adds``, R-556-1, R-896-1): the replay
+        # raised the stop; the tranche is sized on the risk to that stop
+        for t in sorted(held):
+            state = outcomes.get(t)
+            price = prices.get(t)
+            if t not in picked or state is None or state.action != "add" or not price:
+                continue
+            assert state.held is not None
+            plan = _replace_plan(state.held.plan, max_entry=float(price), stop=state.held.stop)
+            qty = size_order(plan, equity, month_start, 1.0, float(price), cash, None, p)
+            if qty <= 0:
+                continue
+            orders.append(self._order("buy", t, float(qty), at, token="add"))  # type: ignore[attr-defined]
+            cash -= qty * float(price)
         ranked = sorted(ev.entries, key=lambda t: (-picked.get(t, 0.0), t))
         limit_orders = str(p.get("max_fill_policy", "ignore")) == "exit"
         for t in ranked:

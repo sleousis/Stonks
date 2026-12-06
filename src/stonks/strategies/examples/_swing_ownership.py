@@ -5,17 +5,24 @@ R-1940-1).
 
 :func:`ownership` returns per ticker:
 
-- ``insider_buyers``: distinct insiders with an open-market purchase
-  (Form 4 code ``P`` only; awards, options and gifts are not buying,
-  R-1050-1, R-1937-1) accepted in the ``insider_days`` before the
-  decision. Amended filings repeat a trade, so rows equal on owner, day,
-  code, shares and price count once.
+- ``declared_buyers``: distinct insiders with a declared purchase (Form 4
+  code ``P``) accepted in the ``insider_days`` before the decision. Code
+  ``P`` covers open-market and private purchases, and the lake records
+  neither the venue nor the source of funds, so ``open_market`` is always
+  ``unconfirmed`` (R-33-1, R-1050-1). Awards, options and gifts are not
+  buying (R-1050-1, R-1937-1). Amended filings repeat a trade, so rows
+  equal on owner, day, code, shares and price count once.
 - ``insider_cluster``: the most distinct buyers inside any 30 day span of
   the window (cluster buying, R-1936-1, R-1939-1).
-- ``material_sales``: open-market sales (code ``S``) worth at least $1m
-  in the window, or by three or more insiders (flagged for review,
-  R-1050-1, R-1941-1; both numbers are assumptions). 10b5-1 plans are not
-  in the lake, so that flag is left out.
+- ``purchase_holding_share``: the largest purchase as a share of that
+  insider's holding after it (``shares / post_transaction_amount``), so a
+  purchase large for its owner weighs more than a token one (R-1050-1:
+  judge size by the insider's holdings, never a universal threshold).
+- ``sellers`` and ``sale_holding_share``: insiders with open-market sales
+  (code ``S``) and the largest share of a holding sold
+  (``shares / (shares + post_transaction_amount)``), reported for review
+  with no materiality threshold (R-1050-1, R-1941-1). 10b5-1
+  plans are not in the lake, so that flag is left out.
 - ``inst_adding``, ``inst_cutting`` and ``inst_corroborated``: 13F filers
   whose share position rose (or is new) and fell between the latest two
   report periods visible at the decision (acceptance time ``known_at``,
@@ -38,13 +45,11 @@ import pandas as pd
 from stonks.strategies.examples._swing_data import decision_day, reach, warn_once
 
 __all__ = [
-    "MATERIAL_SALES_USD",
     "ownership",
     "ownership_classic_values",
     "ownership_params",
 ]
 
-MATERIAL_SALES_USD = 1_000_000.0
 CORROBORATED_FILERS = 3
 CLUSTER_DAYS = 30
 
@@ -79,7 +84,14 @@ def _insiders(lake: Any, ticker: str, as_of: Any, days: int) -> dict[str, Any] |
     keep = window.to_numpy()
     rows = cast(pd.DataFrame, rows.loc[keep]).assign(_known=known.to_numpy()[keep])
     if rows.empty:
-        return {"insider_buyers": 0, "insider_cluster": 0, "material_sales": False}
+        return {
+            "declared_buyers": 0,
+            "open_market": "unconfirmed",
+            "insider_cluster": 0,
+            "purchase_holding_share": None,
+            "sellers": 0,
+            "sale_holding_share": None,
+        }
     owner = [
         str(cik) if isinstance(cik, str) and cik else f"name:{name}"
         for cik, name in zip(rows["owner_cik"], rows["owner_name"], strict=True)
@@ -100,19 +112,31 @@ def _insiders(lake: Any, ticker: str, as_of: Any, days: int) -> dict[str, Any] |
             span = (stamps >= start) & (stamps < start + width)
             cluster = max(cluster, len(set(owners[span])))
     sales = cast(pd.DataFrame, rows.loc[(rows["transaction_code"] == "S").to_numpy()])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        b_shares, b_after = _nums(buys, "shares"), _nums(buys, "post_transaction_amount")
+        bought = b_shares / b_after
+        s_shares, s_after = _nums(sales, "shares"), _nums(sales, "post_transaction_amount")
+        sold = s_shares / (s_shares + s_after)
+    return {
+        "declared_buyers": buyers,
+        "open_market": "unconfirmed",
+        "insider_cluster": cluster,
+        "purchase_holding_share": _max(bought),
+        "sellers": int(sales["_owner"].nunique()) if not sales.empty else 0,
+        "sale_holding_share": _max(sold),
+    }
 
-    def _nums(col: str) -> np.ndarray:
-        if col not in sales:
-            return np.full(len(sales), np.nan)
-        return np.asarray(pd.to_numeric(sales[col], errors="coerce"), dtype=float)
 
-    value = _nums("value")
-    if np.isnan(value).all():
-        value = _nums("shares") * _nums("price")
-    material = bool(np.nansum(np.abs(value)) >= MATERIAL_SALES_USD) or bool(
-        sales["_owner"].nunique() >= 3
-    )
-    return {"insider_buyers": buyers, "insider_cluster": cluster, "material_sales": material}
+def _nums(frame: pd.DataFrame, col: str) -> np.ndarray:
+    if col not in frame:
+        return np.full(len(frame), np.nan)
+    return np.asarray(pd.to_numeric(frame[col], errors="coerce"), dtype=float)
+
+
+def _max(values: np.ndarray) -> float | None:
+    """The largest finite share in ``[0, 1]``, or ``None``."""
+    v = values[np.isfinite(values) & (values >= 0)]
+    return float(min(v.max(), 1.0)) if len(v) else None
 
 
 def _holdings(lake: Any, ticker: str, as_of: Any) -> dict[str, Any] | None:

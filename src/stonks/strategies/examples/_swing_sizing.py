@@ -13,9 +13,11 @@ set the invalidation first, then size; never move a stop to make room):
   side each).
 - ``max_trade_risk`` (2%) is Elder's ceiling, never the routine risk; the
   owner's 1% ``risk_per_trade`` stays below it (R-2998-1, R-3418-1).
-- ``equity_ref=month_min`` sizes on the lower of the month's starting
-  equity and today's, so a losing month never sizes up (R-2998-1,
-  R-3006-1 and R-3948-1 through the in-run ledger).
+- ``equity_ref=current`` (the default) sizes on today's equity: "use
+  today's capital, not a prior account high" (R-554-1, for every method).
+  ``month_min`` sizes on the lower of the month's starting equity and
+  today's, a stricter option; it reads the in-run ledger, so it acts in
+  backtests only (``risk_memory``).
 - Then the weight cap (``max_position_weight``, R-3781-1 softened by
   R-3911-1), the cash (R-1721-1 capital) and ``liquidity_cap`` of the 20
   day dollar volume (R-1721-1, R-3970-1, R-714-1) bound the count.
@@ -41,10 +43,11 @@ SPEC = Spec(
     (
         "equity_ref",
         "categorical",
-        "month_min",
         "current",
-        ["month_min", "current"],
-        "Size on the lower of month-start and current equity, or on current equity.",
+        "current",
+        ["current", "month_min"],
+        "Size on today's equity (R-554-1), or on the lower of month-start and today's "
+        "(stricter; backtests only, see risk_memory).",
     ),
     (
         "max_trade_risk",

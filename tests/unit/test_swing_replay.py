@@ -125,17 +125,31 @@ def test_alternate_takes_the_bar_when_the_first_is_blocked():
     assert out.action == "enter" and out.held.plan.setup == "range_breakout"
 
 
-def test_over_maximum_entry_fill_exits_and_the_exit_bar_opens_nothing():
+def test_an_unfilled_limit_leaves_no_trade_and_the_exit_bar_opens_nothing():
+    """A gap over the maximum entry whose low never comes back to the limit:
+    the buy limit never fills, so no trade is recorded (no chase, C7)."""
+    bars = _flat_bars()
+    opens, lows = bars.open.copy(), bars.low.copy()
+    opens[311], lows[311] = 103.0, 102.0
+    bars = Bars(bars.stamps, opens, bars.high, lows, bars.close, bars.volume)
+    plans: list[Plan | None] = [None] * len(bars)
+    plans[310] = _plan(310, max_entry=101.0)
+    plans[311] = _plan(311)
+    out = _run(bars, plans, 312, allow_all, playbook_params())
+    assert out.action == "exit" and out.reason == "limit_unfilled"
+    assert not out.closed_this_month
+
+
+def test_a_gap_over_the_maximum_entry_fills_at_the_limit_when_the_low_reaches_it():
     bars = _flat_bars()
     opens = bars.open.copy()
     opens[311] = 103.0
     bars = Bars(bars.stamps, opens, bars.high, bars.low, bars.close, bars.volume)
     plans: list[Plan | None] = [None] * len(bars)
     plans[310] = _plan(310, max_entry=101.0)
-    plans[311] = _plan(311)
     out = _run(bars, plans, 312, allow_all, playbook_params())
-    assert out.action == "exit" and out.reason == "over_max_entry"
-    assert out.closed_this_month and out.closed_this_month[0].reason == "over_max_entry"
+    assert out.long and out.held is not None
+    assert out.held.fill == 101.0
 
 
 def test_adds_need_a_winning_position_and_a_fresh_retest():

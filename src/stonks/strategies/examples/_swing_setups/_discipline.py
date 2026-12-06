@@ -2,7 +2,10 @@
 
 - Maximum entry (R-4004-1, R-1633-1, R-1731-1, R-1810-1, R-1851-1):
   ``min(ref * (1 + max_entry_pct), (target + k * stop) / (k + 1))`` with
-  ``k = min_rr``: the highest fill that still leaves ``min_rr`` (solved
+  ``k = min_rr``. The source sets the pivot plus 5% as the outer reference
+  and lets the stop and target room set the real maximum (R-1633-1); range
+  breakouts have no fixed percentage (R-1130-1), so the second term
+  usually decides. It is the highest fill that still leaves ``min_rr`` (solved
   with the costs below, so the second term is exact at any cost). A trigger
   close above it is extended, not a trigger (no chasing, R-29-2, R-1809-1,
   R-1894-1, R-2005-1). ``max_entry_pct = 0`` turns it off: the maximum
@@ -15,7 +18,9 @@
 - Trend gate (R-3233-1, R-3234-1): families other than ``rebound`` and
   ``reversal`` need a close above the ``trend_gate_ema`` day EMA.
 - Strong close (R-540-1, R-4004-3): breakout and retest triggers close in
-  at least ``min_close_location`` of the day's range.
+  at least ``min_close_location`` of the day's range. The 0.5 is an
+  assumption: the source asks for a strong close and quotes the book's
+  upper quarter only as a descriptive clue (R-972-1).
 - Volume (R-10-1, R-67-1, R-112-1, R-1199-1, R-4004-2): a trigger's volume
   is measured against the mean of the ``vol_window`` sessions BEFORE it;
   an early-close session never counts as volume confirmed (R-4032-1).
@@ -37,8 +42,7 @@ R-2075-1, R-2103-1, R-2767-1, R-3271-1, R-3369-1, R-3675-1); a correction
 or a threshold alone is never an entry without its trigger (R-1276-1,
 R-1694-1, R-3518-1); the trend gate keeps trend alignment (R-2513-1); a
 trigger is the planned structure plus price and volume confirmation
-(R-2493-1); the strong close follows the owner's threshold, not the
-book's upper quarter (R-972-1); each plan records its signal bar apart
+(R-2493-1); each plan records its signal bar apart
 from its trigger bar (R-3528-1) and its label (R-905-1); entry,
 confirmation, invalidation, stop and targets are fixed in the plan before
 any order (R-1675-1, R-2469-3). The research layer (fundamentals and
@@ -98,18 +102,18 @@ SHARED_PARAMS: list[ParameterSpec] = [
     spec(
         "max_entry_pct",
         "float",
-        0.02,
-        (0.0, 0.05),
-        "Highest fill over the pivot; 0 keeps the classic close check.",
-        tunable=True,
+        0.05,
+        (0.0, 0.1),
+        "Outer reference over the pivot (5%, R-1633-1); the stop and target room "
+        "usually sets a lower maximum. 0 keeps the classic close check.",
     ),
     spec(
         "min_close_location",
         "float",
         0.5,
         (0.0, 0.9),
-        "Least close location in the day's range for breakout triggers.",
-        tunable=True,
+        "Least close location in the day's range for breakout triggers (an "
+        "assumption: the source gives no number).",
     ),
     spec(
         "early_close_rule",

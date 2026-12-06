@@ -128,3 +128,36 @@ def test_no_look_ahead():
     full = scan(frame, _params(), setups=["breakout"])
     cut = scan(frame.iloc[: SIGNAL + 1], _params(), setups=["breakout"])
     assert keys(full[: SIGNAL + 1]) == keys(cut)
+
+
+def test_minervini_separate_lets_a_non_template_vcp_through():
+    """The playbook assesses Minervini separately (R-57-1, R-1154-1): the
+    Trend Template gates breakouts only with minervini_mode=combined."""
+    frame = vcp_frame()
+    failing = {"min_above_low": 0.9}  # 52 week low too close for the Template
+    assert _plan(frame, minervini_mode="combined", **failing) is None
+    plan = _plan(frame, minervini_mode="separate", **failing)
+    assert plan is not None and plan.setup == "breakout"
+
+
+def test_rs_line_leads_is_measured_before_the_breakout_bar():
+    """R-41-1: the RS line high that counts is the one made while price is
+    still in the base; a high made only on the breakout bar is not leading."""
+    frame = vcp_frame()
+    index = np.full(len(frame), 100.0)
+    p = playbook_params(index_ticker="SPY.US")
+    plan = scan(frame, p, setups=["breakout"], index=index)[SIGNAL]
+    assert plan is not None
+    assert plan.evidence["rs_line_high"] is True
+    assert plan.evidence["rs_line_leads"] is False  # the base sat under the old high
+
+
+def test_rs_line_leads_when_the_index_falls_through_the_base():
+    from stonks.strategies.examples._swing_setups.breakout import rs_line_leads
+
+    frame = vcp_frame()
+    close, high = frame["close"].to_numpy(), frame["high"].to_numpy()
+    index = np.full(len(frame), 100.0)
+    index[300:] = np.linspace(100.0, 60.0, len(frame) - 300)  # the index sinks in the base
+    assert rs_line_leads(close, high, index, SIGNAL, 0, 35) is True
+    assert rs_line_leads(close, high, None, SIGNAL, 0, 35) is None

@@ -66,10 +66,11 @@ SPEC = Spec(
     (
         "minervini_mode",
         "categorical",
-        "combined",
+        "separate",
         "combined",
         ["combined", "separate"],
-        "combined: the Trend Template gates breakouts; separate: it only ranks.",
+        "separate: Minervini is its own assessment and only ranks; combined: the "
+        "Trend Template and the RS rank gate breakouts (classic).",
     ),
     (
         "minervini_edition",

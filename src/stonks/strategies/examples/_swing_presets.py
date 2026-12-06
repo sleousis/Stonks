@@ -2,9 +2,14 @@
 parameter sets (docs/strategies/investments-swing.md, "Presets").
 
 ``playbook`` (the default) runs every rule of the owner's playbook that the
-lab can test. ``classic`` switches every rule added by the full playbook
-extension off and restores the three old defaults that changed, so the
-strategy behaves exactly as it did before the extension.
+lab can test. The spec defaults are the playbook values, so the preset
+only fills names a set leaves out, and an explicit value always wins.
+
+``classic`` switches every rule added by the full playbook extension off
+and restores the three old defaults that changed, so the strategy behaves
+exactly as it did before the extension. It forces every new parameter to
+its classic value whatever the set holds (classic means classic: to run
+some new rules, use ``playbook`` and switch the others off).
 
 A stored parameter set written before the extension holds every one of the
 41 old names and nothing else (``BaseStrategy.save``, registry artifacts,
@@ -69,10 +74,8 @@ CHANGED_DEFAULTS: Mapping[str, Any] = {
 
 @cache
 def playbook_values() -> dict[str, Any]:
-    """The ``playbook`` preset: the three legacy parameters whose value the
-    playbook changes. Their spec defaults stay the old values, so a stored
-    or tuner-filled set that holds the old value is read as "unset" and
-    takes these (see :func:`apply_preset`)."""
+    """The playbook values of the three legacy parameters whose default the
+    playbook changed. They are also their spec defaults."""
     from stonks.strategies.examples._swing_setups import default_setups
 
     return {"require_rs_high": False, "band_tolerance": 0.0, "setups": default_setups()}
@@ -114,19 +117,29 @@ def preset_values(preset: str) -> dict[str, Any]:
 def apply_preset(
     raw: Mapping[str, Any], preset: str, spec: Sequence[ParameterSpec]
 ) -> dict[str, Any]:
-    """``raw`` with ``preset`` applied: the preset's value for every name
-    ``raw`` leaves out *or* holds at its spec default.
+    """``raw`` with ``preset`` applied. An explicit value always wins,
+    except that ``classic`` forces every parameter the extension added to
+    its classic value (classic means classic).
 
-    A value at the spec default counts as unset because tuners and forms
-    fill every name with its spec default (``fix_params``): a lab run that
-    pins only ``rule_preset=classic`` must still run classic. A value off
-    the spec default is an explicit choice and wins over the preset."""
-    values = preset_values(preset)
-    defaults = {s.name: s.default for s in spec}
+    ``setups`` empty (its spec default) means "the preset's setups": the
+    five playbook setups, or the old three under ``classic``. Tuners and
+    forms fill every name with its spec default (``fix_params``), so a lab
+    run that pins only ``rule_preset=classic`` still runs the old setups.
+    ``require_rs_high`` and ``band_tolerance`` take the preset's value only
+    when ``raw`` leaves them out."""
+    del spec  # the spec defaults are the playbook values (module doc)
+    if preset not in RULE_PRESETS:
+        raise ValueError(f"rule_preset must be one of {RULE_PRESETS}, got {preset!r}")
     out = dict(raw)
+    values = playbook_values() if preset == "playbook" else CHANGED_DEFAULTS
+    if preset == "classic":
+        out.update(new_switch_classic())
     for name, value in values.items():
-        if name not in out or (name in defaults and out[name] == defaults[name]):
-            out[name] = value
+        if name == "setups":
+            if not str(out.get(name) or "").strip():
+                out[name] = value
+        else:
+            out.setdefault(name, value)
     out["rule_preset"] = preset
     return out
 

@@ -62,12 +62,17 @@ PB = playbook_params()
 CL = classic_params()
 
 
-def test_fill_above_the_maximum_entry_exits():
-    bars = _bars([100, 101], opens=[100, 103])
+def test_the_buy_limit_is_modelled_as_sent():
+    """C7: over the maximum entry the limit fills at the limit when the low
+    reaches it, else never; at or under it the fill is the open."""
     held = _held(_plan(max_entry=102.0))
-    _, out = _run(held, 1, bars, PB)
-    assert out.action == "exit" and out.reason == "over_max_entry"
-    _, out = _run(held, 1, bars, {**PB, "max_fill_policy": "ignore"})
+    gap_and_hold = _bars([100, 104], opens=[100, 103], lows=[99.5, 102.5])
+    _, out = _run(held, 1, gap_and_hold, PB)
+    assert out.action == "exit" and out.reason == "limit_unfilled"
+    gap_and_dip = _bars([100, 104], opens=[100, 103], lows=[99.5, 101.0])
+    after, out = _run(held, 1, gap_and_dip, PB)
+    assert out.action != "exit" and after.fill == 102.0
+    _, out = _run(held, 1, gap_and_hold, {**PB, "max_fill_policy": "ignore"})
     assert out.action != "exit"
 
 
@@ -123,10 +128,49 @@ def test_impulse_red_exits_only_elder_plans():
 
 def test_partial_at_target_or_r_multiple():
     bars = _bars([100, 108])
-    _, out = _run(_held(_plan()), 1, bars, PB)
+    p = {**PB, "partial_policy": "all"}
+    _, out = _run(_held(_plan()), 1, bars, p)
     assert out.action == "hold"
-    _, out = _run(_held(_plan()), 1, bars, {**PB, "partial_at": "r_multiple", "partial_r": 1.5})
+    _, out = _run(_held(_plan()), 1, bars, {**p, "partial_at": "r_multiple", "partial_r": 1.5})
     assert out.action == "partial" and out.held.partial_taken
+
+
+def test_playbook_sells_no_universal_share_and_trails_from_the_first_target():
+    """R-1282-1: no invented sale share; the trail starts at the target."""
+    bars = _bars([100, 111])
+    after, out = _run(_held(_plan(family="trend", pivot=math.nan)), 1, bars, PB)
+    assert out.action == "hold"
+    assert after.trail_on and not after.partial_taken
+
+
+def test_the_daily_flag_sells_a_third_at_3r():
+    """R-163-1: the flag's own plan, 1/3 at 3R, the rest under EMA10."""
+    flag = _plan(setup="daily_flag", family="trend", pivot=math.nan, target=200.0)
+    _, out = _run(_held(flag), 1, _bars([100, 114]), PB)
+    assert out.action == "hold"
+    after, out = _run(_held(flag), 1, _bars([100, 116]), PB)
+    assert out.action == "partial"
+    assert after.partial_fraction == pytest.approx(1 / 3)
+
+
+def test_a_rebound_under_the_prior_low_in_its_first_sessions_fails():
+    """R-1179-1: a one-day rise then a break of the prior day's low."""
+    rebound = _plan(100, 90, 120, family="rebound", pivot=math.nan, exit_plan="target_exits_all")
+    bars = _bars([100, 98], lows=[99.0, 97.5])
+    _, out = _run(_held(rebound), 1, bars, PB)
+    assert out.reason == "rebound_failed"
+    _, out = _run(_held(rebound), 1, bars, {**PB, "rebound_fail_exit": False})
+    assert out.action == "hold"
+
+
+def test_a_range_breakout_back_under_its_middle_is_flagged_never_exited():
+    """R-1138-1: suspend and review, never infer an exit."""
+    plan = _plan(100, 90, 130, setup="range_breakout", evidence={"range_mid": 97.0})
+    bars = _bars([100] * 25 + [96.0])
+    flags = review_flags(_held(plan), 25, bars, Bank(bars), PB)
+    assert "range_reentry_mid" in flags
+    _, out = _run(_held(plan), 25, bars, {**PB, "stop_trigger": "close"})
+    assert out.reason != "range_reentry_mid"
 
 
 def test_breakeven_after_1r():

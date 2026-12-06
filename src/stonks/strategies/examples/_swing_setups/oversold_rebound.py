@@ -11,12 +11,24 @@ Target: the middle band, or a higher level when the entry is already
 within 1% of the middle (R-1180-1); the whole position leaves there.
 
 The 6 Nov scan audit supersedes the 29 Oct details (C13): 63 sessions,
-J under zero on the gate bar or the one before it (``rebound_j_prior``),
 a rising close (``rebound_rising_close``), no band tolerance, and a
 stabilisation check (``rebound_stabilize``, R-1176-1, R-1178-1, an
 assumption: K rising, the low not under the prior low, and not a falling
 close on rising volume). The band location is recorded as ``middle`` or
 ``lower`` (R-952-1, R-110-3).
+
+The J gate is strict: the current J under zero and above the previous J
+(the 10 Nov and 26 Nov rules, R-1168-1, R-1080-1). A previous negative J
+followed by a positive J is a later-stage recovery, not a gate
+(``rebound_j_prior`` is off by default; the 6 Nov scan record allowed it).
+A gate that fired at a negative J stays live for ``trigger_window``
+sessions after J crosses zero (R-4717-1).
+
+Volume evidence, rank and report only (R-87-1): ``low_volume_ratio`` is
+the volume of the bar of the lowest low in the last ``stop_lookback``
+sessions over the 20 session mean before it (under 1 suggests
+exhaustion), and ``rebound_volume_ratio`` the trigger bar's volume over
+its mean (over 1 strengthens the case).
 """
 
 from __future__ import annotations
@@ -68,9 +80,9 @@ class OversoldRebound(SwingSetup):
             spec(
                 "rebound_j_prior",
                 "bool",
-                True,
+                False,
                 None,
-                "J under zero on the gate bar or the one before it.",
+                "Also gate on J under zero the bar before (a later-stage recovery; off).",
             ),
             spec("rebound_rising_close", "bool", True, None, "The gate bar closes up."),
             spec(
@@ -93,7 +105,13 @@ class OversoldRebound(SwingSetup):
 
     @classmethod
     def needs_for(cls, params: Mapping[str, Any]) -> frozenset[str]:
-        out = {"kdj_j", "bb_mid:20", "bb_low:20", f"hhi:{int(params['correction_bars'])}"}
+        out = {
+            "kdj_j",
+            "bb_mid:20",
+            "bb_low:20",
+            f"hhi:{int(params['correction_bars'])}",
+            "vmean:20",
+        }
         if bool(params["rebound_stabilize"]):
             out.add("kdj_k")
         return frozenset(out)
@@ -175,6 +193,12 @@ class OversoldRebound(SwingSetup):
         location = None
         if math.isfinite(lower[g]):
             location = "lower" if c[g] <= lower[g] else "middle"
+        vmean = ind.get("vmean:20")
+        v = bars.volume
+        low_bar = t - lookback + 1 + int(np.argmin(lo[t - lookback + 1 : t + 1]))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            low_ratio = float(v[low_bar] / vmean[low_bar])
+            day_ratio = float(v[t] / vmean[t])
         raw = Raw(
             setup=self.id,
             family=self.family,
@@ -186,6 +210,10 @@ class OversoldRebound(SwingSetup):
             ref=float(h[g]),
             invalidation=float(lo[g]),
             exit_plan="target_exits_all",
-            evidence={"band_location": location},
+            evidence={
+                "band_location": location,
+                "low_volume_ratio": low_ratio if math.isfinite(low_ratio) else None,
+                "rebound_volume_ratio": day_ratio if math.isfinite(day_ratio) else None,
+            },
         )
         return finish(raw, bars, ind, self.p)

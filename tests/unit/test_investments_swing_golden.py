@@ -122,6 +122,9 @@ def build_lake(path: Path) -> DuckDBLake:
                 "id": list(TICKERS),
                 "asset_class": "equity",
                 "sector": [SECTORS[i % len(SECTORS)] for i in range(len(TICKERS))],
+                # the playbook's universe gate needs the security type (R-1330-1);
+                # the classic engine never reads it
+                "security_type": "common_stock",
             }
         )
     )

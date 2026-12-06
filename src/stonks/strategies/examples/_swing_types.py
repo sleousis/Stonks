@@ -99,6 +99,12 @@ class Held:
     partial_taken: bool = False
     up_1r: bool = False
     tranches: int = 1
+    #: the first target (or partial R) was reached with no partial sale
+    #: planned: the trail runs from here (``partial_policy=setup``)
+    trail_on: bool = False
+    #: share sold and price of the partial sale, once taken
+    partial_fraction: float = 0.0
+    partial_price: float = math.nan
 
 
 @dataclass(frozen=True)

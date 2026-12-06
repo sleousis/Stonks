@@ -133,8 +133,9 @@ WARM_BARS = 252
 _SMA200 = 200
 #: Closes the IBD weighted return reads.
 _RS_BARS = 253
-#: Context evaluations (RS ranks, regimes) kept per run.
-_CONTEXT_MEMO = 256
+#: Context evaluations (RS ranks, regimes, sectors) kept per run: about
+#: four kinds for each day a replay window spans, oldest dropped first.
+_CONTEXT_MEMO = 4096
 #: KDJ (9, 3, 3), Bollinger (20, 2), the correction high and the 20
 #: session high of the rebound branch, and the ATR of the range stop.
 _KDJ_N, _BAND_N, _BAND_K = 9, 20, 2.0
@@ -161,9 +162,6 @@ _TUNED = frozenset(
         "min_correction",
         "min_rr",
         "max_hold_bars",
-        # the full playbook's entry discipline (design 3.5): ten in all
-        "max_entry_pct",
-        "min_close_location",
     }
 )
 _TEMPLATE_KEYS = (
@@ -505,10 +503,11 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
             p(
                 "setups",
                 "categorical",
-                ",".join(BRANCHES),
+                "",
                 None,
-                "Comma list of the setups to run; the playbook preset adds pivot_retest and "
-                "daily_flag (docs/strategies/investments-swing.md).",
+                "Comma list of the setups to run (docs/strategies/investments-swing.md); "
+                "empty runs the preset's: five setups under playbook, "
+                "breakout,range_breakout,oversold_rebound under classic.",
                 tunable=False,
             ),
             p(
@@ -562,10 +561,10 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
             p(
                 "require_rs_high",
                 "bool",
-                True,
+                False,
                 None,
-                "Breakouts need the RS line at its high; the playbook preset turns it off "
-                "so the high only ranks (R-41-1).",
+                "Breakouts need the RS line at its high; off, the high only ranks "
+                "(R-41-1). The classic preset turns it on.",
             ),
             # range breakout
             p("range_bars", "int", 20, (10, 60), "Sessions in the range."),
@@ -578,10 +577,10 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
             p(
                 "band_tolerance",
                 "float",
-                0.01,
+                0.0,
                 (0.0, 0.05),
-                "How far over the middle band the rebound gate may close; the playbook "
-                "preset uses 0 (R-4128-4).",
+                "How far over the middle band the rebound gate may close (R-4128-4); "
+                "the classic preset uses 0.01.",
             ),
             p("trigger_window", "int", 3, (1, 10), "Sessions after the gate bar to trigger."),
             p("stop_lookback", "int", 5, (2, 20), "Sessions whose lowest low is the stop."),
@@ -1157,8 +1156,8 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
         except TypeError:  # a lake that can't be weakly referenced
             return compute()
         if key not in slot:
-            if len(slot) >= _CONTEXT_MEMO:
-                slot.clear()
+            while len(slot) >= _CONTEXT_MEMO:
+                del slot[next(iter(slot))]
             slot[key] = compute()
         return slot[key]
 

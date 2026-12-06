@@ -51,11 +51,8 @@ def test_parameters_are_unique_prefixed_and_have_classic_values():
         for spec in cls.params():
             assert spec.name.startswith(cls.param_prefixes()), spec.name
             assert spec.name not in legacy
-    # only the two named knobs are tunable (design 3.5)
-    assert {s.name for s in reg.setup_params() if s.tunable} == {
-        "max_entry_pct",
-        "min_close_location",
-    }
+    # no setup parameter is tunable: the lab tunes the 8 v1 names only (P2)
+    assert not {s.name for s in reg.setup_params() if s.tunable}
 
 
 def test_supplementary_setups_are_never_initial_breakouts():

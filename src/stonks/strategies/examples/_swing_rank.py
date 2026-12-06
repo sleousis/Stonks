@@ -6,7 +6,7 @@ gate: supplementary evidence ranks, it does not veto (design section 1).
 
 - ``rank_mode=classic``: today's formula, the RS rank over 100 plus
   ``sector_priority`` in a top three sector plus ``insider_priority``
-  after insider buying.
+  after declared insider buying.
 - ``rank_mode=playbook``: evidence in families, each with a cap, so
   overlapping evidence is not counted twice (R-1651-1). Every weight is an
   assumption; an ``unavailable`` item adds 0 (R-1330-1).
@@ -27,8 +27,10 @@ gate: supplementary evidence ranks, it does not veto (design section 1).
   flow          0.2   +0.05 each: repeated demand days (R-1423-1), rising
                       OBV (R-1420-1), up/down volume at least 1.1
                       (R-2779-2), CAN SLIM volume 1.4x (R-1086-1)
-  ownership     0.25  +0.15 insider buying, +0.05 a cluster of three,
-                      +0.1 corroborated 13F adding (R-1938-1, R-2083-1)
+  ownership     0.25  +0.1 declared insider buying, up to +0.05 more for a
+                      purchase large against the owner's holding
+                      (R-1050-1), +0.05 a cluster of three, +0.1
+                      corroborated 13F adding (R-1938-1, R-2083-1)
   business      0.25  +0.15 stronger (+0.05 mixed), +0.05 CAN SLIM C,
                       +0.05 CAN SLIM A, +0.05 accelerating EPS (R-1619-1,
                       R-1623-1)
@@ -128,8 +130,12 @@ def families(
     for key in ("repeated_demand", "obv_rising", "ud_constructive", "canslim_volume"):
         if _true(flow, key):
             raw["flow"] += 0.05
-    if (own.get("insider_buyers") or 0) > 0:
-        raw["ownership"] += 0.15
+    if (own.get("declared_buyers") or 0) > 0:
+        raw["ownership"] += 0.1
+        # R-1050-1: a purchase large for its owner weighs more, no threshold
+        share = own.get("purchase_holding_share")
+        if isinstance(share, float) and math.isfinite(share):
+            raw["ownership"] += 0.05 * min(max(share, 0.0), 1.0)
     if (own.get("insider_cluster") or 0) >= 3:
         raw["ownership"] += 0.05
     if _true(own, "inst_corroborated"):
@@ -167,7 +173,7 @@ def score(
         insider_bonus = float(params.get("insider_priority", 0.25))
         if sector_bonus > 0 and view.leaders and etf is not None and etf in view.leaders:
             bonus += sector_bonus
-        if insider_bonus > 0 and (ev.ownership.get("insider_buyers") or 0) > 0:
+        if insider_bonus > 0 and (ev.ownership.get("declared_buyers") or 0) > 0:
             bonus += insider_bonus
         return value + bonus
     return float(sum(families(plan, ev, view, ticker, params).values()))

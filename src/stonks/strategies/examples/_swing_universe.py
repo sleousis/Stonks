@@ -2,9 +2,21 @@
 (docs/strategies/investments-swing.md, design section 4.3).
 
 :func:`eligibility` checks each candidate on the decision day. A check is
-``pass``, ``fail``, ``unavailable`` (missing data: passes, never fails,
-R-1330-1, R-3005-1) or ``n/a``. Any ``fail`` blocks new entries; it never
-touches a held position.
+``pass``, ``fail``, ``unavailable`` or ``n/a``. Any ``fail`` blocks new
+entries; it never touches a held position. Missing facts never earn a
+pass (R-1330-1): an ``unavailable`` hard check (``price``,
+``volume``, ``dollar_volume``, ``eu_turnover``, ``security_type``) also
+blocks the entry, and the name stays watch only with the status
+"evidence incomplete". Two checks are exceptions, and say why in their
+note: ``otc`` reads today's exchange, which a backtest cannot know for a
+past day (the profile has no history, P12), so before the profile row
+was written it is ``unavailable`` and does not block (the bar-based price
+and liquidity checks stand in); and ``history`` without a listing date
+has nothing to compare, so it does not block either.
+
+:func:`eligible_series` gives the same verdict for every bar of a US
+window at once, from the window's own bars and the static profile: the
+replay gate reads it instead of one lake read per past day.
 
 Checks, all on with ``universe_gates`` (off in the classic preset):
 
@@ -29,6 +41,13 @@ Checks, all on with ``universe_gates`` (off in the classic preset):
   last 252 sessions is a merged or renamed company's series, not a valid
   52 week history (R-4128-7). A ticker rename inside the window (the
   symbol change table) is reported only: a rename keeps the company.
+
+Index first (``index_first``, R-326-1, R-328-1): each US scan starts from
+the union of the S&P 500, Nasdaq-100, Dow 30 and Russell 2000 members
+stored in the lake (``index_first_universes``). A name outside them is
+admitted for a setup only when no member qualifies for that setup on the
+day. MidCap 400 and Russell 1000 have no index source yet; a universe
+id added to the list joins the union once stored.
 
 Evidence, never a gate:
 
@@ -67,9 +86,14 @@ from stonks.strategies.examples._swing_data import (
 from stonks.strategies.examples._swing_types import Eligibility, GateResult
 
 __all__ = [
+    "BLOCK_UNAVAILABLE",
     "EU_VENUES",
     "OTC_EXCHANGES",
     "eligibility",
+    "eligible_series",
+    "index_first",
+    "index_union",
+    "profiles",
     "universe_classic_values",
     "universe_params",
 ]
@@ -112,6 +136,8 @@ EU_OTHER = frozenset(
     }
 )
 EU_TURNOVER = {"GBP": 2.5e6, "EUR": 3.0e6}
+#: Hard checks whose missing data blocks an entry (module doc).
+BLOCK_UNAVAILABLE = frozenset({"price", "volume", "dollar_volume", "eu_turnover", "security_type"})
 _INDEX_ID = "sp500"
 _BARS = 260
 
@@ -123,6 +149,23 @@ SPEC = Spec(
         False,
         None,
         "Exclude OTC, thin, sub-$5, non-common and inherited-history names.",
+    ),
+    (
+        "index_first",
+        "bool",
+        True,
+        False,
+        None,
+        "Admit a non-index name for a setup only when no index member qualifies "
+        "for it that day (R-326-1, R-328-1).",
+    ),
+    (
+        "index_first_universes",
+        "categorical",
+        "sp500,nasdaq100,dow_jones_industrial,russell2000",
+        "sp500,nasdaq100,dow_jones_industrial,russell2000",
+        None,
+        "Stored index universes whose union comes first.",
     ),
     ("min_price", "float", 5.0, 5.0, (1.0, 50.0), "Least close for a US name."),
     (
@@ -164,7 +207,7 @@ def _profiles(lake: Any, tickers: Sequence[str]) -> dict[str, dict[str, Any]]:
         return {}
     try:
         frame = reader(
-            "SELECT id, exchange, security_type, currency, ipo_date FROM instruments"
+            "SELECT id, exchange, security_type, currency, ipo_date, updated_at FROM instruments"
             " WHERE id = ANY(?)",
             [list(tickers)],
         )
@@ -177,6 +220,110 @@ def _profiles(lake: Any, tickers: Sequence[str]) -> dict[str, dict[str, Any]]:
     for row in frame.to_dict("records"):
         out[str(row["id"])] = row
     return out
+
+
+def index_union(lake: Any, as_of: Any, params: Mapping[str, Any]) -> set[str] | None:
+    """The union of the ``index_first_universes`` members on the decision
+    day (point in time: the stored membership spans), or ``None`` when the
+    lake holds none of them."""
+    reader = getattr(lake, "members_as_of", None)
+    if not callable(reader):
+        return None
+    ids = [s.strip() for s in str(SPEC.get(params, "index_first_universes")).split(",")]
+    out: set[str] = set()
+    for index_id in filter(None, ids):
+        try:
+            got = reader(index_id, decision_day(as_of))
+        except Exception as exc:
+            warn_once("index_union_failed", error=str(exc))
+            continue
+        out |= {str(t) for t in got or ()}
+    return out or None
+
+
+def index_first(entries: Mapping[str, str], members: set[str] | None) -> tuple[set[str], set[str]]:
+    """``(kept, dropped)`` of today's ``{ticker: setup}`` entries under the
+    index-first rule (R-326-1, R-328-1): for each setup, when any index
+    member qualifies, the non-members wait. Without membership data the
+    rule cannot apply and every entry is kept."""
+    if members is None:
+        return set(entries), set()
+    covered = {setup for t, setup in entries.items() if t in members}
+    dropped = {t for t, setup in entries.items() if setup in covered and t not in members}
+    return set(entries) - dropped, dropped
+
+
+def profiles(lake: Any, tickers: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """The static profile fields of ``tickers`` (one read)."""
+    return _profiles(lake, tickers)
+
+
+def _known(profile: Mapping[str, Any] | None, day: Any) -> bool:
+    """Whether the profile row was written by ``day`` (its exchange is then
+    a fact known at the decision, P12)."""
+    stamp = (profile or {}).get("updated_at")
+    if stamp is None or pd.isna(stamp):
+        return False
+    return bool(pd.Timestamp(stamp).normalize() <= pd.Timestamp(day).normalize())
+
+
+def _otc_check(profile: Mapping[str, Any] | None, day: Any) -> GateResult:
+    exchange = str((profile or {}).get("exchange") or "").upper()
+    if not exchange:
+        return GateResult("unavailable", note="no exchange in the profile")
+    if not _known(profile, day):
+        return GateResult("unavailable", exchange, "exchange not known on the day")
+    bad = exchange in OTC_EXCHANGES or "OTC" in exchange or "PINK" in exchange
+    return GateResult("fail" if bad else "pass", exchange)
+
+
+def _blocks(checks: Mapping[str, GateResult]) -> bool:
+    return any(
+        c.state == "fail" or (c.state == "unavailable" and k in BLOCK_UNAVAILABLE)
+        for k, c in checks.items()
+    )
+
+
+def eligible_series(
+    ticker: str, bars: Any, profile: Mapping[str, Any] | None, params: Mapping[str, Any]
+) -> np.ndarray | None:
+    """Per bar of ``bars`` (a window of completed daily bars), whether a new
+    entry on that bar passes the universe gates, with the same checks as
+    :func:`eligibility` on that bar's day. ``None`` for a listing outside
+    the US (its turnover needs the day's FX rate: use :func:`eligibility`)."""
+    if _suffix(ticker) not in ("US", ""):
+        return None
+    close = np.asarray(bars.close, dtype=float)
+    vol = np.asarray(bars.volume, dtype=float)
+    n = len(close)
+    ok = np.ones(n, dtype=bool)
+    sec = (profile or {}).get("security_type")
+    if not sec or str(sec) not in ("common_stock", "adr"):
+        return np.zeros(n, dtype=bool)  # a fund, or unknown: evidence incomplete
+    floor = max(float(SPEC.get(params, "min_price")), 1.0)
+    with np.errstate(invalid="ignore"):
+        ok &= close >= floor
+        mv = pd.Series(vol).shift(1).rolling(20).mean().to_numpy()
+        mdv = pd.Series(close * vol).shift(1).rolling(20).mean().to_numpy()
+        ok &= mv >= float(SPEC.get(params, "min_avg_volume"))
+        ok &= mdv >= float(SPEC.get(params, "min_dollar_volume"))
+    stamps = np.asarray(bars.stamps).astype("datetime64[D]")
+    exchange = str((profile or {}).get("exchange") or "").upper()
+    if exchange and (exchange in OTC_EXCHANGES or "OTC" in exchange or "PINK" in exchange):
+        stamp = (profile or {}).get("updated_at")
+        if stamp is not None and not pd.isna(stamp):
+            known_from = np.datetime64(pd.Timestamp(stamp).date(), "D")
+            ok &= stamps < known_from
+    ipo = (profile or {}).get("ipo_date")
+    if ipo is not None and not pd.isna(ipo):
+        listed = np.datetime64(pd.Timestamp(ipo).isoformat()[:10], "D")
+        before = np.cumsum(stamps < listed)
+        # bars of the last 252 before each bar that predate the listing
+        lag = np.concatenate([np.zeros(252, dtype=before.dtype), before[:-252]])[:n]
+        inside = before - lag
+        start = np.concatenate([np.full(251, stamps[0]), stamps[: max(n - 251, 0)]])[:n]
+        ok &= ~((inside > 5) & (listed > start))
+    return ok
 
 
 def _fx(lake: Any, base: str, quote: str, as_of: Any) -> float | None:
@@ -259,12 +406,7 @@ def _check_one(
 ) -> dict[str, GateResult]:
     checks: dict[str, GateResult] = {}
     suffix = _suffix(ticker)
-    exchange = str((profile or {}).get("exchange") or "").upper()
-    if not exchange:
-        checks["otc"] = GateResult("unavailable", note="no exchange in the profile")
-    else:
-        bad = exchange in OTC_EXCHANGES or "OTC" in exchange or "PINK" in exchange
-        checks["otc"] = GateResult("fail" if bad else "pass", exchange)
+    checks["otc"] = _otc_check(profile, decision_day(as_of))
     sec = (profile or {}).get("security_type")
     if not sec:
         checks["security_type"] = GateResult("unavailable")
@@ -386,10 +528,15 @@ def eligibility(
             checks = _check_one(t, bars, profiles.get(t), params, lake, as_of)
             if t in renamed:
                 ev["renamed_in_window"] = True
-            ok = not any(c.state == "fail" for c in checks.values())
+            ok = not _blocks(checks)
+            if ok is False and not any(c.state == "fail" for c in checks.values()):
+                ev["status"] = "evidence incomplete"
             out[t] = Eligibility(ok=ok, checks=checks, evidence=ev)
     except Exception as exc:
         warn_once("eligibility_failed", error=str(exc))
         for t in names:
-            out.setdefault(t, Eligibility(ok=True, checks={}, evidence={}))
+            # an unreadable lake earns no pass either (R-1330-1)
+            out.setdefault(
+                t, Eligibility(ok=False, checks={}, evidence={"status": "evidence incomplete"})
+            )
     return out

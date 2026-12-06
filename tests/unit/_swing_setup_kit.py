@@ -10,6 +10,7 @@ import pandas as pd
 
 from stonks.strategies.examples._swing_presets import preset_values
 from stonks.strategies.examples._swing_setups import (
+    default_setups,
     instantiate,
     scan_plans,
     setup_params,
@@ -43,7 +44,7 @@ def playbook_params(**over: Any) -> dict[str, Any]:
     out = _strategy_defaults()
     for s in setup_params():
         out.setdefault(s.name, s.default)
-    out.update(require_rs_high=False, band_tolerance=0.0)
+    out.update(require_rs_high=False, band_tolerance=0.0, setups=default_setups())
     out.update(over)
     return out
 

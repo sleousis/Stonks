@@ -55,12 +55,21 @@ def test_costs_are_part_of_the_loss_per_share():
     assert got == math.floor(1000 / (5.0 + 0.195))
 
 
-def test_month_start_equity_caps_the_reference():
+def test_the_default_sizes_on_today_equity():
+    """R-554-1: use today's capital, not a prior account high."""
     plan = _plan(100.0, 90.0)
     up = size_order(plan, 120_000, 100_000, 1.0, 100.0, 1e9, None, PLAYBOOK)
     flat = size_order(plan, 100_000, 100_000, 1.0, 100.0, 1e9, None, PLAYBOOK)
+    assert up > flat
+
+
+def test_month_start_equity_caps_the_reference():
+    plan = _plan(100.0, 90.0)
+    p = {**PLAYBOOK, "equity_ref": "month_min"}
+    up = size_order(plan, 120_000, 100_000, 1.0, 100.0, 1e9, None, p)
+    flat = size_order(plan, 100_000, 100_000, 1.0, 100.0, 1e9, None, p)
     assert up == flat  # a winning month does not size up (R-2998-1)
-    down = size_order(plan, 80_000, 100_000, 1.0, 100.0, 1e9, None, PLAYBOOK)
+    down = size_order(plan, 80_000, 100_000, 1.0, 100.0, 1e9, None, p)
     assert down < flat
 
 

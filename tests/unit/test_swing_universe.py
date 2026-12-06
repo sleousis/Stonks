@@ -23,6 +23,17 @@ def _profile(lake, rows):
     lake.upsert_instrument_profile(pd.DataFrame(rows), known_at=datetime(2024, 1, 1))
 
 
+def _common(ticker, **over):
+    row = {
+        "id": ticker,
+        "asset_class": "equity",
+        "security_type": "common_stock",
+        "updated_at": datetime(2024, 1, 1),
+    }
+    row.update(over)
+    return row
+
+
 def _with(lake, ticker, closes, volume=1_000_000):
     lake.upsert_prices(frame(ticker, closes, volume=volume))
 
@@ -39,13 +50,32 @@ def test_price_volume_and_dollar_volume(make_lake):
     _with(lake, "CHEAP.US", np.full(N, 4.0), 5_000_000)  # under $5 (R-4128-1)
     _with(lake, "THIN.US", np.full(N, 50.0), 50_000)  # under 100k shares
     _with(lake, "SMALL.US", np.full(N, 10.0), 200_000)  # $2m turnover
-    got = eligibility(lake, ["OK.US", "CHEAP.US", "THIN.US", "SMALL.US"], AS_OF, {})
+    names = ["OK.US", "CHEAP.US", "THIN.US", "SMALL.US"]
+    _profile(lake, [_common(t) for t in names])
+    got = eligibility(lake, names, AS_OF, {})
     assert got["OK.US"].ok
     assert got["CHEAP.US"].checks["price"].state == "fail" and not got["CHEAP.US"].ok
     assert got["THIN.US"].checks["volume"].state == "fail"
     assert got["SMALL.US"].checks["dollar_volume"].state == "fail"
-    # missing profile: unavailable passes, never fails (R-3005-1)
-    assert got["OK.US"].checks["otc"].state == "unavailable"
+
+
+def test_missing_hard_facts_never_earn_a_pass(make_lake):
+    """R-1330-1: an unknown security type blocks the entry and the
+    name is watch only with "evidence incomplete"."""
+    lake = make_lake({})
+    _with(lake, "NOPROF.US", trend(0.001, start=50.0), 200_000)
+    got = eligibility(lake, ["NOPROF.US"], AS_OF, {})["NOPROF.US"]
+    assert got.checks["security_type"].state == "unavailable"
+    assert not got.ok and got.evidence["status"] == "evidence incomplete"
+
+
+def test_the_exchange_is_used_only_once_the_profile_was_known(make_lake):
+    """C7, P12: today's exchange is not a fact about a past day."""
+    lake = make_lake({"P.US": trend(0.001, start=50.0)})
+    row = _common("P.US", exchange="PINK", updated_at=datetime(2026, 1, 1))
+    _profile(lake, [row])
+    got = eligibility(lake, ["P.US"], AS_OF, {})["P.US"]
+    assert got.checks["otc"].state == "unavailable" and got.ok
 
 
 def test_otc_and_security_type(make_lake):
@@ -58,12 +88,14 @@ def test_otc_and_security_type(make_lake):
                 "asset_class": "equity",
                 "exchange": "PINK",
                 "security_type": "common_stock",
+                "updated_at": datetime(2024, 1, 1),
             },
             {
                 "id": "F.US",
                 "asset_class": "equity",
                 "exchange": "NYSE ARCA",
                 "security_type": "etf",
+                "updated_at": datetime(2024, 1, 1),
             },
         ],
     )
@@ -86,9 +118,9 @@ def test_european_venues_and_turnover(make_lake):
     _profile(
         lake,
         [
-            {"id": "L.LSE", "asset_class": "equity", "currency": "GBX"},
-            {"id": "P.PA", "asset_class": "equity", "currency": "EUR"},
-            {"id": "U.AS", "asset_class": "equity", "currency": "USD"},
+            _common("L.LSE", currency="GBX"),
+            _common("P.PA", currency="EUR"),
+            _common("U.AS", currency="USD"),
         ],
     )
     names = ["L.LSE", "P.PA", "Z.SW", "U.AS"]
@@ -97,7 +129,8 @@ def test_european_venues_and_turnover(make_lake):
     assert got["L.LSE"].checks["eu_turnover"].value == pytest.approx(3e6)
     assert got["P.PA"].checks["eu_turnover"].state == "fail"
     assert got["Z.SW"].checks["venue"].state == "fail" and not got["Z.SW"].ok
-    assert got["U.AS"].checks["eu_turnover"].state == "unavailable" and got["U.AS"].ok
+    # no FX rate: unavailable, and missing turnover never earns a pass
+    assert got["U.AS"].checks["eu_turnover"].state == "unavailable" and not got["U.AS"].ok
     # an FX rate known after the decision is not used (P12)
     later = pd.DataFrame(
         [
@@ -124,8 +157,8 @@ def test_inherited_history_fails_r_4128_7(make_lake):
     _profile(
         lake,
         [
-            {"id": "M.US", "asset_class": "equity", "ipo_date": date(2025, 3, 3)},
-            {"id": "OLD.US", "asset_class": "equity", "ipo_date": date(1999, 1, 4)},
+            _common("M.US", ipo_date=date(2025, 3, 3)),
+            _common("OLD.US", ipo_date=date(1999, 1, 4)),
         ],
     )
     got = eligibility(lake, ["M.US", "OLD.US"], AS_OF, {})
@@ -168,5 +201,63 @@ def test_no_bar_after_the_decision_is_used(make_lake):
 
 
 def test_fails_soft():
+    """Never raises; with nothing known the name is watch only (R-1330-1)."""
     got = eligibility(object(), ["A.US"], AS_OF, {})
-    assert got["A.US"].ok is True
+    assert got["A.US"].ok is False
+    assert got["A.US"].evidence["status"] == "evidence incomplete"
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        {"ipo_date": date(2025, 3, 3)},
+        {"ipo_date": date(1999, 1, 4)},
+        {},
+        {"exchange": "PINK"},
+        {"security_type": "etf"},
+    ],
+)
+def test_the_series_gate_matches_eligibility_on_every_day(make_lake, profile):
+    """eligible_series gives the per-day eligibility verdict for each bar."""
+    from stonks.strategies.examples._swing_data import bar_cache, daily_bars
+    from stonks.strategies.examples._swing_universe import eligible_series
+
+    closes = np.concatenate([np.full(N - 60, 4.0), np.linspace(4.0, 9.0, 60)])
+    vols = np.where(np.arange(N) % 7 == 0, 40_000, 900_000)
+    lake = make_lake({})
+    lake.upsert_prices(frame("X.US", closes, volume=vols))
+    row = _common("X.US", **profile)
+    _profile(lake, [row])
+    bars = daily_bars(bar_cache(lake, None), "X.US", AS_OF, 400)
+    assert bars is not None
+    series = eligible_series("X.US", bars, {**row}, {})
+    assert series is not None
+    for i in range(len(bars) - 40, len(bars)):
+        day = pd.Timestamp(bars.stamps[i]).date()
+        want = eligibility(lake, ["X.US"], day, {})["X.US"].ok
+        assert bool(series[i]) == want, (i, day)
+
+
+def test_index_first_admits_outsiders_only_when_no_member_qualifies():
+    """R-326-1, R-328-1, per setup and day."""
+    from stonks.strategies.examples._swing_universe import index_first
+
+    entries = {"IN.US": "breakout", "OUT.US": "breakout", "SOLO.US": "daily_flag"}
+    kept, dropped = index_first(entries, {"IN.US"})
+    assert kept == {"IN.US", "SOLO.US"} and dropped == {"OUT.US"}
+    assert index_first(entries, None) == (set(entries), set())
+
+
+def test_index_union_is_point_in_time(make_lake):
+    from stonks.strategies.examples._swing_universe import index_union
+
+    lake = make_lake({})
+    params = {"index_first_universes": "sp500,nasdaq100"}
+    assert index_union(lake, AS_OF, params) is None
+
+    class Members:
+        def members_as_of(self, index_id, day):
+            assert day <= AS_OF
+            return {"sp500": ["A.US"], "nasdaq100": ["B.US"]}.get(index_id, [])
+
+    assert index_union(Members(), AS_OF, params) == {"A.US", "B.US"}

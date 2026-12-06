@@ -58,7 +58,7 @@ from stonks.strategies.examples._swing_types import (
     ScanInputs,
 )
 
-__all__ = ["BaseStructure", "Breakout", "rs_line_high"]
+__all__ = ["BaseStructure", "Breakout", "rs_line_high", "rs_line_leads", "template_gates"]
 
 _DRY_UP_BARS = 50
 _TEMPLATE_KEYS = (
@@ -92,6 +92,46 @@ def rs_line_high(
     pos = np.flatnonzero(keep)
     recent = rs[pos >= len(c) - 1 - base_bars]
     return bool(recent.max() >= rs.max())
+
+
+def template_gates(params: Mapping[str, Any]) -> bool:
+    """Whether the Trend Template (and its RS rank) gates breakouts: only
+    with ``require_trend_template`` and ``minervini_mode=combined``. The
+    playbook assesses Minervini separately (Src 26 Nov, 22 Nov, 3 Nov:
+    R-57-1, R-110-1, R-1154-1, R-2159-1); the 27 Sep combined shortlist
+    (R-2117-1) is the ``combined`` option."""
+    return bool(params["require_trend_template"]) and (
+        str(params.get("minervini_mode", "combined")) == "combined"
+    )
+
+
+def rs_line_leads(
+    close: np.ndarray,
+    high: np.ndarray,
+    other: np.ndarray | None,
+    b: int,
+    first: int,
+    base_bars: int,
+) -> bool | None:
+    """The RS line made a new 52 week high inside the base, after the
+    base's price pivot and before the breakout bar ``b`` (R-41-1, R-115-1:
+    RS leads price). ``None`` without ``other``."""
+    if other is None:
+        return None
+    start = max(first, b - base_bars)
+    if b - 1 <= start:
+        return None
+    pivot_bar = start + int(np.nanargmax(high[start:b]))
+    lo = max(first, b - WARM_BARS)
+    c = close[lo:b]
+    i = other[lo:b]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rs = np.where((i > 0) & ~np.isnan(c), c / i, np.nan)
+    upto = pivot_bar - lo + 1
+    before, after = rs[:upto], rs[upto:]
+    if np.isnan(before).all() or len(after) == 0 or np.isnan(after).all():
+        return False
+    return bool(np.nanmax(after) >= np.nanmax(before))
 
 
 class BaseStructure:
@@ -197,7 +237,7 @@ class Breakout(SwingSetup):
             contraction_low = lows[-1]
         elif not base.contracting:
             return None
-        if bool(p["require_trend_template"]):
+        if template_gates(p):
             result = trend_template(
                 pd.Series(bars.close[first : b + 1]),
                 pd.Series(bars.high[first : b + 1]),
@@ -283,6 +323,9 @@ class Breakout(SwingSetup):
         if bool(p["require_rs_high"]) and str(p["index_ticker"]) and not rs_index:
             return None
         rs_sector = rs_line_high(bars.close, inputs.sector_close, t, first, base_bars)
+        # R-41-1, R-115-1: the RS line leads when it made its high while
+        # price was still in the base, before the breakout bar
+        rs_leads = rs_line_leads(bars.close, bars.high, index, b, first, base_bars)
         raw = Raw(
             setup=self.id,
             family=self.family,
@@ -295,6 +338,7 @@ class Breakout(SwingSetup):
             leg_low=base.low,
             evidence={
                 "rs_line_high": rs_index,
+                "rs_line_leads": rs_leads,
                 "rs_line_high_sector": rs_sector,
                 "contractions": base.contractions,
                 "base_start": bars.stamps[max(0, b - base_bars)],

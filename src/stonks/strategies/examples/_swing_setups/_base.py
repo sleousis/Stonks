@@ -94,9 +94,11 @@ class TwoGenMemo:
     """A bounded memo for values keyed by the bars they read: a backtest
     asks again for the same bar on every later day while it stays in the
     window. When the current generation fills, it becomes the previous
-    one, so entries unused for a whole generation are dropped."""
+    one, so entries unused for a whole generation are dropped. A generation
+    holds a whole day's working set of a 500 name universe (each name asks
+    for a few dozen breakout bars a day), so a backtest keeps its hits."""
 
-    def __init__(self, size: int = 20_000) -> None:
+    def __init__(self, size: int = 150_000) -> None:
         self.size = size
         self.current: dict[bytes, Any] = {}
         self.previous: dict[bytes, Any] = {}

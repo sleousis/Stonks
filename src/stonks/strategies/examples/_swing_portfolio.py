@@ -21,9 +21,13 @@
   capped: the source says not to invent a fixed cap.
 
 :class:`RiskLedger` records the strategy's own buys and sells within one
-run (R-3006-1, R-3948-1). A fresh production instance has no realised
-history: :meth:`RiskLedger.realised_loss_this_month` is then ``None``, the
-check counts open risk only and says so in its note.
+run (R-3006-1, R-3948-1). A paper or live book loads a fresh instance each
+day, so it never has that record. With ``risk_memory=none`` (the default)
+every check reads only what both a backtest and a book know: the open
+risk to the current stops and today's equity. The realised-loss part of
+the monthly budget and the loss pause then report "unavailable" and never
+block, so the lab validates exactly what ships (P21). ``risk_memory=run``
+adds the in-run record; it acts in backtests only.
 """
 
 from __future__ import annotations
@@ -66,6 +70,16 @@ SPEC = Spec(
         "Consecutive losing trades that pause new entries; 0 disables it.",
     ),
     ("loss_pause_sessions", "int", 5, 5, (1, 30), "Sessions a loss pause lasts."),
+    (
+        "risk_memory",
+        "categorical",
+        "none",
+        "none",
+        ["none", "run"],
+        "none: the checks read only what a paper or live book also knows (open "
+        "risk, today's equity); run: also the in-run record of realised losses, "
+        "month-start equity and losing streaks (backtests only).",
+    ),
     (
         "max_per_sector",
         "int",
@@ -231,10 +245,11 @@ def portfolio_check(
     value: dict[str, Any] = {}
     bps = float(params.get("rr_cost_bps", 0.0))
     cap = float(SPEC.get(params, "monthly_risk_cap"))
+    memory = str(SPEC.get(params, "risk_memory")) == "run"
     if cap > 0:
-        start = ledger.month_start_equity(at, equity)
+        start = ledger.month_start_equity(at, equity) if memory else equity
         budget = cap * start
-        realised = ledger.realised_loss_this_month(at)
+        realised = ledger.realised_loss_this_month(at) if memory else None
         if realised is None:
             notes.append("realised losses unavailable: open risk only")
             realised = 0.0
@@ -247,7 +262,9 @@ def portfolio_check(
         if realised + open_risk + new > budget + 1e-9:
             return GateResult("fail", value, "over the monthly risk budget")
     after = int(SPEC.get(params, "loss_pause_after"))
-    if after > 0:
+    if after > 0 and not memory:
+        notes.append("loss history unavailable: no loss pause")
+    elif after > 0:
         count, last = ledger.consecutive_losses(at)
         value["consecutive_losses"] = count
         if count >= after and last is not None:

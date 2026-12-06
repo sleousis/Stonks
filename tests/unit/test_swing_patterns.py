@@ -117,3 +117,20 @@ def test_ichimoku_spans_are_displaced_and_causal():
     np.testing.assert_array_equal(cut["bull"], ic["bull"][:150])
     falling = sp.ichimoku(close[::-1] + 1, close[::-1] - 1, close[::-1])
     assert not falling["bull"].any()
+
+
+def test_the_trend_ema_does_not_depend_on_the_read_length():
+    """C8: the trend gate's EMA reads 4 spans of extra closes, so two
+    decisions that read different window lengths agree on a shared bar."""
+    import numpy as np
+
+    from stonks.strategies.examples._swing_setups._indicators import long_emas, warm_up_bars
+
+    rng = np.random.default_rng(3)
+    closes = 100 * np.exp(np.cumsum(rng.normal(0.0003, 0.02, 3000)))
+    span = 200
+    short_window, long_window = 432, 864
+    short = long_emas([closes[-(short_window + warm_up_bars(span)) :]], span, [short_window])[0]
+    longer = long_emas([closes[-(long_window + warm_up_bars(span)) :]], span, [long_window])[0]
+    shared = longer[-short_window:]
+    assert np.max(np.abs(short / shared - 1)) < 5e-4

@@ -21,6 +21,8 @@ from tests.unit._swing_lake import AS_OF, N, lake_factory
 
 EMPTY = SectorView(leaders=(), ticker_etf={}, proxied=frozenset(), etf_returns={})
 PLAYBOOK: dict = {}
+#: The in-run record of realised losses (backtests only).
+RUN: dict = {"risk_memory": "run"}
 
 
 @pytest.fixture
@@ -71,13 +73,9 @@ def test_monthly_budget_counts_losses_open_risk_and_the_new_trade():
     held = {"H.US": _held(50.0, 40.0)}
     positions = {"H.US": 200.0}  # 2,000 open risk
     # budget 6,000: 2,000 + 2,000 + 400 x 5 = 6,000 fits exactly
-    ok = portfolio_check(
-        _plan(), 400, held, ledger, 100_000, at, PLAYBOOK, EMPTY, positions=positions
-    )
+    ok = portfolio_check(_plan(), 400, held, ledger, 100_000, at, RUN, EMPTY, positions=positions)
     assert ok.state == "pass"
-    over = portfolio_check(
-        _plan(), 401, held, ledger, 100_000, at, PLAYBOOK, EMPTY, positions=positions
-    )
+    over = portfolio_check(_plan(), 401, held, ledger, 100_000, at, RUN, EMPTY, positions=positions)
     assert over.state == "fail" and "monthly" in over.note
 
 
@@ -88,16 +86,28 @@ def test_profits_do_not_erase_losses_and_a_used_budget_pauses_the_month():
     ledger.record_sell("L.US", 600, 90.0, date(2025, 6, 4))  # 6,000 loss
     ledger.record_buy("W.US", 100, 100.0, 90.0, date(2025, 6, 4))
     ledger.record_sell("W.US", 100, 200.0, date(2025, 6, 6))  # 10,000 profit
-    got = portfolio_check(_plan(), 1, {}, ledger, 104_000, date(2025, 6, 9), PLAYBOOK, EMPTY)
+    got = portfolio_check(_plan(), 1, {}, ledger, 104_000, date(2025, 6, 9), RUN, EMPTY)
     assert got.state == "fail" and "paused this month" in got.note
     # a new month resets the budget
-    july = portfolio_check(_plan(), 1, {}, ledger, 104_000, date(2025, 7, 1), PLAYBOOK, EMPTY)
+    july = portfolio_check(_plan(), 1, {}, ledger, 104_000, date(2025, 7, 1), RUN, EMPTY)
     assert july.state == "pass"
 
 
 def test_a_fresh_instance_counts_open_risk_only():
     ledger = RiskLedger()
     got = portfolio_check(_plan(), 10, {}, ledger, 100_000, AS_OF, PLAYBOOK, EMPTY)
+    assert got.state == "pass"
+    assert "unavailable" in got.note
+
+
+def test_by_default_the_checks_read_only_what_a_book_knows():
+    """P21: a paper or live book loads a fresh instance each day, so the
+    default never uses the in-run record; the backtest checks the same."""
+    ledger = RiskLedger()
+    for d in (date(2025, 6, 2), date(2025, 6, 3), date(2025, 6, 4)):
+        ledger.record_buy("A.US", 600, 100.0, 90.0, d)
+        ledger.record_sell("A.US", 600, 90.0, d)  # 6,000 lost each time
+    got = portfolio_check(_plan(), 1, {}, ledger, 1e5, date(2025, 6, 6), PLAYBOOK, EMPTY)
     assert got.state == "pass"
     assert "unavailable" in got.note
 
@@ -109,7 +119,7 @@ def test_loss_pause_after_three_losses():
     for d in days:
         ledger.record_buy("A.US", 1, 100.0, 99.0, d)
         ledger.record_sell("A.US", 1, 99.0, d)
-    params = {"monthly_risk_cap": 0.0}
+    params = {"monthly_risk_cap": 0.0, **RUN}
     paused = portfolio_check(_plan(), 1, {}, ledger, 1e5, date(2025, 6, 6), params, EMPTY)
     assert paused.state == "fail" and "pause" in paused.note
     later = portfolio_check(_plan(), 1, {}, ledger, 1e5, date(2025, 6, 11), params, EMPTY)

@@ -18,7 +18,7 @@ def make_lake(tmp_path):
     yield from lake_factory(tmp_path)
 
 
-def _trade(ticker, day, code, owner, known, shares=100.0, price=10.0, link=""):
+def _trade(ticker, day, code, owner, known, shares=100.0, price=10.0, link="", after=None):
     return {
         "ticker": ticker,
         "transaction_date": day,
@@ -29,7 +29,7 @@ def _trade(ticker, day, code, owner, known, shares=100.0, price=10.0, link=""):
         "owner_title": None,
         "transaction_code": code,
         "acquired_disposed": "A" if code == "P" else "D",
-        "post_transaction_amount": None,
+        "post_transaction_amount": after,
         "shares": shares,
         "price": price,
         "value": shares * price,
@@ -59,19 +59,31 @@ def test_insider_buyers_cluster_and_amendments(make_lake):
         ],
     )
     got = ownership(lake, ["A.US"], AS_OF, {})["A.US"]
-    assert got["insider_buyers"] == 3
+    assert got["declared_buyers"] == 3
+    assert got["open_market"] == "unconfirmed"  # code P alone does not confirm it (R-33-1)
     assert got["insider_cluster"] == 3
-    assert got["material_sales"] is False
+    assert got["sellers"] == 0
     assert got["status"] == "available"
     # through a point-in-time view the same
-    assert ownership(view(lake, AS_OF), ["A.US"], AS_OF, {})["A.US"]["insider_buyers"] == 3
+    assert ownership(view(lake, AS_OF), ["A.US"], AS_OF, {})["A.US"]["declared_buyers"] == 3
 
 
-def test_material_sales_are_flagged(make_lake):
+def test_size_is_judged_against_the_owner_holding_not_a_universal_threshold(make_lake):
+    """R-1050-1: no invented dollar threshold; the share of the holding."""
     lake = make_lake({})
     k = datetime(2025, 6, 10, 21)
-    _insiders(lake, [_trade("S.US", date(2025, 6, 2), "S", "Ann", k, shares=200_000.0, price=10.0)])
-    assert ownership(lake, ["S.US"], AS_OF, {})["S.US"]["material_sales"] is True
+    _insiders(
+        lake,
+        [
+            _trade("S.US", date(2025, 6, 2), "S", "Ann", k, shares=200_000.0, after=600_000.0),
+            _trade("S.US", date(2025, 6, 3), "P", "Bob", k, shares=1_000.0, after=4_000.0),
+        ],
+    )
+    got = ownership(lake, ["S.US"], AS_OF, {})["S.US"]
+    assert "material_sales" not in got
+    assert got["sellers"] == 1
+    assert got["sale_holding_share"] == pytest.approx(0.25)
+    assert got["purchase_holding_share"] == pytest.approx(0.25)
 
 
 def _holding(filer, period, known, amount, acc):

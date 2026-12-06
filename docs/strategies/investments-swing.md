@@ -18,10 +18,12 @@ The strategy turns the testable rules of the owner's trading playbook (`INVESTME
 | `playbook` (default) | Every rule the playbook makes a rule is on. Supplementary material from other authors is built but off. |
 | `classic` | Every rule added by the full playbook extension is off. The strategy behaves exactly as it did before (three setups, close-based stop, market orders). |
 
-A value you set by hand wins over the preset, with one exception. Tuners and forms fill every parameter with its spec default, so a value equal to the spec default counts as unset and takes the preset's value. In practice:
+The spec defaults are the playbook values, so the form shows what really runs.
 
-- Under `classic`, a new parameter at its playbook default takes its classic value. To combine classic with one playbook rule, use `playbook` and switch the others off, or give a value that differs from both (for example `max_entry_pct` 0.03).
-- The spec keeps the old defaults of `setups`, `require_rs_high` and `band_tolerance`. The `playbook` preset sets them to the playbook values, so under `playbook` the RS line high gate cannot be turned back on (use `classic` for it).
+- Under `playbook`, a value you set always wins. Every new rule can be switched off on its own, and the old three setups or the RS line high gate can be chosen again.
+- `classic` means the strategy as it was. It forces every parameter the extension added to its classic value, whatever the set holds. To run some new rules and not others, use `playbook` and switch the others off.
+- Under `classic`, `setups`, `require_rs_high` and `band_tolerance` take their old values when the set leaves them out or holds their playbook value (tuners fill every name with its spec default). Any other value you give them is kept.
+- The lab tunes the same 8 parameters as before the extension, so a search does not grow (P2, P4).
 
 ### Two engines
 
@@ -53,7 +55,7 @@ flowchart LR
   A --> O[decide: monthly budget, loss pause, risk sizing, limit buy at max entry]
 ```
 
-Everything reads only data known at the decision (P12). Bars are those complete at the session cutoff. Statements, insiders and 13F use `known_at`. A missing table or series is `unavailable`: it adds nothing to a score and never passes or fails a gate (R-1330-1, R-3005-1).
+Everything reads only data known at the decision (P12). Bars are those complete at the session cutoff. Statements, insiders and 13F use `known_at`. Missing facts never earn a pass (R-1330-1): a missing hard universe fact (price, volume, dollar volume, EU turnover, security type) blocks the entry and the name stays watch only, "evidence incomplete". Missing ranking evidence (fundamentals, insiders, sectors) is `unavailable` and adds nothing.
 
 ## Setups
 
@@ -63,11 +65,11 @@ Everything reads only data known at the decision (P12). Bars are those complete 
 
 | Setup | Family | The rule in short |
 |---|---|---|
-| `breakout` | breakout | Trend Template (2017 edition), a base whose contractions shrink between real swing pivots (2 to 5 of them, the last at most 8% deep, R-109-1), volume drying up, then a completed close above the pivot on 1.5 times the 20-session mean volume. Day 1 or day 2 (R-2115-1), a late volume confirmation inside that window (R-86-1). The RS line high ranks, it does not gate (R-41-1). |
-| `range_breakout` | breakout | A tight range touched at both edges, then a close above it on volume, with the same entry discipline. A pierce that closes back inside never counts. |
-| `oversold_rebound` | rebound | The 6 Nov scan rules (R-4128-4): a correction over 63 sessions, KDJ J under zero on the bar or the one before and turning up, close at or under the middle band, a rising close, and a stabilising bar (R-1176-1, R-1178-1). Then a close above the gate bar's high. The target exits all. |
+| `breakout` | breakout | A base whose contractions shrink between real swing pivots (2 to 5 of them, the last at most 8% deep, R-109-1), volume drying up, then a completed close above the pivot on 1.5 times the 20-session mean volume. Day 1 or day 2 (R-2115-1), a late volume confirmation inside that window (R-86-1). The RS line high ranks, it does not gate (R-41-1); `rs_line_leads` records whether it made its high inside the base, before price broke out. Minervini's Trend Template is a separate assessment that ranks (`minervini_mode=separate`, R-57-1, R-1154-1); `combined` makes it a gate again. |
+| `range_breakout` | breakout | A tight range touched at both edges, then a close above it on volume, with the same entry discipline. A pierce that closes back inside never counts. A slide back under the range's middle cancels the opportunity and flags a held position for review, never an exit on its own (R-1138-1). |
+| `oversold_rebound` | rebound | A correction over 63 sessions, the current KDJ J under zero and above the previous J (the strict 10 Nov and 26 Nov gate, R-1168-1, R-1080-1), close at or under the middle band, a rising close, and a stabilising bar (R-1176-1, R-1178-1). Then a close above the gate bar's high. A negative J followed by a positive one is a later-stage recovery, not a gate. Volume at the low and on the rebound day is recorded (R-87-1). The target exits all; a close under the prior day's low in the first two sessions exits (R-1179-1). |
 | `pivot_retest` | retest | After a confirmed breakout, a pullback to the pivot on light volume within 3 sessions, then a close above the prior high on volume, still inside the original buy zone (R-1132-1, R-4004-5). The retest is optional: a valid day 1 entry never waits for it. |
-| `daily_flag` | trend | A 20% to 40% thrust in 3 to 5 sessions, stacked EMAs, a tight 2 to 3 session flag on light volume, then a close above the flag on volume (R-160-1, R-162-1). |
+| `daily_flag` | trend | A 20% to 40% thrust in 3 to 5 sessions, stacked EMAs, a tight 2 to 3 session flag on light volume, then a close above the flag on volume (R-160-1, R-162-1). Its own plan sells 1/3 at 3R and trails the rest under EMA10 (R-163-1). |
 
 ### Built but off
 
@@ -77,8 +79,8 @@ Add the id to `setups` to turn one on. These setups come from supplementary auth
 
 ## Entry discipline (every setup)
 
-- **Maximum entry** (C6, R-4004-1). `max_entry = min(pivot * (1 + max_entry_pct), (target + k * stop) / (k + 1))` with `k = min_rr`. A trigger close above it is "extended" and does not trigger.
-- **Close location** (R-4004-3). Breakout and retest bars close in at least the upper half of the day's range (`min_close_location` 0.5, assumption).
+- **Maximum entry** (C6, R-4004-1, R-1633-1). `max_entry = min(pivot * (1 + max_entry_pct), (target + k * stop) / (k + 1))` with `k = min_rr`. The pivot plus 5% is the source's outer reference; the stop and target room usually sets the lower maximum, and range breakouts have no fixed percentage (R-1130-1). A trigger close above it is "extended" and does not trigger.
+- **Close location** (R-4004-3). Breakout and retest bars close in at least the upper half of the day's range (`min_close_location` 0.5). This is an assumption: the source asks for a strong close and quotes the book's upper quarter only as a clue (R-972-1).
 - **Trend gate** (R-3233-1). Setups other than rebounds and reversals need a close above the 200-day EMA.
 - **Reward to risk after costs** (R-2159-1, R-55-1). `(target - max_entry - c) / (max_entry - stop + c) >= min_rr`, where `c` is `rr_cost_bps` (10 per side, assumption) of the round trip. Under 2R fails. 3R or more ranks higher.
 - **Targets** (R-1142-1, R-1893-1). The measured move, capped at the nearest overhead swing high. A target beyond it counts only in price discovery.
@@ -88,26 +90,30 @@ Add the id to `setups` to turn one on. These setups come from supplementary auth
 
 On every completed bar of a held position, in this order:
 
-1. Fill check: an open above the maximum entry closes the position ("extended, no chase", C7).
+1. Fill check: the buy is a limit at the maximum entry, modelled as sent (C7). An open at or under it fills at the open. An open above it fills at the limit when the low comes back to it, and otherwise the order never fills ("extended, no chase"): no trade is recorded. A fill model that ignores limits can still buy such a gap; the strategy then sells it the next session.
 2. Stop: the low touches the stop (`stop_trigger=intraday`), the exit fills at the next open, so a gap is modelled (R-534-1).
-3. Rebound target exits everything.
+3. Rebound target exits everything. A rebound that closes under the prior day's low in its first two sessions has failed (R-1179-1).
 4. Max hold (`max_hold_bars`, 60).
 5. Earnings: sell so the fill lands before the report's reaction session (`earnings_hold=exit`, R-1768-1).
 6. Impulse turns red, for Elder setups only.
-7. Partial sale at the first target, once.
+7. Partial sale, once. The source makes it optional and says not to invent a universal share (R-1282-1). So only a setup whose own plan names a share sells part: the daily flag sells 1/3 at 3R. Every other setup sells nothing at its first target, and the trail starts there (`partial_policy=setup`). `classic` sells `partial_fraction` at the first target for every setup.
 8. Breakeven (off by default).
-9. Trail: the 21-day EMA after the partial, or once up 1R for breakouts and retests. A stop only moves up. Never widened.
+9. Trail: the 21-day EMA (EMA10 for the daily flag) after the partial or the first target, or once up 1R for breakouts and retests. A stop only moves up. Never widened.
 10. Failed breakout: a close back under the pivot on volume above its mean.
 11. Time stop: 10 sessions at or under the entry.
+
+Review flags never exit: a KDJ high cross, a new high on low volume, churn near the target, a close under EMA8, an exhaustion bar, and a range breakout back under its middle.
 
 ## Market, sizing and risk
 
 - **Market exposure** (R-8-1, R-16-1, R-2995-1). The old three regimes (uptrend, mixed, correction) stay. On top, an evidence score (index trend, breadth, new highs minus new lows, leaders holding, failed breakouts, width, Nasdaq, VIX trend, rates, dollar and credit) sets an exposure level on a 0.25 grid. It falls at once and rises one step per 5 sessions.
-- **VIX** (R-1022-1). Rising stress (VIX over 20 and up over 5 sessions) halves risk. A VIX of 30 is reported only.
+- **VIX** (R-1022-1, R-1023-1). Rising stress (VIX over 20 and up over 5 sessions) is negative exposure evidence and is reported. No fixed cut: the source says not to invent fixed percentages (`stress_mult` 1; a lower value is an owner choice). A VIX of 30 is reported only.
 - **Sectors** (R-7-2). The top three sector ETFs rank first. Others are labelled "outside the 3 leading sectors" and kept. While sector labels are missing, a stock maps to the ETF its returns follow most (a labelled proxy).
-- **Sizing** (R-2998-1). Risk 1% of the lower of month-start and current equity per trade, never over 2%, after costs. At most 20% of equity and 2% of the 20-day dollar volume per position.
-- **Monthly budget** (R-3000-1). Realised losses this month, plus open risk to stops, plus the new risk stay under 6% of month-start equity.
-- **Loss pause** (R-3162-1). After 3 losing trades in a row, no new entries for 5 sessions (assumption for the length).
+- **Universe** (R-4128-1, R-1769-1). US names need $5, 100,000 shares and $3m of mean daily turnover; European names one of five venues and GBP 2.5m or EUR 3m. Common stock only. A US scan starts from the union of the stored S&P 500, Nasdaq-100, Dow 30 and Russell 2000 members: a name outside them is admitted for a setup only when no member qualifies for that setup on the day (`index_first`, R-326-1, R-328-1). Today's exchange is not known for a past day, so the OTC check counts only from the day the profile was written (P12).
+- **Sizing** (R-2998-1, R-554-1). Risk 1% of today's equity per trade, never over 2%, after costs. At most 20% of equity and 2% of the 20-day dollar volume per position. `equity_ref=month_min` is a stricter option.
+- **Monthly budget** (R-3000-1). Open risk to stops plus the new risk stay under 6% of equity. A paper or live book loads a fresh strategy each day and has no record of the month's realised losses, so by default the backtest does not use one either (`risk_memory=none`, P21). `risk_memory=run` adds the in-run record of realised losses, month-start equity and losing streaks; it acts in backtests only.
+- **Loss pause** (R-3162-1). After 3 losing trades in a row, no new entries for 5 sessions (assumption for the length). It needs the trade record, so it acts only with `risk_memory=run`.
+- **Insiders** (R-33-1, R-1050-1). Form 4 code P is a declared purchase: open-market execution stays "unconfirmed". Size is judged against the insider's holding, never a universal dollar threshold.
 - **Orders.** Buys are limit orders at the maximum entry (R-553-1). Each carries its setup, plan, gate states, four verdicts and evidence in `decision_context` (R-1641-1, R-1154-1).
 
 ## Resolved conflicts
@@ -121,25 +127,30 @@ When two rules disagree, a protective stop wins first, then the owner's latest d
 | C3 | Late volume | none | next session can confirm | R-86-1, R-112-1 |
 | C4 | Day 1-2 window | trigger bar only | day 2 can trigger | R-2115-1, R-4004-4 |
 | C5 | Retest entry | none | `pivot_retest` on | R-1132-1, R-4004-5 |
-| C6 | Maximum entry | 5% over the pivot | 2% and the 2R price | R-4004-1, R-1633-1 |
-| C7 | Fill above the maximum | fills anyway | limit buy, exit if the open is above | R-1851-1, R-3003-1 |
+| C6 | Maximum entry | the trigger close | 5% over the pivot (outer reference) and the 2R price | R-4004-1, R-1633-1 |
+| C7 | Fill above the maximum | fills anyway | limit buy at the maximum, modelled as sent | R-1851-1, R-3003-1, R-553-1 |
 | C8 | Stop trigger | close | intraday low, next open | R-534-1, R-4004-6 |
 | C9 | Target | measured move | capped at resistance | R-1142-1, R-1893-1 |
 | C10 | 3R preference | none | ranking bonus | R-2159-1 |
 | C11 | Costs in R | none | 10 bps per side | R-55-1, R-2997-1 |
 | C12 | Strong close | none | upper half of the range | R-4004-3 |
-| C13 | Rebound gate | 60 sessions, +1% band | 63 sessions, at or under the middle band | R-4128-4 |
+| C13 | Rebound gate | 60 sessions, +1% band | 63 sessions, at or under the middle band, current J under zero | R-4128-4, R-1168-1 |
 | C14 | Top three sectors | bonus | bonus plus a sector-relative leg | R-7-2 over R-4128-5 |
-| C15 | VIX | over 30 halves risk | rising stress halves risk | R-1022-1 |
+| C15 | VIX | over 30 halves risk | rising stress is exposure evidence, no fixed cut | R-1022-1, R-1023-1 |
 | C16 | Regime | switches at once | plus a gradual exposure layer | R-16-1 |
 | C17 | Earnings while held | held | sold before the reaction | R-1768-1, R-3763-1 |
 | C18 | Entry on a report reaction day | allowed | waits a session | R-4004-9 |
-| C19 | Trend Template | gate | gate for breakouts, each condition reported | R-2117-1 |
+| C19 | Trend Template | gate for breakouts | a separate assessment that ranks, each condition reported | R-57-1, R-1154-1 over R-2117-1 |
 | C20 | Under the 200-day EMA | allowed | refused for non-rebound setups | R-3233-1 |
 | C21 | Largest position | 20% | 20% | R-3781-1 |
-| C22 | Monthly risk | none | 6% ceiling | R-3000-1 |
+| C22 | Monthly risk | none | 6% ceiling on open and new risk | R-3000-1 |
 | C23 | Time stop | 10 sessions | 10 sessions | R-1899-1 |
 | C24 | Minimum R | 2.0 | 2.0 plus the 3R bonus | R-2159-1 |
+| C25 | Partial sale | half at the first target | only a setup's own plan (flag 1/3 at 3R) | R-1282-1, R-163-1 |
+| C26 | Sizing equity | today's | today's | R-554-1 |
+| C27 | Missing hard facts | pass | block, watch only | R-1330-1 |
+| C28 | Index members first | no | yes, per setup and day | R-326-1, R-328-1 |
+| C29 | Failed rebound | held | exits under the prior low in 2 sessions | R-1179-1 |
 
 The Elder 2% and 6%: notes from 7 Nov call them attributions, later standing sections keep them as ceilings. A ceiling never adds risk and the owner's 1% per trade is under 2%, so both readings give the same result: 1% per trade and a 6% monthly ceiling.
 
@@ -149,17 +160,22 @@ Not built, because the playbook rules them out: 5% or 3-day confirmation filters
 
 The live lake has daily bars, SPY, VIX, the 11 SPDR sector ETFs, TLT, UUP, HYG, GLD, RSP, QQQ, S&P 500 members and part of the insider and 13F data. It has no statements, earnings calendar, news or options yet. So fundamentals, earnings and catalyst rules run but stay `unavailable` until the backfill loads those tables. Sector mapping uses the correlation proxy while sector labels are empty.
 
+Two known limits of the data:
+
+- **Earnings dates.** The calendar has no `known_at` history, so a backtest reads the latest stored report date for each past report, also for the sell-before-earnings exit and the reaction-day wait. Report dates are announced weeks ahead and rarely move, so the effect is small, but it is an assumption.
+- **Profiles.** Exchange and security type are today's values. Security type is treated as fixed. The exchange counts only from the day its profile row was written, so a name that later moved to OTC is not removed from the past.
+
 ## Speed
 
 One S&P 500 backtest with the playbook defaults should take at most 1.5 times the classic time. `tests/unit/test_investments_swing_speed.py` is a coarse guard on the golden lake (at most 2 times).
 
 ## Parameters
 
-Every parameter, its playbook default and its classic value. "same" means the classic value equals the default. Ten are tuned by the lab; the rest keep their values unless set by hand, so a search stays small enough for the deflated Sharpe to correct.
+Every parameter, its playbook default and its classic value. "same" means the classic value equals the default. Eight are tuned by the lab, as before the extension; the rest keep their values unless set by hand, so a search stays small enough for the deflated Sharpe to correct.
 
 | Name | Playbook default | Classic | Tuned | What it does |
 |---|---|---|---|---|
-| `setups` | `breakout,range_breakout,oversold_rebound,pivot_retest,daily_flag` | `breakout,range_breakout,oversold_rebound` |  | Comma list of the setups to run; the playbook preset adds pivot_retest and daily_flag (docs/strategies/investments-swing.md). |
+| `setups` | `breakout,range_breakout,oversold_rebound,pivot_retest,daily_flag` | `breakout,range_breakout,oversold_rebound` |  | Comma list of the setups to run (docs/strategies/investments-swing.md); the classic preset runs breakout,range_breakout,oversold_rebound. |
 | `universe` | `""` | same |  | Comma-separated tickers ranked together; empty = the lake's. |
 | `index_ticker` | `SPY.US` | same |  | Index for the RS line and the market regime; empty disables both. |
 | `vix_ticker` | `VIX.INDX` | same |  | Volatility index that halves risk above vix_stress; empty disables it. |
@@ -174,14 +190,14 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 | `vol_mult` | `1.5` | same | yes | Signal volume over its recent mean. |
 | `vol_window` | `20` | same |  | Sessions in the volume mean. |
 | `max_extension` | `0.05` | same | yes | Highest close above the pivot or range top. |
-| `require_rs_high` | `False` | `True` |  | Breakouts need the RS line at its high; the playbook preset turns it off so the high only ranks (R-41-1). |
+| `require_rs_high` | `False` | `True` |  | Breakouts need the RS line at its high; off, the high only ranks (R-41-1). The classic preset turns it on. |
 | `range_bars` | `20` | same | yes | Sessions in the range. |
 | `max_range_height` | `0.15` | same |  | Tallest range over its bottom. |
 | `min_touches` | `2` | same |  | Sessions touching each boundary. |
 | `touch_tolerance` | `0.02` | same |  | How near a touch must come. |
 | `stop_atr_mult` | `1.5` | same |  | Range stop in ATRs under the top. |
 | `min_correction` | `0.1` | same | yes | Least drop from the 60 day high. |
-| `band_tolerance` | `0.0` | `0.01` |  | How far over the middle band the rebound gate may close; the playbook preset uses 0 (R-4128-4). |
+| `band_tolerance` | `0.0` | `0.01` |  | How far over the middle band the rebound gate may close (R-4128-4); the classic preset uses 0.01. |
 | `trigger_window` | `3` | same |  | Sessions after the gate bar to trigger. |
 | `stop_lookback` | `5` | same |  | Sessions whose lowest low is the stop. |
 | `min_rr` | `2.0` | same | yes | Least reward over risk to enter. |
@@ -202,8 +218,8 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 | `max_positions` | `8` | same |  | Most open positions. |
 | `entry_window` | `2` | `1` |  | Sessions from the initial breakout that may trigger (1 = that session only). |
 | `late_volume` | `True` | `False` |  | A breakout close without volume can be confirmed by a later session in the window. |
-| `max_entry_pct` | `0.02` | `0.0` | yes | Highest fill over the pivot; 0 keeps the classic close check. |
-| `min_close_location` | `0.5` | `0.0` | yes | Least close location in the day's range for breakout triggers. |
+| `max_entry_pct` | `0.05` | `0.0` |  | Outer reference over the pivot (5%, R-1633-1); the stop and target room usually sets a lower maximum. 0 keeps the classic close check. |
+| `min_close_location` | `0.5` | `0.0` |  | Least close location in the day's range for breakout triggers (an assumption: the source gives no number). |
 | `early_close_rule` | `True` | `False` |  | A trigger on an exchange early-close session never counts as volume confirmed. |
 | `rr_cost_bps` | `10.0` | `0.0` |  | Cost per side in the reward over risk. |
 | `trend_gate_ema` | `200` | `0` |  | Non-rebound setups need a close above this EMA; 0 disables it. |
@@ -220,11 +236,13 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 | `partial_r` | `2.0` | same |  | R multiple of the partial sale option. |
 | `trail_mode` | `ema` | same |  | How the stop trails: the EMA close, higher swing lows, or the prior day's low. |
 | `allow_adds` | `False` | same |  | Add on a fresh retest or flag while up 1R. |
+| `partial_policy` | `setup` | `all` |  | setup: only a setup whose plan names a share sells part (daily flag 1/3 at 3R); all: every setup sells partial_fraction at its first target. |
+| `rebound_fail_exit` | `True` | `False` |  | A rebound closing under the prior day's low in its first two sessions exits. |
 | `vcp_mode` | `swings` | `thirds` |  | Base contractions from swing pivots, or three fixed thirds (classic). |
 | `vcp_min_contractions` | `2` | same |  | Fewest contractions in a VCP. |
 | `vcp_max_contractions` | `5` | same |  | Most contractions in a VCP. |
 | `correction_bars` | `63` | `60` |  | Sessions whose high the correction is measured from. |
-| `rebound_j_prior` | `True` | `False` |  | J under zero on the gate bar or the one before it. |
+| `rebound_j_prior` | `False` | same |  | Also gate on J under zero the bar before (a later-stage recovery; off). |
 | `rebound_rising_close` | `True` | `False` |  | The gate bar closes up. |
 | `rebound_stabilize` | `True` | `False` |  | The gate bar shows stabilisation: K up, no lower low, no heavy down close. |
 | `retest_window` | `3` | same |  | Sessions after the breakout for a retest. |
@@ -250,12 +268,14 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 | `vix_mode` | `trend` | `level` |  | trend: rising VIX stress scales risk; level: a close over vix_stress halves it. |
 | `vix_elevated` | `20.0` | same |  | VIX zone edge for elevated stress. |
 | `vix_trend_bars` | `5` | same |  | Sessions for the VIX trend. |
-| `stress_mult` | `0.5` | same |  | Risk multiplier under rising VIX stress. |
+| `stress_mult` | `1.0` | `0.5` |  | Risk multiplier under rising VIX stress; 1 (the default) cuts nothing: the source invents no fixed cut, and the VIX item already lowers exposure. |
 | `cross_market` | `True` | `False` |  | Read rates, dollar and credit ETFs as exposure evidence. |
 | `sector_source` | `auto` | `labels` |  | auto: labels, else the ETF whose returns correlate most (a proxy). |
 | `sector_mode` | `rank` | same |  | rank: top three sectors are a priority; gate: only the top three may enter. |
 | `sector_gate_exempt` | `""` | same |  | Comma list of tickers the sector gate never blocks. |
 | `universe_gates` | `True` | `False` |  | Exclude OTC, thin, sub-$5, non-common and inherited-history names. |
+| `index_first` | `True` | `False` |  | Admit a non-index name for a setup only when no index member qualifies for it that day (R-326-1, R-328-1). |
+| `index_first_universes` | `sp500,nasdaq100,dow_jones_industrial,russell2000` | same |  | Stored index universes whose union comes first. |
 | `min_price` | `5.0` | same |  | Least close for a US name. |
 | `min_avg_volume` | `100000.0` | same |  | Least 20 session mean volume (shares). |
 | `min_dollar_volume` | `3000000.0` | same |  | Least 20 session mean dollar turnover. |
@@ -263,16 +283,17 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 | `runway_gate` | `True` | `False` |  | A small cap whose cash runs out before its next catalyst is watch-only. |
 | `catalyst_mode` | `rank` | `off` |  | rank: catalyst status ranks; gate: needs a triggered or upcoming one; off. |
 | `earnings_wait` | `True` | `False` |  | An entry on an earnings reaction day waits a session. |
-| `equity_ref` | `month_min` | `current` |  | Size on the lower of month-start and current equity, or on current equity. |
+| `equity_ref` | `current` | same |  | Size on today's equity (R-554-1), or on the lower of month-start and today's (stricter; backtests only, see risk_memory). |
 | `max_trade_risk` | `0.02` | same |  | Ceiling on the risk of one trade (Elder's 2%, never routine risk). |
 | `liquidity_cap` | `0.02` | `0.0` |  | Most of the 20 day dollar volume one entry may buy; 0 disables it. |
 | `monthly_risk_cap` | `0.06` | `0.0` |  | Monthly risk ceiling over month-start equity (Elder 6%); 0 disables it. |
 | `loss_pause_after` | `3` | `0` |  | Consecutive losing trades that pause new entries; 0 disables it. |
 | `loss_pause_sessions` | `5` | same |  | Sessions a loss pause lasts. |
+| `risk_memory` | `none` | same |  | none: the checks read only what a paper or live book also knows (open risk, today's equity); run: also the in-run record of realised losses, month-start equity and losing streaks (backtests only). |
 | `max_per_sector` | `0` | same |  | Most positions per sector ETF; 0 disables it. |
 | `rank_mode` | `playbook` | `classic` |  | playbook: capped evidence families; classic: RS rank plus two bonuses. |
 | `report_evidence` | `True` | `False` |  | Put verdicts, statuses and evidence in each order's decision context. |
-| `minervini_mode` | `combined` | same |  | combined: the Trend Template gates breakouts; separate: it only ranks. |
+| `minervini_mode` | `separate` | `combined` |  | separate: Minervini is its own assessment and only ranks; combined: the Trend Template and the RS rank gate breakouts (classic). |
 | `minervini_edition` | `2017` | same |  | Trend Template edition: 2017 (25% over the low) or 2013 (30%). |
 | `rule_preset` | `playbook` | `classic` |  | playbook runs every playbook rule; classic switches the full playbook rules off and behaves as before the extension. |
 
@@ -326,10 +347,10 @@ Each rule id of the playbook appears once: under the code that implements it, or
 | `C/_swing_ownership.py` | on (rank) / classic insider bonus only | data (EDGAR Form 4 and 13F, partly loaded) | R-27-1, R-33-1, R-146-1, R-1044-1 (Form 144 left out: not ingested), R-1050-1 (10b5-1 flag left out), R-1052-1, R-1391-1, R-1449-1, R-1478-1, R-1620-1, R-1673-1, R-1919-1, R-1936-1, R-1937-1, R-1938-1, R-1939-1, R-1940-1, R-1941-1, R-2083-1, R-2091-1, R-3203-1, R-3294-1, R-3833-1, R-4359-1 |
 | `C/_swing_events.py` | on (`earnings_hold=exit`, `earnings_wait`, `catalyst_mode=rank`) / blackout only | data (earnings calendar); early closes now; index inclusion now | R-19-1, R-229-1 (macro event flag stays unavailable until `economic_events` loads), R-320-1, R-1100-1, R-1102-1, R-1106-1, R-1240-1, R-1617-1, R-1636-1, R-1725-1, R-1768-1, R-1854-1, R-1921-1, R-2028-1, R-2043-1, R-2045-1, R-2119-1, R-3236-1, R-3459-1, R-3460-1, R-3504-1, R-3585-1, R-3709-1, R-3763-1, R-4004-9, R-4032-1 |
 | `C/_swing_universe.py` | on (`universe_gates`) / off | now (EU FX turnover: data) | R-95-1, R-326-1, R-328-1, R-714-1, R-781-1, R-971-1, R-974-1, R-1096-1, R-1160-1, R-1756-1, R-1769-1, R-2776-1, R-3233-1, R-3400-1, R-3949-1, R-4128-1, R-4128-2, R-4128-3, R-4128-7 |
-| `C/_swing_sizing.py` | on (`equity_ref=month_min`, costs, `liquidity_cap`) / `position_shares` | now | R-111-1, R-554-1, R-558-1, R-677-1, R-795-1, R-816-1, R-843-1, R-876-1, R-896-1, R-958-1, R-1144-1, R-1310-1, R-1634-1, R-1637-1, R-1721-1, R-1767-1, R-1808-1, R-1849-1, R-1895-1, R-2481-1, R-2922-1, R-2926-1, R-2998-1, R-3003-1, R-3006-1 (in-run ledger), R-3204-1, R-3402-1, R-3418-1, R-3424-1, R-3654-1, R-3680-1, R-3781-1, R-3911-1, R-3948-1 (in-run ledger), R-3970-1, R-4411-1, R-4455-1 |
-| `C/_swing_portfolio.py` | on (`monthly_risk_cap` 0.06, loss pause; sector count off) / off | now (realised losses from the in-run ledger; a fresh production instance uses the replay proxy) | R-9-1, R-17-1 (proxy: return correlation, no real-yield factor), R-116-1, R-557-1, R-816-2, R-1067-1, R-1585-1, R-1596-1, R-1601-1, R-2815-1, R-2894-1, R-3000-1, R-3162-1, R-3184-1, R-3202-1, R-3427-1, R-4395-1, R-4421-1 |
+| `C/_swing_sizing.py` | on (`equity_ref=current`, costs, `liquidity_cap`) / `position_shares` | now | R-111-1, R-554-1, R-558-1, R-677-1, R-795-1, R-816-1, R-843-1, R-876-1, R-896-1, R-958-1, R-1144-1, R-1310-1, R-1634-1, R-1637-1, R-1721-1, R-1767-1, R-1808-1, R-1849-1, R-1895-1, R-2481-1, R-2922-1, R-2926-1, R-2998-1, R-3003-1, R-3006-1 (in-run ledger), R-3204-1, R-3402-1, R-3418-1, R-3424-1, R-3654-1, R-3680-1, R-3781-1, R-3911-1, R-3948-1 (in-run ledger), R-3970-1, R-4411-1, R-4455-1 |
+| `C/_swing_portfolio.py` | on (`monthly_risk_cap` 0.06 on open and new risk; the loss pause and realised losses need `risk_memory=run`, backtests only; sector count off) / off | now | R-9-1, R-17-1 (proxy: return correlation, no real-yield factor), R-116-1, R-557-1, R-816-2, R-1067-1, R-1585-1, R-1596-1, R-1601-1, R-2815-1, R-2894-1, R-3000-1, R-3162-1, R-3184-1, R-3202-1, R-3427-1, R-4395-1, R-4421-1 |
 | `C/_swing_rank.py` (+ `F/swing_flow.py`) | on (`rank_mode=playbook`) / classic score | now; ownership and business families: data | R-41-3, R-43-1, R-66-1, R-85-1, R-96-1, R-341-1, R-837-1, R-1025-1, R-1086-1, R-1420-1, R-1421-1, R-1423-1, R-1432-1, R-1619-1, R-1651-1, R-1797-1, R-1888-1, R-2093-1, R-2116-1, R-2222-1, R-2223-1, R-2224-1, R-2491-1, R-2554-1, R-2778-1, R-2779-1, R-2779-2, R-2779-3 (fund counts: data; IBD ratings left out), R-2861-1, R-2868-1, R-3156-1, R-3188-1, R-3314-1, R-3386-1, R-3389-1, R-3390-1, R-3398-1, R-3947-1, R-3963-1, R-2221-1 (RSI 40-50 bull-zone hold, supporting evidence only) |
-| `C/_swing_minervini.py` | on (`minervini_mode=combined`: gate for the breakout family, every condition reported) / gate only | now (EPS, float and sponsorship items of the composite: data) | R-41-2, R-884-1, R-953-1, R-1498-1, R-2117-1, R-2124-1, R-2124-2, R-2124-3, R-2124-4, R-2153-1, R-2157-1, R-3239-1, R-3520-1, R-4655-1 |
+| `C/_swing_minervini.py` | on (`minervini_mode=separate`: its own assessment that ranks, every condition reported) / gate for breakouts | now (EPS, float and sponsorship items of the composite: data) | R-41-2, R-884-1, R-953-1, R-1498-1, R-2117-1, R-2124-1, R-2124-2, R-2124-3, R-2124-4, R-2153-1, R-2157-1, R-3239-1, R-3520-1, R-4655-1 |
 
 ### Integration
 
@@ -345,7 +366,9 @@ Each rule id of the playbook appears once: under the code that implements it, or
 |---|---|
 | **Reference or precedence only**: no testable rule, or the source says it is not adopted. The precedence itself is applied in design section 1 | R-21-1, R-36-1, R-49-1, R-70-1, R-78-1, R-106-1, R-112-2, R-200-1, R-266-1, R-344-1, R-615-1, R-630-1, R-703-1, R-835-1, R-841-1, R-848-1, R-940-1, R-954-1, R-989-1, R-1010-1, R-1029-1, R-1148-1, R-1515-1, R-1627-1, R-1663-1, R-1680-1, R-1727-1, R-1735-1, R-1753-1, R-1901-1, R-1907-1, R-2163-1, R-2197-1, R-2214-1, R-2245-1, R-2465-1, R-2469-2, R-2479-1, R-2483-1, R-2494-1, R-2810-1, R-2859-1, R-2873-1, R-2928-1, R-2990-1, R-3012-1, R-3037-1, R-3085-1, R-3151-1, R-3166-1, R-3186-1, R-3205-1, R-3275-1, R-3331-1, R-3394-1, R-3436-1, R-3438-1, R-3472-1, R-3482-1, R-3500-1, R-3537-1, R-3849-1, R-3873-1, R-3889-1, R-3977-1, R-4034-1, R-4142-1, R-4427-1, R-4455-2 |
 | **Day-trading or intraday only** (the source says not for swing, or it needs intraday bars) | R-686-1, R-742-1, R-1696-1, R-1698-1, R-1724-1, R-2502-1 |
-| **Needs data the lake lacks** (news, themes, ETF daily rosters, DJUS, macro cycle, estimate history, options, proprietary ratings, shorts) | R-18-2, R-53-1, R-100-1, R-133-1, R-140-1, R-152-1, R-178-1, R-276-1, R-377-1, R-926-1, R-1108-1, R-1340-1, R-1363-1, R-1408-1, R-2191-1, R-2277-1, R-2459-1, R-3302-1, R-3385-1, R-3387-1, R-3388-1, R-3391-1, R-3392-1, R-3393-1, R-3432-1, R-3476-1, R-4681-1, R-54-1 (news time of a gap), R-1703-1 (a gap play needs a fresh dated catalyst) |
+| **Needs data the lake lacks** (news, themes, ETF daily rosters, DJUS, macro cycle, estimate history, options, proprietary ratings, shorts) | R-18-2, R-133-1, R-178-1, R-276-1, R-377-1, R-926-1, R-1340-1, R-1408-1, R-2191-1, R-2277-1, R-2459-1, R-3302-1, R-3387-1, R-3388-1, R-3391-1, R-3393-1, R-3432-1, R-1703-1 (a gap play needs a fresh dated catalyst) |
+| **Data in the lake, not built yet** (a reviewer found the tables: ETF holdings snapshots for holding changes, option volume for a put/call ratio, news for the cause of a drop, daily bars for gap retention, the earnings calendar for peer sympathy) | R-53-1, R-54-1, R-100-1, R-140-1, R-152-1, R-1363-1, R-3476-1, R-4681-1 |
+| **Live only, needs a versions table** (analyst estimate revisions are stored without `known_at` history, so a backtest would leak) | R-1108-1, R-3385-1, R-3392-1 |
 | **Discretionary judgement** (thesis text, four-question answers, owner declines, research routines) | R-342-1, R-836-1, R-844-1, R-900-1, R-1068-1, R-1218-1, R-1236-1, R-1665-1, R-1695-1 (ambush: the source says use sparingly, prefer confirmation), R-1754-1, R-1771-1, R-2741-1, R-2862-1 (no neckline definition), R-3203-2, R-3614-1, R-3956-1, R-4317-1, R-4348-2, R-4384-1, R-2069-1 (an unverified starting pool; the lab run picks the universe, and no ticker list from the playbook goes into the repo) |
 | **Not reproducible faithfully** (inputs undefined in the source) | R-812-1 (Trade Apgar questions not listed), R-1697-1 (PEMA input undefined), R-1699-1, R-1700-1 (pivot-range construction unverified), R-925-1 and R-934-1 (KAMA branch: the source requires a tested turn filter it never defines; a bare price/KAMA cross is ruled out) |
 | **Separate system** (the source calls it a separate candidate method; the lab already has `donchian_breakout`) | R-565-1, R-936-1 |

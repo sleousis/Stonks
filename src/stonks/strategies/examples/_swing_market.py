@@ -46,7 +46,10 @@ design section 4.3).
 - **VIX trend** (``vix_mode=trend``, R-1022-1, R-1023-1): 30 is reported
   only. Rising stress, a VIX close over ``vix_elevated`` and higher than
   ``vix_trend_bars`` sessions ago, multiplies every family by
-  ``stress_mult`` (lower position risk within the existing budget).
+  ``stress_mult``. Its default 1 cuts nothing: the source asks to consider
+  lower risk within the existing budget and not to invent fixed
+  percentages (R-1023-1), and the VIX item already lowers the exposure
+  ramp. A value under 1 is an assumption the owner can set.
 
 The regime never overrides a stop (R-8-2 is in the replay): these
 multipliers size new entries only. Family multipliers: the classic table
@@ -138,7 +141,15 @@ SPEC = Spec(
     ),
     ("vix_elevated", "float", 20.0, 20.0, (10.0, 40.0), "VIX zone edge for elevated stress."),
     ("vix_trend_bars", "int", 5, 5, (2, 20), "Sessions for the VIX trend."),
-    ("stress_mult", "float", 0.5, 0.5, (0.0, 1.0), "Risk multiplier under rising VIX stress."),
+    (
+        "stress_mult",
+        "float",
+        1.0,
+        0.5,
+        (0.0, 1.0),
+        "Risk multiplier under rising VIX stress; 1 (the default) cuts nothing: the "
+        "source invents no fixed cut, and the VIX item already lowers exposure.",
+    ),
     (
         "cross_market",
         "bool",
@@ -438,7 +449,8 @@ def _layer(
         evidence["vix_over_30"] = bool(vix[-1] > 30.0)  # reported only (R-1022-1)
         if str(SPEC.get(p, "vix_mode")) == "trend" and bool(high[-1] and rising[-1]):
             stress = float(SPEC.get(p, "stress_mult"))
-    evidence["vix_stress"] = stress < 1.0
+            evidence["vix_stress"] = True
+    evidence.setdefault("vix_stress", False)
 
     if not layer:
         return 1.0, stress, evidence

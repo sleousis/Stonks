@@ -167,7 +167,10 @@ def test_rising_vix_stress_scales_risk_but_30_is_only_reported(make_lake):
     lake = _up_lake(make_lake, rising)
     state = market_state(lake, UNIVERSE, AS_OF, PLAYBOOK)
     assert state.evidence["vix_stress"] is True
-    assert state.family_mult["breakout"] == pytest.approx(state.exposure * 0.5)
+    # no invented fixed cut by default (R-1023-1); the VIX item lowers exposure
+    assert state.family_mult["breakout"] == pytest.approx(state.exposure)
+    cut = market_state(lake, UNIVERSE, AS_OF, {**PLAYBOOK, "stress_mult": 0.5})
+    assert cut.family_mult["breakout"] == pytest.approx(cut.exposure * 0.5)
 
 
 def test_high_but_falling_vix_has_no_stress_in_trend_mode(make_lake):

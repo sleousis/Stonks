@@ -231,3 +231,50 @@ def test_supplementary_setups_are_never_called_initial_breakouts(golden_lake):
     for setup, found in labels.items():
         if setup not in primary:
             assert not any("initial breakout" in label for label in found), (setup, found)
+
+
+def _decide_with(state, params):
+    """``decide`` on a hand-made evaluation of one held name ``H.US``."""
+    from datetime import datetime
+
+    from stonks.core.types import Portfolio
+    from stonks.strategies.examples._swing_playbook import PlaybookEvaluation
+    from stonks.strategies.examples._swing_types import SectorView
+
+    at = datetime(2025, 6, 30, 21)
+    s = InvestmentsSwing(params)
+    s._pb_last = PlaybookEvaluation(
+        at=at,
+        states={"H.US": state},
+        scores={"H.US": 0.5},
+        entries={},
+        sectors=SectorView(leaders=(), ticker_etf={}, proxied=frozenset(), etf_returns={}),
+    )
+    book = Portfolio(cash=100_000.0, positions={"H.US": 300.0})
+    return s.decide([(0.5, "H.US")], book, {"H.US": 112.0}, at)
+
+
+def _held_state(action, setup="breakout"):
+    from stonks.strategies.examples._swing_types import Held, Outcome, Plan
+
+    plan = Plan(
+        setup=setup, family="breakout", label="t", bar=0, signal_bar=0, entry=100.0,
+        max_entry=100.0, stop=95.0, targets=(110.0,), pivot=99.0,
+    )  # fmt: skip
+    return Outcome(action, Held(plan, 0, fill=100.0, risk=5.0, stop=104.0), 5)
+
+
+def test_a_partial_sells_the_plan_share_not_a_universal_one():
+    orders = _decide_with(_held_state("partial", setup="daily_flag"), {})
+    assert [o.side for o in orders] == ["sell"]
+    assert orders[0].quantity == pytest.approx(100.0)  # 1/3 of 300 (R-163-1)
+    classic_share = _decide_with(_held_state("partial"), {"partial_policy": "all"})
+    assert classic_share[0].quantity == pytest.approx(150.0)
+
+
+def test_an_add_buys_a_tranche_sized_on_the_raised_stop():
+    """C9: the replay's add is sent as a buy (R-556-1, R-896-1)."""
+    orders = _decide_with(_held_state("add"), {"allow_adds": True})
+    buys = [o for o in orders if o.side == "buy"]
+    assert len(buys) == 1 and buys[0].quantity > 0
+    assert ":add:" in buys[0].client_id

@@ -69,10 +69,19 @@ def test_playbook_changes_only_the_three_documented_legacy_defaults():
     assert {k: s.params[k] for k in changed} == playbook_values()
 
 
-def test_the_spec_keeps_the_old_defaults_of_legacy_names():
-    """Legacy spec defaults stay the v1 values: the playbook preset changes
-    three of them, so a tuner-filled playbook set still gets them."""
-    assert {k: _spec()[k].default for k in LEGACY_KEYS} == _v1()
+def test_the_spec_defaults_are_the_playbook_values():
+    """The spec default of every legacy name is its v1 value, except the
+    three the playbook changed, whose spec default is the playbook value:
+    a form or a tuner shows and fills what the strategy really runs."""
+    spec = _spec()
+    for k in LEGACY_KEYS - {"setups"}:
+        want = playbook_values()[k] if k in CHANGED_DEFAULTS else _v1()[k]
+        assert spec[k].default == want, k
+    # empty setups means the preset's setups
+    assert spec["setups"].default == ""
+    assert InvestmentsSwing({"setups": ""}).params["setups"] == playbook_values()["setups"]
+    classic = InvestmentsSwing({"setups": "", "rule_preset": "classic"})
+    assert classic.params["setups"] == CHANGED_DEFAULTS["setups"]
 
 
 def test_a_tuner_filled_playbook_set_gets_the_playbook_values():
@@ -136,11 +145,36 @@ def test_explicit_values_win_over_the_preset():
     assert s._engine == "classic"
 
 
-def test_a_new_switch_off_its_classic_value_picks_the_playbook_engine():
-    # off both its classic value (0.0) and its playbook default (0.02)
-    s = InvestmentsSwing({"rule_preset": "classic", "max_entry_pct": 0.03})
-    assert s.params["max_entry_pct"] == 0.03
-    assert s._engine == "playbook"
+def test_explicit_playbook_choices_equal_to_the_old_defaults_are_kept():
+    """Under playbook an explicit value is never overwritten, even when it
+    equals an old v1 default: the RS line high gate and the old three
+    setups can be chosen again."""
+    raw = {
+        "rule_preset": "playbook",
+        "require_rs_high": True,
+        "setups": "breakout,range_breakout,oversold_rebound",
+        "band_tolerance": 0.01,
+    }
+    s = InvestmentsSwing(raw)
+    for k, v in raw.items():
+        assert s.params[k] == v, k
+
+
+def test_every_new_rule_can_be_switched_off_alone_under_playbook():
+    name, value = next((k, v) for k, v in new_switch_classic().items() if isinstance(v, bool))
+    s = InvestmentsSwing({name: value})
+    assert s.params[name] == value
+    assert s.params["rule_preset"] == "playbook"
+
+
+def test_classic_forces_every_new_rule_to_its_classic_value():
+    """classic means the strategy as it was: a new rule cannot be switched
+    on under it (use playbook and switch rules off instead)."""
+    raw = {"rule_preset": "classic", "universe_gates": True, "max_entry_pct": 0.03}
+    s = InvestmentsSwing(raw)
+    for k, v in new_switch_classic().items():
+        assert s.params[k] == v, k
+    assert s._engine == "classic"
 
 
 def test_saved_sets_round_trip(tmp_path):
@@ -159,27 +193,34 @@ def test_unknown_preset_is_refused():
         preset_values("aggressive")
 
 
-def test_ten_tuned_parameters():
+def test_the_tuned_parameters_are_the_eight_v1_ones():
+    """The search space did not grow: every new rule is fixed, so a classic
+    and a playbook search count the same trials (P2, P4)."""
     tuned = {p.name for p in InvestmentsSwing.parameter_spec() if p.tunable}
     assert tuned == {
         "min_rs_rank", "base_bars", "vol_mult", "max_extension", "range_bars",
-        "min_correction", "min_rr", "max_hold_bars", "max_entry_pct", "min_close_location",
+        "min_correction", "min_rr", "max_hold_bars",
     }  # fmt: skip
 
 
 def test_a_tuner_filled_set_with_rule_preset_classic_runs_classic():
-    """Tuners fill every name with its spec default (``fix_params``); a value
-    at the playbook default counts as unset under ``classic``."""
+    """Tuners fill every name with its spec default (``fix_params``): the
+    empty ``setups`` gives the old three and every new rule is forced off,
+    so the classic engine runs. ``require_rs_high`` and ``band_tolerance``
+    keep the filled (playbook) values: pin them, or a stored v1 set, for
+    the exact v1 values."""
     filled = {name: spec.default for name, spec in _spec().items()}
     filled.update(rule_preset="classic", min_rs_rank=50.0)
     s = InvestmentsSwing(filled)
     assert s._engine == "classic"
     assert s.params["min_rs_rank"] == 50.0
-    for k, v in classic_values().items():
+    assert s.params["setups"] == CHANGED_DEFAULTS["setups"]
+    for k, v in new_switch_classic().items():
         assert s.params[k] == v, k
 
 
-def test_under_classic_a_value_at_the_playbook_default_takes_the_classic_value():
-    name, value = next((k, v) for k, v in new_switch_classic().items() if isinstance(v, bool))
-    s = InvestmentsSwing({"rule_preset": "classic", name: _spec()[name].default})
-    assert s.params[name] == value
+def test_classic_keeps_an_explicit_legacy_value_at_the_playbook_value():
+    """The classic golden pins require_rs_high False under classic."""
+    s = InvestmentsSwing({"rule_preset": "classic", "require_rs_high": False})
+    assert s.params["require_rs_high"] is False
+    assert s._engine == "classic"

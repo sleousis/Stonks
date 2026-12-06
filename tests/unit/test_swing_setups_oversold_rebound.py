@@ -26,7 +26,7 @@ def test_rebound_triggers_with_the_six_november_rules():
     assert plan.stop == pytest.approx(85.2)  # the 5 session low
     assert plan.invalidation == pytest.approx(85.3)  # the gate bar's low
     assert plan.evidence["band_location"] in ("middle", "lower")
-    assert plan.max_entry == pytest.approx(min(86.4 * 1.02, plan.max_entry))
+    assert plan.max_entry == pytest.approx(min(86.4 * 1.05, plan.max_entry))
 
 
 def test_falling_gate_close_fails_the_rising_close_rule():
@@ -54,3 +54,41 @@ def test_no_look_ahead():
     assert keys(full[:TRIGGER]) == keys(
         scan(frame.iloc[:TRIGGER], _p(), setups=["oversold_rebound"])
     )
+
+
+class _FakeBank:
+    def __init__(self, **values):
+        self.values = values
+
+    def get(self, name):
+        return self.values[name]
+
+
+def _gate_after(j_values):
+    """The gate on the last of three bars whose J line is ``j_values``,
+    every other condition met (a deep correction, under the middle band)."""
+    import numpy as np
+
+    from stonks.strategies.examples._swing_setups.oversold_rebound import OversoldRebound
+    from stonks.strategies.examples._swing_types import Bars
+
+    p = _p(rebound_rising_close=False, rebound_stabilize=False)
+    n = len(j_values)
+    close = np.full(n, 80.0)
+    bars = Bars(
+        stamps=np.arange(n).astype("datetime64[D]").astype("datetime64[ns]"),
+        open=close, high=close + 1, low=close - 1, close=close, volume=np.full(n, 1e6),
+    )  # fmt: skip
+    bank = _FakeBank(**{
+        "kdj_j": np.asarray(j_values, dtype=float),
+        "bb_mid:20": np.full(n, 90.0),
+        f"hhi:{int(p['correction_bars'])}": np.full(n, 100.0),
+    })  # fmt: skip
+    return bool(OversoldRebound(p).gates(bars, bank)[-1])
+
+
+def test_a_prior_negative_j_then_a_positive_j_is_not_a_gate():
+    """R-1168-1 (10 Nov): the current J must be under zero; a previous
+    negative J then a positive one is a later-stage recovery."""
+    assert _gate_after([-8.0, -5.0, 3.0]) is False
+    assert _gate_after([-8.0, -9.0, -5.0]) is True

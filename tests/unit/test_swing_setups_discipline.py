@@ -77,8 +77,9 @@ def _bank(close=100.5, ema=90.0, clv=0.8, swing_high=math.nan, n=1):
 
 def test_max_entry_formula():
     p = playbook_params(rr_cost_bps=0.0)
-    assert max_entry(100.0, 95.0, 120.0, 100.5, p) == pytest.approx(min(102.0, (120 + 2 * 95) / 3))
-    assert max_entry(100.0, 90.0, 140.0, 100.5, p) == pytest.approx(102.0)
+    # the pivot plus 5% is the outer reference (R-1633-1); the 2R price decides here
+    assert max_entry(100.0, 95.0, 120.0, 100.5, p) == pytest.approx(min(105.0, (120 + 2 * 95) / 3))
+    assert max_entry(100.0, 90.0, 160.0, 100.5, p) == pytest.approx(105.0)
     assert max_entry(100.0, 95.0, 120.0, 100.5, classic_params()) == 100.5
 
 
@@ -95,7 +96,8 @@ def test_finish_checks_extension_costs_and_rr():
     assert plan is not None and plan.entry == 100.5 and plan.max_entry >= 100.5
     assert plan.evidence["rr"] >= 2.0 - 1e-9
     # a close above the maximum entry is extended
-    assert finish(_raw(), _bars([103.0]), _bank(), p) is None
+    top = plan.max_entry
+    assert finish(_raw(), _bars([top + 0.5]), _bank(), p) is None
     # costs can sink a marginal reward over risk
     tight = _raw(stop=96.0, measured=109.0)
     assert finish(tight, _bars([100.2]), _bank(), playbook_params(rr_cost_bps=0.0)) is not None

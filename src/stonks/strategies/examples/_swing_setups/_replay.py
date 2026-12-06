@@ -21,7 +21,8 @@ Never average down (R-555-1, R-840-1, R-897-1): an add (``allow_adds``,
 R-556-1, R-896-1) needs a fresh ``pivot_retest`` or ``daily_flag`` plan
 while the position is up at least 1R, and raises the stop to the add's
 stop when that is higher. A gap above the maximum entry is never chased
-(R-1723-1, R-668-1): see the fill check of :mod:`._exits`. Re-entry
+(R-1723-1, R-668-1): the buy is a limit at the maximum entry, and the
+fill check of :mod:`._exits` models it as sent. Re-entry
 after a stop needs a newly qualifying plan (R-2963-1, R-3859-1). The
 replay reads daily bars only; no intraday bar can repair a broken daily
 setup (R-3808-1). The status walk watch, near pivot, awaiting
@@ -93,13 +94,15 @@ def _month(stamp: Any) -> tuple[int, int]:
     return int(ts.year), int(ts.month)
 
 
-def _result_r(held: Held, price: float, partial_fraction: float) -> float:
+def _result_r(held: Held, price: float) -> float:
     if held.risk <= 0 or not math.isfinite(price):
         return math.nan
     whole = (price - held.fill) / held.risk
     if held.partial_taken:
-        part = (held.plan.targets[0] - held.fill) / held.risk
-        return partial_fraction * part + (1 - partial_fraction) * whole
+        share = held.partial_fraction
+        at = held.partial_price if math.isfinite(held.partial_price) else held.plan.targets[0]
+        part = (at - held.fill) / held.risk
+        return share * part + (1 - share) * whole
     return whole
 
 
@@ -116,7 +119,6 @@ def replay_plans(
     on the last bar."""
     n = len(bars)
     allow_adds = bool(params["allow_adds"])
-    fraction = float(params["partial_fraction"])
     outcome = _FLAT
     held: Held | None = None
     closed: list[ClosedTrade] = []
@@ -125,7 +127,11 @@ def replay_plans(
         plan = plans[i]
         if held is not None:
             held, outcome = manage(held, i, bars, ind, xin, params)
-            if outcome.action == "exit" and outcome.held is not None:
+            if (
+                outcome.action == "exit"
+                and outcome.held is not None
+                and outcome.reason != "limit_unfilled"  # never filled: no trade
+            ):
                 gone = outcome.held
                 closed.append(
                     ClosedTrade(
@@ -133,7 +139,7 @@ def replay_plans(
                         gone.bar,
                         i,
                         bars.stamps[i],
-                        _result_r(gone, float(bars.close[i]), fraction),
+                        _result_r(gone, float(bars.close[i])),
                         outcome.reason,
                     )
                 )
