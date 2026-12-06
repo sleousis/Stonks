@@ -226,7 +226,7 @@ flowchart TD
 - **User:** `users`, `broker_connections`, `broker_credentials`, `push_subscriptions`, notification preferences and settings, outbox rows, `alerts.user_id`.
 - **Portfolio:** `portfolios`, `subscriptions`, `orders`, `fills`, `portfolio_snapshots`, `position_attribution`, `broker_positions`, `broker_activities`.
 - **Modes:** `notify` sends signals only, `paper` trades a simulated portfolio, `approve` decides and waits for a person to approve each order, `auto` trades a broker portfolio. Auto needs 20 completed paper days first. The tick trades one book per portfolio from these subscriptions.
-- **Live stages:** a broker portfolio moves from `sim_paper` to `broker_paper`, `live_small` and `live_scale` only through a gate report or a logged override. See [live trading](design/live-trading.md).
+- **Live stages:** a broker portfolio moves from `sim_paper` to `gateway_readonly` (connected, no orders), `broker_paper`, `live_small` and `live_scale` only through a gate report or a logged override. See [live trading](design/live-trading.md).
 - **Enforcement:** `accounts/scope.py` checks ownership and answers "not found" for other users' rows. Portfolio and subscription risk settings can only tighten the global policy.
 
 Sign-in lives in `auth/`: passwords, sessions, mandatory TOTP 2FA with recovery codes, API tokens and the viewer, trader and admin roles (state migration 015, `stonks users`). Every API route checks a permission. `STONKS_API_TOKEN` is kept only as a legacy credential. See [security.md](security.md). Full design: [design/accounts-and-modes.md](design/accounts-and-modes.md).

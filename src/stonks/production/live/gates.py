@@ -531,7 +531,9 @@ def gate_report(
     )
 
 
-def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
+def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
+    """Gate 1 (sim_paper to gateway_readonly): a broker, subscriptions that
+    finished their paper days, active strategies."""
     settings, facts = g.settings, g.facts
     subs = g.state.sql(
         "SELECT s.strategy_id, s.mode, s.paper_days_completed, st.status FROM subscriptions s"
@@ -578,9 +580,98 @@ def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
     ]
 
 
+def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
+    """Gate 2 (gateway_readonly to broker_paper, REQ-EXEC-STAGE-14): the
+    gateway was connected for enough sessions, every one reconciled
+    cleanly against it, and nothing was sent."""
+    metrics, facts, settings = g.metrics, g.facts, g.settings
+    need = settings.min_gateway_readonly_sessions
+    known = int(metrics["drift_sessions_known"])
+    sessions = int(metrics["sessions"])
+    sent = int(metrics["orders_sent"])
+    return [
+        GateCheck(
+            "broker_linked",
+            facts.broker_linked,
+            "the portfolio trades at a broker"
+            if facts.broker_linked
+            else "link the portfolio to a broker connection first",
+        ),
+        _sessions(metrics, need),
+        _clean(metrics, need),
+        GateCheck(
+            "reconciliation",
+            sessions > 0 and known >= sessions,
+            f"reconciled {known} of {sessions} session(s) against the gateway"
+            if sessions
+            else "no session reconciled against the gateway yet",
+            value=known,
+            required=max(sessions, 1),
+        ),
+        GateCheck(
+            "read_only_kept",
+            sent == 0,
+            "no order was sent at the read-only stage"
+            if sent == 0
+            else f"{sent} order(s) were sent at the read-only stage",
+            value=sent,
+            required=0,
+        ),
+    ]
+
+
+#: The audit action of an opening order IBKR paper would not take at the
+#: opening auction, sent as a day order instead (REQ-EXEC-BRK-19).
+AUCTION_FALLBACK_ACTION = "broker.auction_fallback"
+
+
+def _auction_path(g: GateInput) -> GateCheck:
+    """Whether broker paper proved the opening-auction path (REQ-EXEC-BRK-19).
+    Never blocking: IBKR paper does not always simulate the auction, and the
+    report says so instead."""
+    since = stage_since(g.state, g.portfolio_id)
+    start = since.isoformat() if since else "0000"
+    fallbacks = 0
+    if _table_exists(g.state, "audit_log"):
+        rows = g.state.sql(
+            "SELECT COUNT(*) AS n FROM audit_log WHERE action = ? AND portfolio_id = ?"
+            " AND created_at >= ?",
+            [AUCTION_FALLBACK_ACTION, g.portfolio_id, start],
+        )
+        fallbacks = int(rows[0]["n"]) if rows else 0
+    if fallbacks:
+        return GateCheck(
+            "opening_auction",
+            None,
+            f"IBKR paper could not prove the opening-auction path: {fallbacks} opening"
+            " order(s) went out as day orders instead",
+            value=fallbacks,
+        )
+    # tick orders carry no time in force; the IBKR adapter sends them at the
+    # opening auction ([brokers.ibkr.orders] default_time_in_force = "opg")
+    rows = g.state.sql(
+        "SELECT COUNT(*) AS n FROM orders WHERE portfolio_id = ? AND created_at >= ?"
+        " AND status = 'filled' AND COALESCE(time_in_force, 'opg') = 'opg'"
+        " AND order_type IN ('market', 'limit')",
+        [g.portfolio_id, start],
+    )
+    filled = int(rows[0]["n"]) if rows else 0
+    if not filled:
+        return GateCheck(
+            "opening_auction", None, "no opening-auction order filled at the broker yet"
+        )
+    return GateCheck(
+        "opening_auction",
+        True,
+        f"{filled} opening-auction order(s) filled at the broker",
+        value=filled,
+    )
+
+
 def _gate_live_small(g: GateInput) -> list[GateCheck]:
     metrics, facts, settings = g.metrics, g.facts, g.settings
     return [
+        _auction_path(g),
         _sessions(metrics, settings.min_broker_paper_sessions),
         _clean(metrics, settings.broker_paper_clean_sessions),
         _drift_known(metrics),
@@ -634,6 +725,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
 
 
 _GATES: dict[LiveStage, Callable[[GateInput], list[GateCheck]]] = {
+    "gateway_readonly": _gate_gateway_readonly,
     "broker_paper": _gate_broker_paper,
     "live_small": _gate_live_small,
     "live_scale": _gate_live_scale,

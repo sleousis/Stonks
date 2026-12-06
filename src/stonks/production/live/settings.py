@@ -44,9 +44,13 @@ class StageGateSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: Gate 1 (sim_paper to broker_paper): paper days every live
+    #: Gate 1 (sim_paper to gateway_readonly): paper days every live
     #: subscription must have finished (the auto gate's 20).
     min_paper_days: int = Field(default=20, ge=0)
+    #: The read-only gateway gate (gateway_readonly to broker_paper,
+    #: REQ-EXEC-STAGE-14): sessions recorded at the read-only stage, the
+    #: last this many all clean and every one reconciled.
+    min_gateway_readonly_sessions: int = Field(default=5, ge=0)
     #: Gate 2 (broker_paper to live_small): sessions recorded in broker_paper.
     min_broker_paper_sessions: int = Field(default=20, ge=0)
     #: ... and the last this many sessions all clean (4 weeks).

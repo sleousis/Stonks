@@ -106,3 +106,28 @@ def test_guarding_twice_checks_once():
     broker = guard_live_stage(guard_live_stage(_Broker(), lookup), lookup)
     broker.place_order(_order("open", "buy"))
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("real_money", [True, False])
+def test_the_read_only_gateway_stage_sends_no_order_at_all(real_money):
+    """REQ-EXEC-STAGE-14: at gateway_readonly nothing is sent, not even a
+    close, at a paper or a live gateway: the account may hold positions
+    Stonks does not own."""
+    broker = _Broker(real_money=real_money)
+    guarded = guard_live_stage(broker, lambda: "gateway_readonly")
+    for order in (
+        _order("open", "buy"),
+        _order("close", "sell"),
+        _order("cover", "buy", "close"),
+    ):
+        with pytest.raises(LiveTradingRefusedError, match="read-only"):
+            guarded.place_order(order)
+    assert broker.sent == []
+    assert stage_refusal(_order("close", "sell"), "gateway_readonly") is not None
+
+
+def test_a_paper_broker_still_sends_at_every_other_stage():
+    for stage in ("sim_paper", "broker_paper", "live_small"):
+        paper = guard_live_stage(_Broker(real_money=False), lambda s=stage: s)
+        paper.place_order(_order("open", "buy"))
+        assert paper.sent == ["open"]
