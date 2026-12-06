@@ -1,0 +1,123 @@
+"""Abuse limits for the public account routes (REQ-ACCT-SIGNUP-20).
+
+- Sign-up attempts per client IP, per hour and per day.
+- Account emails (confirm, already registered, reset) per address, per
+  hour and per day. The address is stored only as a SHA-256.
+- A daily cap on new self-service accounts: past it, new accounts wait for
+  an admin instead of being refused.
+
+``client_ip`` already applies ``X-Forwarded-For`` from trusted proxies
+only, so a client can't spoof its way around the IP limits.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+from stonks.app.errors import RateLimitedError
+from stonks.signup.settings import SignupSettings
+from stonks.store.state import SqliteState
+
+AttemptKind = Literal["signup", "email_send", "reset_request"]
+Clock = Callable[[], datetime]
+
+
+def _iso(ts: datetime) -> str:
+    return ts.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def email_hash(email: str) -> str:
+    return hashlib.sha256(email.encode("utf-8")).hexdigest()
+
+
+def next_utc_midnight(now: datetime) -> datetime:
+    day = now.astimezone(UTC).date() + timedelta(days=1)
+    return datetime(day.year, day.month, day.day, tzinfo=UTC)
+
+
+class SignupLimits:
+    def __init__(self, state: SqliteState, settings: SignupSettings, clock: Clock) -> None:
+        self._state = state
+        self._s = settings
+        self._clock = clock
+
+    def _now(self) -> datetime:
+        return self._clock().astimezone(UTC)
+
+    def _check(self, column: str, value: str, kinds: tuple[str, ...], limits) -> None:
+        now = self._now()
+        marks = ", ".join("?" for _ in kinds)
+        for window, limit in limits:
+            since = now - window
+            rows = self._state.sql(
+                f"SELECT created_at FROM signup_attempts WHERE kind IN ({marks})"
+                f" AND {column} = ? AND created_at > ? ORDER BY created_at",
+                [*kinds, value, _iso(since)],
+            )
+            if len(rows) >= limit:
+                oldest = datetime.fromisoformat(rows[-limit]["created_at"])
+                wait = int((oldest + window - now).total_seconds()) + 1
+                raise RateLimitedError("too many tries; try again later", retry_after=max(1, wait))
+
+    def check_ip(self, ip: str | None, kind: AttemptKind = "signup") -> None:
+        """429 ``rate_limited`` when this IP made too many attempts."""
+        if not ip:
+            return
+        self._check(
+            "ip",
+            ip,
+            (kind,),
+            (
+                (timedelta(hours=1), self._s.per_ip_per_hour),
+                (timedelta(days=1), self._s.per_ip_per_day),
+            ),
+        )
+
+    def address_allows(self, email: str) -> bool:
+        """False when this address got too many account emails lately.
+        The caller then sends nothing but answers as usual (enumeration)."""
+        try:
+            self._check(
+                "email_hash",
+                email_hash(email),
+                ("email_send",),
+                (
+                    (timedelta(hours=1), self._s.emails_per_address_per_hour),
+                    (timedelta(days=1), self._s.emails_per_address_per_day),
+                ),
+            )
+        except RateLimitedError:
+            return False
+        return True
+
+    def check_address(self, email: str) -> None:
+        """429 when this address got too many account emails (resend)."""
+        self._check(
+            "email_hash",
+            email_hash(email),
+            ("email_send",),
+            (
+                (timedelta(hours=1), self._s.emails_per_address_per_hour),
+                (timedelta(days=1), self._s.emails_per_address_per_day),
+            ),
+        )
+
+    def record(self, kind: AttemptKind, *, email: str | None = None, ip: str | None = None) -> None:
+        self._state.execute(
+            "INSERT INTO signup_attempts (kind, email_hash, ip, created_at) VALUES (?, ?, ?, ?)",
+            [kind, email_hash(email) if email else None, ip, _iso(self._now())],
+        )
+
+    def new_accounts_today(self) -> int:
+        day = self._now().date().isoformat()
+        row = self._state.sql(
+            "SELECT COUNT(*) AS n FROM users WHERE origin = 'self' AND created_at >= ?",
+            [day],
+        )
+        return int(row[0]["n"])
+
+    def over_daily_cap(self) -> bool:
+        return self.new_accounts_today() >= self._s.max_new_accounts_per_day

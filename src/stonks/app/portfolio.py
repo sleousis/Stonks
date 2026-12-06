@@ -355,8 +355,9 @@ class PortfolioService:
         ]
 
     def create(self, principal: Principal, body: PortfolioCreate) -> PortfolioSummaryView:
-        """Open a new paper portfolio owned by the caller."""
-        require(principal, Permission.PORTFOLIO_MANAGE)
+        """Open a new paper portfolio owned by the caller. Any role may:
+        a simulated book moves no money (open sign-up, viewers paper trade)."""
+        require(principal, Permission.PAPER_MANAGE)
         with self._ctx.state() as state:
             try:
                 made = PortfolioRepository(state).create(
@@ -372,9 +373,16 @@ class PortfolioService:
     def rename(
         self, principal: Principal, portfolio_id: str, body: PortfolioRename
     ) -> PortfolioSummaryView:
-        """Rename one of your portfolios (404 when it isn't yours)."""
-        require(principal, Permission.PORTFOLIO_MANAGE)
+        """Rename one of your portfolios (404 when it isn't yours). A
+        broker portfolio needs ``portfolio.manage`` (the trader role)."""
+        require(principal, Permission.PAPER_MANAGE)
         with self._ctx.state() as state:
+            try:
+                book = PortfolioRepository(state).get(principal.scope, portfolio_id)
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+            if book.kind == "broker":
+                require(principal, Permission.PORTFOLIO_MANAGE)
             try:
                 PortfolioRepository(state).rename(principal.scope, portfolio_id, body.name)
             except NotFound as exc:

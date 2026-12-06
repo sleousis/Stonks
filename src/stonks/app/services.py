@@ -9,6 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from stonks.app.account import AccountService
 from stonks.app.alerts import AlertService
 from stonks.app.assistant import AssistantService
 from stonks.app.assistant_research import ResearchService
@@ -58,6 +59,7 @@ from stonks.app.ticks import TickService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install, uninstall
+from stonks.auth.passwords import PasswordPolicy
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.auth.service import AuthService
@@ -65,6 +67,10 @@ from stonks.config import configured_secrets
 from stonks.lab.offload.executor import make_lab_executor
 from stonks.logging import get_logger
 from stonks.production.tick import recover_interrupted_ticks
+from stonks.quotas.service import QuotaService
+from stonks.signup.mailer import mailer_from_env
+from stonks.signup.password_screen import ConfiguredScreen
+from stonks.signup.service import SignupService
 
 _log = get_logger("stonks.app.services")
 
@@ -83,7 +89,29 @@ def _auth_service(context: AppContext) -> AuthService:
         token = context.settings.api.token
         return token.get_secret_value() if token is not None else None
 
-    return AuthService(context.state, settings=context.settings.auth, legacy_token=legacy)
+    return AuthService(
+        context.state,
+        settings=context.settings.auth,
+        legacy_token=legacy,
+        policy=PasswordPolicy(
+            ConfiguredScreen(lambda: context.settings.accounts.signup.password_screen_online)
+        ),
+        consent_versions=lambda: context.settings.accounts.signup.versions,
+    )
+
+
+def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
+    """Open sign-up over the live settings (console overrides apply within
+    the settings poll) and the account email queue."""
+    from stonks.app.account import data_dir
+
+    return SignupService(
+        context.state,
+        auth=auth,
+        settings=lambda: context.settings.accounts.signup,
+        mailer=mailer_from_env(),
+        data_dir=lambda: data_dir(context),
+    )
 
 
 def _configured_secrets(context: AppContext) -> list[str]:
@@ -228,6 +256,12 @@ class Services:
     signals: SignalService
     universes: UniverseService
     auth: AuthService
+    #: Open sign-up: self-service accounts, links, approvals (docs/signup.md).
+    signup: SignupService
+    #: Per-person quotas (``[accounts.quotas]``).
+    quotas: QuotaService
+    #: The signed-in person's own data: export and deletion.
+    account: AccountService
     subscriptions: SubscriptionService
     insights: InsightsService
     ledger: TrialLedgerService
@@ -282,6 +316,8 @@ class Services:
         portfolio = PortfolioService(context)
         assistant = AssistantService(context)
         universes = UniverseService(context, runner)
+        auth = _auth_service(context)
+        quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
         services = cls(
             context=context,
             runner=runner,
@@ -322,7 +358,10 @@ class Services:
             schedule=ScheduleService(context),
             signals=SignalService(context, strategies, runner),
             universes=universes,
-            auth=_auth_service(context),
+            auth=auth,
+            signup=_signup_service(context, auth),
+            quotas=quotas,
+            account=AccountService(context, runner, quotas),
             subscriptions=SubscriptionService(context),
             insights=InsightsService(context, portfolio),
             ledger=TrialLedgerService(context),

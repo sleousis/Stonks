@@ -48,8 +48,10 @@ from stonks.production.monitor_settings import RiskMonitorSettings
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
+from stonks.quotas.settings import QuotaSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
+from stonks.signup.settings import SignupSettings
 from stonks.store.audit import AuditTolerances
 from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
@@ -559,6 +561,16 @@ class AuthConfig(BaseModel):
     totp_issuer: str = "Stonks"
 
 
+class AccountsConfig(BaseModel):
+    """``[accounts]``: open sign-up (``[accounts.signup]``) and per-person
+    quotas (``[accounts.quotas]``). See docs/signup.md."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    signup: SignupSettings = Field(default_factory=SignupSettings)
+    quotas: QuotaSettings = Field(default_factory=QuotaSettings)
+
+
 class McpConfig(BaseModel):
     """MCP server (``stonks mcp``): a client of the running REST API, never
     of the lake. The bearer token comes from ``STONKS_API_TOKEN`` only."""
@@ -669,6 +681,8 @@ class Settings(BaseSettings):
     notify: NotifyConfig = NotifyConfig()
     api: ApiConfig = Field(default_factory=ApiConfig)
     auth: AuthConfig = AuthConfig()
+    # ``[accounts]``: open sign-up and per-person quotas (docs/signup.md).
+    accounts: AccountsConfig = Field(default_factory=AccountsConfig)
     backtest: BacktestSettings = BacktestSettings()
     lab: LabSettings = LabSettings()
     audit: AuditConfig = AuditConfig()
@@ -714,6 +728,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "ALPACA_API_KEY",
     "ALPACA_SECRET_KEY",
     "STONKS_IBKR_FLEX_TOKEN",
+    "STONKS_CAPTCHA_SECRET",
 )
 
 

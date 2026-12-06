@@ -17,9 +17,9 @@ comes back in the body and in a readable ``stonks_csrf`` cookie; send it as
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from stonks.accounts import Role
@@ -29,8 +29,10 @@ from stonks.api.deps import (
     AuthDep,
     PageDep,
     PrincipalDep,
+    ServicesDep,
     SessionDep,
     client_ip,
+    get_signup,
     needs,
     require_permission,
 )
@@ -46,6 +48,10 @@ from stonks.auth import (
     UserAuthInfo,
 )
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
+from stonks.quotas.settings import QUOTA_KINDS
+from stonks.signup.legal import legal_text
+from stonks.signup.service import SignupRow, SignupService
+from stonks.signup.tokens import TOKEN_MAX
 
 _RESPONSES = {
     **PROBLEM_RESPONSES,
@@ -178,6 +184,14 @@ class UserView(BaseModel):
     mfa_enrolled: bool
     created_at: str
     last_login_at: str | None
+    #: ``admin``: an admin or the shell made it. ``self``: sign-up.
+    origin: Literal["admin", "self"] = "admin"
+    #: When the person confirmed the email link (self-service accounts).
+    email_verified_at: str | None = None
+    #: ``pending`` (waits for an admin), ``approved``, or null (none needed).
+    approval: Literal["pending", "approved"] | None = None
+    #: Set when the account was deleted (the row stays without personal data).
+    deleted_at: str | None = None
 
 
 class UserCreateRequest(_Secret):
@@ -210,7 +224,7 @@ def _token_view(info: ApiTokenInfo) -> TokenView:
     )
 
 
-def _user_view(info: UserAuthInfo) -> UserView:
+def _user_view(info: UserAuthInfo | SignupRow) -> UserView:
     u = info.user
     return UserView(
         id=u.id,
@@ -221,7 +235,141 @@ def _user_view(info: UserAuthInfo) -> UserView:
         mfa_enrolled=info.mfa_enrolled,
         created_at=u.created_at,
         last_login_at=u.last_login_at,
+        origin=u.origin,
+        email_verified_at=u.email_verified_at,
+        approval=u.approval,
+        deleted_at=u.deleted_at,
     )
+
+
+# ---- open sign-up models -----------------------------------------------------------
+
+SignupDep = Annotated[SignupService, Depends(get_signup)]
+LegalKind = Literal["terms", "privacy", "risk"]
+
+
+class CaptchaConfigView(BaseModel):
+    #: ``none``, ``turnstile`` or ``hcaptcha``.
+    provider: Literal["none", "turnstile", "hcaptcha"]
+    #: The provider's public site key (empty when ``none``).
+    site_key: str
+
+
+class PasswordRulesView(BaseModel):
+    min: int
+    max: int
+
+
+class LegalVersionsView(BaseModel):
+    terms: int
+    privacy: int
+    risk: int
+
+
+class SignupConfigView(BaseModel):
+    """What the sign-up page needs before the person types anything."""
+
+    mode: Literal["open", "approval", "closed"]
+    #: False: no SMTP or public base URL. Sign-ups then wait for an admin
+    #: and the forgot-password page says to ask an admin.
+    email_available: bool
+    captcha: CaptchaConfigView
+    versions: LegalVersionsView
+    password: PasswordRulesView
+
+
+class SignupRequest(_Secret):
+    email: str = Field(min_length=1, max_length=320)
+    #: What others see in Stonks. 1 to 80 characters after trimming.
+    display_name: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=1, max_length=1024)
+    #: The Terms and the Privacy notice.
+    accept_terms: bool = False
+    #: The risk notice.
+    accept_risk: bool = False
+    #: A field people never see. Filled means a bot (the answer stays the same).
+    website: str | None = Field(default=None, max_length=500)
+    #: The captcha widget's token, when a provider is on.
+    captcha_token: str | None = Field(default=None, max_length=4096)
+
+
+class SignupAcceptedView(BaseModel):
+    """``check_email``: we sent a link (when the address is new).
+    ``awaiting_approval``: an admin reviews the account first."""
+
+    status: Literal["check_email", "awaiting_approval"]
+
+
+class TokenRequest(_Secret):
+    token: str = Field(min_length=1, max_length=TOKEN_MAX)
+
+
+class VerifyView(BaseModel):
+    status: Literal["verified", "awaiting_approval"]
+
+
+class EmailRequest(BaseModel):
+    email: str = Field(min_length=1, max_length=320)
+
+
+class AcceptedView(BaseModel):
+    accepted: Literal[True] = True
+
+
+class PasswordResetByLinkRequest(_Secret):
+    token: str = Field(min_length=1, max_length=TOKEN_MAX)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class LegalDocumentView(BaseModel):
+    kind: LegalKind
+    version: int
+    #: Markdown.
+    text: str
+
+
+class ConsentView(BaseModel):
+    kind: LegalKind
+    #: The current version.
+    version: int
+    #: The newest version the person accepted, or null.
+    accepted_version: int | None
+    accepted_at: str | None
+    #: True when the current version still needs accepting.
+    due: bool
+
+
+class ConsentAcceptRequest(BaseModel):
+    kinds: list[LegalKind] = Field(min_length=1, max_length=3)
+
+
+class SignupsPendingView(BaseModel):
+    count: int
+
+
+class UserDeletedView(BaseModel):
+    """``purged``: an account that never signed in was removed. ``erased``:
+    its personal data was deleted and the row kept without it."""
+
+    result: Literal["purged", "erased"]
+
+
+class QuotaOverridesView(BaseModel):
+    """Per-person quota overrides. A kind left out uses the default; null
+    means no limit; 0 allows none."""
+
+    overrides: dict[str, int | None]
+
+    @field_validator("overrides")
+    @classmethod
+    def _kinds(cls, value: dict[str, int | None]) -> dict[str, int | None]:
+        unknown = sorted(set(value) - set(QUOTA_KINDS))
+        if unknown:
+            raise ValueError(f"unknown quotas: {', '.join(unknown)}")
+        for kind, limit in value.items():
+            if limit is not None and limit < 0:
+                raise ValueError(f"{kind} must be 0 or more, or null")
+        return value
 
 
 # ---- cookies --------------------------------------------------------------------
@@ -353,6 +501,96 @@ def logout(request: Request, response: Response, auth: AuthDep) -> Response:
     return response
 
 
+# ---- open sign-up (no principal) ----------------------------------------------------
+
+
+@public_router.get("/signup", response_model=SignupConfigView, operation_id="getSignupConfig")
+def signup_config(signup: SignupDep) -> SignupConfigView:
+    """Whether sign-up is open, whether this server can send email, the
+    captcha to show, the current legal versions and the password length."""
+    c = signup.config()
+    return SignupConfigView(
+        mode=c.mode,  # type: ignore[arg-type]
+        email_available=c.email_available,
+        captcha=CaptchaConfigView(provider=c.captcha_provider, site_key=c.captcha_site_key),  # type: ignore[arg-type]
+        versions=LegalVersionsView(**c.versions),
+        password=PasswordRulesView(min=c.password_min, max=c.password_max),
+    )
+
+
+@public_router.post(
+    "/signup", status_code=202, response_model=SignupAcceptedView, operation_id="signUp"
+)
+def sign_up(body: SignupRequest, request: Request, signup: SignupDep) -> SignupAcceptedView:
+    """Create an account. The answer is the same whether or not the email
+    already has an account (that address gets an email instead). Field
+    errors are 422 with ``errors[].code``: ``email_invalid``,
+    ``email_domain_blocked``, ``name_invalid``, ``password_too_short``,
+    ``password_too_long``, ``password_common``, ``consent_missing``. 403
+    ``signup_closed`` or ``captcha_failed``; 429 ``rate_limited``."""
+    status = signup.sign_up(
+        email=body.email,
+        display_name=body.display_name,
+        password=body.password,
+        accept_terms=body.accept_terms,
+        accept_risk=body.accept_risk,
+        honeypot=body.website,
+        captcha_token=body.captcha_token,
+        ip=client_ip(request),
+    )
+    return SignupAcceptedView(status=status)
+
+
+@public_router.post("/signup/verify", response_model=VerifyView, operation_id="confirmEmail")
+def confirm_email(body: TokenRequest, request: Request, signup: SignupDep) -> VerifyView:
+    """Spend the confirmation link's token (from the URL fragment). Never
+    signs in. 400 ``link_used`` or ``link_invalid``."""
+    return VerifyView(status=signup.confirm_email(body.token, ip=client_ip(request)))
+
+
+@public_router.post(
+    "/signup/resend", status_code=202, response_model=AcceptedView, operation_id="resendSignupLink"
+)
+def resend_link(body: EmailRequest, request: Request, signup: SignupDep) -> AcceptedView:
+    """Send a new confirmation link when that address has an unconfirmed
+    account. Always 202 (429 ``rate_limited`` when asked too often)."""
+    signup.resend(body.email, ip=client_ip(request))
+    return AcceptedView()
+
+
+@public_router.post(
+    "/password/forgot", status_code=202, response_model=AcceptedView, operation_id="forgotPassword"
+)
+def forgot_password(body: EmailRequest, request: Request, signup: SignupDep) -> AcceptedView:
+    """Email a reset link when the address has an account. Always 202; 409
+    ``email_unavailable`` when this server can't send email (that says
+    nothing about the address)."""
+    signup.forgot_password(body.email, ip=client_ip(request))
+    return AcceptedView()
+
+
+@public_router.post("/password/reset", status_code=204, operation_id="resetPasswordByLink")
+def reset_password_by_link(
+    body: PasswordResetByLinkRequest, request: Request, signup: SignupDep
+) -> Response:
+    """Set a new password with a reset link's token. Signs out every
+    session and revokes every API token. The second factor stays. 400
+    ``link_used`` or ``link_invalid``; 422 password errors."""
+    signup.reset_password(body.token, body.password, ip=client_ip(request))
+    return Response(status_code=204)
+
+
+@public_router.get(
+    "/legal/{kind}", response_model=LegalDocumentView, operation_id="getLegalDocument"
+)
+def legal_document(kind: LegalKind, signup: SignupDep) -> LegalDocumentView:
+    """The current text and version of the Terms, the Privacy notice or the
+    risk notice."""
+    return LegalDocumentView(
+        kind=kind, version=signup.settings.versions[kind], text=legal_text(kind)
+    )
+
+
 # ---- the caller -------------------------------------------------------------------
 
 
@@ -378,6 +616,46 @@ def me(principal: PrincipalDep, auth: AuthDep) -> MeView:
         mfa_fresh=principal.mfa_fresh,
         toolsets=sorted(principal.toolsets) if principal.toolsets is not None else None,
     )
+
+
+def _consent_views(auth: AuthService, user_id: str) -> list[ConsentView]:
+    return [
+        ConsentView(
+            kind=r.kind,  # type: ignore[arg-type]
+            version=r.version,
+            accepted_version=r.accepted_version,
+            accepted_at=r.accepted_at,
+            due=r.due,
+        )
+        for r in auth.consent_status(user_id)
+    ]
+
+
+@router.get(
+    "/consents",
+    response_model=list[ConsentView],
+    operation_id="listConsents",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def list_consents(principal: PrincipalDep, auth: AuthDep) -> list[ConsentView]:
+    """The Terms, Privacy notice and risk notice: the current version, the
+    one you accepted, and whether you still need to accept it."""
+    return _consent_views(auth, principal.user_id)
+
+
+@router.post(
+    "/consents",
+    response_model=list[ConsentView],
+    operation_id="acceptConsents",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def accept_consents(
+    body: ConsentAcceptRequest, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> list[ConsentView]:
+    """Accept the current version of the named documents. Allowed while
+    consent is due (every other change answers 403 ``consent_required``)."""
+    auth.accept_consents(principal, list(body.kinds), ip=client_ip(request))
+    return _consent_views(auth, principal.user_id)
 
 
 @router.post(
@@ -474,9 +752,109 @@ _users_read = Depends(require_permission(Permission.USERS_READ))
 @router.get(
     "/users", response_model=Page[UserView], operation_id="listUsers", dependencies=[_users_read]
 )
-def list_users(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page[UserView]:
-    """Every person with an account: identity, role, status. No holdings."""
-    return page_of([_user_view(u) for u in auth.list_users(principal)], page)
+def list_users(
+    principal: PrincipalDep,
+    auth: AuthDep,
+    signup: SignupDep,
+    page: PageDep,
+    origin: Annotated[
+        Literal["admin", "self"] | None,
+        Query(description="``self``: only accounts made by sign-up (New sign-ups)."),
+    ] = None,
+    approval: Annotated[
+        Literal["pending", "approved"] | None,
+        Query(description="``pending``: only accounts waiting for approval."),
+    ] = None,
+) -> Page[UserView]:
+    """Every person with an account: identity, role, status. No holdings.
+    With ``origin=self``: self-service accounts, pending approvals first,
+    then newest."""
+    if origin == "self":
+        rows = signup.list_signups(principal, pending_only=approval == "pending")
+        views = [_user_view(r) for r in rows]
+        if approval == "approved":
+            views = [v for v in views if v.approval == "approved"]
+        return page_of(views, page)
+    users = [_user_view(u) for u in auth.list_users(principal)]
+    if origin is not None:
+        users = [u for u in users if u.origin == origin]
+    if approval is not None:
+        users = [u for u in users if u.approval == approval]
+    return page_of(users, page)
+
+
+@router.get(
+    "/signups/pending",
+    response_model=SignupsPendingView,
+    operation_id="countPendingSignups",
+    dependencies=[_users_read],
+)
+def count_pending_signups(principal: PrincipalDep, signup: SignupDep) -> SignupsPendingView:
+    """How many accounts wait for approval (the People nav badge)."""
+    return SignupsPendingView(count=signup.pending_count(principal))
+
+
+@router.post(
+    "/users/{user_id}/approve",
+    response_model=UserView,
+    operation_id="approveUser",
+    dependencies=needs(Permission.USERS_MANAGE),
+)
+def approve_user(
+    user_id: str, request: Request, principal: PrincipalDep, signup: SignupDep, auth: AuthDep
+) -> UserView:
+    """Approve an account that waits (fresh second factor needed). The
+    person gets an email when this server can send one. 404 when it no
+    longer exists, 409 when it isn't waiting."""
+    signup.approve(principal, user_id, ip=client_ip(request))
+    match = [u for u in auth.list_users(principal) if u.user.id == user_id]
+    return _user_view(match[0])
+
+
+@router.delete(
+    "/users/{user_id}",
+    response_model=UserDeletedView,
+    operation_id="deleteUser",
+    dependencies=needs(Permission.USERS_MANAGE),
+)
+def delete_user(
+    user_id: str, request: Request, principal: PrincipalDep, signup: SignupDep
+) -> UserDeletedView:
+    """Delete an account (fresh second factor needed). One that never
+    signed in and still waits is removed; any other has its personal data
+    erased (409 for the last admin or a live portfolio)."""
+    return UserDeletedView(result=signup.delete_account(principal, user_id, ip=client_ip(request)))
+
+
+@router.get(
+    "/users/{user_id}/quotas",
+    response_model=QuotaOverridesView,
+    operation_id="getUserQuotas",
+    dependencies=[_users_read],
+)
+def get_user_quotas(user_id: str, services: ServicesDep) -> QuotaOverridesView:
+    """One person's quota overrides (defaults are in System settings)."""
+    return QuotaOverridesView(overrides=services.quotas.overrides(user_id))
+
+
+@router.patch(
+    "/users/{user_id}/quotas",
+    response_model=QuotaOverridesView,
+    operation_id="setUserQuotas",
+    dependencies=needs(Permission.USERS_MANAGE),
+)
+def set_user_quotas(
+    user_id: str,
+    body: QuotaOverridesView,
+    request: Request,
+    principal: PrincipalDep,
+    services: ServicesDep,
+) -> QuotaOverridesView:
+    """Replace one person's quota overrides (fresh second factor needed)."""
+    clean = services.quotas.set_overrides(
+        user_id, body.overrides, actor=principal.actor, ip=client_ip(request)
+    )
+    return QuotaOverridesView(overrides=clean)
 
 
 @router.post(

@@ -137,8 +137,12 @@ class SubscriptionService:
             ]
 
     def subscribe(self, principal: Principal, request: SubscribeRequest) -> SubscriptionView:
-        require(principal, Permission.PORTFOLIO_TRADE)
+        require(principal, Permission.PAPER_MANAGE)
         with self._ctx.state() as state, _errors():
+            if Mode(request.mode).trades_live or _broker_book(
+                state, principal, request.portfolio_id
+            ):
+                require(principal, Permission.PORTFOLIO_TRADE)
             repo = SubscriptionRepository(state)
             sub = repo.subscribe(
                 principal.scope,
@@ -154,11 +158,20 @@ class SubscriptionService:
     ) -> SubscriptionView:
         """Change the mode and/or turn the subscription on or off. The mode
         change runs first, so a refused switch to auto changes nothing."""
-        require(principal, Permission.PORTFOLIO_TRADE)
+        require(principal, Permission.PAPER_MANAGE)
         scope = principal.scope
         with self._ctx.state() as state, _errors():
             repo = SubscriptionRepository(state)
             sub = repo.get(scope, subscription_id)
+            wants_live = request.mode is not None and Mode(request.mode).trades_live
+            if (
+                sub.mode.trades_live
+                or wants_live
+                or _broker_book(state, principal, sub.portfolio_id)
+            ):
+                # Viewers keep notify and paper follows on simulated books;
+                # anything that can reach a broker stays with traders.
+                require(principal, Permission.PORTFOLIO_TRADE)
             if request.mode is not None:
                 mode = Mode(request.mode)
                 if mode.trades_live and (mode is not sub.mode or sub.auto_paused):
@@ -223,3 +236,15 @@ class SubscriptionService:
             created_at=datetime.fromisoformat(s.created_at),
             updated_at=datetime.fromisoformat(s.updated_at),
         )
+
+
+def _broker_book(state: SqliteState, principal: Principal, portfolio_id: str | None) -> bool:
+    """True when ``portfolio_id`` is one of the caller's broker portfolios
+    (a missing or foreign id is left to the repository's 404)."""
+    if portfolio_id is None:
+        return False
+    rows = state.sql(
+        "SELECT kind FROM portfolios WHERE id = ? AND owner_id = ?",
+        [portfolio_id, principal.user_id],
+    )
+    return bool(rows) and rows[0]["kind"] == "broker"

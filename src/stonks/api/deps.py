@@ -29,7 +29,7 @@ from stonks.auth import (
     SessionInfo,
     require,
 )
-from stonks.auth.errors import ReadsOpen
+from stonks.auth.errors import ConsentRequired, ReadsOpen
 from stonks.auth.policy import POLICY
 from stonks.config import ApiConfig
 
@@ -74,6 +74,37 @@ def get_auth(request: Request) -> AuthService:
 
 
 AuthDep = Annotated[AuthService, Depends(get_auth)]
+
+
+def get_signup(request: Request) -> Any:
+    """The app's :class:`~stonks.signup.service.SignupService`. Tests may
+    set ``app.state.signup`` to use another one."""
+    override = getattr(request.app.state, "signup", None)
+    return override if override is not None else get_services(request).signup
+
+
+#: Unsafe routes a person may call while consent is due: accepting it,
+#: and the GDPR rights (export, deletion) that must never wait on it.
+CONSENT_EXEMPT: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", "/api/auth/consents"),
+        ("POST", "/api/account/exports"),
+        ("DELETE", "/api/account"),
+        ("POST", "/api/auth/logout"),
+    }
+)
+
+
+def _check_consent(request: Request, principal: Principal) -> None:
+    """403 ``consent_required`` on an unsafe request while the person has
+    not accepted the current terms, privacy notice or risk notice."""
+    if not principal.consent_due or request.method in _SAFE_METHODS:
+        return
+    route = request.scope.get("route")
+    path = getattr(route, "path", request.url.path)
+    if (request.method, path) in CONSENT_EXEMPT:
+        return
+    raise ConsentRequired(list(principal.consent_due))
 
 
 def client_ip(request: Request) -> str | None:
@@ -136,6 +167,7 @@ def authorize(
         raise PermissionDenied("this credential only reaches its own routes")
     if not safe and not principal.can_write and not _route_allows_readers(request):
         raise PermissionDenied("this credential is read-only")
+    _check_consent(request, principal)
 
 
 def _route_grants(request: Request, principal: Principal) -> bool:
@@ -169,6 +201,7 @@ def require_token(
     principal = _resolve(request, creds)
     if principal.confined and not _route_grants(request, principal):
         raise PermissionDenied("this credential only reaches its own routes")
+    _check_consent(request, principal)
 
 
 def authorize_stream(

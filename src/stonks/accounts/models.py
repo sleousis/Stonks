@@ -22,6 +22,12 @@ MAX_WEIGHT = 100.0
 
 UserKind = Literal["human", "service"]
 UserStatus = Literal["active", "disabled"]
+#: Who created the account: an admin (or the shell), or the person (sign-up).
+UserOrigin = Literal["admin", "self"]
+#: ``None``: no approval needed. See ``docs/design/open-signup.md``.
+UserApproval = Literal["pending", "approved"]
+#: What :func:`sign_in_gate` decides for a correct password.
+SignInGate = Literal["ok", "verify_email", "awaiting_approval", "refused"]
 PortfolioKind = Literal["simulated", "broker"]
 PortfolioStatus = Literal["active", "paused", "archived"]
 
@@ -107,9 +113,32 @@ class User:
     timezone: str
     created_at: str
     last_login_at: str | None
+    origin: UserOrigin = "admin"
+    email_verified_at: str | None = None
+    approval: UserApproval | None = None
+    approved_by: str | None = None
+    approved_at: str | None = None
+    deleted_at: str | None = None
+
+    @property
+    def deleted(self) -> bool:
+        return self.deleted_at is not None
 
     @classmethod
     def from_row(cls, row: Any) -> User:
+        keys = row.keys() if hasattr(row, "keys") else ()
+        extra = {
+            name: row[name]
+            for name in (
+                "origin",
+                "email_verified_at",
+                "approval",
+                "approved_by",
+                "approved_at",
+                "deleted_at",
+            )
+            if name in keys
+        }
         return cls(
             id=row["id"],
             kind=row["kind"],
@@ -120,7 +149,26 @@ class User:
             timezone=row["timezone"],
             created_at=row["created_at"],
             last_login_at=row["last_login_at"],
+            **extra,
         )
+
+
+def sign_in_gate(user: User) -> SignInGate:
+    """The one place that decides whether a person with a correct password
+    may sign in. ``refused`` (disabled, deleted, a service account) reads as
+    a wrong password to the caller; the other two codes are shown only
+    after a correct password, so they reveal nothing to anyone else."""
+    if user.kind != "human" or user.status != "active" or user.deleted:
+        return "refused"
+    if user.approval == "pending":
+        return "awaiting_approval"
+    # An admin's approval vouches for the account, so a sign-up made while
+    # the server had no email works without a confirmed address.
+    if user.approval == "approved":
+        return "ok"
+    if user.origin == "self" and user.email_verified_at is None:
+        return "verify_email"
+    return "ok"
 
 
 @dataclass(frozen=True)
