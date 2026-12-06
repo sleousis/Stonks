@@ -205,7 +205,7 @@ def test_admin_filters_the_audit_log_and_exports_it(browse, stack, viewport):
     page = admin.go("/admin/audit")
     expect(page.get_by_role("heading", name="Audit log")).to_be_visible()
     expect(page.locator("app-data-table").get_by_text("auth.mfa.verify").first).to_be_visible()
-    page.get_by_label("Action").select_option("auth.")
+    page.get_by_label("Action", exact=True).select_option("auth.")
     page.get_by_role("button", name="Apply").click()
     expect(page.get_by_role("button", name="Clear")).to_be_visible()
     admin.check_page("audit-log")
