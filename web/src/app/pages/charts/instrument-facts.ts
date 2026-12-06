@@ -27,7 +27,9 @@ export function webLink(url: string | null | undefined): string | null {
   imports: [RouterLink, LoadingState, ErrorState, EmptyState],
   template: `
     <section class="page-section facts" aria-labelledby="facts-title">
-      <header class="section-head"><h2 id="facts-title">About {{ ticker() }}</h2></header>
+      <header class="section-head">
+        <h2 id="facts-title">About {{ ticker() }}</h2>
+      </header>
       @if (info.error(); as err) {
         @if (notFound(err)) {
           <app-empty-state
@@ -35,7 +37,11 @@ export function webLink(url: string | null | undefined): string | null {
             message="Stonks has prices but no profile for this ticker yet. The next metadata update adds it."
           />
         } @else {
-          <app-error-state title="Could not load the profile" [error]="err" (retry)="info.reload()" />
+          <app-error-state
+            title="Could not load the profile"
+            [error]="err"
+            (retry)="info.reload()"
+          />
         }
       } @else if (!info.hasValue()) {
         <app-loading-state label="Loading the profile" [rows]="4" />
@@ -49,16 +55,32 @@ export function webLink(url: string | null | undefined): string | null {
           <p class="name">{{ o.profile.name }}</p>
         }
         <dl class="grid">
-          <div><dt>Exchange</dt><dd>{{ o.profile.exchange ?? 'Not stored' }}</dd></div>
-          <div><dt>Currency</dt><dd>{{ o.profile.currency ?? 'Not stored' }}</dd></div>
-          <div><dt>Sector</dt><dd>{{ o.profile.sector ?? 'Not stored' }}</dd></div>
-          <div><dt>Industry</dt><dd>{{ o.profile.industry ?? 'Not stored' }}</dd></div>
-          <div><dt>Country</dt><dd>{{ o.profile.country ?? 'Not stored' }}</dd></div>
+          <div>
+            <dt>Exchange</dt>
+            <dd>{{ o.profile.exchange ?? 'Not stored' }}</dd>
+          </div>
+          <div>
+            <dt>Currency</dt>
+            <dd>{{ o.profile.currency ?? 'Not stored' }}</dd>
+          </div>
+          <div>
+            <dt>Sector</dt>
+            <dd>{{ o.profile.sector ?? 'Not stored' }}</dd>
+          </div>
+          <div>
+            <dt>Industry</dt>
+            <dd>{{ o.profile.industry ?? 'Not stored' }}</dd>
+          </div>
+          <div>
+            <dt>Country</dt>
+            <dd>{{ o.profile.country ?? 'Not stored' }}</dd>
+          </div>
           <div>
             <dt>Next earnings</dt>
             <dd class="num-text">
               @if (o.next_earnings; as e) {
-                {{ date(e.report_date) }}{{ e.before_after_market ? ', ' + timing(e.before_after_market) : '' }}
+                {{ date(e.report_date)
+                }}{{ e.before_after_market ? ', ' + timing(e.before_after_market) : '' }}
               } @else {
                 None in the next 4 months
               }
@@ -97,7 +119,9 @@ export function webLink(url: string | null | undefined): string | null {
             @if (universes.length) {
               <ul>
                 @for (u of universes; track u.id) {
-                  <li><a [routerLink]="['/universes', u.id]">{{ u.name || u.id }}</a></li>
+                  <li>
+                    <a [routerLink]="['/universes', u.id]">{{ u.name || u.id }}</a>
+                  </li>
                 }
               </ul>
             } @else {

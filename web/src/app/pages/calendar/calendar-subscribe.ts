@@ -46,7 +46,11 @@ import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-
           </div>
           <p class="muted">Shown once. Copy it now; Stonks keeps only a fingerprint of it.</p>
           <div class="actions">
-            <a class="btn btn-primary" [href]="google(made)" target="_blank" rel="noopener noreferrer"
+            <a
+              class="btn btn-primary"
+              [href]="google(made)"
+              target="_blank"
+              rel="noopener noreferrer"
               >Add to Google Calendar<span class="visually-hidden"> (opens in a new tab)</span></a
             >
             <a class="btn" [href]="webcal(made)">Open in Apple or Outlook</a>
@@ -63,7 +67,12 @@ import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-
               {{ feed.value()?.active ? 'Make a new URL' : 'Make a feed URL' }}
             </button>
             @if (feed.value()?.active) {
-              <button type="button" class="btn btn-tertiary" (click)="stopFeed()" [disabled]="busy()">
+              <button
+                type="button"
+                class="btn btn-tertiary"
+                (click)="stopFeed()"
+                [disabled]="busy()"
+              >
                 Stop the URL
               </button>
             }
@@ -132,7 +141,12 @@ import { feedUrl, googleSubscribeUrl, pushOutcome, webcalUrl } from './calendar-
               >
                 Push now
               </button>
-              <button type="button" class="btn btn-tertiary" (click)="disconnect()" [disabled]="busy()">
+              <button
+                type="button"
+                class="btn btn-tertiary"
+                (click)="disconnect()"
+                [disabled]="busy()"
+              >
                 Disconnect
               </button>
             </div>

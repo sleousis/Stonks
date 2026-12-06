@@ -269,7 +269,8 @@ export class UniverseEditor {
       if (this.mode() === 'edit' && this.universe()?.trading) {
         reason = await this.confirm.confirmWithReason({
           title: 'Change the universe the daily trading run trades?',
-          message: 'Every book that trades this universe buys from the new list from the next tick.',
+          message:
+            'Every book that trades this universe buys from the new list from the next tick.',
           confirmLabel: 'Save the change',
           reason: { label: 'Why', hint: 'Kept in the audit log.' },
         });

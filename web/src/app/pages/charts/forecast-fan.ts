@@ -68,7 +68,11 @@ import { FAN_HEIGHT, FAN_WIDTH, fanGeometry, fanSummary } from './forecast-fan-v
         <p class="summary">{{ summary() }}</p>
         <p class="muted small">
           {{ f.model }}: {{ f.description }}
-          {{ f.cutoff ? 'Trained on data up to ' + date(f.cutoff) + '.' : 'Learns only from this ticker\'s own closes.' }}
+          {{
+            f.cutoff
+              ? 'Trained on data up to ' + date(f.cutoff) + '.'
+              : 'Learns only from the closes of this ticker.'
+          }}
           Bands are 10 to 90 and 30 to 70 percent. A forecast is research, not advice; it does not
           trade.
         </p>

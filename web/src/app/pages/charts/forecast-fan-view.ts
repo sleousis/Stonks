@@ -30,7 +30,9 @@ function scaleX(step: number, horizon: number): number {
 
 function band(fan: ForecastFanView, lo: number, hi: number, low: number, high: number): string {
   const start = `${scaleX(0, fan.horizon)},${scaleY(fan.last_close, low, high)}`;
-  const top = fan.steps.map((s) => `${scaleX(s.step, fan.horizon)},${scaleY(s.quantiles[hi], low, high)}`);
+  const top = fan.steps.map(
+    (s) => `${scaleX(s.step, fan.horizon)},${scaleY(s.quantiles[hi], low, high)}`,
+  );
   const bottom = fan.steps
     .map((s) => `${scaleX(s.step, fan.horizon)},${scaleY(s.quantiles[lo], low, high)}`)
     .reverse();
@@ -46,7 +48,9 @@ export function fanGeometry(fan: ForecastFanView): FanGeometry | null {
   const mid = fan.levels.findIndex((l) => Math.abs(l - 0.5) < 1e-9);
   const median = [
     `${scaleX(0, fan.horizon)},${scaleY(fan.last_close, low, high)}`,
-    ...fan.steps.map((s) => `${scaleX(s.step, fan.horizon)},${scaleY(s.quantiles[mid], low, high)}`),
+    ...fan.steps.map(
+      (s) => `${scaleX(s.step, fan.horizon)},${scaleY(s.quantiles[mid], low, high)}`,
+    ),
   ];
   return {
     outer: band(fan, 0, n - 1, low, high),
