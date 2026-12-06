@@ -1,0 +1,459 @@
+"""The contract between the deployer and the app (docs/design/auto-deploy.md
+sections 8 and 12).
+
+Both sides import this module and nothing else of each other: the files in
+the deploy home (``state.json``, ``history.jsonl``, the control inbox, the
+release pointers, the launcher status) and the bodies of the HTTP calls the
+deployer makes to the app with its machine token. Lane B (the app) never
+edits this file; a change goes through the deployer lane.
+
+Only the standard library and pydantic are imported here, so the deployer
+starts in under a second and cannot break when app code breaks.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+# ---- constants -------------------------------------------------------------
+
+#: ``stonks serve`` returns this after a drained exit ("restart requested").
+#: ``run-app.ps1`` starts the app again on it; any other non-zero code is a
+#: crash (REQ-OPS-CD-54).
+RESTART_EXIT_CODE = 75
+#: The deployer exits with this after a self-update so the supervisor starts
+#: the new copy (REQ-OPS-CD-35).
+SELF_UPDATE_EXIT_CODE = 3
+
+#: The machine token the deployer sends as ``Authorization: Bearer``. It has
+#: only the ``deploy.agent`` permission. It lives in the env file, never TOML.
+DEPLOY_TOKEN_ENV = "STONKS_DEPLOY_TOKEN"
+#: Set by ``run-app.ps1`` on every start: the sha and folder of the release
+#: the app runs from. The app reports the sha in the readiness answer.
+RELEASE_SHA_ENV = "STONKS_RELEASE_SHA"
+RELEASE_DIR_ENV = "STONKS_RELEASE_DIR"
+#: Set by ``run-app.ps1``: the deploy home, so the app finds ``state.json``,
+#: ``history.jsonl`` and the control inbox.
+DEPLOY_HOME_ENV = "STONKS_DEPLOY_HOME"
+#: Set to ``1`` for the rehearsal serve on a scratch data folder: the app
+#: must start no scheduler, no Telegram poller, no notification delivery, no
+#: backfill and no broker connection.
+REHEARSAL_ENV = "STONKS_REHEARSAL"
+#: Set by the deployer when it started this release: the app holds parked
+#: and held work until ``POST /api/ops/drain/release`` (or 5 minutes pass,
+#: REQ-OPS-CD-62). The value is the deploy id.
+AWAIT_RELEASE_ENV = "STONKS_DEPLOY_AWAIT_RELEASE"
+
+#: Typed phrases.
+FORCE_PHRASE = "FORCE RESTART"
+RESTORE_PHRASE = "RESTORE AND ROLL BACK"
+
+#: Names inside the deploy home (section 5).
+STATE_FILE = "state.json"
+HISTORY_FILE = "history.jsonl"
+JOURNAL_FILE = "journal.jsonl"
+CURRENT_POINTER = "current.json"
+PREVIOUS_POINTER = "previous.json"
+DEPLOYER_POINTER = "deployer.json"
+PAUSE_FILE = "paused.json"
+ROSTER_FILE = "roster.json"
+DEPLOY_LOCK = "deploy.lock"
+INSTANCE_LOCK = "deployer.pid"
+CONTROL_DIR = "control"
+INBOX_DIR = "control/inbox"
+DONE_DIR = "control/done"
+#: Present while the deployer swaps releases; the launcher waits (at most
+#: 30 minutes) before it starts the app again.
+HOLD_FILE = "control/hold"
+#: Present while the app must stay stopped (failed-down); the launcher waits
+#: without a time limit.
+STOP_FILE = "control/stop"
+#: Written by ``run-app.ps1``: what the launcher is doing.
+LAUNCHER_FILE = "control/launcher.json"
+#: Non-secret environment for the app, written by the deployer from
+#: ``deploy.toml`` and read by ``run-app.ps1``.
+APP_ENV_FILE = "bin/app-env.json"
+OUTBOX_DIR = "outbox"
+RELEASES_DIR = "releases"
+#: Written inside each release folder.
+RELEASE_INFO_FILE = "RELEASE.json"
+#: ``previous.json`` may name the dev checkout before the first deploy.
+DEVCHECKOUT_SHA = "devcheckout"
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+
+# ---- deploy state and history (section 8) ----------------------------------
+
+DeployResult = Literal[
+    "deployed",
+    "rolled_back",
+    "failed_down",
+    "deferred",
+    "skipped",
+    "superseded",
+    "no_runtime_change",
+    "aborted",
+]
+
+DeployPhase = Literal[
+    "idle",
+    "waiting_checks",
+    "quiet",
+    "deferred",
+    "building",
+    "rehearsing",
+    "draining",
+    "backing_up",
+    "swapping",
+    "gate",
+    "rolling_back",
+    "failed_down",
+]
+
+BlockerKind = Literal[
+    "paused",
+    "lock",
+    "memory",
+    "disk",
+    "tick",
+    "trading_due",
+    "submit_window",
+    "engine",
+    "backup",
+    "restore",
+    "lab_run",
+    "job",
+    "app_unavailable",
+    "github",
+    "drain",
+    "config",
+    "other",
+]
+
+Trigger = Literal["auto", "manual"]
+
+
+class Blocker(_Model):
+    kind: BlockerKind
+    #: A plain sentence for the Deploys view ("lab run 'Momentum' is running").
+    label: str
+    since: datetime | None = None
+    #: A hard blocker (trading) cannot be skipped with Deploy now.
+    hard: bool = False
+
+
+class CommitRef(_Model):
+    sha: str
+    pr: int | None = None
+    title: str | None = None
+
+
+class RunningRelease(_Model):
+    sha: str
+    since: datetime | None = None
+    pr: int | None = None
+    title: str | None = None
+
+
+class PauseInfo(_Model):
+    by: str
+    reason: str
+    at: datetime
+
+
+class DeployerInfo(_Model):
+    sha: str | None = None
+    pid: int | None = None
+
+
+class DeployState(_Model):
+    """``state.json``: written by the deployer after every loop pass."""
+
+    phase: DeployPhase = "idle"
+    deploy_id: str | None = None
+    target: CommitRef | None = None
+    running: RunningRelease | None = None
+    blockers: list[Blocker] = Field(default_factory=list)
+    paused: PauseInfo | None = None
+    #: Heads seen and not yet deployed, oldest first.
+    waiting: list[CommitRef] = Field(default_factory=list)
+    #: The check names and their state for the target ("test": "success").
+    checks: dict[str, str] = Field(default_factory=dict)
+    #: "installer update waiting" (section 9).
+    installer_update_waiting: bool = False
+    #: The latest GitHub problem ("GitHub unreachable since 10:02").
+    github_problem: str | None = None
+    updated_at: datetime
+    deployer: DeployerInfo = Field(default_factory=DeployerInfo)
+
+
+class HistoryRecord(_Model):
+    """One line of ``history.jsonl`` per finished deploy attempt (CD-25)."""
+
+    id: str
+    sha: str
+    pr: int | None = None
+    title: str | None = None
+    trigger: Trigger = "auto"
+    actor: str | None = None
+    #: When the commit landed on main (for the DORA lead time, CD-38).
+    merged_at: datetime | None = None
+    started_at: datetime
+    ended_at: datetime
+    duration_s: float = 0.0
+    downtime_s: float | None = None
+    result: DeployResult
+    reason: str | None = None
+    backup_id: str | None = None
+    migrations_applied: bool = False
+    #: The release that ran before (for rollbacks and the DORA restore time).
+    from_sha: str | None = None
+
+
+# ---- control inbox (section 8) ----------------------------------------------
+
+ControlAction = Literal["pause", "resume", "deploy_now", "rollback", "restart"]
+ControlOutcome = Literal["done", "refused", "failed"]
+
+
+class ControlCommand(_Model):
+    """``control/inbox/<id>.json``, written by the app or the CLI."""
+
+    id: str
+    action: ControlAction
+    actor: str
+    reason: str = ""
+    #: Deploy now: let ``wait`` jobs park at their checkpoint (CD-11).
+    force_jobs: bool = False
+    #: Deploy now or rollback: a specific sha (``None`` = newest green).
+    sha: str | None = None
+    at: datetime
+
+
+class ControlDone(ControlCommand):
+    """``control/done/<id>.json``: the command with its outcome."""
+
+    outcome: ControlOutcome
+    detail: str = ""
+    done_at: datetime
+
+
+# ---- release pointers --------------------------------------------------------
+
+
+class Migrations(_Model):
+    """Migration names by store, e.g. ``["001_init", "068_drain"]``."""
+
+    state: list[str] = Field(default_factory=list)
+    lake: list[str] = Field(default_factory=list)
+
+    def all(self) -> set[str]:
+        return {f"state:{m}" for m in self.state} | {f"lake:{m}" for m in self.lake}
+
+
+class ReleasePointer(_Model):
+    """``current.json``, ``previous.json``: which release folder to run."""
+
+    sha: str
+    path: str
+    migrations: Migrations = Field(default_factory=Migrations)
+    pr: int | None = None
+    title: str | None = None
+    since: datetime | None = None
+
+
+class ReleaseInfo(_Model):
+    """``RELEASE.json`` inside a release folder, written after a good build."""
+
+    sha: str
+    pr: int | None = None
+    title: str | None = None
+    built_at: datetime
+    migrations: Migrations = Field(default_factory=Migrations)
+    console_built: bool = False
+
+
+class DeployerPointer(_Model):
+    """``deployer.json``: the release the deployer itself runs from."""
+
+    sha: str
+    path: str
+    previous: ReleasePointer | None = None
+
+
+LauncherPhase = Literal["waiting_stop", "waiting_hold", "db_init", "serving", "exited", "backoff"]
+
+
+class LauncherStatus(_Model):
+    """``control/launcher.json``, written by ``run-app.ps1``."""
+
+    phase: LauncherPhase
+    sha: str | None = None
+    #: Incremented on every start of ``stonks serve``: a change during the
+    #: health gate means the app crashed and was started again.
+    start_count: int = 0
+    last_exit_code: int | None = None
+    at: datetime
+
+
+# ---- the app's readiness answer (section 8, CD-9) -----------------------------
+
+
+class Readiness(_Model):
+    """``GET /api/deploy/readiness`` (machine token, ``deploy.agent``)."""
+
+    sha: str | None = None
+    version: str | None = None
+    blockers: list[Blocker] = Field(default_factory=list)
+    next_trading_fire_at: datetime | None = None
+    migrations: Migrations = Field(default_factory=Migrations)
+    backfill_running: bool = False
+    drain: DrainStatus | None = None
+
+
+# ---- the drain (section 12) ---------------------------------------------------
+
+DrainOrigin = Literal["deploy", "console", "cli", "script", "windows", "cutover", "restore"]
+DrainStateName = Literal["draining", "drained", "cancelled", "expired", "exiting", "refused"]
+RestartPolicy = Literal["wait", "checkpoint", "rerun"]
+DrainItemState = Literal["busy", "held", "parked", "quiet", "finished"]
+
+
+class DrainRequest(_Model):
+    """``POST /api/ops/drain``."""
+
+    origin: DrainOrigin
+    reason: str
+    #: Lifted and deferred when not ``drained`` by then (CD-56).
+    deadline_s: int = Field(default=600, ge=1)
+    #: A drained app not asked to exit by then lifts the drain itself.
+    expiry_s: int = Field(default=900, ge=1)
+    #: The deploy that asked, when a deploy asked.
+    deploy_id: str | None = None
+    #: Owner's choice for ``wait`` jobs (lab-type jobs park at their next
+    #: trial when ``checkpoint``, CD-49).
+    long_jobs: Literal["wait", "checkpoint"] | None = None
+
+
+class DrainItem(_Model):
+    """One thing the drain waits for, holds or parked (CD-59)."""
+
+    participant: str
+    kind: str
+    label: str
+    state: DrainItemState
+    policy: RestartPolicy | None = None
+    owner: str | None = None
+    job_id: str | None = None
+    since: datetime | None = None
+    eta: datetime | None = None
+
+
+class DrainStatus(_Model):
+    """``GET /api/ops/drain`` and the answer of every drain call."""
+
+    id: str
+    state: DrainStateName
+    origin: DrainOrigin
+    reason: str
+    deploy_id: str | None = None
+    started_at: datetime
+    deadline_at: datetime
+    expires_at: datetime
+    items: list[DrainItem] = Field(default_factory=list)
+    #: Why a drain was refused or cancelled (a tick is due, ...).
+    blockers: list[Blocker] = Field(default_factory=list)
+    force: bool = False
+    ended_at: datetime | None = None
+
+    def busy(self) -> list[DrainItem]:
+        return [item for item in self.items if item.state == "busy"]
+
+
+ResumeOutcome = Literal["resumed", "pending", "not_resumed"]
+
+
+class ResumeItem(_Model):
+    kind: str
+    label: str
+    #: What happened to it at the drain: held, parked, finished.
+    paused_as: DrainItemState
+    outcome: ResumeOutcome
+    reason: str | None = None
+    job_id: str | None = None
+
+
+class ResumeReport(_Model):
+    """``GET /api/ops/drain/resume-report``: after a start, what the last
+    drain paused and what resumed (CD-58)."""
+
+    drain_id: str | None = None
+    #: ``False`` until the app has tried every item.
+    complete: bool = False
+    items: list[ResumeItem] = Field(default_factory=list)
+
+    def not_resumed(self) -> list[ResumeItem]:
+        return [item for item in self.items if item.outcome == "not_resumed"]
+
+
+# ---- notices, banner, roster (section 8) ---------------------------------------
+
+NoticeKind = Literal[
+    "started",
+    "done",
+    "deferred",
+    "failed",
+    "skipped",
+    "rolled_back",
+    "failed_down",
+    "paused",
+    "resumed",
+    "deployer_fallback",
+]
+
+
+class DeployNotice(_Model):
+    """``POST /api/deploy/notice``: idempotent on ``(deploy_id, kind)``."""
+
+    deploy_id: str
+    kind: NoticeKind
+    sha: str | None = None
+    pr: int | None = None
+    title: str | None = None
+    reason: str | None = None
+    #: The plain text the deployer would send (the app may use its own).
+    text: str
+    resume: ResumeReport | None = None
+    #: The deployer already sent Telegram itself while the app was down:
+    #: the app delivers push only.
+    telegram_sent: bool = False
+    critical: bool = False
+
+
+class BannerRequest(_Model):
+    """``POST /api/deploy/banner``."""
+
+    eta_seconds: int = Field(ge=0)
+    text: str | None = None
+
+
+class RosterEntry(_Model):
+    user_id: str
+    chat_id: str
+
+
+class Roster(_Model):
+    """``GET /api/deploy/roster`` and ``roster.json``: admin Telegram chats."""
+
+    admins: list[RosterEntry] = Field(default_factory=list)
+    updated_at: datetime | None = None
+
+
+# Readiness refers to DrainStatus, defined after it.
+Readiness.model_rebuild()
