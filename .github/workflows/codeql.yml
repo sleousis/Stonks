@@ -3,15 +3,24 @@ name: CodeQL
 # Static security analysis for the Python backend and the TypeScript console
 # (Phase 12.8). Findings appear under Security > Code scanning.
 
+# Runs on main, nightly and by hand, not on pull requests: it is not a
+# required check, and the two analyses took runners from the required
+# test, ui and e2e checks while Actions was saturated.
 on:
   push:
     branches: [main]
-  pull_request:
   schedule:
-    - cron: "17 3 * * 1" # weekly, Monday 03:17 UTC
+    - cron: "17 3 * * *" # nightly, 03:17 UTC
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push to main queues behind the running analysis; nothing is
+# cancelled, so every main commit gets scanned or superseded in order.
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   analyze:

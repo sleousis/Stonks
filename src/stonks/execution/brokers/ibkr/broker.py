@@ -52,7 +52,7 @@ works from any client.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
@@ -74,6 +74,7 @@ from stonks.execution.brokers.base import (
     OrderRejectedError,
     OrderState,
     Quote,
+    StageRefusedError,
     UnsupportedTickerError,
 )
 from stonks.execution.brokers.ibkr import option_broker
@@ -85,6 +86,7 @@ from stonks.execution.brokers.ibkr.client import (
     IbContract,
     IbExecution,
     IbOptionEvent,
+    IbOrderRequest,
     IbTrade,
 )
 from stonks.execution.brokers.ibkr.contracts import (
@@ -95,6 +97,7 @@ from stonks.execution.brokers.ibkr.contracts import (
 from stonks.execution.brokers.ibkr.errors import (
     OrderOwnedElsewhereError,
     classify,
+    refuses_auction,
     to_broker_error,
 )
 from stonks.execution.brokers.ibkr.orders import broker_ref, to_ib_order
@@ -106,7 +109,7 @@ from stonks.logging import get_logger
 from stonks.options.chain import OptionQuote
 from stonks.options.live.events import OptionEvent
 from stonks.options.live.gate import OptionsGate
-from stonks.production.live.stage_guard import ensure_stage_allows
+from stonks.production.live.stage_guard import ensure_stage_allows, read_only_refusal
 
 _log = get_logger("stonks.execution.brokers.ibkr")
 
@@ -132,6 +135,14 @@ class LoginCheck:
     @property
     def ok(self) -> bool:
         return self.connected and self.fault is None
+
+
+class _AuctionRefusedError(Exception):
+    """A paper gateway refused an opening-auction order (internal)."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
 
 
 class IbkrBroker:
@@ -161,8 +172,12 @@ class IbkrBroker:
         portfolios: Sequence[str] = (),
         options_gate: OptionsGate | None = None,
         option_event_reader: Callable[[], Sequence[IbOptionEvent]] | None = None,
+        on_auction_fallback: Callable[[Order, str], object] | None = None,
     ) -> None:
         self.client = client
+        #: Told when a paper gateway refused an opening-auction order and
+        #: it went out as a day order instead (REQ-EXEC-BRK-19).
+        self._on_auction_fallback = on_auction_fallback
         #: The portfolio's live options gate (roadmap 17.8). ``None``: no
         #: option order may open through this broker.
         self.options_gate = options_gate
@@ -298,11 +313,25 @@ class IbkrBroker:
     def _ensure_stage_allows(self, order: Order) -> None:
         """At a live gateway an order that may open needs the portfolio at
         ``live_small`` or higher. A close (a sell that does not open a
-        short, or a buy marked as covering one) goes out at any stage. The
-        one rule for every real-money broker (``production.live.stage_guard``)."""
-        if self.mode != "live":
+        short, or a buy marked as covering one) goes out at any stage. At
+        the read-only gateway stage nothing goes out, at a paper gateway
+        too (REQ-EXEC-STAGE-14). The one rule for every broker
+        (``production.live.stage_guard``)."""
+        ensure_stage_allows(order, self._stage_lookup, real_money=self.mode == "live")
+
+    def _ensure_not_read_only(self) -> None:
+        """No order of any kind, options too, at the read-only gateway
+        stage (REQ-EXEC-STAGE-14). A stage that cannot be read is left to
+        the stage rule."""
+        if self._stage_lookup is None:
             return
-        ensure_stage_allows(order, self._stage_lookup)
+        try:
+            stage = self._stage_lookup()
+        except Exception:
+            return
+        reason = read_only_refusal(stage)
+        if reason is not None:
+            raise StageRefusedError(reason)
 
     def login_check(self) -> LoginCheck:
         """Connect, check the account and read the server time. The health
@@ -345,6 +374,7 @@ class IbkrBroker:
 
     def place_order(self, order: Order) -> None:
         account = self._ensure_may_trade()
+        self._ensure_not_read_only()
         if is_option_id(order.ticker):
             # options pass their own gate, which knows a close from an open
             self._refs[self.broker_ref(order.client_id)] = order.client_id
@@ -372,13 +402,38 @@ class IbkrBroker:
             intraday=self.intraday,
         )
         try:
-            self.client.place_order(resolved.contract, request)
+            self._submit(order, resolved.contract, request)
+        except _AuctionRefusedError as refused:
+            # REQ-EXEC-BRK-19: IBKR paper does not always take opening-auction
+            # orders. A paper gateway sends the order again as a day order
+            # and records it, so the broker_paper gate report can say the
+            # auction path was not proven. A live gateway never falls back.
+            day = replace(request, tif="DAY")
+            _log.warning(
+                "ibkr.order.auction_fallback", client_id=order.client_id, error=refused.detail
+            )
+            self._record_auction_fallback(order, refused.detail)
+            self._submit(order, resolved.contract, day)
+            request = day
+        _log.info(
+            "ibkr.order.submitted",
+            client_id=order.client_id,
+            order_type=request.order_type,
+            tif=request.tif,
+        )
+        return
+
+    def _submit(self, order: Order, contract: IbContract, request: IbOrderRequest) -> None:
+        try:
+            self.client.place_order(contract, request)
         except IbApiError as exc:
             if classify(exc.code) == "duplicate_order_id" and (
                 self.get_order_state(order.client_id) is not None
             ):
                 _log.warning("ibkr.order.duplicate_id_resolved", client_id=order.client_id)
                 return
+            if self._may_fall_back(request, exc):
+                raise _AuctionRefusedError(f"IBKR {exc.code}: {exc.message}") from exc
             raise to_broker_error(exc, action=f"submit of {order.client_id}") from exc
         except (ConnectionError, TimeoutError) as exc:
             _log.warning("ibkr.order.outcome_unknown", client_id=order.client_id, error=str(exc))
@@ -387,8 +442,28 @@ class IbkrBroker:
                 f"submit of {order.client_id} did not finish ({type(exc).__name__}); "
                 "reconcile before sending anything for it",
             ) from exc
-        _log.info("ibkr.order.submitted", client_id=order.client_id, order_type=request.order_type)
-        return
+
+    def _may_fall_back(self, request: IbOrderRequest, exc: IbApiError) -> bool:
+        """A paper gateway refused an opening-auction order for its time in
+        force (REQ-EXEC-BRK-19)."""
+        return (
+            self.mode == "paper"
+            and self.order_settings.paper_auction_fallback
+            and request.tif == "OPG"
+            and refuses_auction(exc)
+        )
+
+    def _record_auction_fallback(self, order: Order, detail: str) -> None:
+        if self._on_auction_fallback is None:
+            return
+        try:
+            self._on_auction_fallback(order, detail)
+        except Exception as exc:  # the record never stops the order (P49)
+            _log.warning(
+                "ibkr.order.auction_fallback_unrecorded",
+                client_id=order.client_id,
+                error_type=type(exc).__name__,
+            )
 
     def _check_short(self, order: Order) -> None:
         """An opening sell needs a margin account and a locate: a quote
