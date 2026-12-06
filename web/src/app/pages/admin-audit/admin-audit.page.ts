@@ -30,7 +30,7 @@ export function actorLabel(row: Pick<AuditEntryView, 'actor' | 'actor_name'>): s
 }
 
 /** Internal ids never show on a page (vocabulary: Error titles); the CSV keeps them. */
-const ID = /(?:sub|pf|tk)_[0-9a-f]{6,}/g;
+const ID = /\b(?:sub|pf|tk)_[0-9a-f]{6,}\b/g;
 
 /** "user Ann", "portfolio Growth", or the kind alone: names, never internal ids. */
 export function objectLabel(
