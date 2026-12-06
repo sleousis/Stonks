@@ -10,6 +10,11 @@ bars of those tickers (and of the reference and benchmark tickers) are fetched f
 window plus the strategy's warm-up. The preflight then judges the data
 the run will really read.
 
+The spans of the universe whose key holds a later company's bars (a
+reused ticker, ``universes.member_series``) are found once, after any
+fetch, and kept on the dataset: the preflight reports them and every
+backtest of the run drops them.
+
 An intraday dataset is then split by whole sessions (roadmap 21.3.1, see
 ``lab.dataset``): its ``sessions`` are the days the universe has bars.
 """
@@ -45,7 +50,7 @@ def prepare_dataset(
             dataset = dataclasses.replace(dataset, universe=members)
             _log.info("lab.universe.resolved", universe_id=universe_id, members=len(members))
     if ensurer is None or not dataset.universe:
-        return by_session(dataset), None
+        return by_session(with_reused_members(dataset)), None
     # reference tickers are read but never traded: they need data too
     tickers = [*dataset.universe, *dataset.reference_tickers, *strategy_data_tickers(strategy)]
     spec = normalize_spec(getattr(dataset, "benchmark", None))
@@ -54,7 +59,31 @@ def prepare_dataset(
     warmup = int(getattr(strategy, "required_history_bars", 0) or 0)
     start = dataset.start - timedelta(days=embargo_calendar_days(warmup, dataset.interval))
     report = ensurer.ensure(list(dict.fromkeys(tickers)), start, dataset.end, dataset.interval)
-    return by_session(dataset), report
+    return by_session(with_reused_members(dataset)), report
+
+
+def with_reused_members(dataset: LabDataset) -> LabDataset:
+    """``dataset`` with its ``reused_members`` found in the lake, when it
+    names a universe and has not looked them up yet."""
+    universe_id = getattr(dataset, "universe_id", None)
+    lake = getattr(dataset, "lake", None)
+    if (
+        not universe_id
+        or lake is None
+        or not dataset.universe
+        or getattr(dataset, "reused_members", ()) is not None
+    ):
+        return dataset
+    from stonks.universes.member_series import find_reused
+
+    reused = tuple(find_reused(lake, universe_id, list(dataset.universe), dataset.end))
+    if reused:
+        _log.warning(
+            "lab.universe.reused_ticker",
+            universe_id=universe_id,
+            tickers=sorted({r.ticker for r in reused}),
+        )
+    return dataclasses.replace(dataset, reused_members=reused)
 
 
 def by_session(dataset: LabDataset) -> LabDataset:

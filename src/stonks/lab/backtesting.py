@@ -58,6 +58,7 @@ def backtest_config(
         threshold=0.0,
         construction=getattr(dataset, "construction", None),
         universe_id=getattr(dataset, "universe_id", None),
+        reused_members=getattr(dataset, "reused_members", None),
         allow_short=getattr(dataset, "shorting", None) is not None,
         lots=getattr(dataset, "lots", None),
     )
