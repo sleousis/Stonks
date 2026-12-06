@@ -746,3 +746,43 @@ def test_context_of_a_past_day_is_computed_once_per_backtest(make_lake, monkeypa
     other = PitSession(lake).at(datetime(2025, 6, 30), decision_interval=swing.Interval.DAY_1)
     s._regime_at(other, universe, past)
     assert calls == [past, past]
+
+
+def test_indicators_of_many_names_are_each_names_own_bit_for_bit():
+    """The indicators run on all names of a day at once; each name must get
+    exactly what the per-name pandas and KDJ calls give it alone."""
+    from stonks.features.indicators import atr
+    from stonks.features.swing import bollinger, kdj
+
+    rng = np.random.default_rng(11)
+    s = _strategy()
+    windows = []
+    for k, n in enumerate([432, 432, 300, 432, 300]):
+        close = 50 * np.exp(np.cumsum(rng.normal(0, 0.02, n)))
+        high, low = close * (1 + rng.random(n) * 0.02), close * (1 - rng.random(n) * 0.02)
+        volume = rng.integers(1, 5, n) * 1e6
+        if k == 1:
+            close[[30, 31, 200]] = np.nan
+            volume[100] = np.nan
+        stamps = pd.bdate_range("2020-01-01", periods=n).to_numpy()
+        windows.append(swing._Window(stamps, close, high, low, volume))
+    together = s._indicators(windows)
+    p = s.params
+    for w, ind in zip(windows, together, strict=True):
+        alone = s._indicators([w])[0]
+        c, h, lo, v = (pd.Series(x) for x in (w.close, w.high, w.low, w.volume))
+        expected = {
+            "vmean": v.shift(1).rolling(int(p["vol_window"])).mean(),
+            "pivot": h.shift(1).rolling(int(p["base_bars"])).max(),
+            "upper": h.shift(1).rolling(int(p["range_bars"])).max(),
+            "lower": lo.shift(1).rolling(int(p["range_bars"])).min(),
+            "atr": atr(h, lo, c, 14, method="sma"),
+            "j": kdj(h, lo, c, n=9)["j"],
+            "middle": bollinger(c, 20, 2.0)["middle"],
+            "high60": h.rolling(60).max(),
+            "ema": c.ewm(span=int(p["trail_ema"]), adjust=False).mean(),
+        }
+        for name, series in expected.items():
+            want = series.to_numpy(dtype=float).tobytes()
+            assert getattr(ind, name).tobytes() == want, name
+            assert getattr(alone, name).tobytes() == want, name

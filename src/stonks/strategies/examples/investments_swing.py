@@ -75,9 +75,7 @@ from stonks.features.swing import (
     detect_base,
     detect_range,
     ibd_weighted_return,
-    kdj_arrays,
     percentile_ranks,
-    rolling_extreme,
     trend_template,
 )
 from stonks.logging import get_logger
@@ -310,19 +308,50 @@ class _Window:
         )
 
 
-def _shifted(values: np.ndarray) -> np.ndarray:
-    """``values`` one bar later (pandas' ``shift(1)``): NaN first."""
-    return np.concatenate([[np.nan], values[:-1]])
+@dataclass(frozen=True)
+class _Indicators:
+    """The indicator series of one window (see ``InvestmentsSwing._indicators``)."""
+
+    #: Mean of the ``vol_window`` volumes before each bar.
+    vmean: np.ndarray
+    #: Highest high of the ``base_bars`` and the ``range_bars`` before each
+    #: bar, lowest low of the ``range_bars`` before it.
+    pivot: np.ndarray
+    upper: np.ndarray
+    lower: np.ndarray
+    #: ATR(14), simple mean of the true range.
+    atr: np.ndarray
+    #: KDJ J, the 20 bar Bollinger middle band and the 60 bar high.
+    j: np.ndarray
+    middle: np.ndarray
+    high60: np.ndarray
+    #: The trailing EMA of the exits.
+    ema: np.ndarray
 
 
-def _atr_sma(high: np.ndarray, low: np.ndarray, close: np.ndarray, n: int) -> np.ndarray:
-    """:func:`stonks.features.indicators.atr` with ``method="sma"`` on
-    arrays, the same values: the true range (NaN on the first bar) and its
-    pandas rolling mean."""
-    prev = _shifted(close)
-    ranges = np.stack([high - low, np.abs(high - prev), np.abs(low - prev)], axis=1)
-    true_range = ranges.max(axis=1)
-    return pd.Series(true_range).rolling(n).mean().to_numpy(dtype=float)
+def _kdj_columns(
+    high: np.ndarray, low: np.ndarray, close: np.ndarray, n: int, m1: int = 3, m2: int = 3
+) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`stonks.features.swing.kdj_arrays` on every column of ``(bars,
+    names)`` arrays at once: the same float steps per element, so each
+    column equals the one-name result bit for bit."""
+    hh = pd.DataFrame(high).rolling(n, min_periods=n).max().to_numpy(dtype=float)
+    ll = pd.DataFrame(low).rolling(n, min_periods=n).min().to_numpy(dtype=float)
+    k_out = np.full(close.shape, np.nan)
+    d_out = np.full(close.shape, np.nan)
+    k_prev = np.full(close.shape[1], 50.0)
+    d_prev = np.full(close.shape[1], 50.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        for i in range(close.shape[0]):
+            valid = ~(np.isnan(hh[i]) | np.isnan(ll[i]) | np.isnan(close[i]))
+            span = hh[i] - ll[i]
+            moves = valid & (span > 0)
+            rsv = (close[i] - ll[i]) / span * 100.0
+            k_prev = np.where(moves, (1 - 1 / m1) * k_prev + rsv / m1, k_prev)
+            d_prev = np.where(moves, (1 - 1 / m2) * d_prev + k_prev / m2, d_prev)
+            k_out[i] = np.where(valid, k_prev, np.nan)
+            d_out[i] = np.where(valid, d_prev, np.nan)
+    return k_out, d_out
 
 
 def _index_history(cache: Any, index: str, cutoff: datetime) -> _IndexCloses:
@@ -515,25 +544,61 @@ class InvestmentsSwing(BaseStrategy):
                 pd.DatetimeIndex(index_close.index).to_numpy(dtype="datetime64[ns]"),
                 index_close.to_numpy(dtype=float),
             )
-        return self._scan(window, index, self._volume_mean(window.volume))
+        return self._scan(window, index, self._indicators([window])[0])
 
-    def _volume_mean(self, volume: np.ndarray) -> np.ndarray:
-        """The mean of the ``vol_window`` volumes before each bar (the
-        entries' volume multiple and the failed breakout's volume test)."""
-        mean = pd.Series(volume).shift(1).rolling(int(self.params["vol_window"])).mean()
-        return mean.to_numpy(dtype=float)
+    def _indicators(self, windows: Sequence[_Window]) -> list[_Indicators]:
+        """The indicator series of each window, computed for all windows of
+        one length at once: column ``k`` of a frame gets exactly the values
+        the same pandas call gives on window ``k`` alone (rolling means and
+        EWMs run per column), and the KDJ recursion runs on every column with
+        the same float steps, so a name's values do not depend on the names
+        evaluated with it. A cross section reads hundreds of names a day; one
+        call per indicator instead of one per name and indicator."""
+        out: list[_Indicators | None] = [None] * len(windows)
+        groups: dict[int, list[int]] = {}
+        for k, w in enumerate(windows):
+            groups.setdefault(len(w), []).append(k)
+        p = self.params
+        for keys in groups.values():
+            close = pd.DataFrame(np.column_stack([windows[k].close for k in keys]))
+            high = pd.DataFrame(np.column_stack([windows[k].high for k in keys]))
+            low = pd.DataFrame(np.column_stack([windows[k].low for k in keys]))
+            volume = pd.DataFrame(np.column_stack([windows[k].volume for k in keys]))
+            prev_high, prev_low = high.shift(1), low.shift(1)
+            # the true range as features.indicators.atr: NaN on the first bar
+            prev_close = close.shift(1).to_numpy()
+            h, lo = high.to_numpy(), low.to_numpy()
+            true_range = np.stack(
+                [h - lo, np.abs(h - prev_close), np.abs(lo - prev_close)], axis=0
+            ).max(axis=0)
+            k_line, d_line = _kdj_columns(h, lo, close.to_numpy(), _KDJ_N)
+            columns = {
+                "vmean": volume.shift(1).rolling(int(p["vol_window"])).mean(),
+                "pivot": prev_high.rolling(int(p["base_bars"])).max(),
+                "upper": prev_high.rolling(int(p["range_bars"])).max(),
+                "lower": prev_low.rolling(int(p["range_bars"])).min(),
+                "atr": pd.DataFrame(true_range).rolling(_ATR_BARS).mean(),
+                "middle": close.rolling(_BAND_N, min_periods=_BAND_N).mean(),
+                "high60": high.rolling(_CORRECTION_BARS).max(),
+                "ema": close.ewm(span=int(p["trail_ema"]), adjust=False).mean(),
+            }
+            values = {name: frame.to_numpy(dtype=float) for name, frame in columns.items()}
+            j_line = 3 * k_line - 2 * d_line
+            for col, k in enumerate(keys):
+                out[k] = _Indicators(
+                    j=j_line[:, col].copy(), **{n: v[:, col].copy() for n, v in values.items()}
+                )
+        return [ind for ind in out if ind is not None]
 
-    def _scan(
-        self, w: _Window, index: _IndexCloses | None, vmean: np.ndarray
-    ) -> list[Entry | None]:
+    def _scan(self, w: _Window, index: _IndexCloses | None, ind: _Indicators) -> list[Entry | None]:
         n = len(w)
         out: list[Entry | None] = [None] * n
         if n < self._warm:
             return out
         p = self.params
-        c, h, lo = w.close, w.high, w.low
+        c = w.close
         with np.errstate(divide="ignore", invalid="ignore"):
-            vol_mult = w.volume / vmean
+            vol_mult = w.volume / ind.vmean
         candidates: dict[int, list[Entry]] = {}
         min_rr = float(p["min_rr"])
 
@@ -544,27 +609,25 @@ class InvestmentsSwing(BaseStrategy):
         first = self._warm - 1
         ext = float(p["max_extension"])
         if "breakout" in self._setups:
-            pivot = rolling_extreme(_shifted(h), int(p["base_bars"]), highest=True)
+            pivot = ind.pivot
             hits = (c > pivot) & (c <= pivot * (1 + ext)) & (vol_mult >= float(p["vol_mult"]))
             for i in np.flatnonzero(hits):
                 if i >= first:
                     add(int(i), self._breakout(w, int(i), index))
         if "range_breakout" in self._setups:
-            rb = int(p["range_bars"])
-            upper = rolling_extreme(_shifted(h), rb, highest=True)
-            lower = rolling_extreme(_shifted(lo), rb, highest=False)
+            upper, lower = ind.upper, ind.lower
             with np.errstate(invalid="ignore", divide="ignore"):
                 tight = (upper - lower) / lower <= float(p["max_range_height"])
             hits = (
                 (c > upper) & (c <= upper * (1 + ext)) & (vol_mult >= float(p["vol_mult"])) & tight
             )
             if hits[first:].any():
-                atrs = _atr_sma(h, lo, c, _ATR_BARS)
+                atrs = ind.atr
                 for i in np.flatnonzero(hits):
                     if i >= first:
                         add(int(i), self._range(w, int(i), float(atrs[i])))
         if "oversold_rebound" in self._setups:
-            for i, entry in self._rebounds(w, first):
+            for i, entry in self._rebounds(w, ind, first):
                 add(i, entry)
         for i, found in candidates.items():
             ordered = sorted(found, key=lambda e: BRANCHES.index(e.branch))
@@ -666,13 +729,10 @@ class InvestmentsSwing(BaseStrategy):
             pivot=rng.upper,
         )
 
-    def _rebounds(self, w: _Window, first: int) -> list[tuple[int, Entry]]:
+    def _rebounds(self, w: _Window, ind: _Indicators, first: int) -> list[tuple[int, Entry]]:
         p = self.params
         c, h, lo = w.close, w.high, w.low
-        k, d = kdj_arrays(h, lo, c, n=_KDJ_N)
-        j = 3 * k - 2 * d
-        middle = pd.Series(c).rolling(_BAND_N, min_periods=_BAND_N).mean().to_numpy(dtype=float)
-        high60 = rolling_extreme(h, _CORRECTION_BARS, highest=True)
+        j, middle, high60 = ind.j, ind.middle, ind.high60
         prev_j = np.concatenate([[np.nan], j[:-1]])
         with np.errstate(invalid="ignore"):
             gate = (
@@ -728,16 +788,15 @@ class InvestmentsSwing(BaseStrategy):
         """Replay positions from flat at bar ``start`` to the last bar and
         return what happened on the last bar."""
         window = _Window.of(bars)
-        return self._replay(window, self._volume_mean(window.volume), entries, start)
+        return self._replay(window, self._indicators([window])[0], entries, start)
 
     def _replay(
-        self, w: _Window, vmean: np.ndarray, entries: Sequence[Entry | None], start: int
+        self, w: _Window, ind: _Indicators, entries: Sequence[Entry | None], start: int
     ) -> TickerState:
-        p = self.params
         c = w.close.tolist()
         v = w.volume.tolist()
-        vm = vmean.tolist()
-        ema = pd.Series(w.close).ewm(span=int(p["trail_ema"]), adjust=False).mean().tolist()
+        vm = ind.vmean.tolist()
+        ema = ind.ema.tolist()
         state = _FLAT
         pos: Position | None = None
         for i in range(start, len(c)):
@@ -837,37 +896,80 @@ class InvestmentsSwing(BaseStrategy):
         branches."""
         if lake is None:
             return None
+        return self._ticker_states([ticker], as_of, lake, first_n=first_n, universe=universe).get(
+            ticker
+        )
+
+    def _ticker_states(
+        self,
+        tickers: Sequence[str],
+        as_of: Any,
+        lake: Any,
+        *,
+        first_n: int | None = None,
+        universe: Sequence[str] | None = None,
+    ) -> dict[str, _TickerEval]:
+        """:meth:`_ticker_state` of each of ``tickers`` (in their order,
+        leaving out the ``None`` ones), the indicators computed for all of
+        them at once. A name whose window holds no settle point is read
+        again with twice the bars, on its own."""
+        if lake is None:
+            return {}
         _, cutoff = session_cutoff(as_of)
         cache = self._bar_caches.for_lake(lake)
-        if not is_fresh(cache, ticker, cutoff):
-            return None
         max_hold = int(self.params["max_hold_bars"])
         n = first_n or self._warm + _FIRST_HOLDS * max_hold
-        while True:
+        windows: dict[str, _Window] = {}
+        for ticker in tickers:
+            if not is_fresh(cache, ticker, cutoff):
+                continue
             stamps, cols = cache.last_n_arrays(ticker, Interval.DAY_1, cutoff, n, _COLUMNS)
-            if len(stamps) < self._warm:
-                return None
-            w = _Window(stamps, cols["close"], cols["high"], cols["low"], cols["volume"])
-            index = None
-            if self._index:
-                index = self._index_since(cache, cutoff, stamps[0])
-                if index is None and not self._warned_index:
-                    self._warned_index = True
-                    _log.warning("investments_swing.index_unavailable", index=self._index)
-            vmean = self._volume_mean(w.volume)
-            entries = self._scan(w, index, vmean)
-            triggers = np.array([e is not None for e in entries])
-            settle = self._settle_point(triggers, max_hold, self._warm)
-            if settle is not None or len(stamps) < n:
-                break
-            n *= 2
+            if len(stamps) >= self._warm:
+                windows[ticker] = _Window(
+                    stamps, cols["close"], cols["high"], cols["low"], cols["volume"]
+                )
+        out: dict[str, _TickerEval] = {}
+        indicators = self._indicators(list(windows.values()))
+        for (ticker, w), ind in zip(windows.items(), indicators, strict=True):
+            ev = self._evaluate_window(ticker, w, ind, n, cache, cutoff, as_of, lake, universe)
+            if ev is None:  # no settle point in n bars: read twice as many
+                ev = self._ticker_state(ticker, as_of, lake, first_n=2 * n, universe=universe)
+            if ev is not None:
+                out[ticker] = ev
+        return out
+
+    def _evaluate_window(
+        self,
+        ticker: str,
+        w: _Window,
+        ind: _Indicators,
+        n: int,
+        cache: Any,
+        cutoff: datetime,
+        as_of: Any,
+        lake: Any,
+        universe: Sequence[str] | None,
+    ) -> _TickerEval | None:
+        """The state on the last bar of ``w`` (``n`` bars asked for), or
+        ``None`` when a full window holds no settle point."""
+        index = None
+        if self._index:
+            index = self._index_since(cache, cutoff, w.stamps[0])
+            if index is None and not self._warned_index:
+                self._warned_index = True
+                _log.warning("investments_swing.index_unavailable", index=self._index)
+        entries = self._scan(w, index, ind)
+        triggers = np.array([e is not None for e in entries])
+        settle = self._settle_point(triggers, int(self.params["max_hold_bars"]), self._warm)
+        if settle is None and len(w) >= n:
+            return None
         start = settle + 1 if settle is not None else self._warm - 1
         if any(e is not None and e.alternates for e in entries[start:]):
             names = list(universe) if universe is not None else self._universe(lake)
             entries = self._resolve(
                 entries, pd.DatetimeIndex(w.stamps), start, ticker, as_of, lake, names
             )
-        state = self._replay(w, vmean, entries, start)
+        state = self._replay(w, ind, entries, start)
         return _TickerEval(state, ibd_weighted_return(w.close), settle is not None)
 
     def _index_since(
@@ -1015,11 +1117,7 @@ class InvestmentsSwing(BaseStrategy):
     def _evaluate(self, tickers: Sequence[str], as_of: Any, lake: Any) -> _Evaluation:
         at = as_datetime(as_of)
         universe = list(dict.fromkeys(tickers))
-        evals: dict[str, _TickerEval] = {}
-        for ticker in universe:
-            ev = self._ticker_state(ticker, as_of, lake, universe=universe)
-            if ev is not None:
-                evals[ticker] = ev
+        evals = self._ticker_states(universe, as_of, lake, universe=universe)
         ranks = self._ranks_at(lake, universe, as_of)
         states = {t: e.state for t, e in evals.items()}
         entering = [t for t, s in states.items() if s.action == "enter"]
