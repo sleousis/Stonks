@@ -249,7 +249,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'r',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['users', 'roles', 'add person', 'invite'],
+    keywords: [
+      'users',
+      'roles',
+      'add person',
+      'invite',
+      'new sign-ups',
+      'sign-ups',
+      'approve account',
+      'waiting for approval',
+    ],
   },
   {
     // Moved from Account > Settings (F24).
@@ -269,7 +278,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'Account',
     // Old /settings links: Display and the trader's own limits (F24).
     also: ['/settings'],
-    keywords: ['password', 'security', 'display', 'settings', 'api tokens'],
+    keywords: [
+      'password',
+      'security',
+      'display',
+      'settings',
+      'api tokens',
+      'my data',
+      'download my data',
+      'export',
+      'delete account',
+      'limits',
+    ],
   },
   {
     // The bell opens the feed too; the menu, the palette and g n find it.

@@ -260,4 +260,55 @@ describe('SessionService', () => {
       expect(session.whyNot('strategy.promote')).toBe('Admins only.');
     });
   });
+
+  describe('consents (open sign-up, 5.8)', () => {
+    async function signIn(): Promise<void> {
+      const loading = session.load();
+      (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+      await loading;
+    }
+
+    it('asks once per session what is due, and remembers it', async () => {
+      await signIn();
+      const due = session.loadConsents();
+      (await nextRequest(controller, '/api/auth/consents')).flush([
+        { kind: 'risk', version: 2, due: true, accepted_at: null, accepted_version: null },
+        { kind: 'terms', version: 1, due: false, accepted_at: null, accepted_version: null },
+      ]);
+      expect(await due).toEqual([{ kind: 'risk', version: 2 }]);
+      expect(await session.loadConsents()).toEqual([{ kind: 'risk', version: 2 }]);
+      expect(session.consentDue()).toEqual([{ kind: 'risk', version: 2 }]);
+    });
+
+    it('records an acceptance and clears what was due', async () => {
+      await signIn();
+      const accepted = session.acceptConsents(['risk']);
+      const req = await nextRequest(controller, '/api/auth/consents', 'POST');
+      expect(req.request.body).toEqual({ kinds: ['risk'] });
+      req.flush([
+        { kind: 'risk', version: 2, due: false, accepted_at: null, accepted_version: null },
+      ]);
+      expect(await accepted).toEqual([]);
+      expect(session.consentDue()).toEqual([]);
+    });
+
+    it('blocks nothing when the call fails, and asks again after a refusal', async () => {
+      await signIn();
+      const due = session.loadConsents();
+      (await nextRequest(controller, '/api/auth/consents')).flush(
+        { title: 'Not Found', status: 404 },
+        { status: 404, statusText: 'Not Found' },
+      );
+      expect(await due).toEqual([]);
+      session.markConsentDue();
+      expect(session.consentDue()).toBeNull();
+    });
+
+    it('never asks for an API token', async () => {
+      const loading = session.load();
+      (await nextRequest(controller, '/api/auth/me')).flush({ ...TRADER, via: 'token' });
+      await loading;
+      expect(await session.loadConsents()).toEqual([]);
+    });
+  });
 });

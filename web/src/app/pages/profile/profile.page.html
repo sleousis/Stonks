@@ -389,5 +389,15 @@
         </div>
       </div>
     </section>
+
+    <!-- Your data: limits, the export and deleting the account ------------------->
+    @if (me() && viaSession()) {
+      <section id="data" class="page-section" aria-labelledby="data-title">
+        <div class="section-head">
+          <h2 id="data-title">Your data</h2>
+        </div>
+        <app-your-data />
+      </section>
+    }
   </div>
 </div>

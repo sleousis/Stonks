@@ -22,7 +22,7 @@
     <span class="label above at-run">Next trading run <b class="num">22:45</b></span>
   </div>
   <p class="private">
-    <span class="sample on-chrome">Sample day</span><span>Private. By invite.</span>
+    <span class="sample on-chrome">Sample day</span><span>{{ copy.L3 }}</span>
   </p>
 </header>
 
@@ -76,10 +76,10 @@
     <div class="signin-head">
       <div>
         <h2 id="ticket-title">Sign in</h2>
-        <p class="signin-id">Your private Stonks console</p>
+        <p class="signin-id">Your Stonks console</p>
       </div>
       <!-- Signing in moves no money: a neutral stamp, never PAPER or LIVE (F27). -->
-      <span class="door-stamp" aria-hidden="true">Private</span>
+      <span class="door-stamp" aria-hidden="true">Account</span>
     </div>
     <form class="signin-form" [formGroup]="form" (ngSubmit)="signIn()" novalidate>
       <div class="field">
@@ -115,8 +115,14 @@
         }
       </div>
       <p class="next-step">You will be asked for a code from your authenticator app next.</p>
+      @if (deleted()) {
+        <p class="callout" role="status">{{ copy.P4 }}</p>
+      }
       @if (error(); as message) {
         <p class="form-error" role="alert">{{ message }}</p>
+      }
+      @if (notReady(); as nr) {
+        <app-account-not-ready [code]="nr.code" [email]="nr.email" />
       }
       <button class="btn btn-primary submit" type="submit" [disabled]="busy()">
         <span>{{ busy() ? 'Signing in' : 'Sign in' }}</span>
@@ -124,8 +130,16 @@
       </button>
     </form>
     <div class="signin-foot">
-      <span>No public sign-up.</span>
-      <span>Invited? Use the password your admin sent.</span>
+      <a class="forgot" routerLink="/password/forgot">{{ copy.L5 }}</a>
+    </div>
+    <!-- Open sign-up (5.1): the way in for a stranger, beside the ticket. -->
+    <div class="join">
+      @if (signupClosed()) {
+        <p>{{ copy.D3 }}</p>
+      } @else {
+        <p>{{ copy.L2 }}</p>
+        <a class="btn" routerLink="/signup">{{ copy.L1 }}</a>
+      }
     </div>
   </section>
 

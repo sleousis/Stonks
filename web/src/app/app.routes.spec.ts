@@ -5,6 +5,7 @@ import { Router, type Route, type Routes, provideRouter } from '@angular/router'
 import type { MeView } from './api/models';
 import { routes } from './app.routes';
 import { adminGuard } from './core/auth/auth.guards';
+import { consentGuard } from './core/auth/consent.guard';
 import { type Permission, allowed } from './core/auth/permissions';
 import { SessionService } from './core/auth/session.service';
 import opsRoutes from './pages/ops/ops.routes';
@@ -56,6 +57,22 @@ describe('app routes', () => {
       .map((i) => i.path)
       .filter((p) => adminGuarded(p));
     expect(shownToAll).toEqual([]);
+  });
+
+  it('asks for the current notices on every app page, never on the public ones', () => {
+    const pages = routes.filter((r) => r.redirectTo === undefined);
+    const unguarded = pages
+      .filter((r) => !r.data?.['public'])
+      .filter((r) => !r.canActivate?.includes(consentGuard))
+      .map((r) => r.path);
+    expect(unguarded).toEqual([]);
+    for (const path of ['login', 'landing', 'signup', 'password', 'legal']) {
+      const route = routes.find((r) => r.path === path)!;
+      expect(route.data?.['public']).toBe(true);
+      expect(route.canActivate ?? []).not.toContain(consentGuard);
+    }
+    // Sign-in first: the consent check runs before the page's own guard.
+    expect(routes.find((r) => r.path === 'admin/users')?.canActivate?.[0]).toBe(consentGuard);
   });
 
   it('opens an order under Orders, after the Orders views', () => {

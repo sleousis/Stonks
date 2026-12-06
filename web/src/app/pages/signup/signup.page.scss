@@ -1,0 +1,69 @@
+:host {
+  display: block;
+}
+
+// The password and its Show toggle on one line, the toggle a 44px square-ish target.
+.with-toggle {
+  display: flex;
+  gap: var(--space-2);
+
+  .input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .btn {
+    flex: none;
+    min-width: 4.5rem;
+  }
+}
+
+// The two acceptances: each a full-width tap row, the read links under it.
+.accept {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.accept-row {
+  display: grid;
+  gap: 0;
+
+  .check {
+    display: flex;
+    width: 100%;
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+
+  .error {
+    margin-left: calc(18px + var(--space-2));
+  }
+}
+
+.reads {
+  margin: 0 0 0 calc(18px + var(--space-2));
+  color: var(--muted);
+  font-size: var(--text-sm);
+
+  .text-link {
+    display: inline-flex;
+    min-height: var(--touch-min);
+    font-size: var(--text-sm);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-line);
+    text-underline-offset: 3px;
+  }
+}
+
+// Off screen for people, still in the DOM for bots that fill every field.
+.trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

@@ -17,6 +17,14 @@ import { nextRequest, tick } from '../../../testing/http';
 import { LandingPage, SAMPLE_TAPE } from './landing.page';
 import { landingGuard } from './landing.routes';
 
+const SIGNUP_OPEN = {
+  mode: 'open',
+  email_available: true,
+  captcha: { provider: 'none', site_key: null },
+  versions: { terms: 1, privacy: 1, risk: 1 },
+  password: { min: 12, max: 256 },
+};
+
 describe('LandingPage', () => {
   let fixture: ComponentFixture<LandingPage>;
   let controller: HttpTestingController;
@@ -31,7 +39,10 @@ describe('LandingPage', () => {
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    for (const req of controller.match('/api/auth/signup')) req.flush(SIGNUP_OPEN);
+    controller.verify();
+  });
 
   function render(next?: string) {
     fixture = TestBed.createComponent(LandingPage);
@@ -69,15 +80,42 @@ describe('LandingPage', () => {
     expect(el.querySelectorAll('.stamp[data-mode="live"]')).toHaveLength(1);
   });
 
-  it('stamps the sign-in ticket as private, not as paper or live money (F27, F104)', () => {
+  it('stamps the sign-in ticket as an account door, not as paper or live money (F27, F104)', () => {
     const el = render();
     const ticket = el.querySelector('.signin')!;
     expect(ticket.querySelector('app-mode-stamp')).toBeNull();
-    expect(ticket.querySelector('.door-stamp')?.textContent?.trim()).toBe('Private');
+    expect(ticket.querySelector('.door-stamp')?.textContent?.trim()).toBe('Account');
     expect(ticket.textContent).not.toContain('session request');
     expect(ticket.querySelector('.next-step')?.textContent).toContain(
       'a code from your authenticator app',
     );
+  });
+
+  it('invites a stranger to create an account, and never says invite only (5.1, L1 to L3)', () => {
+    const el = render();
+    expect(el.textContent).not.toContain('By invite');
+    expect(el.textContent).not.toContain('No public sign-up');
+    expect(el.querySelector('.strip')?.textContent).toContain(
+      'Paper first. Live only after checks.',
+    );
+    const join = el.querySelector<HTMLAnchorElement>('.join a')!;
+    expect(join.textContent?.trim()).toBe('Create account');
+    expect(join.getAttribute('href')).toBe('/signup');
+    expect(el.querySelector('.join')?.textContent).toContain(
+      "New to Stonks? Create an account. It's free and starts with paper money.",
+    );
+    expect(el.querySelector<HTMLAnchorElement>('a.forgot')?.getAttribute('href')).toBe(
+      '/password/forgot',
+    );
+  });
+
+  it('hides the button and says to ask an admin when sign-up is closed (D3)', async () => {
+    const el = render();
+    (await nextRequest(controller, '/api/auth/signup')).flush({ ...SIGNUP_OPEN, mode: 'closed' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('.join a')).toBeNull();
+    expect(el.querySelector('.join')?.textContent?.trim()).toBe('Need an account? Ask an admin.');
   });
 
   it('explains every tape row on hover and focus, one at a time', () => {
@@ -193,7 +231,7 @@ describe('LandingPage', () => {
     await settle();
     const alert = () => el.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alert()).toContain('Wrong email or password.');
-    expect(alert()).not.toContain('Ask your admin');
+    expect(alert()).not.toContain('Forgot your password');
 
     type(el, '#landing-password', 'wrong again');
     submit(el);
@@ -202,7 +240,7 @@ describe('LandingPage', () => {
       UNAUTHORIZED,
     );
     await settle();
-    expect(alert()).toContain('Ask your admin to reset it.');
+    expect(alert()).toContain('Use the link below to reset it.');
     expect(navigate).not.toHaveBeenCalled();
   });
 });

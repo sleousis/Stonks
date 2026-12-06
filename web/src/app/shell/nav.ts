@@ -16,6 +16,7 @@ import { filter } from 'rxjs';
 import { SessionService } from '../core/auth/session.service';
 import { FeatureFlagsService } from '../core/features/feature-flags.service';
 import { TicketCountService } from '../core/tickets/ticket-count.service';
+import { PendingSignups } from './pending-signups';
 import { StopTradingVisibility } from './stop-visibility';
 import { WorkspaceIcon } from './workspace-icon';
 import {
@@ -32,6 +33,8 @@ import {
 
 /** The item whose badge counts the tickets that wait (Approvals is an Orders tab, F1). */
 const ORDERS = '/orders';
+/** The item whose badge counts accounts waiting for approval (open sign-up, 5.12). */
+const PEOPLE = '/admin/users';
 
 /** A workspace with the pages this person may see in it. */
 export interface WorkspaceView {
@@ -58,6 +61,7 @@ export class NavState {
     inject(StopTradingVisibility),
   );
   private readonly tickets = inject(TicketCountService);
+  private readonly signups = inject(PendingSignups);
 
   /** The address on screen, without query or fragment. */
   readonly url = signal(this.router.url);
@@ -130,6 +134,13 @@ export class NavState {
       watching = true;
       this.tickets.watch(destroyRef);
     });
+    let watchingSignups = false;
+    effect(() => {
+      // Only a signed-in admin: open reads (dev) show People but have no one to approve.
+      if (watchingSignups || !this.session.isAdmin()) return;
+      watchingSignups = true;
+      this.signups.watch(destroyRef);
+    });
   }
 
   /** Is `item` the page on screen? */
@@ -140,6 +151,7 @@ export class NavState {
 
   /** The count shown on an item, or 0 for none. */
   badge(item: NavItem): number {
+    if (item.path === PEOPLE) return this.session.isAdmin() ? this.signups.count() : 0;
     return item.path === ORDERS && this.approves() ? this.tickets.waiting() : 0;
   }
 
@@ -155,6 +167,7 @@ export class NavState {
 
   /** The link's accessible name when it carries a badge, else null (its text). */
   spoken(item: NavItem): string | null {
+    if (item.path === PEOPLE) return spokenSignups(item.label, this.badge(item));
     return spokenCount(item.label, this.badge(item));
   }
 }
@@ -162,6 +175,12 @@ export class NavState {
 /** "Orders, 3 tickets waiting", or null when nothing waits. */
 export function spokenCount(label: string, n: number): string | null {
   return n > 0 ? `${label}, ${ticketWords(n)}` : null;
+}
+
+/** "People, 2 accounts waiting for approval", or null when none wait. */
+export function spokenSignups(label: string, n: number): string | null {
+  if (n <= 0) return null;
+  return `${label}, ${n} ${n === 1 ? 'account' : 'accounts'} waiting for approval`;
 }
 
 /** "1 ticket waiting", "3 tickets waiting". */

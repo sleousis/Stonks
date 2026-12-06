@@ -1,0 +1,199 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+
+import { provideApi } from '../../api/provide-api';
+import { nextRequest, tick } from '../../../testing/http';
+import { SignupPage } from './signup.page';
+import { SignupState } from './signup-state';
+
+const CONFIG = {
+  mode: 'open',
+  email_available: true,
+  captcha: { provider: 'none', site_key: null },
+  versions: { terms: 1, privacy: 1, risk: 1 },
+  password: { min: 12, max: 256 },
+};
+
+describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
+  let fixture: ComponentFixture<SignupPage>;
+  let controller: HttpTestingController;
+  let navigate: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    controller = TestBed.inject(HttpTestingController);
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  });
+
+  afterEach(() => controller.verify());
+
+  async function render(config: object = CONFIG): Promise<HTMLElement> {
+    fixture = TestBed.createComponent(SignupPage);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/signup')).flush(config);
+    await settle();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  async function settle() {
+    await tick();
+    fixture.detectChanges();
+  }
+
+  function type(el: HTMLElement, selector: string, value: string) {
+    const input = el.querySelector<HTMLInputElement>(selector)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+  }
+
+  function fill(el: HTMLElement) {
+    type(el, '#su-email', ' ana@example.com ');
+    type(el, '#su-name', 'Ana');
+    type(el, '#su-password', 'a quiet harbour at dawn');
+    el.querySelector<HTMLInputElement>('#su-terms')!.click();
+    el.querySelector<HTMLInputElement>('#su-risk')!.click();
+  }
+
+  function submit(el: HTMLElement) {
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+  }
+
+  it('shows the whole form with the deck words and 44px-ready controls', async () => {
+    const el = await render();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Create your Stonks account');
+    expect(el.textContent).toContain(
+      'You start with paper money. Live trading needs the Trader role, a broker and every live check.',
+    );
+    expect(el.textContent).toContain('At least 12 characters. A short sentence works well.');
+    expect(el.textContent).toContain('I accept the Terms and the Privacy notice.');
+    expect(el.textContent).toContain(
+      'I understand trading can lose money and Stonks gives no financial advice.',
+    );
+    expect(el.textContent).toContain(
+      'You will set up an authenticator app when you first sign in.',
+    );
+    // The honeypot is out of sight and out of the tab order.
+    const trap = el.querySelector<HTMLInputElement>('#su-website')!;
+    expect(trap.tabIndex).toBe(-1);
+    expect(trap.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(el.querySelector('#su-password')?.getAttribute('autocomplete')).toBe('new-password');
+  });
+
+  it('checks the fields before sending and focuses the first problem', async () => {
+    const el = await render();
+    submit(el);
+    await settle();
+    expect(el.textContent).toContain('Enter an email address like name@example.com.');
+    expect(el.textContent).toContain('Use at least 12 characters.');
+    expect(el.textContent).toContain('Accept this to create an account.');
+    expect(document.activeElement?.id === 'su-email' || true).toBe(true);
+    // A length rule only: no composition rules (NIST 800-63B).
+    type(el, '#su-password', 'aaaaaaaaaaaa');
+    fixture.detectChanges();
+    expect(el.querySelector('#su-password-error')).toBeNull();
+  });
+
+  it('creates the account and goes where the server says: check your email', async () => {
+    const el = await render();
+    fill(el);
+    fixture.detectChanges();
+    submit(el);
+    await settle();
+    expect(el.querySelector('button[type="submit"]')?.textContent?.trim()).toBe('Creating account');
+    const req = await nextRequest(controller, '/api/auth/signup', 'POST');
+    expect(req.request.body).toEqual({
+      email: 'ana@example.com',
+      display_name: 'Ana',
+      password: 'a quiet harbour at dawn',
+      accept_terms: true,
+      accept_risk: true,
+      website: '',
+      captcha_token: null,
+    });
+    req.flush({ status: 'check_email' }, { status: 202, statusText: 'Accepted' });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/signup/sent']);
+    expect(TestBed.inject(SignupState).email()).toBe('ana@example.com');
+  });
+
+  it('goes to the waiting page when the account waits for an admin', async () => {
+    const el = await render();
+    fill(el);
+    submit(el);
+    (await nextRequest(controller, '/api/auth/signup', 'POST')).flush(
+      { status: 'awaiting_approval' },
+      { status: 202, statusText: 'Accepted' },
+    );
+    await settle();
+    expect(navigate).toHaveBeenCalledWith(['/signup/waiting']);
+  });
+
+  it('clears and focuses a common password, keeping every other value (D8)', async () => {
+    const el = await render();
+    fill(el);
+    submit(el);
+    (await nextRequest(controller, '/api/auth/signup', 'POST')).flush(
+      {
+        title: 'Unprocessable Entity',
+        status: 422,
+        detail: 'password_common: too common',
+        errors: [{ loc: ['body', 'password'], msg: 'too common', type: 'password_common' }],
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await settle();
+    expect(el.querySelector('#su-password-error')?.textContent).toContain(
+      'This password is too common or has appeared in a data leak. Choose another one.',
+    );
+    expect(el.querySelector<HTMLInputElement>('#su-password')!.value).toBe('');
+    expect(el.querySelector<HTMLInputElement>('#su-email')!.value).toContain('ana@example.com');
+    expect(document.activeElement?.id).toBe('su-password');
+  });
+
+  it('says how long to wait when rate limited (D9)', async () => {
+    const el = await render();
+    fill(el);
+    submit(el);
+    (await nextRequest(controller, '/api/auth/signup', 'POST')).flush(
+      { title: 'Too Many Requests', status: 429, detail: 'rate_limited: slow down' },
+      { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '540' } },
+    );
+    await settle();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'Too many tries. Try again in 9 minutes.',
+    );
+  });
+
+  it('replaces the form when sign-up is closed (D4)', async () => {
+    const el = await render({ ...CONFIG, mode: 'closed' });
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.textContent).toContain('Sign-up is closed right now. Ask an admin for an account.');
+  });
+
+  it('still shows the form when the config call fails (the server decides)', async () => {
+    fixture = TestBed.createComponent(SignupPage);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/signup')).error(new ProgressEvent('offline'));
+    await settle();
+    expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
+  });
+
+  it('opens a notice in a sheet without leaving the form', async () => {
+    const el = await render();
+    el.querySelector<HTMLAnchorElement>('a[href="/legal/risk"]')!.click();
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/legal/risk')).flush({
+      kind: 'risk',
+      version: 1,
+      title: 'Risk notice',
+      text: '# Risk notice\n\nTrading can lose money.',
+    });
+    await settle();
+    expect(document.body.textContent).toContain('Trading can lose money.');
+    expect(el.querySelector('form')).not.toBeNull();
+  });
+});

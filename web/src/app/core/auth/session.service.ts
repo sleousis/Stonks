@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 
+import { type ConsentItem, type LegalKind, dueConsents } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
 import type { MeView, MfaCodeRequest } from '../../api/models';
 import { ApiError } from '../http/api-error';
@@ -46,7 +47,10 @@ export class SessionService {
   private readonly statusSignal = signal<SessionStatus>('unknown');
   private readonly stepSignal = signal<SecondFactorStep | null>(null);
   private readonly csrf = signal<string | null>(null);
+  /** The notices this account still has to accept; null until asked. */
+  private readonly consentDueSignal = signal<ConsentItem[] | null>(null);
   private loading: Promise<SessionStatus> | null = null;
+  private consentLoading: Promise<ConsentItem[]> | null = null;
   /** The last user this tab showed, to notice a different one signing in. */
   private lastUserId: string | null = null;
 
@@ -54,6 +58,11 @@ export class SessionService {
   readonly status = this.statusSignal.asReadonly();
   /** The second-factor step the last sign-in (or 401) asked for, when known. */
   readonly step = this.stepSignal.asReadonly();
+  /**
+   * Terms, privacy or risk notices accepted at an older version (or never):
+   * the consent step comes before anything else (open sign-up, 5.8).
+   */
+  readonly consentDue = this.consentDueSignal.asReadonly();
 
   readonly role = computed(() => this.meSignal()?.role ?? null);
   readonly isAdmin = computed(() => this.role() === 'admin');
@@ -107,6 +116,45 @@ export class SessionService {
     return view.next_step;
   }
 
+  /**
+   * What this account must accept before it may change anything. Asked
+   * once per session; only a browser session can accept, so an API token
+   * never sees the step. A failed call blocks nothing: the server still
+   * refuses writes with `consent_required` and the interceptor routes here.
+   */
+  loadConsents(force = false): Promise<ConsentItem[]> {
+    const me = this.meSignal();
+    if (!me || me.via !== 'session') return Promise.resolve([]);
+    if ((me as { consent_due?: boolean }).consent_due === false && !force) {
+      this.consentDueSignal.set([]);
+      return Promise.resolve([]);
+    }
+    const known = this.consentDueSignal();
+    if (known && !force) return Promise.resolve(known);
+    this.consentLoading ??= this.api
+      .consents()
+      .then(dueConsents)
+      .catch(() => [] as ConsentItem[])
+      .then((due) => {
+        this.consentDueSignal.set(due);
+        return due;
+      })
+      .finally(() => (this.consentLoading = null));
+    return this.consentLoading;
+  }
+
+  /** Record the acceptance of these notices; resolves to what is still due. */
+  async acceptConsents(kinds: LegalKind[]): Promise<ConsentItem[]> {
+    const due = dueConsents(await this.api.acceptConsents(kinds));
+    this.consentDueSignal.set(due);
+    return due;
+  }
+
+  /** The API refused a write with `consent_required`: ask again before the next page. */
+  markConsentDue(): void {
+    this.consentDueSignal.set(null);
+  }
+
   /** A new authenticator secret, while no second factor is set up. */
   startEnrolment() {
     return this.api.startEnrolment();
@@ -150,6 +198,7 @@ export class SessionService {
   /** The API said the session is gone (expired, revoked). */
   markSignedOut(): void {
     this.meSignal.set(null);
+    this.consentDueSignal.set(null);
     this.stepSignal.set(null);
     this.statusSignal.set('signed-out');
   }
@@ -198,6 +247,7 @@ export class SessionService {
   private noticeUser(userId: string): void {
     const before = this.lastUserId;
     this.lastUserId = userId;
+    if (before !== userId) this.consentDueSignal.set(null);
     if (before !== null && before !== userId) this.hardNavigate(currentUrl());
   }
 }

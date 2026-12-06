@@ -106,6 +106,7 @@
                       }
                     }
                     @case ('portfolio') {
+                      <!-- Paper portfolios are for every role (open sign-up): no money moves. -->
                       @if (portfolios.options().length) {
                         <ul class="books">
                           @for (p of portfolios.options(); track p.id) {
@@ -127,7 +128,7 @@
                           }
                         </ul>
                       }
-                      @if (session.can('portfolio.manage')) {
+                      @if (session.can('paper.manage')) {
                         <form
                           class="form-grid form-grid-2 inline-form"
                           (submit)="createPortfolio($event)"
@@ -160,8 +161,8 @@
                         </form>
                       } @else if (!portfolios.options().length) {
                         <p class="muted">
-                          This account can look but not trade, so it cannot open a portfolio. A
-                          trader account can.
+                          This sign-in cannot open a portfolio. Sign in with your password to open
+                          one.
                         </p>
                       }
                     }
@@ -213,7 +214,7 @@
                           No strategy is ready to follow yet. Strategies show here once they are put
                           on trial.
                         </p>
-                      } @else if (session.can('portfolio.trade')) {
+                      } @else if (session.can('paper.manage')) {
                         <form class="form-grid inline-form" (submit)="follow($event)">
                           <div class="field">
                             <label for="wf-strategy">Strategy</label>
@@ -276,6 +277,9 @@
                             >
                           </div>
                         </form>
+                        @if (!session.can('portfolio.trade')) {
+                          <p class="muted">{{ liveNeedsTrader }}</p>
+                        }
                       }
                     }
                     @case ('alerts') {
