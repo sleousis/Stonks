@@ -1,0 +1,97 @@
+# Status page
+
+Stonks has a public status page. Anyone can open it, from any network, with no login and no Stonks account. It shows whether each part of the platform works, its response time and uptime, and past incidents.
+
+It runs outside the Stonks app. When the app is down or still starting, the page still loads and shows the app as down.
+
+## How it fits together
+
+```
+Internet --HTTPS :8443 (Tailscale Funnel)--> Gatus 127.0.0.1:8090   public, read only
+Tailnet  --HTTPS :443  (Tailscale serve)  --> Stonks 127.0.0.1:8001  private, unchanged
+
+Gatus checks, every minute:
+  127.0.0.1:8001/                       the web console
+  127.0.0.1:8001/api/health             the API
+  127.0.0.1:8001/api/status/components  every in-app part (token)
+  127.0.0.1:11434                       the assistant model server
+  the market data vendor and Telegram   reachable from this PC
+  its own public route and the app's tailnet route
+```
+
+The tool is [Gatus](https://github.com/TwiN/gatus) v5.38.0 (Apache-2.0): one program, one YAML file, history in SQLite, about 30 MB of memory. Only Gatus is on the internet. The app and its API stay on the tailnet.
+
+## What the page shows
+
+| Group | Parts |
+|---|---|
+| Status | All systems normal, No part is down |
+| Console and API | Web console, API, Health checks, Private access |
+| Data | Market data vendor, Market data allowance, Backfill, Data lake, Daily prices |
+| Research | Lab queue, Scheduler |
+| Trading | Daily tick, Safety halts, Broker connection, Reconciliation |
+| Notifications | Telegram bot, Telegram service, Web push, Email |
+| Assistant | Assistant, Assistant model server |
+| Platform | State database, Backups, Public status page |
+
+A part turns red only when the app reports it **down**. Degraded, unknown and not set up count as working. **All systems normal** turns red on anything less than fully working, so a degraded part is still visible.
+
+## What the page never shows
+
+The page is public, so every check hides its host, URL, port, conditions and errors, in the page and in its JSON API. Names and notices are plain words. The page never shows hostnames, IP addresses, ports, tickers, people, amounts, error text or quota numbers. Gatus talks to Stonks only on 127.0.0.1, and the app's status route needs a token.
+
+## Files
+
+| In the repo | What it is |
+|---|---|
+| `deploy/status/gatus.yaml` | Every check, group, alert, incident and the colours |
+| `deploy/status/install.ps1` | Builds Gatus, copies the config, adds the task, publishes the page |
+| `deploy/status/run-gatus.ps1` | Starts Gatus with its settings and restarts it if it stops |
+| `deploy/status/tailscale-serve.ps1` | Publishes the page on port 8443, never touching 443 |
+
+The install goes to `%LOCALAPPDATA%\StonksStatus` (`bin`, `config`, `data\gatus.db`, `logs`), never into the repo or `data\`.
+
+## Install
+
+Run in PowerShell 7 as your own user. It needs no admin rights and opens no window.
+
+1. Add these to the repo `.env` (never to a tracked file):
+
+   ```
+   STONKS_STATUS_TOKEN=<a long random string>
+   STONKS_STATUS_TELEGRAM_CHAT_ID=<your private chat id>
+   ```
+
+   `STONKS_TELEGRAM_BOT_TOKEN` is the bot the app already uses. The app reads `STONKS_STATUS_TOKEN` at its next normal restart. Until then the in-app parts show down.
+2. Run:
+
+   ```
+   pwsh -NoProfile -File deploy\status\install.ps1
+   ```
+
+   It downloads Go (checked against a pinned SHA-256), fetches the pinned Gatus source (checked against the Go checksum database and a pinned hash), builds `gatus.exe`, deletes Go again, registers the hidden task **Stonks status** (at sign-in, current user, Limited) and starts it.
+3. It then turns on Tailscale Funnel for port 8443. The page is at `https://<this PC>.<tailnet>.ts.net:8443/`.
+
+Options: `-TailnetOnly` (no Funnel), `-SkipTailscale`, `-NoOllama`, `-NoStart`, `-KeepToolchain`, `-BoardPath` (the app's status route).
+
+## Funnel
+
+Funnel serves only ports 443, 8443 and 10000. The app keeps 443 on the tailnet, so the status page uses 8443. The script always passes `--https=8443`: without it, Tailscale uses 443 and would put the app on the internet. It checks the 443 route before and after and stops if anything changed.
+
+If Funnel is not enabled for the tailnet, the script prints the link to approve it and serves the page on the tailnet only meanwhile. To enable it yourself, open the [access controls](https://login.tailscale.com/admin/acls/file), add the `funnel` node attribute (the page offers a button), save, and run `deploy\status\tailscale-serve.ps1` again.
+
+To take the page off the internet: `pwsh -File deploy\status\tailscale-serve.ps1 -Remove`.
+
+## Everyday use
+
+- **Add an incident.** Add an entry under `announcements` in `gatus.yaml` (`outage`, `warning`, `information` or `operational`), then run `install.ps1 -ConfigOnly`. Gatus reloads it in seconds. Set `archived: true` when it is over and it moves to past incidents.
+- **Plan maintenance.** Add a `maintenance` window (it mutes alerts) and an `information` notice.
+- **Add a check.** Add an entry under `endpoints` with `ui: *public-ui`. A new in-app part is one more `<<: *status-board` entry naming its key.
+- **Alerts.** A few root checks send Telegram messages to your private chat: console, API, health checks, vendor, the public route and "No part is down". Without a bot token or chat id, Gatus keeps checking and sends nothing.
+- **Logs.** `%LOCALAPPDATA%\StonksStatus\logs`.
+
+## Limits
+
+- The page runs on the same PC as the app. If the PC is off, the page is gone too, and the page says so.
+- Gatus has no three-state parts (only working or not) and keeps up to 30 days of uptime, not 90.
+- There is no email subscribe. A "Get updates" button can link to a public Telegram channel later (`ui.buttons`).
