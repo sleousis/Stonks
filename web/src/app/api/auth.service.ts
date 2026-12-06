@@ -2,19 +2,34 @@ import { Injectable, inject } from '@angular/core';
 
 import { AuthTokenService } from '../core/auth/auth-token.service';
 import { SILENT_HEADERS } from '../core/http/interceptors';
+import {
+  type LegalKind,
+  type LegalText,
+  type SignupRequest,
+  unwrapWithRetry,
+} from './account.service';
 import { allItems, unwrap } from './api-call';
 import {
+  acceptConsents,
   changePassword,
   checkAuth,
+  confirmEmail,
   confirmMfaEnrolment,
   createApiToken,
+  forgotPassword,
+  getLegalDocument,
   getMe,
+  getSignupConfig,
   listApiTokens,
+  listConsents,
   listMcpToolsets,
   login,
   logout,
   regenerateRecoveryCodes,
+  resendSignupLink,
+  resetPasswordByLink,
   revokeApiToken,
+  signUp,
   startMfaEnrolment,
   verifyMfa,
 } from './generated/sdk.gen';
@@ -87,6 +102,52 @@ export class AuthService {
 
   revokeToken(tokenId: string) {
     return unwrap(revokeApiToken({ path: { token_id: tokenId } }));
+  }
+
+  // Open sign-up (docs/design/open-signup.md, 8.5) ------------------------
+  // Public routes, all silent: the sign-up and password pages say what
+  // went wrong in their own words. Rate limits keep their Retry-After.
+
+  /** Mode, email availability, captcha, legal versions and password limits. */
+  signupConfig() {
+    return unwrap(getSignupConfig({ headers: SILENT_HEADERS }));
+  }
+
+  signUp(body: SignupRequest) {
+    return unwrapWithRetry(signUp({ body, headers: SILENT_HEADERS }));
+  }
+
+  /** Spends the link's token. It came in the URL fragment, so no server log saw it. */
+  confirmEmail(token: string) {
+    return unwrapWithRetry(confirmEmail({ body: { token }, headers: SILENT_HEADERS }));
+  }
+
+  /** Always answers the same, whether or not the email has an account. */
+  resend(email: string) {
+    return unwrapWithRetry(resendSignupLink({ body: { email }, headers: SILENT_HEADERS }));
+  }
+
+  forgotPassword(email: string) {
+    return unwrapWithRetry(forgotPassword({ body: { email }, headers: SILENT_HEADERS }));
+  }
+
+  resetPassword(token: string, password: string) {
+    return unwrapWithRetry(
+      resetPasswordByLink({ body: { token, password }, headers: SILENT_HEADERS }),
+    );
+  }
+
+  legal(kind: LegalKind): Promise<LegalText> {
+    return unwrap(getLegalDocument({ path: { kind }, headers: SILENT_HEADERS }));
+  }
+
+  /** Every notice with this account's acceptance; `due` marks what is still to accept. */
+  consents() {
+    return unwrap(listConsents({ headers: SILENT_HEADERS }));
+  }
+
+  acceptConsents(kinds: LegalKind[]) {
+    return unwrap(acceptConsents({ body: { kinds }, headers: SILENT_HEADERS }));
   }
 
   private withToken(): Record<string, string> {

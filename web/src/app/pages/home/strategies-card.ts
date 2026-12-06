@@ -290,7 +290,10 @@ export class StrategiesCard {
   private readonly portfolios = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
   /** Viewers see everything and change nothing: nothing to follow (flow 1). */
-  protected readonly viewer = computed(() => this.session.role() === 'viewer');
+  /** Read only: cannot follow (a credential without the paper scope). */
+  protected readonly viewer = computed(
+    () => this.session.role() !== null && !this.session.can('paper.manage'),
+  );
   /** The follow whose editor is open, by id. */
   protected readonly editing = signal<string | null>(null);
   protected readonly editingRow = computed(

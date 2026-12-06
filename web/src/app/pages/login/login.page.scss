@@ -317,18 +317,64 @@ h1 {
 }
 
 .forgot {
-  color: var(--muted);
+  justify-self: center;
+  min-height: var(--touch-min);
   font-size: var(--text-sm);
-  text-align: center;
 }
 
-// One quiet line under the ticket on the first step.
+// The consent step: one row per changed notice, the read link under its box.
+.consents {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.consent-row {
+  display: grid;
+
+  .check {
+    display: flex;
+    align-items: flex-start;
+    min-height: var(--touch-min);
+    padding-block: var(--space-2);
+
+    input {
+      margin-top: 2px;
+    }
+  }
+
+  .read {
+    justify-self: start;
+    min-height: var(--touch-min);
+    margin-left: calc(18px + var(--space-2));
+    font-size: var(--text-sm);
+  }
+}
+
+// One quiet line under the ticket on the first step: the way to sign up.
 .foot {
   max-width: 440px;
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
   text-align: center;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-min);
+    color: var(--accent);
+    font-weight: var(--weight-label);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-line);
+    text-underline-offset: 3px;
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
 }
 
 // Tablet and wider: the set-up sheet widens to two columns, the key panel
@@ -376,7 +422,7 @@ h1 {
   }
 
   .forgot {
-    text-align: left;
+    justify-self: start;
   }
 
   .foot {

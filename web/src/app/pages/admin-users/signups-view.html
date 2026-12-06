@@ -1,0 +1,88 @@
+<section class="signups" aria-labelledby="signups-title">
+  <div class="signups-head">
+    <h2 id="signups-title">{{ copy.A1.view }}</h2>
+    @if (waiting(); as n) {
+      <p class="muted">
+        <span class="num">{{ n }}</span> {{ n === 1 ? 'account waits' : 'accounts wait' }} for
+        approval.
+      </p>
+    }
+  </div>
+
+  @for (g of goneEntries(); track g[0]) {
+    <p class="callout" role="status">{{ g[1] }}</p>
+  }
+
+  @if (list.isLoading() && !list.hasValue()) {
+    <app-loading-state label="Loading new sign-ups" />
+  } @else if (list.error(); as err) {
+    <app-error-state [error]="err" title="Could not load new sign-ups" (retry)="list.reload()" />
+  } @else if (!rows().length) {
+    <app-empty-state title="No new sign-ups" [message]="copy.D24" />
+  } @else {
+    <ul class="rows" role="list">
+      @for (u of rows(); track u.id) {
+        @let s = state(u);
+        <li class="row" [attr.data-pending]="u.approval === 'pending' ? '' : null">
+          <div class="who">
+            <span class="name">{{ u.display_name }}</span>
+            <span class="email">{{ u.email ?? 'No email' }}</span>
+          </div>
+          <div class="state">
+            <app-status-pill [status]="s.status" [label]="s.label" />
+          </div>
+          <dl class="facts">
+            <div>
+              <dt>Created</dt>
+              <dd class="num">{{ u.created_at ? formatDateTime(u.created_at) : 'Unknown' }}</dd>
+            </div>
+            <div>
+              <dt>Email confirmed</dt>
+              <dd class="num">
+                {{ u.email_verified_at ? formatDateTime(u.email_verified_at) : 'Not yet' }}
+              </dd>
+            </div>
+            <div>
+              <dt>Last sign-in</dt>
+              <dd class="num">{{ u.last_login_at ? formatAgo(u.last_login_at) : 'Never' }}</dd>
+            </div>
+          </dl>
+          <div class="actions">
+            @if (u.approval === 'pending' && u.status === 'active') {
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="busy() === u.id"
+                [attr.aria-busy]="busy() === u.id"
+                [attr.aria-label]="copy.A1.approve + ' ' + u.display_name"
+                (click)="approve(u)"
+              >
+                {{ copy.A1.approve }}
+              </button>
+            }
+            @if (u.status === 'active') {
+              <button
+                type="button"
+                class="btn"
+                [disabled]="busy() === u.id"
+                [attr.aria-label]="copy.A1.disable + ' ' + u.display_name"
+                (click)="disable(u)"
+              >
+                {{ copy.A1.disable }}
+              </button>
+            }
+            <button
+              type="button"
+              class="btn btn-danger"
+              [disabled]="busy() === u.id"
+              [attr.aria-label]="copy.A1.delete + ' ' + u.display_name"
+              (click)="remove(u)"
+            >
+              {{ copy.A1.delete }}
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

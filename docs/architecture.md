@@ -102,6 +102,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `production` | The tick, ranker, model books, risk rules, hooks, go-live gate, P&L, health, manual orders, and the live path (`live/`: tickets, submit window, reconcile checks, stages and gates, protective stops). |
 | `execution` | Client ids, the simulated, Alpaca and IBKR brokers, reconciliation, drift, margin and borrow. |
 | `accounts` | Users, roles, portfolios, subscriptions, ownership checks, audit log. |
+| `signup` and `quotas` | Open sign-up (links, limits, captcha, leaked-password screen, account emails, cleanup) and per-person quotas. Consents, data export and erasure live in `accounts`. See [signup](signup.md). |
 | `connections`, `security` | Broker account sync and trading for auto books. Encrypted credentials. |
 | `insights` | Allocation, exposure, P&L and risk of any portfolio you own, and which strategies agree with each holding. |
 | `notify`, `telegram`, `price_alerts` | Operator alerts and per-user notifications (Web Push, email, webhook, Telegram), the Telegram bot, price alerts. |
@@ -271,6 +272,6 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 
 - [Platform requirements](requirements/README.md): every numbered requirement per area, with priority, status and evidence, and the [open questions](requirements/open-questions.md)
 - [Operations](operations.md), [deploy](deploy.md), [capacity](capacity.md), [runbooks](runbooks/)
-- [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md)
+- [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md), [sign-up and accounts](signup.md)
 - Designs: [accounts and modes](design/accounts-and-modes.md), [live trading](design/live-trading.md), [intraday](design/intraday.md), [short selling](design/shorting.md), [options](design/options.md), [whole shares and fees](design/whole-shares-and-fees.md), [DEGIRO](design/degiro.md)
 - Block notes (history and details): [ingestion](blocks/01_ingestion.md), [storage](blocks/02_storage.md), [lab](blocks/03_strategy_lab.md), [registry](blocks/04_strategy_store.md), [tick](blocks/05_production_tick.md)

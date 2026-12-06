@@ -18,7 +18,7 @@ Date: 2026-12-06. Branch baseline: feat/roadmap. This is the one authoritative l
   - `VR`: intent review of 2026-12-06 (WCAG 2.2, the anti-pattern catalog, AI dark patterns, ESMA). No web research or app testing was done in that pass.
   - `CM-settings`: `src/stonks/assistant/settings.py` as checked: draft_ttl_minutes=1440, price_band=0.05, max_order_notional=5000 and max_day_notional=20000 with no currency, timeout_seconds=120, max_steps=8, max_tokens=1024.
 - Priority `goal` marks a retired row kept only so its ID stays stable. It is not counted.
-- "Owner to confirm" marks a default chosen here that the owner may overturn (see Open questions).
+- "Owner to confirm" marks a default chosen here that the owner may overturn (the owner's answers are in [decisions.md](decisions.md)).
 - "Note:" lines record a conflict and how it was resolved.
 
 Goal (was CHAT-CONV-1): the chat is an agentic assistant in the style of the Claude and ChatGPT apps: one transcript, one composer, tool steps shown inline, answers streamed.
@@ -75,7 +75,7 @@ Note on CHAT-CONV-7 and CHAT-CONV-25: the old CHAT-CONV-7 mixed a copy test with
 | CHAT-QUEUE-6 | Sending an edited message re-runs the conversation from that point as a new branch, the message shows "1/2" style navigation, and switching branches swaps every message after it. | must | existing |
 | CHAT-QUEUE-7 | Escape during an edit cancels it and restores the original message. | must | existing |
 | CHAT-QUEUE-8 | Each stored message records its parent, and the history sent to the model holds only the messages on the active branch. | must | derived from CHAT-QUEUE-6, CM (assistant_messages has no parent column) |
-| CHAT-QUEUE-9 | Sending a new message never discards a pending draft: the draft stays pending in Approvals until it expires, and its card keeps Discard. | must | W2-4, VR (asymmetric friction on a trade), CM (loop.py L146-149 MOVED_ON must change) |
+| CHAT-QUEUE-9 | Sending a new message never discards a pending draft: the draft stays pending in Approvals until it expires, and its card keeps Discard. | must | W2-4, VR (asymmetric friction on a trade), CM (loop.py L146-149 MOVED_ON must change); Owner CHAT1: stays in Approvals until it expires (2026-12-06) |
 | CHAT-QUEUE-10 | "Branch in new chat" on any message copies the conversation up to that message into a new chat with a link back to the source. | should | W1-21 |
 | CHAT-QUEUE-11 | Queued messages are stored on the server per conversation, keyed by client message id (CHAT-FAIL-7), so they survive a reload, are never sent twice, and every tab and device on that chat sees the same queue. | should | derived from CHAT-FAIL-4 and CHAT-FAIL-7, critic |
 | CHAT-QUEUE-12 | Editing, regenerating or branching never re-runs a write from the old branch: writes that already happened (drafts, alerts, lab runs) stay listed on the old branch with their real status, and the new branch shows "N actions from the earlier version still stand". | must | critic (side effects on replay) |
@@ -249,7 +249,7 @@ Note on CHAT-MCP-1 and CHAT-MCP-2: "loaded by default" means reachable by defaul
 | CHAT-ATT-15 | Images are downscaled before they reach the model, and a video sends at most 8 frames. | should | CM risks |
 | CHAT-ATT-16 | When attachment storage is full or free disk is below a floor, uploads are refused with a plain message and sending text still works. | must | critic (failure case) |
 | CHAT-ATT-17 | A CSV attachment is parsed with a row and column cap, the model gets the header row, the row count and the first N rows with a "truncated" note, and a broken encoding is reported, not guessed. | should | critic |
-| CHAT-ATT-18 | Before v1 the requirement states whether PDF attachments are supported as extracted text with a page cap or refused with a clear message, and the app does exactly that. | should | critic (modality not covered) |
+| CHAT-ATT-18 | PDF attachments are extracted as text with a page cap and reach the model as untrusted fenced text; scanned pages go through OCR when an OCR engine is installed, and otherwise the chat says the scan could not be read. | should | critic (modality not covered); Owner CHAT4 (2026-12-06) |
 
 Note on CHAT-ATT-4: research.md 2.6 proposed ffmpeg on the server. Browser extraction wins because ffmpeg is not installed and native video decoders are an attack surface.
 
@@ -284,7 +284,7 @@ Note on memory: W2-29 (should) asked for standing instructions and memory togeth
 |---|---|---|---|
 | CHAT-LIST-1 | The conversation list has a search box that filters by title. | must | existing |
 | CHAT-LIST-2 | A conversation can be renamed. | must | existing |
-| CHAT-LIST-3 | Deleting a conversation shows an Undo toast for 10 s that stays while it has focus or pointer hover and is reachable by keyboard, then the chat sits fully restorable in "Recently deleted" for 7 days (admin setting) before the hard purge in CHAT-PRIV-3. | must | existing, critic, VR (WCAG 2.2.1) |
+| CHAT-LIST-3 | Deleting a conversation shows an Undo toast for 10 s that stays while it has focus or pointer hover and is reachable by keyboard, then the chat sits fully restorable in "Recently deleted" for 7 days (admin setting) before the hard purge in CHAT-PRIV-3. | must | existing, critic, VR (WCAG 2.2.1); Owner CHAT3: 7 days (2026-12-06) |
 | CHAT-LIST-4 | A new conversation gets an automatic title from its first exchange, which the user can change. | must | existing |
 | CHAT-LIST-5 | A conversation can pin a skill, the list shows it, and every turn in that chat uses it. | must | existing |
 | CHAT-LIST-6 | Search covers message text, and a hit opens the chat scrolled to the match with the match highlighted. | should | W1-24 |
@@ -295,8 +295,9 @@ Note on memory: W2-29 (should) asked for standing instructions and memory togeth
 | CHAT-LIST-11 | A chip, link or pin that refers to a deleted or archived entity (portfolio, strategy, universe, run) shows "No longer exists" and never fails the turn. | must | critic (stale reference) |
 | CHAT-LIST-12 | The list groups chats under Today, Yesterday, Previous 7 days and Older, and scrolls with no long task over 50 ms with 1,000 chats. | should | VR (Claude and ChatGPT behaviour) |
 | CHAT-LIST-13 | A title search with no results says so and offers to search message text. | should | VR (empty state) |
+| CHAT-LIST-14 | A deleted chat in Recently deleted offers Delete forever now, which asks once and then runs the hard purge of CHAT-PRIV-3 at once instead of after 7 days. | should | Owner CHAT3 (2026-12-06) |
 
-Note on CHAT-LIST-3: critic proposed 30 days in Recently deleted, VR 7 days. 7 days is the default because CHAT-PRIV-3 expects a prompt hard purge. Owner to confirm (Open question 3).
+Note on CHAT-LIST-3: critic proposed 30 days in Recently deleted, VR 7 days. 7 days is the default because CHAT-PRIV-3 expects a prompt hard purge. The owner confirmed 7 days and asked for a Delete forever now button (CHAT3).
 
 ## 12. Safety, permissions and envelope (SAFE)
 
@@ -321,9 +322,9 @@ Note on CHAT-LIST-3: critic proposed 30 days in Recently deleted, VR 7 days. 7 d
 | CHAT-SAFE-17 | The server never fetches a URL from the user or the model, and the model base_url and name are not editable through console settings overrides. | must | W4-35 |
 | CHAT-SAFE-18 | The system prompt and skills hold no secrets, roles or permission maps, and authorization stays in the REST routes. | should | W3-R36 (OWASP LLM07) |
 | CHAT-SAFE-19 | The composer warns before sending text that matches secret patterns (API keys, IBAN, passwords, TOTP seeds). | should | W4-39 |
-| CHAT-SAFE-20 | Each user has caps on turns per minute (default 6), concurrent streams (default 1), model tokens per day and attachment bytes per day, all in [assistant], the two daily defaults are written down from the first week of CHAT-OBS-1 data before v1, and a capped user gets a plain message with the reset time. | must | W1-6, W2-3, W3-R6, W4-18 (OWASP LLM10), critic |
+| CHAT-SAFE-20 | The chat has no per-user caps on turns, tokens or attachment bytes (the model is local); the only cap is 50 MB per attached file, and a larger file gets a plain message naming the cap. | must | W1-6, W2-3, W3-R6, W4-18 (OWASP LLM10), critic; Owner CHAT5 (2026-12-06) |
 | CHAT-SAFE-21 | A draft for a portfolio covered by the kill switch, a circuit breaker or an operational halt is refused by the server with the halt's reason, not only shown as a banner. | must | critic, production/halts.py |
-| CHAT-SAFE-22 | A draft for a live portfolio is refused unless its live stage allows orders, and the refusal names the stage and the missing gate. | must | critic, production/live/ |
+| CHAT-SAFE-22 | A draft for a live portfolio is refused unless its live stage allows orders, and the refusal names the stage and the missing gate. | must | critic, production/live/; Owner CHAT2: applies once live drafts are allowed after the soak period (2026-12-06) |
 | CHAT-SAFE-23 | Envelope caps (max_order_notional, max_day_notional) state their currency, and a draft in another currency is converted at a dated FX rate before the check. | must | critic, CM-settings (caps have no currency) |
 | CHAT-SAFE-24 | A disabled user or a revoked session has the running turn stopped at the next event and every queued message dropped with a reason. | must | critic, extends CHAT-SAFE-10 |
 | CHAT-SAFE-25 | Viewers can read their own chats and run read tools, but the server withholds every write tool from them, research writes included, not only the UI. | must | critic (role: viewer) |
@@ -333,10 +334,11 @@ Note on CHAT-LIST-3: critic proposed 30 days in Recently deleted, VR 7 days. 7 d
 | CHAT-SAFE-29 | The chat has no streaks, usage badges or re-engagement notifications, and a notification fires only for a turn or draft the user started. | must | VR (addictive design) |
 | CHAT-SAFE-30 | The answer's info popover lists everything that shaped it: skill and version, custom instructions, memory items used, attachments and tools. | should | VR (HAX G11) |
 | CHAT-SAFE-31 | draft_order never makes a short in v1: a sell larger than the held position is refused with that reason. | must | critic (OOS-4), product direction (shorts later) |
+| CHAT-SAFE-32 | Until the chat has finished its first soak period, it drafts orders only for PAPER portfolios; a request for a LIVE portfolio is refused with a plain reason naming the soak period, and an admin ends the soak period with a reason that is audited. | must | Owner CHAT2 (2026-12-06) |
 
 Note on CHAT-SAFE-10 and CHAT-SAFE-24: a role change applies at the next tool call, a disabled account or revoked session stops the turn at the next event.
 
-Note on CHAT-SAFE-22: whether chat may draft for LIVE portfolios at all in v1 is Open question 2. Until the owner answers, live drafts pass only the stage check.
+Note on CHAT-SAFE-22: the owner decided chat drafts only for PAPER portfolios until its first soak period ends (CHAT2); after that, live drafts pass the stage check.
 
 ## 13. Grounding and numbers (GRND)
 
@@ -608,10 +610,10 @@ Note on CHAT-MKT-9 and CHAT-MKT-3: a draft waiting for its submit window still g
 13. Follow-up chips should versus could: could, for GPU cost (section 1 note).
 14. Status announcements: the log is silent, one status region announces (CHAT-A11Y-1, CHAT-A11Y-5).
 15. Approval in chat versus Approvals page: Approvals only, no Approve button in chat (CHAT-GENUI-1, CHAT-GENUI-10).
-16. Moving on with a pending draft: the draft stays pending until it expires (CHAT-QUEUE-9). Owner to confirm.
+16. Moving on with a pending draft: the draft stays pending until it expires (CHAT-QUEUE-9). Confirmed by the owner (CHAT1).
 17. Edit or regenerate after a draft: confirm, then withdraw with "Replaced by version N" (CHAT-QUEUE-13).
 18. Turn deadline versus cold load and 8 steps: turn_deadline_seconds 300 from the first token, cold load capped apart, waits excluded (CHAT-FAIL-1, CHAT-TOOL-22).
-19. Undo window versus prompt purge: 10 s toast, 7 days Recently deleted, then purge (CHAT-LIST-3, CHAT-PRIV-3). Owner to confirm.
+19. Undo window versus prompt purge: 10 s toast, 7 days Recently deleted, then purge (CHAT-LIST-3, CHAT-PRIV-3). Confirmed by the owner (CHAT3).
 20. Lowest viewport 320 versus 360 px: 320x568 lowest, 360x640 main e2e (CHAT-PHONE-1, CHAT-A11Y-10).
 21. Client queue versus reload and second device: queue stored on the server (CHAT-QUEUE-11).
 22. Temporary chat versus reattach and metrics: buffer kept for the turn plus 5 minutes, metrics without text (CHAT-PRIV-9).
@@ -622,7 +624,7 @@ Note on CHAT-MKT-9 and CHAT-MKT-3: a draft waiting for its submit window still g
 27. Date at the top of the prompt versus prompt cache: per-turn values after the stable prefix (CHAT-MEM-9, CHAT-PERF-13).
 28. Duplicate proposals merged into one row each: partial results (CHAT-TOOL-17), chart table view (CHAT-GENUI-20), live draft status (CHAT-GENUI-19), deleted skill (CHAT-SKILL-12), clock (CHAT-FAIL-23), missing model (CHAT-FAIL-24), forced colors (CHAT-A11Y-17), lock-screen notices (CHAT-PHONE-14), rotation (CHAT-PHONE-15), first-use starters (CHAT-STATE-2).
 
-Owner to confirm: items 2, 12, 13, 16 and 19, and the open questions below.
+Owner to confirm: items 2, 12 and 13. Items 16 and 19 and the former open questions are decided in [decisions.md](decisions.md).
 
 ## Out of scope for v1
 
@@ -657,15 +659,6 @@ Out of scope decisions (critic):
 - The gemma4:12b tag was not seen in the Ollama library (RS M3, CM).
 - The intent review (VR) did no new web research and tested nothing in the running app. The Ollama prompt-prefix cache behind CHAT-PERF-13 needs checking on the installed version.
 
-## Open questions
-
-1. When the user moves on in the chat, should a pending draft stay in Approvals until it expires (the default in CHAT-QUEUE-9), or be withdrawn?
-2. Can chat draft orders for LIVE portfolios in v1, or only for PAPER portfolios until the chat has run its first soak period? The answer sets the scope of every draft-card item.
-3. Is a 7-day Recently deleted window acceptable, given that CHAT-PRIV-3 expects a prompt hard purge?
-4. Should PDF attachments be extracted as text or refused in v1 (CHAT-ATT-18)?
-5. What are the daily token and attachment-byte caps (CHAT-SAFE-20) once a week of usage data exists?
-
-Next steps: run `/articulate` for the exact strings (status lines, notices, the "Not done" mark, the disclaimer) and `/journey` for the flow from draft to Approvals.
 
 ## Changes from the first list
 

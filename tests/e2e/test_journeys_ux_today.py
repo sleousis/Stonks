@@ -276,7 +276,8 @@ def test_a_viewer_sees_no_setup_and_no_approve(browse, stack):
     page = _today(v)
     expect(page.locator("app-setup-card section, app-setup-card .setup-line")).to_have_count(0)
     main = page.locator("main")
-    expect(main.get_by_role("link", name="Follow a strategy")).to_have_count(0)
-    expect(main.get_by_role("link", name="Open a paper portfolio")).to_have_count(0)
+    # A viewer holds paper.manage, so Today offers the paper start instead of
+    # saying they cannot have a portfolio (open sign-up, 23.18).
+    expect(main.get_by_role("link", name="Follow a strategy").first).to_be_visible()
     expect(main.get_by_role("button", name=re.compile("^Approve"))).to_have_count(0)
     v.check_page("today-ux-viewer")

@@ -6,14 +6,19 @@ import {
   type OnInit,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
+  resource,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
+import type { ConsentItem, LegalKind } from '../../api/account.service';
+import { AuthService } from '../../api/auth.service';
 import type { EnrolStartView } from '../../api/models';
 import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
@@ -27,6 +32,10 @@ import {
 import { BrandLockup, BrandMark } from '../../shared/ui/brand-mark';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { OneTimeSecret } from '../../shared/ui/one-time-secret';
+import { LegalSheet } from '../legal/legal-sheet';
+import { AccountNotReady, type NotReadyCode, isNotReady } from '../signup/account-not-ready';
+import { COPY, LEGAL_NAMES, consentLead, documentList, problemCode } from '../signup/signup-copy';
+import { SignupState } from '../signup/signup-state';
 import { QrCode } from './qr-code';
 
 /**
@@ -36,8 +45,9 @@ import { QrCode } from './qr-code';
  * - `verify`: a code from the app, or a recovery code.
  * - `codes`: the ten recovery codes, shown once.
  * - `push`: offer alerts on this device, once, after first login.
+ * - `consent`: accept the Terms, Privacy or Risk notice that changed (open sign-up, 5.8).
  */
-export type LoginStep = 'loading' | 'password' | 'enrol' | 'verify' | 'codes' | 'push';
+export type LoginStep = 'loading' | 'password' | 'enrol' | 'verify' | 'codes' | 'push' | 'consent';
 
 const HEADINGS: Record<LoginStep, string> = {
   loading: 'Signing in',
@@ -46,6 +56,7 @@ const HEADINGS: Record<LoginStep, string> = {
   verify: 'Enter your code',
   codes: 'Save your recovery codes',
   push: 'Get alerts on this device?',
+  consent: 'Before you continue',
 };
 
 /** The step each screen belongs to, shown over the heading. */
@@ -56,6 +67,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
   verify: 2,
   codes: 3,
   push: 3,
+  consent: 3,
 };
 
 /**
@@ -66,12 +78,24 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
 @Component({
   selector: 'app-login-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, QrCode, OneTimeSecret, CopyButton, BrandMark, BrandLockup],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    QrCode,
+    OneTimeSecret,
+    CopyButton,
+    BrandMark,
+    BrandLockup,
+    AccountNotReady,
+    LegalSheet,
+  ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
 })
 export class LoginPage implements OnInit {
   private readonly session = inject(SessionService);
+  private readonly authApi = inject(AuthService);
+  private readonly signupState = inject(SignupState);
   private readonly tokens = inject(AuthTokenService);
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
@@ -105,13 +129,37 @@ export class LoginPage implements OnInit {
    */
   protected readonly tokenPathOpen = computed(() => this.session.status() === 'open');
   /** Under Sign in, and added to the error after two wrong tries (FR-19). */
-  protected readonly forgotLine = FORGOT;
+  protected readonly copy = COPY;
   private failedTries = 0;
+  /**
+   * A correct password on an account that cannot sign in yet: the email is
+   * not confirmed, or an admin has not approved it (open sign-up, 5.2).
+   */
+  protected readonly notReady = signal<{ code: NotReadyCode; email: string } | null>(null);
+
+  /** The sign-up mode, for the line under the ticket. A failed call shows the link. */
+  private readonly signupConfig = resource({ loader: () => this.authApi.signupConfig() });
+  protected readonly signupClosed = computed(
+    () => (this.signupConfig.hasValue() ? this.signupConfig.value() : null)?.mode === 'closed',
+  );
+
+  // Consent step -----------------------------------------------------------------
+  protected readonly due = signal<ConsentItem[]>([]);
+  protected readonly accepted = signal<ReadonlySet<LegalKind>>(new Set());
+  protected readonly reading = signal<LegalKind | null>(null);
+  protected readonly legalNames = LEGAL_NAMES;
+  protected readonly consentLead = computed(() =>
+    consentLead(documentList(this.due().map((d) => d.kind)), this.due().length),
+  );
+  protected readonly allAccepted = computed(
+    () => this.due().length > 0 && this.due().every((d) => this.accepted().has(d.kind)),
+  );
   /** Why alerts did not turn on, after the trader asked (UX-46). */
   protected readonly pushProblem = signal<string | null>(null);
 
   protected readonly passwordForm = this.fb.group({
-    email: ['', [Validators.required, Validators.maxLength(320)]],
+    // Back from "Email confirmed": the address typed on the sign-up form, if this tab has it.
+    email: [this.signupState.email() ?? '', [Validators.required, Validators.maxLength(320)]],
     password: ['', [Validators.required, Validators.maxLength(1024)]],
   });
   protected readonly codeForm = this.fb.group({
@@ -129,7 +177,18 @@ export class LoginPage implements OnInit {
         ?.join(' ') ?? '',
   );
 
+  constructor() {
+    // The consent guard and the interceptor send people here mid-session.
+    effect(() => {
+      if (this.step() === 'consent') untracked(() => void this.startConsent());
+    });
+  }
+
   ngOnInit(): void {
+    if (this.step() === 'consent') {
+      this.current.set('loading');
+      return;
+    }
     const known = this.session.step();
     if (this.step() === 'code' || known) {
       // Mid sign-in: show a short wait, not the password form, until the step is known.
@@ -144,6 +203,7 @@ export class LoginPage implements OnInit {
       return;
     }
     const { email, password } = this.passwordForm.getRawValue();
+    this.notReady.set(null);
     await this.run(async () => {
       try {
         const next = await this.session.login(email.trim(), password);
@@ -151,6 +211,12 @@ export class LoginPage implements OnInit {
         this.passwordForm.controls.password.reset();
         await this.startSecondFactor(next);
       } catch (err) {
+        const code = problemCode(err);
+        if (isNotReady(code)) {
+          this.passwordForm.controls.password.reset();
+          this.notReady.set({ code, email: email.trim() });
+          return;
+        }
         this.failedTries += 1;
         if (this.failedTries < 2) throw err;
         throw new Error(`${errorMessage(err)} ${FORGOT}`, { cause: err });
@@ -236,6 +302,55 @@ export class LoginPage implements OnInit {
     });
   }
 
+  /** Show the notices that changed, or carry on when nothing is due. */
+  private async startConsent(): Promise<void> {
+    this.current.set('loading');
+    const status = await this.session.load();
+    if (status !== 'signed-in') {
+      this.go('password');
+      return;
+    }
+    const due = await this.session.loadConsents(true);
+    if (!due.length) {
+      await this.finish();
+      return;
+    }
+    this.due.set(due);
+    this.accepted.set(new Set());
+    this.go('consent');
+  }
+
+  protected toggleAccept(kind: LegalKind, on: boolean): void {
+    this.accepted.update((set) => {
+      const next = new Set(set);
+      if (on) next.add(kind);
+      else next.delete(kind);
+      return next;
+    });
+  }
+
+  protected openNotice(kind: LegalKind, event: Event): void {
+    event.preventDefault();
+    this.reading.set(kind);
+  }
+
+  protected async acceptConsents(): Promise<void> {
+    if (!this.allAccepted()) return;
+    await this.run(async () => {
+      const left = await this.session.acceptConsents(this.due().map((d) => d.kind));
+      if (left.length) {
+        this.due.set(left);
+        this.accepted.set(new Set());
+        return;
+      }
+      await this.finish();
+    });
+  }
+
+  protected async signOut(): Promise<void> {
+    await this.session.logout();
+  }
+
   protected startOver(): void {
     this.codeForm.reset();
     this.enrolment.set(null);
@@ -295,7 +410,7 @@ export class LoginPage implements OnInit {
 }
 
 const LATER = 'You can turn them on later in Notifications, Alert settings.';
-const FORGOT = 'Forgot your password? Ask your admin to reset it.';
+const FORGOT = 'Forgot your password? Use the link below to reset it.';
 
 /** Why alerts are still off after the trader asked for them, in one line. */
 function pushProblemText(state: NotificationState, push: PushStatus): string {

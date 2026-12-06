@@ -98,7 +98,29 @@ describe('AdminUsersPage', () => {
     const note = el.querySelector('.first-run')!;
     expect(note.textContent).toContain('Only you so far.');
     expect(note.textContent).toContain('Use Add person');
+    // Anyone may create an account (open sign-up): the note says where those show.
+    expect(note.textContent).toContain('New sign-ups');
     expect(el.textContent).not.toContain('Ask your admin');
+  });
+
+  it('has two views, People and New sign-ups, the second from ?view=signups', async () => {
+    fixture = TestBed.createComponent(AdminUsersPage);
+    fixture.componentRef.setInput('view', 'signups');
+    fixture.detectChanges();
+    await tick();
+    const both = controller.match((r) => r.url.split('?')[0] === '/api/auth/users');
+    expect(both).toHaveLength(2);
+    for (const req of both) {
+      req.flush(page(req.request.urlWithParams.includes('origin=self') ? [] : [ANN, ME]));
+    }
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = [...el.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Everyone', 'New sign-ups']);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelector('app-signups-view')).not.toBeNull();
+    expect(el.querySelector('table')).toBeNull();
   });
 
   it('shows no first-run note once others have an account', async () => {
@@ -113,7 +135,7 @@ describe('AdminUsersPage', () => {
     // One line per role, each saying what it may do (AO-13, ux-ease flow 8); Trader first.
     const roles = [...el.querySelectorAll<HTMLInputElement>('#add-user input[type="radio"]')];
     expect(roles.map((r) => r.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-      'Viewer: sees everything, changes nothing.',
+      'Viewer: sees everything and runs paper portfolios. No real money.',
       'Trader: follows strategies and approves orders on their own portfolios.',
       'Admin: everything, including people and settings.',
     ]);

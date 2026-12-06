@@ -314,6 +314,17 @@ describe('StrategiesCard', () => {
     expect(el.querySelector('a')?.textContent?.trim()).toBe('See strategies');
   });
 
+  it('lets a self-service viewer follow on paper (open sign-up)', async () => {
+    TestBed.inject(SessionService)['meSignal'].set({
+      ...TRADER,
+      role: 'viewer',
+      scopes: ['read', 'paper'],
+    });
+    const el = await render([]);
+    expect(el.textContent).toContain('You follow no strategies yet');
+    expect(el.textContent).not.toContain('you do not follow one');
+  });
+
   it('offers a retry when the list cannot load', async () => {
     const el = await render(null, 500);
     expect(el.textContent).toContain('Could not load your strategies');

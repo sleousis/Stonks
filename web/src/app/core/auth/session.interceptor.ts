@@ -13,7 +13,8 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const CSRF_HEADER = 'X-CSRF-Token';
 
 /** Sign-in routes explain their own failures; never redirect from them. */
-const SELF_HANDLED = /^\/api\/auth\/(login|logout|me|check|mfa\/)/;
+const SELF_HANDLED =
+  /^\/api\/auth\/(login|logout|me|check|mfa\/|signup|password\/|legal\/|consents)/;
 
 function pathOf(url: string): string {
   try {
@@ -32,7 +33,9 @@ function pathOf(url: string): string {
  * - 401 on a session that was signed in: it expired, go to sign-in;
  * - 401 with the tab's API token: it was revoked, forget it and go to sign-in;
  * - 403 `step_up_required`: ask for a fresh code, then retry once (a
- *   cancelled prompt fails quietly, without an error toast).
+ *   cancelled prompt fails quietly, without an error toast);
+ * - 403 `consent_required`: the Terms, Privacy or Risk notice changed;
+ *   go to the consent step and come back to this page (open sign-up, 5.8).
  *
  * Registered after the error interceptor, so it sees failures first and a
  * step-up that succeeds is never toasted.
@@ -80,6 +83,17 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
           // Cancelled: the trader knows, so no error toast on top (UX-38).
           switchMap((ok) => (ok ? next(withCsrf(req)) : throwError(() => quietError(err)))),
         );
+      }
+
+      const detail = apiError.problem['detail'];
+      const consent =
+        code === 'consent_required' ||
+        (typeof detail === 'string' && detail.startsWith('consent_required'));
+      if (err.status === 403 && consent) {
+        session.markConsentDue();
+        const router = injector.get(Router);
+        void router.navigate(['/login'], { queryParams: { step: 'consent', next: router.url } });
+        return throwError(() => quietError(err));
       }
 
       if (err.status === 401) {

@@ -2,7 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { OnboardingView } from '../../api/models';
+import type { MeView, OnboardingView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
@@ -288,6 +288,26 @@ describe('WelcomePage', () => {
     req.flush({});
     await tick(5);
     for (const r of http.match((x) => x.url.split('?')[0] === '/api/onboarding')) r.flush(guide());
+  });
+
+  const VIEWER = {
+    ...TRADER,
+    role: 'viewer' as const,
+    scopes: ['read', 'paper'] as MeView['scopes'],
+  };
+
+  it('lets a viewer open a paper portfolio (open sign-up)', async () => {
+    const fixture = await render(VIEWER, guide({ account: 'done' }), 'portfolio');
+    expect(fixture.nativeElement.querySelector('#wp-name')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('look but not trade');
+  });
+
+  it('lets a viewer follow on paper, and says live trading needs the Trader role (D19)', async () => {
+    const row = { id: 'momentum_3fa9c21b', status: 'active', class_path: 'x:Momentum' };
+    const fixture = await render(VIEWER, guide({ account: 'done' }), 'follow', [], [row]);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#wf-strategy')).not.toBeNull();
+    expect(el.textContent).toContain('Live trading needs the Trader role. Ask an admin.');
   });
 
   it('offers this device and Telegram as two equal choices for alerts (FR-07)', async () => {

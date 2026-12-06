@@ -1,0 +1,202 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  type OnInit,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { Location } from '@angular/common';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+
+import { AuthService } from '../../api/auth.service';
+import { PASSWORD_MAX, PASSWORD_MIN, passwordPolicy } from '../../core/auth/passwords';
+import { PublicSheet } from '../signup/public-sheet';
+import {
+  COPY,
+  fieldCodes,
+  fieldMessage,
+  formMessage,
+  problemCode,
+  tokenFromFragment,
+} from '../signup/signup-copy';
+
+type ResetStep = 'form' | 'done' | 'used' | 'invalid';
+
+/**
+ * Choose a new password (`/password/reset#t=...`, section 5.9). Spends the
+ * link, signs out every session and token, then sends the person to sign
+ * in. The second factor stays as it is.
+ */
+@Component({
+  selector: 'app-reset-password-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PublicSheet, ReactiveFormsModule, RouterLink],
+  template: `
+    <app-public-sheet [heading]="heading()" headingId="reset-title">
+      @switch (step()) {
+        @case ('form') {
+          @if (error(); as e) {
+            <p class="callout" data-tone="error" role="alert">{{ e }}</p>
+          }
+          <form class="ps-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+            <div class="field">
+              <label for="reset-new">New password</label>
+              <div class="with-toggle">
+                <input
+                  id="reset-new"
+                  class="input"
+                  formControlName="password"
+                  autocomplete="new-password"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  [type]="show() ? 'text' : 'password'"
+                  [attr.aria-invalid]="!!fieldError()"
+                  [attr.aria-describedby]="
+                    fieldError() ? 'reset-hint reset-new-error' : 'reset-hint'
+                  "
+                />
+                <button
+                  type="button"
+                  class="btn"
+                  [attr.aria-pressed]="show()"
+                  aria-controls="reset-new"
+                  (click)="show.set(!show())"
+                >
+                  {{ show() ? 'Hide' : 'Show' }}
+                  <span class="visually-hidden">password</span>
+                </button>
+              </div>
+              <span id="reset-hint" class="hint">{{ copy.F5.help }}</span>
+              @if (fieldError(); as e) {
+                <span id="reset-new-error" class="error">{{ e }}</span>
+              }
+            </div>
+            <button
+              type="submit"
+              class="btn btn-primary wide"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+            >
+              {{ busy() ? 'Setting password' : copy.D18b.action }}
+            </button>
+            <p class="quiet-line">Every device signed in to this account is signed out.</p>
+          </form>
+        }
+        @case ('done') {
+          <p class="lead" role="status">{{ copy.D18b.done }}</p>
+          <a class="btn btn-primary wide" routerLink="/login">Sign in</a>
+        }
+        @case ('used') {
+          <p class="lead">{{ copy.D13 }}</p>
+          <a class="btn btn-primary wide" routerLink="/password/forgot">Request a new link</a>
+        }
+        @case ('invalid') {
+          <p class="lead">
+            This link has expired or was replaced by a newer one. Ask for a new link.
+          </p>
+          <a class="btn btn-primary wide" routerLink="/password/forgot">Request a new link</a>
+        }
+      }
+      <div class="links">
+        <a class="text-link quiet" routerLink="/login">Back to sign-in</a>
+      </div>
+    </app-public-sheet>
+  `,
+  styles: `
+    .with-toggle {
+      display: flex;
+      gap: var(--space-2);
+    }
+    .with-toggle .input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .with-toggle .btn {
+      flex: none;
+      min-width: 4.5rem;
+    }
+  `,
+})
+export class ResetPasswordPage implements OnInit {
+  private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
+  private readonly fb = inject(NonNullableFormBuilder);
+  private readonly sheet = viewChild.required(PublicSheet);
+
+  protected readonly copy = COPY;
+  protected readonly step = signal<ResetStep>('form');
+  protected readonly busy = signal(false);
+  protected readonly show = signal(false);
+  protected readonly error = signal<string | null>(null);
+  private readonly serverError = signal<string | null>(null);
+  private token: string | null = null;
+
+  protected readonly form = this.fb.group({
+    password: ['', [Validators.required, passwordPolicy(PASSWORD_MIN, PASSWORD_MAX)]],
+  });
+
+  constructor() {
+    this.form.controls.password.valueChanges.subscribe(() => this.serverError.set(null));
+  }
+
+  ngOnInit(): void {
+    this.token = tokenFromFragment(this.route.snapshot.fragment);
+    if (this.token) this.location.replaceState('/password/reset');
+    else this.step.set('invalid');
+  }
+
+  protected heading(): string {
+    switch (this.step()) {
+      case 'done':
+        return 'Password changed';
+      case 'used':
+        return 'Link already used';
+      case 'invalid':
+        return 'Link expired';
+      default:
+        return COPY.D18b.title;
+    }
+  }
+
+  protected fieldError(): string | null {
+    const server = this.serverError();
+    if (server) return server;
+    const c = this.form.controls.password;
+    if (!c.touched || c.valid) return null;
+    return c.getError('password') === 'too_long' ? COPY.D7.long : COPY.D7.short;
+  }
+
+  protected async save(): Promise<void> {
+    if (this.busy() || !this.token) return;
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.auth.resetPassword(this.token, this.form.controls.password.value);
+      this.form.reset();
+      this.go('done');
+    } catch (err) {
+      const code = problemCode(err);
+      const field = fieldCodes(err)['password'];
+      if (code === 'link_used') this.go('used');
+      else if (code === 'link_invalid') this.go('invalid');
+      else if (field && fieldMessage(field)) {
+        this.form.controls.password.reset('', { emitEvent: false });
+        this.serverError.set(fieldMessage(field));
+      } else this.error.set(formMessage(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private go(step: ResetStep): void {
+    this.step.set(step);
+    queueMicrotask(() => this.sheet().focusHeading());
+  }
+}

@@ -1,0 +1,110 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+
+import { provideApi } from '../../api/provide-api';
+import { problem } from '../../../testing/auth-fixtures';
+import { nextRequest, tick } from '../../../testing/http';
+import { ForgotPasswordPage } from './forgot.page';
+import { ResetPasswordPage } from './reset.page';
+
+const CONFIG = {
+  mode: 'open',
+  email_available: true,
+  captcha: { provider: 'none', site_key: null },
+  versions: { terms: 1, privacy: 1, risk: 1 },
+  password: { min: 12, max: 256 },
+};
+
+describe('password reset pages (5.9, REQ-ACCT-SIGNUP-23)', () => {
+  let controller: HttpTestingController;
+
+  function setup(fragment: string | null = null) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { fragment } } },
+      ],
+    });
+    controller = TestBed.inject(HttpTestingController);
+  }
+
+  afterEach(() => controller.verify());
+
+  function type(el: HTMLElement, selector: string, value: string) {
+    const input = el.querySelector<HTMLInputElement>(selector)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  it('forgot: always the same answer, whatever the address', async () => {
+    setup();
+    const fixture = TestBed.createComponent(ForgotPasswordPage);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/signup')).flush(CONFIG);
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    type(el, '#forgot-email', 'who@example.com');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const req = await nextRequest(controller, '/api/auth/password/forgot', 'POST');
+    expect(req.request.body).toEqual({ email: 'who@example.com' });
+    req.flush(null, { status: 202, statusText: 'Accepted' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain(
+      'If that email has an account, we sent a link. It works for 30 minutes.',
+    );
+  });
+
+  it('forgot: without email, says to ask an admin and has no form (D18)', async () => {
+    setup();
+    const fixture = TestBed.createComponent(ForgotPasswordPage);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/auth/signup')).flush({
+      ...CONFIG,
+      email_available: false,
+    });
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.textContent).toContain(
+      "This server can't send email. Ask an admin to reset your password.",
+    );
+  });
+
+  it('reset: sets the password from the fragment token, then offers sign-in', async () => {
+    setup('t=rst');
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Choose a new password');
+    type(el, '#reset-new', 'a brand new long sentence');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const req = await nextRequest(controller, '/api/auth/password/reset', 'POST');
+    expect(req.request.body).toEqual({ token: 'rst', password: 'a brand new long sentence' });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Password changed. Sign in with your new password.');
+  });
+
+  it('reset: a used link says so', async () => {
+    setup('t=rst');
+    const fixture = TestBed.createComponent(ResetPasswordPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    type(el, '#reset-new', 'a brand new long sentence');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    (await nextRequest(controller, '/api/auth/password/reset', 'POST')).flush(
+      problem(400, 'link_used: x'),
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('This link was already used.');
+  });
+});

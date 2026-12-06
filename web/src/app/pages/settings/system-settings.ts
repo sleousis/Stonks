@@ -12,6 +12,7 @@ import {
 
 import type { SystemSettingView } from '../../api/generated/types.gen';
 import { SystemService } from '../../api/system.service';
+import { AuthService } from '../../api/auth.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
@@ -53,7 +54,16 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
   },
   { id: 'notifications', label: 'System alerts', help: 'Where operator alerts go.' },
   { id: 'schedule', label: 'Schedule', help: 'Which jobs run and when.' },
+  {
+    // The generated union catches up when the client is regenerated.
+    id: 'accounts' as SystemSettingView['group'],
+    label: 'Sign-up and quotas',
+    help: 'Who can create an account, and how much each person may use a day. Admins have no limits.',
+  },
 ];
+
+/** The sign-up mode setting, watched for the email warning. */
+export const SIGNUP_MODE_KEY = 'accounts.signup.mode';
 
 /** The switch that turns every risk check on or off: its own guarded row (F7). */
 export const MASTER_KEY = 'production.risk.enabled';
@@ -88,6 +98,22 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
   },
   'production.model_books': { all: 'Every strategy', shadow: 'Only strategies On trial' },
   'notify.min_level': { info: 'Info', warning: 'Warning', error: 'Error' },
+  [SIGNUP_MODE_KEY]: {
+    open: 'Open: anyone can create an account',
+    approval: 'Approval: an admin approves each account',
+    closed: 'Closed: only admins add people',
+  },
+  'accounts.signup.default_role': { viewer: 'Viewer', trader: 'Trader' },
+  'accounts.signup.disposable_email': { allow: 'Allow', block: 'Refuse' },
+  'accounts.signup.captcha': {
+    none: 'None',
+    turnstile: 'Cloudflare Turnstile',
+    hcaptcha: 'hCaptcha',
+  },
+  'accounts.signup.notify_admins': {
+    approval_only: 'Only accounts waiting for approval',
+    every_account: 'Every new account',
+  },
 };
 
 /** Settings that pick any of a few values, shown as checkboxes. */
@@ -369,6 +395,13 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
               </summary>
               <div class="group-body">
                 <p class="group-help">{{ g.help }}</p>
+                @if (g.id === accountsGroup && emailWarning()) {
+                  <p class="callout email-warning" data-tone="warn" role="note">
+                    This server cannot send email, so new accounts cannot confirm their address. Set
+                    up outgoing email on the server (see the operations guide), or set Sign-up to
+                    Closed.
+                  </p>
+                }
                 @for (f of g.main; track f.key) {
                   <ng-container *ngTemplateOutlet="field; context: { $implicit: f }"></ng-container>
                 }
@@ -862,6 +895,19 @@ export class SystemSettings {
   protected readonly pairRows = pairRows;
 
   protected readonly state = resource({ loader: () => this.api.settings() });
+  protected readonly accountsGroup = 'accounts' as SystemSettingView['group'];
+  private readonly auth = inject(AuthService);
+  /** Whether the server can send email, asked only when the sign-up settings are shown. */
+  private readonly signup = resource({
+    params: () => (this.items().some((i) => i.key === SIGNUP_MODE_KEY) ? true : undefined),
+    loader: () => this.auth.signupConfig(),
+  });
+  /** Open or approval sign-up with no email: nobody can confirm an address (8.4). */
+  protected readonly emailWarning = computed(() => {
+    const mode = this.items().find((i) => i.key === SIGNUP_MODE_KEY);
+    if (!mode || !this.signup.hasValue() || this.signup.value().email_available) return false;
+    return String(this.raw(mode)) !== 'closed';
+  });
   /** Items the server sent back after a save, by key: newer than the list. */
   private readonly saved = signal<Record<string, SystemSettingView>>({});
   protected readonly items = computed<SystemSettingView[]>(() => {

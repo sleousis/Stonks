@@ -319,7 +319,9 @@ def test_add_person_preselects_trader_with_a_line_per_role(browse, stack):
     radios = form.get_by_role("radio")
     expect(radios).to_have_count(3)
     expect(form.get_by_role("radio", name=re.compile(r"^Trader"))).to_be_checked()
-    expect(form).to_contain_text("Viewer: sees everything, changes nothing.")
+    expect(form).to_contain_text(
+        "Viewer: sees everything and runs paper portfolios. No real money."
+    )
     expect(form).to_contain_text(
         "Trader: follows strategies and approves orders on their own portfolios."
     )

@@ -75,7 +75,8 @@ class JobConfig(BaseModel):
     #: A registered job action (``ingest_prices``, ``tick``, ``health``,
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
-    #: ``model_retrain``, ``lab_verify``, ``backfill_topup``).
+    #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
+    #: ``account_cleanup``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -209,6 +210,13 @@ def default_jobs() -> list[JobConfig]:
             action="broker_health",
             trigger=IntervalTriggerConfig(every_minutes=5),
             catch_up="none",
+        ),
+        # Open sign-up: purge unconfirmed accounts, expire data exports,
+        # prune rate-limit rows and spent links (docs/signup.md).
+        JobConfig(
+            name="account_cleanup",
+            action="account_cleanup",
+            trigger=DailyTriggerConfig(at=time(4, 30)),
         ),
         # Roadmap 22.6: candidates only, a swap stays a governed human action.
         JobConfig(
