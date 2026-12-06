@@ -193,6 +193,7 @@ const LIVE_MS = 3_000;
           [pageSize]="0"
           [initialSort]="null"
           [zeroNote]="zeroNote()"
+          [hoist]="counted()"
           density="compact"
           [empty]="{
             title: 'No phases to run',
@@ -385,7 +386,9 @@ export class BackfillPage {
    */
   protected readonly columns = computed<TableColumn<BackfillPhaseView>[]>(() => {
     const budget = this.shown()?.daily_budget ?? 0;
-    return [
+    // Before any phase lists its parts there is nothing to count: the
+    // phases and the note that says why (one zero count keeps it on).
+    const cols: TableColumn<BackfillPhaseView>[] = [
       {
         key: 'title',
         label: 'Phase',
@@ -458,7 +461,12 @@ export class BackfillPage {
         group: 'Calls and rows',
       },
     ];
+    return this.counted()
+      ? cols
+      : cols.filter((c) => ['title', 'source', 'name', 'done'].includes(c.key));
   });
+  /** Some phase has listed its parts, so the counts mean something. */
+  protected readonly counted = computed(() => (this.shown()?.phases ?? []).some((p) => p.listed));
   protected readonly zeroNote = computed(() => {
     const v = this.shown();
     return v ? phaseZeroNote(v) : '';
