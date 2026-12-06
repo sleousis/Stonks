@@ -21,6 +21,8 @@ from tests.integration.test_tick_tickets import DAY1, IN_WINDOW, _tick
 
 WINDOWED = replace(modes.SETTINGS, live=LiveSettings(submit_in_window=True))
 BAND = RiskPolicy.model_validate({"rules": {"price_band": {"band_pct": 0.02, "max_gap_pct": 0.05}}})
+# The band ships on (REQ-PORT-PRE-4); tests about something else turn it off.
+NO_BAND = RiskPolicy.model_validate({"rules": {"price_band": {"band_pct": None}}})
 
 
 @pytest.fixture(autouse=True)
@@ -91,7 +93,7 @@ def _decision(world) -> float:
 
 def test_the_gate_stores_a_submit_report_before_sending(world):
     _tick(world, DAY1, WINDOWED)
-    result = _submit(world)
+    result = _submit(world, risk=NO_BAND)
     assert result.sent == 1
     [report] = list_reports(world.state, portfolio_ids=[world.live])
     assert report.kind == "submit" and report.status == "clean"
@@ -142,7 +144,7 @@ def test_an_opening_ticket_with_no_quote_is_held_while_the_band_is_on(world):
 
 def test_the_gap_check_is_off_while_the_band_is_off(world):
     _tick(world, DAY1, WINDOWED)
-    assert _submit(world, quotes={"UP.US": 1.0}).sent == 1
+    assert _submit(world, quotes={"UP.US": 1.0}, risk=NO_BAND).sent == 1
 
 
 def test_the_portfolio_policy_tightens_the_band(world):

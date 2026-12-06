@@ -125,12 +125,19 @@ export const RUN_ORIGINS: Readonly<Record<string, string>> = {
 };
 
 /** The scheduler's state in one line, and what an admin can do about it. */
-export function schedulerState(view: { hosted: boolean; running?: boolean }): {
-  running: boolean;
+export function schedulerState(view: { hosted: boolean; running?: boolean | null }): {
+  /** null: the server could not read the scheduler's heartbeat just now. */
+  running: boolean | null;
   text: string;
 } {
   if (view.hosted) return { running: true, text: 'The scheduler runs inside the server.' };
   if (view.running) return { running: true, text: 'The scheduler runs as its own service.' };
+  if (view.running === null) {
+    return {
+      running: null,
+      text: 'Could not check whether a scheduler runs: the server was too slow to answer. Try again in a minute.',
+    };
+  }
   return {
     running: false,
     text: 'No scheduler is running, so jobs do not fire on their own. Trading runs and other jobs only start with Run now or from their pages.',
@@ -315,9 +322,12 @@ export class SchedulePage {
     const n = this.jobRows().length;
     const jobs = n === 1 ? '1 job' : `${n} jobs`;
     const next = this.nextJob();
-    const head = state.running
-      ? `The scheduler is running ${jobs}.`
-      : `No scheduler is running. ${jobs} wait.`;
+    const head =
+      state.running === null
+        ? `Could not check the scheduler. ${jobs} are set up.`
+        : state.running
+          ? `The scheduler is running ${jobs}.`
+          : `No scheduler is running. ${jobs} wait.`;
     return next?.next_run_at
       ? `${head} Next is ${this.jobName(next)} at ${formatTime(next.next_run_at)}.`
       : head;

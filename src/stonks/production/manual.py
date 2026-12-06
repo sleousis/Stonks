@@ -69,6 +69,13 @@ from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
 from stonks.fx import load_fx_rates
 from stonks.logging import get_logger
+from stonks.production.fat_finger import (
+    FatFingerSettings,
+    LargeOrder,
+    confirms,
+    large_order,
+    manual_order_history,
+)
 from stonks.production.financing import short_account
 from stonks.production.hooks import GateContext, run_gates
 from stonks.production.live.context import LiveContext
@@ -119,6 +126,19 @@ class ManualOrderRefused(Exception):
         self.adjustments = adjustments
 
 
+class LargeOrderUnconfirmed(ManualOrderRefused):
+    """A large opening order (REQ-PORT-PRE-14) arrived without its amount
+    typed back. ``large`` says how large and why."""
+
+    def __init__(self, large: LargeOrder) -> None:
+        super().__init__(
+            f"this order is worth {large.notional:,.2f}: "
+            + "; ".join(large.reasons)
+            + ". Type the amount to confirm it."
+        )
+        self.large = large
+
+
 class ManualOrderNotFound(LookupError):
     """No such order in that portfolio."""
 
@@ -144,6 +164,8 @@ class ManualOrder:
     #: The trade plan (roadmap 23.4): a protective stop and a target.
     stop_price: float | None = None
     target_price: float | None = None
+    #: The amount the person typed to confirm a large order (REQ-PORT-PRE-14).
+    confirm_amount: float | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +184,8 @@ class ManualBook:
     broker: Broker | None = None
     #: The book trades real money (the manual discipline rule's stop check).
     live: bool = False
+    #: The fat-finger confirmation (REQ-PORT-PRE-14); ``None`` is off.
+    fat_finger: FatFingerSettings | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +214,8 @@ class ManualResult:
     reward_risk: float | None = None
     #: The protective stop placed at the broker for this entry, if any.
     protective_stop: str | None = None
+    #: Set when the order is large and needs its amount typed (PRE-14).
+    large_order: LargeOrder | None = None
 
 
 def manual_client_id(portfolio_id: str, key: str | None = None) -> str:
@@ -359,6 +385,16 @@ def place_manual_order(
             adjustments=adjustments,
         )
 
+    large = _large_order(state, order, book, allowed, float(price), portfolio, prices)
+    if (
+        large is not None
+        and (not preview or order.replaces is not None)
+        and not confirms(order.confirm_amount, large.notional)
+    ):
+        # a change is checked as a preview first: refuse it there, so the
+        # original is never cancelled for a replacement that cannot go out
+        raise LargeOrderUnconfirmed(large)
+
     decided = replace(
         allowed,
         decision_price=float(price),
@@ -382,6 +418,7 @@ def place_manual_order(
         stop_price=order.stop_price,
         target_price=order.target_price,
         reward_risk=plan.get("reward_risk"),
+        large_order=large,
     )
     if preview:
         return result
@@ -771,6 +808,7 @@ def change_manual_order(
     quantity: float | None = None,
     limit_price: float | None = None,
     allow_reduce: bool = False,
+    confirm_amount: float | None = None,
     now: datetime | None = None,
 ) -> ManualResult:
     """Cancel the working manual order ``client_id`` and place its
@@ -802,6 +840,7 @@ def change_manual_order(
             limit_price=limit_price if limit_price is not None else row["limit_price"],
             allow_reduce=allow_reduce,
             replaces=client_id,
+            confirm_amount=confirm_amount,
         )
 
     # Every check runs on the replacement before anything is cancelled: a
@@ -829,6 +868,25 @@ def change_manual_order(
 
 
 # ---- helpers -----------------------------------------------------------------------
+
+
+def _large_order(
+    state: SqliteState,
+    order: ManualOrder,
+    book: ManualBook,
+    allowed: Order,
+    price: float,
+    portfolio: Portfolio,
+    prices: Mapping[str, float],
+) -> LargeOrder | None:
+    """The fat-finger test (REQ-PORT-PRE-14) on an opening order."""
+    settings = book.fat_finger
+    if settings is None or _reduces(allowed, portfolio):
+        return None
+    value = allowed.quantity * (allowed.limit_price or price)
+    equity = portfolio.total_value(dict(prices))
+    history = manual_order_history(state, order.actor, settings.history_orders)
+    return large_order(value, equity=equity, history=history, settings=settings)
 
 
 def _discipline_on(policy: RiskPolicy) -> bool:
