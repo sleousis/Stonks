@@ -3916,6 +3916,19 @@
             "title": "Cooldown",
             "type": "string"
           },
+          "max_day_loss": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Day Loss"
+          },
           "max_drawdown_halt": {
             "anyOf": [
               {
@@ -9718,6 +9731,7 @@
           },
           "kind": {
             "enum": [
+              "day_loss",
               "month_loss",
               "week_loss",
               "drawdown",
@@ -13782,6 +13796,52 @@
         "title": "LabTrialView",
         "type": "object"
       },
+      "LargeOrderView": {
+        "description": "A large opening order (REQ-PORT-PRE-14): type ``notional`` back as\n``confirm_amount`` to place it.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "equity": {
+            "description": "The portfolio's value it was compared with.",
+            "title": "Equity",
+            "type": "number"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your median manual order.",
+            "title": "Median"
+          },
+          "notional": {
+            "description": "The order's value in the portfolio currency.",
+            "title": "Notional",
+            "type": "number"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "notional",
+          "currency",
+          "equity",
+          "reasons"
+        ],
+        "title": "LargeOrderView",
+        "type": "object"
+      },
       "LastRunTotalsView": {
         "description": "Counts of one trading run over every book, for admins only.",
         "properties": {
@@ -14935,6 +14995,7 @@
                 "type": "null"
               }
             ],
+            "default": 25000.0,
             "title": "Max Day Notional"
           },
           "max_global_day_notional": {
@@ -14959,6 +15020,7 @@
                 "type": "null"
               }
             ],
+            "default": 5000.0,
             "title": "Max Order Notional"
           },
           "max_user_day_notional": {
@@ -15807,6 +15869,19 @@
             "title": "Allow Reduce",
             "type": "boolean"
           },
+          "confirm_amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A large replacement's amount typed back.",
+            "title": "Confirm Amount"
+          },
           "limit_price": {
             "anyOf": [
               {
@@ -15879,6 +15954,19 @@
             ],
             "description": "Your idempotency key. The same key places the order once.",
             "title": "Client Id"
+          },
+          "confirm_amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the preview's large_order is set.",
+            "title": "Confirm Amount"
           },
           "limit_price": {
             "anyOf": [
@@ -16019,6 +16107,17 @@
             ],
             "description": "A halt that limits the book.",
             "title": "Halt"
+          },
+          "large_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LargeOrderView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the order needs its amount typed to place it."
           },
           "limit_price": {
             "anyOf": [
@@ -20211,6 +20310,37 @@
         "title": "Page[ResearchSessionView]",
         "type": "object"
       },
+      "Page_RetirementChoiceView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RetirementChoiceView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[RetirementChoiceView]",
+        "type": "object"
+      },
       "Page_RiskSnapshotView_": {
         "properties": {
           "items": {
@@ -24064,6 +24194,7 @@
                 "type": "null"
               }
             ],
+            "default": 0.05,
             "title": "Band Pct"
           },
           "delayed_band_pct": {
@@ -24413,6 +24544,18 @@
               }
             ],
             "title": "Instance"
+          },
+          "large_order": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Large Order"
           },
           "next_step": {
             "anyOf": [
@@ -25308,6 +25451,64 @@
           }
         },
         "title": "QuietHoursUpdate",
+        "type": "object"
+      },
+      "QuitRuleView": {
+        "description": "The quit rule as it applies to this strategy (REQ-STRAT-MON-7).",
+        "properties": {
+          "auto_demote": {
+            "title": "Auto Demote",
+            "type": "boolean"
+          },
+          "auto_demote_setting": {
+            "enum": [
+              "real_money",
+              "always",
+              "never"
+            ],
+            "title": "Auto Demote Setting",
+            "type": "string"
+          },
+          "followed_with_real_money": {
+            "title": "Followed With Real Money",
+            "type": "boolean"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "limit_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Source"
+          },
+          "quit_multiple": {
+            "title": "Quit Multiple",
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit",
+          "limit_source",
+          "quit_multiple",
+          "auto_demote_setting",
+          "followed_with_real_money",
+          "auto_demote"
+        ],
+        "title": "QuitRuleView",
         "type": "object"
       },
       "QuotaOverridesView": {
@@ -26543,6 +26744,111 @@
         "title": "ResumeRequest",
         "type": "object"
       },
+      "RetirementChoiceAnswer": {
+        "additionalProperties": false,
+        "description": "``exit``: sell the positions at the next run. ``keep``: hold them;\nthe strategy trades them no more.",
+        "properties": {
+          "choice": {
+            "enum": [
+              "exit",
+              "keep"
+            ],
+            "title": "Choice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice"
+        ],
+        "title": "RetirementChoiceAnswer",
+        "type": "object"
+      },
+      "RetirementChoiceView": {
+        "properties": {
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "asked_at": {
+            "title": "Asked At",
+            "type": "string"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exit",
+                  "keep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "title": "Portfolio Name",
+            "type": "string"
+          },
+          "reminded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminded At"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "strategy_name": {
+            "title": "Strategy Name",
+            "type": "string"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "strategy_id",
+          "strategy_name",
+          "portfolio_id",
+          "portfolio_name",
+          "tickers",
+          "asked_at",
+          "reminded_at",
+          "choice",
+          "answered_at"
+        ],
+        "title": "RetirementChoiceView",
+        "type": "object"
+      },
       "RetrainOutcomeView": {
         "properties": {
           "detail": {
@@ -26931,7 +27237,10 @@
               "intraday_order_rate": {},
               "intraday_stale_data": {},
               "liquidity": {},
-              "live_notional_caps": {},
+              "live_notional_caps": {
+                "max_day_notional": 25000.0,
+                "max_order_notional": 5000.0
+              },
               "losing_lock": {
                 "lock_days": 30,
                 "loss_window_days": 90
@@ -26971,6 +27280,7 @@
               "option_max_loss": {},
               "portfolio_vol": {},
               "price_band": {
+                "band_pct": 0.05,
                 "delayed_band_pct": 0.01,
                 "nbbo_band_pct": 0.01
               },
@@ -27554,7 +27864,10 @@
           },
           "live_notional_caps": {
             "$ref": "#/components/schemas/LiveNotionalCapsSettings",
-            "default": {}
+            "default": {
+              "max_day_notional": 25000.0,
+              "max_order_notional": 5000.0
+            }
           },
           "losing_lock": {
             "$ref": "#/components/schemas/LosingLockSettings",
@@ -27630,6 +27943,7 @@
           "price_band": {
             "$ref": "#/components/schemas/PriceBandSettings",
             "default": {
+              "band_pct": 0.05,
               "delayed_band_pct": 0.01,
               "nbbo_band_pct": 0.01
             }
@@ -27919,9 +28233,16 @@
             "type": "array"
           },
           "running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": false,
-            "title": "Running",
-            "type": "boolean"
+            "title": "Running"
           }
         },
         "required": [
@@ -31569,6 +31890,9 @@
             "title": "Params",
             "type": "object"
           },
+          "quit_rule": {
+            "$ref": "#/components/schemas/QuitRuleView"
+          },
           "retrainable": {
             "default": false,
             "title": "Retrainable",
@@ -31623,7 +31947,8 @@
           "created_at",
           "updated_at",
           "survival_reports",
-          "status_history"
+          "status_history",
+          "quit_rule"
         ],
         "title": "StrategyDetail",
         "type": "object"
@@ -65044,6 +65369,215 @@
           "reconcile"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/retirement-choices": {
+      "get": {
+        "description": "Your open questions about the positions of strategies that stopped.\nThe positions are held until you answer.",
+        "operationId": "listRetirementChoices",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RetirementChoiceView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Retirement Choices",
+        "tags": [
+          "retirement-choices"
+        ]
+      }
+    },
+    "/api/retirement-choices/{choice_id}/answer": {
+      "post": {
+        "description": "``exit`` sells the positions at the next run; ``keep`` holds them.\nOne answer per question; it is logged.",
+        "operationId": "answerRetirementChoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "choice_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Choice Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetirementChoiceAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetirementChoiceView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Retirement Choice",
+        "tags": [
+          "retirement-choices"
+        ],
+        "x-permission": "portfolio.trade"
       }
     },
     "/api/risk/intraday": {
