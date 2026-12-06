@@ -26,6 +26,7 @@ from stonks.app.errors import ConfigurationError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.config import Settings
+from stonks.core.progress import step
 from stonks.ingest.sources.base import DataSource
 
 BACKFILL_TOPUP_JOB = "backfill_topup"
@@ -194,9 +195,11 @@ class BackfillTopupService:
         )
         clock = self._clock
         try:
-            with self._ctx.lake() as lake, self._ctx.state() as state:
-                if progress is not None:
-                    progress.progress(0.05, "topping up the lake")
+            with (
+                self._ctx.lake() as lake,
+                self._ctx.state() as state,
+                step("topup", "Refreshing", detail=", ".join(request.phases or []) or None),
+            ):
                 return run_topup(
                     settings,
                     lake,

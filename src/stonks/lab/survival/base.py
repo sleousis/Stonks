@@ -7,8 +7,56 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from stonks.core.progress import step
 from stonks.core.protocols import Objective, Strategy, SurvivalReport, SurvivalTest, Tuner
 from stonks.lab.tuning.base import fixed_params_of
+
+#: What people read for each built-in test while a lab run shows its
+#: progress. A test may set ``progress_label`` itself; an unknown id falls
+#: back to its words ("my_test" -> "My test").
+TEST_LABELS: dict[str, str] = {
+    "benchmark_relative": "Benchmark test",
+    "cost_stress": "Cost stress test",
+    "cpcv": "Combinatorial cross-validation",
+    "crisis": "Crisis windows test",
+    "cross_instrument": "Cross-instrument test",
+    "data_snooping": "Data snooping test",
+    "deflated_sharpe": "Deflated Sharpe test",
+    "drift": "Drift test",
+    "event_study": "Event study",
+    "forecast_skill": "Forecast skill test",
+    "mc_trades": "Monte Carlo trades test",
+    "mcpt": "Permutation test",
+    "oos": "Out-of-sample test",
+    "pbo": "Overfitting probability test",
+    "period_stability": "Period stability test",
+    "perturbation": "Perturbation test",
+    "plateau": "Plateau test",
+    "pool_correlation": "Pool correlation test",
+    "runs_test": "Runs test",
+    "signal_ic": "Signal IC test",
+    "stress": "Stress test",
+    "vs_random": "Random strategies test",
+    "walk_forward": "Walk-forward test",
+    "walk_forward_mcpt": "Walk-forward permutation test",
+}
+
+
+def progress_label(test: Any) -> str:
+    """The plain name of a test (an instance or a class) for progress."""
+    own = getattr(test, "progress_label", None)
+    if isinstance(own, str) and own:
+        return own
+    test_id = str(getattr(test, "id", "") or type(test).__name__)
+    return TEST_LABELS.get(test_id) or test_id.replace("_", " ").capitalize()
+
+
+def progress_weight(test: Any) -> float:
+    """A test's share of the suite's progress bar relative to the others:
+    its ``progress_weight`` (re-tuning and resampling tests weigh more),
+    else 1."""
+    weight = getattr(test, "progress_weight", None)
+    return float(weight) if isinstance(weight, int | float) and weight > 0 else 1.0
 
 
 @dataclass(frozen=True)
@@ -43,15 +91,38 @@ class SurvivalSuite:
         self._tests = list(tests)
 
     def run(self, strategy: Strategy, context: Any) -> list[SurvivalReport]:
+        """Each test runs inside its own progress step (key its id, the
+        weight its :func:`progress_weight`), all planned up front under one
+        "Robustness tests" step, so the bar never jumps when a test starts."""
         order = sorted(
             range(len(self._tests)),
             key=lambda i: not getattr(self._tests[i], "publishes_to_dataset", False),
         )
+        keys = _step_keys(self._tests)
         reports: dict[int, SurvivalReport] = {}
-        for i in order:
-            reports[i] = self._tests[i].run(strategy, context)
+        with step("survival", "Robustness tests", weight=44) as suite:
+            suite.plan(
+                [
+                    (keys[i], progress_label(self._tests[i]), progress_weight(self._tests[i]))
+                    for i in order
+                ]
+            )
+            for i in order:
+                test = self._tests[i]
+                with step(keys[i], progress_label(test), weight=progress_weight(test)):
+                    reports[i] = test.run(strategy, context)
         return [reports[i] for i in range(len(self._tests))]
 
     @property
     def tests(self) -> list[SurvivalTest]:
         return list(self._tests)
+
+
+def _step_keys(tests: Sequence[Any]) -> list[str]:
+    """One progress key per test: its id, made unique when a suite lists
+    the same test twice."""
+    keys: list[str] = []
+    for i, test in enumerate(tests):
+        key = str(getattr(test, "id", "") or f"test-{i}")
+        keys.append(key if key not in keys else f"{key}-{i}")
+    return keys

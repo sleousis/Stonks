@@ -121,9 +121,18 @@ def run_reruns(
                     setup=_open_state,
                     payload=_State(saved, objective, shipped),
                     max_workers=workers,
+                    label="Reruns",
+                    unit="rerun",
                 )
         _log.warning(f"{log_prefix}.parallel.unavailable", workers=workers, reason=problem)
-    return run_tasks(_run_one, reruns, payload=_State(saved, objective, dataset), max_workers=1)
+    return run_tasks(
+        _run_one,
+        reruns,
+        payload=_State(saved, objective, dataset),
+        max_workers=1,
+        label="Reruns",
+        unit="rerun",
+    )
 
 
 @dataclass(frozen=True)

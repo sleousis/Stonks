@@ -92,9 +92,18 @@ class LabWorkerApiClient:
         return self._post("/claim", {"worker_id": worker_id}).get("job")
 
     def heartbeat(
-        self, job_id: str, worker_id: str, *, progress: float, message: str | None
+        self,
+        job_id: str,
+        worker_id: str,
+        *,
+        progress: float,
+        message: str | None,
+        progress_tree: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        body = {"worker_id": worker_id, "progress": progress, "message": message}
+        """Keep the lease; ``progress_tree`` is the job's progress document."""
+        body: dict[str, Any] = {"worker_id": worker_id, "progress": progress, "message": message}
+        if progress_tree is not None:
+            body["progress_tree"] = progress_tree
         return self._post(f"/jobs/{job_id}/heartbeat", body)
 
     def complete(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:

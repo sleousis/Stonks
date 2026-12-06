@@ -1,29 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
 
-import { formatPercent } from '../../core/format/format';
 import type { JobHandle } from '../../core/jobs/jobs.service';
-import { JobFailure } from './job-failure';
-import { ErrorState } from './states';
-import { StatusPill } from './status-pill';
+import { LiveProgress, type PlainError, jobText } from './live-progress';
 
-let nextId = 0;
-
-/** "Waiting for a worker…", the job's own message while it runs, then how it ended. */
-export function jobText(h: JobHandle): string {
-  const msg = h.message();
-  switch (h.status()) {
-    case 'running':
-      return msg || 'Running…';
-    case 'succeeded':
-      return 'Finished.';
-    case 'failed':
-      return 'Failed.';
-    case 'cancelled':
-      return 'Cancelled.';
-    default:
-      return 'Waiting for a worker…';
-  }
-}
+/** "Waiting for a worker", the job's own message while it runs, then how it ended. */
+export { jobText };
 
 /**
  * The read of a finished job's result. GET errors are not toasted, so a
@@ -78,89 +59,34 @@ export class JobResult<T> {
 }
 
 /**
- * A followed background job: status pill, message, a progress bar while it
- * runs and the error when it fails. Put a Cancel button in the `jobActions`
- * slot; pass a `JobResult` to show a failed result read with Try again.
+ * A followed background job, shown by `<app-live-progress>`: status, the
+ * overall bar with percent and time left, what it is doing now down to the
+ * sub-step, and the error when it fails. Put a Cancel button in the
+ * `jobActions` slot (it shows only while the job can be cancelled); pass a
+ * `JobResult` to show a failed result read with Try again.
  *
  *   <app-job-progress label="Backup" [handle]="run" [result]="backupResult" />
  */
 @Component({
   selector: 'app-job-progress',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, ErrorState, JobFailure],
+  imports: [LiveProgress],
   template: `
-    @let h = handle();
-    <div class="job" aria-live="polite">
-      <div class="job-line">
-        <app-status-pill [status]="h.status() ?? 'queued'" />
-        <span class="job-message">{{ label() }}: {{ text() }}</span>
-        <span class="job-actions"><ng-content select="[jobActions]" /></span>
-      </div>
-      @if (!h.done()) {
-        <label class="visually-hidden" [for]="id">{{ label() }} progress</label>
-        <progress [id]="id" max="1" [value]="h.progress()">{{ percent() }}</progress>
-      }
-      @if (h.error(); as e) {
-        <app-job-failure [text]="e" [detail]="h.errorDetail()" />
-      }
-      @if (result()?.error(); as err) {
-        <app-error-state
-          [title]="label() + ' finished, but its result could not load'"
-          [error]="err"
-          (retry)="result()?.retry()"
-        />
-      }
+    <app-live-progress
+      [handle]="handle()"
+      [label]="label()"
+      [result]="result()"
+      [open]="open()"
+      [plain]="plain()"
+    >
+      <ng-content select="[jobActions]" ngProjectAs="[jobActions]" />
       <ng-content />
-    </div>
+    </app-live-progress>
   `,
   styles: `
     :host {
       display: block;
       min-width: 0;
-    }
-    .job {
-      display: grid;
-      gap: var(--space-2);
-      padding: var(--space-3) var(--space-4);
-      border-bottom: 1px solid var(--rule);
-      background: var(--sunk);
-    }
-    .job-line {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2);
-    }
-    .job-actions {
-      margin-left: auto;
-    }
-    .job-actions:empty {
-      display: none;
-    }
-    .job-message {
-      min-width: 0;
-      font-size: var(--text-sm);
-      color: var(--ink-2);
-      overflow-wrap: anywhere;
-    }
-    progress {
-      width: 100%;
-      height: 8px;
-      appearance: none;
-      border: 0;
-      border-radius: var(--radius-pill);
-      overflow: hidden;
-      background: var(--rule);
-      accent-color: var(--accent);
-    }
-    progress::-webkit-progress-bar {
-      background: var(--rule);
-    }
-    progress::-webkit-progress-value {
-      background: var(--accent);
-    }
-    progress::-moz-progress-bar {
-      background: var(--accent);
     }
   `,
 })
@@ -169,9 +95,8 @@ export class JobProgress {
   readonly label = input('Job');
   /** The result read after the job, to show a failed read with Try again. */
   readonly result = input<JobResult<unknown> | null>(null);
-  protected readonly id = `job-progress-${nextId++}`;
-  protected readonly text = computed(() => jobText(this.handle()));
-  protected readonly percent = computed(() =>
-    formatPercent(this.handle().progress(), { digits: 0 }),
-  );
+  /** Open every step from the start. */
+  readonly open = input(false);
+  /** Turns a raw failure into plain words. */
+  readonly plain = input<PlainError>((text, details) => ({ text, details }));
 }

@@ -175,6 +175,8 @@ def _as_date(value: date | datetime) -> date:
 
 class MonteCarloTradesTest:
     id = "mc_trades"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 4
     Options = MonteCarloTradesOptions
 
     def __init__(self, options: MonteCarloTradesOptions | None = None, **overrides: Any) -> None:

@@ -42,6 +42,7 @@ from stonks.calendars.models import (
 from stonks.calendars.store import CalendarStore
 from stonks.calendars.timing import EarningsWarning, earnings_before_next_open
 from stonks.calendars.tracking import held_tickers, owned_portfolio_ids, watchlist_tickers
+from stonks.core.progress import current, plan, step
 from stonks.ingest.pipeline import CALENDAR_KINDS, CalendarKind
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.notify.router import configured_router
@@ -284,6 +285,8 @@ class CalendarService:
         source = self._ctx.build_source(request.source)
         with self._ctx.lake() as lake:
             pipeline = build_ingest_pipeline(self._ctx.settings, source, lake)
+            plan([("fetch", "Fetching", 8), ("alerts", "Checking alerts", 1)])
+            # the pipeline reports "Fetching", one calendar at a time
             result = pipeline.run_calendars(
                 start,
                 end,
@@ -291,11 +294,11 @@ class CalendarService:
                 countries=request.countries,
                 kinds=request.kinds,
             )
-            if progress is not None:
-                progress.progress(0.8, f"calendars {result.status}")
             summary = None
+            if not request.alerts:
+                current().child_status("alerts", "skipped")
             if request.alerts:
-                with self._ctx.state() as state:
+                with self._ctx.state() as state, step("alerts", "Checking alerts", weight=1):
                     report = check_event_alerts(
                         lake, configured_router(state), today, days_ahead=request.alert_days
                     )

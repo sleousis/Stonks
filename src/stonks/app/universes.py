@@ -22,6 +22,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
+from stonks.core.progress import plan, step
 from stonks.ingest.ensure import DataEnsurer, EnsureReport, EnsureSettings
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.logging import get_logger
@@ -321,9 +322,10 @@ class UniverseService:
         with self._ctx.lake() as lake:
             self._definition(UniverseStore(lake), universe_id)
             try:
-                result = refresh_universe(
-                    lake, universe_id, source_factory=lambda sid: self._ctx.build_source(sid)
-                )
+                with step("refresh", "Refreshing the members", detail=universe_id):
+                    result = refresh_universe(
+                        lake, universe_id, source_factory=lambda sid: self._ctx.build_source(sid)
+                    )
             except ValueError as exc:
                 raise ValidationError(str(exc)) from None
         return UniverseRefreshView(**dataclasses.asdict(result))
@@ -344,13 +346,12 @@ class UniverseService:
     ) -> EnsureReport:
         interval = _interval(request.interval)
         source = self._ctx.build_source(request.source)
+        plan(_ENSURE_STEPS)
         with self._ctx.lake() as lake:
             self._definition(UniverseStore(lake), universe_id)
-            tickers = lake.members_between(universe_id, request.start, request.end)
-            if progress is not None:
-                progress.progress(
-                    0.05, f"{len(tickers)} members between {request.start} and {request.end}"
-                )
+            with step("members", "Finding members", weight=1) as members:
+                tickers = lake.members_between(universe_id, request.start, request.end)
+                members.detail(f"{len(tickers)} members between {request.start} and {request.end}")
             settings = self._ctx.settings
             ensurer = DataEnsurer(
                 lake,
@@ -376,6 +377,14 @@ class UniverseService:
         params = dict(params)
         universe_id = params.pop("universe_id")
         return self.ensure(universe_id, EnsureDataRequest.model_validate(params), progress=ctx)
+
+
+#: A universe ensure's progress stages: fetching is nearly all of it.
+_ENSURE_STEPS = [
+    ("members", "Finding members", 1),
+    ("coverage", "Checking coverage", 1),
+    ("fetch", "Fetching", 8),
+]
 
 
 def ensure_settings(settings: Any) -> EnsureSettings:

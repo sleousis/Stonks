@@ -21,6 +21,7 @@ import pydantic
 import requests
 
 from stonks.core.interval import Interval
+from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
 from stonks.ingest.metadata_bundle import CompanyPart, MetadataBundle
 from stonks.ingest.minimal_profile import minimal_profile
@@ -906,7 +907,11 @@ class IngestPipeline:
         the success log line. Soft-fail exceptions count the unit as failed
         and move on; anything else closes the row as ``error`` and re-raises.
         Error text is credential-scrubbed before it is logged or stored.
+
+        Progress: one "Fetching" step counted in units (``event``), its
+        detail the unit at work and how many failed so far.
         """
+        units = list(units)
         run_id = self._lake.open_ingest_run(source=self._source.source_id, kind=kind)
         if on_open is not None:
             on_open(run_id)
@@ -917,17 +922,23 @@ class IngestPipeline:
         failed_units: list[str] = []
         last_error: str | None = None
         try:
-            for context, work in units:
-                try:
-                    fields = work()
-                except _SOFT_FAIL_EXCEPTIONS as exc:
-                    failed += 1
-                    failed_units.append(str(context.get("ticker", context)))
-                    last_error = format_exception(exc)
-                    log.warning(f"{event}.failed", **context, error=last_error)
-                    continue
-                ok += 1
-                log.info(f"{event}.ingested", **context, **fields)
+            unit = _UNIT_WORDS.get(event, event)
+            with step("fetch", "Fetching", total=len(units), unit=unit) as fetching:
+                for context, work in units:
+                    fetching.detail(_unit_detail(context, failed))
+                    try:
+                        fields = work()
+                    except _SOFT_FAIL_EXCEPTIONS as exc:
+                        failed += 1
+                        failed_units.append(str(context.get("ticker", context)))
+                        last_error = format_exception(exc)
+                        log.warning(f"{event}.failed", **context, error=last_error)
+                        fetching.advance()
+                        continue
+                    ok += 1
+                    log.info(f"{event}.ingested", **context, **fields)
+                    fetching.advance()
+                fetching.detail(_unit_detail({}, failed))
             status = _status(ok, failed)
         except BaseException as exc:
             # BaseException on purpose: SystemExit / KeyboardInterrupt must
@@ -959,6 +970,18 @@ class IngestPipeline:
             tickers_failed=failed,
             failed=tuple(failed_units),
         )
+
+
+#: Progress unit names for ``_run_units`` events that are not plain nouns.
+_UNIT_WORDS = {"macro": "indicator"}
+
+
+def _unit_detail(context: dict[str, Any], failed: int) -> str | None:
+    """The progress detail for one unit: what it is, and the soft fails
+    so far ("AAPL.US, 3 failed so far")."""
+    name = ", ".join(str(v) for v in context.values() if v is not None)
+    note = f"{failed} failed so far" if failed else ""
+    return ", ".join(p for p in (name, note) if p) or None
 
 
 def _ranged(

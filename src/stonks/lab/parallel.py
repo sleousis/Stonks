@@ -85,9 +85,11 @@ from __future__ import annotations
 import dataclasses
 import multiprocessing
 import os
+import queue as queue_module
 import random
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor
@@ -101,6 +103,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.logging import get_logger
@@ -263,6 +266,11 @@ def run_tasks[T, R](
     root_seed: int | None = None,
     checkpoint: Callable[[], None] | None = None,
     on_result: Callable[[int, R], None] | None = None,
+    label: str | None = None,
+    unit: str | None = None,
+    task_label: Callable[[int], str] | None = None,
+    count_into: Any = None,
+    task_offset: int = 0,
 ) -> list[R]:
     """``[task_fn(state, t) for t in tasks]`` with ``state = setup(payload)``
     built once per worker (``payload`` itself when ``setup`` is None).
@@ -274,10 +282,65 @@ def run_tasks[T, R](
     result arrives, in task order, so a caller can keep finished work even
     when a later task, or a cancel, stops the run.
 
+    Progress (``stonks.core.progress``, only when a tracker is bound): the
+    tasks are one step labelled ``label`` and counted in ``unit``s
+    (defaults "Tasks" and "task"), or counted into the open step
+    ``count_into`` instead. A finished task counts as soon as it finishes,
+    in any order. Each task runs inside its own step ``task-{i}``
+    (labelled ``task_label(i)``, else "{Unit} {i+1}"), so whatever it
+    reports, even inside a worker process, lands under it (``task_offset``
+    shifts the keys, for callers counting several batches into one step).
+    On the pool path a task's node shows once it reports something inside
+    itself. Progress never changes seeds or results.
+
     ``task_fn`` and ``setup`` must be module-level functions and, in the
     parallel case, ``payload``, the tasks and the results picklable.
     Exceptions raised by a task propagate."""
     tasks = list(tasks)
+    args = (task_fn, tasks, setup, payload, max_workers, settings, root_seed, checkpoint, on_result)
+    if not current().active:
+        return _run(*args, None)
+    unit = unit or "task"
+    names = [
+        task_label(i) if task_label is not None else f"{unit.capitalize()} {i + 1}"
+        for i in range(len(tasks))
+    ]
+    if count_into is not None:
+        return _run(*args, _Counter(count_into, names, task_offset))
+    key = _plural(unit).replace(" ", "-")
+    with step(key, label or _plural(unit).capitalize(), total=len(tasks), unit=unit) as counted:
+        return _run(*args, _Counter(counted, names, task_offset))
+
+
+def _plural(unit: str) -> str:
+    if unit.endswith("s"):
+        return unit
+    if unit.endswith("y") and unit[-2:-1] not in "aeiou":
+        return f"{unit[:-1]}ies"
+    return f"{unit}s"
+
+
+@dataclasses.dataclass(frozen=True)
+class _Counter:
+    """Where ``run_tasks`` reports: the counted step and each task's label."""
+
+    handle: Any
+    names: list[str]
+    offset: int = 0
+
+
+def _run[T, R](
+    task_fn: Callable[[Any, T], R],
+    tasks: list[T],
+    setup: Callable[[Any], Any] | None,
+    payload: Any,
+    max_workers: int | None,
+    settings: ParallelSettings | None,
+    root_seed: int | None,
+    checkpoint: Callable[[], None] | None,
+    on_result: Callable[[int, R], None] | None,
+    counter: _Counter | None,
+) -> list[R]:
     workers = planned_workers(len(tasks), max_workers=max_workers, settings=settings)
     seeds: list[int | None] = (
         list(task_seeds(root_seed, len(tasks))) if root_seed is not None else [None] * len(tasks)
@@ -290,35 +353,50 @@ def run_tasks[T, R](
             for i, (task, seed) in enumerate(zip(tasks, seeds, strict=True)):
                 if checkpoint is not None:
                     checkpoint()
-                results.append(_call_seeded(task_fn, state, task, seed))
+                if counter is None:
+                    results.append(_call_seeded(task_fn, state, task, seed))
+                else:
+                    with step(f"task-{counter.offset + i}", counter.names[i]):
+                        results.append(_call_seeded(task_fn, state, task, seed))
+                    counter.handle.advance()
                 if on_result is not None:
                     on_result(i, results[-1])
         return results
-    with (
-        _pinned_thread_env(blas),
-        ProcessPoolExecutor(
-            max_workers=workers,
-            mp_context=multiprocessing.get_context("spawn"),
-            initializer=_init_worker,
-            initargs=(setup, payload),
-        ) as pool,
-    ):
-        futures: list[Future[R]] = [
-            pool.submit(_call, task_fn, task, seed) for task, seed in zip(tasks, seeds, strict=True)
-        ]
-        try:
-            out: list[R] = []
-            for i, future in enumerate(futures):
-                out.append(future.result())
-                if on_result is not None:
-                    on_result(i, out[-1])
-                if checkpoint is not None:
-                    checkpoint()
-            return out
-        except BaseException:
-            for future in futures:
-                future.cancel()
-            raise
+    bridge = _Bridge.open(counter) if counter is not None else None
+    try:
+        with (
+            _pinned_thread_env(blas),
+            ProcessPoolExecutor(
+                max_workers=workers,
+                mp_context=multiprocessing.get_context("spawn"),
+                initializer=_init_worker,
+                initargs=(setup, payload, bridge.queue if bridge is not None else None),
+            ) as pool,
+        ):
+            futures: list[Future[R]] = []
+            for i, (task, seed) in enumerate(zip(tasks, seeds, strict=True)):
+                name = counter.names[i] if counter is not None else None
+                offset = counter.offset if counter is not None else 0
+                future = pool.submit(_call, task_fn, task, seed, offset + i, name)
+                if bridge is not None:
+                    future.add_done_callback(bridge.on_done(i))
+                futures.append(future)
+            try:
+                out: list[R] = []
+                for i, future in enumerate(futures):
+                    out.append(future.result())
+                    if on_result is not None:
+                        on_result(i, out[-1])
+                    if checkpoint is not None:
+                        checkpoint()
+                return out
+            except BaseException:
+                for future in futures:
+                    future.cancel()
+                raise
+    finally:
+        if bridge is not None:
+            bridge.close()
 
 
 @contextmanager
@@ -352,14 +430,26 @@ def _blas_limit(threads: int) -> Iterator[None]:
         yield
 
 
-def _init_worker(setup: Callable[[Any], Any] | None, payload: Any) -> None:
-    global _WORKER_STATE, _IN_WORKER
+def _init_worker(setup: Callable[[Any], Any] | None, payload: Any, reports: Any = None) -> None:
+    global _WORKER_STATE, _IN_WORKER, _WORKER_REPORTER
     _IN_WORKER = True
+    if reports is not None:
+        _WORKER_REPORTER = WorkerReporter(reports.put, min_interval=_REPORT_INTERVAL)
     _WORKER_STATE = setup(payload) if setup is not None else payload
 
 
-def _call(task_fn: Callable[[Any, Any], Any], task: Any, seed: int | None) -> Any:
-    return _call_seeded(task_fn, _WORKER_STATE, task, seed)
+def _call(
+    task_fn: Callable[[Any, Any], Any],
+    task: Any,
+    seed: int | None,
+    index: int = 0,
+    name: str | None = None,
+) -> Any:
+    reporter = _WORKER_REPORTER
+    if reporter is None or name is None:
+        return _call_seeded(task_fn, _WORKER_STATE, task, seed)
+    with tracking(reporter), step(f"task-{index}", name):
+        return _call_seeded(task_fn, _WORKER_STATE, task, seed)
 
 
 def _call_seeded(
@@ -378,6 +468,79 @@ def _call_seeded(
     finally:
         random.setstate(py_state)
         np.random.set_state(np_state)
+
+
+# ---- progress across processes (docs/design/live-progress.md, section 3) ----
+
+#: Seconds between a worker's progress batches (at most 4 per second).
+_REPORT_INTERVAL = 0.25
+
+#: The worker's reporter, set by ``_init_worker`` when the parent tracks
+#: progress: tasks run under it, so their steps reach the parent.
+_WORKER_REPORTER: WorkerReporter | None = None
+
+
+class _Bridge:
+    """The parent's side: a spawn-context queue the workers' reporters
+    write to, a drain thread applying their batches under the counted step
+    (each task's node is ``task-{i}`` there), and done callbacks that count
+    finished tasks in any order."""
+
+    def __init__(self, counter: _Counter, queue: Any) -> None:
+        self._counter = counter
+        self._queue = queue
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._drain, name="progress-drain", daemon=True)
+        self._thread.start()
+
+    @classmethod
+    def open(cls, counter: _Counter) -> _Bridge:
+        return cls(counter, multiprocessing.get_context("spawn").Queue())
+
+    @property
+    def queue(self) -> Any:
+        return self._queue
+
+    def on_done(self, index: int) -> Callable[[Future[Any]], None]:
+        def done(future: Future[Any]) -> None:
+            if future.cancelled():
+                return
+            try:
+                if future.exception() is not None:
+                    # the worker may have died before it could say so
+                    key = self._counter.offset + index
+                    name = self._counter.names[index]
+                    self._counter.handle.apply([WorkerMessage(key, (), "failed", 0, None, name)])
+                self._counter.handle.advance()
+            except Exception as exc:  # progress never fails the run
+                _log.warning("lab.progress.count_failed", error=str(exc))
+
+        return done
+
+    def _drain(self) -> None:
+        while True:
+            try:
+                batch = self._queue.get(timeout=0.1)
+            except queue_module.Empty:
+                if self._stop.is_set():
+                    return
+                continue
+            except (EOFError, OSError, ValueError):
+                return
+            try:
+                self._counter.handle.apply(batch)
+            except Exception as exc:  # progress never fails the run
+                _log.warning("lab.progress.apply_failed", error=str(exc))
+
+    def close(self) -> None:
+        """After the pool shut down: apply what is left, then stop."""
+        self._stop.set()
+        self._thread.join(timeout=10)
+        try:
+            self._queue.close()
+            self._queue.join_thread()
+        except Exception:  # pragma: no cover - best effort
+            pass
 
 
 # ---- lake snapshots ---------------------------------------------------------

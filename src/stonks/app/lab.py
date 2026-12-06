@@ -34,6 +34,7 @@ from stonks.backtest.report import BacktestReport
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.trades import with_trades
 from stonks.core.interval import Interval
+from stonks.core.progress import WorkerMessage, current, plan, step
 from stonks.core.protocols import Objective, Strategy, SurvivalReport, SurvivalTest, Tuner
 from stonks.core.types import Portfolio
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
@@ -49,7 +50,7 @@ from stonks.lab.objectives import (
 )
 from stonks.lab.parallel import ParallelSettings
 from stonks.lab.preflight import PreflightError, PreflightReport
-from stonks.lab.runner import LabRunner, LabRunResult, costs_are_zero
+from stonks.lab.runner import LabRunner, LabRunResult, costs_are_zero, lab_run_stages
 from stonks.lab.survival import registry as survival_registry
 from stonks.lab.survival.base import SurvivalSuite
 from stonks.lab.survival.registry import (
@@ -858,6 +859,7 @@ def execute_lab_run(
     parallel: ParallelSettings | None = None,
     data_ensurer: Any = None,
     family: str | None = None,
+    job_id: str | None = None,
 ) -> LabExecution:
     """Tune ``cls`` on ``lake`` and run the survival suite; the one lab-run
     code path (see the module doc).
@@ -874,7 +876,10 @@ def execute_lab_run(
     ``parallel`` defaults to ``[lab.parallel]``. ``fixed_params`` pin
     parameters for the whole search (``--params`` on the CLI).
     ``data_ensurer`` (a :class:`~stonks.ingest.ensure.DataEnsurer`) fetches
-    missing bars before the preflight (``stonks lab run --ensure-data``)."""
+    missing bars before the preflight (``stonks lab run --ensure-data``).
+    ``job_id`` (default: ``progress``'s job) links the ledger run to its
+    job, so the trials so far can be read while it runs. The run reports
+    its stages to the ambient progress tracker (``lab_run_stages``)."""
     interval = _parse_interval(request.interval)
     check_heatmap_axes(cls, request.heatmap, set(fixed_params or {}))
     workers = parallel or settings.lab.parallel
@@ -904,9 +909,14 @@ def execute_lab_run(
         data_ensurer=data_ensurer,
         heatmap=request.heatmap,
         parallel=workers,
+        job_id=job_id if job_id is not None else getattr(progress, "job_id", None),
     )
-    if progress is not None:
-        progress.progress(0.05, "tuning")
+    stages = current()
+    plan(
+        lab_run_stages(
+            heatmap=request.heatmap is not None, benchmark=True, register=request.registers
+        )
+    )
     dataset = lab_dataset(settings, request, lake, interval)
     try:
         result = runner.run(
@@ -919,28 +929,78 @@ def execute_lab_run(
         )
     except PreflightError as exc:  # the data can't support the run
         raise ValidationError(str(exc)) from None
-    benchmark = _validation_benchmark(result, dataset)
+    with step("benchmark", "Comparing with the benchmark", weight=1):
+        benchmark = _validation_benchmark(result, dataset)
 
     registered: str | None = None
     if request.register_if_passes and result.verdict != "pass":
+        stages.child_status("register", "skipped")
         _log.info(
             "lab.not_registered", run_id=result.run_id, reason="verdict", verdict=result.verdict
         )
     elif request.registers:
         if state is None:
             raise ValueError("registering a lab run needs the state store")
-        if progress is not None:
-            progress.progress(0.95, "registering")
-        if register is not None:
-            registered = register(result.strategy, list(result.survival_reports))
-        else:
-            registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
-            registered = registry.register(result.strategy, result.survival_reports)
-        _attach_lab_meta(state, registered, result, settings.registry.artifacts_dir)
+        with step("register", "Putting it on trial", weight=1):
+            if register is not None:
+                registered = register(result.strategy, list(result.survival_reports))
+            else:
+                registry = StrategyRegistry(
+                    state=state, artifacts_dir=settings.registry.artifacts_dir
+                )
+                registered = registry.register(result.strategy, result.survival_reports)
+            _attach_lab_meta(state, registered, result, settings.registry.artifacts_dir)
         _log.info(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
     return LabExecution(result=result, registered_id=registered, benchmark=benchmark)
+
+
+def mirror_job_progress(handle: Any, job: Any, label: str) -> None:
+    """Copy ``job``'s progress tree (another job this one waits for) under
+    the step ``handle``, as its child ``task-0`` labelled ``label``. Best
+    effort: a job with no tree, or a tree that will not parse, is skipped."""
+    tree = getattr(job, "progress_tree", None)
+    if tree is None:
+        return
+    try:
+        root = tree.model_dump(mode="json") if hasattr(tree, "model_dump") else dict(tree["root"])
+        root = root.get("root", root)
+        handle.apply(_tree_messages(root, label))
+    except Exception as exc:  # progress never fails the run
+        _log.warning("lab.progress.mirror_failed", error=str(exc))
+
+
+def _tree_messages(root: dict[str, Any], label: str) -> list[WorkerMessage]:
+    """``WorkerMessage``s rebuilding ``root`` (a snapshot's root node) as
+    task 0: the root itself, then every started node below it."""
+    out = [_message(root, (), label)]
+
+    def walk(node: dict[str, Any], path: tuple[str, ...]) -> None:
+        for child in node.get("children") or []:
+            if child.get("status") == "pending":
+                continue
+            child_path = (*path, str(child["key"]))
+            out.append(_message(child, child_path, None))
+            walk(child, child_path)
+
+    walk(root, ())
+    return out
+
+
+def _message(node: dict[str, Any], path: tuple[str, ...], label: str | None) -> WorkerMessage:
+    status = node.get("status") or "running"
+    return WorkerMessage(
+        task_index=0,
+        path=path,
+        op="running" if status == "pending" else status,
+        done=int(node.get("done") or 0),
+        total=node.get("total"),
+        label=label or node.get("label"),
+        unit=node.get("unit"),
+        detail=node.get("detail"),
+        weight=float(node.get("weight") or 1.0),
+    )
 
 
 def lab_dataset(
@@ -1222,22 +1282,28 @@ class LabService:
 
     def _ensure_first(self, request: LabRunRequest, ctx: JobContext) -> str:
         """Run the chained ``lab_ensure`` job and wait for it (checking for
-        cancellation); its id. A failed ensure fails the lab run."""
+        cancellation); its id. A failed ensure fails the lab run. While it
+        waits, the "Fetching missing data" step mirrors that job's own
+        progress tree each second, so the run shows what is being fetched."""
         job = self._runner.submit(
             LAB_ENSURE_JOB,
             request.model_dump(mode="json"),
             owner_id=self._runner.store.get(ctx.job_id).owner_id,
         )
-        ctx.progress(0.01, f"fetching missing data (job {job.id})")
-        while True:
-            final = self._runner.wait(job.id, timeout=1.0)
-            if final.is_terminal:
-                break
-            if not self._runner.is_tracked(job.id):
-                raise ConflictError(f"data job {job.id} stopped without finishing")
-            ctx.check_cancelled()
-        if final.status != "succeeded":
-            raise ConflictError(f"data job {job.id} {final.status}: {final.error or 'no detail'}")
+        with step("ensure", "Fetching missing data", weight=4) as ensure:
+            ensure.detail(f"Data job {job.id}")
+            while True:
+                final = self._runner.wait(job.id, timeout=1.0)
+                mirror_job_progress(ensure, final, f"Data job {job.id}")
+                if final.is_terminal:
+                    break
+                if not self._runner.is_tracked(job.id):
+                    raise ConflictError(f"data job {job.id} stopped without finishing")
+                ctx.check_cancelled()
+            if final.status != "succeeded":
+                raise ConflictError(
+                    f"data job {job.id} {final.status}: {final.error or 'no detail'}"
+                )
         return job.id
 
     def run_lab_class(
@@ -1274,6 +1340,14 @@ class LabService:
 
     def _handle_lab_run(self, params: dict[str, Any], ctx: JobContext) -> LabRunView:
         request = LabRunRequest.model_validate(params)
+        plan(
+            lab_run_stages(
+                ensure=request.ensure_data,
+                heatmap=request.heatmap is not None,
+                benchmark=True,
+                register=request.registers,
+            )
+        )
         ensure_job_id = self._ensure_first(request, ctx) if request.ensure_data else None
         view = self.run_lab(request, progress=ctx)
         return view.model_copy(update={"ensure_job_id": ensure_job_id})

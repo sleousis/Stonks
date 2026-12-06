@@ -17,6 +17,8 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
+import type { LabRunTrialsView } from '../../api/lab.service';
+import type { JobProgressDoc } from '../../core/jobs/progress';
 import { LabPage, canCancel, jobStrategy, kindLabel } from './lab.page';
 import {
   LAB_OBJECTIVES,
@@ -71,6 +73,9 @@ describe('LabPage', () => {
   let labRunView: LabRunView;
   /** What GET /api/universes lists. */
   let universes: UniverseView[];
+  /** What GET /api/lab/runs/lr-1/trials returns, and how often it was read. */
+  let trials: LabRunTrialsView;
+  let trialReads: number;
 
   let created = false;
 
@@ -97,6 +102,15 @@ describe('LabPage', () => {
     labRunView = LAB_RUN_VIEW;
     universes = [];
     jobStatus = {};
+    trials = {
+      job_id: 'lr-1',
+      status: 'running',
+      run_id: null,
+      trials: [],
+      total_planned: 20,
+      best_index: null,
+    };
+    trialReads = 0;
     TestBed.configureTestingModule({
       imports: [LabPage],
       providers: [
@@ -171,6 +185,11 @@ describe('LabPage', () => {
         return req.flush({ items: [], total: 0, limit: 200, offset: 0 });
       case '/api/lab/sweeps/sw-1/result':
         return req.flush(SWEEP_RESULT);
+      case '/api/lab/runs/lr-1/trials':
+        trialReads++;
+        return req.flush(trials);
+      case '/api/lab/runs/lr-1/result':
+        return req.flush(labRunView);
     }
     const m = /^\/api\/jobs\/([^/]+)$/.exec(path);
     if (m) return req.flush(jobStatus[m[1]] ?? job({ id: m[1] }));
@@ -291,11 +310,16 @@ describe('LabPage', () => {
     const body = posted[0].body as Record<string, unknown>;
     expect(body['register_if_passes']).toBeUndefined();
     expect(body['register_strategy']).toBeUndefined();
-    // One polite live region: "Test started", never the percentage.
-    const live = el.querySelectorAll('.result-panel [aria-live]');
+    // The page's polite live region says "Test started"; the live progress
+    // block keeps its own region for step changes. Neither reads the percentage.
+    const live = el.querySelectorAll('.result-panel .panel-body > [aria-live]');
     expect(live).toHaveLength(1);
     expect(live[0].getAttribute('aria-live')).toBe('polite');
     expect(live[0].textContent!.trim()).toBe('Test started');
+    for (const region of Array.from(el.querySelectorAll('.result-panel [aria-live]'))) {
+      expect(region.getAttribute('aria-live')).toBe('polite');
+      expect(region.textContent).not.toMatch(/\d+\s*%/);
+    }
     expect(el.querySelector('.result-panel .job')!.textContent).toContain('usually under a minute');
     // The inputs are remembered in this browser for the next visit.
     expect(JSON.parse(localStorage.getItem('stonks.lab.last')!)).toMatchObject({
@@ -672,6 +696,90 @@ describe('LabPage', () => {
     await settle();
     expect(confirmed.at(-1)).toBe('Cancel this lab run?');
     expect(posted.at(-1)?.url).toBe('/api/jobs/lr-1/cancel');
+  });
+
+  /** A lab run tuning with `done` of 20 trials finished. */
+  function tuning(done: number): Job {
+    const tree: JobProgressDoc = {
+      root: {
+        key: 'job',
+        label: 'Lab run',
+        status: 'running',
+        done: 0,
+        children: [
+          { key: 'data', label: 'Loading data', status: 'done', done: 0, weight: 2 },
+          {
+            key: 'tuning',
+            label: 'Tuning',
+            status: 'running',
+            done,
+            total: 20,
+            unit: 'trial',
+            weight: 45,
+          },
+          { key: 'survival', label: 'Robustness tests', status: 'pending', done: 0, weight: 44 },
+        ],
+      },
+      fraction: 0.1 + done / 100,
+      active_path: [{ key: 'tuning', label: 'Tuning', done, total: 20, unit: 'trial' }],
+      updated_at: new Date().toISOString(),
+      alive_at: new Date().toISOString(),
+    };
+    return job({
+      id: 'lr-1',
+      kind: 'lab_run',
+      status: 'running',
+      progress: tree.fraction,
+      progress_tree: tree,
+      cancellable: true,
+    } as Partial<Job>);
+  }
+
+  it('follows a running lab run live, with its steps and the trials so far', async () => {
+    jobStatus['lr-1'] = tuning(0);
+    await settle();
+    const rows = [...el.querySelectorAll('app-data-table tbody tr')];
+    [...rows[0].querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent!.includes('Follow'))!
+      .click();
+    await settle();
+
+    const live = el.querySelector('.result-panel app-live-progress')!;
+    expect(live.textContent).toContain('Tuning: 0 of 20 trials');
+    expect(live.querySelector('.job-line button')!.textContent!.trim()).toBe('Stop this run');
+    const trialsSection = el.querySelector('[aria-labelledby="lab-trials-title"]')!;
+    expect(trialsSection.textContent).toContain(
+      'No trial has finished yet. The first one usually takes the longest.',
+    );
+    const reads = trialReads;
+
+    trials = {
+      job_id: 'lr-1',
+      status: 'running',
+      run_id: 'lab_1',
+      trials: [
+        { trial_index: 0, params: { lookback: 20 }, score: 0.8, status: 'ok' },
+        { trial_index: 1, params: { lookback: 60 }, score: 1.4, status: 'ok' },
+      ],
+      total_planned: 20,
+      best_index: 1,
+    };
+    jobStatus['lr-1'] = tuning(2);
+    await settle();
+    expect(trialReads).toBeGreaterThan(reads);
+    expect(live.textContent).toContain('Tuning: 2 of 20 trials');
+    const trialRows = [...trialsSection.querySelectorAll('tbody tr')];
+    expect(trialRows).toHaveLength(2);
+    expect(trialRows[1].textContent).toContain('Best so far');
+    expect(trialRows[1].textContent).toContain('lookback 60');
+    // The table reloads when the tuning count moves, never on its own timer.
+    const settled = trialReads;
+    await settle();
+    expect(trialReads).toBe(settled);
+
+    jobStatus['lr-1'] = job({ id: 'lr-1', kind: 'lab_run', status: 'succeeded' });
+    await settle();
+    expect(el.querySelector('app-lab-run-result')).not.toBeNull();
   });
 
   it('opens a sweep from history and shows its rows best first', async () => {

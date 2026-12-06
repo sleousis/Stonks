@@ -1,0 +1,388 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  resource,
+  signal,
+} from '@angular/core';
+
+import { JobsApiService } from '../../api/jobs-api.service';
+import type { Job } from '../../api/models';
+import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
+import { formatAgo } from '../../core/format/format';
+import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
+import { type ProgressStep, progressFields } from '../../core/jobs/progress';
+import { ToastService } from '../../core/notify/toast.service';
+import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import {
+  cancelLabel,
+  jobKindLabel,
+  overallEtaText,
+  percentText,
+  queuedText,
+  stepLine,
+} from '../../shared/progress-words';
+import { LiveProgress } from '../../shared/ui/live-progress';
+import { PageHeader } from '../../shared/ui/page-header';
+import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { StatusPill } from '../../shared/ui/status-pill';
+
+/** Finished jobs shown under the running ones. */
+const RECENT = 20;
+/** While anything runs, read the list this often. */
+const LIVE_MS = 2000;
+
+/** One compact row: what the list says about a job. */
+interface Row {
+  job: Job;
+  label: string;
+  active: boolean;
+  fraction: number;
+  line: string | null;
+  eta: string | null;
+  when: string;
+}
+
+/**
+ * System > Jobs: every background job, running ones first, then the last
+ * ones that finished. Each row is compact (status, a thin bar, percent,
+ * what it is doing now, time left) and opens in place to the full live
+ * progress. Admins see everyone's jobs; others see their own (the API
+ * decides).
+ */
+@Component({
+  selector: 'app-jobs-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PageHeader, UpdatedAgo, LiveProgress, StatusPill, EmptyState, ErrorState, LoadingState],
+  template: `
+    <app-page-header title="Jobs" [description]="standfirst()">
+      <app-updated-ago [at]="auto.updatedAt()" />
+    </app-page-header>
+
+    @if (jobs.error() && !jobs.hasValue()) {
+      <app-error-state title="Could not load the jobs" [error]="jobs.error()" (retry)="reload()" />
+    } @else if (!jobs.hasValue()) {
+      <app-loading-state label="Loading the jobs" [rows]="4" />
+    } @else if (!rows().length) {
+      <app-empty-state
+        title="No jobs yet"
+        message="Lab runs, data updates, backups and trading runs show here while they run, and for a while after."
+      />
+    } @else {
+      @for (group of groups(); track group.key) {
+        @if (group.rows.length) {
+          <section class="page-section" [attr.aria-labelledby]="'jobs-' + group.key">
+            <div class="section-head">
+              <h2 [id]="'jobs-' + group.key">{{ group.title }}</h2>
+              <span class="count num">{{ group.rows.length }}</span>
+            </div>
+            <ul class="rows" [attr.data-group]="group.key">
+              @for (row of group.rows; track row.job.id) {
+                @let open = openId() === row.job.id;
+                <li class="job-row" [class.is-open]="open">
+                  <button
+                    type="button"
+                    class="row-toggle"
+                    [attr.aria-expanded]="open"
+                    [attr.aria-controls]="'job-detail-' + row.job.id"
+                    (click)="toggle(row.job)"
+                  >
+                    <span class="row-head">
+                      <app-status-pill [status]="row.job.status" />
+                      <span class="row-label">{{ row.label }}</span>
+                      <span class="row-when muted num-text">{{ row.when }}</span>
+                      @if (row.active && row.job.status === 'running') {
+                        <span class="row-pct num">{{ pct(row.fraction) }}</span>
+                      }
+                    </span>
+                    @if (row.active && row.job.status === 'running') {
+                      <span class="row-track" aria-hidden="true">
+                        <span
+                          class="row-fill"
+                          [style.transform]="'scaleX(' + row.fraction + ')'"
+                        ></span>
+                      </span>
+                    }
+                    @if (row.line || row.eta) {
+                      <span class="row-line">
+                        @if (row.line) {
+                          <span class="row-step">{{ row.line }}</span>
+                        }
+                        @if (row.eta) {
+                          <span class="row-eta num-text">{{ row.eta }}</span>
+                        }
+                      </span>
+                    }
+                  </button>
+                  @if (open) {
+                    <div class="row-detail" [id]="'job-detail-' + row.job.id">
+                      @if (handle(); as h) {
+                        <app-live-progress [handle]="h" [label]="row.label">
+                          @if (canCancel()) {
+                            <button
+                              jobActions
+                              type="button"
+                              class="btn btn-danger btn-compact"
+                              [disabled]="cancelling() === row.job.id"
+                              [attr.aria-busy]="cancelling() === row.job.id"
+                              (click)="cancel(row.job)"
+                            >
+                              {{
+                                cancelling() === row.job.id ? 'Cancelling…' : cancelText(row.job)
+                              }}
+                            </button>
+                          }
+                        </app-live-progress>
+                      }
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .count {
+      color: var(--muted);
+    }
+    .rows {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .job-row + .job-row {
+      border-top: 1px solid var(--rule);
+    }
+    .row-toggle {
+      display: grid;
+      gap: var(--space-1);
+      width: 100%;
+      min-height: 52px;
+      padding: var(--space-3) 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .row-toggle:hover .row-label {
+      color: var(--accent);
+    }
+    .row-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-3);
+    }
+    .row-label {
+      font-size: var(--text-md);
+      font-weight: var(--weight-semibold);
+      color: var(--ink);
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+    .row-when {
+      font-size: var(--text-xs);
+    }
+    .row-pct {
+      margin-left: auto;
+      font-size: var(--text-md);
+      color: var(--ink);
+    }
+    .row-track {
+      position: relative;
+      display: block;
+      height: 3px;
+      overflow: hidden;
+      border-radius: var(--radius-pill);
+      background: var(--rule);
+    }
+    .row-fill {
+      position: absolute;
+      inset: 0;
+      background: var(--accent);
+      transform-origin: left center;
+      transition: transform var(--dur-page) var(--ease-out);
+    }
+    .row-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--space-3);
+      font-size: var(--text-sm);
+      color: var(--ink-2);
+    }
+    .row-step {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .row-eta {
+      margin-left: auto;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .row-detail {
+      padding: 0 0 var(--space-3) var(--space-4);
+    }
+    @media (pointer: coarse) {
+      .row-toggle {
+        min-height: var(--touch-min);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .row-fill,
+      .row-label {
+        transition: none;
+      }
+    }
+  `,
+})
+export class JobsPage {
+  private readonly api = inject(JobsApiService);
+  private readonly jobsService = inject(JobsService);
+  private readonly session = inject(SessionService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toasts = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  /** Running and queued jobs, then the latest jobs (finished ones are picked from them). */
+  protected readonly jobs = resource({
+    loader: async () => {
+      const [running, queued, recent] = await Promise.all([
+        this.api.list({ status: 'running', limit: 100 }),
+        this.api.list({ status: 'queued', limit: 100 }),
+        this.api.list({ limit: RECENT + 20 }),
+      ]);
+      return { active: [...running.items, ...queued.items], recent: recent.items };
+    },
+  });
+
+  private readonly anyActive = computed(
+    () => this.jobs.hasValue() && this.jobs.value().active.length > 0,
+  );
+
+  /** The usual minute refresh, for the "Updated" line and finished jobs. */
+  protected readonly auto = autoRefresh(() => [this.jobs]);
+  /** Every 2 s while anything runs or waits; nothing at all when nothing does. */
+  protected readonly live = autoRefresh(() => (this.anyActive() ? [this.jobs] : []), {
+    everyMs: LIVE_MS,
+  });
+
+  protected readonly rows = computed<Row[]>(() => {
+    if (!this.jobs.hasValue()) return [];
+    const { active, recent } = this.jobs.value();
+    const seen = new Set(active.map((j) => j.id));
+    const finished = recent.filter((j) => !seen.has(j.id) && isTerminal(j.status)).slice(0, RECENT);
+    const running = [...active].sort((a, b) =>
+      a.status === b.status
+        ? b.created_at.localeCompare(a.created_at)
+        : a.status === 'running'
+          ? -1
+          : 1,
+    );
+    return [...running.map((j) => toRow(j, true)), ...finished.map((j) => toRow(j, false))];
+  });
+
+  protected readonly groups = computed(() => [
+    { key: 'active', title: 'Running', rows: this.rows().filter((r) => r.active) },
+    { key: 'finished', title: 'Finished lately', rows: this.rows().filter((r) => !r.active) },
+  ]);
+
+  protected readonly standfirst = computed(() => {
+    const scope = this.session.isAdmin() ? 'Every background job' : 'Your background jobs';
+    if (!this.jobs.hasValue()) return `${scope}: what runs now and what finished lately.`;
+    const n = this.groups()[0].rows.length;
+    const lead =
+      n === 0 ? 'Nothing runs now.' : n === 1 ? '1 job runs or waits.' : `${n} jobs run or wait.`;
+    return `${lead} ${scope}, running ones first. Open one to see every step.`;
+  });
+
+  // The open row ------------------------------------------------------------
+  protected readonly openId = signal<string | null>(null);
+  protected readonly handle = signal<JobHandle | null>(null);
+  protected readonly cancelling = signal<string | null>(null);
+  /** Viewers read progress; traders and admins may cancel (the API checks each kind). */
+  protected readonly canCancel = computed(
+    () => this.session.isAdmin() || this.session.can('lab.run'),
+  );
+
+  protected toggle(job: Job): void {
+    this.handle()?.stop();
+    if (this.openId() === job.id) {
+      this.openId.set(null);
+      this.handle.set(null);
+      return;
+    }
+    this.openId.set(job.id);
+    this.handle.set(this.jobsService.track(job.id, this.destroyRef));
+  }
+
+  protected cancelText(job: Job): string {
+    return cancelLabel(job.kind);
+  }
+
+  protected async cancel(job: Job): Promise<void> {
+    const label = jobKindLabel(job.kind);
+    const ok = await this.confirm.confirm({
+      title: `${cancelLabel(job.kind)}?`,
+      message:
+        job.status === 'queued'
+          ? `${label} has not started yet and will not run.`
+          : `${label} stops after its current step. What it finished so far is kept.`,
+      confirmLabel: cancelLabel(job.kind),
+      cancelLabel: 'Keep running',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    this.cancelling.set(job.id);
+    try {
+      await this.api.cancel(job.id);
+      this.toasts.success(`Asked ${label.toLowerCase()} to stop.`);
+      this.jobs.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.cancelling.set(null);
+    }
+  }
+
+  protected reload(): void {
+    this.jobs.reload();
+  }
+
+  protected pct(f: number): string {
+    return percentText(f);
+  }
+}
+
+function toRow(job: Job, active: boolean): Row {
+  const f = progressFields(job);
+  const steps: ProgressStep[] = f.steps ?? [];
+  let line: string | null = null;
+  if (job.status === 'queued') line = queuedText(f.lane);
+  else if (steps.length) line = stepLine(steps[steps.length - 1], steps[steps.length - 2]);
+  else if (active) line = job.message ?? null;
+  else if (job.status === 'failed') line = job.error ?? null;
+  const eta = active && f.eta_seconds != null ? overallEtaText(f.eta_seconds) : null;
+  const started = job.started_at ?? job.created_at;
+  const when = active
+    ? `Started ${formatAgo(started)}`
+    : `Ended ${formatAgo(job.finished_at ?? started)}`;
+  return {
+    job,
+    label: jobKindLabel(job.kind),
+    active,
+    fraction: Math.min(1, Math.max(0, job.progress || 0)),
+    line,
+    eta,
+    when,
+  };
+}

@@ -18,7 +18,7 @@ import { ADMIN, TRADER } from '../testing/auth-fixtures';
  * Nav items whose route stays open while the nav shows them to fewer
  * people: the page itself says what each person may do, and the API checks.
  */
-const OPEN_TO_TRADERS = new Set(['/data', '/universes', '/ops/halts']);
+const OPEN_TO_TRADERS = new Set(['/data', '/universes', '/ops/halts', '/ops/jobs']);
 
 function guarded(route: Route | undefined): boolean {
   return !!route?.canActivate?.includes(adminGuard);
