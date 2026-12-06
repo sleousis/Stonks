@@ -8,12 +8,12 @@ import type {
 import { t } from '../../core/i18n/translate';
 import {
   MISSING,
-  wordLocale,
   formatDate,
   formatMoney,
   formatNumber,
   formatTime,
   isoDay,
+  wordsLocale,
 } from '../../core/format/format';
 
 export type CalendarScope = 'holdings' | 'watchlists' | 'tickers' | 'all';
@@ -385,11 +385,11 @@ export function groupByDay(items: readonly AgendaItem[], newestFirst = false): A
     }));
 }
 
-/** "Mon 13 Oct": the day row of the agenda, in the preferred locale. */
+/** "Mon 13 Oct": the day row of the agenda, in the console's language. */
 export function agendaDayLabel(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return day;
-  return new Intl.DateTimeFormat(wordLocale(), {
+  return new Intl.DateTimeFormat(wordsLocale(), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

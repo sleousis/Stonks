@@ -1,5 +1,5 @@
 import { msg, t } from '../i18n/translate';
-import { activeFormat, formatMoney, formatPercent, wordLocale } from './format';
+import { activeFormat, formatMoney, formatPercent, wordsLocale } from './format';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -24,7 +24,7 @@ export function sessionLabel(day: string | null | undefined, now = new Date()): 
   if (session === 'today') return t('Today');
   if (session === 'last') return t('Last session');
   // The weekday in the console language, never the browser's (REQ-QUAL-I18N-9).
-  return new Intl.DateTimeFormat(wordLocale(), { weekday: 'long', timeZone: 'UTC' }).format(
+  return new Intl.DateTimeFormat(wordsLocale(), { weekday: 'long', timeZone: 'UTC' }).format(
     session,
   );
 }

@@ -171,7 +171,7 @@ export function checkThreshold(name: string, t: HealthConfig | null | undefined)
     }
     case 'stuck_ingest_runs': {
       const v = n(t.stuck_ingest_minutes, 'min');
-      return v && `Stuck when running over ${v}`;
+      return v && `Stuck after ${v} with no progress`;
     }
     case 'ingest_failures': {
       const v = n(t.ingest_failure_lookback_hours, 'h');
@@ -208,7 +208,8 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
   },
   stuck_ingest_runs: {
     title: 'Stuck data updates',
-    meaning: 'A data update that never finishes holds up the next one.',
+    meaning:
+      'A data update that stopped making progress has probably hung. One cut off by a restart shows as Interrupted instead.',
   },
   ingest_failures: {
     title: 'Recent data update failures',
@@ -321,6 +322,9 @@ export function plainDetail(check: HealthCheckView): string {
       }
       break;
     case 'stuck_ingest_runs':
+      if ((m = /^no progress for > (\d+)m: (.*)$/.exec(d))) {
+        return `${plural(listCount(m[2]), 'data update')} made no progress for over ${m[1]} minutes.`;
+      }
       if ((m = /^running > (\d+)m: (.*)$/.exec(d))) {
         return `${plural(listCount(m[2]), 'data update')} running over ${m[1]} minutes.`;
       }
@@ -365,7 +369,8 @@ export function plainDetail(check: HealthCheckView): string {
 /** What the schedule says about the scheduler, as `GET /api/schedule` sends it. */
 export interface SchedulerView {
   hosted: boolean;
-  running?: boolean;
+  /** null: the server could not read the heartbeat (unknown, never "stopped"). */
+  running?: boolean | null;
   jobs: readonly { action: string; next_run_at: string | null }[];
 }
 

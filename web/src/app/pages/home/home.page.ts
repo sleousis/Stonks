@@ -6,11 +6,11 @@ import { dayChangeFrom } from '../../core/format/day-change';
 import { t } from '../../core/i18n/translate';
 import {
   activeFormat,
-  wordLocale,
   formatLongDay,
   formatPercent,
   formatTime,
   formatWeekday,
+  wordsLocale,
   isoDay,
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -28,6 +28,7 @@ import { SetupCard } from './setup-card';
 import { SignalsCard } from './signals-card';
 import { StrategiesCard } from './strategies-card';
 import { TotalsCard } from './totals-card';
+import { RetiredHoldingsCard } from './retired-holdings-card';
 import { WaitingBlock } from './waiting-block';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -117,8 +118,7 @@ export function sessionDayName(day: string | null | undefined, now = new Date())
   if (day === new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)) return null;
   const at = Date.parse(`${day}T00:00:00Z`);
   if (!Number.isFinite(at)) return null;
-  // Weekday and month in the console language, never the browser's (REQ-QUAL-I18N-9).
-  return new Intl.DateTimeFormat(wordLocale(), {
+  return new Intl.DateTimeFormat(wordsLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
@@ -153,6 +153,7 @@ function runTime(at: string, now: number): string {
     RouterLink,
     PageHeader,
     WaitingBlock,
+    RetiredHoldingsCard,
     PortfolioCard,
     HoldingsSection,
     TotalsCard,
@@ -168,6 +169,8 @@ function runTime(at: string, now: number): string {
     </app-page-header>
 
     <app-waiting-block class="waiting" />
+
+    <app-retired-holdings-card class="retired" />
 
     <app-setup-card class="setup" />
 
@@ -225,6 +228,7 @@ function runTime(at: string, now: number): string {
       min-height: 12rem;
     }
     .waiting:not(:empty),
+    .retired:not(:empty),
     .setup:not(:empty),
     .banner {
       display: block;

@@ -3,7 +3,7 @@ import {
   browserFormat,
   formatLongDay,
   formatWeekday,
-  wordLocale,
+  wordsLocale,
 } from '../format/format';
 import { sessionLabel, sessionPhrase } from '../format/day-change';
 import { activeLanguage, browserLanguage } from './language';
@@ -63,7 +63,7 @@ describe('date words follow the console language, never the browser', () => {
   it('keeps the region for an English console in a Greek region', () => {
     activeFormat.set({ locale: 'el-GR', timeZone: 'UTC', dateStyle: 'iso' });
     activeLanguage.set('en');
-    expect(wordLocale()).toMatch(/^en/);
+    expect(wordsLocale()).toMatch(/^en/);
     expect(sessionLabel('2026-09-25', NOW)).toBe('Friday');
     expect(formatWeekday('2026-09-25T12:00:00Z')).toBe('Fri');
     expect(formatLongDay('2026-09-25T12:00:00Z')).toContain('September');
@@ -72,7 +72,7 @@ describe('date words follow the console language, never the browser', () => {
   it('writes Greek weekday and month names in a Greek console', () => {
     activeFormat.set({ locale: 'en-US', timeZone: 'UTC', dateStyle: 'iso' });
     activeLanguage.set('el');
-    expect(wordLocale()).toMatch(/^el/);
+    expect(wordsLocale()).toMatch(/^el/);
     expect(sessionLabel('2026-09-25', NOW)).toBe('Παρασκευή');
     expect(sessionLabel('2026-09-28', NOW)).toBe('Σήμερα');
     expect(sessionPhrase('2026-09-28', NOW)).toBe('σήμερα');
@@ -82,6 +82,6 @@ describe('date words follow the console language, never the browser', () => {
   it('uses the chosen region when it already speaks the console language', () => {
     activeFormat.set({ locale: 'en-GB', timeZone: 'UTC', dateStyle: 'iso' });
     activeLanguage.set('en');
-    expect(wordLocale()).toBe('en-GB');
+    expect(wordsLocale()).toBe('en-GB');
   });
 });

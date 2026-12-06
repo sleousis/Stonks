@@ -9,7 +9,7 @@
 
 import { signal } from '@angular/core';
 
-import { LANGUAGES, activeLanguage } from '../i18n/language';
+import { type Language, activeLanguage } from '../i18n/language';
 import { t } from '../i18n/translate';
 
 /** Used when the API sends no currency for a figure. */
@@ -45,17 +45,46 @@ export function browserFormat(): ActiveFormat {
 /** Written only by FormatService; read by every formatter below. */
 export const activeFormat = signal<ActiveFormat>(browserFormat());
 
+/** Languages the console's own text is written in. */
+export type UiLanguage = Language;
+
 /**
- * The locale for words inside dates (weekday and month names). They follow
- * the console language (REQ-QUAL-I18N-9), never the browser: the region
- * format is kept when it already speaks that language (en-GB), else the
- * language's own default. Digits in plain figures keep the region format.
+ * The console's language. Words a formatter spells (weekdays, months) follow
+ * it, not the browser: on 2026-12-06 a Chrome profile whose first language
+ * was Greek showed "Δευ" for Monday in an English console. Numbers, money
+ * and the time zone keep following `activeFormat`. The same signal t()
+ * reads (core/i18n/language.ts); LanguageService sets it from the person's
+ * choice in Profile (REQ-QUAL-I18N-9).
  */
-export function wordLocale(): string {
-  const language = activeLanguage();
+export const uiLanguage = activeLanguage;
+
+const wordsCache = new Map<string, string>();
+
+/**
+ * The locale for date words: the console language, with the region of the
+ * format locale when the pair exists ("en-GB" keeps "6 Dec"), else the
+ * language alone ("el" gives "en").
+ */
+export function wordsLocale(): string {
+  const language = uiLanguage();
   const locale = activeFormat().locale;
-  if (locale.toLowerCase().split('-')[0] === language) return locale;
-  return LANGUAGES.find((l) => l.value === language)?.locale ?? 'en-US';
+  const key = `${language}|${locale}`;
+  let out = wordsCache.get(key);
+  if (out === undefined) {
+    out = language;
+    try {
+      const region = new Intl.Locale(locale).region;
+      const tag = region ? `${language}-${region}` : '';
+      if (tag && Intl.DateTimeFormat.supportedLocalesOf([tag]).length) {
+        const resolved = new Intl.DateTimeFormat(tag).resolvedOptions().locale;
+        if (resolved.toLowerCase().startsWith(language)) out = tag;
+      }
+    } catch {
+      // A malformed tag: the language alone.
+    }
+    wordsCache.set(key, out);
+  }
+  return out;
 }
 
 /**
@@ -192,7 +221,7 @@ export function formatDate(value: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return value;
   const zone = dateOnly ? 'UTC' : timeZone;
   if (dateStyle === 'iso') return isoDate(d, zone);
-  return dateFormat(wordLocale(), { dateStyle: 'medium', timeZone: zone }).format(d);
+  return dateFormat(wordsLocale(), { dateStyle: 'medium', timeZone: zone }).format(d);
 }
 
 /** Date and time in the preferred zone: "2026-09-26 14:05" or the locale's style. */
@@ -202,7 +231,7 @@ export function formatDateTime(value: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return value;
   const { timeZone, dateStyle } = activeFormat();
   if (dateStyle === 'locale') {
-    return dateFormat(wordLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
+    return dateFormat(wordsLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
       d,
     );
   }
@@ -228,12 +257,12 @@ export function formatTime(value: string | null | undefined): string {
   }).format(d);
 }
 
-/** A day spelled out in the preferred zone and locale: "Sunday, September 27". */
+/** A day spelled out in the preferred zone, in the console's language: "Sunday, September 27". */
 export function formatLongDay(value: Date | string): string {
   const d = typeof value === 'string' ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return MISSING;
   const { timeZone } = activeFormat();
-  return dateFormat(wordLocale(), {
+  return dateFormat(wordsLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -241,12 +270,12 @@ export function formatLongDay(value: Date | string): string {
   }).format(d);
 }
 
-/** Short weekday in the preferred zone and locale: "Mon". */
+/** Short weekday in the preferred zone, in the console's language: "Mon". */
 export function formatWeekday(value: string | null | undefined): string {
   if (!value) return MISSING;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return dateFormat(wordLocale(), { weekday: 'short', timeZone: activeFormat().timeZone }).format(
+  return dateFormat(wordsLocale(), { weekday: 'short', timeZone: activeFormat().timeZone }).format(
     d,
   );
 }

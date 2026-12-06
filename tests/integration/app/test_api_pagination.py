@@ -46,6 +46,7 @@ PAGED = [
     "/api/push/subscriptions",
     "/api/portfolios",
     "/api/portfolios/trading-modes",
+    "/api/retirement-choices",
     "/api/subscriptions",
     "/api/universes",
     "/api/universes/exchanges",

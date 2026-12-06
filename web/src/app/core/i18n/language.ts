@@ -2,7 +2,7 @@
 // comes from the one catalogue, el.json. The active language is a signal, so
 // templates and computed() values that translate re-render when it changes.
 // LanguageService (language.service.ts) is the only writer. Date words
-// follow it through wordLocale() in format.ts.
+// follow it through wordsLocale() in format.ts.
 
 import { signal } from '@angular/core';
 
