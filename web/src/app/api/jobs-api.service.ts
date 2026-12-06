@@ -11,8 +11,9 @@ import type { ListJobsData } from './models';
  */
 @Injectable({ providedIn: 'root' })
 export class JobsApiService {
-  list(query?: ListJobsData['query']) {
-    return unwrap(listJobs({ query }));
+  /** `silent` skips the error toast (used by the top bar's running-jobs poll). */
+  list(query?: ListJobsData['query'], silent = false) {
+    return unwrap(listJobs({ query, headers: silent ? SILENT_HEADERS : undefined }));
   }
 
   /** `silent` skips the error toast (used by background polling). */
