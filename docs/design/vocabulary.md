@@ -213,6 +213,15 @@ What a person types to confirm an action with a big effect. Always in capitals.
 
 The risk limits switch has no typed words in the console: only the config file or the shell turns the limits off. The console can only turn them back on.
 
+## Sign-in words
+
+| Words people see | Meaning |
+|---|---|
+| Code, Code from your authenticator app | The six-digit code (TOTP). Never "OTP" or "token". |
+| Recovery code | A one-time code for a lost phone. |
+| Passkey, Use passkey or fingerprint | The phone's fingerprint or face, or a security key, as the second factor (WebAuthn). Never "WebAuthn" or "FIDO" on screen. |
+| Confirm it is you | The step-up prompt before a sensitive change. |
+
 ## Where to add a word
 
 Add a new term here first, then in the console glossary (`web/src/app/core/help/`), then in the page. A term that is not here does not ship.

@@ -36,6 +36,7 @@ dependencies = [
     "websockets>=17.4",
     "email-validator>=2.4.0",
     "disposable-email-domains>=0.0.300",
+    "webauthn>=2.5",
 ]
 
 [project.optional-dependencies]

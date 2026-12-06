@@ -1387,6 +1387,15 @@ cli = { limited = "step-up: needs a signed-in session" }
 mcp = { limited = "step-up: a token cannot pass a second factor" }
 
 [[capability]]
+id = "auth.passkeys"
+domain = "accounts"
+title = "Passkeys and phone biometrics: add, list, remove, sign in and step up"
+routes = ["GET /api/auth/passkeys", "POST /api/auth/passkeys/options", "POST /api/auth/passkeys", "DELETE /api/auth/passkeys/{passkey_id}", "POST /api/auth/passkeys/verify/options", "POST /api/auth/passkeys/verify"]
+console = ["listPasskeys", "startPasskeyRegistration", "addPasskey", "removePasskey", "startPasskeyVerification", "verifyPasskey"]
+cli = { limited = "a passkey lives in the browser; the shell resets the second factor (stonks users reset-2fa)" }
+mcp = { limited = "step-up: a token cannot pass a second factor" }
+
+[[capability]]
 id = "auth.tokens"
 domain = "accounts"
 title = "API tokens: list, create, revoke"

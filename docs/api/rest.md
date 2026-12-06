@@ -71,6 +71,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
+| GET | `/api/auth/passkeys` | List Passkeys | `account.self` |  | list[[PasskeyView](#passkeyview)] |
+| POST | `/api/auth/passkeys` | Add Passkey | `account.self` | [PasskeyAddRequest](#passkeyaddrequest) | [PasskeyView](#passkeyview) |
+| POST | `/api/auth/passkeys/options` | Start Passkey Registration | `account.self` |  | [PasskeyOptionsView](#passkeyoptionsview) |
+| POST | `/api/auth/passkeys/verify` | Verify Passkey | none | [PasskeyAnswerRequest](#passkeyanswerrequest) | [MfaView](#mfaview) |
+| POST | `/api/auth/passkeys/verify/options` | Start Passkey Verification | none |  | [PasskeyOptionsView](#passkeyoptionsview) |
+| DELETE | `/api/auth/passkeys/{passkey_id}` | Remove Passkey | `account.self` |  |  |
 | POST | `/api/auth/password` | Change Password | `password.change` | [PasswordChangeRequest](#passwordchangerequest) |  |
 | POST | `/api/auth/password/forgot` | Forgot Password | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/password/reset` | Reset Password By Link | none | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
@@ -3477,6 +3483,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | `csrf_token` | string | yes |  |
 | `display_name` | string | yes |  |
 | `next_step` | "enrol" \| "verify" | yes |  |
+| `passkey` | boolean | no |  |
 | `user_id` | string | yes |  |
 
 ### LookThrough
@@ -3803,6 +3810,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `email` | string \| null | yes |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
+| `passkeys` | integer | no |  |
 | `role` | [Role](#role) | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |
 | `toolsets` | list[string] \| null | no |  |
@@ -3869,7 +3877,7 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `csrf_token` | string \| null | no |  |
-| `method` | "totp" \| "recovery_code" | yes |  |
+| `method` | "totp" \| "recovery_code" \| "passkey" | yes |  |
 | `recovery_codes` | list[string] \| null | no |  |
 | `recovery_codes_left` | integer | yes |  |
 
@@ -4837,6 +4845,37 @@ A parent order Stonks works as child slices.
 | `ticker` | string | yes |  |
 | `window_end` | date-time | yes |  |
 | `window_start` | date-time | yes |  |
+
+### PasskeyAddRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `credential` | object | yes |  |
+| `name` | string | yes |  |
+
+### PasskeyAnswerRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `credential` | object | yes |  |
+
+### PasskeyOptionsView
+
+WebAuthn options for ``navigator.credentials.create`` or ``get`` (the JSON form, binary fields as base64url).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `options` | object | yes |  |
+
+### PasskeyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `backed_up` | boolean | yes |  |
+| `created_at` | string | yes |  |
+| `id` | string | yes |  |
+| `last_used_at` | string \| null | yes |  |
+| `name` | string | yes |  |
 
 ### PasswordChangeRequest
 

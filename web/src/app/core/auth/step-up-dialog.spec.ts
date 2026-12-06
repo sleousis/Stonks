@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 
 import { ApiError } from '../http/api-error';
+import { SessionService } from './session.service';
 import { StepUpDialog } from './step-up-dialog';
 import { type StepUpRequest, StepUpService } from './step-up.service';
 
@@ -10,14 +11,24 @@ describe('StepUpDialog', () => {
   const service = {
     request: request.asReadonly(),
     submit: vi.fn(async () => undefined),
+    submitPasskey: vi.fn(async () => undefined),
     cancel: vi.fn(() => request.set(null)),
   };
 
+  const passkeyReady = signal(false);
+
   beforeEach(() => {
     request.set(null);
+    passkeyReady.set(false);
+    service.submitPasskey.mockReset();
     service.submit.mockReset();
     service.cancel.mockClear();
-    TestBed.configureTestingModule({ providers: [{ provide: StepUpService, useValue: service }] });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: StepUpService, useValue: service },
+        { provide: SessionService, useValue: { passkeyReady: passkeyReady.asReadonly() } },
+      ],
+    });
   });
 
   function render() {
@@ -44,6 +55,42 @@ describe('StepUpDialog', () => {
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     expect(service.submit).toHaveBeenCalledWith({ code: '123456' });
+  });
+
+  it('offers the passkey first when the account has one (REQ-ACCT-MFA-9)', async () => {
+    passkeyReady.set(true);
+    const fixture = render();
+    request.set({ reason: 'x' });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const button = el.querySelector<HTMLButtonElement>('.passkey')!;
+    expect(button.textContent).toContain('Use passkey or fingerprint');
+    expect(el.querySelector('#step-up-code')).not.toBeNull();
+    button.click();
+    await fixture.whenStable();
+    expect(service.submitPasskey).toHaveBeenCalled();
+  });
+
+  it('says a cancelled passkey prompt in plain words', async () => {
+    passkeyReady.set(true);
+    service.submitPasskey.mockRejectedValue(
+      Object.assign(new Error('x'), { name: 'NotAllowedError' }),
+    );
+    const fixture = render();
+    request.set({ reason: 'x' });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.passkey')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('#step-up-error')!.textContent).toContain('closed or timed out');
+  });
+
+  it('shows no passkey button without a passkey', () => {
+    const fixture = render();
+    request.set({ reason: 'x' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.passkey')).toBeNull();
   });
 
   it('sends a recovery code when switched', async () => {

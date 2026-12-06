@@ -230,6 +230,19 @@
         }
 
         @case ('verify') {
+          @if (passkeyReady() && !useRecovery()) {
+            <button
+              type="button"
+              class="btn btn-primary wide"
+              data-testid="use-passkey"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+              (click)="usePasskey()"
+            >
+              Use passkey or fingerprint
+            </button>
+            <p class="or">or enter a code</p>
+          }
           <p class="lead">
             {{
               useRecovery()

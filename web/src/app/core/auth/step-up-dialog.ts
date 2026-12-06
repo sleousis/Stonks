@@ -14,7 +14,9 @@ import {
 
 import { Sheet } from '../../shared/ui/sheet';
 import { errorMessage } from '../http/api-error';
+import { SessionService } from './session.service';
 import { StepUpService } from './step-up.service';
+import { passkeyErrorText } from './webauthn';
 
 /**
  * Renders StepUpService requests: one code field (or a recovery code) in the
@@ -37,6 +39,18 @@ import { StepUpService } from './step-up.service';
         <form class="sheet-form" (submit)="$event.preventDefault(); submit()">
           <h2 id="step-up-title">Confirm it is you</h2>
           <p id="step-up-reason" class="sheet-message">{{ req.reason }}</p>
+          @if (passkeyReady()) {
+            <button
+              type="button"
+              class="btn btn-primary passkey"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+              (click)="usePasskey()"
+            >
+              Use passkey or fingerprint
+            </button>
+            <p class="or">or enter a code</p>
+          }
           <div class="field">
             @if (useRecovery()) {
               <label for="step-up-recovery">Recovery code</label>
@@ -99,10 +113,19 @@ import { StepUpService } from './step-up.service';
     .switch {
       justify-self: start;
     }
+    .passkey {
+      min-height: 44px;
+    }
+    .or {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
   `,
 })
 export class StepUpDialog {
   private readonly stepUp = inject(StepUpService);
+  private readonly session = inject(SessionService);
   private readonly injector = inject(Injector);
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
 
@@ -117,6 +140,7 @@ export class StepUpDialog {
     computation: () => null,
   });
   protected readonly busy = signal(false);
+  protected readonly passkeyReady = this.session.passkeyReady;
 
   constructor() {
     effect(() => {
@@ -140,6 +164,19 @@ export class StepUpDialog {
       await this.stepUp.submit(this.useRecovery() ? { recovery_code: value } : { code: value });
     } catch (err) {
       this.error.set(errorMessage(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async usePasskey(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.stepUp.submitPasskey();
+    } catch (err) {
+      this.error.set(passkeyErrorText(err) ?? errorMessage(err));
     } finally {
       this.busy.set(false);
     }

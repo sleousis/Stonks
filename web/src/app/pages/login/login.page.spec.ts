@@ -8,6 +8,7 @@ import { of } from 'rxjs';
 import { provideApi } from '../../api/provide-api';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
+import { PASSKEYS, type Passkeys } from '../../core/auth/webauthn';
 import { DEVICE_INFO, NOTIFICATION_API } from '../../core/pwa/notification-permission.service';
 import { PUSH_SUBSCRIPTION_API } from '../../core/pwa/push-subscription-api';
 import { TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
@@ -26,8 +27,14 @@ describe('LoginPage', () => {
   let fixture: ComponentFixture<LoginPage>;
   let controller: HttpTestingController;
   let navigate: ReturnType<typeof vi.spyOn>;
+  let passkeys: Passkeys;
 
   beforeEach(() => {
+    passkeys = {
+      supported: () => true,
+      create: vi.fn(),
+      get: vi.fn(async () => ({ id: 'cred-1', type: 'public-key', response: {} })),
+    };
     sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
@@ -39,6 +46,7 @@ describe('LoginPage', () => {
           useValue: { permission: 'default', requestPermission: async () => 'default' },
         },
         { provide: DEVICE_INFO, useValue: { ios: false, standalone: false, userAgent: 'test' } },
+        { provide: PASSKEYS, useFactory: () => passkeys },
       ],
     });
     controller = TestBed.inject(HttpTestingController);
@@ -99,6 +107,80 @@ describe('LoginPage', () => {
     (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
     await settle();
     expect(navigate).toHaveBeenCalledWith('/lab');
+  });
+
+  it('signs in with a passkey when the account has one (REQ-UX-PHONE-11)', async () => {
+    const el = render({ next: '/lab' });
+    type(el, '#login-email', 'ann@example.com');
+    type(el, '#login-password', 'secret');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush({
+      user_id: 'usr_1',
+      display_name: 'Ann',
+      next_step: 'verify',
+      csrf_token: 'c',
+      passkey: true,
+    });
+    await settle();
+    const button = el.querySelector<HTMLButtonElement>('[data-testid="use-passkey"]')!;
+    expect(button.textContent).toContain('Use passkey or fingerprint');
+    // The code stays on offer next to it.
+    expect(el.querySelector('#verify-code')).not.toBeNull();
+    button.click();
+    const options = await nextRequest(controller, '/api/auth/passkeys/verify/options', 'POST');
+    options.flush({ options: { challenge: 'abc', rpId: 'localhost' } });
+    await tick();
+    expect(passkeys.get).toHaveBeenCalledWith({ challenge: 'abc', rpId: 'localhost' });
+    const verify = await nextRequest(controller, '/api/auth/passkeys/verify', 'POST');
+    expect(verify.request.body).toEqual({
+      credential: { id: 'cred-1', type: 'public-key', response: {} },
+    });
+    verify.flush({ method: 'passkey', csrf_token: 'c2', recovery_codes_left: 10 });
+    (await nextRequest(controller, '/api/auth/me')).flush({ ...TRADER, passkeys: 1 });
+    await settle();
+    expect(navigate).toHaveBeenCalledWith('/lab');
+  });
+
+  it('says a closed passkey prompt plainly and keeps the code form', async () => {
+    passkeys.get = vi.fn(async () => {
+      throw Object.assign(new Error('x'), { name: 'NotAllowedError' });
+    });
+    const el = render();
+    type(el, '#login-email', 'ann@example.com');
+    type(el, '#login-password', 'secret');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush({
+      user_id: 'usr_1',
+      display_name: 'Ann',
+      next_step: 'verify',
+      csrf_token: 'c',
+      passkey: true,
+    });
+    await settle();
+    el.querySelector<HTMLButtonElement>('[data-testid="use-passkey"]')!.click();
+    (await nextRequest(controller, '/api/auth/passkeys/verify/options', 'POST')).flush({
+      options: { challenge: 'abc' },
+    });
+    await settle();
+    await settle();
+    expect(el.textContent).toContain('The passkey prompt was closed or timed out');
+    expect(el.querySelector('#verify-code')).not.toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('offers no passkey button when the account has none', async () => {
+    const el = render();
+    type(el, '#login-email', 'ann@example.com');
+    type(el, '#login-password', 'secret');
+    submit(el);
+    (await nextRequest(controller, '/api/auth/login', 'POST')).flush({
+      user_id: 'usr_1',
+      display_name: 'Ann',
+      next_step: 'verify',
+      csrf_token: 'c',
+    });
+    await settle();
+    expect(el.querySelector('[data-testid="use-passkey"]')).toBeNull();
   });
 
   it('shows a wrong password inline', async () => {

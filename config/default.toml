@@ -648,6 +648,10 @@ step_up_minutes = 10.0            # sensitive actions need a second factor this 
 max_failures = 5                  # per account, per second factor and per IP
 failure_window_minutes = 15.0
 totp_issuer = "Stonks"
+passkeys_enabled = true           # passkeys and phone biometrics as the second factor
+# passkey_rp_id = "stonks.example.ts.net"   # unset: the host name the browser used
+passkey_rp_name = "Stonks"
+passkey_origins = []              # empty: the request's own origin on that site
 
 [accounts.signup]
 # Open sign-up (docs/signup.md). Every key here is also editable in the

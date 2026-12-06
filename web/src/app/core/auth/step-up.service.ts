@@ -74,6 +74,12 @@ export class StepUpService {
     this.finish(true);
   }
 
+  /** From the dialog: the phone's fingerprint or face, or a security key. */
+  async submitPasskey(): Promise<void> {
+    await this.session.verifyWithPasskey();
+    this.finish(true);
+  }
+
   cancel(): void {
     this.finish(false);
   }
