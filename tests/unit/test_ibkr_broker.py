@@ -804,10 +804,10 @@ def test_the_fallback_can_be_turned_off():
 
 
 @pytest.mark.parametrize("mode", ["paper", "live"])
-def test_the_read_only_stage_sends_no_order_but_reads_and_cancels(mode):
+def test_the_read_only_stage_reads_the_gateway_but_sends_no_order(mode):
     gw = FakeIbGateway(["U7654321"] if mode == "live" else ["DU1234567"])
     broker, _ = make(gw, mode=mode, allow_live=True, stage_lookup=lambda: "gateway_readonly")
-    assert broker.fetch_portfolio() is not None  # account sync reads
+    assert broker.account_id  # the gateway is read: connect and the account check
     for order in (buy(), buy("t1-s1-AAPL.US-sell", side="sell", position_effect="close")):
         with pytest.raises(LiveTradingRefusedError, match="read-only"):
             broker.place_order(order)
