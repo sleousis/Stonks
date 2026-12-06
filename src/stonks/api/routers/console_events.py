@@ -59,7 +59,9 @@ async def stream_console_events(
     last = await run_in_threadpool(versions)
     seq = 1
     yield ServerSentEvent(
-        data=ConsoleEvent(versions=dict(last), server_time=_now(), poll_seconds=poll),
+        data=ConsoleEvent(
+            versions={str(k): v for k, v in last.items()}, server_time=_now(), poll_seconds=poll
+        ),
         event="ready",
         id=str(seq),
     )
