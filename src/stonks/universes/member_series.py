@@ -11,7 +11,10 @@ daily bar comes more than :data:`GRACE_DAYS` after both the span start
 and the lake's horizon (the earliest first bar among the universe's
 series) is a reused ticker. The horizon guard keeps a lake that holds
 only recent years (the EODHD free tier keeps one) from flagging every
-member. Each span is judged alone, so old Fox (2015 to 2019, no bars)
+member. A series whose first bar sits where the lake first asked the
+vendor for it (``bar_fetch_ranges``: the lab's data ensurer fetches only
+a run's window) is cut by that fetch, not reused, and is never judged.
+Each span is judged alone, so old Fox (2015 to 2019, no bars)
 is dropped while new Fox (from 2019, bars from 2019) trades.
 
 :func:`find_reused` reads the lake; the lab runs it once per run
@@ -58,20 +61,27 @@ def reused_spans(
     first_bars: Mapping[str, date],
     *,
     horizon: date | None = None,
+    first_asked: Mapping[str, date] | None = None,
     grace_days: int = GRACE_DAYS,
 ) -> list[ReusedSpan]:
     """The spans of ``spans`` whose key's first bar (``first_bars``) is a
     later company's (see the module doc). ``horizon`` defaults to the
-    earliest of ``first_bars``. A key without bars is never reused."""
+    earliest of ``first_bars``. A key without bars is never reused, nor
+    one whose first bar comes within ``grace_days`` after the earliest day
+    the lake asked the vendor for (``first_asked``)."""
     if horizon is None:
         horizon = min(first_bars.values(), default=None)
     if horizon is None:
         return []
     grace = timedelta(days=grace_days)
     out: list[ReusedSpan] = []
+    asked = first_asked or {}
     for span in spans:
         first = first_bars.get(span.ticker)
-        if first is not None and first > max(span.start_date, horizon) + grace:
+        since = asked.get(span.ticker)
+        if first is None or (since is not None and since <= first <= since + grace):
+            continue  # no bars, or the series starts where the lake's own fetch began
+        if first > max(span.start_date, horizon) + grace:
             out.append(ReusedSpan(span.ticker, span.start_date, span.end_date, first))
     return out
 
@@ -98,8 +108,30 @@ def find_reused(
         )
     if not spans:
         return []
-    coverage = daily_coverage(lake, sorted({s.ticker for s in spans}), as_of)
-    return reused_spans(spans, {t: first for t, (first, _) in coverage.items()})
+    keys = sorted({s.ticker for s in spans})
+    coverage = daily_coverage(lake, keys, as_of)
+    return reused_spans(
+        spans,
+        {t: first for t, (first, _) in coverage.items()},
+        first_asked=_first_asked(lake, keys),
+    )
+
+
+def _first_asked(lake: Any, keys: list[str]) -> dict[str, date]:
+    """``{key: earliest day the lake asked the vendor for}`` from the data
+    ensurer's ``bar_fetch_ranges`` (daily bars). Empty without the table."""
+    con = getattr(lake, "con", None)
+    if con is None or not keys:
+        return {}
+    try:
+        rows = con.execute(
+            "SELECT ticker, MIN(range_start) FROM bar_fetch_ranges "
+            "WHERE interval = '1d' AND ticker = ANY(?) GROUP BY ticker",
+            [keys],
+        ).fetchall()
+    except Exception:  # a lake without the table: nothing was asked
+        return {}
+    return {str(t): _day(d) for t, d in rows}
 
 
 def without_reused(

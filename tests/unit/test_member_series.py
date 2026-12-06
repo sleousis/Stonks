@@ -102,3 +102,50 @@ def test_find_reused_reads_membership_and_series_from_the_lake(lake):
     )
     out = find_reused(lake, "idx", ["A.US", "FB.US"], date(2026, 1, 2))
     assert out == [ReusedSpan("FB.US", date(2015, 1, 1), date(2022, 6, 9), date(2025, 6, 26))]
+
+
+def _fetched(lake, ticker: str, start: date, end: date) -> None:
+    lake.con.execute(
+        "INSERT INTO bar_fetch_ranges VALUES (?, '1d', ?, ?, 'fake', 1, now())",
+        [ticker, start, end],
+    )
+
+
+def test_a_series_the_lake_only_fetched_for_a_recent_window_is_not_reused(lake):
+    # A.US was backfilled in full; the lab's data ensurer fetched B.US only
+    # for its window (plus warm-up), so B.US starts where the fetch began,
+    # not where the company's history begins
+    seed_daily_bars(lake, "A.US", date(2014, 1, 2), date(2014, 2, 28))
+    seed_daily_bars(lake, "B.US", date(2024, 11, 4), date(2024, 12, 31))
+    _fetched(lake, "B.US", date(2024, 11, 1), date(2024, 12, 31))
+    lake.upsert_universe_membership(
+        pd.DataFrame(
+            [
+                {"universe_id": "idx", "ticker": "A.US", "start_date": date(2015, 1, 1)},
+                {"universe_id": "idx", "ticker": "B.US", "start_date": date(2015, 1, 1)},
+            ]
+        )
+    )
+    assert find_reused(lake, "idx", ["A.US", "B.US"], date(2025, 1, 2)) == []
+
+
+def test_a_series_fetched_from_long_before_its_first_bar_is_still_reused(lake):
+    # the vendor was asked from 2015 and had nothing before 2025: reused
+    seed_daily_bars(lake, "A.US", date(2014, 1, 2), date(2014, 2, 28))
+    seed_daily_bars(lake, "FB.US", date(2025, 6, 26), date(2025, 7, 31))
+    _fetched(lake, "FB.US", date(2015, 1, 1), date(2025, 7, 31))
+    lake.upsert_universe_membership(
+        pd.DataFrame(
+            [
+                {"universe_id": "idx", "ticker": "A.US", "start_date": date(2015, 1, 1)},
+                {
+                    "universe_id": "idx",
+                    "ticker": "FB.US",
+                    "start_date": date(2015, 1, 1),
+                    "end_date": date(2022, 6, 9),
+                },
+            ]
+        )
+    )
+    out = find_reused(lake, "idx", ["A.US", "FB.US"], date(2026, 1, 2))
+    assert [r.ticker for r in out] == ["FB.US"]

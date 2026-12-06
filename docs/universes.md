@@ -75,7 +75,7 @@ When no stored series covers a member window, the refresh keeps the key and adds
 
 ### Reused tickers
 
-A key can still hold a later company's bars: the index names the old member by a symbol that a later company took, and no change or `_old` series maps it. The sign is the series' first bar. When it comes more than 31 days after both the span start and the lake's horizon (the earliest first bar of the universe), the span is a reused ticker (`universes/member_series.py`). The horizon guard keeps a lake that holds only recent years from flagging every member.
+A key can still hold a later company's bars: the index names the old member by a symbol that a later company took, and no change or `_old` series maps it. The sign is the series' first bar. When it comes more than 31 days after both the span start and the lake's horizon (the earliest first bar of the universe), the span is a reused ticker (`universes/member_series.py`). The horizon guard keeps a lake that holds only recent years from flagging every member. A series that starts where the lake first asked the vendor for it (the data ensurer fetches only a run's window) is cut by that fetch, so it is never flagged.
 
 The lab finds these spans once per run, the preflight lists them as `reused_ticker`, and every backtest drops them from the membership, so those bars never trade as the member. A backtest outside the lab finds them itself. Refresh a universe again after a backfill so the keys pick up new series. The data ensurer also reads and writes a ticker under its stored spelling, so a case variant never fails.
 
