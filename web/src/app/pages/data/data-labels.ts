@@ -122,6 +122,7 @@ export const RUN_STATUS_LABELS: Readonly<Record<string, string>> = {
   ok: 'Done',
   partial: 'Partly done',
   error: 'Failed',
+  interrupted: 'Interrupted',
 };
 
 export function runStatusLabel(status: string | null | undefined): string {

@@ -27419,9 +27419,16 @@
             "type": "array"
           },
           "running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": false,
-            "title": "Running",
-            "type": "boolean"
+            "title": "Running"
           }
         },
         "required": [

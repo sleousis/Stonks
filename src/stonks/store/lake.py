@@ -25,6 +25,7 @@ from stonks.core.timeutil import day_end, day_start
 from stonks.frames import columns
 from stonks.frames import rows as masked
 from stonks.logging import get_logger
+from stonks.processes import this_owner
 from stonks.store import bar_series
 from stonks.store.bars import (
     BAR_COLUMNS,
@@ -37,6 +38,7 @@ from stonks.store.bars import (
     checksums,
 )
 from stonks.store.duck import registered
+from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -1669,14 +1671,30 @@ class DuckDBLake:
 
     # ---- ingest_runs --------------------------------------------------------
 
+    @property
+    def path(self) -> Path:
+        """The lake file."""
+        return self._path
+
     def open_ingest_run(self, source: str, kind: str) -> int:
-        return int(
+        """Open a ``running`` row owned by this process (store/ingest_runs.py)."""
+        now = datetime.now(UTC)
+        run_id = int(
             fetch_scalar(
                 self.con,
-                "INSERT INTO ingest_runs (source, kind, started_at, status) "
-                "VALUES (?, ?, ?, 'running') RETURNING id",
-                [source, kind, datetime.now(UTC)],
+                "INSERT INTO ingest_runs (source, kind, started_at, status, owner, heartbeat_at) "
+                "VALUES (?, ?, ?, 'running', ?, ?) RETURNING id",
+                [source, kind, now, this_owner(), now],
             )
+        )
+        mark_live(self._path, run_id)
+        return run_id
+
+    def touch_ingest_run(self, run_id: int) -> None:
+        """Record that a running update made progress just now."""
+        self.con.execute(
+            "UPDATE ingest_runs SET heartbeat_at = ? WHERE id = ? AND status = 'running'",
+            [datetime.now(UTC), run_id],
         )
 
     def close_ingest_run(
@@ -1686,15 +1704,28 @@ class DuckDBLake:
         tickers_failed: int,
         status: str,
         error: str | None = None,
+        error_detail: str | None = None,
     ) -> None:
-        self.con.execute(
-            """
-            UPDATE ingest_runs
-               SET finished_at = ?, tickers_ok = ?, tickers_failed = ?, status = ?, error = ?
-             WHERE id = ?
-            """,
-            [datetime.now(UTC), tickers_ok, tickers_failed, status, error, run_id],
-        )
+        try:
+            self.con.execute(
+                """
+                UPDATE ingest_runs
+                   SET finished_at = ?, tickers_ok = ?, tickers_failed = ?, status = ?,
+                       error = ?, error_detail = ?
+                 WHERE id = ?
+                """,
+                [
+                    datetime.now(UTC),
+                    tickers_ok,
+                    tickers_failed,
+                    status,
+                    error,
+                    error_detail,
+                    run_id,
+                ],
+            )
+        finally:
+            mark_done(self._path, run_id)
 
     # ---- extended fundamentals (migrations 002 / 004 / 005) ----------------
 

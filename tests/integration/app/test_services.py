@@ -88,6 +88,32 @@ def test_portfolio_without_snapshot_is_seeded_from_initial_cash(settings, tmp_pa
     assert view.cash == settings.production.initial_cash
 
 
+def test_start_closes_data_updates_a_killed_process_left_running(settings, seeded):
+    """2026-12-06: every hard kill of serve left its data update
+    ``running`` for ever, and the stuck check halted trading."""
+    from stonks.app.context import AppContext
+    from stonks.app.services import Services
+
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.migrate()
+        dead = int(
+            lake.con.execute(
+                "INSERT INTO ingest_runs (source, kind, started_at, status)"
+                " VALUES ('eodhd', 'prices', now(), 'running') RETURNING id"
+            ).fetchone()[0]
+        )
+    svc = Services.create(AppContext(settings))
+    svc.start()
+    try:
+        with svc.context.lake() as lake:
+            status = lake.con.execute(
+                "SELECT status FROM ingest_runs WHERE id = ?", [dead]
+            ).fetchone()[0]
+    finally:
+        svc.shutdown()
+    assert status == "interrupted"
+
+
 def test_portfolio_snapshot_history_paginates(services):
     page = services.portfolio.snapshots(limit=10, offset=0)
     assert page.total == 1
