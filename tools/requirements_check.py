@@ -50,7 +50,7 @@ AREAS = {
     "quality": "QUAL",
     "assistant-chat": "CHAT",
 }
-SKIP_FILES = {"README.md", "open-questions.md"}
+SKIP_FILES = {"README.md", "open-questions.md", "decisions.md"}
 
 ID_RE = re.compile(r"^(?:REQ-(?P<area>[A-Z]+)-[A-Z0-9]+|(?P<chat>CHAT)-[A-Z0-9]+)-[1-9]\d*$")
 FIRST_WORD = re.compile(r"^\s*([a-z/]+)", re.IGNORECASE)

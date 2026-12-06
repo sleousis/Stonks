@@ -10,7 +10,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 - Status: existing (the code does it today, evidence cited), partial (what is missing is said), new (not built).
 - Evidence or source: file:line or test for existing and partial items. Principle P-numbers are from `docs/principles.md`. A URL marks researched practice.
 - Bar for every item: never crash, never stall, no look-ahead (P12), every trial counted (P2), vendor-neutral names, phone first, roles viewer, trader and admin, research never mistaken for paper or live money.
-- Note: the task cites "P49" for never stall. `docs/principles.md` ends at P48. This file treats never stall as a cross-cutting rule and proposes it as P49 (see Open questions).
+- Note: never crash, never stall is principle P49 in `docs/principles.md` (PR #101). Owner decisions of 2026-12-06 are in [decisions.md](decisions.md).
 
 ## 1. Run orchestration (RUN)
 
@@ -27,8 +27,8 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 | REQ-LAB-RUN-9 | A survival test that raises is reported as a failed test with an "error" note while the other tests still run and report, so one broken test never loses the whole suite. | should | new | `lab/survival/base.py:93-114` lets the exception end the run. Never-crash rule. |
 | REQ-LAB-RUN-10 | Each run's suite gets a fresh copy of the dataset embargoed for the fitted strategy, so nothing leaks between runs or from tuning into the suite. | must | existing | `lab/runner.py:137` `suite_dataset`, `tests/unit/test_lab_runner_ledger.py:303,312` |
 | REQ-LAB-RUN-11 | A run that names a stored universe with `ensure_data` first runs a chained `lab_ensure` job under the `lake_write` lock, and a failed fetch fails the run with a plain reason. | must | existing | `app/lab.py:1211`, `app/lab.py` `_ensure_first` |
-| REQ-LAB-RUN-12 | A registering run must carry a hypothesis of at least 20 characters and a premortem, or it is refused with a 422 that says why. Non-registering runs may leave both empty. | must | partial | `app/lab.py:528` makes the hypothesis optional. Only the go-live gate checks it (`production/golive.py:120`). P1 says before the first lab run. |
-| REQ-LAB-RUN-13 | A lab run that runs longer than a configured wall-time limit (`[lab] max_run_minutes`, default 120, admin-editable) is stopped and closed as `error` with "The run took longer than N minutes", and its finished trials stay counted. | should | new | No wall-time limit in `config.py:601-627` `LabSettings`. Never-stall rule. |
+| REQ-LAB-RUN-12 | A registering run and every sweep must carry a hypothesis of at least 20 characters and a premortem, or it is refused with a 422 that says why. Other non-registering runs may leave both empty. | must | partial | `app/lab.py:528` makes the hypothesis optional. Only the go-live gate checks it (`production/golive.py:120`). P1 says before the first lab run.; Owner LAB4 (2026-12-06) |
+| REQ-LAB-RUN-13 | A lab run has no hard wall-time limit. When a run's progress tree has not moved for 30 minutes, the run is marked stalled on the Lab and Jobs pages and one alert goes to its owner and the admins, naming the last stage that moved. | should | new | No wall-time limit in `config.py:601-627` `LabSettings`. Never-stall rule.; Owner LAB1 (2026-12-06) |
 | REQ-LAB-RUN-14 | A run's window must have `start` before `end`, both inside the lake's priced range, and an `end` in the future is refused with a 422 in words. | must | partial | `app/lab.py:249-250` checks start before end. No check found for a future end or a window outside the lake; the preflight catches missing bars only after the job starts. |
 | REQ-LAB-RUN-15 | When the server restarts, every lab job left queued or running is marked failed with "the server stopped before the job finished", and its ledger run is closed by the reaper with its budget counted. | must | existing | `app/jobs.py:366-377` `recover_interrupted`, `lab/runner.py:359-370` reaper |
 | REQ-LAB-RUN-16 | A run that passes but whose registry write fails ends as `error` with a plain reason, registers nothing half-way, and keeps its ledger record and verdict. | must | new | No test found for a failing register step after a pass in `tests/integration/app/test_lab_run_options.py`. Never-crash rule. |
@@ -86,7 +86,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 | REQ-LAB-DATA-9 | Every lab run and backtest compares the strategy with a benchmark (`auto`: SPY.US when priced, else the equal-weight universe) over the validation window. | must | existing | P15, `config.py:606-609`, `tests/integration/test_lab_backtesting_benchmark.py` |
 | REQ-LAB-DATA-10 | An intraday run splits train and validation by whole sessions with an embargo of at least one session. | must | existing | P9, `tests/unit/test_lab_dataset_sessions.py`, `tests/integration/test_lab_intraday.py` |
 | REQ-LAB-DATA-11 | Lab results, the ledger and the manifest use domain names only (ticker, interval, window, costs), never vendor field names. | must | existing | `lab/manifest.py:1-31`, `app/lab.py` `LabRunView`, CLAUDE.md "Vendor-agnostic schemas" |
-| REQ-LAB-DATA-12 | Each strategy class or research family has a final holdout window (the lockbox) that tuning and ordinary runs never read, and the ledger records each time the lockbox is opened, by whom and why. | should | new | No holdout concept in `lab/`. P7. [Arnott, Harvey and Markowitz, backtesting protocol](https://papers.ssrn.com/abstract=3275654), [QuantConnect parameters](https://www.quantconnect.com/docs/v2/writing-algorithms/optimization/parameters) |
+| REQ-LAB-DATA-12 | Each strategy class has a final holdout window (the lockbox), by default the last 12 months before today, that tuning and ordinary runs never read. Only an admin can open it, with a reason, and the ledger records each opening, by whom and why. | should | new | No holdout concept in `lab/`. P7. [Arnott, Harvey and Markowitz, backtesting protocol](https://papers.ssrn.com/abstract=3275654), [QuantConnect parameters](https://www.quantconnect.com/docs/v2/writing-algorithms/optimization/parameters); Owner LAB2 (2026-12-06) |
 | REQ-LAB-DATA-13 | A run warns when the same strategy class has already been scored on the same validation window more than a set number of times (default 10), because the window has become in-sample. | should | new | P7, [QuantConnect parameters](https://www.quantconnect.com/docs/v2/writing-algorithms/optimization/parameters) |
 | REQ-LAB-DATA-14 | Prices used in a lab backtest are split- and dividend-adjusted the same way the tick uses them, and the manifest records which adjustment was used. | must | partial | P12 covers timing. Adjustment basis is not named in `lab/manifest.py:1-31`. |
 | REQ-LAB-DATA-15 | A run whose basket mixes trading currencies or asset classes either converts to one base currency through `fx/` or is refused by the preflight with a plain reason. | should | new | Preflight codes (`lab/preflight.py`) have no currency or asset-class check. Interaction with the fx and universes areas. |
@@ -120,7 +120,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 | REQ-LAB-REPRO-6 | Verify is reachable from the API, the CLI and MCP (`verify_lab_results`). | must | existing | `api/routers/lab_verify.py`, `cli.py` `lab verify`, `mcp/tools/jobs.py:441` |
 | REQ-LAB-REPRO-7 | A trader can start verify for a run or a strategy from the console and read the stored score, the rerun score, the moved flag and the changed tickers there. | should | new | The console has the generated client only (`web/src/app/api/generated/sdk.gen.ts`), no page calls it. The e2e test uses the raw API (`tests/e2e/test_journeys_build_and_research.py:234`). |
 | REQ-LAB-REPRO-8 | Verify can rerun the whole survival suite from the manifest and report any test whose pass or fail changed. | could | new | `lab/verify.py:1-24` rescores one trial only. P46. |
-| REQ-LAB-REPRO-9 | An admin can keep the read-only lake snapshot of a promoted strategy's lab run, so verify can rerun on the exact data even after vendor restatements. | could | new | Snapshots exist for offload (`lab/offload/snapshot.py`). [Zipline data bundles](https://zipline.ml4trading.io/bundles.html), [MLflow tracking](https://mlflow.org/docs/latest/tracking.html) |
+| REQ-LAB-REPRO-9 | The read-only lake snapshot of every promoted strategy's lab run is kept, so verify can rerun on the exact data after vendor restatements. Snapshots use at most 50 GB (a setting); when full, snapshots of retired strategies are pruned oldest first and an active strategy's snapshot is always kept. | should | new | Snapshots exist for offload (`lab/offload/snapshot.py`). [Zipline data bundles](https://zipline.ml4trading.io/bundles.html), [MLflow tracking](https://mlflow.org/docs/latest/tracking.html); Owner LAB5 (2026-12-06) |
 | REQ-LAB-REPRO-10 | Verify on a run whose manifest is from a different code version says so first ("Code changed since this run: <sha> to <sha>") and still reruns. | should | partial | The manifest stores git sha and source hash (`lab/manifest.py`). Not verified that verify reports a code change apart from a data change. |
 
 ## 7. Signal research (SIG)
@@ -132,7 +132,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 | REQ-LAB-SIG-3 | A date with fewer than `min_names` scored names (default 5) has no IC. | must | existing | `app/signals.py:40` |
 | REQ-LAB-SIG-4 | Signal IC runs from the CLI (`stonks lab ic`), the API (`POST /api/lab/signal-ic`), MCP (`run_signal_ic`) and the console (`/lab/signal-ic`). | must | existing | `cli.py:1543`, `api/routers/signals.py:19`, `mcp/tools/jobs.py:400`, `web/src/app/pages/lab/lab.routes.ts` |
 | REQ-LAB-SIG-5 | The `event_study` and `vs_random` survival tests judge the signal against baseline drift and against random entries. | must | existing | P5, P6, `lab/survival/event_study.py`, `lab/survival/vs_random.py` |
-| REQ-LAB-SIG-6 | Signal IC runs count as trials in the ledger of their strategy class, because looking at IC and then tuning is a search too. | could | new | P2. `lab/signal_eval.py` writes no ledger rows. Owner decision (Open question 6). |
+| REQ-LAB-SIG-6 | Signal IC runs count as trials in the ledger of their strategy class, because looking at IC and then tuning is a search too. | should | new | P2. `lab/signal_eval.py` writes no ledger rows. Owner decision (Open question 6).; Owner LAB6: yes (2026-12-06) |
 
 ## 8. Sweeps (SWEEP)
 
@@ -143,7 +143,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 | REQ-LAB-SWEEP-3 | Sweep results show passed, failed and error counts and can be saved as CSV or JSON from the CLI. | should | existing | `app/sweep.py:261-275,330-337` |
 | REQ-LAB-SWEEP-4 | Sweep results rank strategies by a score adjusted for the number of strategies tried (deflated Sharpe or a Benjamini-Hochberg adjusted p-value), and the raw rank is shown only beside it. | should | new | `app/sweep.py:316-337` has no adjustment, though `stats/multiple_testing.py:25` has BH. P3. [Harvey, Liu and Zhu, cross-section of expected returns](https://papers.ssrn.com/abstract=2249314) |
 | REQ-LAB-SWEEP-5 | The sweep form states how many lab runs it will start before it starts, and a basket with no tickers is refused in words. | must | existing | `tests/e2e/test_journeys_build_and_research.py:243-266` |
-| REQ-LAB-SWEEP-6 | A sweep is limited to a set number of strategies times tickers (default 50 strategies, 500 tickers) and says the limit when refused. | should | new | No limit found in `app/sweep.py`. |
+| REQ-LAB-SWEEP-6 | A sweep is limited to a set number of strategies times tickers (default 50 strategies, 500 tickers) and says the limit when refused. | should | new | No limit found in `app/sweep.py`.; Owner LAB8: 50 strategies per sweep (2026-12-06) |
 | REQ-LAB-SWEEP-7 | A cancelled sweep keeps the rows that finished, marks the rest "cancelled", and every started run stays in the ledger. | must | partial | Cancel exists for lab jobs (`app/lab.py:1209`). No sweep cancel test found. |
 
 ## 9. Progress, cancel and never stall (PROG)
@@ -170,7 +170,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 | REQ-LAB-PAR-2 | With the offload executor on, the API queues lab runs, sweeps and Studio lab runs for a lab worker that reads a read-only lake snapshot and writes results to the same job rows. | should | existing | roadmap 14.9, `tests/integration/app/test_lab_offload_worker.py:66,80,94` |
 | REQ-LAB-PAR-3 | A run that must fetch data first stays in process, so only the app writes to the lake. | must | existing | `tests/integration/app/test_lab_offload_worker.py:76`, CLAUDE.md DuckDB limits |
 | REQ-LAB-PAR-4 | A remote lab worker uses a `lab_worker` token that only an admin can mint and that can do nothing else. | must | existing | `auth/policy.py` `LAB_WORKER`, `api/routers/lab_worker.py` |
-| REQ-LAB-PAR-5 | Each trader may have at most a set number of lab jobs running and queued (default 2 running, 10 queued), and a job over the limit is refused with a plain reason, so one trader cannot fill the queue for everyone. | should | new | No per-user limit in `app/jobs.py` or `lab/offload/settings.py`. Multi-user product (PRODUCT.md:15). |
+| REQ-LAB-PAR-5 | Each trader may have at most 2 lab jobs running and 10 queued (a fairness cap, settable by an admin, admins exempt), and a job over the limit is refused with a plain reason, so one person cannot fill the queue for everyone. | should | new | No per-user limit in `app/jobs.py` or `lab/offload/settings.py`. Multi-user product (PRODUCT.md:15).; Owner LAB3 (2026-12-06) |
 | REQ-LAB-PAR-6 | The in-app job pool runs at most `max_workers` (default 2) unlocked jobs at once, and the lab's process pool never starts more heavy processes than the configured cap, so the daily tick and the API stay responsive while research runs. | must | partial | `app/jobs.py:652,660-680` (pool), `config.py:614-616` (`[lab.parallel] max_workers`, 0 = every core). No test that a running lab job leaves the tick on time. Interaction with the production area. |
 | REQ-LAB-PAR-7 | A queued lab job shows its place in the queue and the reason it waits ("2 jobs ahead", "waiting for a lab worker"). | should | new | No queue position in `Job` (`app/jobs.py`). |
 
@@ -239,8 +239,8 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 
 | ID | Requirement | Priority | Status | Evidence or source |
 |---|---|---|---|---|
-| REQ-LAB-PERF-1 | A lab or backtest request takes at most a set number of tickers (default 1,000) and a window of at most a set length per interval (default 30 years daily, 2 years 1m), and refuses more in words before any job starts. | must | new | `app/lab.py:281` `universe: list[str]` has no max length. A huge list would be accepted and only fail later. |
-| REQ-LAB-PERF-2 | A `quick` lab run with budget 20 on 10 tickers and 2 years of daily bars finishes in under 2 minutes on the reference PC, and a `promotion` run on the same basket in under 30 minutes, measured by a benchmark that runs in CI or on demand. | should | new | No lab benchmark found. Numbers are proposals for the owner (Open question 7). |
+| REQ-LAB-PERF-1 | A lab or backtest request takes at most a set number of tickers (default 1,000) and a window of at most a set length per interval (default 30 years daily, 2 years 1m), and refuses more in words before any job starts. | must | new | `app/lab.py:281` `universe: list[str]` has no max length. A huge list would be accepted and only fail later.; Owner LAB8: 1,000 tickers per run (2026-12-06) |
+| REQ-LAB-PERF-2 | A `quick` lab run with budget 20 on 10 tickers and 2 years of daily bars finishes in under 2 minutes on the owner's home PC, and a `promotion` run on the same basket in under 30 minutes, measured by a benchmark that warns on a regression and does not block a release. | should | new | No lab benchmark found. Numbers are proposals for the owner (Open question 7).; Owner LAB7, PERF (2026-12-06) |
 | REQ-LAB-PERF-3 | Progress reaches the console within 1 second of a change, and worker progress is sent at most 4 batches per second. | should | partial | `docs/design/live-progress.md:175` (4 batches per second). End-to-end latency not measured. |
 | REQ-LAB-PERF-4 | The progress tree stays under its size cap however many trials or tests run, by folding finished children. | must | existing | `docs/design/live-progress.md:106-108` |
 | REQ-LAB-PERF-5 | The ledger list pages its runs (default 50 per page) and the ledger run page pages its trials, so a class with 100,000 trials still loads in under 2 seconds. | should | partial | `app/trial_ledger.py:114` `runs(...)`. Paging and the time limit not verified. |
@@ -261,8 +261,8 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 ## Conflicts resolved
 
 - Shared ledger against private research. Trial counts must cover every trader's runs (P2), so the ledger stays shared (REQ-LAB-LEDG-6, REQ-LAB-ROLE-4). Results and live trials stay owner-only (REQ-LAB-ROLE-3). Owner names in the shared ledger are hidden from other traders (REQ-LAB-ROLE-6).
-- Hypothesis before every run (P1) against fast exploration. P1 is enforced for registering runs (REQ-LAB-RUN-12). Quick exploratory runs stay allowed without one, and they still count as trials.
-- Never stall against long promotion runs. Long runs stay allowed, but they show their stage, ETA and stall warnings (REQ-LAB-PROG-1, -7, -8, all existing), warn before start (REQ-LAB-UI-8), and stop at a wall-time limit (REQ-LAB-RUN-13).
+- Hypothesis before every run (P1) against fast exploration. P1 is enforced for registering runs and sweeps (REQ-LAB-RUN-12). Quick exploratory runs stay allowed without one, and they still count as trials.
+- Never stall against long promotion runs. Long runs stay allowed, but they show their stage, ETA and stall warnings (REQ-LAB-PROG-1, -7, -8, all existing), warn before start (REQ-LAB-UI-8), and alert when progress stops for 30 minutes (REQ-LAB-RUN-13). The owner chose no hard wall-time limit.
 - Shared ledger against privacy of ideas. Owner names stay hidden from other traders (REQ-LAB-ROLE-6), but hypothesis and premortem text are shared, so the form must say so (REQ-LAB-ROLE-9).
 - Job retention against P2. Old jobs may be pruned (REQ-LAB-PERF-6), ledger rows never (REQ-LAB-LEDG-9).
 - A crashing survival test. Today it ends the run as `error`, which counts the trials but loses the other tests' reports. REQ-LAB-RUN-9 keeps the verdict "fail" (a crash never passes) and keeps the other reports.
@@ -278,16 +278,6 @@ Date: 2026-12-06. Baseline: branch feat/roadmap (the working tree moved during t
 - Ingest, backfill and universes beyond the lab's preflight and ensure step: the data area.
 - Model retraining and version swaps (`lifecycle/`): the model lifecycle area.
 
-## Open questions for the owner
-
-1. Should "never stall" become principle P49 in `docs/principles.md`, with a wall-time limit per lab run? Proposed default: 120 minutes, admin-editable.
-2. Lockbox (REQ-LAB-DATA-12): one per strategy class or one per research family, and how long? Proposed: the last 12 months before today, per class, opened only by an admin with a reason.
-3. Per-trader lab limits (REQ-LAB-PAR-5): are 2 running and 10 queued right for the 32-core PC?
-4. Should the hypothesis rule (REQ-LAB-RUN-12) also apply to sweeps, which register nothing but add many trials?
-5. Snapshot retention for promoted strategies (REQ-LAB-REPRO-9): how much disk may it use?
-6. Should signal IC runs count as trials (REQ-LAB-SIG-6)?
-7. Performance targets (REQ-LAB-PERF-2): are 2 minutes for a quick run and 30 minutes for a promotion run on 10 tickers right?
-8. Request limits (REQ-LAB-PERF-1, REQ-LAB-SWEEP-6): 1,000 tickers per run and 50 strategies per sweep?
 
 ## Critic pass (2026-12-06)
 

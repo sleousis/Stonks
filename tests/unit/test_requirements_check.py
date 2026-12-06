@@ -148,6 +148,20 @@ def test_counts_per_file_and_total(repo: Path):
     assert report.total.total == 2
 
 
+def test_the_decisions_log_is_not_an_area(repo: Path):
+    folder = repo / "docs" / "requirements"
+    write(folder, "acct.md", HEADER + "| REQ-ACCT-ID-1 | A. | must | new | none | s |\n")
+    write(
+        folder,
+        "decisions.md",
+        "| ID | Decision | Date | Changes |\n|---|---|---|---|\n"
+        "| S1 | Trader by default. | 2026-12-06 | REQ-ACCT-REG-4 |\n",
+    )
+    report = rc.check(folder, repo)
+    assert report.errors == []
+    assert list(report.counts) == ["acct.md"]
+
+
 def test_index_table_lists_every_area_and_a_total(repo: Path):
     folder = repo / "docs" / "requirements"
     write(folder, "acct.md", HEADER + "| REQ-ACCT-ID-1 | A. | must | new | none | s |\n")
