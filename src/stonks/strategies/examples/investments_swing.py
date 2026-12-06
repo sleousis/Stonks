@@ -617,7 +617,7 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
                 "rule_preset",
                 "categorical",
                 "playbook",
-                RULE_PRESETS,
+                list(RULE_PRESETS),
                 False,
                 "playbook runs every playbook rule; classic switches the full playbook "
                 "rules off and behaves as before the extension.",
