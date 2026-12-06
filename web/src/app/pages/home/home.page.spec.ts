@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { PnlSeries, PortfolioView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { activeFormat, formatLongDay } from '../../core/format/format';
+import { activeFormat, browserFormat, formatLongDay } from '../../core/format/format';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
@@ -451,6 +451,7 @@ describe('standfirst', () => {
 
 describe('sessionDayName', () => {
   beforeEach(() => activeFormat.set({ locale: 'en-GB', timeZone: 'UTC', dateStyle: 'iso' }));
+  afterEach(() => activeFormat.set(browserFormat()));
 
   it('is null for today and the weekday with its date for any other day', () => {
     const now = new Date('2026-12-06T09:00:00Z');
