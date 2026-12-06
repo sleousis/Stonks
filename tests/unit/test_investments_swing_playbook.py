@@ -1,0 +1,134 @@
+"""The playbook engine of ``investments_swing`` end to end (design 7,
+INTEGRATION): a golden run with the playbook defaults, the equivalence of
+the playbook engine with classic values to the classic engine, and the
+order-level rules (limit buys at the maximum entry, C7 and R-553-1; the
+decision context, R-1641-1 and R-1154-1).
+
+Regenerate the playbook golden only for an intended change of behaviour:
+
+    uv run python tests/unit/test_investments_swing_playbook.py
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from stonks.lab.catalog import strategy_catalog
+from stonks.strategies.examples._swing_presets import classic_values
+from stonks.strategies.examples.investments_swing import InvestmentsSwing
+from tests.unit.test_investments_swing_golden import (
+    GOLDEN,
+    PARAMS,
+    _close,
+    build_lake,
+    compute_outputs,
+)
+
+PLAYBOOK_GOLDEN = GOLDEN.parent / "investments_swing_playbook_golden.json"
+#: The classic golden's loosened thresholds on the playbook defaults.
+PLAYBOOK_PARAMS: dict[str, Any] = {k: v for k, v in PARAMS.items() if k != "rule_preset"}
+
+
+class _PlaybookWithClassicValues(InvestmentsSwing):
+    """The playbook engine forced on, for the equivalence test only."""
+
+    _force_engine = "playbook"
+
+
+class _Recording(InvestmentsSwing):
+    """Keeps every order ``decide`` returns."""
+
+    orders: list[Any] = []
+
+    def decide(self, my_picks, portfolio, prices, as_of):
+        out = super().decide(my_picks, portfolio, prices, as_of)
+        type(self).orders.extend(out)
+        return out
+
+
+@pytest.fixture(scope="module")
+def golden_lake(tmp_path_factory):
+    lake = build_lake(tmp_path_factory.mktemp("swing_playbook") / "lake.duckdb")
+    yield lake
+    lake.close()
+
+
+def test_the_default_runs_the_playbook_engine():
+    s = InvestmentsSwing(dict(PLAYBOOK_PARAMS))
+    assert s.params["rule_preset"] == "playbook"
+    assert s._engine == "playbook"
+    assert strategy_catalog()["investments_swing"] is InvestmentsSwing
+
+
+def test_playbook_backtest_matches_its_golden_run(golden_lake):
+    golden = json.loads(PLAYBOOK_GOLDEN.read_text())
+    actual = json.loads(json.dumps(compute_outputs(golden_lake, PLAYBOOK_PARAMS)))
+    assert actual.keys() == golden.keys()
+    for name in golden:
+        assert _close(actual[name], golden[name]), name
+
+
+def test_playbook_golden_is_not_trivial():
+    golden = json.loads(PLAYBOOK_GOLDEN.read_text())
+    assert len(golden["fills"]) >= 6
+    assert len({round(v, 6) for _, v in golden["equity"]}) > 20
+
+
+def test_playbook_engine_with_classic_values_equals_the_classic_engine(golden_lake):
+    """Design 3.4: the playbook engine with every switch at its classic
+    value gives the classic fills, trades, positions and equity."""
+    params = {**dict(classic_values()), **PARAMS}
+    golden = json.loads(GOLDEN.read_text())
+    actual = json.loads(
+        json.dumps(compute_outputs(golden_lake, params, cls=_PlaybookWithClassicValues))
+    )
+    for name in golden:
+        assert _close(actual[name], golden[name]), name
+
+
+def test_buys_are_limits_at_the_maximum_entry_with_a_decision_context(golden_lake):
+    """C7, R-553-1, R-1676-1: a buy never pays more than the plan's maximum
+    entry; R-1641-1, R-1154-1: it carries its setup, plan and verdicts."""
+    _Recording.orders = []
+    compute_outputs(golden_lake, PLAYBOOK_PARAMS, cls=_Recording)
+    buys = [o for o in _Recording.orders if o.side == "buy"]
+    assert buys, "the playbook golden run buys"
+    for o in buys:
+        ctx = o.decision_context
+        assert o.order_type == "limit"
+        assert o.limit_price == ctx["max_entry"]
+        assert ctx["stop"] < ctx["max_entry"]
+        assert ctx["targets"][0] > ctx["max_entry"]
+        assert ctx["setup"]
+        assert set(ctx["verdicts"]) == {
+            "swing_framework",
+            "breakout",
+            "oversold_rebound",
+            "minervini",
+        }
+        json.dumps(ctx)
+
+
+def test_market_buys_when_the_fill_policy_ignores_the_maximum(golden_lake):
+    _Recording.orders = []
+    compute_outputs(golden_lake, {**PLAYBOOK_PARAMS, "max_fill_policy": "ignore"}, cls=_Recording)
+    buys = [o for o in _Recording.orders if o.side == "buy"]
+    assert buys
+    assert all(o.order_type == "market" and o.limit_price is None for o in buys)
+
+
+if __name__ == "__main__":
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        lake = build_lake(Path(tmp) / "lake.duckdb")
+        try:
+            outputs = compute_outputs(lake, PLAYBOOK_PARAMS)
+        finally:
+            lake.close()
+    PLAYBOOK_GOLDEN.write_text(json.dumps(outputs, indent=1, sort_keys=True) + "\n")
+    print(f"wrote {PLAYBOOK_GOLDEN}: {len(outputs['fills'])} fills")  # noqa: T201

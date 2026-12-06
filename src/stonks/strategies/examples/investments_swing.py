@@ -98,6 +98,13 @@ from stonks.strategies.examples._swing_context import (
     sector_leaders,
     ticker_sectors,
 )
+from stonks.strategies.examples._swing_playbook import PlaybookEngine
+from stonks.strategies.examples._swing_presets import (
+    RULE_PRESETS,
+    migrate_preset,
+    new_switch_classic,
+    preset_values,
+)
 
 __all__ = [
     "BRANCHES",
@@ -154,6 +161,9 @@ _TUNED = frozenset(
         "min_correction",
         "min_rr",
         "max_hold_bars",
+        # the full playbook's entry discipline (design 3.5): ten in all
+        "max_entry_pct",
+        "min_close_location",
     }
 )
 _TEMPLATE_KEYS = (
@@ -264,6 +274,41 @@ def position_shares(
     by_risk = math.floor(equity * risk_per_trade * multiplier / risk_per_share)
     by_weight = math.floor(equity * max_weight / price)
     return max(0, min(by_risk, by_weight))
+
+
+def _lane_params() -> list[ParameterSpec]:
+    """The parameters the playbook engine's setups and context declare
+    (``_swing_setups.setup_params``, ``_swing_context.context_params``)."""
+    out: list[ParameterSpec] = []
+    try:  # LANE-SCAFFOLD: removed once both lanes have landed
+        from stonks.strategies.examples._swing_setups import setup_params
+
+        out += setup_params()
+    except ImportError:
+        pass
+    try:  # LANE-SCAFFOLD
+        from stonks.strategies.examples._swing_context import context_params
+
+        out += context_params()
+    except ImportError:
+        pass
+    return out
+
+
+def _default_setups() -> str:
+    """The setups on by default: every registered setup the playbook makes
+    a rule (design 4.2)."""
+    try:  # LANE-SCAFFOLD
+        from stonks.strategies.examples._swing_setups import default_setups
+    except ImportError:
+        return ",".join(BRANCHES)
+    return default_setups()
+
+
+def _tuned(spec: ParameterSpec) -> ParameterSpec:
+    """``spec`` tunable only when it is one of the :data:`_TUNED` names."""
+    tunable = spec.name in _TUNED
+    return spec if spec.tunable == tunable else replace(spec, tunable=tunable)
 
 
 def _parse_setups(spec: str) -> tuple[Branch, ...]:
@@ -395,7 +440,7 @@ class _DayMemo:
 # ---- the strategy ------------------------------------------------------------------
 
 
-class InvestmentsSwing(BaseStrategy):
+class InvestmentsSwing(PlaybookEngine, BaseStrategy):
     id = "investments_swing"
     title = "Swing framework"
     summary = (
@@ -422,9 +467,22 @@ class InvestmentsSwing(BaseStrategy):
     )
     applicable_asset_classes: ClassVar[tuple[AssetClass, ...]] = ("equity",)
 
+    #: Tests only: run this engine whatever the parameters say.
+    _force_engine: ClassVar[Literal["classic", "playbook"] | None] = None
+
     def __init__(self, params: Any) -> None:
-        super().__init__(params)
-        self._setups = _parse_setups(str(self.params["setups"]))
+        raw = dict(params)
+        # design 3.1 and 3.3: the preset fills what the set leaves out, an
+        # explicit value always wins, and a complete pre-extension set
+        # keeps its old meaning (classic)
+        preset = migrate_preset(raw)
+        super().__init__({**preset_values(preset), **raw, "rule_preset": preset})
+        self._engine = self._choose_engine()
+        if self._engine == "classic":
+            self._setups = _parse_setups(str(self.params["setups"]))
+        else:
+            self._setups = ()
+            self._playbook_init()
         self._warm = warm_bars(int(self.params["sma200_rising_bars"]))
         self._index = str(self.params["index_ticker"])
         self._bar_caches = LakeBarCaches()
@@ -438,6 +496,18 @@ class InvestmentsSwing(BaseStrategy):
         self._setup_memo = _DayMemo()
         #: The index history of the last decision: ``(cache, cutoff, closes)``.
         self._index_memo: tuple[weakref.ref[Any], datetime, _IndexCloses] | None = None
+
+    def _choose_engine(self) -> Literal["classic", "playbook"]:
+        """``classic`` (today's code path, unchanged) when every parameter
+        the extension added holds its classic value and only the three old
+        setups run; else ``playbook`` (design 3.4)."""
+        if self._force_engine is not None:
+            return self._force_engine
+        if all(self.params.get(k) == v for k, v in new_switch_classic().items()) and set(
+            parse_universe(str(self.params["setups"]))
+        ) <= set(BRANCHES):
+            return "classic"
+        return "playbook"
 
     def param_metadata(self) -> dict[str, int]:
         return {
@@ -455,9 +525,9 @@ class InvestmentsSwing(BaseStrategy):
             p(
                 "setups",
                 "categorical",
-                ",".join(BRANCHES),
+                _default_setups(),
                 None,
-                "Comma list of the branches to run: breakout, range_breakout, oversold_rebound.",
+                "Comma list of the setups to run (docs/strategies/investments-swing.md).",
                 tunable=False,
             ),
             p(
@@ -508,7 +578,13 @@ class InvestmentsSwing(BaseStrategy):
                 (0.01, 0.1),
                 "Highest close above the pivot or range top.",
             ),
-            p("require_rs_high", "bool", True, None, "Breakouts need the RS line at its high."),
+            p(
+                "require_rs_high",
+                "bool",
+                False,
+                None,
+                "Breakouts need the RS line at its high; off, the high only ranks (R-41-1).",
+            ),
             # range breakout
             p("range_bars", "int", 20, (10, 60), "Sessions in the range."),
             p("max_range_height", "float", 0.15, (0.05, 0.3), "Tallest range over its bottom."),
@@ -517,7 +593,13 @@ class InvestmentsSwing(BaseStrategy):
             p("stop_atr_mult", "float", 1.5, (0.5, 3.0), "Range stop in ATRs under the top."),
             # oversold rebound
             p("min_correction", "float", 0.10, (0.05, 0.3), "Least drop from the 60 day high."),
-            p("band_tolerance", "float", 0.01, (0.0, 0.05), "How far over the middle band."),
+            p(
+                "band_tolerance",
+                "float",
+                0.0,
+                (0.0, 0.05),
+                "How far over the middle band the rebound gate may close (R-4128-4).",
+            ),
             p("trigger_window", "int", 3, (1, 10), "Sessions after the gate bar to trigger."),
             p("stop_lookback", "int", 5, (2, 20), "Sessions whose lowest low is the stop."),
             # entry discipline
@@ -547,6 +629,16 @@ class InvestmentsSwing(BaseStrategy):
             p("risk_per_trade", "float", 0.01, (0.0025, 0.03), "Equity risked per trade."),
             p("max_position_weight", "float", 0.20, (0.05, 0.5), "Largest position weight."),
             p("max_positions", "int", 8, (1, 20), "Most open positions."),
+            *(_tuned(spec) for spec in _lane_params()),
+            ParameterSpec(
+                "rule_preset",
+                "categorical",
+                "playbook",
+                RULE_PRESETS,
+                False,
+                "playbook runs every playbook rule; classic switches the full playbook "
+                "rules off and behaves as before the extension.",
+            ),
         ]
 
     # ---- entries from bars ---------------------------------------------------------
@@ -1050,7 +1142,12 @@ class InvestmentsSwing(BaseStrategy):
         return pd.Series(got[1], index=pd.DatetimeIndex(got[0]))
 
     def data_tickers(self) -> tuple[str, ...]:
-        return context_tickers(str(self.params["index_ticker"]), str(self.params["vix_ticker"]))
+        base = context_tickers(str(self.params["index_ticker"]), str(self.params["vix_ticker"]))
+        if self._engine == "classic":
+            return base
+        from stonks.strategies.examples._swing_context import playbook_context_tickers
+
+        return tuple(dict.fromkeys((*base, *playbook_context_tickers(self.params))))
 
     def _universe(self, lake: Any) -> list[str]:
         explicit = parse_universe(str(self.params["universe"]))
@@ -1230,6 +1327,8 @@ class InvestmentsSwing(BaseStrategy):
     # ---- Strategy Protocol -----------------------------------------------------------------
 
     def extract_features(self, ticker: str, as_of: date, lake: Any) -> Features:
+        if self._engine == "playbook":
+            return Features(values=self._pb_features(ticker, as_of, lake) if lake else {})
         ev = self._ticker_state(ticker, as_of, lake)
         if ev is None:
             return Features(values={})
@@ -1255,6 +1354,12 @@ class InvestmentsSwing(BaseStrategy):
         if lake is None:
             return None
         at = as_datetime(as_of)
+        if self._engine == "playbook":
+            pb = self._memo.get(
+                lake, at, lambda: self._pb_evaluate(self._universe(lake), as_of, lake)
+            )
+            self._pb_last = pb
+            return pb.scores.get(ticker)
         ev = self._memo.get(lake, at, lambda: self._evaluate(self._universe(lake), as_of, lake))
         self._last = ev
         return ev.scores.get(ticker)
@@ -1266,6 +1371,8 @@ class InvestmentsSwing(BaseStrategy):
         prices: Mapping[str, float],
         as_of: Any,
     ) -> list[Order]:
+        if self._engine == "playbook":
+            return self._pb_decide(my_picks, portfolio, prices, as_of)
         p = self.params
         at = as_datetime(as_of)
         ev = self._last if self._last is not None and self._last.at == at else None

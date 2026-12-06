@@ -42,6 +42,9 @@ PARAMS: dict[str, Any] = {
     "max_last_contraction": 0.15,
     "require_rs_high": False,
     "min_rr": 1.5,
+    # the golden pins the classic rules (design 3.2): the full playbook
+    # rules are off and the old defaults hold
+    "rule_preset": "classic",
 }
 
 
@@ -170,7 +173,11 @@ def _enc(x: Any) -> Any:
     return x
 
 
-def compute_outputs(lake: DuckDBLake) -> dict[str, Any]:
+def compute_outputs(
+    lake: DuckDBLake,
+    params: dict[str, Any] | None = None,
+    cls: type[InvestmentsSwing] = InvestmentsSwing,
+) -> dict[str, Any]:
     dataset = LabDataset(
         lake=lake,
         universe=list(TICKERS),
@@ -178,7 +185,7 @@ def compute_outputs(lake: DuckDBLake) -> dict[str, Any]:
         end=date(2026, 1, 23),
         universe_id="golden",
     )
-    strategy = InvestmentsSwing(dict(PARAMS))
+    strategy = cls(dict(PARAMS if params is None else params))
     dataset = dataset.for_strategy(strategy)
     strategy.fit(dataset)
     report, fills = run_backtest_with_fills(strategy, dataset, WINDOW)
@@ -213,6 +220,22 @@ def test_backtest_matches_the_golden_run(golden_lake):
     golden = json.loads(GOLDEN.read_text())
     actual = json.loads(json.dumps(compute_outputs(golden_lake)))
     assert actual.keys() == golden.keys()
+    for name in golden:
+        assert _close(actual[name], golden[name]), name
+
+
+V1 = Path(__file__).parent.parent / "fixtures" / "strategies" / "investments_swing_params_v1.json"
+
+
+def test_a_stored_v1_parameter_set_reproduces_the_golden_run(golden_lake):
+    """Design 3.3: a complete pre-extension set (no ``rule_preset``) loads
+    as classic and reproduces the classic golden."""
+    params = {
+        **json.loads(V1.read_text()),
+        **{k: v for k, v in PARAMS.items() if k != "rule_preset"},
+    }
+    golden = json.loads(GOLDEN.read_text())
+    actual = json.loads(json.dumps(compute_outputs(golden_lake, params)))
     for name in golden:
         assert _close(actual[name], golden[name]), name
 
