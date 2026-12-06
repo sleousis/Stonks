@@ -927,6 +927,7 @@
           "lab",
           "admin",
           "lab_worker",
+          "status_probe",
           "paper"
         ],
         "title": "ApiScope",
@@ -3728,6 +3729,19 @@
             "title": "Cooldown",
             "type": "string"
           },
+          "max_day_loss": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Day Loss"
+          },
           "max_drawdown_halt": {
             "anyOf": [
               {
@@ -4573,6 +4587,85 @@
           "due"
         ],
         "title": "ConsentView",
+        "type": "object"
+      },
+      "ControlsReviewView": {
+        "description": "One quarter's controls review: what to check and whether it was signed off.",
+        "properties": {
+          "drill_current": {
+            "description": "A kill switch drill passed within about a quarter of the quarter's end.",
+            "title": "Drill Current",
+            "type": "boolean"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "ends": {
+            "format": "date",
+            "title": "Ends",
+            "type": "string"
+          },
+          "last_drill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrillLineView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitLineView"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "quarter": {
+            "description": "e.g. 2026-Q4",
+            "title": "Quarter",
+            "type": "string"
+          },
+          "risk_enabled": {
+            "title": "Risk Enabled",
+            "type": "boolean"
+          },
+          "signed_off": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignOffView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "starts": {
+            "format": "date",
+            "title": "Starts",
+            "type": "string"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/TripLineView"
+            },
+            "title": "Trips",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quarter",
+          "starts",
+          "ends",
+          "risk_enabled",
+          "limits",
+          "trips",
+          "drill_current",
+          "due"
+        ],
+        "title": "ControlsReviewView",
         "type": "object"
       },
       "ConversationCreate": {
@@ -6336,6 +6429,29 @@
         "title": "DriftItemView",
         "type": "object"
       },
+      "DrillLineView": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "ran_by": {
+            "title": "Ran By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ran_at",
+          "ran_by",
+          "passed"
+        ],
+        "title": "DrillLineView",
+        "type": "object"
+      },
       "DuplicateSource": {
         "description": "Where rows a preview calls duplicates were imported before.",
         "properties": {
@@ -7008,6 +7124,11 @@
             "format": "date",
             "title": "End",
             "type": "string"
+          },
+          "estimated_calls": {
+            "default": 0,
+            "title": "Estimated Calls",
+            "type": "integer"
           },
           "failed": {
             "items": {
@@ -9278,6 +9399,7 @@
           },
           "kind": {
             "enum": [
+              "day_loss",
               "month_loss",
               "week_loss",
               "drawdown",
@@ -9300,6 +9422,11 @@
               }
             ],
             "title": "Portfolio Id"
+          },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
           },
           "reason": {
             "title": "Reason",
@@ -13115,6 +13242,52 @@
         "title": "LabTrialView",
         "type": "object"
       },
+      "LargeOrderView": {
+        "description": "A large opening order (REQ-PORT-PRE-14): type ``notional`` back as\n``confirm_amount`` to place it.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "equity": {
+            "description": "The portfolio's value it was compared with.",
+            "title": "Equity",
+            "type": "number"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your median manual order.",
+            "title": "Median"
+          },
+          "notional": {
+            "description": "The order's value in the portfolio currency.",
+            "title": "Notional",
+            "type": "number"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "notional",
+          "currency",
+          "equity",
+          "reasons"
+        ],
+        "title": "LargeOrderView",
+        "type": "object"
+      },
       "LastRunTotalsView": {
         "description": "Counts of one trading run over every book, for admins only.",
         "properties": {
@@ -13986,6 +14159,65 @@
         "title": "LegalVersionsView",
         "type": "object"
       },
+      "LimitLineView": {
+        "properties": {
+          "default": {
+            "title": "Default"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "default"
+        ],
+        "title": "LimitLineView",
+        "type": "object"
+      },
       "LinkAccountRequest": {
         "additionalProperties": false,
         "properties": {
@@ -14209,6 +14441,7 @@
                 "type": "null"
               }
             ],
+            "default": 25000.0,
             "title": "Max Day Notional"
           },
           "max_global_day_notional": {
@@ -14233,6 +14466,7 @@
                 "type": "null"
               }
             ],
+            "default": 5000.0,
             "title": "Max Order Notional"
           },
           "max_user_day_notional": {
@@ -14249,6 +14483,24 @@
           }
         },
         "title": "LiveNotionalCapsSettings",
+        "type": "object"
+      },
+      "LivePortfolioRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LivePortfolioRef",
         "type": "object"
       },
       "LivePreviewView": {
@@ -15063,6 +15315,19 @@
             "title": "Allow Reduce",
             "type": "boolean"
           },
+          "confirm_amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A large replacement's amount typed back.",
+            "title": "Confirm Amount"
+          },
           "limit_price": {
             "anyOf": [
               {
@@ -15135,6 +15400,19 @@
             ],
             "description": "Your idempotency key. The same key places the order once.",
             "title": "Client Id"
+          },
+          "confirm_amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the preview's large_order is set.",
+            "title": "Confirm Amount"
           },
           "limit_price": {
             "anyOf": [
@@ -15275,6 +15553,17 @@
             ],
             "description": "A halt that limits the book.",
             "title": "Halt"
+          },
+          "large_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LargeOrderView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the order needs its amount typed to place it."
           },
           "limit_price": {
             "anyOf": [
@@ -19467,6 +19756,37 @@
         "title": "Page[ResearchSessionView]",
         "type": "object"
       },
+      "Page_RetirementChoiceView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RetirementChoiceView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[RetirementChoiceView]",
+        "type": "object"
+      },
       "Page_RiskSnapshotView_": {
         "properties": {
           "items": {
@@ -19775,6 +20095,37 @@
           "offset"
         ],
         "title": "Page[StatusChangeView]",
+        "type": "object"
+      },
+      "Page_StrategyStopView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyStopView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[StrategyStopView]",
         "type": "object"
       },
       "Page_StrategySummary_": {
@@ -23289,6 +23640,7 @@
                 "type": "null"
               }
             ],
+            "default": 0.05,
             "title": "Band Pct"
           },
           "delayed_band_pct": {
@@ -23638,6 +23990,18 @@
               }
             ],
             "title": "Instance"
+          },
+          "large_order": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Large Order"
           },
           "next_step": {
             "anyOf": [
@@ -24512,6 +24876,64 @@
         "title": "QuietHoursUpdate",
         "type": "object"
       },
+      "QuitRuleView": {
+        "description": "The quit rule as it applies to this strategy (REQ-STRAT-MON-7).",
+        "properties": {
+          "auto_demote": {
+            "title": "Auto Demote",
+            "type": "boolean"
+          },
+          "auto_demote_setting": {
+            "enum": [
+              "real_money",
+              "always",
+              "never"
+            ],
+            "title": "Auto Demote Setting",
+            "type": "string"
+          },
+          "followed_with_real_money": {
+            "title": "Followed With Real Money",
+            "type": "boolean"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "limit_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Source"
+          },
+          "quit_multiple": {
+            "title": "Quit Multiple",
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit",
+          "limit_source",
+          "quit_multiple",
+          "auto_demote_setting",
+          "followed_with_real_money",
+          "auto_demote"
+        ],
+        "title": "QuitRuleView",
+        "type": "object"
+      },
       "QuotaOverridesView": {
         "description": "Per-person quota overrides. A kind left out uses the default; null\nmeans no limit; 0 allows none.",
         "properties": {
@@ -24576,6 +24998,79 @@
           "resets_at"
         ],
         "title": "QuotaUseView",
+        "type": "object"
+      },
+      "RealMoneyGrantRequest": {
+        "properties": {
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granted",
+          "reason"
+        ],
+        "title": "RealMoneyGrantRequest",
+        "type": "object"
+      },
+      "RealMoneyView": {
+        "description": "Where one person stands on the way to real money.",
+        "properties": {
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "granted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted At"
+          },
+          "granted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted By"
+          },
+          "unlocked": {
+            "title": "Unlocked",
+            "type": "boolean"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "granted",
+          "unlocked"
+        ],
+        "title": "RealMoneyView",
         "type": "object"
       },
       "RebalancePlanView": {
@@ -25649,6 +26144,7 @@
         "additionalProperties": false,
         "properties": {
           "confirmation": {
+            "default": "",
             "maxLength": 64,
             "title": "Confirmation",
             "type": "string"
@@ -25666,10 +26162,114 @@
           }
         },
         "required": [
-          "confirmation",
           "reason"
         ],
         "title": "ResumeRequest",
+        "type": "object"
+      },
+      "RetirementChoiceAnswer": {
+        "additionalProperties": false,
+        "description": "``exit``: sell the positions at the next run. ``keep``: hold them;\nthe strategy trades them no more.",
+        "properties": {
+          "choice": {
+            "enum": [
+              "exit",
+              "keep"
+            ],
+            "title": "Choice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice"
+        ],
+        "title": "RetirementChoiceAnswer",
+        "type": "object"
+      },
+      "RetirementChoiceView": {
+        "properties": {
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "asked_at": {
+            "title": "Asked At",
+            "type": "string"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exit",
+                  "keep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "title": "Portfolio Name",
+            "type": "string"
+          },
+          "reminded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminded At"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "strategy_name": {
+            "title": "Strategy Name",
+            "type": "string"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "strategy_id",
+          "strategy_name",
+          "portfolio_id",
+          "portfolio_name",
+          "tickers",
+          "asked_at",
+          "reminded_at",
+          "choice",
+          "answered_at"
+        ],
+        "title": "RetirementChoiceView",
         "type": "object"
       },
       "RetrainOutcomeView": {
@@ -26060,7 +26660,10 @@
               "intraday_order_rate": {},
               "intraday_stale_data": {},
               "liquidity": {},
-              "live_notional_caps": {},
+              "live_notional_caps": {
+                "max_day_notional": 25000.0,
+                "max_order_notional": 5000.0
+              },
               "losing_lock": {
                 "lock_days": 30,
                 "loss_window_days": 90
@@ -26100,6 +26703,7 @@
               "option_max_loss": {},
               "portfolio_vol": {},
               "price_band": {
+                "band_pct": 0.05,
                 "delayed_band_pct": 0.01,
                 "nbbo_band_pct": 0.01
               },
@@ -26683,7 +27287,10 @@
           },
           "live_notional_caps": {
             "$ref": "#/components/schemas/LiveNotionalCapsSettings",
-            "default": {}
+            "default": {
+              "max_day_notional": 25000.0,
+              "max_order_notional": 5000.0
+            }
           },
           "losing_lock": {
             "$ref": "#/components/schemas/LosingLockSettings",
@@ -26759,6 +27366,7 @@
           "price_band": {
             "$ref": "#/components/schemas/PriceBandSettings",
             "default": {
+              "band_pct": 0.05,
               "delayed_band_pct": 0.01,
               "nbbo_band_pct": 0.01
             }
@@ -26870,6 +27478,30 @@
               }
             ],
             "title": "As Of"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "title": "RunNowRequest",
@@ -27024,9 +27656,16 @@
             "type": "array"
           },
           "running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": false,
-            "title": "Running",
-            "type": "boolean"
+            "title": "Running"
           }
         },
         "required": [
@@ -27043,6 +27682,13 @@
           "action": {
             "title": "Action",
             "type": "string"
+          },
+          "live_portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/LivePortfolioRef"
+            },
+            "title": "Live Portfolios",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -28567,6 +29213,63 @@
           "opportunity_cost"
         ],
         "title": "ShortfallView",
+        "type": "object"
+      },
+      "SignOffRequest": {
+        "properties": {
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: the current quarter.",
+            "title": "Quarter"
+          }
+        },
+        "title": "SignOffRequest",
+        "type": "object"
+      },
+      "SignOffView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "title": "Quarter",
+            "type": "string"
+          },
+          "signed_off_at": {
+            "title": "Signed Off At",
+            "type": "string"
+          },
+          "signed_off_by": {
+            "title": "Signed Off By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "quarter",
+          "signed_off_by",
+          "signed_off_at",
+          "notes"
+        ],
+        "title": "SignOffView",
         "type": "object"
       },
       "SignalICRequest": {
@@ -30238,6 +30941,129 @@
         "title": "StatusChangeView",
         "type": "object"
       },
+      "StatusComponentView": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "group": {
+            "enum": [
+              "data",
+              "research",
+              "trading",
+              "notifications",
+              "assistant",
+              "platform"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "measured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured At"
+          },
+          "message": {
+            "description": "A plain sentence on what the state means. No figures.",
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "description": "The component's name for people.",
+            "title": "Name",
+            "type": "string"
+          },
+          "refreshing": {
+            "default": false,
+            "title": "Refreshing",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "up",
+              "degraded",
+              "down",
+              "off",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "group",
+          "state",
+          "message"
+        ],
+        "title": "StatusComponentView",
+        "type": "object"
+      },
+      "StatusComponentsView": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "components": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StatusComponentView"
+            },
+            "title": "Components",
+            "type": "object"
+          },
+          "overall": {
+            "enum": [
+              "up",
+              "degraded",
+              "down"
+            ],
+            "title": "Overall",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked_at",
+          "overall",
+          "components"
+        ],
+        "title": "StatusComponentsView",
+        "type": "object"
+      },
+      "StatusPageView": {
+        "description": "Where the public status page lives (``[status_board] page_url``),\nfor the console's link. ``None`` when not set.",
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "StatusPageView",
+        "type": "object"
+      },
       "StepUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -30432,6 +31258,9 @@
             "title": "Params",
             "type": "object"
           },
+          "quit_rule": {
+            "$ref": "#/components/schemas/QuitRuleView"
+          },
           "retrainable": {
             "default": false,
             "title": "Retrainable",
@@ -30486,7 +31315,8 @@
           "created_at",
           "updated_at",
           "survival_reports",
-          "status_history"
+          "status_history",
+          "quit_rule"
         ],
         "title": "StrategyDetail",
         "type": "object"
@@ -30603,6 +31433,130 @@
           "total"
         ],
         "title": "StrategyStatusCounts",
+        "type": "object"
+      },
+      "StrategyStopRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "strategy_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "reason"
+        ],
+        "title": "StrategyStopRequest",
+        "type": "object"
+      },
+      "StrategyStopView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "clear_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Reason"
+          },
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "cleared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "stopped_at": {
+            "title": "Stopped At",
+            "type": "string"
+          },
+          "stopped_by": {
+            "title": "Stopped By",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "strategy_id",
+          "user_id",
+          "reason",
+          "stopped_by",
+          "stopped_at",
+          "cleared_at",
+          "cleared_by",
+          "clear_reason",
+          "active"
+        ],
+        "title": "StrategyStopView",
         "type": "object"
       },
       "StrategySummary": {
@@ -32044,6 +32998,19 @@
       },
       "SystemSettingChange": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the change loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "description": "Why, kept in the audit log.",
             "maxLength": 500,
@@ -32065,6 +33032,19 @@
       },
       "SystemSettingReset": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the reset loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "maxLength": 500,
             "minLength": 3,
@@ -34739,6 +35719,50 @@
         "title": "TradingModeView",
         "type": "object"
       },
+      "TripLineView": {
+        "properties": {
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "tripped_at": {
+            "title": "Tripped At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "target",
+          "tripped_at"
+        ],
+        "title": "TripLineView",
+        "type": "object"
+      },
       "TunerInfo": {
         "description": "A tuner a lab request can name in ``tuner``, with the JSON Schema of\nwhat ``tuner_options`` may set for it.",
         "properties": {
@@ -35349,6 +36373,11 @@
             ],
             "title": "Origin",
             "type": "string"
+          },
+          "real_money_granted": {
+            "default": false,
+            "title": "Real Money Granted",
+            "type": "boolean"
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -39377,6 +40406,103 @@
         ]
       }
     },
+    "/api/auth/me/real-money": {
+      "get": {
+        "description": "Where you stand on the way to real money: every item still missing,\nthe admin grant last (REQ-ACCT-REG-5, REQ-ACCT-REG-20).",
+        "operationId": "getMyRealMoney",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get My Real Money",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/mfa/enrol": {
       "post": {
         "description": "A new authenticator secret (show it as a QR code of ``otpauth_uri``).\nOnly while no second factor is set up.",
@@ -42078,6 +43204,232 @@
           }
         ],
         "summary": "Set User Quotas",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/auth/users/{user_id}/real-money": {
+      "get": {
+        "description": "One person's real-money grant and what they still miss.",
+        "operationId": "getUserRealMoney",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get User Real Money",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.read"
+      },
+      "put": {
+        "description": "Allow or take back real money for one person, with a reason (fresh\nsecond factor needed, audited). Taking it back pauses their approve and\nauto follows.",
+        "operationId": "setUserRealMoney",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RealMoneyGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set User Real Money",
         "tags": [
           "auth"
         ],
@@ -45141,6 +46493,193 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/controls-review": {
+      "get": {
+        "description": "The quarter's checklist: every risk limit in force with its value and\nlast change, the halts that tripped in the quarter, the newest kill\nswitch drill, and the sign-off when there is one.",
+        "operationId": "getControlsReview",
+        "parameters": [
+          {
+            "description": "default: this quarter",
+            "in": "query",
+            "name": "quarter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d{4}-Q[1-4]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "default: this quarter",
+              "title": "Quarter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "settings.read"
+      }
+    },
+    "/api/controls-review/sign-off": {
+      "post": {
+        "description": "Record that you reviewed the quarter's controls (audited). The\nchecklist as it reads now is kept with the sign-off.",
+        "operationId": "signOffControlsReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sign Off Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/decisions": {
       "get": {
         "description": "Why a ticker did or did not trade in one of your portfolios, newest\nfirst: the step that kept it out or trimmed it (universe, rank,\nconstructor, buffer, stale price, a named risk rule, a halt).",
@@ -47157,6 +48696,316 @@
         "x-permission": "killswitch.user"
       }
     },
+    "/api/halts/strategy-stops": {
+      "get": {
+        "description": "Your strategy stops, newest first: by default only those in force.",
+        "operationId": "listStrategyStops",
+        "parameters": [
+          {
+            "description": "also resumed stops",
+            "in": "query",
+            "name": "include_cleared",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "also resumed stops",
+              "title": "Include Cleared",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StrategyStopView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Strategy Stops",
+        "tags": [
+          "halts"
+        ]
+      },
+      "post": {
+        "description": "Stop one strategy in one of your portfolios (``portfolio_id``), or in\nevery portfolio of yours that follows it. Its new orders stop there; its\nexits and the positions it holds go on. Stopping a strategy for everyone\nis the admin registry action (retire). Returns the stops, open ones\nincluded as they are.",
+        "operationId": "stopStrategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyStopRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StrategyStopView"
+                  },
+                  "title": "Response Stopstrategy",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
+    "/api/halts/strategy-stops/{stop_id}/resume": {
+      "post": {
+        "description": "Let a stopped strategy open orders again in that portfolio, with a\nreason. On a portfolio that trades real money it needs a second factor\nfrom the last few minutes (step-up), so API tokens get 403.",
+        "operationId": "resumeStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stop_id",
+            "required": true,
+            "schema": {
+              "title": "Stop Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearHaltRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyStopView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
     "/api/halts/{halt_id}": {
       "get": {
         "operationId": "getHalt",
@@ -47246,7 +49095,7 @@
     },
     "/api/halts/{halt_id}/clear": {
       "post": {
-        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called.",
+        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called. On a\nbook that trades real money it needs a second factor from the last few\nminutes (step-up), so API tokens get 403.",
         "operationId": "clearHalt",
         "parameters": [
           {
@@ -47345,7 +49194,7 @@
     },
     "/api/halts/{halt_id}/resume": {
       "post": {
-        "description": "Turn a kill switch off. ``confirmation`` must be exactly\n``RESUME TRADING``; the reason is audited. Needs a second factor from\nthe last few minutes (step-up), so API tokens get 403. A failed resume\ncheck is a 409 unless ``override_checks`` is set (audited).",
+        "description": "Turn a kill switch off; the reason is audited. When it covers a book\nthat trades real money (``real_money`` on the halt), ``confirmation``\nmust be exactly ``RESUME TRADING`` and it needs a second factor from the\nlast few minutes (step-up), so API tokens get 403. A paper-only resume\nneeds the reason only. A failed resume check is a 409 unless\n``override_checks`` is set (audited).",
         "operationId": "resumeKillSwitch",
         "parameters": [
           {
@@ -47439,7 +49288,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "killswitch.resume"
+        "x-permission": "killswitch.user"
       }
     },
     "/api/halts/{halt_id}/resume-checks": {
@@ -61729,6 +63578,215 @@
         "x-permission": "data.read"
       }
     },
+    "/api/retirement-choices": {
+      "get": {
+        "description": "Your open questions about the positions of strategies that stopped.\nThe positions are held until you answer.",
+        "operationId": "listRetirementChoices",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RetirementChoiceView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Retirement Choices",
+        "tags": [
+          "retirement-choices"
+        ]
+      }
+    },
+    "/api/retirement-choices/{choice_id}/answer": {
+      "post": {
+        "description": "``exit`` sells the positions at the next run; ``keep`` holds them.\nOne answer per question; it is logged.",
+        "operationId": "answerRetirementChoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "choice_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Choice Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetirementChoiceAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetirementChoiceView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Retirement Choice",
+        "tags": [
+          "retirement-choices"
+        ],
+        "x-permission": "portfolio.trade"
+      }
+    },
     "/api/risk/intraday": {
       "get": {
         "description": "Intraday P&L and risk snapshots of one of your portfolios for one\nday, newest first: realised and unrealised P&L from live marks, fees,\nthe drawdown from the day's high, exposure and mark freshness.",
@@ -65780,6 +67838,161 @@
         ]
       }
     },
+    "/api/status/components": {
+      "get": {
+        "description": "Each component's state (``up``, ``degraded``, ``down``, ``off`` or\n``unknown``), a plain sentence, when it was measured and its age, plus\nthe overall state. Always 200 while the app serves: a slow check is\nserved from its last reading with ``refreshing`` set, a failed one\nshows ``unknown``.",
+        "operationId": "getStatusComponents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusComponentsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Every component's coarse health, for the status page",
+        "tags": [
+          "status"
+        ],
+        "x-permission": "status.read"
+      }
+    },
+    "/api/status/page": {
+      "get": {
+        "description": "``[status_board] page_url``, for the console's Status link (null when\nnot set).",
+        "operationId": "getStatusPage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Where the public status page is",
+        "tags": [
+          "status"
+        ]
+      }
+    },
     "/api/strategies": {
       "get": {
         "operationId": "listStrategies",
@@ -66426,7 +68639,7 @@
     },
     "/api/strategies/{strategy_id}/promote": {
       "post": {
-        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter).",
+        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter). Needs a second factor from the\nlast few minutes (step-up), so API tokens get 403.",
         "operationId": "promoteStrategy",
         "parameters": [
           {
@@ -66527,7 +68740,7 @@
         "tags": [
           "strategies"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/strategies/{strategy_id}/retire": {
@@ -67383,7 +69596,7 @@
     },
     "/api/strategies/{strategy_id}/versions/{version}/swap": {
       "post": {
-        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter).",
+        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
         "operationId": "swapModelVersion",
         "parameters": [
           {
@@ -67495,7 +69708,7 @@
         "tags": [
           "model-versions"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/stream/status": {
@@ -68405,7 +70618,7 @@
     },
     "/api/studio/drafts/{draft_id}/enable": {
       "post": {
-        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters).",
+        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters). Needs a fresh second\nfactor (step-up), as a promotion does.",
         "operationId": "enableDraft",
         "parameters": [
           {
@@ -68516,7 +70729,7 @@
         "tags": [
           "studio"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/studio/drafts/{draft_id}/lab-runs": {

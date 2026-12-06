@@ -131,7 +131,7 @@ Free a little room first. SQLite and DuckDB need some space just to roll back or
    - Tick: follow [tick-failed.md](tick-failed.md). Reconcile live books first with `uv run stonks live reconcile --portfolio <id>`.
    - Backfill: `uv run stonks ingest backfill retry`, then `run`.
 
-4. Run `uv run stonks health`. It clears the operational halt once data is fresh and no run is stuck. Resume a kill switch you engaged with `uv run stonks halts resume <id> --reason "disk freed"` and the typed `RESUME TRADING`.
+4. Run `uv run stonks health`. It clears the operational halt once data is fresh and no run is stuck. Resume a kill switch you engaged with `uv run stonks halts resume <id> --reason "disk freed"` and, over real money, the typed `RESUME TRADING`.
 
 ## What not to do
 

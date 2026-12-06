@@ -131,11 +131,24 @@ schedule = [[0.10, 0.5], [0.20, 0.0]]
 # reduce_cushion = 0.10            # sell own positions below 10 % ...
 # restore_cushion = 0.20           # ... until the cushion is back at 20 %
 
+# Live caps (REQ-PORT-PRE-4, owner decision PORT1): act only on books that
+# trade real money; paper books and backtests are never touched. Amounts are
+# in the portfolio currency. A portfolio or owner limit can only tighten
+# them, and a live book opens nothing while any of the three is unset
+# (rule live_caps_required).
+[production.risk.rules.live_notional_caps]
+max_order_notional = 5000.0        # largest opening order
+max_day_notional = 25000.0         # opening notional per portfolio per day
+
+[production.risk.rules.price_band]
+band_pct = 0.05                    # a limit within 5% of the reference price
+
 # Circuit breaker (BL-28): halts new buys after a loss. On with the
 # recommended limits (comment a limit out to turn it off). A trip opens a
 # risk_halts row the owner sees and clears (`stonks halts list`,
 # `stonks halts clear ID --reason ...`). Sells and exits always pass.
 [production.risk.rules.circuit_breaker]
+max_day_loss = 0.03                # loss from the last snapshot: no new buys for the rest of the day
 max_month_loss = 0.06              # loss from the month's first snapshot
 max_week_loss = 0.04               # loss over week_sessions snapshots
 max_drawdown_halt = 0.20           # drawdown from the peak, held until cleared
@@ -152,8 +165,20 @@ cooldown = "rest_of_month"         # or "none": lift once the loss is made back
 # strategy's drawdown since promotion passes quit_multiple x its backtest
 # drawdown (or the Monte Carlo p95 when tighter).
 quit_multiple = 1.5
-auto_demote = false                # true: also move it to shadow
+# auto_demote unset (REQ-STRAT-MON-7): a strategy someone follows in auto at a
+# real-money portfolio also moves to shadow; a paper-only one only alerts.
+# auto_demote = true               # always move it to shadow
+# auto_demote = false              # never, alert only
 min_eval_days = 126                # evaluation horizon before a retire needs no override
+
+[production.fat_finger]
+# Fat-finger check (REQ-PORT-PRE-14): a manual order that opens or grows a
+# position and is worth more than equity_share of the portfolio, or more
+# than median_multiple times your median manual order (after min_history
+# orders), needs its amount typed back before it is placed.
+equity_share = 0.10
+median_multiple = 5.0
+min_history = 5
 
 [production.risk_monitor]
 # Live risk (BL-47): after each real tick, store each book's one-day VaR and
@@ -510,6 +535,15 @@ adjustment_tolerance = 0.0005      # adj_close/close drift that triggers a full 
 eodhd = 10.0
 yahoo = 2.0
 
+[ensure.vendor_budget]
+# Fetches people start (a universe ensure, a lab run with fetch missing data)
+# draw from the vendor's one daily allowance and stop short of a reserve kept
+# for the daily trading run and the backfill. No per-person share (Owner S6).
+enabled = true
+reserve_fraction = 0.1             # part of the daily limit kept back
+# reserve_calls = 5000             # a fixed reserve; wins over the fraction
+# daily_limit = 100000             # when the vendor does not name one
+
 [ensure.plans]
 # Data plan per source. The EODHD free plan keeps one year of daily bars and
 # has no intraday or bulk data, so windows are clipped with a warning. With
@@ -645,16 +679,19 @@ totp_issuer = "Stonks"
 # console under System settings, Sign-up and quotas.
 # open: anyone may create an account and use it once the email is confirmed.
 # approval: an admin approves every new account. closed: admins only.
-mode = "open"
-default_role = "viewer"            # viewer or trader; admin is refused
-disposable_email = "block"         # allow | block
+# Left unset, sign-up is open when HTTPS and email work and approval
+# otherwise; open without both always reads as approval (Owner S5).
+# mode = "open"
+default_role = "trader"            # viewer or trader; admin is refused (Owner S1)
+disposable_email = "allow"         # allow | block (Owner S7: off)
 blocked_domains = []
 allowed_domains = []               # when set, only these domains may sign up
-max_new_accounts_per_day = 50      # past it, new accounts wait for an admin
-per_ip_per_hour = 5
-per_ip_per_day = 20
-emails_per_address_per_hour = 3
-emails_per_address_per_day = 10
+# Sign-up rate limits are off (Owner S7). Set any of these to turn one on.
+# max_new_accounts_per_day = 50    # past it, new accounts wait for an admin
+# per_ip_per_hour = 5
+# per_ip_per_day = 20
+# emails_per_address_per_hour = 3
+# emails_per_address_per_day = 10
 verify_link_hours = 24.0
 reset_link_minutes = 30.0
 unverified_days = 7                # unconfirmed accounts are deleted after this
@@ -667,17 +704,18 @@ risk_version = 1
 password_screen_online = false     # also ask Have I Been Pwned (network)
 
 [accounts.quotas]
-# Per-person limits. Admins are exempt. Days are UTC. Leave a key out (or
-# set it in the console to empty) for no limit, 0 allows none.
-lab_jobs_per_day = 20
-lab_jobs_running = 2
-vendor_credits_per_day = 1000
-price_alerts_active = 50
-screen_alerts_active = 10
-assistant_messages_per_day = 100
-data_exports_per_day = 1
-portfolios_active = 5              # books not archived; each runs in the daily tick
-subscriptions_active = 20          # strategy follows that are on
+# Per-person limits, all off on a family install (Owner S6): only the
+# global vendor budget applies ([ensure.vendor_budget]). Admins are exempt
+# from any limit set here. Days are UTC. 0 allows none.
+# lab_jobs_per_day = 20
+# lab_jobs_running = 2
+# vendor_credits_per_day = 1000
+# price_alerts_active = 50
+# screen_alerts_active = 10
+# assistant_messages_per_day = 100
+# data_exports_per_day = 1
+# portfolios_active = 5              # books not archived; each runs in the daily tick
+# subscriptions_active = 20          # strategy follows that are on
 
 [golive]
 # `stonks golive check <id>` limits for a paper-trading period (shadow P&L for
@@ -805,3 +843,35 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+
+[status_board]
+# GET /api/status/components: each component's state for the public status
+# page that runs outside the app (deploy/status). It reads the route with a
+# status_probe API token from the environment, never from TOML. Every check
+# is served from its last reading after response_budget_seconds (P49).
+# page_url = "https://example.ts.net:8443/"   # the account menu links to it
+response_budget_seconds = 0.8
+refresh_seconds = 30
+freshness_refresh_seconds = 600
+backups_refresh_seconds = 900
+stale_after_seconds = 1800      # above the longest refresh plus two minutes
+response_cache_seconds = 20     # one read serves every check of one poll
+calendar = "XNYS"               # when data is late and the broker must answer
+vendor_source = "eodhd"
+backfill_stale_minutes = 5
+allowance_low_fraction = 0.1
+lake_slow_seconds = 0.5
+ingest_late_hours = 26          # trading days only (holidays and weekends left out)
+ingest_down_hours = 50
+queue_slow_minutes = 30
+queue_down_minutes = 120
+tick_late_hours = 26
+reconcile_late_hours = 26
+delivery_window_hours = 1
+delivery_pending_minutes = 10
+delivery_degraded_fraction = 0.2
+telegram_late_minutes = 3
+telegram_down_minutes = 15
+state_slow_seconds = 0.2
+backup_late_hours = 26
+backup_down_hours = 72

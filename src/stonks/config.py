@@ -41,6 +41,7 @@ from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.production.decay import DecaySettings
 from stonks.production.decisions_settings import DecisionSettings
+from stonks.production.fat_finger import FatFingerSettings
 from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.intraday_pnl_settings import IntradayPnlSettings
 from stonks.production.live.settings import LiveSettings
@@ -52,6 +53,7 @@ from stonks.quotas.settings import QuotaSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
 from stonks.signup.settings import SignupSettings
+from stonks.status_board.settings import StatusBoardConfig
 from stonks.store.audit import AuditTolerances
 from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
@@ -363,6 +365,9 @@ class ProductionConfig(BaseModel):
     # to shadow) an active strategy whose attributed drawdown passes
     # quit_multiple x its backtest drawdown.
     quit_rule: QuitRuleSettings = QuitRuleSettings()
+    # ``[production.fat_finger]`` (REQ-PORT-PRE-14): a large manual opening
+    # order needs its amount typed back.
+    fat_finger: FatFingerSettings = FatFingerSettings()
     # ``[production.risk_monitor]`` (BL-47): daily VaR and ES snapshots and
     # the violation checks after each real tick.
     risk_monitor: RiskMonitorSettings = RiskMonitorSettings()
@@ -717,6 +722,9 @@ class Settings(BaseSettings):
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
+    # ``[status_board]``: the component health behind
+    # ``GET /api/status/components``, read by the status page outside the app.
+    status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -840,6 +848,13 @@ def _overlay_env(data: dict) -> None:
         if flag is not None and flag.strip():
             backfill = data.setdefault("ingest", {}).setdefault("backfill", {})
             backfill[key] = flag.strip().lower() in ("1", "true", "yes", "on")
+
+    # Where the scheduler runs (auto | api | in_process | local). The Local PC
+    # install sets in_process from its start script: it has no local config
+    # layer, and the shipped default (auto) expects a separate scheduler.
+    scheduler_backend = os.environ.get("STONKS_SCHEDULER_BACKEND")
+    if scheduler_backend is not None and scheduler_backend.strip():
+        data.setdefault("scheduler", {})["backend"] = scheduler_backend.strip().lower()
 
     edgar_agent = os.environ.get("STONKS_EDGAR_USER_AGENT")
     if edgar_agent:

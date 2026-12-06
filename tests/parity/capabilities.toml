@@ -978,6 +978,28 @@ cli = "stonks halts clear"
 mcp = { limited = "turning a safety stop off stays with a person" }
 
 [[capability]]
+id = "halts.strategy_stops"
+domain = "risk"
+title = "Stop one strategy in your own portfolios, list and resume the stops"
+routes = [
+    "GET /api/halts/strategy-stops",
+    "POST /api/halts/strategy-stops",
+    "POST /api/halts/strategy-stops/{stop_id}/resume",
+]
+console = ["listStrategyStops", "stopStrategy", "resumeStrategy"]
+cli = { limited = "the registry's retire and shadow stop a strategy for everyone" }
+mcp = { limited = "stopping and resuming money stays with a person in the web app" }
+
+[[capability]]
+id = "controls_review"
+domain = "risk"
+title = "Quarterly controls review: the checklist and the admin sign-off"
+routes = ["GET /api/controls-review", "POST /api/controls-review/sign-off"]
+console = ["getControlsReview", "signOffControlsReview"]
+cli = { limited = "a quarterly admin review signed off in the console" }
+mcp = { limited = "a quarterly admin review signed off in the console" }
+
+[[capability]]
 id = "reconcile.reports"
 domain = "risk"
 title = "Reconciliation reports: each check of a live portfolio against its broker"
@@ -1121,6 +1143,24 @@ routes = [
 console = { limited = "machine routes for the lab worker process and its lab_worker token" }
 cli = "python -m stonks.lab.offload worker"
 mcp = { limited = "machine routes for the lab worker process and its lab_worker token" }
+
+[[capability]]
+id = "status.components"
+domain = "ops"
+title = "Every component's coarse health, read by the public status page outside the app"
+routes = ["GET /api/status/components"]
+console = { limited = "machine route for the status page and its status_probe token" }
+cli = { limited = "the status page outside the app polls it; stonks health covers the CLI" }
+mcp = { limited = "machine route for the status page and its status_probe token" }
+
+[[capability]]
+id = "status.page_link"
+domain = "ops"
+title = "Where the public status page is, for the console's link"
+routes = ["GET /api/status/page"]
+console = ["getStatusPage"]
+cli = { limited = "a console link only; the setting is [status_board] page_url" }
+mcp = { limited = "a console link only, no data behind it" }
 
 # ---- backups ---------------------------------------------------------------------------
 
@@ -1453,6 +1493,15 @@ routes = ["GET /api/auth/signups/pending", "POST /api/auth/users/{user_id}/appro
 console = ["countPendingSignups", "approveUser", "deleteUser"]
 cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
 mcp = "list_signups"
+
+[[capability]]
+id = "users.real_money"
+domain = "accounts"
+title = "Allow or take back real money for one person (admin), and see what a person still misses before real money"
+routes = ["GET /api/auth/me/real-money", "GET /api/auth/users/{user_id}/real-money", "PUT /api/auth/users/{user_id}/real-money"]
+console = "setUserRealMoney"
+cli = "stonks users real-money"
+mcp = { limited = "granting real money needs an admin with a fresh second factor" }
 
 [[capability]]
 id = "account.quotas"
@@ -2294,3 +2343,12 @@ console = [
 ]
 cli = ["stonks imports preview", "stonks imports commit", "stonks imports list", "stonks imports undo", "stonks imports presets"]
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
+
+[[capability]]
+id = "strategies.retirement_choices"
+domain = "strategies"
+title = "Decide what happens to a retired strategy's positions in your portfolios: exit or keep"
+routes = ["GET /api/retirement-choices", "POST /api/retirement-choices/{choice_id}/answer"]
+console = ["listRetirementChoices", "answerRetirementChoice"]
+cli = { limited = "the owner answers on the console Today card, reminded after 3 days" }
+mcp = { limited = "a choice about real positions stays with the owner in the console" }

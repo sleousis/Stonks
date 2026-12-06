@@ -53,3 +53,8 @@ def test_the_library_defaults_stay_permissive_for_backtests():
     assert policy.max_weight_per_ticker == 1.0
     assert not policy.rules.circuit_breaker.active
     assert policy.rules.drawdown_scaling.schedule is None
+
+
+def test_rule20_the_one_day_loss_limit_is_on_at_three_percent():
+    """REQ-PORT-RULE-20: on by default for every daily portfolio at 3%."""
+    assert _shipped().production.risk.rules.circuit_breaker.max_day_loss == 0.03

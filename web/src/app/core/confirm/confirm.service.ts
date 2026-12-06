@@ -40,10 +40,15 @@ export interface ConfirmOptions {
   typedConfirmation?: string;
   /** Show the request as an order ticket (money actions). */
   ticket?: ConfirmTicket;
+  /**
+   * Ask for a reason (kept in the audit log): the confirm stays off until
+   * one is typed. Use `confirmWithReason()` to read it back.
+   */
+  reason?: { label?: string; hint?: string };
 }
 
 export interface ConfirmRequest extends ConfirmOptions {
-  resolve: (confirmed: boolean) => void;
+  resolve: (confirmed: boolean, reason?: string) => void;
 }
 
 /**
@@ -58,14 +63,23 @@ export class ConfirmService {
   readonly request = this.current.asReadonly();
 
   confirm(options: ConfirmOptions): Promise<boolean> {
+    return this.ask(options).then((answer) => answer !== null);
+  }
+
+  /** Like `confirm()` with a reason field: the reason typed, or null when cancelled. */
+  confirmWithReason(options: ConfirmOptions): Promise<string | null> {
+    return this.ask({ ...options, reason: options.reason ?? {} });
+  }
+
+  private ask(options: ConfirmOptions): Promise<string | null> {
     // A second request cancels the first rather than stacking dialogs.
     this.current()?.resolve(false);
-    return new Promise<boolean>((resolve) => {
+    return new Promise<string | null>((resolve) => {
       this.current.set({
         ...options,
-        resolve: (confirmed) => {
+        resolve: (confirmed, reason) => {
           this.current.set(null);
-          resolve(confirmed);
+          resolve(confirmed ? (reason ?? '') : null);
         },
       });
     });

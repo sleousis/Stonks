@@ -695,6 +695,14 @@ class LiveService:
             if not report.passed:
                 failed = ", ".join(c.name for c in report.checks if c.passed is False)
                 raise ConflictError(f"the gate to {body.to_stage} did not pass: {failed}")
+            if trades_real_money(body.to_stage):
+                # REQ-ACCT-REG-5, REQ-ACCT-REG-20: the owner's account checks
+                # and the admin grant come before any real-money stage.
+                from stonks.accounts.real_money import require_real_money
+
+                require_real_money(
+                    state, portfolio.owner_id, self._ctx.settings.accounts.signup.versions
+                )
             try:
                 change_stage(
                     state,

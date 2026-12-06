@@ -26,7 +26,15 @@ interface Rule {
 const ALL: readonly Role[] = ['viewer', 'trader', 'admin'];
 const TRADERS: readonly Role[] = ['trader', 'admin'];
 const ADMINS: readonly Role[] = ['admin'];
-const ALL_SCOPES: readonly ApiScope[] = ['read', 'paper', 'trade', 'lab', 'admin', 'lab_worker'];
+const ALL_SCOPES: readonly ApiScope[] = [
+  'read',
+  'paper',
+  'trade',
+  'lab',
+  'admin',
+  'lab_worker',
+  'status_probe',
+];
 
 export const POLICY: Readonly<Record<Permission, Rule>> = {
   'data.read': { roles: ALL, scopes: ['read'] },
@@ -41,6 +49,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'notifications.manage': { roles: TRADERS, scopes: ['trade'] },
   'killswitch.global': { roles: ADMINS, scopes: ['admin'] },
   'strategy.promote': { roles: ADMINS, scopes: ['admin'] },
+  'strategy.go_live': { roles: ADMINS, scopes: ['admin'] },
   'strategy.trial': { roles: TRADERS, scopes: ['lab', 'admin'] },
   'operations.run': { roles: ADMINS, scopes: ['admin'] },
   'backups.restore': { roles: ADMINS, scopes: ['admin'] },
@@ -54,6 +63,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'orders.approve': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
   'live.manage': { roles: TRADERS, scopes: ['trade'] },
   'lab.worker': { roles: ADMINS, scopes: ['lab_worker'] },
+  'status.read': { roles: ADMINS, scopes: ['status_probe', 'admin'] },
   'settings.read': { roles: ADMINS, scopes: ['admin'] },
   'settings.manage': { roles: ADMINS, scopes: ['admin'] },
   // Open sign-up: paper portfolios and notify or paper follows for every role

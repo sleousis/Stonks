@@ -13,6 +13,7 @@ from stonks.core.protocols import SurvivalReport
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
+from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH
 from tests.paper_seed import TICK_ID, days, oos, seed_shadow
 
@@ -154,7 +155,8 @@ def test_asset_classes_override_shows_in_views(services, settings, seeded):
 # ---- the API uses the same rules --------------------------------------------
 
 
-def test_api_promote_is_refused_without_golive(client, seeded):
+def test_api_promote_is_refused_without_golive(app, client, seeded):
+    allow_step_up(app)  # STRAT3: promote needs a fresh second factor
     resp = client.post(f"/api/strategies/{seeded['shadow_id']}/promote", headers=AUTH)
     assert resp.status_code == 409
     assert "go-live" in resp.json()["detail"]
@@ -163,7 +165,8 @@ def test_api_promote_is_refused_without_golive(client, seeded):
     assert detail["status_history"] == []
 
 
-def test_api_promote_passes_with_golive(client, ready_id):
+def test_api_promote_passes_with_golive(app, client, ready_id):
+    allow_step_up(app)  # STRAT3: promote needs a fresh second factor
     resp = client.post(f"/api/strategies/{ready_id}/promote", headers=AUTH)
     assert resp.status_code == 200, resp.json()
     body = resp.json()
@@ -177,3 +180,27 @@ def test_api_demotion_without_reason_is_refused(client, seeded, action):
     resp = client.post(f"/api/strategies/{seeded['active_id']}/{action}", headers=AUTH)
     assert resp.status_code == 422
     assert "reason" in resp.json()["detail"]
+
+
+# ---- REQ-STRAT-MON-7: the strategy page states auto-demote ---------------------------
+
+
+def test_mon7_the_detail_states_the_quit_limit_and_auto_demote(services, ready_id):
+    quit = services.strategies.get(ready_id).quit_rule
+    assert quit.quit_multiple == 1.5
+    assert quit.auto_demote_setting == "real_money"
+    assert quit.followed_with_real_money is False
+    assert quit.auto_demote is False  # paper only: a breach alerts
+    with SqliteState(services.strategies._ctx.settings.state.path) as state:
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
+            " VALUES ('pf_ibkr', 'usr_owner', 'IBKR', 'broker', 'EUR', 'x')"
+        )
+        state.execute(
+            "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
+            " risk_overrides_json, created_at, updated_at)"
+            " VALUES ('sub_live', 'usr_owner', ?, 'pf_ibkr', 'auto', 1.0, '{}', 'x', 'x')",
+            [ready_id],
+        )
+    quit = services.strategies.get(ready_id).quit_rule
+    assert quit.followed_with_real_money is True and quit.auto_demote is True

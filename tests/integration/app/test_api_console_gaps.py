@@ -37,6 +37,9 @@ def _wait(client: TestClient, job_id: str, timeout: float = 120) -> dict:
 
 
 def test_refused_promotion_lists_the_failing_checks(client, seeded):
+    from tests.integration.app.stepup import allow_step_up
+
+    allow_step_up(client.app)  # STRAT3: promote needs a fresh second factor
     resp = client.post(f"/api/strategies/{seeded['shadow_id']}/promote", headers=AUTH)
     assert resp.status_code == 409
     body = resp.json()

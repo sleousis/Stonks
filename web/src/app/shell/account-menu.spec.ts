@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { HealthService } from '../api/health.service';
 import type { MeView } from '../api/models';
 import { type Permission, allowed } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
@@ -17,10 +18,17 @@ describe('AccountMenu', () => {
     can: (p: Permission) => allowed(me(), p),
   };
 
+  let statusUrl: string | null = null;
+  const health = { statusPage: () => Promise.resolve({ url: statusUrl }) };
+
   function render(user: MeView | null) {
     me.set(user);
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: SessionService, useValue: session }],
+      providers: [
+        provideRouter([]),
+        { provide: SessionService, useValue: session },
+        { provide: HealthService, useValue: health },
+      ],
     });
     const fixture = TestBed.createComponent(AccountMenu);
     fixture.detectChanges();
@@ -33,6 +41,28 @@ describe('AccountMenu', () => {
     fixture.detectChanges();
     return el;
   }
+
+  it('links the public status page in a new tab when one is set', async () => {
+    statusUrl = 'https://status.example.net:8443/';
+    const fixture = render(TRADER);
+    const el = open(fixture);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const link = el.querySelector<HTMLAnchorElement>('a.status-link')!;
+    expect(link.getAttribute('href')).toBe('https://status.example.net:8443/');
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toContain('noopener');
+    statusUrl = null;
+  });
+
+  it('shows no status link when none is set', async () => {
+    statusUrl = null;
+    const fixture = render(TRADER);
+    const el = open(fixture);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('a.status-link')).toBeNull();
+  });
 
   it('makes initials from the name', () => {
     expect(initials('Ada Admin')).toBe('AA');

@@ -156,4 +156,32 @@ describe('ConfirmDialog', () => {
     el.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
     await expect(answer).resolves.toBe(false);
   });
+
+  it('asks for a reason and gives it back with the answer', async () => {
+    const { fixture, confirm, el, button } = await setup();
+    const answer = confirm.confirmWithReason({
+      title: 'Resume x?',
+      message: 'm',
+      confirmLabel: 'Resume',
+      reason: { label: 'Reason' },
+    });
+    await fixture.whenStable();
+    const box = el.querySelector<HTMLTextAreaElement>('#confirm-reason')!;
+    expect(box).not.toBeNull();
+    expect(button('Resume').disabled).toBe(true);
+    box.value = '  Checked the fills ';
+    box.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(button('Resume').disabled).toBe(false);
+    button('Resume').click();
+    await expect(answer).resolves.toBe('Checked the fills');
+  });
+
+  it('gives null back when a reason ticket is cancelled', async () => {
+    const { fixture, confirm, button } = await setup();
+    const answer = confirm.confirmWithReason({ title: 't', message: 'm', confirmLabel: 'Go' });
+    await fixture.whenStable();
+    button('Cancel').click();
+    await expect(answer).resolves.toBeNull();
+  });
 });

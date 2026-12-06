@@ -17,6 +17,7 @@ from stonks.api.routers import (
     catalog,
     charts,
     connections,
+    controls_review,
     decisions,
     demo,
     execution,
@@ -47,6 +48,7 @@ from stonks.api.routers import (
     portfolios,
     price_alerts,
     reconcile,
+    retirement_choices,
     risk,
     schedule,
     screen_alerts,
@@ -57,6 +59,7 @@ from stonks.api.routers import (
     starter,
     statement_imports,
     statements,
+    status,
     strategies,
     stream,
     studio,
@@ -87,6 +90,7 @@ API_ROUTERS: list[APIRouter] = [
     tickets.router,
     execution.router,
     manual_orders.router,
+    retirement_choices.router,
     ticks.router,
     lab.router,
     lab_worker.router,
@@ -97,6 +101,7 @@ API_ROUTERS: list[APIRouter] = [
     sources.router,
     risk.router,
     halts.router,
+    controls_review.router,
     reconcile.router,
     shadow.router,
     pnl.router,
@@ -135,10 +140,11 @@ API_ROUTERS: list[APIRouter] = [
     starter.router,
     stream.router,
     system_settings.router,
+    status.page_router,
 ]
 
 #: Routers that always need a principal, even for reads on loopback.
-TOKEN_ROUTERS: list[APIRouter] = [auth.router, account.router]
+TOKEN_ROUTERS: list[APIRouter] = [auth.router, status.router, account.router]
 
 #: Routers that run their own auth dependency instead of :func:`authorize`
 #: (the job event stream also accepts a job-scoped ``?token=``).

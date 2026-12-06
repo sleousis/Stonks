@@ -130,6 +130,9 @@ class _Eligibility:
 class EtoroBroker:
     """Trades one eToro account (demo or real) for one portfolio."""
 
+    #: ``MarketOrdersOnly``: eToro rests no limit or stop order.
+    market_orders_only = True
+
     def __init__(
         self,
         account: EtoroAccount,

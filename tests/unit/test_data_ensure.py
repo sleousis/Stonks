@@ -600,3 +600,26 @@ def test_a_coarser_than_daily_interval_is_refused_with_a_warning(lake):
     )
     assert report.run_id is None and report.gaps == 0
     assert any("1w" in w for w in report.warnings)
+
+
+# ---- the global vendor budget (REQ-DATA-ENS-9, REQ-QUAL-OPEN-20) ---------------------
+
+
+def test_ensure_names_its_cost_and_is_refused_only_past_the_global_budget(lake):
+    from stonks.ingest.ensure_settings import VendorBudgetSettings
+    from stonks.ingest.sources.base import ApiUsage
+    from stonks.ingest.vendor_budget import VendorBudget, VendorBudgetExhausted
+
+    source = _source("A.US", "B.US")
+    used = {"n": 0}
+    budget = VendorBudget(
+        lambda: ApiUsage(used_today=used["n"], daily_limit=100), VendorBudgetSettings()
+    )
+    ensurer = DataEnsurer(lake, source, EnsureSettings(), today=TODAY, budget=budget)
+    used["n"] = 89  # room = 100 - 10 reserve - 89 = 1, two gaps needed
+    with pytest.raises(VendorBudgetExhausted):
+        ensurer.ensure(["A.US", "B.US"], date(2024, 1, 1), date(2024, 6, 28))
+    assert source.price_calls == []
+    used["n"] = 10
+    report = ensurer.ensure(["A.US", "B.US"], date(2024, 1, 1), date(2024, 6, 28))
+    assert report.estimated_calls == 2 and report.tickers_fetched == 2

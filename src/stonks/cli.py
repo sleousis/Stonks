@@ -1491,7 +1491,7 @@ def users_list() -> None:
     )
     people = _users_call(lambda: svc.list_users(cli))
     table = Table(title="Users")
-    for col in ("id", "email", "name", "role", "status", "2FA"):
+    for col in ("id", "email", "name", "role", "status", "2FA", "real money"):
         table.add_column(col)
     for info in people:
         u = info.user
@@ -1502,8 +1502,42 @@ def users_list() -> None:
             u.role.value,
             u.status,
             "yes" if info.mfa_enrolled else "no",
+            "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+
+
+@users_app.command("real-money")
+def users_real_money(
+    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    grant: bool = typer.Option(
+        ..., "--grant/--revoke", help="allow real money for this person, or take it back"
+    ),
+    reason: str = typer.Option(..., "--reason", help="why (kept in the audit log)"),
+) -> None:
+    """Allow or take back real money for one person (REQ-ACCT-REG-20). The
+    person still needs a confirmed email, an authenticator and the accepted
+    terms. Taking it back pauses their approve and auto follows."""
+    from stonks.accounts import NotFound, UserRepository
+    from stonks.accounts.real_money import real_money_status, set_real_money_grant
+    from stonks.accounts.users import normalize_email
+    from stonks.app.errors import NotFoundError
+
+    settings = _settings()
+
+    def run() -> Any:
+        with SqliteState(settings.state.path) as state:
+            try:
+                user = UserRepository(state).get_by_email(normalize_email(email))
+            except NotFound:
+                raise NotFoundError("no user with that email") from None
+            set_real_money_grant(state, user.id, grant, actor="service:cli", reason=reason)
+            return real_money_status(state, user.id, settings.accounts.signup.versions)
+
+    status = _users_call(run)
+    console.print(f"real money {'allowed' if status.granted else 'not allowed'} for {email}")
+    for blocker in status.blockers:
+        console.print(f"  still missing: {blocker}")
 
 
 def _signup_service(settings: Settings) -> Any:
@@ -1584,8 +1618,10 @@ def users_delete(
     yes: bool = typer.Option(False, "--yes", help="confirm: this can't be undone"),
 ) -> None:
     """Delete an account. One that never signed in and still waits is
-    removed; any other has its personal data erased (the row stays without
-    it). Refused for the last admin and for live portfolios."""
+    removed; any other is disabled first (``stonks users disable``) and then
+    has its personal data erased (the row stays without it; orders, fills,
+    the feed and the audit log stay without a name). Refused for the last
+    admin and for live portfolios."""
     if not yes:
         console.print("[red]error:[/red] deleting an account can't be undone; add --yes")
         raise typer.Exit(1)
@@ -2502,8 +2538,8 @@ def halts_resume(
         False, "--override-checks", help="resume although a resume check failed (audited)"
     ),
 ) -> None:
-    """Turn a kill switch off. Shows the resume checks, then asks you to
-    type RESUME TRADING."""
+    """Turn a kill switch off. Shows the resume checks; when the switch covers
+    a book that trades real money, asks you to type RESUME TRADING."""
     from stonks.app.halts import RESUME_PHRASE, ResumeRequest
 
     context, service = _halt_service()
@@ -2516,7 +2552,11 @@ def halts_resume(
     if not checks.passed and not override_checks:
         console.print("[red]resume checks failed[/red]: fix them or pass --override-checks")
         raise typer.Exit(code=1)
-    typed = typer.prompt(f"Type {RESUME_PHRASE} to resume trading")
+    # PORT3: only a switch over a book that trades real money asks the typed
+    # words; a paper-only resume needs the reason alone.
+    typed = ""
+    if _halt_call(lambda: service.get(who, halt_id)).real_money:
+        typed = typer.prompt(f"Type {RESUME_PHRASE} to resume real-money trading")
     body = ResumeRequest(confirmation=typed, reason=reason, override_checks=override_checks)
     view = _halt_call(lambda: service.resume_kill(who, halt_id, body))
     console.print(f"[green]trading resumed[/green]: halt #{view.id} cleared")
