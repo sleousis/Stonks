@@ -4,6 +4,7 @@ trading holds pending ones until it is resumed (REQ-UX-SAFE-4)."""
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timedelta
 
 import pytest
@@ -169,12 +170,10 @@ def test_resume_gives_held_drafts_back_their_time(state, lake, owner, portfolio_
     draft, _ = create_draft(state, lake, _req(owner, portfolio_id), env, now=NOW)
     stopped = NOW + timedelta(minutes=30)
     halt = _kill(state, owner, portfolio_id, "user", stopped)
-    state.execute(
-        "UPDATE risk_halts SET tripped_at = ? WHERE id = ?",
-        [stopped.isoformat(timespec="seconds"), halt.id],
-    )
     resumed = NOW + timedelta(hours=5)
     cleared = clear_halt(state, halt.id, actor=f"user:{owner}", reason="ok")
+    # halt rows are append-only: say when it stopped on the copy instead
+    cleared = dataclasses.replace(cleared, tripped_at=stopped.isoformat(timespec="seconds"))
     assert release_held_drafts(state, cleared, now=resumed) == 1
     back = list_drafts(state, owner, now=resumed)[0]
     assert back.status == "pending"
