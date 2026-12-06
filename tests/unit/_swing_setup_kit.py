@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from stonks.strategies.examples._swing_presets import preset_values
 from stonks.strategies.examples._swing_setups import (
     instantiate,
     scan_plans,
@@ -52,6 +53,8 @@ def classic_params(**over: Any) -> dict[str, Any]:
     out = playbook_params()
     out.update(LEGACY_OVERRIDES)
     out.update(setups_classic_values())
+    out.update(preset_values("classic"))
+    out["rule_preset"] = "classic"
     out.update(over)
     return out
 

@@ -15,7 +15,7 @@ from stonks.strategies.examples._swing_setups._replay import (
     settle_point,
     watch_status,
 )
-from stonks.strategies.examples._swing_types import Bars, GateDecision, Plan
+from stonks.strategies.examples._swing_types import Bars, GateDecision, Outcome, Plan
 from stonks.strategies.examples.investments_swing import InvestmentsSwing
 
 from ._swing_setup_kit import (
@@ -34,6 +34,12 @@ def _cut(bars: Bars, end: int) -> Bars:
     return Bars(
         *(getattr(bars, k)[:end] for k in ("stamps", "open", "high", "low", "close", "volume"))
     )
+
+
+def _run(bars: Bars, plans, end: int, gate, params) -> Outcome:
+    """Replay the first ``end`` bars from bar 290."""
+    sub = _cut(bars, end)
+    return replay_plans(sub, Bank(sub), plans[:end], gate, no_exits(end), 290, params)
 
 
 def test_settle_point_matches_the_classic_one():
@@ -93,13 +99,13 @@ def test_skip_does_not_occupy_but_a_block_does():
     def skip_first(i, plan):
         return GateDecision(0.0, occupy=i != 300)
 
-    out = replay_plans(bars, Bank(bars), plans[:302], skip_first, no_exits(302), 290, p)
+    out = _run(bars, plans, 302, skip_first, p)
     assert out.action == "enter" and out.held.bar == 301
 
     def block_first(i, plan):
         return GateDecision(0.0, occupy=True)
 
-    out = replay_plans(bars, Bank(bars), plans[:302], block_first, no_exits(302), 290, p)
+    out = _run(bars, plans, 302, block_first, p)
     assert out.action == "hold" and out.held.bar == 300
 
 
@@ -115,7 +121,7 @@ def test_alternate_takes_the_bar_when_the_first_is_blocked():
     def gate(i, plan):
         return GateDecision(1.0 if plan.setup == "range_breakout" else 0.0)
 
-    out = replay_plans(bars, Bank(bars), plans[:306], gate, no_exits(306), 290, playbook_params())
+    out = _run(bars, plans, 306, gate, playbook_params())
     assert out.action == "enter" and out.held.plan.setup == "range_breakout"
 
 
@@ -127,9 +133,7 @@ def test_over_maximum_entry_fill_exits_and_the_exit_bar_opens_nothing():
     plans: list[Plan | None] = [None] * len(bars)
     plans[310] = _plan(310, max_entry=101.0)
     plans[311] = _plan(311)
-    out = replay_plans(
-        bars, Bank(bars), plans[:312], allow_all, no_exits(312), 290, playbook_params()
-    )
+    out = _run(bars, plans, 312, allow_all, playbook_params())
     assert out.action == "exit" and out.reason == "over_max_entry"
     assert out.closed_this_month and out.closed_this_month[0].reason == "over_max_entry"
 
@@ -141,14 +145,12 @@ def test_adds_need_a_winning_position_and_a_fresh_retest():
     frame["high"], frame["low"] = close + 0.5, close - 0.5
     bars = bars_of(frame)
     plans: list[Plan | None] = [None] * len(bars)
-    plans[310] = _plan(310, stop=97.0, target=150.0)
+    plans[310] = _plan(310, stop=97.0, target=150.0, max_entry=101.0)
     plans[325] = _plan(325, entry=float(close[325]), stop=106.0, target=150.0, setup="pivot_retest")
     p = playbook_params(allow_adds=True)
-    out = replay_plans(bars, Bank(bars), plans[:326], allow_all, no_exits(326), 290, p)
+    out = _run(bars, plans, 326, allow_all, p)
     assert out.action == "add" and out.held.tranches == 2 and out.held.stop >= 106.0
-    out = replay_plans(
-        bars, Bank(bars), plans[:326], allow_all, no_exits(326), 290, playbook_params()
-    )
+    out = _run(bars, plans, 326, allow_all, playbook_params())
     assert out.action == "hold" and out.held.tranches == 1
 
 
@@ -177,7 +179,7 @@ def test_watch_status():
     p = playbook_params()
     bank = Bank(bars)
     assert watch_status(bars, bank, p, [None, _plan(len(bars) - 1)], None) == "confirmed"
-    assert watch_status(bars, bank, p, [_plan(300, stop=101.0)], None) == "invalidated"
+    assert watch_status(bars, bank, p, [_plan(300, stop=101.0), None], None) == "invalidated"
     assert watch_status(bars, bank, p, [None], None) in ("near_pivot", "watch")
     assert watch_status(bars, bank, p, [None], True) in ("near_pivot", "awaiting_confirmation")
     assert math.isfinite(float(bars.close[-1]))

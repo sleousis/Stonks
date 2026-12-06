@@ -58,9 +58,10 @@ def test_close_location_and_ranges():
 def test_elder_impulse_flat_is_neutral():
     flat = np.full(60, 10.0)
     assert np.nansum(np.abs(sp.elder_impulse(flat))) == 0
-    up = np.linspace(10, 30, 60) ** 1.2
-    assert sp.elder_impulse(up)[-1] == 1.0
-    assert sp.elder_impulse(up[::-1].copy())[-1] == -1.0
+    # an accelerating move keeps the MACD histogram moving with the EMA
+    t = np.linspace(0, 3, 60)
+    assert sp.elder_impulse(10 + np.exp(t))[-1] == 1.0
+    assert sp.elder_impulse(40 - np.exp(t))[-1] == -1.0
 
 
 def test_weekly_bars_use_completed_weeks_only():
