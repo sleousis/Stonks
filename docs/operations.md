@@ -548,11 +548,86 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
 1. Run a model server that speaks the OpenAI chat API with tool calls: Ollama, vLLM or a llama.cpp server. Pick a model that supports tools.
-2. Set `[assistant] base_url` and `model` in `config/default.toml`, for example `base_url = "http://127.0.0.1:11434/v1"` and `model = "llama3.1"` for Ollama.
+2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434/v1` in `.env` (or `[assistant] base_url`, or **Settings, Assistant** in the console as an admin).
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
-4. Restart `stonks serve`. `GET /api/assistant/status` shows whether it is on.
+4. `GET /api/assistant/status` shows whether it is on. A console change applies to the next message, no restart.
 
 Limits per turn, all under `[assistant]`: `max_steps` model calls (default 8), `max_tokens` per call (1024), `timeout_seconds` for the whole turn with its tool calls (120), `max_conversation_messages` sent to the model (40) and `max_tool_result_chars` of each tool result (8000).
+
+### Models and thinking
+
+Stonks ships two local models, and each person picks one per chat. Gemma 4 12B is the default. Thinking is off by default. Both can be switched at any time in the chat, and the chat keeps its choice across a reload and another device.
+
+| Id | Model | Ollama name | Thinking | Images | Training cutoff |
+|----|-------|-------------|----------|--------|-----------------|
+| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | yes | yes | 2025-01-31 |
+| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | yes | yes | none stated |
+
+The list lives in `[[assistant.models]]` in `config/default.toml`. The research loop runs only on a model with a cutoff, so it is off for Qwen.
+
+| Setting | Env | Console | Default | Effect |
+|---------|-----|---------|---------|--------|
+| `base_url` | `STONKS_ASSISTANT_BASE_URL` (or `STONKS_AI_BASE_URL`) | yes | unset | The endpoint. Unset: the assistant is off. |
+| `model` | `STONKS_ASSISTANT_MODEL` | yes | `gemma` | The default model id. |
+| `thinking` | `STONKS_ASSISTANT_THINKING` | yes | `off` | Think first unless the chat says otherwise. |
+| `max_tokens` | `STONKS_ASSISTANT_MAX_TOKENS` | yes | 1024 | Answer tokens per model call. |
+| `thinking_max_tokens` | | | 4096 | The reasoning budget, added to `max_tokens` when thinking is on. |
+| `think_timeout_seconds` | | yes | 60 | Longest a model thinks in one call. |
+| `thinking_allowed` | | yes | true | Off: no chat may think. |
+| `lock_to_default` | | yes | false | Every chat on the default model. |
+| `research.model_cutoff` | `STONKS_ASSISTANT_MODEL_CUTOFF` | yes | unset | Overrides the default model's cutoff. |
+
+Env beats TOML, and a console override beats both. Console changes are admin only, need a reason and land in the audit log.
+
+How thinking is switched: Ollama's OpenAI-compatible route takes `reasoning_effort`. Stonks sends `"none"` when thinking is off and `"medium"` when it is on, on every call to a model that can think. Ollama 0.40 ignores a `think` field on `/v1/chat/completions`, so it is not used. Checked on 2026-12-06: Qwen3.5 9B thinks by default and stops with `"none"`.
+
+The thinking comes back apart from the answer (`reasoning` from Ollama, `reasoning_content` from vLLM and llama.cpp). The chat stream sends it as `thinking` events, it is never stored as the answer, and each turn records how long and how much the model thought. The rules:
+
+- Past the reasoning budget or `think_timeout_seconds`, the reasoning stops and the same turn asks for the answer without thinking. The chat says "Thinking stopped at the 60 s limit".
+- **Answer now** (`POST /api/assistant/conversations/{id}/answer-now`) does the same at once.
+- An empty answer is asked for once more without thinking. If that is empty too, the chat says "The model gave no answer" with Retry. There is never an empty bubble.
+
+### Model switching
+
+Only one model fits a 10 GB GPU. A chat that picks the other model makes the server unload one and load the other, which takes about 9 s. The model slot does this work, one step at a time, and every chat sees each step.
+
+```mermaid
+flowchart LR
+  W[Waiting] --> U[Unloading]
+  U --> L[Loading]
+  L --> H[Warming up]
+  H --> R[Ready]
+  W --> F[Failed]
+  U --> F
+  L --> F
+  H --> F
+  W --> C[Cancelled]
+  L --> C
+```
+
+- A switch is a record with an id and the time of each phase. `POST /api/assistant/model/switches` starts one, `GET /api/assistant/model/switches/{id}` reads it, `GET /api/assistant/model/events` streams every phase to every open chat.
+- A message on another model waits for its switch and streams `model_switch` events first. If the switch fails, the turn ends with `done.unsent = true`: the message was not stored, so the chat puts it back in the composer.
+- Turns from everyone share one first-in, first-out queue. A switch waits for running answers to end. A waiting turn gets `model_wait` events with its place and the wait estimate.
+- "Usually about N s" is the median of the last 10 loads of that model. Before 3 loads the chat says the first loads can take up to a minute. Past twice the estimate (at least 30 s) it says "Taking longer than usual".
+- Cancel (`.../cancel`) stops a load within 2 s. If the old model was already unloaded, it loads back.
+
+Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, load 90 s, warm-up 30 s. What happens when something goes wrong:
+
+| Case | What the person sees | What the slot does |
+|------|---------------------|--------------------|
+| Server not answering | "The model server is not answering. Retrying in 15 s" | Nothing is unloaded. Retries after 5, 15, 30 and 60 s, for 10 minutes. |
+| Server answers but cannot list or load | "The model server is stuck. Your admin has been told" | Admins get one alert. No more loads until `/api/ps` answers. |
+| Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
+| Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
+| Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
+| 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
+| Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
+| Two models loaded | Health: "Two models are loaded" | Unloads the extra one. Check `OLLAMA_MAX_LOADED_MODELS=1`. |
+| Server restarts mid-answer | "The model server restarted during this answer" | The words so far stay. Nothing is resent. |
+| Stonks restarts mid-switch | "The switch was interrupted by a restart" | Reads what is loaded after startup. |
+
+Admins see the model block in `GET /api/assistant/model` (loaded model, GPU share, Ollama version, load times, switches and failures in 24 hours) and act with `POST /api/assistant/model/admin`: load the default, unload all, lock or unlock every chat to the default, clear failed loads. Each action needs a reason and is audited. `GET /metrics` adds `stonks_assistant_model_switches_total`, `stonks_assistant_model_load_seconds` and the queue wait. The slot leaves any server that is not Ollama alone (`[assistant.slot] mode = "auto"`), and `mode = "off"` turns it off.
 
 Read tools run at once, and so do research writes (strategy drafts, lab jobs, price alerts). Any other tool that changes something waits: the chat shows what it will do, and runs it only when the person approves. Actions that need a fresh second factor stay in the web app. Conversations and every turn (model, prompt version, tool calls, drafts) are stored per person in the state database.
 

@@ -9,10 +9,19 @@ text, the tool calls it asked for and the token usage.
 (``POST {base_url}/chat/completions`` with ``stream: true``) that Ollama,
 vLLM and llama.cpp servers all serve. The API key is optional, comes from
 the environment only, and is scrubbed from every error.
+
+Thinking: a model built with ``supports_thinking`` sends
+``reasoning_effort`` on every request, ``"none"`` when thinking is off and
+``"medium"`` when it is on (Ollama's documented OpenAI-compatible switch;
+a boolean model such as Qwen3.5 maps any effort to on and ``"none"`` to
+off). The thinking text streams back apart from the answer, as
+:class:`ThinkingDelta` chunks and :attr:`ModelTurn.reasoning`, and never
+counts as the answer.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Sequence
@@ -64,10 +73,24 @@ class ModelTurn:
     finish_reason: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    #: The model's thinking, kept apart from ``text`` (empty when off).
+    reasoning: str = ""
 
 
-#: What :meth:`ChatModel.stream` yields: text deltas, then one turn.
-ModelChunk = str | ModelTurn
+@dataclass(frozen=True)
+class ThinkingDelta:
+    """A piece of the model's thinking: shown apart, never the answer."""
+
+    text: str
+
+
+#: What :meth:`ChatModel.stream` yields: answer deltas (``str``) and
+#: thinking deltas, then one turn.
+ModelChunk = str | ThinkingDelta | ModelTurn
+
+#: ``reasoning_effort`` values sent for thinking on and off.
+EFFORT_ON = "medium"
+EFFORT_OFF = "none"
 
 
 class ChatModel(ABC):
@@ -75,6 +98,10 @@ class ChatModel(ABC):
 
     #: The model name, shown in the status route.
     name: str = "model"
+    #: Think before answering. Ignored unless ``supports_thinking``.
+    thinking: bool = False
+    #: The endpoint can switch this model's thinking on and off.
+    supports_thinking: bool = False
 
     @abstractmethod
     def stream(
@@ -92,6 +119,14 @@ class ChatModel(ABC):
         health report's "assistant model offline", P49). A model with no
         endpoint is always up."""
         return
+
+    def with_thinking(self, on: bool) -> ChatModel:
+        """This model with thinking turned on or off for the next calls (the
+        loop asks for the answer without thinking after a thinking limit,
+        CHAT-THINK-4 and -6). The copy shares the endpoint and state."""
+        clone = copy.copy(self)
+        clone.thinking = on
+        return clone
 
 
 #: Longest wait for the endpoint's model list in :meth:`ping`.
@@ -149,6 +184,7 @@ class _Accumulator:
 
     def __init__(self) -> None:
         self.text: list[str] = []
+        self.reasoning: list[str] = []
         self.calls: dict[int, dict[str, Any]] = {}
         self.finish_reason: str | None = None
         self.prompt_tokens: int | None = None
@@ -189,7 +225,13 @@ class _Accumulator:
             finish_reason=self.finish_reason,
             prompt_tokens=self.prompt_tokens,
             completion_tokens=self.completion_tokens,
+            reasoning="".join(self.reasoning),
         )
+
+
+#: Fields a server may put the thinking in: Ollama ``reasoning``, vLLM and
+#: llama.cpp ``reasoning_content``.
+_REASONING_KEYS = ("reasoning", "reasoning_content")
 
 
 class OpenAICompatibleModel(ChatModel):
@@ -203,9 +245,13 @@ class OpenAICompatibleModel(ChatModel):
         api_key: str | None = None,
         timeout: float = 120.0,
         transport: httpx2.AsyncBaseTransport | None = None,
+        thinking: bool = False,
+        supports_thinking: bool = False,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.name = model
+        self.thinking = thinking
+        self.supports_thinking = supports_thinking
         self._api_key = api_key or None
         self._timeout = timeout
         self._transport = transport
@@ -253,6 +299,8 @@ class OpenAICompatibleModel(ChatModel):
             "max_tokens": max_tokens,
             "temperature": temperature,
         }
+        if self.supports_thinking:
+            body["reasoning_effort"] = EFFORT_ON if self.thinking else EFFORT_OFF
         if tools:
             body["tools"] = to_openai_tools(tools)
         headers = {"Accept": "text/event-stream"}
@@ -302,15 +350,21 @@ class OpenAICompatibleModel(ChatModel):
         yield acc.turn()
 
     @staticmethod
-    def _apply(acc: _Accumulator, data: Any, *, message_key: str) -> list[str]:
+    def _apply(acc: _Accumulator, data: Any, *, message_key: str) -> list[str | ThinkingDelta]:
         if not isinstance(data, dict):
             raise ValueError("expected a JSON object")
         if "error" in data and not data.get("choices"):
             raise ValueError(str(data["error"])[:_MAX_ERROR])
         acc.usage(data.get("usage"))
-        out: list[str] = []
+        out: list[str | ThinkingDelta] = []
         for choice in data.get("choices") or []:
             part = choice.get(message_key) or {}
+            for key in _REASONING_KEYS:
+                thought = part.get(key)
+                if isinstance(thought, str) and thought:
+                    acc.reasoning.append(thought)
+                    out.append(ThinkingDelta(thought))
+                    break
             text = part.get("content")
             if text:
                 acc.text.append(text)
