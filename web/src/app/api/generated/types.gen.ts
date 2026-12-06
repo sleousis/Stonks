@@ -15028,7 +15028,7 @@ export type ScheduleView = {
     /**
      * Running
      */
-    running?: boolean;
+    running?: boolean | null;
 };
 
 /**
