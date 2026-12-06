@@ -7,10 +7,11 @@ name: E2E
 # - "console" builds web/ once and uploads web/dist. Every shard downloads it.
 # - "e2e-shard" runs the journeys in parallel shards. tools/ci_shards.py
 #   splits tests/e2e/test_*.py by file, deterministically, and every file
-#   lands in exactly one shard. Inside a shard, pytest-xdist runs 3 workers
-#   (--dist loadfile keeps a file's journeys on one worker); each worker
-#   starts its own stack. Each shard uploads its junit XML, and its
-#   Playwright traces, axe reports and server logs when it fails.
+#   lands in exactly one shard. Inside a shard, pytest-xdist runs 3 workers,
+#   each on its own stack. --dist loadgroup keeps a file's journeys for one
+#   viewport together, in order, on one worker (tests/e2e/conftest.py).
+#   Each shard uploads its junit XML, and its Playwright traces, axe
+#   reports and server logs when it fails.
 # - "e2e" is the one check to require: it fails when any shard failed,
 #   whatever the shard count, and passes when the journeys were skipped for
 #   a docs-only change. Keep the shard list below and E2E_SHARDS in step.
@@ -131,7 +132,7 @@ jobs:
           mapfile -t files < <(uv run python -m tools.ci_shards "${{ matrix.shard }}" "$E2E_SHARDS" tests/e2e)
           [ "${#files[@]}" -gt 0 ]
           echo "shard ${{ matrix.shard }} of $E2E_SHARDS: ${files[*]}"
-          uv run pytest -m e2e -q --browser chromium -n "$E2E_WORKERS" --dist loadfile \
+          uv run pytest -m e2e -q --browser chromium -n "$E2E_WORKERS" --dist loadgroup \
             --junitxml="junit-e2e-${{ matrix.shard }}.xml" "${files[@]}"
 
       - name: Upload the shard's junit report

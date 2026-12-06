@@ -28,7 +28,7 @@ uv run pytest -m e2e tests/e2e
 
 Add `--headed` to watch the browser, or `--slowmo 300` to slow it down. Run one journey with `-k`, for example `-k "kill_switch and phone"`.
 
-To run the journeys in parallel, add `-n 2 --dist loadfile`. Each xdist worker builds its own stack: its own temp folder, stores, seeded people and free port. `--dist loadfile` keeps the journeys of one file on one worker, in order. Keep each worker count low on a small machine: every worker runs a server and a browser.
+To run the journeys in parallel, add `-n 2 --dist loadgroup`. Each xdist worker builds its own stack: its own temp folder, stores, seeded people and free port. `tests/e2e/conftest.py` puts each journey in the group `<file>::<viewport>`, and `--dist loadgroup` runs a group on one worker, in order. So a file's desktop and phone journeys may run on different stacks: never let one viewport rely on state the other left. Keep each worker count low on a small machine: every worker runs a server and a browser.
 
 ## What the suite starts
 
@@ -178,7 +178,7 @@ The long run prints one line, for example `62 sessions, 62 ticks, 61 orders, 61 
 
 ## In CI
 
-`.github/workflows/e2e.yml` builds the console once in the job `console` and uploads `web/dist`. It then runs the journeys in 4 parallel shards. Each shard downloads the built console, caches the Playwright browsers and runs its share of the files headless in Chromium with 3 xdist workers (`-n 3 --dist loadfile`), each worker on its own stack. Each shard uploads its junit report as `junit-e2e-N`. When a shard fails it also uploads its `test-results/` as `e2e-results-shard-N`.
+`.github/workflows/e2e.yml` builds the console once in the job `console` and uploads `web/dist`. It then runs the journeys in 4 parallel shards. Each shard downloads the built console, caches the Playwright browsers and runs its share of the files headless in Chromium with 3 xdist workers (`-n 3 --dist loadgroup`), each worker on its own stack. Each shard uploads its junit report as `junit-e2e-N`. When a shard fails it also uploads its `test-results/` as `e2e-results-shard-N`.
 
 `tools/ci_shards.py` makes the split, the same one the unit shards use. It works by file and is deterministic: it balances the files by their measured time in `tools/test_durations.json`, longest first. A new `tests/e2e/test_*.py` file joins a shard on its own, with no list to edit. So keep each journey file self-contained: never rely on state another file left on the stack. See a shard's files with:
 
