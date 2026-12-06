@@ -66,6 +66,17 @@ class Permission(StrEnum):
     #: Change or reset one of them. Risk limits guard real money, so it
     #: needs a fresh second factor like a restore.
     SETTINGS_MANAGE = "settings.manage"
+    #: Open and rename simulated portfolios, and follow strategies in notify
+    #: or paper mode on them. No money moves, so every role may (open
+    #: sign-up: a new viewer paper trades). The services still need
+    #: ``portfolio.trade`` for approve and auto and for broker portfolios.
+    PAPER_MANAGE = "paper.manage"
+    #: Your own account: read and accept the terms and notices.
+    ACCOUNT_SELF = "account.self"
+    #: Export your own data (a fresh second factor to start one).
+    ACCOUNT_EXPORT = "account.export"
+    #: Delete your own account (typed phrase plus a fresh second factor).
+    ACCOUNT_DELETE = "account.delete"
 
 
 @dataclass(frozen=True)
@@ -117,6 +128,12 @@ POLICY: dict[Permission, Rule] = {
     Permission.STATUS_READ: Rule(_ADMINS, frozenset({ApiScope.STATUS_PROBE, ApiScope.ADMIN})),
     Permission.SETTINGS_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.SETTINGS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.PAPER_MANAGE: Rule(_ALL, frozenset({ApiScope.PAPER, ApiScope.TRADE})),
+    Permission.ACCOUNT_SELF: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
+    Permission.ACCOUNT_EXPORT: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
+    Permission.ACCOUNT_DELETE: Rule(
+        _ALL, frozenset({ApiScope.READ}), step_up=True, session_only=True
+    ),
 }
 
 

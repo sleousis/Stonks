@@ -190,6 +190,9 @@ class PriceAlertService:
 
     def create(self, principal: Principal, body: PriceAlertCreate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
+        from stonks.quotas.service import quotas_for
+
+        quotas_for(self._ctx).check(principal.user_id, "price_alerts_active")
         now = iso_now()
         rid = f"pal_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():

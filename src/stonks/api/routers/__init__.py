@@ -6,6 +6,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from stonks.api.routers import (
+    account,
     alerts,
     assistant,
     auth,
@@ -139,7 +140,7 @@ API_ROUTERS: list[APIRouter] = [
 ]
 
 #: Routers that always need a principal, even for reads on loopback.
-TOKEN_ROUTERS: list[APIRouter] = [auth.router, status.router]
+TOKEN_ROUTERS: list[APIRouter] = [auth.router, status.router, account.router]
 
 #: Routers that run their own auth dependency instead of :func:`authorize`
 #: (the job event stream also accepts a job-scoped ``?token=``).

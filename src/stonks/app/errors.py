@@ -27,6 +27,19 @@ class ValidationError(AppError):
     code = "invalid_request"
 
 
+class FieldError(ValidationError):
+    """One input field is wrong, with a stable machine ``code`` per field
+    (HTTP 422, problem details ``errors: [{field, code, message}]``)."""
+
+    def __init__(self, field: str, code: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.code = code  # type: ignore[misc]  # instance code per field
+
+    def problem_extensions(self) -> dict[str, object]:
+        return {"errors": [{"field": self.field, "code": self.code, "message": str(self)}]}
+
+
 class ConflictError(AppError):
     title = "Conflict"
     code = "conflict"

@@ -218,7 +218,8 @@ def _routes(text: str, start: int, base: Path) -> list[Route]:
 
 def _route_file(file: Path) -> list[Route]:
     text = _COMMENT.sub("", file.read_text(encoding="utf-8"))
-    marker = re.search(r"(=|default)\s*\[", text)
+    # `= [`, `default [` or a wrapper call like `= withConsent([`.
+    marker = re.search(r"(=|default)\s*(?:\w+\(\s*)?\[", text)
     assert marker is not None, file
     return _routes(text, marker.end() - 1, file.parent)
 

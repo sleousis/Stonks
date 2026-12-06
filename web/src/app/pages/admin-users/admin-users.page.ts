@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
 
 import type { Role, UserView } from '../../api/models';
 import { UsersService } from '../../api/users.service';
@@ -21,13 +22,20 @@ import { formatAgo } from '../../core/format/format';
 import { type ToastAction, ToastService } from '../../core/notify/toast.service';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { PageHeader } from '../../shared/ui/page-header';
+import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { Sheet } from '../../shared/ui/sheet';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { PendingSignups } from '../../shell/pending-signups';
+import { SignupsView } from './signups-view';
 
 /** The roles, each with its line from docs/design/vocabulary.md (Roles). */
 export const ROLES: readonly { value: Role; label: string; help: string }[] = [
-  { value: 'viewer', label: 'Viewer', help: 'Sees everything, changes nothing.' },
+  {
+    value: 'viewer',
+    label: 'Viewer',
+    help: 'Sees everything and runs paper portfolios. No real money.',
+  },
   {
     value: 'trader',
     label: 'Trader',
@@ -60,6 +68,8 @@ export function roleLine(help: string): string {
     ErrorState,
     Sheet,
     CopyButton,
+    PageTabs,
+    SignupsView,
   ],
   templateUrl: './admin-users.page.html',
   styleUrl: './admin-users.page.scss',
@@ -75,6 +85,30 @@ export class AdminUsersPage {
 
   /** `?add=1` (Add person in the command palette) opens the form. */
   readonly add = input<string | undefined>();
+  /** `?view=signups` opens New sign-ups (the nav count and the palette link there). */
+  readonly view = input<string | undefined>();
+
+  private readonly router = inject(Router);
+  private readonly pending = inject(PendingSignups);
+  /** Everyone, or the self-service accounts with those waiting on top (open sign-up, 5.12). */
+  protected readonly tab = linkedSignal<string>(() =>
+    this.view() === 'signups' ? 'signups' : 'everyone',
+  );
+  protected readonly tabs = computed<PageTab[]>(() => [
+    { id: 'everyone', label: 'Everyone' },
+    { id: 'signups', label: 'New sign-ups', badge: this.pending.count() },
+  ]);
+
+  /** Keep the address in step, so a reload or a shared link opens the same view. */
+  protected pick(id: string | null): void {
+    if (!id) return;
+    this.tab.set(id);
+    void this.router.navigate([], {
+      queryParams: { view: id === 'signups' ? 'signups' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
 
   protected readonly roles = ROLES;
   protected readonly passwordMin = PASSWORD_MIN;

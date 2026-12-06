@@ -1,0 +1,263 @@
+"""``TransactionalMailer``: account emails (REQ-ACCT-SIGNUP-33).
+
+Confirm your email (S1), your account is ready (S2), someone tried to sign
+up with your address (S3) and reset your password (S4). They are not
+notifications: they ignore preferences, quiet hours and dedupe, and go to
+email only.
+
+:class:`QueuedMailer` writes each one to ``account_emails`` inside the
+caller's transaction (so a sign-up and its email commit together), with the
+body sealed by ``STONKS_SECRET_KEYS`` because it holds a single-use link.
+:func:`deliver_account_emails` sends due rows through the notify email
+channel's SMTP transport, retries with backoff, and clears the address and
+body once sent. The notify delivery worker calls it on every pass, so it
+runs wherever notifications are delivered (``stonks serve`` or the
+scheduler).
+
+Links are built from ``STONKS_NOTIFY_PUBLIC_BASE_URL`` only, never from a
+request's ``Host`` header. Without it, or without SMTP, :attr:`available`
+is False and sign-up falls back to admin approval.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, Protocol
+
+from stonks.logging import get_logger
+from stonks.security import SecretBox, SecretBoxError
+from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.signup.mailer")
+
+EmailPurpose = Literal["verify", "already_registered", "approved", "reset"]
+Clock = Callable[[], datetime]
+
+_AAD = "account_emails.body"
+MAX_ATTEMPTS = 8
+_BACKOFF_BASE = 30.0
+_BACKOFF_MAX = 3600.0
+
+
+def _iso(ts: datetime) -> str:
+    return ts.astimezone(UTC).isoformat(timespec="seconds")
+
+
+# ---- copy deck S1 to S4 (docs/design/open-signup.md, section 11) ------------------
+
+
+@dataclass(frozen=True)
+class AccountEmail:
+    purpose: EmailPurpose
+    subject: str
+    body: str
+
+
+def verify_email(name: str, link: str, hours: float) -> AccountEmail:
+    return AccountEmail(
+        "verify",
+        "Confirm your Stonks email",
+        f"Hi {name},\n\nConfirm your email to finish creating your account:\n{link}\n\n"
+        f"The link works for {_hours(hours)}. If you didn't sign up, ignore this email.\n",
+    )
+
+
+def approved_email(name: str, link: str) -> AccountEmail:
+    return AccountEmail(
+        "approved",
+        "Your Stonks account is ready",
+        f"Hi {name},\n\nAn admin approved your account. Sign in:\n{link}\n",
+    )
+
+
+def already_registered_email(sign_in: str, reset: str) -> AccountEmail:
+    return AccountEmail(
+        "already_registered",
+        "Someone tried to create a Stonks account",
+        "Someone tried to create an account with this email. You already have one.\n\n"
+        f"Sign in: {sign_in}\nForgot your password? {reset}\n\n"
+        "If this wasn't you, ignore this email.\n",
+    )
+
+
+def reset_email(link: str, minutes: float) -> AccountEmail:
+    return AccountEmail(
+        "reset",
+        "Reset your Stonks password",
+        f"Use this link to choose a new password:\n{link}\n\n"
+        f"It works for {_minutes(minutes)}. If you didn't ask, ignore this email. "
+        "Your password stays the same.\n",
+    )
+
+
+def _hours(hours: float) -> str:
+    n = round(hours)
+    return "1 hour" if n == 1 else f"{n} hours"
+
+
+def _minutes(minutes: float) -> str:
+    n = round(minutes)
+    return "1 minute" if n == 1 else f"{n} minutes"
+
+
+# ---- the seam ---------------------------------------------------------------------
+
+
+class TransactionalMailer(ABC):
+    @property
+    @abstractmethod
+    def available(self) -> bool:
+        """True when account emails can reach people (SMTP and a public
+        base URL are configured)."""
+
+    @property
+    @abstractmethod
+    def base_url(self) -> str | None:
+        """The console's public origin, for links (no trailing slash)."""
+
+    @abstractmethod
+    def queue(
+        self, state: SqliteState, *, user_id: str | None, to: str, email: AccountEmail
+    ) -> None:
+        """Queue one email inside the caller's transaction."""
+
+    def link(self, path: str) -> str:
+        return f"{self.base_url or ''}{path}"
+
+
+class QueuedMailer(TransactionalMailer):
+    def __init__(
+        self,
+        *,
+        smtp_configured: Callable[[], bool],
+        base_url: Callable[[], str | None],
+        box: Callable[[], SecretBox | None],
+        clock: Clock | None = None,
+    ) -> None:
+        self._smtp = smtp_configured
+        self._base = base_url
+        self._box = box
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    @property
+    def base_url(self) -> str | None:
+        raw = (self._base() or "").strip().rstrip("/")
+        return raw if raw.startswith(("https://", "http://")) else None
+
+    @property
+    def available(self) -> bool:
+        return bool(self._smtp() and self.base_url and self._box() is not None)
+
+    def queue(
+        self, state: SqliteState, *, user_id: str | None, to: str, email: AccountEmail
+    ) -> None:
+        box = self._box()
+        if box is None:
+            raise RuntimeError("account emails need STONKS_SECRET_KEYS")
+        now = _iso(self._clock())
+        state.execute(
+            "INSERT INTO account_emails (user_id, purpose, to_address, subject, body_sealed,"
+            " next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                user_id,
+                email.purpose,
+                to,
+                email.subject,
+                box.seal(email.body.encode("utf-8"), aad=_AAD).token,
+                now,
+                now,
+            ],
+        )
+
+
+def env_box() -> SecretBox | None:
+    try:
+        return SecretBox.from_env()
+    except SecretBoxError:
+        return None
+
+
+def mailer_from_env() -> QueuedMailer:
+    """The production mailer over ``STONKS_SMTP_*``,
+    ``STONKS_NOTIFY_PUBLIC_BASE_URL`` and ``STONKS_SECRET_KEYS``."""
+    from stonks.notify.settings import NotifySettings
+
+    def notify() -> NotifySettings:
+        return NotifySettings.from_env()
+
+    return QueuedMailer(
+        smtp_configured=lambda: notify().smtp.configured,
+        base_url=lambda: notify().outbox.public_base_url,
+        box=env_box,
+    )
+
+
+# ---- delivery ---------------------------------------------------------------------
+
+
+class _Sender(Protocol):
+    def send_account_email(self, to: str, subject: str, body: str) -> object: ...
+
+
+def deliver_account_emails(
+    state: SqliteState,
+    sender: _Sender | Any,
+    box: SecretBox | None,
+    *,
+    now: datetime | None = None,
+    batch: int = 50,
+) -> int:
+    """Send due account emails. Returns how many were attempted."""
+    if box is None:
+        return 0
+    at = now or datetime.now(UTC)
+    rows = state.sql(
+        "SELECT * FROM account_emails WHERE status IN ('pending', 'failed')"
+        " AND next_attempt_at <= ? ORDER BY id LIMIT ?",
+        [_iso(at), batch],
+    )
+    done = 0
+    for row in rows:
+        claimed = state.execute(
+            "UPDATE account_emails SET status = 'sending' WHERE id = ?"
+            " AND status IN ('pending', 'failed')",
+            [row["id"]],
+        )
+        if claimed.rowcount != 1:
+            continue
+        done += 1
+        try:
+            body = box.open(row["body_sealed"] or "", aad=_AAD).decode("utf-8")
+        except SecretBoxError:
+            _finish(state, row["id"], "dead", at, "the body cannot be opened")
+            continue
+        result = sender.send_account_email(row["to_address"] or "", row["subject"], body)
+        outcome = getattr(result, "outcome", "dead")
+        error = getattr(result, "error", None)
+        if outcome == "sent":
+            _finish(state, row["id"], "sent", at, None)
+        elif outcome == "retry" and int(row["attempts"]) + 1 < MAX_ATTEMPTS:
+            delay = min(_BACKOFF_MAX, _BACKOFF_BASE * 2 ** int(row["attempts"]))
+            state.execute(
+                "UPDATE account_emails SET status = 'failed', attempts = attempts + 1,"
+                " next_attempt_at = ?, last_error = ? WHERE id = ?",
+                [_iso(at + timedelta(seconds=delay)), (error or "")[:500], row["id"]],
+            )
+        else:
+            _finish(state, row["id"], "dead", at, error)
+    if done:
+        _log.info("signup.account_emails_sent", count=done)
+    return done
+
+
+def _finish(state: SqliteState, row_id: int, status: str, at: datetime, error: str | None) -> None:
+    """``sent`` or ``dead``: the address and the sealed body go, the row
+    stays as a record without personal data."""
+    state.execute(
+        "UPDATE account_emails SET status = ?, attempts = attempts + 1, sent_at = ?,"
+        " last_error = ?, to_address = NULL, body_sealed = NULL WHERE id = ?",
+        [status, _iso(at) if status == "sent" else None, (error or "")[:500] or None, row_id],
+    )

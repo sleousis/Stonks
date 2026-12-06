@@ -7,9 +7,9 @@
     <header class="card-head">
       <div>
         <h1 id="login-title" #headingRef tabindex="-1">{{ heading() }}</h1>
-        <p class="card-id">Your private Stonks console</p>
+        <p class="card-id">Your Stonks console</p>
       </div>
-      <span class="door-stamp" aria-hidden="true">Private</span>
+      <span class="door-stamp" aria-hidden="true">Account</span>
     </header>
     <div class="card-body">
       @if (flowStep(); as f) {
@@ -51,6 +51,9 @@
 
       @if (error(); as err) {
         <p class="callout" data-tone="error" role="alert">{{ err }}</p>
+      }
+      @if (current() === 'password' && notReady(); as nr) {
+        <app-account-not-ready [code]="nr.code" [email]="nr.email" />
       }
 
       @switch (current()) {
@@ -119,7 +122,7 @@
             >
               {{ busy() ? 'Signing in…' : 'Sign in' }}
             </button>
-            <p class="forgot">{{ forgotLine }}</p>
+            <a class="forgot text-link" routerLink="/password/forgot">{{ copy.L5 }}</a>
           </form>
 
           <!-- Only while the server runs open for local work and scripts (FR-15). -->
@@ -327,6 +330,46 @@
           </button>
         }
 
+        @case ('consent') {
+          <p class="lead">{{ consentLead() }}</p>
+          <form class="form" (submit)="$event.preventDefault(); acceptConsents()" novalidate>
+            <fieldset class="consents">
+              <legend class="visually-hidden">Notices to accept</legend>
+              @for (d of due(); track d.kind) {
+                <div class="consent-row">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      [checked]="accepted().has(d.kind)"
+                      (change)="toggleAccept(d.kind, $any($event.target).checked)"
+                    />
+                    <span>I accept {{ legalNames[d.kind] }}, version {{ d.version }}.</span>
+                  </label>
+                  <a
+                    class="text-link read"
+                    [href]="'/legal/' + d.kind"
+                    (click)="openNotice(d.kind, $event)"
+                    >Read {{ legalNames[d.kind] }}</a
+                  >
+                </div>
+              }
+            </fieldset>
+            <button
+              type="submit"
+              class="btn btn-primary wide"
+              [disabled]="busy() || !allAccepted()"
+              [attr.aria-busy]="busy()"
+            >
+              {{ copy.C1.action }}
+            </button>
+          </form>
+          <div class="links">
+            <button type="button" class="text-link quiet" (click)="signOut()">
+              {{ copy.C1.signOut }}
+            </button>
+          </div>
+        }
+
         @case ('push') {
           <p class="lead">
             Get a message when a strategy has a signal, an order fills or a risk limit trips.
@@ -367,6 +410,14 @@
     </div>
   </section>
   @if (current() === 'password') {
-    <p class="foot">No public sign-up. Your admin creates every account.</p>
+    @if (signupClosed()) {
+      <p class="foot">{{ copy.D3 }}</p>
+    } @else {
+      <p class="foot">
+        <a routerLink="/signup">{{ copy.L4 }}</a>
+      </p>
+    }
   }
 </div>
+
+<app-legal-sheet [kind]="reading()" (closed)="reading.set(null)" />

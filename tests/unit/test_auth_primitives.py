@@ -130,8 +130,14 @@ def _principal(role: Role, scopes=None, *, via="session", mfa_fresh=False) -> Pr
 
 
 def test_role_scopes_never_exceed_the_role():
-    assert ROLE_SCOPES[Role.VIEWER] == {ApiScope.READ}
-    assert ROLE_SCOPES[Role.TRADER] == {ApiScope.READ, ApiScope.TRADE, ApiScope.LAB}
+    # Every role paper trades (open sign-up, REQ-ACCT-SIGNUP-17).
+    assert ROLE_SCOPES[Role.VIEWER] == {ApiScope.READ, ApiScope.PAPER}
+    assert ROLE_SCOPES[Role.TRADER] == {
+        ApiScope.READ,
+        ApiScope.PAPER,
+        ApiScope.TRADE,
+        ApiScope.LAB,
+    }
     assert ROLE_SCOPES[Role.ADMIN] == set(ApiScope)
 
 

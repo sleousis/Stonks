@@ -1,0 +1,216 @@
+@use 'breakpoints' as bp;
+
+// The signed-out ticket, as /login draws it: a centred sheet on the page
+// ground, the brand above and one quiet line below. Phones fill the width
+// inside the gutters and start near the top, so the first field never moves.
+app-public-sheet {
+  display: block;
+
+  .ps-wrap {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: var(--space-6);
+    min-height: 100dvh;
+    padding: calc(clamp(var(--space-8), 10vh, 8rem) + env(safe-area-inset-top))
+      calc(var(--gutter) + env(safe-area-inset-right))
+      calc(var(--space-6) + env(safe-area-inset-bottom))
+      calc(var(--gutter) + env(safe-area-inset-left));
+    background: var(--bg);
+  }
+
+  .ps-brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-min);
+    line-height: 1;
+    border-radius: var(--r-ctl);
+  }
+
+  .ps-card {
+    width: 100%;
+    max-width: 440px;
+    min-width: 0;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-sheet);
+    background: var(--raise);
+    box-shadow: var(--shadow-overlay);
+
+    &.ps-wide {
+      max-width: 720px;
+    }
+  }
+
+  .ps-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-4) 22px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: var(--text-stat);
+    font-weight: var(--weight-title);
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    text-wrap: balance;
+
+    // A landing point for screen readers only, never a Tab stop: no ring.
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .ps-sub {
+    margin: var(--space-1) 0 0;
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+
+  .door-stamp {
+    flex: none;
+    padding: 2px var(--space-2);
+    border: 1.5px dashed var(--muted);
+    border-radius: var(--r-tag);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transform: rotate(-4deg);
+  }
+
+  .ps-body {
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-5) 22px 22px;
+    min-width: 0;
+  }
+
+  // Every control on these pages is a 44px target: a form people fill on any device.
+  .ps-body .input,
+  .ps-body .btn {
+    min-height: var(--touch-min);
+  }
+
+  .ps-body .check {
+    align-items: flex-start;
+    min-height: var(--touch-min);
+    padding-block: var(--space-2);
+    line-height: var(--leading-body, 1.45);
+
+    input {
+      margin-top: 2px;
+    }
+  }
+
+  .ps-form {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  // The field error's "!" mark sits on the raised sheet: give it the loss colour.
+  .field .error::before {
+    background: var(--down);
+  }
+
+  .lead {
+    max-width: 68ch;
+    margin: 0;
+    color: var(--ink-2);
+  }
+
+  .quiet-line {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .wide {
+    width: 100%;
+  }
+
+  .callout {
+    font-size: var(--text-sm);
+  }
+
+  // Other ways through a step: text actions under a hairline, each a 44px target.
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-5);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--rule);
+
+    .text-link {
+      min-height: var(--touch-min);
+      font-size: var(--text-sm);
+    }
+
+    .quiet {
+      color: var(--ink-2);
+    }
+  }
+
+  .ps-foot {
+    width: 100%;
+    max-width: 440px;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    text-align: center;
+
+    &:empty {
+      display: none;
+    }
+
+    p {
+      margin: 0;
+    }
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--touch-min);
+      color: var(--accent);
+      font-weight: var(--weight-label);
+      text-decoration: underline;
+      text-decoration-color: var(--accent-line);
+      text-underline-offset: 3px;
+
+      &:hover {
+        text-decoration-color: currentColor;
+      }
+    }
+  }
+
+  @include bp.phone {
+    .ps-wrap {
+      justify-items: stretch;
+      gap: var(--space-5);
+      padding-top: calc(var(--space-7) + env(safe-area-inset-top));
+    }
+
+    .ps-brand {
+      justify-self: start;
+    }
+
+    .ps-card,
+    .ps-card.ps-wide {
+      max-width: none;
+    }
+
+    .ps-head,
+    .ps-body {
+      padding-inline: var(--space-4);
+    }
+
+    .ps-foot {
+      max-width: none;
+      text-align: left;
+    }
+  }
+}
