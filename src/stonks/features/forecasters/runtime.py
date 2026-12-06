@@ -33,9 +33,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
-
+from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.logging import get_logger
+
+__all__ = ["ForecastRuntimeSettings"]
 
 _log = get_logger("stonks.features.forecasters.runtime")
 
@@ -45,19 +46,6 @@ Device = Literal["cpu", "cuda"]
 
 #: Touched by the assistant on every turn (per machine, like the GPU).
 ASSISTANT_MARK = Path(tempfile.gettempdir()) / "stonks-assistant-active.mark"
-
-
-class ForecastRuntimeSettings(BaseModel):
-    """``[forecast]``: where pretrained forecasters run and for how long."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    #: ``auto``: the GPU when free (the assistant first), else the CPU.
-    device: Literal["auto", "cpu", "cuda"] = "auto"
-    #: Seconds one prediction batch may take before its ticker fails softly.
-    batch_seconds: float = Field(default=60.0, gt=0)
-    #: The assistant counts as busy this long after its last turn.
-    assistant_quiet_seconds: float = Field(default=300.0, ge=0)
 
 
 class DeviceProbe(ABC):
