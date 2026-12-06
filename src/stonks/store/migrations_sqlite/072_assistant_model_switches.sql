@@ -1,5 +1,5 @@
 -- Model switching and thinking for the assistant chat
--- (docs/assistant.md, docs/requirements/assistant-chat.md sections 23 and 24).
+-- (docs/operations.md, docs/requirements/assistant-chat.md sections 23 and 24).
 --
 -- One model fits the GPU at a time, so a chat that picks another model
 -- makes the server unload one and load the other. Each switch is a row
