@@ -5423,12 +5423,14 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `created_at` | date-time | yes |  |
 | `enabled` | boolean | yes |  |
 | `id` | string | yes |  |
+| `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
 | `level` | number \| null | yes |  |
 | `name` | string \| null | yes |  |
 | `pct` | number \| null | yes |  |
 | `target_kind` | "ticker" \| "watchlist" | yes |  |
 | `ticker` | string \| null | yes |  |
+| `times_fired` | integer | no |  |
 | `updated_at` | date-time | yes |  |
 | `watchlist_id` | string \| null | yes |  |
 | `window_days` | integer \| null | yes |  |

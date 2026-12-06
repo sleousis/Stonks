@@ -23548,6 +23548,18 @@
             "title": "Id",
             "type": "string"
           },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
           "last_seen": {
             "additionalProperties": {
               "additionalProperties": true,
@@ -23607,6 +23619,11 @@
               }
             ],
             "title": "Ticker"
+          },
+          "times_fired": {
+            "default": 0,
+            "title": "Times Fired",
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",

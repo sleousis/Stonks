@@ -12977,6 +12977,10 @@ export type PriceAlertView = {
      */
     id: string;
     /**
+     * Last Fired At
+     */
+    last_fired_at?: string | null;
+    /**
      * Last Seen
      */
     last_seen?: {
@@ -13004,6 +13008,10 @@ export type PriceAlertView = {
      * Ticker
      */
     ticker: string | null;
+    /**
+     * Times Fired
+     */
+    times_fired?: number;
     /**
      * Updated At
      */
