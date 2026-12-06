@@ -26,10 +26,15 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
-import { FILL_COLUMNS } from './fills.page';
+import { FILL_COLUMNS, fillLinkLabel } from './fills.page';
 import { OrdersTable } from './orders-table';
 import { TickModeTag } from './tick-mode';
 import { humanize, tickNotes, tickOutcome, tickStatusLabel } from './tick-summary';
+
+/** A strategy on trial's check, in words: "Checked", "Skipped", "Error". */
+export function shadowStatusWord(o: ShadowOutcomeView): string {
+  return o.status === 'evaluated' ? 'Checked' : humanize(o.status);
+}
 
 /** Fills shown on a run's page; the fills page has the rest. */
 export const TICK_FILLS_LIMIT = 200;
@@ -83,11 +88,12 @@ export const TICK_FILLS_LIMIT = 200;
       @let t = tick.value();
       @let s = t.summary;
       <div class="detail-head">
-        <h2>Trading run of {{ dateTime(t.started_at) }}</h2>
+        <h2>{{ heading() }}</h2>
         <app-status-pill [status]="t.status" [label]="statusLabel(t.status)" />
         <app-tick-mode [summary]="s" />
         <span class="run-id muted"
-          >Reference <span class="mono">{{ t.id }}</span></span
+          >Ran <span class="num">{{ dateTime(t.started_at) }}</span> · Reference
+          <span class="mono">{{ t.id }}</span></span
         >
       </div>
 
@@ -138,10 +144,12 @@ export const TICK_FILLS_LIMIT = 200;
               <dt>Expected return</dt>
               <dd class="num">{{ expectedReturn() }}</dd>
             </div>
-            <div>
-              <dt>Reason</dt>
-              <dd>{{ s?.reason ? humanize(s.reason) : '–' }}</dd>
-            </div>
+            @if (s?.reason) {
+              <div>
+                <dt>Reason</dt>
+                <dd>{{ humanize(s!.reason!) }}</dd>
+              </div>
+            }
             <div>
               <dt>Finished</dt>
               <dd class="num">{{ dateTime(t.finished_at) }}</dd>
@@ -223,8 +231,13 @@ export const TICK_FILLS_LIMIT = 200;
               <ng-template appCell="side" [appCellOf]="fills.value().items" let-f>
                 <app-side-tag [side]="f.side" />
               </ng-template>
-              <ng-template appCell="order_client_id" [appCellOf]="fills.value().items" let-f>
-                <a class="cell-link" [routerLink]="['/orders', f.order_client_id]">View order</a>
+              <ng-template appCell="ticker" [appCellOf]="fills.value().items" let-f>
+                <a
+                  class="cell-link ticker"
+                  [routerLink]="['/orders', f.order_client_id]"
+                  [attr.aria-label]="fillLinkLabel(f)"
+                  >{{ f.ticker }}</a
+                >
               </ng-template>
             </app-data-table>
           }
@@ -254,13 +267,7 @@ export const TICK_FILLS_LIMIT = 200;
               [pageSize]="0"
             >
               <ng-template appCell="status" [appCellOf]="shadows()" let-o>
-                <app-status-pill
-                  [status]="o.status"
-                  [label]="o.status === 'evaluated' ? 'Checked' : humanize(o.status)"
-                />
-                @if (o.error) {
-                  <span class="reason-text">{{ o.error }}</span>
-                }
+                <app-status-pill [status]="o.status" [label]="shadowStatus(o)" />
               </ng-template>
             </app-data-table>
           }
@@ -274,14 +281,6 @@ export const TICK_FILLS_LIMIT = 200;
       flex-basis: 100%;
       font-size: var(--text-xs);
       overflow-wrap: anywhere;
-    }
-    .reason-text {
-      display: block;
-      margin-top: var(--space-1);
-      font-size: var(--text-xs);
-      color: var(--down);
-      overflow-wrap: anywhere;
-      white-space: normal;
     }
   `,
 })
@@ -345,6 +344,14 @@ export class TickDetailPage {
     return n ? `${n} strateg${n === 1 ? 'y' : 'ies'} on trial checked` : null;
   });
 
+  /** "Trading run for 2026-12-02": the trading day it was for, not the time it ran. */
+  protected readonly heading = computed(() => {
+    if (!this.tick.hasValue()) return 'Trading run';
+    const t = this.tick.value();
+    return t.as_of
+      ? `Trading run for ${formatDate(t.as_of)}`
+      : `Trading run of ${formatDateTime(t.started_at)}`;
+  });
   protected readonly dateTime = formatDateTime;
   protected readonly date = formatDate;
   protected readonly statusLabel = tickStatusLabel;
@@ -354,26 +361,41 @@ export class TickDetailPage {
   }
 
   protected readonly riskColumns: TableColumn<RiskAdjustmentView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'side', label: 'Side' },
-    { key: 'rule', label: 'Rule', value: (r) => liveAdjustmentLabel(r.rule) ?? humanize(r.rule) },
+    { key: 'ticker', label: 'Ticker', mobile: 'title', priority: 1 },
+    { key: 'side', label: 'Side', hoist: 'never' },
+    {
+      key: 'rule',
+      label: 'Rule',
+      priority: 1,
+      value: (r) => liveAdjustmentLabel(r.rule) ?? humanize(r.rule),
+    },
     { key: 'original_quantity', label: 'Asked', format: 'number' },
-    { key: 'adjusted_quantity', label: 'Allowed', format: 'number' },
-    { key: 'reason', label: 'Reason', sortable: false },
+    { key: 'adjusted_quantity', label: 'Allowed', format: 'number', mobile: 'figure' },
+    // The rule's own sentence: long text, in the row detail.
+    { key: 'reason', label: 'Why', priority: 3, group: 'Why' },
   ];
   protected readonly riskKey = (r: RiskAdjustmentView) => `${r.ticker}|${r.side}|${r.rule}`;
 
-  protected readonly fillColumns: TableColumn<FillView>[] = FILL_COLUMNS.filter(
-    (c) => c.key !== 'tick_id',
-  );
+  protected readonly fillColumns: TableColumn<FillView>[] = FILL_COLUMNS;
+  protected readonly fillLinkLabel = fillLinkLabel;
   protected readonly fillKey = (f: FillView) => String(f.id);
 
+  protected readonly shadowStatus = shadowStatusWord;
   protected readonly shadowColumns: TableColumn<ShadowOutcomeView>[] = [
-    { key: 'strategy_id', label: 'Strategy', mobile: 'title', value: (o) => rowStrategyName(o) },
-    { key: 'status', label: 'Status' },
-    { key: 'decisions', label: 'Decisions', format: 'number' },
-    { key: 'fills', label: 'Fills', format: 'number' },
-    { key: 'total_value', label: 'Value', format: 'money' },
+    {
+      key: 'strategy_id',
+      label: 'Strategy',
+      mobile: 'title',
+      priority: 1,
+      value: (o) => rowStrategyName(o),
+    },
+    { key: 'total_value', label: 'Value', format: 'money', mobile: 'figure', hoist: 'never' },
+    // "Checked" on every row shows once above the table.
+    { key: 'status', label: 'Status', mobile: 'inline', value: shadowStatusWord },
+    { key: 'decisions', label: 'Decisions', format: 'integer', measure: true },
+    { key: 'fills', label: 'Fills', format: 'integer', measure: true },
+    // Why a strategy could not be checked: long text, in the row detail.
+    { key: 'error', label: 'Problem', priority: 3, group: 'Problem' },
   ];
   protected readonly shadowKey = (o: ShadowOutcomeView) => o.strategy_id;
 }

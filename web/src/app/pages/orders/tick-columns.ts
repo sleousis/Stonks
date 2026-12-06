@@ -1,0 +1,84 @@
+import type { TickRun, TickSummary } from '../../api/models';
+import { parseInstant } from '../../core/format/format';
+import type { TableColumn } from '../../shared/ui/data-table/table-types';
+import { tickMode } from './tick-mode';
+import { tickOutcome, tickStatusLabel } from './tick-summary';
+
+/** The trading day a run was for; rows from before the server kept it read by start time. */
+export function tickTitle(t: TickRun): string {
+  return t.as_of ?? t.started_at;
+}
+
+/**
+ * Orders or fills of a run: 0 once the run has a summary (a run that placed
+ * nothing placed 0, not "not available"), null while it has none.
+ */
+export function tickCount(t: TickRun, key: 'orders_placed' | 'fills'): number | null {
+  if (!t.summary) return null;
+  const n = (t.summary as TickSummary)[key];
+  return typeof n === 'number' ? n : 0;
+}
+
+/** "Dry run", "PAPER" or "LIVE", as the row's stamp reads; null for old runs. */
+export function modeWord(t: TickRun): string | null {
+  const mode = tickMode(t.summary);
+  if (mode === 'dry') return 'Dry run';
+  return mode ? mode.toUpperCase() : null;
+}
+
+/** How long a run took in milliseconds; null while it runs. */
+export function tickMs(t: TickRun): number | null {
+  const a = parseInstant(t.started_at);
+  const b = parseInstant(t.finished_at);
+  return a && b ? Math.max(0, b.getTime() - a.getTime()) : null;
+}
+
+/**
+ * Trading runs: the day, how it went and what it placed decide; when it
+ * ran, where the orders went and how long it took support. A column that
+ * reads the same on every run ("Done", "PAPER") shows once above.
+ */
+export const TICK_COLUMNS: TableColumn<TickRun>[] = [
+  // m4: the trading day it was for comes first, the time it ran second.
+  {
+    key: 'as_of',
+    label: 'Trading day',
+    mobile: 'title',
+    priority: 1,
+    hoist: 'never',
+    value: tickTitle,
+  },
+  {
+    key: 'status',
+    label: 'Status',
+    mobile: 'inline',
+    value: (t) => tickStatusLabel(t.status),
+  },
+  { key: 'outcome', label: 'Result', mobile: 'show', value: (t) => tickOutcome(t.summary).text },
+  {
+    key: 'orders',
+    label: 'Orders',
+    format: 'integer',
+    mobile: 'figure',
+    measure: true,
+    value: (t) => tickCount(t, 'orders_placed'),
+  },
+  {
+    key: 'fills',
+    label: 'Fills',
+    format: 'integer',
+    measure: true,
+    value: (t) => tickCount(t, 'fills'),
+  },
+  // Dry run, PAPER or LIVE: whether the run sent anything, and where (F69).
+  { key: 'mode', label: 'Ran as', mobile: 'inline', value: (t) => modeWord(t) },
+  { key: 'started_at', label: 'Ran at', format: 'datetime', mobile: 'hide' },
+  {
+    key: 'duration',
+    label: 'Took',
+    format: 'duration',
+    mobile: 'hide',
+    value: tickMs,
+    duration: tickMs,
+  },
+];

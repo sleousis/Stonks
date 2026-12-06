@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import type { OrderView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers } from '../../../testing/ticker-field';
 import { TcaService } from '../../api/tca.service';
@@ -96,7 +97,9 @@ describe('OrdersListPage', () => {
     expect(link.getAttribute('href')).toBe('/orders/2026-09-25:momentum-v3:T0.US:buy');
     const tags = [...el.querySelectorAll('app-side-tag')].map((t) => t.textContent?.trim());
     expect(tags).toEqual(['BBuy', 'SSell']);
-    expect(el.querySelector('td a[href="/orders/ticks/t1"]')?.textContent).toContain('View run');
+    // No column repeats "View run": the run is in each row's detail.
+    expect(el.textContent).not.toContain('View run');
+    expect(auditTable(el)).toEqual([]);
     // Server mode: headers are not sort buttons.
     expect(el.querySelector('th button.sort')).toBeNull();
   });
@@ -105,9 +108,8 @@ describe('OrdersListPage', () => {
     const { el } = await render([order(0)]);
     const cell = (label: string) => el.querySelector(`td[data-label="${label}"]`)!;
     expect(cell('Created').classList).not.toContain('hide-phone');
-    expect(cell('Limit or stop').classList).toContain('hide-phone');
-    // A market order has no limit or stop: a dash, not the word Market (PO-10).
-    expect(cell('Limit or stop').textContent?.trim()).toBe('–');
+    // Market orders have no limit or stop: the column of dashes moves into the detail.
+    expect(el.querySelector('td[data-label="Limit or stop"]')).toBeNull();
   });
 
   it('says what a protective stop does, in plain words', async () => {

@@ -6,6 +6,7 @@ import { Component, input } from '@angular/core';
 
 import type { OrderView, TickRunWithOrders } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { nextRequest, tick } from '../../../testing/http';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { TickDetailPage } from './tick-detail.page';
@@ -110,6 +111,10 @@ describe('TickDetailPage', () => {
 
     const risk = el.querySelector('section[aria-labelledby="risk-title"]');
     expect(risk?.textContent).toContain('Max position weight');
+    // the rule's sentence sits in the row detail, not in a cell
+    expect(risk?.textContent).not.toContain('position would exceed 10% of value');
+    risk!.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
+    fixture.detectChanges();
     expect(risk?.textContent).toContain('position would exceed 10% of value');
 
     const orders = el.querySelector('section[aria-labelledby="tick-orders-title"]');
@@ -118,6 +123,10 @@ describe('TickDetailPage', () => {
 
     const shadow = el.querySelector('section[aria-labelledby="shadow-title"]');
     expect(shadow?.textContent).toContain('value-v1');
+    const toggles = [...shadow!.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')];
+    const broken = toggles.find((b) => /broken/i.test(b.getAttribute('aria-label') ?? ''));
+    (broken ?? toggles.at(-1))!.click();
+    fixture.detectChanges();
     expect(shadow?.textContent).toContain('KeyError: close');
   });
 
@@ -209,7 +218,7 @@ describe('TickDetailPage', () => {
     expect(el.querySelector('.detail-head app-mode-stamp')?.textContent).toContain('LIVE');
   });
 
-  it('names the run by its time and keeps the id as secondary text', async () => {
+  it('names the run by its trading day and keeps the time and id as secondary text', async () => {
     (await nextRequest(controller, '/api/ticks/t1')).flush(TICK);
     (await nextRequest(controller, '/api/orders/fills')).flush({
       items: [],
@@ -219,12 +228,31 @@ describe('TickDetailPage', () => {
     });
     await settle();
     const h2 = el.querySelector('.detail-head h2')?.textContent ?? '';
+    // an old run without its trading day reads by the time it ran
     expect(h2).toContain('Trading run of');
     expect(h2).not.toContain('t1');
     expect(el.querySelector('.run-id')?.textContent).toContain('t1');
     const risk = el.querySelector('section[aria-labelledby="risk-title"]');
     expect(risk?.querySelector('app-side-tag')?.textContent).toContain('Buy');
     expect(el.querySelector('.back-link')?.textContent).toContain('All trading runs');
+  });
+
+  it('heads the run with its trading day and leaves out an empty reason', async () => {
+    (await nextRequest(controller, '/api/ticks/t1')).flush({ ...TICK, as_of: '2026-09-25' });
+    (await nextRequest(controller, '/api/orders/fills')).flush({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    });
+    await settle();
+    expect(el.querySelector('.detail-head h2')?.textContent).toContain(
+      'Trading run for 2026-09-25',
+    );
+    expect(el.querySelector('.run-id')?.textContent).toContain('Ran');
+    const terms = [...el.querySelectorAll('dl.facts dt')].map((d) => d.textContent?.trim());
+    expect(terms).not.toContain('Reason');
+    expect(auditTable(el)).toEqual([]);
   });
 
   it('shows a link when total > items', async () => {
@@ -250,7 +278,7 @@ describe('TickDetailPage', () => {
     const link = fills.querySelector<HTMLAnchorElement>('.panel-head a')!;
     expect(link.textContent).toContain('200 of 340');
     expect(link.getAttribute('href')).toBe('/orders/fills?tick=t1');
-    expect(fills.querySelector('td a[href="/orders/o0"]')?.textContent).toContain('View order');
+    expect(fills.querySelector('td a[href="/orders/o0"]')?.textContent).toContain('AAPL.US');
   });
 
   it('shows no cap link when every fill fits', async () => {
