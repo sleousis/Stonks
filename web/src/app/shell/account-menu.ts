@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { HealthService } from '../api/health.service';
 import type { Role } from '../api/models';
 import { SessionService } from '../core/auth/session.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
@@ -91,6 +92,17 @@ export function initials(name: string): string {
               </li>
             }
           </ul>
+          @if (statusUrl(); as url) {
+            <a
+              class="row-button status-link"
+              [href]="url"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Platform status
+              <span class="state">New tab</span>
+            </a>
+          }
           <div class="theme" role="radiogroup" aria-label="Theme">
             @for (t of themes; track t.value) {
               <button
@@ -181,6 +193,9 @@ export function initials(name: string): string {
       cursor: pointer;
     }
     a:hover,
+    .status-link {
+      text-decoration: none;
+    }
     .row-button:hover {
       background: var(--sunk);
       color: var(--ink);
@@ -272,8 +287,12 @@ export class AccountMenu {
   private readonly viewer = navViewer(this.session);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly health = inject(HealthService);
   protected readonly themes = THEMES;
   protected readonly open = signal(false);
+  /** The public status page (`[status_board] page_url`), read on first open. */
+  protected readonly statusUrl = signal<string | null>(null);
+  private statusAsked = false;
 
   protected readonly role = computed(() => {
     const me = this.session.me();
@@ -295,6 +314,7 @@ export class AccountMenu {
       return;
     }
     this.open.set(true);
+    this.loadStatusUrl();
     afterNextRender(
       () => this.host.nativeElement.querySelector<HTMLElement>('.account a')?.focus(),
       { injector: this.injector },
@@ -305,6 +325,15 @@ export class AccountMenu {
     if (!this.open()) return;
     this.open.set(false);
     if (returnFocus) this.host.nativeElement.querySelector<HTMLElement>('.avatar-button')?.focus();
+  }
+
+  private loadStatusUrl(): void {
+    if (this.statusAsked) return;
+    this.statusAsked = true;
+    this.health.statusPage().then(
+      (page) => this.statusUrl.set(page.url ?? null),
+      () => this.statusUrl.set(null), // no link is fine: the menu works without it
+    );
   }
 
   protected onDocumentClick(event: MouseEvent): void {

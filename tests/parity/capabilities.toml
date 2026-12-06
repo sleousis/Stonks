@@ -1144,6 +1144,24 @@ console = { limited = "machine routes for the lab worker process and its lab_wor
 cli = "python -m stonks.lab.offload worker"
 mcp = { limited = "machine routes for the lab worker process and its lab_worker token" }
 
+[[capability]]
+id = "status.components"
+domain = "ops"
+title = "Every component's coarse health, read by the public status page outside the app"
+routes = ["GET /api/status/components"]
+console = { limited = "machine route for the status page and its status_probe token" }
+cli = { limited = "the status page outside the app polls it; stonks health covers the CLI" }
+mcp = { limited = "machine route for the status page and its status_probe token" }
+
+[[capability]]
+id = "status.page_link"
+domain = "ops"
+title = "Where the public status page is, for the console's link"
+routes = ["GET /api/status/page"]
+console = ["getStatusPage"]
+cli = { limited = "a console link only; the setting is [status_board] page_url" }
+mcp = { limited = "a console link only, no data behind it" }
+
 # ---- backups ---------------------------------------------------------------------------
 
 [[capability]]
