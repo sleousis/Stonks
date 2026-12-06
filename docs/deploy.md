@@ -602,6 +602,8 @@ flowchart LR
 
 The examples use `C:\Git\Stonks` as the checkout. Use your own path.
 
+On the home PC, run it as a Windows service: see [Run it as a Windows service](#run-it-as-a-windows-service). The scheduled task of section 3 stays as the fallback.
+
 ### 1. Install and update
 
 ```powershell
@@ -650,6 +652,52 @@ Register-ScheduledTask -TaskName 'Stonks app' -Action $action -Trigger $trigger 
 | Stop | `Stop-ScheduledTask -TaskName 'Stonks app'` |
 | Is it up? | `curl http://127.0.0.1:8001/api/health` |
 | Log | `C:\Git\Stonks\data\eodhd\app.log` |
+
+### Run it as a Windows service
+
+The scheduled task needs you signed in, and it gives up after 3 failed restarts. The Windows service under [WinSW](https://github.com/winsw/winsw) has neither limit (REQ-OPS-DEP-26):
+
+- It starts at boot. Nobody needs to sign in.
+- It opens no window (Windows runs services in session 0).
+- Each start runs `stonks db init`, so new migrations apply.
+- Every crash restarts it, after 10 s, 30 s, then 60 s each time, with no limit. The count resets after an hour without a crash.
+- When the app crashes 3 times within an hour, every admin gets "Stonks keeps crashing" on their own channels (`[crash_watch]` in the config).
+- A stop goes through the app's drain: running work reaches a safe point first. Nothing is cut off, so a stop can take minutes.
+- The wrapper's logs roll at 10 MB (8 kept) in the service folder's `logs\`. The app log rolls at 50 MB (5 kept) at each start.
+
+```mermaid
+flowchart LR
+  W["WinSW service 'StonksApp'<br/>at boot, session 0"] --> H[service-host.ps1]
+  H -->|"current.json there"| R["deploy home bin\run-app.ps1<br/>the release the deployer marks current"]
+  H -->|"otherwise"| F["data\run-app.ps1<br/>this checkout"]
+  R --> A["stonks serve<br/>127.0.0.1:8001"]
+  F --> A
+  S["Stop-Service"] --> D["stop-app.ps1<br/>drain, then exit"] --> A
+```
+
+**Which release runs.** When the auto deployer is set up ([design/auto-deploy.md](design/auto-deploy.md)), the service runs its launcher, `%LOCALAPPDATA%\StonksDeploy\bin\run-app.ps1`, which starts the release `current.json` names and starts it again after each deploy. Without it, the service runs the start script of section 2.
+
+**Install it once.** This is the one step that needs an admin prompt. Open PowerShell as administrator, signed in as the Windows account Stonks runs as:
+
+```powershell
+cd C:\Git\Stonks
+powershell -ExecutionPolicy Bypass -File deploy\pc\winsw\install-service.ps1
+```
+
+The script downloads WinSW 2.12.0 and checks its SHA-256, copies the service files to `C:\ProgramData\StonksService`, and registers the service. WinSW asks for the account and its password. Answer yes when it asks to grant "log on as a service". Windows keeps the password; no file holds it. The script then turns the `Stonks app` task off, so two apps never fight over port 8001. If the app still runs from the task, the script says so. Restart it from the console (Operations, Prepare for restart), stop the task once it shows Drained, then run `Start-Service StonksApp`. Paths and the port are parameters (`-FallbackLauncher`, `-EnvFile`, `-AppLog`, `-Port`, `-DeployHome`).
+
+| Do | Command |
+|----|---------|
+| Start | `Start-Service StonksApp` |
+| Stop (drains first) | `Stop-Service StonksApp` |
+| Is it up? | `Get-Service StonksApp`, `curl http://127.0.0.1:8001/api/health/ready` |
+| Wrapper log | `C:\ProgramData\StonksService\logs\` |
+| App log | `C:\Git\Stonks\data\eodhd\app.log` |
+| Remove | `powershell -ExecutionPolicy Bypass -File deploy\pc\winsw\uninstall-service.ps1` (admin) |
+
+**The stop.** `stop-app.ps1` asks the app to drain with the deploy token (`STONKS_DEPLOY_TOKEN` in `.env`, else `STONKS_API_TOKEN`). A refused drain (a trading run is due) is asked again a minute later. Once drained, the app exits by itself and the service ends. A release without the drain API is stopped the way `Stop-ScheduledTask` did. A Windows shutdown cannot wait for a drain, so shut down when nothing runs.
+
+**Fallback.** `uninstall-service.ps1` removes the service and turns the `Stonks app` task back on. The task and `data\run-app.ps1` keep working as before.
 
 ### 4. First sign-in
 
@@ -731,4 +779,4 @@ Good to know:
 
 The app can run the scheduler itself: set `[scheduler] backend = "in_process"` in your local config, and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
 
-A Windows service manager ([WinSW](https://github.com/winsw/winsw) or NSSM) works too, in place of the task, with the repo as working directory.
+The Windows service runs the same app, so in-process jobs run while nobody is signed in. See [Run it as a Windows service](#run-it-as-a-windows-service).
