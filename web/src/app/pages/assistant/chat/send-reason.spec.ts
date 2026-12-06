@@ -78,4 +78,12 @@ describe('sendView', () => {
   it('CHAT-CONV-22: chips alone can be sent', () => {
     expect(sendView(c({ text: '', readyChips: 1 })).disabled).toBe(false);
   });
+
+  it('CHAT-QUEUE-1: at the 10-row limit Queue is disabled with the limit as its reason', () => {
+    const v = sendView(c({ running: true, queueFull: true }));
+    expect(v.mode).toBe('queue');
+    expect(v.disabled).toBe(true);
+    expect(v.reason).toBe(COPY['C-QUEUE-full']);
+    expect(sendView(c({ running: true, text: '', queueFull: true })).mode).toBe('stop');
+  });
 });

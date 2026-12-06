@@ -37,6 +37,8 @@ flowchart LR
   not stop it; open the chat again and it catches up.
 - Stop ends a turn at once. What was written so far stays.
 - A second message while one runs waits in the queue and starts by itself.
+  Escape hands queued messages back to the message box. A queued message
+  open for editing waits until you save or cancel, or for 5 minutes at most.
 - One person runs one turn at a time across all chats.
 
 ## Never stuck

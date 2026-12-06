@@ -59,6 +59,8 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | POST | `/api/assistant/conversations/{conversation_id}/queue/return` | Return Queue | `data.read` |  | list[[QueueItemView](#queueitemview)] |
 | PATCH | `/api/assistant/conversations/{conversation_id}/queue/{item_id}` | Update Queue Item | `data.read` | [QueueItemUpdate](#queueitemupdate) | [QueueItemView](#queueitemview) |
 | DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}` | Remove Queue Item | `data.read` |  |  |
+| POST | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Hold Queue Item | `data.read` |  | [QueueItemView](#queueitemview) |
+| DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` |  |  |

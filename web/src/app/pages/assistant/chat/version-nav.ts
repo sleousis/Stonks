@@ -3,21 +3,33 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import type { VersionInfo } from './chat-state';
 import { COPY } from './copy';
 
+let nextId = 0;
+
 /**
- * "< 1/2 >" under an edited message (CHAT-QUEUE-6, CHAT-A11Y-12): switches
- * the active branch. Disabled while a turn runs.
+ * "< 1/2 >" under an edited message or a regenerated answer (CHAT-QUEUE-6,
+ * CHAT-MSG-5, CHAT-A11Y-12): switches the active branch. While a turn runs the
+ * arrows stay focusable, say why and do not switch (CHAT-QUEUE-15). A group,
+ * not a nav landmark, so a long chat does not list dozens of landmarks.
  */
 @Component({
   selector: 'app-version-nav',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (info().count > 1) {
-      <nav class="nav" [attr.aria-label]="label()">
+      <div
+        class="nav"
+        role="group"
+        [attr.aria-label]="label()"
+        [attr.data-version-of]="info().messageId"
+      >
         <button
           type="button"
           class="step"
+          data-step="prev"
           aria-label="Previous version"
-          [disabled]="disabled() || info().index <= 1"
+          [disabled]="info().index <= 1"
+          [attr.aria-disabled]="disabled() ? 'true' : null"
+          [attr.aria-describedby]="disabled() ? whyId : null"
           (click)="go(-1)"
         >
           <span aria-hidden="true">&lsaquo;</span>
@@ -26,13 +38,17 @@ import { COPY } from './copy';
         <button
           type="button"
           class="step"
+          data-step="next"
           aria-label="Next version"
-          [disabled]="disabled() || info().index >= info().count"
+          [disabled]="info().index >= info().count"
+          [attr.aria-disabled]="disabled() ? 'true' : null"
+          [attr.aria-describedby]="disabled() ? whyId : null"
           (click)="go(1)"
         >
           <span aria-hidden="true">&rsaquo;</span>
         </button>
-      </nav>
+        <span class="visually-hidden" [id]="whyId">{{ why }}</span>
+      </div>
     }
   `,
   styles: `
@@ -60,7 +76,8 @@ import { COPY } from './copy';
       font-size: var(--text-sm);
       cursor: pointer;
     }
-    .step:disabled {
+    .step:disabled,
+    .step[aria-disabled='true'] {
       opacity: 0.4;
       cursor: default;
     }
@@ -84,9 +101,17 @@ export class VersionNav {
   readonly disabled = input(false);
   /** The sibling message id to make active. */
   readonly switchTo = output<number>();
+  /** An arrow was pressed while a turn runs (the owner shows C-EDIT-3). */
+  readonly blocked = output<void>();
+  protected readonly whyId = `vn-why-${++nextId}`;
+  protected readonly why = COPY['C-EDIT-3'];
   protected readonly label = computed(() => COPY['C-EDIT-2'](this.info().index, this.info().count));
 
   protected go(step: number): void {
+    if (this.disabled()) {
+      this.blocked.emit();
+      return;
+    }
     const i = this.info();
     const target = i.siblingIds[i.index - 1 + step];
     if (target !== undefined) this.switchTo.emit(target);

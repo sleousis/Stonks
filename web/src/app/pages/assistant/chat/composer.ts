@@ -20,6 +20,7 @@ import { type KeyAction, KeyboardKind, composerKeyAction, isComposing } from './
 import { COPY } from './copy';
 import { DraftStore } from './draft-store';
 import { secretKind } from './secret-scan';
+import { MAX_QUEUE } from './queue-panel';
 import { MAX_CHARS, sendView } from './send-reason';
 
 /** A paste longer than this becomes a text attachment (CHAT-CONV-6). */
@@ -45,7 +46,7 @@ export const STOP_GUARD_MS = 400;
         [id]="id"
         rows="1"
         dir="auto"
-        enterkeyhint="send"
+        [attr.enterkeyhint]="touchKeyboard() ? 'enter' : 'send'"
         autocomplete="off"
         [attr.aria-describedby]="id + '-why'"
         [placeholder]="placeholder"
@@ -53,7 +54,7 @@ export const STOP_GUARD_MS = 400;
         (input)="onInput($event)"
         (keydown)="onKey($event)"
         (paste)="onPaste($event)"
-        (pointerdown)="kind.pointer($any($event).pointerType)"
+        (pointerdown)="onPointer($any($event).pointerType)"
         (focus)="focused.set(true)"
         (blur)="onBlur()"
       ></textarea>
@@ -79,7 +80,10 @@ export const STOP_GUARD_MS = 400;
           type="button"
           class="send"
           [attr.data-mode]="view().mode"
-          [disabled]="view().disabled"
+          [class.guard]="stopGuard()"
+          [class.stopping]="stoppingNow()"
+          [attr.aria-disabled]="view().disabled || stoppingNow() ? 'true' : null"
+          [attr.aria-describedby]="id + '-why'"
           [attr.aria-label]="sendLabel()"
           (click)="primary()"
         >
@@ -108,7 +112,7 @@ export const STOP_GUARD_MS = 400;
         </button>
       </div>
     </div>
-    <p class="why" [id]="id + '-why'" [class.hidden]="!whyText()">{{ whyText() }}</p>
+    <p class="why" [id]="id + '-why'" [class.hidden]="!whyShown()">{{ whyText() }}</p>
     @if (view().over) {
       <p class="visually-hidden">{{ view().counter }}</p>
     }
@@ -205,10 +209,18 @@ export const STOP_GUARD_MS = 400;
     .send[data-mode='queue'] {
       padding: 0 var(--space-3);
     }
-    .send:disabled {
+    .send[aria-disabled='true'] {
       background: var(--sunk);
       color: var(--muted);
       cursor: not-allowed;
+    }
+    /* Stop ignores taps for its first 400 ms: drawn inactive so a quick tap reads as not yet. */
+    .send.guard {
+      opacity: 0.55;
+      cursor: default;
+    }
+    .send.stopping {
+      cursor: progress;
     }
     .send:focus-visible,
     .tool:focus-visible {
@@ -270,6 +282,17 @@ export class Composer {
   /** Typed during the running turn (focus rule for suggested orders, CHAT-A11Y-6). */
   readonly typedDuringTurn = signal(false);
   private stopSince = 0;
+  /** Stop is in its 400 ms guard (CHAT-CONV-3). */
+  protected readonly stopGuard = signal(false);
+  /** The device types on a touch keyboard: Enter is a newline there (CHAT-PHONE-6). */
+  protected readonly touchKeyboard = signal(false);
+  /** Send was pressed on an empty box: only then does "Type a message first." show. */
+  private readonly triedEmpty = signal(false);
+  /** Up while a turn runs: the reason shows until the text changes or the turn ends. */
+  private readonly editBlocked = signal(false);
+  protected readonly stoppingNow = computed(
+    () => this.view().mode === 'stop' && this.session.stopping(),
+  );
 
   protected readonly thinkingAvailable = computed(() => this.status.thinkingAvailable());
   protected readonly thinking = computed(() => this.session.state().conversation.thinking ?? false);
@@ -287,14 +310,25 @@ export class Composer {
       block: this.status.sendBlock(),
       running: this.session.isRunning(),
       otherChatRunning: this.otherChatRunning(),
+      queueFull: this.session.queue().items.length >= MAX_QUEUE,
       now: this.session.now(),
       timeZone: this.status.prefs().timeZone,
       locale: this.status.prefs().locale,
     }),
   );
-  protected readonly whyText = computed(() => this.view().reason ?? this.view().note ?? '');
+  protected readonly whyText = computed(() => {
+    if (this.editBlocked() && this.session.isRunning()) return COPY['C-EDIT-3'];
+    return this.view().reason ?? this.view().note ?? '';
+  });
+  /** An empty box keeps its reason for screen readers only, until a send is tried. */
+  protected readonly whyShown = computed(() => {
+    const t = this.whyText();
+    if (!t) return false;
+    return t !== COPY['C-SEND-1'] || this.triedEmpty();
+  });
   protected readonly sendLabel = computed(() => {
     const m = this.view().mode;
+    if (this.stoppingNow()) return COPY['C-STOP-stopping-short'];
     return m === 'stop'
       ? COPY['C-SEND-14-stop']
       : m === 'queue'
@@ -323,17 +357,34 @@ export class Composer {
         this.focus();
       });
     });
-    // Stop ignores taps for a moment after it appears (no accidental stop on a double tap).
+    // Stop ignores taps for a moment after it appears (no accidental stop on a double tap),
+    // and is drawn inactive for that moment.
+    let guardTimer: ReturnType<typeof setTimeout> | null = null;
     effect(() => {
-      if (this.view().mode === 'stop') this.stopSince = Date.now();
+      const stop = this.view().mode === 'stop';
+      untracked(() => {
+        if (guardTimer) clearTimeout(guardTimer);
+        guardTimer = null;
+        if (!stop) {
+          this.stopGuard.set(false);
+          return;
+        }
+        this.stopSince = Date.now();
+        this.stopGuard.set(true);
+        guardTimer = setTimeout(() => this.stopGuard.set(false), STOP_GUARD_MS);
+      });
     });
     effect(() => {
-      if (!this.session.isRunning()) untracked(() => this.typedDuringTurn.set(false));
+      if (!this.session.isRunning())
+        untracked(() => {
+          this.typedDuringTurn.set(false);
+          this.editBlocked.set(false);
+        });
     });
-    const onHide = () =>
-      this.drafts.saveNow(this.draftKey(), { text: this.text(), attachmentIds: [] });
+    const onHide = () => this.drafts.saveNow(this.draftKey(), this.draft());
     if (typeof window !== 'undefined') window.addEventListener('pagehide', onHide);
     inject(DestroyRef).onDestroy(() => {
+      if (guardTimer) clearTimeout(guardTimer);
       onHide();
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onHide);
     });
@@ -348,24 +399,41 @@ export class Composer {
     this.persist();
   }
 
+  /** Text and uploaded chips, saved together so a reload keeps both (CHAT-CONV-4). */
+  private draft(): { text: string; attachmentIds: string[] } {
+    const ids = this.attachments
+      .chips(this.draftKey())()
+      .map((c) => c.attachmentId)
+      .filter((x): x is string => !!x);
+    return { text: this.text(), attachmentIds: ids };
+  }
+
+  protected onPointer(type: string): void {
+    this.kind.pointer(type);
+    this.touchKeyboard.set(this.kind.touch());
+  }
+
   protected onInput(e: Event): void {
     this.text.set((e.target as HTMLTextAreaElement).value);
+    this.triedEmpty.set(false);
+    this.editBlocked.set(false);
     if (this.session.isRunning()) this.typedDuringTurn.set(true);
     this.persist();
   }
 
   protected onBlur(): void {
     this.focused.set(false);
-    this.drafts.saveNow(this.draftKey(), { text: this.text(), attachmentIds: [] });
+    this.drafts.saveNow(this.draftKey(), this.draft());
   }
 
   private persist(): void {
-    this.drafts.save(this.draftKey(), { text: this.text(), attachmentIds: [] });
+    this.drafts.save(this.draftKey(), this.draft());
   }
 
   /** The key decision for one keydown; exported through the component for tests. */
   keyAction(e: KeyboardEvent): KeyAction {
     this.kind.key(e);
+    this.touchKeyboard.set(this.kind.touch());
     return composerKeyAction({
       key: e.key,
       shiftKey: e.shiftKey,
@@ -416,6 +484,7 @@ export class Composer {
         this.editLast.emit();
         return;
       case 'announce_edit_blocked':
+        this.editBlocked.set(true);
         this.announcer.announce(COPY['C-EDIT-3']);
         return;
       case 'skill_menu':
@@ -432,13 +501,14 @@ export class Composer {
   }
 
   protected toggleThinking(): void {
-    this.session.setThinking(!this.thinking());
+    void this.session.setThinking(!this.thinking());
   }
 
   /** The Send / Queue / Stop button. */
   async primary(): Promise<void> {
     const v = this.view();
     if (v.mode === 'stop') {
+      if (this.session.stopping()) return;
       if (Date.now() - this.stopSince < STOP_GUARD_MS) return;
       await this.session.stop('composer');
       return;
@@ -451,6 +521,7 @@ export class Composer {
     const v = this.view();
     if (v.mode === 'stop') return false;
     if (v.disabled) {
+      if (v.reason === COPY['C-SEND-1']) this.triedEmpty.set(true);
       if (v.reason) this.announcer.announce(v.reason);
       return false;
     }
@@ -472,11 +543,10 @@ export class Composer {
     const attachmentIds = [...this.attachments.takeReady(this.draftKey())];
     this.text.set('');
     this.drafts.clear(this.draftKey());
-    const queued = this.session.isRunning();
     this.sent.emit();
     this.focus();
+    // The session says "Message queued" once (CHAT-A11Y-5).
     await this.session.send({ text, attachmentIds, contextRefs: [] });
-    if (queued) this.announcer.announce(COPY['C-A11Y-9']);
     return true;
   }
 }

@@ -8,11 +8,13 @@ import {
   getAssistantBranchImpact,
   getAssistantConversation,
   getAssistantToolResult,
+  holdAssistantQueueItem,
   keepGoingAssistantTurn,
   markAssistantConversationSeen,
   refreshAssistantFigures,
   regenerateAssistantAnswer,
   releaseAssistantQueue,
+  releaseAssistantQueueItem,
   removeAssistantQueueItem,
   resumeAssistantTurn,
   retryAssistantTurn,
@@ -21,6 +23,7 @@ import {
   setAssistantActiveVersion,
   setAssistantFeedback,
   stopAssistantTurn,
+  updateAssistantConversation,
   updateAssistantQueueItem,
 } from './generated/sdk.gen';
 import type {
@@ -135,6 +138,24 @@ export class AssistantChatService {
 
   returnQueue(conversationId: string) {
     return unwrap(returnAssistantQueue({ path: { conversation_id: conversationId } }));
+  }
+
+  /** Hold a queued row while it is edited (CHAT-QUEUE-2); a lease on the server. */
+  holdQueueItem(conversationId: string, itemId: string) {
+    return unwrap(
+      holdAssistantQueueItem({ path: { conversation_id: conversationId, item_id: itemId } }),
+    );
+  }
+
+  releaseQueueItem(conversationId: string, itemId: string) {
+    return unwrap(
+      releaseAssistantQueueItem({ path: { conversation_id: conversationId, item_id: itemId } }),
+    );
+  }
+
+  /** Chat settings the transcript owns (Thinking); the server echoes a conversation event. */
+  updateSettings(conversationId: string, body: { thinking?: boolean }) {
+    return unwrap(updateAssistantConversation({ path: { conversation_id: conversationId }, body }));
   }
 
   releaseQueue(conversationId: string) {

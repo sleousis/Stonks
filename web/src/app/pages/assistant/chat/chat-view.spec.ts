@@ -8,7 +8,9 @@ import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ANNOUNCER, ATTACHMENTS_PORT, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { ChatView, recallScroll, rememberScroll } from './chat-view';
+import { newMessage } from './chat-state';
 import { COPY } from './copy';
+import { order } from './testing';
 import { fakeAttachments, fakeSession, fakeStatus } from './testing';
 
 @Component({
@@ -24,7 +26,10 @@ class Host {
 // Component provider overrides are compiled once per run, so the fake is read through a factory.
 let current: ReturnType<typeof fakeSession>;
 
+let said: string[] = [];
+
 function setup() {
+  said = [];
   const session = fakeSession();
   current = session;
   TestBed.configureTestingModule({
@@ -33,7 +38,7 @@ function setup() {
       provideFakeChart(),
       { provide: ATTACHMENTS_PORT, useValue: fakeAttachments() },
       { provide: STATUS_PORT, useValue: fakeStatus() },
-      { provide: ANNOUNCER, useValue: { announce: vi.fn() } },
+      { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
       { provide: ConfirmService, useValue: { confirm: vi.fn(async () => true) } },
       { provide: SessionService, useValue: { me: signal({ user_id: 'u1' }) } },
     ],
@@ -43,7 +48,7 @@ function setup() {
   });
   const f = TestBed.createComponent(Host);
   f.detectChanges();
-  return { f, el: f.nativeElement as HTMLElement, session };
+  return { f, el: f.nativeElement as HTMLElement, session, said };
 }
 
 describe('stk-chat-view', () => {
@@ -81,5 +86,80 @@ describe('stk-chat-view', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Cannot open this chat.');
     (el.querySelector('[role="alert"] button') as HTMLButtonElement).click();
     expect(session.open).toHaveBeenCalledTimes(2);
+  });
+
+  const run = { runId: 'r', kind: 'message', startedAt: 0, userMessageId: 1, answerKey: 'r:r' };
+
+  it('CHAT-QUEUE-16: Escape with focus on the page body (after an edit closed) still stops the turn', () => {
+    const { f, session } = setup();
+    session.state.update((s) => ({ ...s, run }));
+    f.detectChanges();
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(session.stop).toHaveBeenCalledWith('elsewhere');
+  });
+
+  it('CHAT-QUEUE-16: Escape inside an open dialog is left to the dialog', () => {
+    const { f, session } = setup();
+    session.state.update((s) => ({ ...s, run }));
+    f.detectChanges();
+    const dlg = document.createElement('div');
+    dlg.setAttribute('role', 'dialog');
+    const b = document.createElement('button');
+    dlg.appendChild(b);
+    document.body.appendChild(dlg);
+    b.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    dlg.remove();
+    expect(session.stop).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-A11Y-4: after a Stop from outside the composer focus lands on the Retry of the stopped answer', async () => {
+    const { f, el, session } = setup();
+    const ending = (key: string, id: number) =>
+      newMessage({
+        key,
+        role: 'assistant',
+        id,
+        runId: key,
+        ending: 'stopped',
+        parts: [{ kind: 'text', messageId: id, text: 'part', streaming: false }],
+      });
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        ending('r:old', 2),
+        newMessage({ key: 'c:2', role: 'user', id: 3, text: 'again' }),
+        ending('r:r', 4),
+      ],
+      run,
+    }));
+    f.detectChanges();
+    session.lastStopKey.set('r:r');
+    session.lastStopFrom.set('elsewhere');
+    session.state.update((s) => ({ ...s, run: null }));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.closest('[data-key]')?.getAttribute('data-key')).toBe('r:r');
+    void el;
+  });
+
+  it('CHAT-A11Y-6: a draft made during the turn is announced when the turn ends with text in the composer', async () => {
+    const { f, el, session, said } = setup();
+    const box = el.querySelector('app-composer textarea') as HTMLTextAreaElement;
+    box.value = 'typing';
+    box.dispatchEvent(new Event('input'));
+    session.state.update((s) => ({ ...s, run }));
+    f.detectChanges();
+    session.state.update((s) => ({ ...s, orders: { drf_1: order() } }));
+    f.detectChanges();
+    session.state.update((s) => ({ ...s, run: null }));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(said).toContain(COPY['C-A11Y-4']);
   });
 });

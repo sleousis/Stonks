@@ -96,6 +96,7 @@
             [focusMessageId]="focusMessageId()"
             (conversationCreated)="onCreated($event)"
             (titleChanged)="onTitle($event)"
+            (settingsChanged)="onSettings($event)"
           >
             <app-empty-chat
               stkEmptyState

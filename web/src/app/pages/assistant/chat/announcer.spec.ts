@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { ANNOUNCER } from '../contracts';
+import { ANNOUNCE_GAP_MS, ANNOUNCER, SimpleAnnouncer } from '../contracts';
 import { Announcer, announcementFor } from './announcer';
 import { initialState, reduce } from './chat-state';
 import { COPY } from './copy';
@@ -93,11 +93,37 @@ describe('announcer', () => {
   it('CHAT-A11Y-1: renders one visually hidden role="status" region', async () => {
     const fixture = TestBed.createComponent(Announcer);
     TestBed.inject(ANNOUNCER).announce('Answer ready');
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, ANNOUNCE_GAP_MS + 20));
     fixture.detectChanges();
     const regions = (fixture.nativeElement as HTMLElement).querySelectorAll('[role="status"]');
     expect(regions.length).toBe(1);
     expect(regions[0].classList).toContain('visually-hidden');
     expect(regions[0].textContent?.trim()).toBe('Answer ready');
+  });
+
+  it('CHAT-A11Y-5: two announcements in one batch are both spoken, in order, never merged', async () => {
+    const a = new SimpleAnnouncer();
+    const seen: string[] = [];
+    a.announce('Tool failed: Prices');
+    a.announce('Answer ready');
+    for (let i = 0; i < 8; i++) {
+      await new Promise((r) => setTimeout(r, ANNOUNCE_GAP_MS / 2));
+      const m = a.message();
+      if (m && seen.at(-1) !== m) seen.push(m);
+    }
+    expect(seen).toEqual(['Tool failed: Prices', 'Answer ready']);
+  });
+
+  it('CHAT-A11Y-5: the same sentence twice is read twice (the region empties between)', async () => {
+    const a = new SimpleAnnouncer();
+    const values: string[] = [];
+    a.announce('Copied');
+    a.announce('Copied');
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, ANNOUNCE_GAP_MS / 3));
+      values.push(a.message());
+    }
+    const spoken = values.filter((v, i) => v && values[i - 1] !== v).length;
+    expect(spoken).toBe(2);
   });
 });

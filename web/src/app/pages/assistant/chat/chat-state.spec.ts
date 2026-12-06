@@ -4,6 +4,7 @@ import {
   addLocalUser,
   answerText,
   fromDetail,
+  versionOf,
   initialState,
   prependPage,
   reduce,
@@ -466,5 +467,41 @@ describe('chat-state reducer', () => {
       queue: { conversationId: 'c', items: [] },
     });
     expect(prependPage(newer, older).messages.map((m) => m.id)).toEqual([1, 3]);
+  });
+});
+
+describe('answer versions (CHAT-MSG-5)', () => {
+  it('CHAT-MSG-5: a regenerated answer merged from several rows finds its versions by any row id', () => {
+    const s = fromDetail({
+      id: 'cnv_1',
+      messages: [
+        { id: 1, role: 'user', content: 'q', createdAt: '2026-12-05T10:00:00Z' },
+        {
+          id: 5,
+          parentId: 1,
+          role: 'assistant',
+          content: '',
+          turnId: 'trn_2',
+          createdAt: '2026-12-05T10:00:01Z',
+          toolCalls: [{ id: 'call_1', name: 'get_bars', arguments: {} }],
+        },
+        {
+          id: 6,
+          parentId: 5,
+          role: 'assistant',
+          content: 'second answer',
+          turnId: 'trn_2',
+          createdAt: '2026-12-05T10:00:02Z',
+        },
+      ],
+      versions: [
+        { messageId: 5, index: 2, count: 2, siblingIds: [2, 5], changedData: [false, false] },
+      ],
+      queue: { conversationId: 'cnv_1', items: [] },
+    });
+    const answer = s.messages[1];
+    expect(answer.id).toBe(6);
+    expect(versionOf(answer, s.versions)?.index).toBe(2);
+    expect(versionOf(s.messages[0], s.versions)).toBeNull();
   });
 });

@@ -2,18 +2,23 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   model,
   output,
+  signal,
+  untracked,
 } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ANNOUNCER, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
-import type { ChatMessage } from './chat-state';
+import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
 import type { FeedbackChoice, MessageAction } from './message-actions';
@@ -68,8 +73,9 @@ export function stepMessage(current: number, count: number, key: string): number
           @if (m.role === 'user') {
             <app-user-message
               [message]="m"
-              [versions]="m.id !== null ? (versions()[m.id] ?? null) : null"
+              [versions]="versionFor(m)"
               [editing]="editingId() !== null && editingId() === m.id"
+              [editText]="editingId() === m.id ? reopenText() : null"
               [running]="running()"
               [busy]="busy"
               [timeZone]="timeZone()"
@@ -92,6 +98,9 @@ export function stepMessage(current: number, count: number, key: string): number
               [isAdmin]="status.isAdmin()"
               [maxSteps]="status.maxSteps()"
               [fetchFull]="fetchFull"
+              [versions]="versionFor(m)"
+              (switchVersion)="switchVersion($event)"
+              (versionBlocked)="announceBlocked()"
               (stop)="stopElsewhere()"
               (endingAct)="ending(m, $event)"
               (act)="action(m, $event)"
@@ -171,6 +180,9 @@ export class Transcript {
   private readonly confirm = inject(ConfirmService, { optional: true });
   private readonly router = inject(Router, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  /** Text an edit reopens with after it could not be sent (CHAT-CONV-19). */
+  protected readonly reopenText = signal<string | null>(null);
 
   readonly now = input(0);
   readonly timeZone = input('Europe/Berlin');
@@ -178,8 +190,8 @@ export class Transcript {
   readonly editingId = model<number | null>(null);
   readonly discardOrder = output<string>();
   readonly undo = output<string>();
-  /** An edit of a failed send went back to the composer. */
-  readonly toComposer = output<string>();
+  /** An edit closed or was sent: focus goes back to the composer (CHAT-A11Y-4). */
+  readonly focusComposer = output<void>();
 
   protected busy = false;
   protected readonly state = this.session.state;
@@ -190,6 +202,30 @@ export class Transcript {
   private readonly lastUser = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
   );
+
+  constructor() {
+    // An edit that was not sent opens again in place with its text (CHAT-CONV-19).
+    effect(() => {
+      const r = this.session.reopenEdit();
+      if (!r) return;
+      untracked(() => {
+        this.session.reopenEdit.set(null);
+        this.reopenText.set(r.text);
+        this.editingId.set(r.messageId);
+      });
+    });
+    effect(() => {
+      if (this.editingId() === null) untracked(() => this.reopenText.set(null));
+    });
+  }
+
+  protected versionFor(m: ChatMessage): VersionInfo | null {
+    return versionOf(m, this.versions());
+  }
+
+  protected announceBlocked(): void {
+    this.announcer.announce(COPY['C-EDIT-3']);
+  }
 
   async loadOlder(): Promise<void> {
     await this.session.loadOlder();
@@ -215,6 +251,7 @@ export class Transcript {
     if (this.editingId() === null) return;
     this.editingId.set(null);
     this.announcer.announce(COPY['C-A11Y-18']);
+    this.focusComposer.emit();
   }
 
   /**
@@ -244,6 +281,7 @@ export class Transcript {
         if (!ok) return;
       }
       this.editingId.set(null);
+      this.focusComposer.emit();
       await this.session.send({
         text,
         attachmentIds: m.attachmentIds,
@@ -264,21 +302,37 @@ export class Transcript {
       this.announcer.announce(COPY['C-EDIT-3']);
       return;
     }
+    // Which arrow was used: focus returns to the same one on the new sibling (CHAT-A11Y-4).
+    const from = Object.values(this.versions()).find((v) => v.siblingIds.includes(messageId));
+    const step = from && from.siblingIds.indexOf(messageId) < from.index - 1 ? 'prev' : 'next';
     const ok = await this.session.switchVersion(messageId);
     if (ok) {
       const v = this.versions()[messageId];
       if (v) this.announcer.announce(COPY['C-A11Y-12'](v.index, v.count));
+      afterNextRender(() => this.focusArrow(messageId, step), { injector: this.injector });
     }
+  }
+
+  private focusArrow(messageId: number, step: 'prev' | 'next'): void {
+    const group = this.host.nativeElement.querySelector<HTMLElement>(
+      `[data-version-of="${messageId}"]`,
+    );
+    if (!group) return;
+    const same = group.querySelector<HTMLButtonElement>(`[data-step="${step}"]`);
+    const other = group.querySelector<HTMLButtonElement>(
+      `[data-step="${step === 'prev' ? 'next' : 'prev'}"]`,
+    );
+    (same && !same.disabled ? same : other)?.focus();
   }
 
   protected retrySend(m: ChatMessage): void {
     if (m.clientMessageId) void this.session.retrySend(m.clientMessageId);
   }
 
+  /** The session hands the text back to the composer once (CHAT-CONV-19). */
   protected editFailed(m: ChatMessage): void {
     if (!m.clientMessageId) return;
     this.session.editFailed(m.clientMessageId);
-    this.toComposer.emit(m.text);
   }
 
   protected cancelHeld(m: ChatMessage): void {

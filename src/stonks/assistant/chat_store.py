@@ -139,6 +139,7 @@ class QueueRow:
     state: str
     drop_reason: str | None
     created_at: str
+    editing_until: str | None = None
 
 
 @dataclass(frozen=True)
@@ -280,6 +281,7 @@ def _queue(r: Any) -> QueueRow:
         state=r["state"],
         drop_reason=r["drop_reason"],
         created_at=r["created_at"],
+        editing_until=r["editing_until"],
     )
 
 
@@ -743,8 +745,11 @@ class ChatStore:
                 "SELECT q.* FROM assistant_queue q JOIN assistant_conversations c"
                 " ON c.id = q.conversation_id WHERE q.owner_id = ? AND q.state = 'queued'"
                 " AND c.queue_hold IS NULL AND c.deleted_at IS NULL"
+                " AND NOT EXISTS (SELECT 1 FROM assistant_queue h"
+                " WHERE h.conversation_id = q.conversation_id AND h.state = 'queued'"
+                " AND h.editing_until IS NOT NULL AND h.editing_until > ?)"
                 " ORDER BY q.created_at, q.id LIMIT 1",
-                [owner_id],
+                [owner_id, now_iso(datetime.now(UTC))],
             )
         return _queue(rows[0]) if rows else None
 
@@ -770,6 +775,15 @@ class ChatStore:
                 )
         return cur.rowcount == 1
 
+    def set_queue_edit_hold(self, item_id: str, until: str | None) -> bool:
+        """Hold a queued row while it is edited (CHAT-QUEUE-2), or let it go."""
+        with self._open() as state:
+            cur = state.execute(
+                "UPDATE assistant_queue SET editing_until = ? WHERE id = ? AND state = 'queued'",
+                [until, item_id],
+            )
+        return cur.rowcount == 1
+
     def edit_queue_item(
         self, item_id: str, *, text: str | None, attachment_ids: Sequence[str] | None
     ) -> bool:
@@ -782,6 +796,7 @@ class ChatStore:
             args.append(_j(list(attachment_ids)))
         if not sets:
             return True
+        sets.append("editing_until = NULL")
         with self._open() as state:
             cur = state.execute(
                 f"UPDATE assistant_queue SET {', '.join(sets)} WHERE id = ? AND state = 'queued'",

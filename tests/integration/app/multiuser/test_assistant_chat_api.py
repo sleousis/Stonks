@@ -137,6 +137,50 @@ def test_queue_edit_and_remove(app, client, people, model):
     _wait(app, first["turn"]["id"])
 
 
+def test_chat_queue_2_a_row_open_for_editing_waits_until_released(app, client, people, model):
+    """CHAT-QUEUE-2: a queued row held for editing never starts under the person's
+    hands. The hold shows as waiting_edit; Save (the patch) or a release lets it go."""
+    alice = people["alice"]
+    model.turns = [Script(text="first", delay=1.5), Script(text="second")]
+    cid = _chat(client, alice["headers"])
+    first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
+    item = _send(client, alice["headers"], cid, "two", "c-00000002").json()["queueItem"]
+    held = client.post(f"{API}/{cid}/queue/{item['id']}/hold", headers=alice["headers"])
+    assert held.status_code == 200, held.text
+    assert held.json()["state"] == "waiting_edit"
+    _wait(app, first["turn"]["id"])
+    time.sleep(0.3)
+    store = app.state.services.assistant_chat.store
+    assert store.running_turn(alice["id"]) is None
+    snap = client.get(f"{API}/{cid}/queue", headers=alice["headers"]).json()
+    assert [i["state"] for i in snap["items"]] == ["waiting_edit"]
+    edited = client.patch(
+        f"{API}/{cid}/queue/{item['id']}", json={"text": "two edited"}, headers=alice["headers"]
+    )
+    assert edited.status_code == 200
+    _idle(app, alice["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert [m["content"] for m in detail["messages"]] == ["one", "first", "two edited", "second"]
+
+
+def test_chat_queue_2_releasing_a_hold_without_saving_starts_the_row(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="first", delay=1.5), Script(text="second")]
+    cid = _chat(client, alice["headers"])
+    first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
+    item = _send(client, alice["headers"], cid, "two", "c-00000002").json()["queueItem"]
+    assert (
+        client.post(f"{API}/{cid}/queue/{item['id']}/hold", headers=alice["headers"]).status_code
+        == 200
+    )
+    _wait(app, first["turn"]["id"])
+    gone = client.delete(f"{API}/{cid}/queue/{item['id']}/hold", headers=alice["headers"])
+    assert gone.status_code == 204
+    _idle(app, alice["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert [m["content"] for m in detail["messages"]] == ["one", "first", "two", "second"]
+
+
 def test_stop_is_204_and_idempotent(app, client, people, model):
     alice = people["alice"]
     model.turns = [Script(text="never finishes", delay=30)]

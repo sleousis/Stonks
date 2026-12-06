@@ -39,17 +39,32 @@ describe('VersionNav', () => {
       siblingIds: [20, 21, 22],
       changedData: [false, false, false],
     });
-    expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Version 2 of 3');
+    const group = el.querySelector('[role="group"]');
+    expect(group?.getAttribute('aria-label')).toBe('Version 2 of 3');
+    expect(el.querySelector('nav')).toBeNull();
     expect(el.querySelector('.pos')?.textContent).toBe('2/3');
   });
 
-  it('CHAT-QUEUE-15: switching is disabled while a turn runs; one version shows nothing', () => {
-    const { el } = mount(two, true);
+  it('CHAT-QUEUE-15: while a turn runs the arrows stay reachable, say why, and do not switch', () => {
+    const { f, el } = mount(two, true);
+    const spy = vi.fn();
+    const blocked = vi.fn();
+    f.componentInstance.switchTo.subscribe(spy);
+    f.componentInstance.blocked.subscribe(blocked);
+    const prev = el.querySelector('[data-step="prev"]') as HTMLButtonElement;
+    expect(prev.disabled).toBe(false);
+    expect(prev.getAttribute('aria-disabled')).toBe('true');
+    expect(prev.getAttribute('aria-describedby')).toBeTruthy();
+    prev.click();
+    expect(spy).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalled();
     expect(
-      Array.from(el.querySelectorAll('button')).every((b) => (b as HTMLButtonElement).disabled),
-    ).toBe(true);
-    expect(
-      mount({ ...two, count: 1, index: 1, siblingIds: [11] }).el.querySelector('nav'),
+      mount({ ...two, count: 1, index: 1, siblingIds: [11] }).el.querySelector('[role="group"]'),
     ).toBeNull();
+  });
+
+  it('CHAT-A11Y-4: the group names the message it belongs to, so focus can return after a switch', () => {
+    const { el } = mount(two);
+    expect(el.querySelector('[data-version-of="11"]')).not.toBeNull();
   });
 });

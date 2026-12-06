@@ -67,4 +67,5 @@ export class ChatViewSlot {
   readonly focusMessageId = input<number | null>(null);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
+  readonly settingsChanged = output<{ thinking?: boolean }>();
 }

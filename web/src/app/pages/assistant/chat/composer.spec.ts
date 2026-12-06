@@ -105,7 +105,8 @@ describe('Composer', () => {
     expect((f.nativeElement.querySelector('.send') as HTMLElement).dataset['mode']).toBe('queue');
     await f.componentInstance.submit();
     expect(session.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'next question' }));
-    expect(said).toContain(COPY['C-A11Y-9']);
+    // The session says "Message queued" once; the composer does not repeat it.
+    expect(said).not.toContain(COPY['C-A11Y-9']);
   });
 
   it('CHAT-CONV-6: a counter shows from 80% of the limit and a long paste becomes an attachment', () => {
@@ -113,7 +114,9 @@ describe('Composer', () => {
     type('x'.repeat(6500));
     expect(el.querySelector('.counter')?.textContent).toBe('6,500 of 8,000');
     type('x'.repeat(8001));
-    expect((el.querySelector('.send') as HTMLButtonElement).disabled).toBe(true);
+    expect((el.querySelector('.send') as HTMLButtonElement).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
     expect(el.querySelector('.why')?.textContent).toBe(COPY['C-SEND-3']);
     type('');
     const paste = new Event('paste', { cancelable: true }) as ClipboardEvent;
@@ -223,5 +226,125 @@ describe('Composer', () => {
     type('half a thought');
     f.componentInstance['onBlur']();
     expect(localStorage.getItem('stonks.assistant.draft.u1.cnv_1')).toContain('half a thought');
+  });
+
+  const runningState = {
+    runId: 'run_1',
+    kind: 'message',
+    startedAt: 0,
+    userMessageId: 1,
+    answerKey: 'r:run_1',
+  };
+
+  it('CHAT-CONV-4: ready attachment chips are saved with the draft and come back on load', () => {
+    const { f, type, attachments } = setup();
+    attachments.chipsSig.set([
+      {
+        id: 'att_1',
+        attachmentId: 'att_1',
+        kind: 'image',
+        name: 'chart.png',
+        sizeBytes: 10,
+        state: 'ready',
+        seenByModel: false,
+      },
+    ]);
+    type('see the chart');
+    f.componentInstance['onBlur']();
+    const raw = localStorage.getItem('stonks.assistant.draft.u1.cnv_1') ?? '';
+    expect(JSON.parse(raw).attachmentIds).toEqual(['att_1']);
+  });
+
+  it('CHAT-CONV-22: a dimmed Send stays reachable and its reason describes the button', () => {
+    const { el } = setup();
+    const send = el.querySelector('.send') as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    const why = send.getAttribute('aria-describedby')!;
+    expect(el.querySelector(`#${why}`)?.textContent).toBe(COPY['C-SEND-1']);
+  });
+
+  it('CHAT-CONV-22: "Type a message first." shows only after trying to send an empty box', async () => {
+    const { f, el } = setup();
+    const why = el.querySelector('.why') as HTMLElement;
+    expect(why.classList).toContain('hidden');
+    (el.querySelector('.send') as HTMLButtonElement).click();
+    await Promise.resolve();
+    f.detectChanges();
+    expect(why.classList).not.toContain('hidden');
+  });
+
+  it('CHAT-PHONE-6: on a touch keyboard Enter is labelled as a newline, not send', () => {
+    const { f, box } = setup();
+    expect(box.getAttribute('enterkeyhint')).toBe('send');
+    box.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }));
+    f.detectChanges();
+    expect(box.getAttribute('enterkeyhint')).toBe('enter');
+  });
+
+  it('CHAT-CONV-3: Stop is drawn inactive while it ignores taps, then active', async () => {
+    const { f, send, session } = setup();
+    session.state.update((s) => ({ ...s, run: runningState }));
+    f.detectChanges();
+    expect(send.classList).toContain('guard');
+    await new Promise((r) => setTimeout(r, STOP_GUARD_MS + 20));
+    f.detectChanges();
+    expect(send.classList).not.toContain('guard');
+  });
+
+  it('CHAT-QUEUE-4: after Stop the button says Stopping and ignores more presses', async () => {
+    const { f, send, session } = setup();
+    session.state.update((s) => ({ ...s, run: runningState }));
+    session.stopping.set(true);
+    f.detectChanges();
+    expect(send.getAttribute('aria-label')).toBe(COPY['C-STOP-stopping-short']);
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    await new Promise((r) => setTimeout(r, STOP_GUARD_MS + 20));
+    send.click();
+    await Promise.resolve();
+    expect(session.stop).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-QUEUE-1: at 10 queued messages Queue is dimmed with the limit as its reason', () => {
+    const { f, el, type, session } = setup();
+    const row = (i: number) => ({
+      id: `q${i}`,
+      clientMessageId: `c${i}`,
+      text: 't',
+      attachmentIds: [],
+      contextRefs: [],
+      state: 'queued' as const,
+      createdAt: 0,
+    });
+    session.state.update((s) => ({
+      ...s,
+      run: runningState,
+      queue: { ...s.queue, items: Array.from({ length: 10 }, (_, i) => row(i)) },
+    }));
+    type('eleventh');
+    f.detectChanges();
+    expect((el.querySelector('.send') as HTMLElement).getAttribute('aria-disabled')).toBe('true');
+    expect(el.querySelector('.why')?.textContent).toBe(COPY['C-QUEUE-full']);
+  });
+
+  it('CHAT-QUEUE-15: Up while a turn runs says why in the reason line', async () => {
+    const { f, el, box, session } = setup();
+    session.state.update((s) => ({ ...s, run: runningState }));
+    f.detectChanges();
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    f.detectChanges();
+    expect(el.querySelector('.why')?.textContent).toBe(COPY['C-EDIT-3']);
+  });
+
+  it('CHAT-CONV-10: the Thinking switch goes through the session, which saves it on the chat', () => {
+    const { el, session } = setup();
+    const btn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Thinking'),
+    ) as HTMLButtonElement;
+    btn.click();
+    expect(session.setThinking).toHaveBeenCalledWith(true);
   });
 });

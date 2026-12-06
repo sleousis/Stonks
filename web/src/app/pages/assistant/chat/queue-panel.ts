@@ -1,17 +1,20 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
   model,
+  output,
   signal,
   untracked,
 } from '@angular/core';
 
 import type { QueueItem, QueueSnapshot } from '../../../api/assistant-events';
-import { ANNOUNCER } from '../contracts';
 import { ChatSession } from './chat-session';
 import { COPY } from './copy';
 
@@ -25,7 +28,7 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
         ? `${COPY['C-QUEUE-3']} (${item.otherConversation.title})`
         : COPY['C-QUEUE-3'];
     case 'waiting_edit':
-      return COPY['C-QUEUE-5'];
+      return COPY['C-QUEUE-editing'];
     case 'held':
       return hold === 'stopped' || hold === 'error'
         ? COPY['C-QUEUE-4-stopped']
@@ -54,7 +57,7 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
         </header>
         <ol class="rows">
           @for (q of items(); track q.id) {
-            <li class="row" [attr.data-state]="q.state">
+            <li class="row" [attr.data-state]="q.state" [attr.data-id]="q.id">
               @if (editingId() === q.id) {
                 <label class="visually-hidden" [for]="'q-edit-' + q.id">Edit queued message</label>
                 <textarea
@@ -68,17 +71,35 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
                 ></textarea>
                 <div class="acts">
                   <button type="button" class="ghost" (click)="save(q)">Save</button>
-                  <button type="button" class="ghost" (click)="editingId.set(null)">Cancel</button>
+                  <button type="button" class="ghost" (click)="cancel(q)">Cancel</button>
                 </div>
               } @else {
-                <p class="text" dir="auto">{{ q.text || '(attachments only)' }}</p>
+                <p
+                  class="text"
+                  dir="auto"
+                  [id]="'q-text-' + q.id"
+                  [class.clamped]="isLong(q) && !open().has(q.id)"
+                >
+                  {{ q.text || '(attachments only)' }}
+                </p>
+                @if (isLong(q)) {
+                  <button
+                    type="button"
+                    class="ghost more"
+                    [attr.aria-expanded]="open().has(q.id)"
+                    [attr.aria-controls]="'q-text-' + q.id"
+                    (click)="toggleOpen(q.id)"
+                  >
+                    {{ open().has(q.id) ? 'Show less' : 'Show all' }}
+                  </button>
+                }
                 @if (note(q); as n) {
                   <p class="note">{{ n }}</p>
                 }
                 <div class="acts">
                   <button
                     type="button"
-                    class="ghost"
+                    class="ghost edit-btn"
                     [attr.aria-label]="'Edit queued message ' + ($index + 1)"
                     (click)="startEdit(q)"
                   >
@@ -152,11 +173,22 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
     }
     .text {
       margin: 0;
-      overflow: hidden;
       font-size: var(--text-sm);
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
       min-width: 0;
+    }
+    .text.clamped {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .more {
+      grid-column: 1;
+      justify-self: start;
+      padding: 0;
     }
     .note {
       grid-column: 1;
@@ -220,10 +252,13 @@ export function queueRowNote(item: QueueItem, hold: QueueSnapshot['hold']): stri
 })
 export class QueuePanel {
   private readonly session = inject(ChatSession);
-  private readonly announcer = inject(ANNOUNCER);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   /** The queued row open for editing; the view sets it for Up (CHAT-QUEUE-5). */
   readonly editingId = model<string | null>(null);
   readonly queue = input.required<QueueSnapshot>();
+  /** A row edit closed: focus goes back to the composer (CHAT-A11Y-4). */
+  readonly focusComposer = output<void>();
 
   protected readonly queuedWord = COPY['C-QUEUE-1'];
   protected readonly hint = COPY['C-QUEUE-2'];
@@ -235,14 +270,65 @@ export class QueuePanel {
     () => this.queue().hold !== null && this.items().some((q) => q.state === 'held'),
   );
   protected readonly full = computed(() => this.items().length >= MAX_QUEUE);
+  /** Rows shown in full (Show all). */
+  protected readonly open = signal<ReadonlySet<string>>(new Set());
+  /** The text the edited row had when the edit opened. */
+  private original = '';
 
   constructor() {
     effect(() => {
       const id = this.editingId();
       if (!id) return;
-      const item = untracked(() => this.items().find((q) => q.id === id));
-      untracked(() => this.draft.set(item?.text ?? ''));
+      untracked(() => {
+        const item = this.items().find((q) => q.id === id);
+        this.original = item?.text ?? '';
+        this.draft.set(this.original);
+        // The row waits on the server while it is edited (CHAT-QUEUE-2).
+        void this.session.holdQueueItem(id);
+        this.focusSoon(`#q-edit-${CSS.escape(id)}`, true);
+      });
     });
+    // The row started (or left) while it was open: the edit is not lost.
+    effect(() => {
+      const items = this.items();
+      untracked(() => {
+        const id = this.editingId();
+        if (!id || items.some((q) => q.id === id)) return;
+        this.editingId.set(null);
+        const text = this.draft().trim();
+        if (text && text !== this.original.trim())
+          this.session.handBack(text, COPY['C-QUEUE-started-while-editing']);
+        this.focusComposer.emit();
+      });
+    });
+  }
+
+  protected isLong(q: QueueItem): boolean {
+    return q.text.length > 160 || q.text.split(/\r?\n/).length > 3;
+  }
+
+  protected toggleOpen(id: string): void {
+    const next = new Set(this.open());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.open.set(next);
+  }
+
+  /** Focus an element of this panel after the next render. */
+  private focusSoon(selector: string, toEnd = false, orElseComposer = false): void {
+    afterNextRender(
+      () => {
+        const el = this.host.nativeElement.querySelector<HTMLElement>(selector);
+        if (!el) {
+          if (orElseComposer) this.focusComposer.emit();
+          return;
+        }
+        el.focus();
+        if (toEnd && el instanceof HTMLTextAreaElement)
+          el.setSelectionRange(el.value.length, el.value.length);
+      },
+      { injector: this.injector },
+    );
   }
 
   protected note(q: QueueItem): string | null {
@@ -262,32 +348,52 @@ export class QueuePanel {
   async save(q: QueueItem): Promise<void> {
     const text = this.draft().trim();
     this.editingId.set(null);
+    this.focusComposer.emit();
     if (!text) {
-      await this.remove(q);
+      await this.session.removeQueueItem(q.id);
       return;
     }
+    // Saving clears the server's hold, so the row can start (CHAT-QUEUE-2).
     await this.session.editQueueItem(q.id, text);
   }
 
+  cancel(q: QueueItem): void {
+    this.editingId.set(null);
+    void this.session.releaseQueueItem(q.id);
+    this.focusComposer.emit();
+  }
+
+  /** Remove a row; focus moves to the next row's Edit, else the previous, else the composer. */
   async remove(q: QueueItem): Promise<void> {
+    const items = this.items();
+    const i = items.findIndex((x) => x.id === q.id);
+    const target = items[i + 1] ?? items[i - 1] ?? null;
     if (this.editingId() === q.id) this.editingId.set(null);
-    await this.session.removeQueueItem(q.id);
-    this.announcer.announce(COPY['C-A11Y-20']);
+    const p = this.session.removeQueueItem(q.id);
+    if (target) {
+      // Rows renumber after a removal: find the target by its id, not its label.
+      this.focusSoon(`li[data-id="${CSS.escape(target.id)}"] button.edit-btn`, false, true);
+    } else {
+      this.focusComposer.emit();
+    }
+    await p;
   }
 
   async release(): Promise<void> {
     await this.session.releaseQueue();
   }
 
+  /** Enter saves with a hardware keyboard; on a touch keyboard it is a newline, as in the composer (CHAT-PHONE-6). */
   protected onEditKey(e: KeyboardEvent, q: QueueItem): void {
-    if (e.isComposing) return;
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.isComposing || e.keyCode === 229) return;
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (!e.shiftKey && !touch))) {
       e.preventDefault();
       void this.save(q);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      this.editingId.set(null);
+      this.cancel(q);
     }
   }
 }

@@ -22422,6 +22422,106 @@ export type UpdateAssistantQueueItemResponses = {
 
 export type UpdateAssistantQueueItemResponse = UpdateAssistantQueueItemResponses[keyof UpdateAssistantQueueItemResponses];
 
+export type ReleaseAssistantQueueItemData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold';
+};
+
+export type ReleaseAssistantQueueItemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReleaseAssistantQueueItemError = ReleaseAssistantQueueItemErrors[keyof ReleaseAssistantQueueItemErrors];
+
+export type ReleaseAssistantQueueItemResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReleaseAssistantQueueItemResponse = ReleaseAssistantQueueItemResponses[keyof ReleaseAssistantQueueItemResponses];
+
+export type HoldAssistantQueueItemData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Item Id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold';
+};
+
+export type HoldAssistantQueueItemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type HoldAssistantQueueItemError = HoldAssistantQueueItemErrors[keyof HoldAssistantQueueItemErrors];
+
+export type HoldAssistantQueueItemResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueueItemView;
+};
+
+export type HoldAssistantQueueItemResponse = HoldAssistantQueueItemResponses[keyof HoldAssistantQueueItemResponses];
+
 export type RestoreAssistantConversationData = {
     body?: never;
     path: {

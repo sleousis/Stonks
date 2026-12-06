@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
+import { ANNOUNCER } from '../contracts';
+
 import { COPY } from './copy';
 import { SLOW_FIRST_TOKEN_MS, type StatusInput, StatusLine, statusLine } from './status-line';
 
@@ -68,5 +70,47 @@ describe('statusLine', () => {
     f.componentInstance.stop.subscribe(spy);
     (f.nativeElement.querySelector('.act') as HTMLButtonElement).click();
     expect(spy).toHaveBeenCalled();
+  });
+
+  it('CHAT-QUEUE-4: after Stop the line says Stopping and ignores more presses', () => {
+    const v = statusLine(s({ stopping: true, status: { phase: 'writing', startedAt: T } }))!;
+    expect(v.text).toBe(COPY['C-STOP-stopping-short']);
+    expect(v.action).toBeNull();
+  });
+
+  it('CHAT-CONV-3: a failed stop says so with Stop active again', () => {
+    const v = statusLine(s({ stopError: COPY['C-STOP-failed'] }))!;
+    expect(v.text).toBe(COPY['C-STOP-failed']);
+    expect(v.action).toBe('stop');
+  });
+
+  it('CHAT-A11Y-15: each phase is announced once when it starts, never the timer', () => {
+    const said: string[] = [];
+    TestBed.configureTestingModule({
+      providers: [{ provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } }],
+    });
+    const f = TestBed.createComponent(StatusLine);
+    f.componentRef.setInput('state', s({ status: { phase: 'thinking', startedAt: T } }));
+    f.detectChanges();
+    f.componentRef.setInput(
+      'state',
+      s({ status: { phase: 'thinking', startedAt: T }, now: T + 5000 }),
+    );
+    f.detectChanges();
+    f.componentRef.setInput(
+      'state',
+      s({ status: { phase: 'writing', startedAt: T }, hasText: true }),
+    );
+    f.detectChanges();
+    expect(said).toEqual([COPY['C-STAT-3'], COPY['C-STAT-5']]);
+  });
+
+  it('CHAT-A11Y-4: Cancel on the status line is named for what it cancels', () => {
+    const f = TestBed.createComponent(StatusLine);
+    f.componentRef.setInput('state', s({ status: { phase: 'queued', startedAt: T, ahead: 1 } }));
+    f.detectChanges();
+    expect((f.nativeElement.querySelector('.act') as HTMLElement).getAttribute('aria-label')).toBe(
+      'Cancel the answer',
+    );
   });
 });

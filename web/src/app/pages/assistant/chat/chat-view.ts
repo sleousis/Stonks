@@ -2,7 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  type ElementRef,
+  ElementRef,
   afterNextRender,
   computed,
   effect,
@@ -74,7 +74,7 @@ export function recallScroll(key: string): number | null {
     Transcript,
   ],
   providers: [ChatSession],
-  host: { '(keydown)': 'onKey($event)' },
+  host: { '(document:keydown)': 'onKey($event)' },
   template: `
     <div #scroller class="scroller" (scroll)="onScroll()">
       <div class="column">
@@ -103,7 +103,7 @@ export function recallScroll(key: string): number | null {
           [timeZone]="timeZone()"
           [(editingId)]="editingId"
           (discardOrder)="discard($event)"
-          (toComposer)="composer()?.setText($event)"
+          (focusComposer)="composer()?.focus()"
         />
         @if (session.pendingInterrupt(); as it) {
           @if (it.reason === 'confirm') {
@@ -130,7 +130,12 @@ export function recallScroll(key: string): number | null {
           <button type="button" class="jump" (click)="follow.jump()">Jump to latest</button>
         }
         <app-status-line [state]="statusInput()" (stop)="session.stop('elsewhere')" />
-        <app-queue-panel #queue [queue]="session.queue()" [(editingId)]="queueEditId" />
+        <app-queue-panel
+          #queue
+          [queue]="session.queue()"
+          [(editingId)]="queueEditId"
+          (focusComposer)="composer()?.focus()"
+        />
         <app-composer
           [draftKey]="draftKey()"
           [conversationId]="conversationId()"
@@ -253,6 +258,8 @@ export class ChatView {
   readonly focusMessageId = input<number | null>(null);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
+  /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
+  readonly settingsChanged = output<{ thinking?: boolean }>();
 
   protected readonly session = inject(ChatSession);
   private readonly status = inject(STATUS_PORT);
@@ -260,6 +267,7 @@ export class ChatView {
   private readonly announcer = inject(ANNOUNCER);
   private readonly drafts = inject(OrderDraftsService, { optional: true });
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly composer = viewChild(Composer);
   protected readonly transcriptRef = viewChild(Transcript);
   protected readonly queueRef = viewChild(QueuePanel);
@@ -306,6 +314,8 @@ export class ChatView {
       maxSteps: this.status.maxSteps(),
       runStartedAt: s.run?.startedAt ?? null,
       now: this.now(),
+      stopping: this.session.stopping(),
+      stopError: this.session.stopError(),
     };
   });
 
@@ -343,44 +353,67 @@ export class ChatView {
       this.session.state();
       untracked(() => queueMicrotask(() => this.follow.afterGrow(this.session.isRunning())));
     });
-    // After a stop, focus Retry when the stop came from outside the composer (CHAT-A11Y-4).
+    // After a stop, focus the stopped answer's Retry when the stop came from
+    // outside the composer (CHAT-A11Y-4); never an older answer's.
     effect(() => {
       const from = this.session.lastStopFrom();
       const running = this.session.isRunning();
       if (running || !from) return;
       untracked(() => {
+        const key = this.session.lastStopKey();
         this.session.lastStopFrom.set(null);
-        queueMicrotask(() => {
-          if (focusAfterStop(from) === 'retry') {
-            const b =
-              this.scroller()?.nativeElement.querySelector<HTMLElement>('[data-ending-action]');
-            if (b) b.focus();
-            else this.composer()?.focus();
-          }
+        setTimeout(() => {
+          if (focusAfterStop(from) !== 'retry') return;
+          const root = this.scroller()?.nativeElement;
+          const answer = key
+            ? root?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+            : null;
+          const b = answer?.querySelector<HTMLElement>('[data-ending-action]');
+          if (b) b.focus();
+          else if (answer) answer.focus();
+          else this.composer()?.focus();
         });
       });
     });
-    // A new suggested order takes focus only when nothing was typed (CHAT-A11Y-6).
-    let orders = 0;
+    // A suggested order drafted during a turn takes focus when the turn ends,
+    // only if nothing was typed; otherwise C-A11Y-4 is announced (CHAT-A11Y-6).
+    let ordersAtStart: number | null = null;
     effect(() => {
+      const running = this.session.isRunning();
       const n = Object.keys(this.session.state().orders).length;
       untracked(() => {
-        if (n > orders && orders >= 0 && this.session.isRunning() === false) {
-          const c = this.composer();
-          const target = focusOnSuggestedOrder(
-            !c || c.text().length === 0,
-            c?.typedDuringTurn() ?? false,
-          );
-          if (target === 'order_card') {
-            queueMicrotask(() => {
-              const cards = this.scroller()?.nativeElement.querySelectorAll<HTMLElement>(
-                'app-suggested-order-card article',
-              );
-              cards?.[cards.length - 1]?.focus();
-            });
-          } else this.announcer.announce(COPY['C-A11Y-4']);
+        if (running) {
+          if (ordersAtStart === null) ordersAtStart = n;
+          return;
         }
-        orders = n;
+        const before = ordersAtStart;
+        ordersAtStart = null;
+        if (before === null || n <= before) return;
+        const c = this.composer();
+        const target = focusOnSuggestedOrder(
+          !c || c.text().length === 0,
+          c?.typedDuringTurn() ?? false,
+        );
+        if (target === 'order_card') {
+          setTimeout(() => {
+            const cards = this.scroller()?.nativeElement.querySelectorAll<HTMLElement>(
+              'app-suggested-order-card article',
+            );
+            const card = cards?.[cards.length - 1];
+            if (card) card.focus();
+            else this.announcer.announce(COPY['C-A11Y-4']);
+          });
+        } else this.announcer.announce(COPY['C-A11Y-4']);
+      });
+    });
+    // Thinking as the server has it, for the header chip (CHAT-CONV-10).
+    let thinkingSeen: boolean | undefined;
+    effect(() => {
+      const t = this.session.state().conversation.thinking;
+      untracked(() => {
+        if (t === undefined || t === thinkingSeen) return;
+        thinkingSeen = t;
+        this.settingsChanged.emit({ thinking: t });
       });
     });
     const tick = setInterval(() => this.now.set(this.session.now()), 1000);
@@ -487,9 +520,19 @@ export class ChatView {
     }
   }
 
-  /** Escape outside the composer follows the same order (CHAT-QUEUE-16). */
+  /**
+   * Escape outside the composer follows the same order (CHAT-QUEUE-16). It is
+   * heard on the document, so it still works after an edit or a queue row
+   * closed and focus fell to the page body. A dialog, menu or other control
+   * outside the chat keeps its own Escape.
+   */
   protected onKey(e: KeyboardEvent): void {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const t = e.target instanceof Element ? e.target : null;
+    const inChat = !!t && this.host.nativeElement.contains(t);
+    const onBody = !t || t === document.body || t === document.documentElement;
+    if (!inChat && !onBody) return;
+    if (t?.closest('[role="dialog"], [role="alertdialog"], dialog, [role="menu"]')) return;
     const action = composerKeyAction({
       key: 'Escape',
       shiftKey: e.shiftKey,

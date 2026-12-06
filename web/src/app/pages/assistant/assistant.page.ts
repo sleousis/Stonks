@@ -372,6 +372,14 @@ export class AssistantPage {
     if (id) this.list.touch(id, { title });
   }
 
+  /** Thinking as the server confirmed it, so the header chip and the Tools sheet agree (CHAT-CONV-10). */
+  protected onSettings(change: { thinking?: boolean }): void {
+    const id = this.id();
+    if (!id) return;
+    this.list.touch(id, change);
+    this.opened.update((c) => (c && c.id === id ? { ...c, ...change } : c));
+  }
+
   protected openSheet(which: ChipSheet): void {
     if (which === 'skill') {
       this.skillMenu.openMenu(this.id(), '');

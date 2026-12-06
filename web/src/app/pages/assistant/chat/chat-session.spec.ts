@@ -49,6 +49,9 @@ describe('ChatSession', () => {
       returnQueue: vi.fn(async () => []),
       removeQueueItem: vi.fn(async () => undefined),
       updateQueueItem: vi.fn(async () => undefined),
+      holdQueueItem: vi.fn(async () => undefined),
+      releaseQueueItem: vi.fn(async () => undefined),
+      updateSettings: vi.fn(async () => ({})),
     };
     stream = new FakeStream();
     reauth = vi.fn(async () => true);
@@ -342,5 +345,145 @@ describe('ChatSession', () => {
     expect(session.olderError()).toBeNull();
     expect(session.messages().map((m) => m.id)).toEqual([49, 50]);
     expect(api['detail'].mock.calls[2][1]).toEqual({ before_id: 50, limit: 40 });
+  });
+
+  function running(runId = 'trn_1') {
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId,
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+  }
+
+  function queueRows(...ids: string[]) {
+    stream.emit(
+      ev({
+        type: 'CUSTOM',
+        name: 'stonks.queue',
+        value: {
+          conversationId: 'cnv_1',
+          hold: null,
+          items: ids.map((id) => ({
+            id,
+            clientMessageId: `c-${id}`,
+            text: `text ${id}`,
+            attachmentIds: [],
+            contextRefs: [],
+            state: 'queued' as const,
+            createdAt: T0,
+          })),
+        },
+      }),
+    );
+  }
+
+  it('CHAT-QUEUE-3: queue Escape hands back only the rows the server confirms', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    queueRows('q1', 'q2');
+    api['returnQueue'].mockResolvedValue([session.queue().items[1]]);
+    await session.returnQueue();
+    expect(session.returned()?.text).toBe('text q2');
+  });
+
+  it('CHAT-QUEUE-11: an empty return reply means the rows already started: nothing comes back', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    queueRows('q1');
+    api['returnQueue'].mockResolvedValue([]);
+    await session.returnQueue();
+    expect(session.returned()).toBeNull();
+  });
+
+  it('CHAT-QUEUE-3: when the return call fails the rows stay queued and it is said so', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    queueRows('q1');
+    api['returnQueue'].mockRejectedValue(new ApiError(0, 'Timeout', 'late'));
+    await session.returnQueue();
+    expect(session.returned()).toBeNull();
+    expect(session.queue().items.map((q) => q.id)).toEqual(['q1']);
+    expect(said).toContain(COPY['C-QUEUE-return-failed']);
+  });
+
+  it('CHAT-QUEUE-4: Stop shows Stopping at once and until the turn ends', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    running();
+    const p = session.stop();
+    expect(session.stopping()).toBe(true);
+    await p;
+    expect(session.stopping()).toBe(true);
+    expect(said).toContain(COPY['C-STOP-stopping']);
+    stream.emit(
+      ev({
+        type: 'RUN_FINISHED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        outcome: 'success',
+        result: { ending: 'stopped', assistantMessageId: 2 },
+      }),
+    );
+    expect(session.stopping()).toBe(false);
+  });
+
+  it('CHAT-CONV-3: a failed Stop says so and lets you press Stop again', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    running();
+    api['stop'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Boom'));
+    await session.stop();
+    expect(session.stopping()).toBe(false);
+    expect(session.stopError()).toBe(COPY['C-STOP-failed']);
+    expect(said).toContain(COPY['C-STOP-failed']);
+    await session.stop();
+    expect(api['stop']).toHaveBeenCalledTimes(2);
+    expect(session.stopError()).toBeNull();
+  });
+
+  it('CHAT-CONV-19: a failed edit restores the branch and reopens the edit with the text kept', async () => {
+    api['detail'].mockResolvedValue(
+      detail({
+        messages: [
+          { id: 1, role: 'user', content: 'old', createdAt: '2026-12-05T10:00:00Z' },
+          { id: 2, role: 'assistant', content: 'answer', createdAt: '2026-12-05T10:00:01Z' },
+        ],
+      }),
+    );
+    await session.open('cnv_1', 'cnv_1');
+    api['send'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Boom'));
+    await session.send({ text: 'new', attachmentIds: [], contextRefs: [], editOf: 1 });
+    expect(session.messages().map((m) => m.text || m.id)).toEqual(['old', 2]);
+    expect(session.reopenEdit()).toEqual({ messageId: 1, text: 'new' });
+    expect(session.failed()).toEqual({});
+  });
+
+  it('CHAT-QUEUE-1: a queued send that bounces comes back with its reason', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    running();
+    api['send'].mockRejectedValueOnce(
+      new ApiError(409, 'Conflict', 'Only 10 queued messages per chat.'),
+    );
+    await session.send({ text: 'eleventh', attachmentIds: [], contextRefs: [] });
+    expect(session.returned()?.text).toBe('eleventh');
+    expect(said).toContain(COPY['C-QUEUE-bounced']('Only 10 queued messages per chat.'));
+    expect(said.filter((t) => t === COPY['C-A11Y-9'])).toHaveLength(1);
+  });
+
+  it('CHAT-QUEUE-2: opening a queued row for editing holds it on the server; cancel lets it go', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    queueRows('q1');
+    await session.holdQueueItem('q1');
+    expect(api['holdQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1');
+    await session.releaseQueueItem('q1');
+    expect(api['releaseQueueItem']).toHaveBeenCalledWith('cnv_1', 'q1');
+  });
+
+  it('CHAT-CONV-10: the Thinking switch is saved on the chat and undone when the save fails', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    await session.setThinking(true);
+    expect(api['updateSettings']).toHaveBeenCalledWith('cnv_1', { thinking: true });
+    expect(session.state().conversation.thinking).toBe(true);
+    api['updateSettings'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Boom'));
+    await session.setThinking(false);
+    expect(session.state().conversation.thinking).toBe(true);
   });
 });

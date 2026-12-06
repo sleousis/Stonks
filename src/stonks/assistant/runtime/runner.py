@@ -442,6 +442,8 @@ class AssistantRuntime:
             other = None
             if item.state == "starting":
                 state = "starting"
+            elif item.editing_until is not None and item.editing_until > utc_now():
+                state = "waiting_edit"
             elif not hold:
                 running = self.store.running_turn(item.owner_id)
                 if running is not None and running.conversation_id != conversation_id:

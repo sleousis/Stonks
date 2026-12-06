@@ -130,6 +130,14 @@ export class ChatSession {
   readonly returned = signal<Returned | null>(null);
   /** The last stop was asked from the composer (focus stays) or elsewhere (focus to Retry). */
   readonly lastStopFrom = signal<'composer' | 'elsewhere' | null>(null);
+  /** The answer a stop was asked for, so focus lands inside it (CHAT-A11Y-4). */
+  readonly lastStopKey = signal<string | null>(null);
+  /** Stop was pressed and the turn has not ended yet (CHAT-QUEUE-4). */
+  readonly stopping = signal(false);
+  /** Why the last stop failed; cleared by the next press (CHAT-CONV-3). */
+  readonly stopError = signal<string | null>(null);
+  /** An edit that could not be sent, reopened in place with its text (CHAT-CONV-19). */
+  readonly reopenEdit = signal<{ messageId: number; text: string } | null>(null);
 
   readonly messages = computed(() => this._state().messages);
   readonly isRunning = computed(() => this._state().run !== null);
@@ -158,7 +166,7 @@ export class ChatSession {
   private readonly listeners: (() => void)[] = [];
   private offlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private uploadWatch: ReturnType<typeof setInterval> | null = null;
-  private stopping = false;
+  private stopTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     const onVisible = () => {
@@ -313,6 +321,7 @@ export class ChatSession {
       }
     }
     this._state.set(s);
+    if (!s.run || s.run.runId !== this.stoppingRun) this.clearStopping();
     if (s.reset) void this.refetch();
     else if (s.needsRefetch && !s.run) void this.refetch();
     if (s.conversation.title) this.title.set(s.conversation.title);
@@ -568,6 +577,15 @@ export class ChatSession {
           },
         }));
         this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
+        const reason = e instanceof ApiError ? e.message : 'the server did not answer';
+        this.announcer.announce(COPY['C-QUEUE-bounced'](reason));
+      } else if (out.editOf != null) {
+        // An edit that failed: the old branch comes back and the edit reopens (CHAT-CONV-19).
+        this._state.update((s) => removeLocal(s, clientMessageId));
+        if (out.attachmentIds.length) this.attachments.restore(this.draftKey, out.attachmentIds);
+        await this.refetch();
+        this.reopenEdit.set({ messageId: out.editOf, text: out.text });
+        this.announcer.announce(COPY['C-EDIT-not-sent']);
       } else {
         this._state.update((s) => setLocal(s, clientMessageId, 'failed'));
         this.failed.set({ ...this.failed(), [clientMessageId]: out });
@@ -600,36 +618,83 @@ export class ChatSession {
 
   // ---- Turn controls -------------------------------------------------------------
 
-  /** Stop the running turn through the server (CHAT-FAIL-5). Idempotent. */
+  /**
+   * Stop the running turn through the server (CHAT-FAIL-5). Idempotent: repeat
+   * presses while stopping are ignored. "Stopping" shows at once and stays
+   * until the turn ends; a failed or unanswered stop says so and Stop works
+   * again (CHAT-CONV-3, CHAT-QUEUE-4).
+   */
   async stop(from: 'composer' | 'elsewhere' = 'composer'): Promise<void> {
     const run = this._state().run;
-    if (!run || this.stopping) return;
-    this.stopping = true;
+    if (!run || this.stopping()) return;
+    this.stopping.set(true);
+    this.stoppingRun = run.runId;
+    this.stopError.set(null);
     this.lastStopFrom.set(from);
+    this.lastStopKey.set(run.answerKey);
+    this.announcer.announce(COPY['C-STOP-stopping']);
     try {
       await withTimeout(this.api.stop(run.runId));
     } catch {
-      // The stop route is idempotent; the next event or a second press tries again.
-    } finally {
-      this.stopping = false;
+      if (this.stoppingRun === run.runId && this._state().run?.runId === run.runId) this.failStop();
+      return;
+    }
+    // The server accepted; the turn should end soon. If it does not, say so.
+    if (this.stopping() && this._state().run?.runId === run.runId) {
+      if (this.stopTimer) clearTimeout(this.stopTimer);
+      this.stopTimer = setTimeout(() => {
+        this.stopTimer = null;
+        if (this.stopping() && this._state().run?.runId === run.runId) this.failStop();
+      }, CALL_TIMEOUT_MS);
     }
   }
 
-  /** Queue Escape (CHAT-QUEUE-3): every queued row back to the composer, in order. */
+  private stoppingRun: string | null = null;
+
+  private failStop(): void {
+    this.clearStopping();
+    this.lastStopFrom.set(null);
+    this.stopError.set(COPY['C-STOP-failed']);
+    this.announcer.announce(COPY['C-STOP-failed']);
+  }
+
+  private clearStopping(): void {
+    if (this.stopTimer) clearTimeout(this.stopTimer);
+    this.stopTimer = null;
+    if (this.stopping()) this.stopping.set(false);
+    this.stoppingRun = null;
+    if (!this._state().run && this.stopError()) this.stopError.set(null);
+  }
+
+  /**
+   * Queue Escape (CHAT-QUEUE-3): every queued row back to the composer, in
+   * order. Only rows the server confirms come back, so a row that already
+   * started is never sent twice (CHAT-QUEUE-11). If the server cannot be
+   * reached the rows stay queued and that is said.
+   */
   async returnQueue(): Promise<boolean> {
     const id = this.conversationId;
     const items = this._state().queue.items;
     if (!items.length) return false;
+    const locals = items.filter((q) => q.id.startsWith('local:'));
+    const remote = items.filter((q) => !q.id.startsWith('local:'));
     this._state.update((s) => ({ ...s, queue: { ...s.queue, items: [] } }));
-    let returned: QueueItem[] = items;
-    if (id && items.some((q) => !q.id.startsWith('local:'))) {
+    let confirmed: QueueItem[] = [];
+    if (id && remote.length) {
       try {
-        returned = (await withTimeout(this.api.returnQueue(id))) as unknown as QueueItem[];
-        if (!returned.length) returned = items;
+        confirmed = (await withTimeout(this.api.returnQueue(id))) as unknown as QueueItem[];
       } catch {
-        returned = items;
+        this._state.update((s) => ({
+          ...s,
+          queue: { ...s.queue, items: s.queue.items.length ? s.queue.items : remote },
+        }));
+        this.announcer.announce(COPY['C-QUEUE-return-failed']);
+        void this.refetch();
+        return true;
       }
     }
+    const returned = [...confirmed, ...locals];
+    if (!returned.length) return true;
     this.giveBack({
       text: returned
         .map((q) => q.text)
@@ -673,6 +738,33 @@ export class ChatSession {
         await this.refetch();
       }
     }
+  }
+
+  /** Hold a queued row on the server while it is edited (CHAT-QUEUE-2). Best effort. */
+  async holdQueueItem(itemId: string): Promise<void> {
+    const id = this.conversationId;
+    if (!id || itemId.startsWith('local:')) return;
+    try {
+      await withTimeout(this.api.holdQueueItem(id, itemId));
+    } catch {
+      // The row may have started; the queue panel sees it leave and hands the text back.
+    }
+  }
+
+  async releaseQueueItem(itemId: string): Promise<void> {
+    const id = this.conversationId;
+    if (!id || itemId.startsWith('local:')) return;
+    try {
+      await withTimeout(this.api.releaseQueueItem(id, itemId));
+    } catch {
+      // The hold is a lease: the server lets it go by itself.
+    }
+  }
+
+  /** Text for the composer (a queued row that started while it was edited). */
+  handBack(text: string, announce: string | null = null): void {
+    this.giveBack({ text, attachmentIds: [] });
+    if (announce) this.announcer.announce(announce);
   }
 
   async releaseQueue(): Promise<void> {
@@ -800,8 +892,24 @@ export class ChatSession {
     }
   }
 
-  setThinking(on: boolean): void {
+  /**
+   * The Thinking switch (CHAT-CONV-10): saved on the chat with the same patch
+   * as the Tools sheet, so the session, the sheet and the header chip all
+   * follow the server's conversation event. A new chat carries it on create.
+   */
+  async setThinking(on: boolean): Promise<void> {
+    const before = this._state().conversation.thinking ?? false;
     this._state.update((s) => ({ ...s, conversation: { ...s.conversation, thinking: on } }));
+    const id = this.conversationId;
+    if (!id) return;
+    try {
+      await withTimeout(this.api.updateSettings(id, { thinking: on }));
+    } catch (e) {
+      this._state.update((s) => ({ ...s, conversation: { ...s.conversation, thinking: before } }));
+      this.announcer.announce(
+        e instanceof ApiError ? e.message : 'Could not change Thinking. Try again.',
+      );
+    }
   }
 
   /** For tests and the view: replace the state (never used by production code paths). */
@@ -815,6 +923,7 @@ export class ChatSession {
     this.batcher.dispose();
     this.listeners.forEach((off) => off());
     this.offlineTimers.forEach((t) => clearTimeout(t));
+    if (this.stopTimer) clearTimeout(this.stopTimer);
     if (this.uploadWatch) clearInterval(this.uploadWatch);
   }
 }

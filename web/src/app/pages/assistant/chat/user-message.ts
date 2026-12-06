@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import type { ChatMessage, VersionInfo } from './chat-state';
 import { COPY } from './copy';
@@ -30,7 +39,8 @@ export function localLine(m: ChatMessage): string | null {
 /**
  * One of your messages (CHAT-MSG-7, CHAT-QUEUE-6): text as written, time,
  * version arrows after an edit, and Edit. Clicking the message edits it in
- * place; while a turn runs editing waits (C-EDIT-3).
+ * place with a mouse; while a turn runs editing waits and says so beside the
+ * message (C-EDIT-3, CHAT-QUEUE-15).
  */
 @Component({
   selector: 'app-user-message',
@@ -41,22 +51,21 @@ export function localLine(m: ChatMessage): string | null {
     <h3 class="visually-hidden">You said, {{ when() }}</h3>
     @if (editing()) {
       <app-edit-in-place
-        [initial]="m.text"
+        [initial]="editText() ?? m.text"
         [busy]="busy()"
         (sendEdit)="submitEdit.emit($event)"
         (cancelEdit)="cancelEdit.emit()"
       />
     } @else {
+      <!-- A mouse shortcut only: the Edit button below is the keyboard and screen reader path, so the bubble is not a second tab stop (WCAG 2.4.3). -->
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
       <div
         class="bubble"
         dir="auto"
         [class.local]="m.local !== null"
         [class.failed]="m.local === 'failed'"
         [class.clamped]="long() && !expanded()"
-        tabindex="0"
-        title="Select to edit"
         (click)="onBubbleClick()"
-        (keydown.enter)="onBubbleClick()"
       >
         {{ m.text }}
         @if (m.attachmentIds.length) {
@@ -90,15 +99,25 @@ export function localLine(m: ChatMessage): string | null {
             [info]="v"
             [disabled]="running()"
             (switchTo)="switchVersion.emit($event)"
+            (blocked)="blocked.set(true)"
           />
         }
         @if (m.id !== null) {
-          <button type="button" class="ghost" aria-label="Edit message" (click)="startEdit.emit()">
+          <button
+            type="button"
+            class="ghost"
+            aria-label="Edit message"
+            [attr.aria-disabled]="running() ? 'true' : null"
+            (click)="onEdit()"
+          >
             Edit
           </button>
         }
         <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
       </div>
+      @if (blocked() && running()) {
+        <p class="blocked" role="status">{{ waitWords }}</p>
+      }
     }
   `,
   styles: `
@@ -156,7 +175,15 @@ export function localLine(m: ChatMessage): string | null {
       align-items: center;
       gap: var(--space-1);
       min-height: 28px;
-      opacity: 0.85;
+    }
+    .blocked {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+    }
+    .ghost[aria-disabled='true'] {
+      color: var(--muted);
+      cursor: default;
     }
     .ghost {
       min-height: 28px;
@@ -183,11 +210,6 @@ export function localLine(m: ChatMessage): string | null {
         min-width: var(--touch-min);
       }
     }
-    @media (hover: hover) {
-      :host(:not(:hover):not(:focus-within)) .meta {
-        opacity: 0.35;
-      }
-    }
   `,
 })
 export class UserMessage {
@@ -197,6 +219,8 @@ export class UserMessage {
   readonly running = input(false);
   readonly busy = input(false);
   readonly timeZone = input('Europe/Berlin');
+  /** Text to reopen the edit with (an edit that was not sent, CHAT-CONV-19). */
+  readonly editText = input<string | null>(null);
 
   readonly startEdit = output<void>();
   readonly cancelEdit = output<void>();
@@ -209,6 +233,15 @@ export class UserMessage {
   /** Over 12 lines collapses with Show more (CHAT-MSG-8). */
   protected readonly long = computed(() => isLong(this.message().text));
   protected readonly expanded = signal(false);
+  /** Edit was tried while a turn runs: the reason shows until it ends (CHAT-QUEUE-15). */
+  protected readonly blocked = signal(false);
+  protected readonly waitWords = COPY['C-EDIT-3'];
+
+  constructor() {
+    effect(() => {
+      if (!this.running()) untracked(() => this.blocked.set(false));
+    });
+  }
   protected readonly line = computed(() => localLine(this.message()));
   protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));
   protected readonly attachments = computed(() => {
@@ -216,11 +249,25 @@ export class UserMessage {
     return n === 1 ? '1 attachment' : `${n} attachments`;
   });
 
-  /** A click edits, unless the reader is selecting text. */
+  /**
+   * A click edits with a mouse, unless the reader is selecting text. On a
+   * touch screen a stray tap while reading must not open the keyboard: the
+   * Edit button does it there, as in the Claude phone app.
+   */
   protected onBubbleClick(): void {
     const sel = typeof window !== 'undefined' ? window.getSelection() : null;
     if (sel && sel.toString().length > 0) return;
     if (this.message().id === null) return;
+    if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
+    this.onEdit();
+  }
+
+  protected onEdit(): void {
+    if (this.running()) {
+      this.blocked.set(true);
+      return;
+    }
+    this.blocked.set(false);
     this.startEdit.emit();
   }
 }

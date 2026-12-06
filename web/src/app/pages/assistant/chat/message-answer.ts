@@ -12,7 +12,7 @@ import {
 
 import type { SuggestedOrder } from '../../../api/assistant-events';
 import { MarkdownView } from '../../../shared/markdown/markdown-view';
-import { type ChatMessage, type ToolRow, answerText } from './chat-state';
+import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './chat-state';
 import { type EndingAction, EndingLine } from './ending-line';
 import { AnswerInfo } from './grounding/answer-info';
 import { FIGURE_STYLES, groundingNote, markFigures } from './grounding/figure-marks';
@@ -21,6 +21,7 @@ import { MessageTime, shortTime } from './message-time';
 import { NoticeLine } from './notice-line';
 import { OutcomeLine } from './outcome-line';
 import { ThinkingBlock } from './thinking-block';
+import { VersionNav } from './version-nav';
 import { ChangesList } from './tools/changes-list';
 import { ToolGroup } from './tools/tool-group';
 import { SuggestedOrderCard } from './widgets/suggested-order-card';
@@ -52,6 +53,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
     SuggestedOrderCard,
     ThinkingBlock,
     ToolGroup,
+    VersionNav,
     WidgetHost,
   ],
   template: `
@@ -132,16 +134,28 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         />
         <app-outcome-line [outcome]="o" />
       }
-      @if (m.id !== null && hasText()) {
+      @if (m.id !== null && (hasText() || versions())) {
         <div class="foot">
-          <app-message-actions
-            [markdown]="markdown()"
-            [rating]="m.feedback"
-            [canRegenerate]="!running()"
-            (act)="act.emit($event)"
-            (feedback)="feedback.emit($event)"
-          />
-          <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
+          @if (hasText()) {
+            <app-message-actions
+              [markdown]="markdown()"
+              [rating]="m.feedback"
+              [canRegenerate]="!running()"
+              (act)="act.emit($event)"
+              (feedback)="feedback.emit($event)"
+            />
+          }
+          <span class="end">
+            @if (versions(); as v) {
+              <app-version-nav
+                [info]="v"
+                [disabled]="running()"
+                (switchTo)="switchVersion.emit($event)"
+                (blocked)="versionBlocked.emit()"
+              />
+            }
+            <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
+          </span>
         </div>
       }
     }
@@ -174,6 +188,12 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         justify-content: space-between;
         gap: var(--space-1);
       }
+      app-message-answer .foot .end {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        margin-left: auto;
+      }
     `,
     FIGURE_STYLES,
   ],
@@ -190,6 +210,8 @@ export class MessageAnswer {
   readonly isAdmin = input(false);
   readonly maxSteps = input(8);
   readonly fetchFull = input<((id: string) => Promise<string | null>) | null>(null);
+  /** Earlier answers to the same question (CHAT-MSG-5): "< 1/2 >" in the foot. */
+  readonly versions = input<VersionInfo | null>(null);
 
   readonly stop = output<void>();
   readonly endingAct = output<Exclude<EndingAction, null>>();
@@ -198,6 +220,8 @@ export class MessageAnswer {
   readonly discardOrder = output<string>();
   readonly undo = output<string>();
   readonly showStep = output<string>();
+  readonly switchVersion = output<number>();
+  readonly versionBlocked = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));

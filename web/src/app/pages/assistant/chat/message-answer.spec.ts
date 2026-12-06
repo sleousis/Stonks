@@ -108,4 +108,30 @@ describe('MessageAnswer', () => {
     expect(pop).toContain('Tools: get_prices');
     expect(pop).toContain('14 tok/s, first token 1.9 s, 1,240 tokens');
   });
+
+  it('CHAT-MSG-5: a regenerated answer shows "< 2/2 >" and switches to the earlier answer', () => {
+    const done = newMessage({
+      key: 'm:6',
+      role: 'assistant',
+      id: 6,
+      parts: [{ kind: 'text', messageId: 6, text: 'Second answer', streaming: false }],
+    });
+    const { f, el } = mount(done);
+    f.componentRef.setInput('versions', {
+      messageId: 5,
+      index: 2,
+      count: 2,
+      siblingIds: [2, 5],
+      changedData: [false, false],
+    });
+    f.detectChanges();
+    const spy = vi.fn();
+    f.componentInstance.switchVersion.subscribe(spy);
+    expect(el.querySelector('.foot .pos')?.textContent).toBe('2/2');
+    (el.querySelector('[data-step="prev"]') as HTMLButtonElement).click();
+    expect(spy).toHaveBeenCalledWith(2);
+    f.componentRef.setInput('running', true);
+    f.detectChanges();
+    expect(el.querySelector('[data-step="prev"]')?.getAttribute('aria-disabled')).toBe('true');
+  });
 });

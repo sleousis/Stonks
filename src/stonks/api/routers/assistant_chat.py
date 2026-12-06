@@ -569,6 +569,35 @@ async def remove_queue_item(
 
 
 @router.post(
+    "/conversations/{conversation_id}/queue/{item_id}/hold",
+    response_model=QueueItemView,
+    operation_id="holdAssistantQueueItem",
+    dependencies=READ,
+)
+async def hold_queue_item(
+    conversation_id: str, item_id: str, services: ServicesDep, principal: PrincipalDep
+) -> QueueItemView:
+    """Hold a queued message while you edit it: it shows as waiting_edit and
+    nothing in the chat starts until you save, cancel or 5 minutes pass."""
+    return services.assistant_chat.hold_queue_item(principal, conversation_id, item_id)
+
+
+@router.delete(
+    "/conversations/{conversation_id}/queue/{item_id}/hold",
+    status_code=204,
+    response_class=Response,
+    operation_id="releaseAssistantQueueItem",
+    dependencies=READ,
+)
+async def release_queue_item(
+    conversation_id: str, item_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Stop editing a queued message without a change; the queue goes on."""
+    services.assistant_chat.release_queue_item(principal, conversation_id, item_id)
+    return Response(status_code=204)
+
+
+@router.post(
     "/conversations/{conversation_id}/queue/return",
     response_model=list[QueueItemView],
     operation_id="returnAssistantQueue",

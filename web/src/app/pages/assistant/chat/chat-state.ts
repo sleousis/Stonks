@@ -77,6 +77,8 @@ export interface ChatMessage {
   notices: Notice[];
   feedback: 'up' | 'down' | null;
   info: AnswerInfo | null;
+  /** Every stored row id of this answer (a turn's tool step and text rows merge into one). */
+  rowIds: number[];
 }
 
 export interface VersionInfo {
@@ -164,8 +166,24 @@ export function newMessage(
     notices: [],
     feedback: null,
     info: null,
+    rowIds: [],
     ...partial,
   };
+}
+
+/**
+ * The version arrows of a message (CHAT-MSG-5, CHAT-QUEUE-6). The server
+ * lists siblings by a turn's first row; an answer merged from several rows
+ * keeps the last row's id, so every row id is tried.
+ */
+export function versionOf(
+  m: ChatMessage,
+  versions: Record<number, VersionInfo>,
+): VersionInfo | null {
+  for (const id of [m.id, ...m.rowIds]) {
+    if (id !== null && versions[id]) return versions[id];
+  }
+  return null;
 }
 
 /** The plain text of an answer: its text parts joined (copy, grounding offsets). */
@@ -831,6 +849,7 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
       info: (meta['info'] as AnswerInfo | undefined) ?? target.info,
       textEndedAt: at,
       feedback: m.feedback ?? target.feedback,
+      rowIds: [...target.rowIds, m.id],
     };
     if (sameTurn) messages[messages.length - 1] = updated;
     else messages.push(updated);

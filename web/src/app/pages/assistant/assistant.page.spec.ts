@@ -201,6 +201,15 @@ describe('AssistantPage', () => {
     expect(el.querySelector('#chat-title')?.textContent).toBe('Main drawdown');
   });
 
+  it('CHAT-CONV-10: Thinking the chat view saved shows in the header chip and the Tools sheet', async () => {
+    await mount('/assistant/c1');
+    expect(page.chat()?.thinking).toBeFalsy();
+    const slot = fixture.debugElement.query((d) => d.componentInstance instanceof ChatViewSlot);
+    (slot.componentInstance as ChatViewSlot).settingsChanged.emit({ thinking: true });
+    fixture.detectChanges();
+    expect(page.chat()?.thinking).toBe(true);
+  });
+
   it('CHAT-PERF-6: warms the model on open and at most once a minute', async () => {
     await mount();
     expect(assistant['warm']).toHaveBeenCalledTimes(1);

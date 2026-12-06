@@ -12,6 +12,7 @@ event log's streams are not thread safe.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -96,6 +97,8 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.app.assistant_chat")
 
 HEARTBEAT_SECONDS = 15.0
+#: How long a queued row open for editing holds its chat's queue (CHAT-QUEUE-2).
+QUEUE_EDIT_HOLD_SECONDS = 300
 #: CHAT-MEM-1: the chat needs at least this much context.
 CONTEXT_FLOOR = 32768
 CATALOG_VERSION = "2026-12-06.1"
@@ -1459,17 +1462,63 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             item_id, text=body.text, attachment_ids=body.attachment_ids
         ):
             raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._principals[principal.user_id] = principal
+        self.runtime.emit_queue(conv.id)
+        view = self._queue_item(conv.id, item_id)
+        assert view is not None
+        self._dispatch(principal.user_id)
+        return view
+
+    def hold_queue_item(
+        self, principal: Principal, conversation_id: str, item_id: str
+    ) -> QueueItemView:
+        """Hold a queued row while it is open for editing (CHAT-QUEUE-2). The
+        hold is a lease: a closed tab lets the queue go on by itself."""
+        conv = self._owned(principal, conversation_id)
+        self._owned_item(conv, item_id)
+        until = datetime.now(UTC) + timedelta(seconds=QUEUE_EDIT_HOLD_SECONDS)
+        if not self.store.set_queue_edit_hold(item_id, now_iso(until)):
+            raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._principals[principal.user_id] = principal
+        self._redispatch_later(principal.user_id, QUEUE_EDIT_HOLD_SECONDS + 1)
         self.runtime.emit_queue(conv.id)
         view = self._queue_item(conv.id, item_id)
         assert view is not None
         return view
+
+    def release_queue_item(self, principal: Principal, conversation_id: str, item_id: str) -> None:
+        """Let a held row go without a change; it starts when its turn comes."""
+        conv = self._owned(principal, conversation_id)
+        item = self.store.queue_item(item_id)
+        if item is None or item.conversation_id != conv.id:
+            raise ChatError("No such queued message.", code="not_found", status=404)
+        self.store.set_queue_edit_hold(item_id, None)
+        self._principals[principal.user_id] = principal
+        self.runtime.emit_queue(conv.id)
+        self._dispatch(principal.user_id)
+
+    def _redispatch_later(self, owner_id: str, seconds: float) -> None:
+        """When an edit hold lapses, try the queue again (never stall on a closed tab)."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.call_later(seconds, self._dispatch_safely, owner_id)
+
+    def _dispatch_safely(self, owner_id: str) -> None:
+        try:
+            self._dispatch(owner_id)
+        except Exception as exc:
+            _log.error("assistant.redispatch_failed", error=type(exc).__name__)
 
     def remove_queue_item(self, principal: Principal, conversation_id: str, item_id: str) -> None:
         conv = self._owned(principal, conversation_id)
         self._owned_item(conv, item_id)
         if not self.store.set_queue_state(item_id, "removed", only_from="queued"):
             raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._principals[principal.user_id] = principal
         self.runtime.emit_queue(conv.id)
+        self._dispatch(principal.user_id)
 
     def return_queue(self, principal: Principal, conversation_id: str) -> list[QueueItemView]:
         conv = self._owned(principal, conversation_id)

@@ -19,6 +19,8 @@ export interface SendContext {
   now: number;
   timeZone: string;
   locale: string;
+  /** The chat's queue holds 10 messages (CHAT-QUEUE-1). */
+  queueFull?: boolean;
 }
 
 export interface SendView {
@@ -86,6 +88,7 @@ export function sendView(c: SendContext): SendView {
   let reason: string | null = null;
   if (c.block) reason = blockReason(c.block, c);
   else if (over) reason = COPY['C-SEND-3'];
+  else if (mode === 'queue' && c.queueFull) reason = COPY['C-QUEUE-full'];
   else if (!hasContent) reason = COPY['C-SEND-1'];
 
   let note: string | null = null;

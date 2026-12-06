@@ -190,6 +190,17 @@ export const COPY = {
   'C-QUEUE-4-button': 'Send now',
   'C-QUEUE-5': 'Starts after the edited answer.',
   'C-QUEUE-6': 'Only 10 queued messages per chat.',
+  'C-QUEUE-editing': 'Waits while you edit it.',
+  'C-QUEUE-return-failed': 'Queued messages could not be moved back. They are still queued.',
+  'C-QUEUE-bounced': (reason: string) =>
+    `Message not queued: ${reason.replace(/\.$/, '')}. It is back in the message box.`,
+  'C-QUEUE-started-while-editing':
+    'Your queued message started before the edit was saved. The edited text is in the message box.',
+  'C-QUEUE-full': 'Only 10 queued messages per chat. Wait for one to start.',
+  'C-STOP-stopping': 'Stopping the answer',
+  'C-STOP-stopping-short': 'Stopping',
+  'C-STOP-failed': 'Could not stop the answer. Try again.',
+  'C-EDIT-not-sent': 'Your edit was not sent. It is open again to try once more.',
   'C-EDIT-1-send': 'Send edit',
   'C-EDIT-1-cancel': 'Cancel',
   'C-EDIT-2': (i: number, n: number) => `Version ${i} of ${n}`,

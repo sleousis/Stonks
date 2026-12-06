@@ -1,7 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  untracked,
+} from '@angular/core';
 
 import type { StatusValue } from '../../../api/assistant-events';
 import { BrandMark } from '../../../shared/ui/brand-mark';
+import { ANNOUNCER } from '../contracts';
 import type { Connection } from './chat-session';
 import { COPY } from './copy';
 
@@ -21,6 +31,10 @@ export interface StatusInput {
   maxSteps: number;
   runStartedAt: number | null;
   now: number;
+  /** Stop was pressed and the turn has not ended yet (CHAT-QUEUE-4). */
+  stopping?: boolean;
+  /** The last stop failed (CHAT-CONV-3). */
+  stopError?: string | null;
 }
 
 export interface StatusLineView {
@@ -42,6 +56,15 @@ export function statusLine(i: StatusInput): StatusLineView | null {
     return { text: COPY['C-STAT-7'], phase: 'reconnecting', elapsedFrom: null, action: 'stop' };
   if (!i.running)
     return { text: COPY['C-STAT-sending'], phase: 'sending', elapsedFrom: null, action: null };
+  if (i.stopping)
+    return {
+      text: COPY['C-STOP-stopping-short'],
+      phase: 'stopping',
+      elapsedFrom: null,
+      action: null,
+    };
+  if (i.stopError)
+    return { text: i.stopError, phase: 'stop_failed', elapsedFrom: null, action: 'stop' };
   const s = i.status;
   const from = s?.startedAt ?? i.runStartedAt;
   const slow =
@@ -113,7 +136,7 @@ export function elapsed(ms: number): string {
           <button
             type="button"
             class="act"
-            [attr.aria-label]="v.action === 'stop' ? 'Stop the answer' : 'Cancel'"
+            [attr.aria-label]="v.action === 'stop' ? 'Stop the answer' : 'Cancel the answer'"
             (click)="stop.emit()"
           >
             {{ v.action === 'stop' ? 'Stop' : 'Cancel' }}
@@ -177,7 +200,22 @@ export class StatusLine {
   readonly state = input.required<StatusInput>();
   readonly stop = output<void>();
 
+  private readonly announcer = inject(ANNOUNCER);
   protected readonly view = computed(() => statusLine(this.state()));
+  private readonly phase = computed(() => this.view()?.phase ?? null);
+
+  constructor() {
+    // Each phase is said once when it starts; the timer never is (CHAT-A11Y-15).
+    // Stopping and a failed stop are said by the session.
+    effect(() => {
+      const p = this.phase();
+      untracked(() => {
+        const v = this.view();
+        if (!p || !v || p === 'sending' || p === 'stopping' || p === 'stop_failed') return;
+        this.announcer.announce(v.text);
+      });
+    });
+  }
   protected readonly timer = computed(() => {
     const v = this.view();
     return v && v.elapsedFrom !== null ? elapsed(this.state().now - v.elapsedFrom) : '';

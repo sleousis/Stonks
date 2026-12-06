@@ -129,4 +129,75 @@ describe('Transcript', () => {
     expect(stepMessage(1, 3, 'ArrowDown')).toBe(2);
     expect(stepMessage(-1, 3, 'ArrowDown')).toBeNull();
   });
+
+  it('CHAT-MSG-5: an answer with earlier versions gets "< 1/2 >", found by any of its row ids', () => {
+    const { f, el, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      messages: s.messages.map((m) => (m.id === 2 ? { ...m, rowIds: [2] } : m)),
+      versions: {
+        2: { messageId: 2, index: 2, count: 2, siblingIds: [1, 2], changedData: [false, false] },
+      },
+    }));
+    f.detectChanges();
+    expect(
+      el.querySelector('app-message-answer [data-version-of]')?.getAttribute('aria-label'),
+    ).toBe('Version 2 of 2');
+  });
+
+  it('CHAT-A11Y-4: closing an edit hands focus back to the composer', () => {
+    const { f } = setup();
+    const back = vi.fn();
+    f.componentInstance.focusComposer.subscribe(back);
+    f.componentInstance.startEdit(f.componentInstance['messages']()[0]);
+    f.componentInstance.cancelEdit();
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it('CHAT-CONV-19: Edit on an unsent message hands its text back once (through the session only)', () => {
+    const { f, session } = setup();
+    const m = newMessage({
+      key: 'c:x',
+      role: 'user',
+      text: 'oops',
+      clientMessageId: 'x',
+      local: 'failed',
+    });
+    f.componentInstance['editFailed'](m);
+    expect(session.editFailed).toHaveBeenCalledWith('x');
+    expect('toComposer' in f.componentInstance).toBe(false);
+  });
+
+  it('CHAT-CONV-19: an edit that was not sent reopens in place with its text', () => {
+    const { f, el, session } = setup();
+    session.reopenEdit.set({ messageId: 1, text: 'How is MSFT?' });
+    f.detectChanges();
+    expect(f.componentInstance.editingId()).toBe(1);
+    expect(el.querySelector('app-edit-in-place')).not.toBeNull();
+    expect(session.reopenEdit()).toBeNull();
+  });
+
+  it('CHAT-A11Y-4: after a version switch focus returns to the same arrow on the new sibling', async () => {
+    const { f, el, session } = setup();
+    const v = { messageId: 1, index: 2, count: 2, siblingIds: [0, 1], changedData: [false, false] };
+    session.state.update((s) => ({ ...s, versions: { 1: v } }));
+    f.detectChanges();
+    session.switchVersion.mockImplementation(async () => {
+      session.state.update((s) => ({
+        ...s,
+        messages: s.messages.map((m) => (m.id === 1 ? { ...m, id: 0, key: 'c:0' } : m)),
+        versions: { 0: { ...v, messageId: 0, index: 1 } },
+      }));
+      return true;
+    });
+    (el.querySelector('[data-step="prev"]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    // prev is now at the first version and disabled: focus goes to the other arrow
+    expect(document.activeElement?.getAttribute('data-step')).toBe('next');
+    expect(
+      document.activeElement?.closest('[data-version-of]')?.getAttribute('data-version-of'),
+    ).toBe('0');
+  });
 });

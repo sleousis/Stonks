@@ -116,12 +116,41 @@ export const SESSION_PORT = new InjectionToken<SessionPort>('SESSION_PORT', {
 export const SHEET_STACK = new InjectionToken<SheetStackPort>('SHEET_STACK', {
   factory: () => ({ openCount: signal(0), closeTop: () => false }),
 });
-/** Root singleton. CORE's <stk-announcer> renders `message` in the one role="status" region. */
+/** Spacing between announcements so a screen reader reads each one (CHAT-A11Y-5). */
+export const ANNOUNCE_GAP_MS = 150;
+
+/**
+ * Root singleton. CORE's <stk-announcer> renders `message` in the one
+ * role="status" region. Announcements queue 150 ms apart and the region
+ * empties before each one, so several in one frame are all read and the same
+ * sentence twice is read twice.
+ */
 export class SimpleAnnouncer implements AnnouncerPort {
   readonly message = signal('');
+  private readonly queue: string[] = [];
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
   announce(text: string): void {
+    if (!text) return;
+    this.queue.push(text);
+    if (this.queue.length > 20) this.queue.splice(0, this.queue.length - 20);
+    if (!this.timer) this.pump(true);
+  }
+
+  private pump(first = false): void {
+    const next = this.queue.shift();
+    if (next === undefined) {
+      this.timer = null;
+      return;
+    }
     this.message.set('');
-    queueMicrotask(() => this.message.set(text));
+    this.timer = setTimeout(
+      () => {
+        this.message.set(next);
+        this.timer = setTimeout(() => this.pump(), ANNOUNCE_GAP_MS);
+      },
+      first ? 0 : ANNOUNCE_GAP_MS / 3,
+    );
   }
 }
 export const ANNOUNCER = new InjectionToken<SimpleAnnouncer>('ANNOUNCER', {
