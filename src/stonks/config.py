@@ -52,6 +52,7 @@ from stonks.quotas.settings import QuotaSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
 from stonks.signup.settings import SignupSettings
+from stonks.status_board.settings import StatusBoardConfig
 from stonks.store.audit import AuditTolerances
 from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
@@ -717,6 +718,9 @@ class Settings(BaseSettings):
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
+    # ``[status_board]``: the component health behind
+    # ``GET /api/status/components``, read by the status page outside the app.
+    status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
 
 
 #: Secrets read straight from the environment by blocks that keep their own

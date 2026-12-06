@@ -1,0 +1,50 @@
+"""The component health the public status page reads, and where that page is.
+
+``GET /api/status/components`` always needs a credential, even on loopback
+(``tailscale serve`` hands tailnet requests to the app from 127.0.0.1): a
+``status_probe`` token, which reaches this route and nothing else, or an
+admin. It answers within about a second from each component's last
+reading (P49) and carries no names, ids, tickers, amounts or error text.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from stonks.api.deps import ServicesDep, needs
+from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.app.status_board import StatusComponentsView, StatusPageView
+from stonks.auth import Permission
+
+#: Mounted behind :func:`~stonks.api.deps.require_token`.
+router = APIRouter(prefix="/api/status", tags=["status"], responses=PROBLEM_RESPONSES)
+#: The page link for the console, behind the usual read auth.
+page_router = APIRouter(prefix="/api/status", tags=["status"], responses=PROBLEM_RESPONSES)
+
+
+@router.get(
+    "/components",
+    response_model=StatusComponentsView,
+    operation_id="getStatusComponents",
+    summary="Every component's coarse health, for the status page",
+    dependencies=needs(Permission.STATUS_READ),
+)
+def status_components(services: ServicesDep) -> StatusComponentsView:
+    """Each component's state (``up``, ``degraded``, ``down``, ``off`` or
+    ``unknown``), a plain sentence, when it was measured and its age, plus
+    the overall state. Always 200 while the app serves: a slow check is
+    served from its last reading with ``refreshing`` set, a failed one
+    shows ``unknown``."""
+    return services.status_board.components()
+
+
+@page_router.get(
+    "/page",
+    response_model=StatusPageView,
+    operation_id="getStatusPage",
+    summary="Where the public status page is",
+)
+def status_page(services: ServicesDep) -> StatusPageView:
+    """``[status_board] page_url``, for the console's Status link (null when
+    not set)."""
+    return services.status_board.page()

@@ -192,7 +192,27 @@ class DegradedService:
         cfg = self._assistant.config
         if not cfg.enabled:
             return []
+        reading = self._ping.get(self._pinger(cfg), fresh_for=ASSISTANT_PING_EVERY_SECONDS)
+        return [] if reading.value is None else [_offline(reading.value)]
 
+    def assistant_reachable(self) -> bool | None:
+        """Whether the assistant model answered its last ping, for the
+        status board: ``None`` while the assistant is off or before a ping
+        finished. Shares the health report's ping (at most one every
+        ``ASSISTANT_PING_EVERY_SECONDS``, bounded wait). Never raises."""
+        try:
+            cfg = self._assistant.config
+            if not cfg.enabled:
+                return None
+            reading = self._ping.get(self._pinger(cfg), fresh_for=ASSISTANT_PING_EVERY_SECONDS)
+        except Exception as exc:  # nothing known yet and the ping itself broke
+            _log.warning("degraded.assistant_ping_failed", error=str(exc))
+            return False
+        if reading.age_seconds is None:
+            return None
+        return reading.value is None
+
+    def _pinger(self, cfg: AssistantConfig) -> Callable[[], str | None]:
         def ping() -> str | None:
             """The endpoint's error, or ``None`` when it answers."""
             model = self._assistant.model_factory(cfg)
@@ -204,8 +224,7 @@ class DegradedService:
                 return f"{type(exc).__name__}: {exc}"
             return None
 
-        reading = self._ping.get(ping, fresh_for=ASSISTANT_PING_EVERY_SECONDS)
-        return [] if reading.value is None else [_offline(reading.value)]
+        return ping
 
     def _lab_jobs(self, fresh: bool) -> list[DegradedBlockView]:
         minutes = self._settings().production.health.stalled_lab_job_minutes

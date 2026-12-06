@@ -14,6 +14,7 @@ One bad update is logged and skipped, never fatal.
 from __future__ import annotations
 
 import threading
+from datetime import UTC, datetime
 
 from stonks.app.context import AppContext
 from stonks.logging import get_logger
@@ -89,6 +90,8 @@ class HostedTelegramBot:
         self._bot = bot
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        #: When the last ``getUpdates`` call came back (``None``: none yet).
+        self.last_poll_at: datetime | None = None
 
     @property
     def running(self) -> bool:
@@ -120,6 +123,7 @@ class HostedTelegramBot:
         while not self._stop.is_set():
             try:
                 self._bot.poll_once()
+                self.last_poll_at = datetime.now(UTC)
             except TelegramApiError as exc:
                 _log.warning("telegram.poll_failed", status=exc.status, error=str(exc))
                 self._stop.wait(exc.retry_after or self._config.error_backoff_seconds)
