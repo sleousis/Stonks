@@ -10,7 +10,7 @@ import pytest
 
 from stonks.accounts import DEFAULT_OWNER_ID, Role, UserRepository
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
-from stonks.auth import InvalidCredentials, Principal, StepUpRequired
+from stonks.auth import InvalidCredentials, PermissionDenied, Principal, StepUpRequired
 from stonks.auth.passkeys import RelyingParty
 from stonks.auth.service import SessionInfo
 from stonks.store.state import SqliteState
@@ -114,8 +114,16 @@ def test_registration_needs_a_fresh_second_factor_in_the_browser(svc, db, clock)
     assert not stale.mfa_fresh
     with pytest.raises(StepUpRequired):
         svc.passkey_registration_options(stale, RP)
-    token = session_principal(uid, Role.TRADER)  # not a browser session
-    with pytest.raises(StepUpRequired):
+    token = Principal.create(  # not a browser session
+        user_id=uid,
+        kind="human",
+        role=Role.TRADER,
+        scopes=session_principal(uid, Role.TRADER).scopes,
+        mfa_fresh=True,
+        via="token",
+        credential_id="tok_1",
+    )
+    with pytest.raises((StepUpRequired, PermissionDenied)):
         svc.passkey_registration_options(token, RP)
 
 

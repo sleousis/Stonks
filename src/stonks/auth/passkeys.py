@@ -64,20 +64,27 @@ class RelyingParty:
 
     @classmethod
     def for_origin(
-        cls, origin: str | None, *, rp_id: str | None, name: str, origins: tuple[str, ...] = ()
+        cls,
+        origin: str | None,
+        *,
+        rp_id: str | None,
+        name: str,
+        origins: tuple[str, ...] = (),
+        host: str | None = None,
     ) -> RelyingParty | None:
         """The relying party for a request from ``origin``, or ``None`` when
         the origin is missing or not this site. ``rp_id`` and ``origins``
-        come from settings; unset, the request's own origin is the site."""
+        come from settings; unset, the site is the host the request was
+        sent to (``host``), else the origin's own host."""
         parts = urlsplit(origin or "")
-        host = (parts.hostname or "").lower()
-        if parts.scheme not in ("https", "http") or not host:
+        seen = (parts.hostname or "").lower()
+        if parts.scheme not in ("https", "http") or not seen:
             return None
         # WebAuthn needs a secure context: https, or plain http on localhost.
-        if parts.scheme == "http" and host not in ("localhost", "127.0.0.1", "::1"):
+        if parts.scheme == "http" and seen not in ("localhost", "127.0.0.1", "::1"):
             return None
-        site = (rp_id or host).lower()
-        if host != site and not host.endswith("." + site):
+        site = (rp_id or host or seen).lower()
+        if seen != site and not seen.endswith("." + site):
             return None
         allowed = tuple(origins) or (f"{parts.scheme}://{parts.netloc}",)
         if f"{parts.scheme}://{parts.netloc}" not in allowed:

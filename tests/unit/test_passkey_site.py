@@ -49,3 +49,11 @@ def test_the_site_comes_from_the_origin(origin, rp_id, origins, expected):
 )
 def test_other_origins_are_refused(origin, rp_id, origins):
     assert RelyingParty.for_origin(origin, rp_id=rp_id, name="Stonks", origins=origins) is None
+
+
+def test_the_request_host_is_the_site_by_default():
+    assert (
+        RelyingParty.for_origin("https://evil.example", rp_id=None, name="S", host="pc.lan") is None
+    )
+    rp = RelyingParty.for_origin("https://pc.lan", rp_id=None, name="S", host="pc.lan")
+    assert rp is not None and rp.id == "pc.lan"

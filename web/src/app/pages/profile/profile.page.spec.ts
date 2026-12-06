@@ -43,6 +43,7 @@ describe('ProfilePage', () => {
   afterEach(() => {
     // Your data reads quotas and exports on its own; answered where a test cares.
     for (const req of controller.match('/api/account/quotas')) req.flush([]);
+    for (const req of controller.match('/api/auth/passkeys')) req.flush([]);
     for (const req of controller.match((r) => r.url.startsWith('/api/account/exports'))) {
       req.flush(page([]));
     }
@@ -83,6 +84,32 @@ describe('ProfilePage', () => {
     expect(el.querySelector('app-portfolios-panel')).toBeNull();
     const sections = [...el.querySelectorAll('.section-link')].map((a) => a.textContent?.trim());
     expect(sections).not.toContain('Portfolios');
+  });
+
+  it('lists passkeys and removes one after asking (REQ-ACCT-MFA-9)', async () => {
+    vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const el = await render();
+    (await nextRequest(controller, '/api/auth/passkeys')).flush([
+      {
+        id: 'pk_1',
+        name: 'iPhone',
+        backed_up: true,
+        created_at: '2026-12-01T10:00:00Z',
+        last_used_at: null,
+      },
+    ]);
+    await tick();
+    fixture.detectChanges();
+    const list = el.querySelector('[aria-label="Your passkeys"]')!;
+    expect(list.textContent).toContain('iPhone');
+    expect(list.textContent).toContain('synced');
+    el.querySelector<HTMLButtonElement>('[aria-label="Remove passkey iPhone"]')!.click();
+    await tick();
+    const removed = await nextRequest(controller, '/api/auth/passkeys/pk_1', 'DELETE');
+    removed.flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    await tick();
   });
 
   it('shows the account and the tokens', async () => {

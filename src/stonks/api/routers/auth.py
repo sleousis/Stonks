@@ -152,6 +152,7 @@ def _relying_party(request: Request, auth: AuthService) -> RelyingParty:
         rp_id=settings.passkey_rp_id,
         name=settings.passkey_rp_name,
         origins=tuple(settings.passkey_origins),
+        host=request.url.hostname,
     )
     if rp is None:
         raise ValidationError(
