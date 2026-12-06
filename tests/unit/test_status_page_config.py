@@ -269,10 +269,11 @@ def test_the_page_locks_itself_to_its_own_server():
         assert directive in policy, directive
     assert "unsafe-inline" not in policy
     # No inline script and no inline style: the policy would block them.
-    for script in re.findall(r"<script([^>]*)>(.*?)</script>", html, re.S):
+    for script in re.findall(r"<script\b([^>]*)>(.*?)</script[^>]*>", html, re.S | re.I):
         assert "src=" in script[0] and not script[1].strip(), script
-    assert "<style" not in html
-    assert " style=" not in html
+    lower = html.lower()
+    assert "<style" not in lower
+    assert " style=" not in lower
     assert "data-stonks-status" in html
 
 
