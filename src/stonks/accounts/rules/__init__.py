@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar, Literal
 
+from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Order
 from stonks.execution.brokers.base import AccountType, LiveAccountState, MarginPreview
 from stonks.production.rules._account_settings import AccountRulesSettings
@@ -67,7 +68,6 @@ __all__ = [
 
 EPS = 1e-9
 
-Jurisdiction = Literal["us", "eu", "uk"]
 ClientClass = Literal["retail", "professional"]
 FxPolicy = Literal["refuse", "convert"]
 WashSaleMode = Literal["warn", "block"]

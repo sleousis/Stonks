@@ -44,11 +44,16 @@ def restricted_tickers(state: SqliteState, portfolio_id: str) -> dict[str, str]:
 
 
 def kid_flags(state: SqliteState, jurisdiction: str) -> dict[str, bool]:
-    if jurisdiction == "us" or not _has(state, "product_documents"):
+    """Key information document flags of the jurisdiction's rules region
+    (Cyprus reads the EU flags)."""
+    from stonks.core.jurisdictions import rules_region
+
+    region = rules_region(jurisdiction)
+    if region == "us" or not _has(state, "product_documents"):
         return {}
     rows = state.sql(
         "SELECT ticker, kid_available FROM product_documents WHERE jurisdiction = ?",
-        [jurisdiction],
+        [region],
     )
     return {r["ticker"]: bool(r["kid_available"]) for r in rows}
 

@@ -44,6 +44,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.jurisdictions import Jurisdiction
 from stonks.execution.brokers.base import AccountReader, LiveAccountState
 from stonks.production.live.allocation import AllocationError, get_allocation, set_allocation
 from stonks.production.live.gates import GateCheck, GateFacts, GateReport, gate_days, gate_report
@@ -88,7 +89,7 @@ class LiveAllocationUpdate(BaseModel):
 class _AccountProfileFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    jurisdiction: Literal["us", "eu", "uk"]
+    jurisdiction: Jurisdiction
     account_type: Literal["cash", "margin"] = "cash"
     client_class: Literal["retail", "professional"] = "retail"
     base_currency: str = Field(default="USD", min_length=3, max_length=3)

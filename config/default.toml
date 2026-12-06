@@ -792,7 +792,14 @@ lookback_days = 400
 
 # Estimated tax rates for the pre-trade tax preview and the tax owed this
 # year (roadmap 23.5). A guide, not tax advice: set the rates that apply to
-# you. short_term: held one year or less; long_term: held longer.
+# you. short_term: held one year or less; long_term: held longer. Rates
+# carry the year they apply to: add [tax.rates.<j>.years.<year>] with a
+# short_term and long_term pair to change them from that year on.
+[tax]
+# Cyprus Special Defence Contribution on dividends of a Cyprus-domiciled
+# person, by the year each rate starts (none for a non-domiciled person).
+sdc_rates = { "2014" = 0.17, "2026" = 0.05 }
+
 [tax.rates.us]
 short_term = 0.32
 long_term = 0.15
@@ -804,6 +811,12 @@ long_term = 0.26
 [tax.rates.uk]
 short_term = 0.24
 long_term = 0.24
+
+# Cyprus exempts gains on listed securities; a Cypriot adviser confirms
+# which exchanges count.
+[tax.rates.cy]
+short_term = 0.0
+long_term = 0.0
 
 [assistant.grounding]
 # Every number in a reply must appear in a tool result of that turn (roadmap
