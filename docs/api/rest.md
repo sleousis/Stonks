@@ -124,15 +124,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/calendars/alert-kinds` | List Event Alert Kinds | sign-in |  | list[[EventAlertKindView](#eventalertkindview)] |
 | GET | `/api/calendars/earnings-warnings` | Get Earnings Warnings | sign-in |  | [EarningsWarningsView](#earningswarningsview) |
 | GET | `/api/calendars/feed` | Get Calendar Feed | sign-in |  | [CalendarFeedView](#calendarfeedview) |
-| POST | `/api/calendars/feed` | Create Calendar Feed | sign-in |  | [CalendarFeedCreated](#calendarfeedcreated) |
-| DELETE | `/api/calendars/feed` | Revoke Calendar Feed | sign-in |  |  |
+| POST | `/api/calendars/feed` | Create Calendar Feed | `notifications.manage` |  | [CalendarFeedCreated](#calendarfeedcreated) |
+| DELETE | `/api/calendars/feed` | Revoke Calendar Feed | `data.read` |  |  |
 | GET | `/api/calendars/news` | Get News | sign-in |  | [NewsView](#newsview) |
 | GET | `/api/calendars/push` | List Calendar Push | sign-in |  | list[[CalendarPushStatus](#calendarpushstatus)] |
-| DELETE | `/api/calendars/push` | Disconnect Calendar Push | sign-in |  |  |
-| PUT | `/api/calendars/push/calendar` | Choose Calendar Push | sign-in | [ChoosePushCalendar](#choosepushcalendar) | [CalendarPushStatus](#calendarpushstatus) |
+| DELETE | `/api/calendars/push` | Disconnect Calendar Push | `data.read` |  |  |
+| PUT | `/api/calendars/push/calendar` | Choose Calendar Push | `notifications.manage` | [ChoosePushCalendar](#choosepushcalendar) | [CalendarPushStatus](#calendarpushstatus) |
 | GET | `/api/calendars/push/calendars` | List Push Calendars | sign-in |  | list[[PushCalendarView](#pushcalendarview)] |
-| POST | `/api/calendars/push/run` | Run Calendar Push | sign-in |  | [Job](#job) |
-| POST | `/api/calendars/push/{provider}/connect` | Start Calendar Push | sign-in |  | [ConsentStarted](#consentstarted) |
+| POST | `/api/calendars/push/run` | Run Calendar Push | `notifications.manage` |  | [Job](#job) |
+| POST | `/api/calendars/push/{provider}/connect` | Start Calendar Push | `notifications.manage` |  | [ConsentStarted](#consentstarted) |
 | POST | `/api/calendars/refresh` | Refresh Calendars | `operations.run` | [CalendarRefreshRequest](#calendarrefreshrequest) | [Job](#job) |
 | GET | `/api/calendars/refresh/{job_id}/result` | Get Refresh Result | sign-in |  | [CalendarRefreshView](#calendarrefreshview) |
 
@@ -2635,12 +2635,6 @@ Results of one group of closed legs, money in the base currency.
 | `trades` | integer | yes |  |
 | `win_rate` | number \| null | yes |  |
 | `wins` | integer | yes |  |
-
-### HTTPValidationError
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `detail` | list[[ValidationError](#validationerror)] | no |  |
 
 ### HaltView
 
@@ -8052,16 +8046,6 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `as_of` | date \| null | no |  |
 | `bars` | integer | no |  |
 | `tickers` | list[string] | no |  |
-
-### ValidationError
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `ctx` | object | no |  |
-| `input` | any | no |  |
-| `loc` | list[string \| integer] | yes |  |
-| `msg` | string | yes |  |
-| `type` | string | yes |  |
 
 ### ValidationIssue
 

@@ -9653,19 +9653,6 @@
         "title": "GroupStatsView",
         "type": "object"
       },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
-          }
-        },
-        "title": "HTTPValidationError",
-        "type": "object"
-      },
       "HaltView": {
         "properties": {
           "active": {
@@ -37158,46 +37145,6 @@
         "title": "ValidateRequest",
         "type": "object"
       },
-      "ValidationError": {
-        "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "title": "Location",
-            "type": "array"
-          },
-          "msg": {
-            "title": "Message",
-            "type": "string"
-          },
-          "type": {
-            "title": "Error Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError",
-        "type": "object"
-      },
       "ValidationIssue": {
         "properties": {
           "message": {
@@ -45002,12 +44949,43 @@
         "responses": {
           "200": {
             "content": {
-              "text/calendar": {}
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "404": {
-            "description": "No such feed"
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -45017,7 +44995,17 @@
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "Read Calendar Feed",
@@ -45479,7 +45467,8 @@
         "summary": "Revoke Calendar Feed",
         "tags": [
           "calendars"
-        ]
+        ],
+        "x-permission": "data.read"
       },
       "get": {
         "description": "Whether your calendar feed URL is live, and when an app last read it.",
@@ -45629,7 +45618,8 @@
         "summary": "Create Calendar Feed",
         "tags": [
           "calendars"
-        ]
+        ],
+        "x-permission": "notifications.manage"
       }
     },
     "/api/calendars/news": {
@@ -45865,7 +45855,8 @@
         "summary": "Disconnect Calendar Push",
         "tags": [
           "calendars"
-        ]
+        ],
+        "x-permission": "data.read"
       },
       "get": {
         "description": "The calendar providers you can push to, and your link to each.",
@@ -46031,7 +46022,8 @@
         "summary": "Choose Calendar Push",
         "tags": [
           "calendars"
-        ]
+        ],
+        "x-permission": "notifications.manage"
       }
     },
     "/api/calendars/push/calendars": {
@@ -46189,7 +46181,8 @@
         "summary": "Run Calendar Push",
         "tags": [
           "calendars"
-        ]
+        ],
+        "x-permission": "notifications.manage"
       }
     },
     "/api/calendars/push/{provider}/connect": {
@@ -46278,7 +46271,8 @@
         "summary": "Start Calendar Push",
         "tags": [
           "calendars"
-        ]
+        ],
+        "x-permission": "notifications.manage"
       }
     },
     "/api/calendars/refresh": {

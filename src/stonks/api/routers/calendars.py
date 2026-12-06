@@ -35,7 +35,7 @@ from stonks.app.calendars import (
     EarningsWarningsView,
     NewsView,
 )
-from stonks.app.errors import AppError, ValidationError
+from stonks.app.errors import AppError, NotFoundError, ValidationError
 from stonks.app.jobs import Job
 from stonks.auth import Permission
 from stonks.calendars.alerts import alert_kinds
@@ -43,7 +43,7 @@ from stonks.calendars.alerts import alert_kinds
 router = APIRouter(prefix="/api/calendars", tags=["calendars"], responses=PROBLEM_RESPONSES)
 #: The iCalendar feed: open, because a calendar app cannot sign in; the
 #: token in the path reads this one feed and nothing else (REQ-UNIV-CAL-17).
-feed_router = APIRouter(tags=["calendars"])
+feed_router = APIRouter(tags=["calendars"], responses=PROBLEM_RESPONSES)
 
 TickersQuery = Annotated[
     str | None, Query(max_length=8000, description="comma-separated instrument ids")
@@ -199,6 +199,7 @@ def get_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> Calenda
     response_model=CalendarFeedCreated,
     status_code=201,
     operation_id="createCalendarFeed",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
 )
 def create_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> CalendarFeedCreated:
     """A new read-only feed URL of your holdings' and watchlists' earnings
@@ -206,7 +207,13 @@ def create_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> Cale
     return services.calendar_feeds.create(principal)
 
 
-@router.delete("/feed", status_code=204, response_class=Response, operation_id="revokeCalendarFeed")
+@router.delete(
+    "/feed",
+    status_code=204,
+    response_class=Response,
+    operation_id="revokeCalendarFeed",
+    dependencies=needs(Permission.READ),
+)
 def revoke_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> Response:
     """Stop your feed URL at once."""
     services.calendar_feeds.revoke(principal)
@@ -216,7 +223,7 @@ def revoke_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> Resp
 @feed_router.get(
     FEED_PATH + "{token}.ics",
     response_class=Response,
-    responses={200: {"content": {"text/calendar": {}}}, 404: {"description": "No such feed"}},
+    responses={200: {"content": {"text/calendar": {"schema": {"type": "string"}}}}},
     operation_id="readCalendarFeed",
 )
 def read_calendar_feed(
@@ -227,7 +234,7 @@ def read_calendar_feed(
     only, never quantities. An unknown or revoked token is a 404."""
     text = services.calendar_feeds.feed(token)
     if text is None:
-        return Response(status_code=404, content="no such feed", media_type="text/plain")
+        raise NotFoundError("no such feed")
     return Response(
         content=text,
         media_type="text/calendar; charset=utf-8",
@@ -248,7 +255,10 @@ def list_calendar_push(services: ServicesDep, principal: PrincipalDep) -> list[C
 
 
 @router.post(
-    "/push/{provider}/connect", response_model=ConsentStarted, operation_id="startCalendarPush"
+    "/push/{provider}/connect",
+    response_model=ConsentStarted,
+    operation_id="startCalendarPush",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
 )
 def start_calendar_push(
     provider: Annotated[str, Path(max_length=32)], services: ServicesDep, principal: PrincipalDep
@@ -286,7 +296,12 @@ def list_push_calendars(services: ServicesDep, principal: PrincipalDep) -> list[
     return services.calendar_push.calendars(principal)
 
 
-@router.put("/push/calendar", response_model=CalendarPushStatus, operation_id="chooseCalendarPush")
+@router.put(
+    "/push/calendar",
+    response_model=CalendarPushStatus,
+    operation_id="chooseCalendarPush",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
 def choose_calendar_push(
     body: ChoosePushCalendar, services: ServicesDep, principal: PrincipalDep
 ) -> CalendarPushStatus:
@@ -294,14 +309,23 @@ def choose_calendar_push(
     return services.calendar_push.choose(principal, body)
 
 
-@router.post("/push/run", **JOB_CREATED, operation_id="runCalendarPush")
+@router.post(
+    "/push/run",
+    **JOB_CREATED,
+    operation_id="runCalendarPush",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
 def run_calendar_push(services: ServicesDep, principal: PrincipalDep, response: Response) -> Job:
     """Push your events now (it also runs after each calendar refresh)."""
     return accepted(services.calendar_push.submit_push(principal), response)
 
 
 @router.delete(
-    "/push", status_code=204, response_class=Response, operation_id="disconnectCalendarPush"
+    "/push",
+    status_code=204,
+    response_class=Response,
+    operation_id="disconnectCalendarPush",
+    dependencies=needs(Permission.READ),
 )
 def disconnect_calendar_push(services: ServicesDep, principal: PrincipalDep) -> Response:
     """Revoke the provider's grant and forget it."""

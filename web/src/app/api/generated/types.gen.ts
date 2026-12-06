@@ -5251,16 +5251,6 @@ export type GroupStatsView = {
 };
 
 /**
- * HTTPValidationError
- */
-export type HttpValidationError = {
-    /**
-     * Detail
-     */
-    detail?: Array<ValidationError>;
-};
-
-/**
  * HaltView
  */
 export type HaltView = {
@@ -20163,34 +20153,6 @@ export type ValidateRequest = {
 };
 
 /**
- * ValidationError
- */
-export type ValidationError = {
-    /**
-     * Context
-     */
-    ctx?: {
-        [key: string]: unknown;
-    };
-    /**
-     * Input
-     */
-    input?: unknown;
-    /**
-     * Location
-     */
-    loc: Array<string | number>;
-    /**
-     * Message
-     */
-    msg: string;
-    /**
-     * Error Type
-     */
-    type: string;
-};
-
-/**
  * ValidationIssue
  */
 export type ValidationIssue = {
@@ -24101,13 +24063,25 @@ export type ReadCalendarFeedData = {
 
 export type ReadCalendarFeedErrors = {
     /**
-     * No such feed
+     * Unauthorized
      */
-    404: unknown;
+    401: ProblemDetails;
     /**
-     * Validation Error
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
      */
     422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
 };
 
 export type ReadCalendarFeedError = ReadCalendarFeedErrors[keyof ReadCalendarFeedErrors];
@@ -24116,8 +24090,10 @@ export type ReadCalendarFeedResponses = {
     /**
      * Successful Response
      */
-    200: unknown;
+    200: string;
 };
+
+export type ReadCalendarFeedResponse = ReadCalendarFeedResponses[keyof ReadCalendarFeedResponses];
 
 export type GetCalendarData = {
     body?: never;
