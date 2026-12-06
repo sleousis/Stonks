@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { COPY } from '../shell/copy';
 import type { SkillSummary } from '../shell/models';
@@ -20,10 +30,14 @@ import { SkillStore, groupSkills } from './skill-store';
     <app-panel-sheet [open]="open()" title="Skills" (dismiss)="dismiss.emit()">
       @if (current(); as cur) {
         <div class="current">
-          <span>Using <strong>{{ cur.name }}</strong></span>
+          <span
+            >Using <strong>{{ cur.name }}</strong></span
+          >
           <span class="acts">
             <button type="button" class="btn btn-compact" (click)="edit.emit(cur)">Edit</button>
-            <button type="button" class="btn btn-compact" (click)="removed.emit()">Remove skill</button>
+            <button type="button" class="btn btn-compact" (click)="removed.emit()">
+              Remove skill
+            </button>
           </span>
         </div>
       }
@@ -53,8 +67,14 @@ import { SkillStore, groupSkills } from './skill-store';
               <ul class="rows">
                 @for (s of g.items; track s.id) {
                   <li>
-                    <button type="button" class="row" [attr.aria-current]="s.id === current()?.id ? 'true' : null" (click)="picked.emit(s)">
-                      <span class="name">{{ s.name }}
+                    <button
+                      type="button"
+                      class="row"
+                      [attr.aria-current]="s.id === current()?.id ? 'true' : null"
+                      (click)="picked.emit(s)"
+                    >
+                      <span class="name"
+                        >{{ s.name }}
                         @if (s.argumentHint) {
                           <span class="hint num">{{ s.argumentHint }}</span>
                         }

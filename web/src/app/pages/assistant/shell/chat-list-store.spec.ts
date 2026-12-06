@@ -19,13 +19,28 @@ describe('ChatListStore', () => {
   beforeEach(() => {
     api = {
       page: vi.fn(async (offset: number) => ({
-        items: offset === 0 ? [chat('a', '2026-12-06T08:00:00Z'), chat('b', '2026-12-05T08:00:00Z')] : [chat('c', '2026-11-01T08:00:00Z')],
+        items:
+          offset === 0
+            ? [chat('a', '2026-12-06T08:00:00Z'), chat('b', '2026-12-05T08:00:00Z')]
+            : [chat('c', '2026-11-01T08:00:00Z')],
         nextCursor: offset === 0 ? '2' : null,
       })),
-      update: vi.fn(async (id: string, patch: object) => ({ ...chat(id, '2026-12-06T08:00:00Z'), ...patch })),
+      update: vi.fn(async (id: string, patch: object) => ({
+        ...chat(id, '2026-12-06T08:00:00Z'),
+        ...patch,
+      })),
       delete: vi.fn(async () => undefined),
       restore: vi.fn(async (id: string) => chat(id, '2026-12-06T08:00:00Z')),
-      search: vi.fn(async () => [{ conversationId: 'b', messageId: 4, title: 'B', snippet: 'x sharpe y', matchStart: 2, matchEnd: 8 }]),
+      search: vi.fn(async () => [
+        {
+          conversationId: 'b',
+          messageId: 4,
+          title: 'B',
+          snippet: 'x sharpe y',
+          matchStart: 2,
+          matchEnd: 8,
+        },
+      ]),
     };
     toasts = { success: vi.fn(() => 1), error: vi.fn() };
     tabs = Object.assign(new EventTarget(), { postMessage: vi.fn() });
@@ -92,7 +107,12 @@ describe('ChatListStore', () => {
     await action.run();
     await flush();
     expect(api['restore']).toHaveBeenCalledWith('a');
-    expect(store.chats().map((c) => c.id).sort()).toEqual(['a', 'b']);
+    expect(
+      store
+        .chats()
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual(['a', 'b']);
   });
 
   it('CHAT-PRIV-3: deleting a chat with a shared review copy says the copy is kept (C-DEL-2)', async () => {
@@ -128,7 +148,10 @@ describe('ChatListStore', () => {
   });
 
   it('CHAT-LIST-3: Recently deleted lists deleted chats and Restore brings one back', async () => {
-    api['page'].mockResolvedValueOnce({ items: [chat('z', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' })], nextCursor: null });
+    api['page'].mockResolvedValueOnce({
+      items: [chat('z', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' })],
+      nextCursor: null,
+    });
     await store.loadDeleted();
     expect(store.deleted().map((c) => c.id)).toEqual(['z']);
     await store.restore('z');
@@ -143,7 +166,10 @@ describe('ChatListStore', () => {
 
   it('CHAT-LIST-8: marks follow a refresh', async () => {
     await store.load();
-    api['page'].mockResolvedValueOnce({ items: [chat('a', '2026-12-06T08:00:00Z', { running: true, pendingOrders: 1 })], nextCursor: null });
+    api['page'].mockResolvedValueOnce({
+      items: [chat('a', '2026-12-06T08:00:00Z', { running: true, pendingOrders: 1 })],
+      nextCursor: null,
+    });
     await store.load();
     expect(store.chats()[0]).toMatchObject({ running: true, pendingOrders: 1 });
   });

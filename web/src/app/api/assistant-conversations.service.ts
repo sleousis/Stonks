@@ -63,10 +63,19 @@ export interface ChatPatch {
 @Injectable({ providedIn: 'root' })
 export class AssistantConversationsService {
   /** One page of chats (CHAT-LIST-10). Offset is the count already shown. */
-  async page(offset: number, opts: { archived?: boolean; deleted?: boolean; q?: string } = {}): Promise<ChatPage> {
+  async page(
+    offset: number,
+    opts: { archived?: boolean; deleted?: boolean; q?: string } = {},
+  ): Promise<ChatPage> {
     const page = await unwrap(
       listAssistantConversations({
-        query: { limit: PAGE_SIZE, offset, archived: opts.archived, deleted: opts.deleted, q: opts.q || undefined },
+        query: {
+          limit: PAGE_SIZE,
+          offset,
+          archived: opts.archived,
+          deleted: opts.deleted,
+          q: opts.q || undefined,
+        },
         headers: SILENT_HEADERS,
       }),
     );
@@ -76,7 +85,11 @@ export class AssistantConversationsService {
   }
 
   async get(id: string): Promise<ChatSummary> {
-    return toSummary(await unwrap(getAssistantConversation({ path: { conversation_id: id }, query: { limit: 1 } })));
+    return toSummary(
+      await unwrap(
+        getAssistantConversation({ path: { conversation_id: id }, query: { limit: 1 } }),
+      ),
+    );
   }
 
   async update(id: string, patch: ChatPatch): Promise<ChatSummary> {
@@ -94,14 +107,20 @@ export class AssistantConversationsService {
     }
     if (patch.thinking !== undefined) body.thinking = patch.thinking;
     if (patch.askBeforeChange !== undefined) body.askBeforeChange = patch.askBeforeChange;
-    if (patch.toolCategories !== undefined) body.toolCategories = patch.toolCategories === null ? null : [...patch.toolCategories];
-    return toSummary(await unwrap(updateAssistantConversation({ path: { conversation_id: id }, body })));
+    if (patch.toolCategories !== undefined)
+      body.toolCategories = patch.toolCategories === null ? null : [...patch.toolCategories];
+    return toSummary(
+      await unwrap(updateAssistantConversation({ path: { conversation_id: id }, body })),
+    );
   }
 
   /** Soft delete; `discardOrders` withdraws pending suggested orders too (CHAT-GENUI-22). */
   async delete(id: string, discardOrders = false): Promise<void> {
     await unwrap(
-      deleteAssistantConversation({ path: { conversation_id: id }, query: { discard_orders: discardOrders } }),
+      deleteAssistantConversation({
+        path: { conversation_id: id },
+        query: { discard_orders: discardOrders },
+      }),
     );
   }
 
@@ -131,6 +150,8 @@ export class AssistantConversationsService {
     const data = await unwrap(
       exportAssistantConversation({ path: { conversation_id: id }, query: { format }, ...AS_BLOB }),
     );
-    return data instanceof Blob ? data : new Blob([typeof data === 'string' ? data : JSON.stringify(data)]);
+    return data instanceof Blob
+      ? data
+      : new Blob([typeof data === 'string' ? data : JSON.stringify(data)]);
   }
 }

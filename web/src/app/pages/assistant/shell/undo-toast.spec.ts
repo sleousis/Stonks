@@ -43,7 +43,10 @@ describe('Undo toast after delete', () => {
   afterEach(() => vi.useRealTimers());
 
   it('CHAT-LIST-3: shows C-LIST-6 with Undo for 10 s', () => {
-    expect(toasts.toasts()[0]).toMatchObject({ message: COPY['C-LIST-6'], action: { label: 'Undo' } });
+    expect(toasts.toasts()[0]).toMatchObject({
+      message: COPY['C-LIST-6'],
+      action: { label: 'Undo' },
+    });
     vi.advanceTimersByTime(9_900);
     expect(toasts.toasts()).toHaveLength(1);
     vi.advanceTimersByTime(200);

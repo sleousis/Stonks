@@ -79,7 +79,27 @@ describe('AssistantConversationsService', () => {
   it('CHAT-LIST-6: search returns hits with the match range', async () => {
     const done = svc.search('sharpe');
     const req = await nextRequest(controller, '/api/assistant/search');
-    req.flush({ items: [{ conversationId: 'c1', conversationTitle: 'T', messageId: 4, snippet: 'a sharpe b', matchStart: 2, matchEnd: 8 }] });
-    expect(await done).toEqual([{ conversationId: 'c1', messageId: 4, title: 'T', snippet: 'a sharpe b', matchStart: 2, matchEnd: 8 }]);
+    req.flush({
+      items: [
+        {
+          conversationId: 'c1',
+          conversationTitle: 'T',
+          messageId: 4,
+          snippet: 'a sharpe b',
+          matchStart: 2,
+          matchEnd: 8,
+        },
+      ],
+    });
+    expect(await done).toEqual([
+      {
+        conversationId: 'c1',
+        messageId: 4,
+        title: 'T',
+        snippet: 'a sharpe b',
+        matchStart: 2,
+        matchEnd: 8,
+      },
+    ]);
   });
 });

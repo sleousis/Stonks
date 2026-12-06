@@ -78,20 +78,29 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
         @if (readOnly()) {
           <div class="callout">
             <p>{{ builtinNote }}</p>
-            <button type="button" class="btn btn-compact" (click)="copyToMine()">{{ copyLabel }}</button>
+            <button type="button" class="btn btn-compact" (click)="copyToMine()">
+              {{ copyLabel }}
+            </button>
           </div>
         }
         @if (conflict(); as c) {
           <div class="callout" data-tone="warn" role="alert">
             <p>{{ conflictText(c.version) }}</p>
             <div class="row-acts">
-              <button type="button" class="btn btn-compact" (click)="loadConflict()">Load version</button>
-              <button type="button" class="btn btn-compact" (click)="saveAsCopy()">Save as a copy</button>
+              <button type="button" class="btn btn-compact" (click)="loadConflict()">
+                Load version
+              </button>
+              <button type="button" class="btn btn-compact" (click)="saveAsCopy()">
+                Save as a copy
+              </button>
             </div>
           </div>
         }
         @if (restored()) {
-          <p class="note" role="status">Your unsaved changes are back. <button type="button" class="link" (click)="discardDraft()">Discard them</button></p>
+          <p class="note" role="status">
+            Your unsaved changes are back.
+            <button type="button" class="link" (click)="discardDraft()">Discard them</button>
+          </p>
         }
         <form class="form" novalidate (submit)="$event.preventDefault(); save()">
           <div class="field">
@@ -111,7 +120,9 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
             @if (shown().name; as e) {
               <span id="skill-name-err" class="field-error">{{ e }}</span>
             } @else {
-              <span id="skill-name-hint" class="hint">Lowercase letters, digits and hyphens. You type it after /.</span>
+              <span id="skill-name-hint" class="hint"
+                >Lowercase letters, digits and hyphens. You type it after /.</span
+              >
             }
           </div>
           <div class="field">
@@ -143,16 +154,30 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
               aria-describedby="skill-size"
               (input)="set('body', $any($event.target).value)"
             ></textarea>
-            <span id="skill-size" class="hint num" [class.over]="!!errors().body">{{ size() }}</span>
+            <span id="skill-size" class="hint num" [class.over]="!!errors().body">{{
+              size()
+            }}</span>
           </div>
           <fieldset class="tools">
             <legend>Tools</legend>
             <label class="check">
-              <input type="radio" name="skill-tools" [checked]="form().tools === null" [disabled]="readOnly()" (change)="setTools(null)" />
+              <input
+                type="radio"
+                name="skill-tools"
+                [checked]="form().tools === null"
+                [disabled]="readOnly()"
+                (change)="setTools(null)"
+              />
               <span>{{ anyLabel }}</span>
             </label>
             <label class="check">
-              <input type="radio" name="skill-tools" [checked]="form().tools !== null" [disabled]="readOnly()" (change)="setTools([])" />
+              <input
+                type="radio"
+                name="skill-tools"
+                [checked]="form().tools !== null"
+                [disabled]="readOnly()"
+                (change)="setTools([])"
+              />
               <span>{{ onlyLabel }}</span>
             </label>
             @if (form().tools !== null) {
@@ -162,7 +187,12 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
                     <span class="cat-name">{{ c.label }}</span>
                     @for (t of c.tools; track t.name) {
                       <label class="check tool">
-                        <input type="checkbox" [checked]="hasTool(t.name)" [disabled]="readOnly()" (change)="toggleTool(t.name)" />
+                        <input
+                          type="checkbox"
+                          [checked]="hasTool(t.name)"
+                          [disabled]="readOnly()"
+                          (change)="toggleTool(t.name)"
+                        />
                         <span>{{ t.label }}</span>
                         <span class="badge">{{ t.badge === 'changes' ? 'Changes' : 'Reads' }}</span>
                       </label>
@@ -185,10 +215,22 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
               } @else {
                 <label class="btn file-btn">
                   Import SKILL.md
-                  <input type="file" accept=".md,text/markdown,text/plain" class="visually-hidden" (change)="importFile($event)" />
+                  <input
+                    type="file"
+                    accept=".md,text/markdown,text/plain"
+                    class="visually-hidden"
+                    (change)="importFile($event)"
+                  />
                 </label>
               }
-              <button type="submit" class="btn btn-primary" [disabled]="busy()" [attr.aria-busy]="busy()">Save</button>
+              <button
+                type="submit"
+                class="btn btn-primary"
+                [disabled]="busy()"
+                [attr.aria-busy]="busy()"
+              >
+                Save
+              </button>
             </div>
           } @else {
             <div class="sheet-actions">
@@ -304,7 +346,10 @@ export class SkillEditor {
   readonly skill = signal<Skill | null>(null);
   readonly form = signal<SkillWrite>(EMPTY);
   private readonly base = signal<SkillWrite>(EMPTY);
-  private readonly touched = signal<{ name: boolean; description: boolean }>({ name: false, description: false });
+  private readonly touched = signal<{ name: boolean; description: boolean }>({
+    name: false,
+    description: false,
+  });
   readonly conflict = signal<Skill | null>(null);
   readonly restored = signal(false);
   readonly busy = signal(false);
@@ -388,7 +433,12 @@ export class SkillEditor {
       if (!raw) return;
       const d = JSON.parse(raw) as SkillWrite;
       if (typeof d?.name === 'string' && !same(d, this.base())) {
-        this.form.set({ name: d.name, description: d.description ?? '', body: d.body ?? '', tools: d.tools ?? null });
+        this.form.set({
+          name: d.name,
+          description: d.description ?? '',
+          body: d.body ?? '',
+          tools: d.tools ?? null,
+        });
         this.restored.set(true);
       }
     } catch {
@@ -466,7 +516,13 @@ export class SkillEditor {
     } catch {
       // ignore
     }
-    this.store.put({ id: s.id, name: s.name, description: s.description, builtin: s.builtin, argumentHint: s.argumentHint });
+    this.store.put({
+      id: s.id,
+      name: s.name,
+      description: s.description,
+      builtin: s.builtin,
+      argumentHint: s.argumentHint,
+    });
     this.toasts.success(copy.skillSaved(s.name, s.version));
     this.saved.emit(s);
   }

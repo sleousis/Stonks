@@ -67,14 +67,14 @@ export function groupChats(
 }
 
 function fold(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLocaleLowerCase('en-GB');
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-GB');
 }
 
 /** Title filter for the list's search box (CHAT-LIST-1). */
-export function filterByTitle(chats: readonly ChatSummary[], query: string): readonly ChatSummary[] {
+export function filterByTitle(
+  chats: readonly ChatSummary[],
+  query: string,
+): readonly ChatSummary[] {
   const q = fold(query.trim());
   if (!q) return chats;
   return chats.filter((c) => fold(c.title).includes(q));

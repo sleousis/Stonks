@@ -38,8 +38,12 @@ beforeAll(() => {
 
 describe('validateSkill', () => {
   it('CHAT-SKILL-1: names are 1 to 64 lowercase letters, digits or hyphens (C-SKILL-4)', () => {
-    expect(validateSkill({ name: 'Review!', description: 'x', body: '', tools: null }).name).toBe(COPY['C-SKILL-4']);
-    expect(validateSkill({ name: 'drawdown-review-2', description: 'x', body: '', tools: null }).name).toBeNull();
+    expect(validateSkill({ name: 'Review!', description: 'x', body: '', tools: null }).name).toBe(
+      COPY['C-SKILL-4'],
+    );
+    expect(
+      validateSkill({ name: 'drawdown-review-2', description: 'x', body: '', tools: null }).name,
+    ).toBeNull();
   });
 
   it('CHAT-SKILL-1: a description is required (C-SKILL-5) and instructions stop at 20,000 characters', () => {
@@ -60,7 +64,12 @@ describe('SkillEditor', () => {
         SheetStack,
         SkillStore,
         { provide: AssistantSkillsService, useValue: api },
-        { provide: AssistantService, useValue: { tools: vi.fn(async () => ({ categories: [], researchWrites: [], catalogVersion: '1' })) } },
+        {
+          provide: AssistantService,
+          useValue: {
+            tools: vi.fn(async () => ({ categories: [], researchWrites: [], catalogVersion: '1' })),
+          },
+        },
         { provide: ConfirmService, useValue: { confirm } },
         { provide: ToastService, useValue: toasts },
       ],
@@ -117,7 +126,12 @@ describe('SkillEditor', () => {
     type(el, 'skill-desc', 'Explain a drawdown');
     type(el, 'skill-body', 'Start with the worst day.');
     await cmp.save();
-    expect(api['create']).toHaveBeenCalledWith({ name: 'drawdown', description: 'Explain a drawdown', body: 'Start with the worst day.', tools: null });
+    expect(api['create']).toHaveBeenCalledWith({
+      name: 'drawdown',
+      description: 'Explain a drawdown',
+      body: 'Start with the worst day.',
+      tools: null,
+    });
     expect(toasts.success).toHaveBeenCalledWith(copy.skillSaved('drawdown', 1));
   });
 
@@ -125,18 +139,26 @@ describe('SkillEditor', () => {
     const { el, cmp } = await mount('sk1');
     type(el, 'skill-body', 'New text');
     await cmp.save();
-    expect(api['update']).toHaveBeenCalledWith('sk1', expect.objectContaining({ body: 'New text' }), 3);
+    expect(api['update']).toHaveBeenCalledWith(
+      'sk1',
+      expect.objectContaining({ body: 'New text' }),
+      3,
+    );
   });
 
   it('CHAT-SKILL-1: a save another tab beat shows C-SKILL-8 with Load version and Save as a copy', async () => {
-    api['update'].mockRejectedValueOnce(new SkillConflict(skill({ version: 5, body: 'Their text' })));
+    api['update'].mockRejectedValueOnce(
+      new SkillConflict(skill({ version: 5, body: 'Their text' })),
+    );
     const { el, cmp, fixture } = await mount('sk1');
     type(el, 'skill-body', 'My text');
     await cmp.save();
     fixture.detectChanges();
     expect(el.textContent).toContain(copy.skillConflict(5));
     await cmp.saveAsCopy();
-    expect(api['create']).toHaveBeenCalledWith(expect.objectContaining({ name: 'review-copy', body: 'My text' }));
+    expect(api['create']).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'review-copy', body: 'My text' }),
+    );
   });
 
   it('CHAT-SKILL-1: built-in skills are read only with Copy to my skills (C-SKILL-11)', async () => {
@@ -157,7 +179,15 @@ describe('SkillEditor', () => {
   });
 
   it('CHAT-SKILL-13: a local draft per skill comes back when the editor reopens', async () => {
-    localStorage.setItem(DRAFT_PREFIX + 'sk1', JSON.stringify({ name: 'review', description: 'Review a portfolio', body: 'Draft text', tools: null }));
+    localStorage.setItem(
+      DRAFT_PREFIX + 'sk1',
+      JSON.stringify({
+        name: 'review',
+        description: 'Review a portfolio',
+        body: 'Draft text',
+        tools: null,
+      }),
+    );
     const { el, cmp } = await mount('sk1');
     expect(cmp.form().body).toBe('Draft text');
     expect(cmp.restored()).toBe(true);
@@ -165,7 +195,9 @@ describe('SkillEditor', () => {
   });
 
   it('CHAT-SKILL-10: a tool the role lost is named with C-SKILL-10', async () => {
-    api['get'].mockResolvedValueOnce(skill({ tools: ['suggest_order'], lostTools: ['suggest_order'] }));
+    api['get'].mockResolvedValueOnce(
+      skill({ tools: ['suggest_order'], lostTools: ['suggest_order'] }),
+    );
     const { el } = await mount('sk1');
     expect(el.textContent).toContain(COPY['C-SKILL-10']);
   });

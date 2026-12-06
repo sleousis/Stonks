@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injectable,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -44,7 +51,8 @@ export class SessionGuard implements SessionPort {
     try {
       const next = await this.session.login(email, password);
       if (next === 'verify') this.step.set('code');
-      else this.error.set('Finish setting up your second factor on the sign-in page, then come back.');
+      else
+        this.error.set('Finish setting up your second factor on the sign-in page, then come back.');
     } catch (err) {
       this.error.set(errorMessage(err));
     } finally {
@@ -84,18 +92,41 @@ export class SessionGuard implements SessionPort {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Sheet, FormsModule, RouterLink],
   template: `
-    <app-sheet [open]="guard.open()" labelledBy="reauth-title" describedBy="reauth-msg" (dismiss)="guard.dismiss()">
+    <app-sheet
+      [open]="guard.open()"
+      labelledBy="reauth-title"
+      describedBy="reauth-msg"
+      (dismiss)="guard.dismiss()"
+    >
       @if (guard.step() === 'password') {
-        <form class="sheet-form" (ngSubmit)="guard.submitPassword(email || guard.email(), password)">
+        <form
+          class="sheet-form"
+          (ngSubmit)="guard.submitPassword(email || guard.email(), password)"
+        >
           <h2 id="reauth-title">Sign in again</h2>
           <p id="reauth-msg" class="sheet-message">{{ kept }}</p>
           <div class="field">
             <label for="reauth-email">Email</label>
-            <input id="reauth-email" class="input" type="email" name="email" autocomplete="username" [ngModel]="email || guard.email()" (ngModelChange)="email = $event" />
+            <input
+              id="reauth-email"
+              class="input"
+              type="email"
+              name="email"
+              autocomplete="username"
+              [ngModel]="email || guard.email()"
+              (ngModelChange)="email = $event"
+            />
           </div>
           <div class="field">
             <label for="reauth-password">Password</label>
-            <input id="reauth-password" class="input" type="password" name="password" autocomplete="current-password" [(ngModel)]="password" />
+            <input
+              id="reauth-password"
+              class="input"
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              [(ngModel)]="password"
+            />
           </div>
           @if (guard.error(); as e) {
             <p class="field-error" role="alert">{{ e }}</p>
@@ -103,13 +134,22 @@ export class SessionGuard implements SessionPort {
           <div class="sheet-actions">
             <a class="btn btn-ghost" routerLink="/login">Use the sign-in page</a>
             <button type="button" class="btn" (click)="guard.dismiss()">Not now</button>
-            <button type="submit" class="btn btn-primary" [disabled]="guard.busy()" [attr.aria-busy]="guard.busy()">Continue</button>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="guard.busy()"
+              [attr.aria-busy]="guard.busy()"
+            >
+              Continue
+            </button>
           </div>
         </form>
       } @else {
         <form class="sheet-form" (ngSubmit)="guard.submitCode(code)">
           <h2 id="reauth-title">Enter your code</h2>
-          <p id="reauth-msg" class="sheet-message">The 6-digit code from your authenticator app. {{ kept }}</p>
+          <p id="reauth-msg" class="sheet-message">
+            The 6-digit code from your authenticator app. {{ kept }}
+          </p>
           <div class="field">
             <label for="reauth-code">Code</label>
             <input
@@ -127,7 +167,14 @@ export class SessionGuard implements SessionPort {
           }
           <div class="sheet-actions">
             <button type="button" class="btn" (click)="guard.dismiss()">Not now</button>
-            <button type="submit" class="btn btn-primary" [disabled]="guard.busy()" [attr.aria-busy]="guard.busy()">Sign in</button>
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="guard.busy()"
+              [attr.aria-busy]="guard.busy()"
+            >
+              Sign in
+            </button>
           </div>
         </form>
       }

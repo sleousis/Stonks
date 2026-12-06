@@ -86,7 +86,11 @@ export function pickFrames(
     if (kept.every((k) => Math.abs(k - t) >= minGap)) kept.push(t);
   }
   // Too few far-apart peaks: top up with evenly spaced times.
-  for (let i = 0; kept.length < max && i < times.length; i += Math.max(1, Math.floor(times.length / max))) {
+  for (
+    let i = 0;
+    kept.length < max && i < times.length;
+    i += Math.max(1, Math.floor(times.length / max))
+  ) {
     if (!kept.includes(times[i])) kept.push(times[i]);
   }
   return kept.sort((a, b) => a - b);
@@ -96,7 +100,10 @@ function aborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException('Reading stopped', 'AbortError');
 }
 
-export async function extractFrames(file: File, opts: ExtractOptions = {}): Promise<ExtractedVideo> {
+export async function extractFrames(
+  file: File,
+  opts: ExtractOptions = {},
+): Promise<ExtractedVideo> {
   const now = opts.now ?? (() => performance.now());
   const budget = opts.budgetMs ?? 30_000;
   const maxSeconds = opts.maxSeconds ?? 60;
@@ -128,7 +135,12 @@ export async function extractFrames(file: File, opts: ExtractOptions = {}): Prom
       prev = px;
       opts.onProgress?.((i + 1) / total);
     }
-    const chosen = pickFrames(times, scores, maxFrames, Math.max(1, handle.duration / (maxFrames * 2)));
+    const chosen = pickFrames(
+      times,
+      scores,
+      maxFrames,
+      Math.max(1, handle.duration / (maxFrames * 2)),
+    );
     const frames: Blob[] = [];
     for (const [j, t] of chosen.entries()) {
       aborted(opts.signal);

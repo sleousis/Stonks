@@ -58,7 +58,14 @@ describe('ChatList', () => {
       delete: vi.fn(async () => undefined),
       restore: vi.fn(),
       search: vi.fn(async () => [
-        { conversationId: 'z', messageId: 9, title: 'Older chat', snippet: 'the sharpe ratio', matchStart: 4, matchEnd: 10 },
+        {
+          conversationId: 'z',
+          messageId: 9,
+          title: 'Older chat',
+          snippet: 'the sharpe ratio',
+          matchStart: 4,
+          matchEnd: 10,
+        },
       ]),
       export: vi.fn(),
     };
@@ -130,7 +137,9 @@ describe('ChatList', () => {
 
   it('CHAT-LIST-10: loading shows six skeleton rows; an error shows Retry and keeps the list', async () => {
     let release!: () => void;
-    api['page'].mockImplementationOnce(() => new Promise((r) => (release = () => r({ items: [], nextCursor: null }))));
+    api['page'].mockImplementationOnce(
+      () => new Promise((r) => (release = () => r({ items: [], nextCursor: null }))),
+    );
     TestBed.configureTestingModule({
       imports: [ChatList],
       providers: [
@@ -162,7 +171,10 @@ describe('ChatList', () => {
 
   it('CHAT-LIST-10: more pages load on Show more chats', async () => {
     api['page'].mockResolvedValueOnce({ items: [chat('a', today)], nextCursor: '1' });
-    api['page'].mockResolvedValueOnce({ items: [chat('c', today, { title: 'Third' })], nextCursor: null });
+    api['page'].mockResolvedValueOnce({
+      items: [chat('c', today, { title: 'Third' })],
+      nextCursor: null,
+    });
     await mount();
     button('Show more chats').click();
     await settle(fixture);
@@ -201,10 +213,15 @@ describe('ChatList', () => {
 
 describe('splitHit', () => {
   it('cuts the snippet around the match, clamped to its length', () => {
-    expect(splitHit({ conversationId: 'c', messageId: 1, title: '', snippet: 'abcdef', matchStart: 2, matchEnd: 99 })).toEqual([
-      'ab',
-      'cdef',
-      '',
-    ]);
+    expect(
+      splitHit({
+        conversationId: 'c',
+        messageId: 1,
+        title: '',
+        snippet: 'abcdef',
+        matchStart: 2,
+        matchEnd: 99,
+      }),
+    ).toEqual(['ab', 'cdef', '']);
   });
 });

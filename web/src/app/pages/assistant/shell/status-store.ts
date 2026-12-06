@@ -36,7 +36,11 @@ export class StatusStore implements StatusPort {
   readonly nextCheckAt = signal<number | null>(null);
   /** Ticks every second while a countdown is on screen. */
   private readonly now = signal(Date.now());
-  readonly prefs = signal<ChatPrefs>({ singleKeyShortcuts: true, timeZone: 'Europe/Berlin', locale: 'en-GB' });
+  readonly prefs = signal<ChatPrefs>({
+    singleKeyShortcuts: true,
+    timeZone: 'Europe/Berlin',
+    locale: 'en-GB',
+  });
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
@@ -56,7 +60,11 @@ export class StatusStore implements StatusPort {
     if (!s.configured) return { reason: 'not_configured' };
     if (s.remoteModel) return { reason: 'remote_model', text: s.remoteModel };
     if (s.envelope.mode === 'frozen') {
-      return { reason: 'frozen', until: epoch(s.envelope.frozenUntil), text: s.envelope.reason ?? '' };
+      return {
+        reason: 'frozen',
+        until: epoch(s.envelope.frozenUntil),
+        text: s.envelope.reason ?? '',
+      };
     }
     if (s.capped) return { reason: s.capped, until: epoch(s.caps.resetsAt) };
     return null;

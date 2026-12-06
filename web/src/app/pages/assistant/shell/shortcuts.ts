@@ -64,14 +64,7 @@ export function matchPageShortcut(e: KeyboardEvent, ctx: ShortcutContext): PageS
     if (ctx.mac && inField) return null;
     return 'new-chat';
   }
-  if (
-    ctx.singleKeys &&
-    !inField &&
-    !e.ctrlKey &&
-    !e.metaKey &&
-    !e.altKey &&
-    e.key === '/'
-  ) {
+  if (ctx.singleKeys && !inField && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === '/') {
     return 'focus-composer';
   }
   return null;

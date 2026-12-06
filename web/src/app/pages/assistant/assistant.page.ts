@@ -165,7 +165,10 @@ export class AssistantPage {
 
   readonly phoneView = signal<'list' | 'chat'>('chat');
   readonly sheet = signal<PageSheet>(null);
-  readonly editor = signal<{ open: boolean; skillId: string | null }>({ open: false, skillId: null });
+  readonly editor = signal<{ open: boolean; skillId: string | null }>({
+    open: false,
+    skillId: null,
+  });
   readonly starters = signal<readonly Starter[]>([]);
   readonly firstVisit = signal(false);
   readonly opened = signal<ChatSummary | null>(null);
@@ -205,7 +208,9 @@ export class AssistantPage {
     return s.configured ? 'ready' : 'off';
   });
 
-  readonly starterBlock = computed(() => (this.status.sendBlock()?.reason === 'model_offline' ? this.status.offlineText() : null));
+  readonly starterBlock = computed(() =>
+    this.status.sendBlock()?.reason === 'model_offline' ? this.status.offlineText() : null,
+  );
   readonly haltLine = computed(() => {
     const scope = haltScope(this.status.status());
     if (!scope) return null;
@@ -275,7 +280,9 @@ export class AssistantPage {
       view.send(text);
       return;
     }
-    const box = (this.host.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>('.chat textarea');
+    const box = (this.host.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>(
+      '.chat textarea',
+    );
     if (!box) return;
     box.value = text;
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -340,7 +347,9 @@ export class AssistantPage {
 
   protected openHit(hit: SearchHit): void {
     this.phoneView.set('chat');
-    void this.router.navigate(['/assistant', hit.conversationId], { queryParams: { m: hit.messageId } });
+    void this.router.navigate(['/assistant', hit.conversationId], {
+      queryParams: { m: hit.messageId },
+    });
   }
 
   protected async onCreated(id: string): Promise<void> {
@@ -396,7 +405,8 @@ export class AssistantPage {
       this.pendingSkill.set(s);
       return;
     }
-    if (!(await this.list.patch(id, { skillId: s.id }))) this.toasts.error('Could not use that skill. Try again.');
+    if (!(await this.list.patch(id, { skillId: s.id })))
+      this.toasts.error('Could not use that skill. Try again.');
   }
 
   protected async removeSkill(): Promise<void> {
@@ -519,7 +529,9 @@ export class AssistantPage {
   /** Copy the last answer as plain text and say so (CHAT-KEY-1). */
   private async copyLast(): Promise<void> {
     const el = this.host.nativeElement as HTMLElement;
-    const answers = el.querySelectorAll<HTMLElement>('.msg[data-role="assistant"], [data-message-role="assistant"]');
+    const answers = el.querySelectorAll<HTMLElement>(
+      '.msg[data-role="assistant"], [data-message-role="assistant"]',
+    );
     const last = answers[answers.length - 1];
     if (!last) return;
     try {
@@ -533,25 +545,35 @@ export class AssistantPage {
   /** F6 and Shift+F6 move between the list, the header, the chat and the message box. */
   private moveRegion(step: 1 | -1): void {
     const el = this.host.nativeElement as HTMLElement;
-    const regions = [...el.querySelectorAll<HTMLElement>('[data-region]')].filter((r) => r.offsetParent !== null || r.getClientRects().length > 0);
+    const regions = [...el.querySelectorAll<HTMLElement>('[data-region]')].filter(
+      (r) => r.offsetParent !== null || r.getClientRects().length > 0,
+    );
     if (!regions.length) return;
     const now = regions.findIndex((r) => r.contains(this.doc.activeElement));
     const next = regions[(now + step + regions.length) % regions.length];
-    const target = next.matches('[data-region="composer"]') ? next.querySelector<HTMLElement>('textarea') : next;
+    const target = next.matches('[data-region="composer"]')
+      ? next.querySelector<HTMLElement>('textarea')
+      : next;
     if (target === next) next.setAttribute('tabindex', '-1');
     (target ?? next).focus();
   }
 
   private touchX: number | null = null;
   private onTouchStart(e: TouchEvent): void {
-    const standalone = this.doc.defaultView?.matchMedia?.('(display-mode: standalone)').matches ?? false;
+    const standalone =
+      this.doc.defaultView?.matchMedia?.('(display-mode: standalone)').matches ?? false;
     const t = e.touches[0];
     this.touchX = standalone && t && t.clientX <= EDGE_PX ? t.clientX : null;
   }
 
   private onTouchEnd(e: TouchEvent): void {
     const t = e.changedTouches[0];
-    if (this.touchX !== null && t && t.clientX - this.touchX > SWIPE_PX && this.phoneView() === 'chat') {
+    if (
+      this.touchX !== null &&
+      t &&
+      t.clientX - this.touchX > SWIPE_PX &&
+      this.phoneView() === 'chat'
+    ) {
       this.phoneView.set('list');
     }
     this.touchX = null;

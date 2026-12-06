@@ -42,7 +42,8 @@ export class SkillConflict extends Error {
 function conflictOf(err: unknown): never {
   if (err instanceof ApiError && err.status === 409) {
     const current = err.problem['current'];
-    if (current && typeof current === 'object') throw new SkillConflict(toSkill(current as SkillView));
+    if (current && typeof current === 'object')
+      throw new SkillConflict(toSkill(current as SkillView));
   }
   throw err;
 }
@@ -59,7 +60,13 @@ export class AssistantSkillsService {
       .filter((s) => !s.deleted)
       .map((s) => {
         const k = toSkill(s);
-        return { id: k.id, name: k.name, description: k.description, builtin: k.builtin, argumentHint: k.argumentHint };
+        return {
+          id: k.id,
+          name: k.name,
+          description: k.description,
+          builtin: k.builtin,
+          argumentHint: k.argumentHint,
+        };
       });
   }
 
@@ -71,7 +78,12 @@ export class AssistantSkillsService {
     return toSkill(
       await unwrap(
         createAssistantSkill({
-          body: { name: write.name, description: write.description, body: write.body, allowedTools: write.tools ? [...write.tools] : null },
+          body: {
+            name: write.name,
+            description: write.description,
+            body: write.body,
+            allowedTools: write.tools ? [...write.tools] : null,
+          },
         }),
       ),
     );

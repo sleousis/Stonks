@@ -20,7 +20,15 @@ export const STATUS_JSON = {
   },
   halts: [{ scope: 'Main', reason: 'Kill switch', since: null }],
   caps: { turnsPerMinute: 6, turnsLeftToday: 0, resetsAt: '2026-12-07T00:00:00Z' },
-  limits: { maxFileBytes: 1, maxFiles: 5, maxImageSide: 4096, maxVideoSeconds: 60, maxFrames: 8, quotaBytes: 9, usedBytes: 2 },
+  limits: {
+    maxFileBytes: 1,
+    maxFiles: 5,
+    maxImageSide: 4096,
+    maxVideoSeconds: 60,
+    maxFrames: 8,
+    quotaBytes: 9,
+    usedBytes: 2,
+  },
   remoteModel: { host: 'gpu.example', accepted: false },
   role: 'trader',
   isAdmin: false,
@@ -61,18 +69,27 @@ describe('AssistantService', () => {
 
   it('CHAT-PERF-6: warm posts without a body', async () => {
     const done = svc.warm();
-    (await nextRequest(controller, '/api/assistant/warm', 'POST')).flush(null, { status: 202, statusText: 'Accepted' });
+    (await nextRequest(controller, '/api/assistant/warm', 'POST')).flush(null, {
+      status: 202,
+      statusText: 'Accepted',
+    });
     await done;
   });
 
   it('CHAT-CONV-14: the tool catalog groups tools by category with their badges', () => {
     const cat = toCatalog({
       catalogVersion: 'v1',
-      categories: [{ name: 'market_data', about: 'Prices', enabled: true, tools: ['get_prices', 'gone'] }],
+      categories: [
+        { name: 'market_data', about: 'Prices', enabled: true, tools: ['get_prices', 'gone'] },
+      ],
       tools: [{ name: 'get_prices', label: 'Read prices', verb: 'Read', badge: 'reads' }],
       researchWrites: [],
     });
-    expect(cat.categories[0]).toMatchObject({ id: 'market_data', label: 'Market data', description: 'Prices' });
+    expect(cat.categories[0]).toMatchObject({
+      id: 'market_data',
+      label: 'Market data',
+      description: 'Prices',
+    });
     expect(cat.categories[0].tools).toEqual([
       { name: 'get_prices', label: 'Read prices', badge: 'reads', researchWrite: false },
     ]);

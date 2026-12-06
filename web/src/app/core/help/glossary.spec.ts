@@ -290,7 +290,16 @@ describe('glossary', () => {
   });
 
   it('spec section 10: explains the assistant words', () => {
-    for (const word of ['Skill', 'Built-in skill', 'Thinking', 'Queued', 'Version', 'Research only', 'Context', 'Not run']) {
+    for (const word of [
+      'Skill',
+      'Built-in skill',
+      'Thinking',
+      'Queued',
+      'Version',
+      'Research only',
+      'Context',
+      'Not run',
+    ]) {
       expect(findGlossary(word), word).not.toBeNull();
     }
   });

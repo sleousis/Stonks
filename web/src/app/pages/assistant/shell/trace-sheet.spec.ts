@@ -27,7 +27,9 @@ describe('TraceSheet', () => {
     expect(traceRow(TURN.trace[1]).outcome).toBe('Asked for your yes');
     expect(traceRow({ ...TURN.trace[0], confirmed: true }).outcome).toBe('Ran after your yes');
     expect(traceRow(TURN.trace[2])).toEqual({ tool: 'Get bars', outcome: 'Failed' });
-    expect(toolWords('get_portfolio', new Map([['get_portfolio', 'Read your portfolio']]))).toBe('Read your portfolio');
+    expect(toolWords('get_portfolio', new Map([['get_portfolio', 'Read your portfolio']]))).toBe(
+      'Read your portfolio',
+    );
   });
 
   it('lists the turns when open', () => {

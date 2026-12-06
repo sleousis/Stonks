@@ -9,7 +9,11 @@
     <app-loading-state label="Checking the assistant" [rows]="3" />
   }
   @case ('error') {
-    <app-error-state title="Could not check the assistant" [error]="'The server did not answer. Your chats are safe.'" (retry)="status.checkNow()" />
+    <app-error-state
+      title="Could not check the assistant"
+      [error]="'The server did not answer. Your chats are safe.'"
+      (retry)="status.checkNow()"
+    />
   }
   @case ('off') {
     <app-not-set-up [isAdmin]="status.isAdmin()" />
@@ -38,8 +42,20 @@
       <section class="chat-col" aria-labelledby="chat-title">
         <header class="chat-head" data-region="header">
           <div class="head-row">
-            <button type="button" class="btn btn-ghost list-btn" aria-label="Your chats" (click)="showList()">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+            <button
+              type="button"
+              class="btn btn-ghost list-btn"
+              aria-label="Your chats"
+              (click)="showList()"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="M3 5h14M3 10h14M3 15h14"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+              </svg>
             </button>
             <h2 id="chat-title" class="chat-title">{{ title() }}</h2>
             <button type="button" class="btn new-btn" (click)="newChat()">New chat</button>
@@ -66,7 +82,11 @@
             </div>
           </div>
         } @else if (openError(); as err) {
-          <app-error-state title="Could not open this chat" [error]="err" (retry)="id() && fetchOpenAgain()" />
+          <app-error-state
+            title="Could not open this chat"
+            [error]="err"
+            (retry)="id() && fetchOpenAgain()"
+          />
         } @else {
           <app-chat-view-slot
             class="chat"
@@ -91,7 +111,11 @@
               }
               <app-attachment-tray [composerKey]="draftKey()" [visionModel]="visionModel()" />
             </div>
-            <app-attach-menu stkComposerTools [composerKey]="draftKey()" (tools)="openSheet('tools')" />
+            <app-attach-menu
+              stkComposerTools
+              [composerKey]="draftKey()"
+              (tools)="openSheet('tools')"
+            />
           </app-chat-view-slot>
         }
       </section>
@@ -115,17 +139,42 @@
       (changed)="changeTools($event)"
       (dismiss)="closeSheet()"
     />
-    <app-settings-sheet [open]="sheet() === 'settings'" (saved)="applyPrefs($event)" (dismiss)="closeSheet()" />
-    <app-shortcut-sheet [open]="sheet() === 'shortcuts'" [mac]="mac" [singleKeys]="singleKeys()" (dismiss)="closeSheet()" />
+    <app-settings-sheet
+      [open]="sheet() === 'settings'"
+      (saved)="applyPrefs($event)"
+      (dismiss)="closeSheet()"
+    />
+    <app-shortcut-sheet
+      [open]="sheet() === 'shortcuts'"
+      [mac]="mac"
+      [singleKeys]="singleKeys()"
+      (dismiss)="closeSheet()"
+    />
 
-    <app-panel-sheet [open]="sheet() === 'portfolio'" title="Portfolio for this chat" (dismiss)="closeSheet()">
+    <app-panel-sheet
+      [open]="sheet() === 'portfolio'"
+      title="Portfolio for this chat"
+      (dismiss)="closeSheet()"
+    >
       <ul class="sheet-rows">
         <li>
-          <button type="button" class="sheet-row" [attr.aria-current]="!chat()?.portfolioId ? 'true' : null" (click)="setPortfolio(null)">No portfolio</button>
+          <button
+            type="button"
+            class="sheet-row"
+            [attr.aria-current]="!chat()?.portfolioId ? 'true' : null"
+            (click)="setPortfolio(null)"
+          >
+            No portfolio
+          </button>
         </li>
         @for (p of portfolioOptions(); track p.id) {
           <li>
-            <button type="button" class="sheet-row" [attr.aria-current]="chat()?.portfolioId === p.id ? 'true' : null" (click)="setPortfolio(p.id)">
+            <button
+              type="button"
+              class="sheet-row"
+              [attr.aria-current]="chat()?.portfolioId === p.id ? 'true' : null"
+              (click)="setPortfolio(p.id)"
+            >
               <span>{{ p.name }}</span>
               <app-mode-stamp [live]="p.trading === 'live'" />
             </button>
@@ -134,29 +183,65 @@
       </ul>
     </app-panel-sheet>
 
-    <app-panel-sheet [open]="sheet() === 'more' || sheet() === 'model'" title="This chat" (dismiss)="closeSheet()">
+    <app-panel-sheet
+      [open]="sheet() === 'more' || sheet() === 'model'"
+      title="This chat"
+      (dismiss)="closeSheet()"
+    >
       @if (status.status(); as s) {
-        <p class="more-line">Model <span class="num">{{ s.model }}</span>. It runs on your server.</p>
+        <p class="more-line">
+          Model <span class="num">{{ s.model }}</span>. It runs on your server.
+        </p>
       }
       @if (chat()?.contextPct !== null && chat()?.contextPct !== undefined) {
-        <p class="more-line"><app-context-meter [percent]="chat()!.contextPct!" [summarizing]="summarizing()" (summarize)="summarize()" /></p>
+        <p class="more-line">
+          <app-context-meter
+            [percent]="chat()!.contextPct!"
+            [summarizing]="summarizing()"
+            (summarize)="summarize()"
+          />
+        </p>
       }
       <ul class="sheet-rows">
         <li><button type="button" class="sheet-row" (click)="sheet.set('tools')">Tools</button></li>
-        <li><button type="button" class="sheet-row" (click)="sheet.set('portfolio')">Portfolio</button></li>
+        <li>
+          <button type="button" class="sheet-row" (click)="sheet.set('portfolio')">
+            Portfolio
+          </button>
+        </li>
         @if (chat()) {
-          <li><button type="button" class="sheet-row" (click)="closeSheet(); exportChat()">Export this chat</button></li>
-          <li><button type="button" class="sheet-row" (click)="openTrace()">How the assistant got there</button></li>
+          <li>
+            <button type="button" class="sheet-row" (click)="closeSheet(); exportChat()">
+              Export this chat
+            </button>
+          </li>
+          <li>
+            <button type="button" class="sheet-row" (click)="openTrace()">
+              How the assistant got there
+            </button>
+          </li>
         }
-        <li><button type="button" class="sheet-row" (click)="sheet.set('settings')">Assistant settings</button></li>
-        <li><button type="button" class="sheet-row" (click)="sheet.set('shortcuts')">Keyboard shortcuts</button></li>
+        <li>
+          <button type="button" class="sheet-row" (click)="sheet.set('settings')">
+            Assistant settings
+          </button>
+        </li>
+        <li>
+          <button type="button" class="sheet-row" (click)="sheet.set('shortcuts')">
+            Keyboard shortcuts
+          </button>
+        </li>
       </ul>
     </app-panel-sheet>
 
     <app-skill-menu
       [open]="skillMenu.open()"
       [initialQuery]="skillMenu.query()"
-      [current]="headerChat()?.skillId ? { id: headerChat()!.skillId!, name: headerChat()!.skillName ?? '' } : null"
+      [current]="
+        headerChat()?.skillId
+          ? { id: headerChat()!.skillId!, name: headerChat()!.skillName ?? '' }
+          : null
+      "
       (picked)="pickSkill($event)"
       (removed)="removeSkill()"
       (edit)="editSkill($event.id)"
@@ -172,5 +257,11 @@
   }
 }
 
-<app-trace-sheet [open]="traceOpen()" [turns]="turns()" [error]="traceError()" (closed)="traceOpen.set(false)" (retry)="openTrace()" />
+<app-trace-sheet
+  [open]="traceOpen()"
+  [turns]="turns()"
+  [error]="traceError()"
+  (closed)="traceOpen.set(false)"
+  (retry)="openTrace()"
+/>
 <app-session-sheet />

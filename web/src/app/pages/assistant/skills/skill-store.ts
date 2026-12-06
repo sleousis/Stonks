@@ -10,7 +10,10 @@ export interface SkillGroups {
 
 /** Case and accent folded, so "Revisión" matches "revision". */
 function fold(s: string): string {
-  return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  return s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
 }
 
 /**
@@ -20,7 +23,8 @@ function fold(s: string): string {
  */
 export function groupSkills(list: readonly SkillSummary[], query: string): SkillGroups {
   const q = fold(query.trim());
-  const hit = (s: SkillSummary) => !q || fold(s.name).includes(q) || fold(s.description).includes(q);
+  const hit = (s: SkillSummary) =>
+    !q || fold(s.name).includes(q) || fold(s.description).includes(q);
   const sorted = [...list].filter(hit).sort((a, b) => a.name.localeCompare(b.name));
   return { builtin: sorted.filter((s) => s.builtin), mine: sorted.filter((s) => !s.builtin) };
 }

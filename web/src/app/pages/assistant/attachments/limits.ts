@@ -61,7 +61,10 @@ export function sniff(head: Uint8Array): Sniffed {
       return 'refused';
     }
   }
-  const start = decoded.replace(/^﻿/, '').trimStart().toLowerCase();
+  const start = decoded
+    .replace(/^\uFEFF/, '')
+    .trimStart()
+    .toLowerCase();
   if (/^<(svg|!doctype html|html|\?xml)/.test(start)) return 'refused';
   return 'text';
 }

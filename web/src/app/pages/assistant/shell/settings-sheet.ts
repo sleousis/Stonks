@@ -53,22 +53,39 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
               (input)="draft.set($any($event.target).value)"
             ></textarea>
             <span id="instr-hint" class="hint">
-              <span class="num">{{ draft().length }}</span> of {{ max }} characters. Every chat reads these.
+              <span class="num">{{ draft().length }}</span> of {{ max }} characters. Every chat
+              reads these.
               @if (p.customInstructionsVersion) {
                 Version <span class="num">{{ p.customInstructionsVersion }}</span>.
               }
             </span>
           </div>
-          <button type="submit" class="btn btn-primary" [disabled]="busy() || draft() === p.customInstructions">Save instructions</button>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="busy() || draft() === p.customInstructions"
+          >
+            Save instructions
+          </button>
         </form>
 
         <ul class="rows">
           <li class="row">
             <div class="what">
               <span class="name">Single-key shortcuts</span>
-              <span class="about">Keys like / and ? work when you are not typing. Turn off if they get in your way.</span>
+              <span class="about"
+                >Keys like / and ? work when you are not typing. Turn off if they get in your
+                way.</span
+              >
             </div>
-            <button type="button" class="switch-control" role="switch" aria-label="Single-key shortcuts" [attr.aria-checked]="p.singleKeyShortcuts" (click)="save({ singleKeyShortcuts: !p.singleKeyShortcuts })">
+            <button
+              type="button"
+              class="switch-control"
+              role="switch"
+              aria-label="Single-key shortcuts"
+              [attr.aria-checked]="p.singleKeyShortcuts"
+              (click)="save({ singleKeyShortcuts: !p.singleKeyShortcuts })"
+            >
               <span class="track"><span class="thumb"></span></span>
             </button>
           </li>
@@ -77,20 +94,41 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
               <span class="name">Notify me when an answer is ready</span>
               <span class="about">Only while the chat is in the background.</span>
             </div>
-            <button type="button" class="switch-control" role="switch" aria-label="Notify me when an answer is ready" [attr.aria-checked]="p.notifyOnReady" (click)="save({ notifyOnReady: !p.notifyOnReady })">
+            <button
+              type="button"
+              class="switch-control"
+              role="switch"
+              aria-label="Notify me when an answer is ready"
+              [attr.aria-checked]="p.notifyOnReady"
+              (click)="save({ notifyOnReady: !p.notifyOnReady })"
+            >
               <span class="track"><span class="thumb"></span></span>
             </button>
           </li>
           <li class="row">
             <label class="name" for="retention">Keep chats for</label>
-            <select id="retention" class="input" (change)="saveRetention($any($event.target).value)">
+            <select
+              id="retention"
+              class="input"
+              (change)="saveRetention($any($event.target).value)"
+            >
               @for (r of retention; track r.label) {
-                <option [value]="r.value ?? ''" [selected]="r.value === p.retentionDays">{{ r.label }}</option>
+                <option [value]="r.value ?? ''" [selected]="r.value === p.retentionDays">
+                  {{ r.label }}
+                </option>
               }
             </select>
           </li>
         </ul>
-        <button type="button" class="btn" [disabled]="exporting()" [attr.aria-busy]="exporting()" (click)="exportAll()">Export all my chats</button>
+        <button
+          type="button"
+          class="btn"
+          [disabled]="exporting()"
+          [attr.aria-busy]="exporting()"
+          (click)="exportAll()"
+        >
+          Export all my chats
+        </button>
       } @else if (failed()) {
         <div class="callout" data-tone="loss" role="alert">
           <p>{{ failed() }}</p>
@@ -201,14 +239,19 @@ export class SettingsSheet {
     if (!p || this.busy()) return;
     this.busy.set(true);
     try {
-      const next = await this.api.update({ customInstructions: this.draft() }, p.customInstructionsVersion);
+      const next = await this.api.update(
+        { customInstructions: this.draft() },
+        p.customInstructionsVersion,
+      );
       this.prefs.set(next);
       this.saved.emit(next);
       this.toasts.success(`Saved your instructions, version ${next.customInstructionsVersion}.`);
     } catch (err) {
       const status = (err as { status?: number }).status;
       if (status === 409) {
-        this.toasts.error('Your instructions changed in another tab. Loaded that version; your text is still in the box.');
+        this.toasts.error(
+          'Your instructions changed in another tab. Loaded that version; your text is still in the box.',
+        );
         const kept = this.draft();
         await this.load();
         this.draft.set(kept);

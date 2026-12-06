@@ -13,7 +13,8 @@ export type DeleteAnswer = 'discard' | 'keep' | 'cancel';
 
 /** Other tabs of this browser hear about a delete or restore (CHAT-FAIL-30). */
 export const CHAT_TABS = new InjectionToken<BroadcastChannel | null>('CHAT_TABS', {
-  factory: () => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('stonks.assistant.chats')),
+  factory: () =>
+    typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('stonks.assistant.chats'),
 });
 
 interface TabMessage {
@@ -51,7 +52,9 @@ export class ChatListStore {
   readonly searchError = signal<unknown>(null);
 
   /** The C-DEL-1 question while it is open. */
-  readonly askDelete = signal<{ chat: ChatSummary; answer: (a: DeleteAnswer) => void } | null>(null);
+  readonly askDelete = signal<{ chat: ChatSummary; answer: (a: DeleteAnswer) => void } | null>(
+    null,
+  );
 
   /** A chat another tab deleted; the page shows C-LIST-8 with Undo when it is open here. */
   readonly goneElsewhere = signal<string | null>(null);
@@ -69,7 +72,9 @@ export class ChatListStore {
       }
     };
     this.tabs?.addEventListener('message', hear);
-    inject(DestroyRef, { optional: true })?.onDestroy(() => this.tabs?.removeEventListener('message', hear));
+    inject(DestroyRef, { optional: true })?.onDestroy(() =>
+      this.tabs?.removeEventListener('message', hear),
+    );
   }
 
   private tell(kind: TabMessage['kind'], id: string): void {
@@ -145,7 +150,9 @@ export class ChatListStore {
     const ok = await this.patch(id, { archived });
     if (ok) {
       this.archivedRows.update((list) =>
-        archived && row ? [{ ...row, archived: true }, ...list.filter((c) => c.id !== id)] : list.filter((c) => c.id !== id),
+        archived && row
+          ? [{ ...row, archived: true }, ...list.filter((c) => c.id !== id)]
+          : list.filter((c) => c.id !== id),
       );
     }
     return ok;
@@ -154,7 +161,9 @@ export class ChatListStore {
   /** A change to one chat, shown at once and undone if the server refuses. */
   async patch(id: string, patch: ChatPatch): Promise<boolean> {
     const before = this.rows();
-    this.rows.update((rows) => rows.map((c) => (c.id === id ? { ...c, ...(patch as Partial<ChatSummary>) } : c)));
+    this.rows.update((rows) =>
+      rows.map((c) => (c.id === id ? { ...c, ...(patch as Partial<ChatSummary>) } : c)),
+    );
     try {
       const saved = await this.api.update(id, patch);
       this.rows.update((rows) => rows.map((c) => (c.id === id ? { ...c, ...saved } : c)));

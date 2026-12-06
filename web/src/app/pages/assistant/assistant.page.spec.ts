@@ -46,14 +46,40 @@ describe('AssistantPage', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'assistant', component: AssistantPage, children: [{ path: '', children: [] }, { path: ':id', children: [] }] },
+          {
+            path: 'assistant',
+            component: AssistantPage,
+            children: [
+              { path: '', children: [] },
+              { path: ':id', children: [] },
+            ],
+          },
         ]),
         { provide: AssistantService, useValue: assistant },
         { provide: AssistantConversationsService, useValue: conversations },
-        { provide: AssistantPrefsService, useValue: { get: vi.fn(async () => ({ customInstructions: '', customInstructionsVersion: 0, firstVisitDone: false, singleKeyShortcuts: true, notifyOnReady: false, retentionDays: null })), update: vi.fn(async () => ({})) } },
+        {
+          provide: AssistantPrefsService,
+          useValue: {
+            get: vi.fn(async () => ({
+              customInstructions: '',
+              customInstructionsVersion: 0,
+              firstVisitDone: false,
+              singleKeyShortcuts: true,
+              notifyOnReady: false,
+              retentionDays: null,
+            })),
+            update: vi.fn(async () => ({})),
+          },
+        },
         { provide: AssistantSkillsService, useValue: { list: vi.fn(async () => []) } },
-        { provide: SessionService, useValue: { canTrade: signal(true), me: signal(null), isAdmin: signal(false) } },
-        { provide: PortfolioContextService, useValue: { options: signal([]), load: vi.fn(async () => undefined) } },
+        {
+          provide: SessionService,
+          useValue: { canTrade: signal(true), me: signal(null), isAdmin: signal(false) },
+        },
+        {
+          provide: PortfolioContextService,
+          useValue: { options: signal([]), load: vi.fn(async () => undefined) },
+        },
         { provide: ConnectivityService, useValue: { online } },
         { provide: CHAT_TABS, useValue: null },
       ],
@@ -81,9 +107,15 @@ describe('AssistantPage', () => {
       turns: vi.fn(async () => []),
     };
     conversations = {
-      page: vi.fn(async () => ({ items: [chat('c1', new Date().toISOString(), { title: 'Main drawdown' })], nextCursor: null })),
+      page: vi.fn(async () => ({
+        items: [chat('c1', new Date().toISOString(), { title: 'Main drawdown' })],
+        nextCursor: null,
+      })),
       get: vi.fn(async (id: string) => chat(id, new Date().toISOString())),
-      update: vi.fn(async (id: string, p: object) => ({ ...chat(id, new Date().toISOString()), ...p })),
+      update: vi.fn(async (id: string, p: object) => ({
+        ...chat(id, new Date().toISOString()),
+        ...p,
+      })),
       search: vi.fn(async () => []),
     };
   });
@@ -133,7 +165,9 @@ describe('AssistantPage', () => {
   it('CHAT-PRIV-1: a remote model shows C-STATE-3; an admin gets Accept', async () => {
     shell = status({ remoteModel: 'gpu.example.net', isAdmin: true, role: 'admin' });
     await mount();
-    expect(el.querySelector('[data-copy="C-STATE-3"]')?.textContent).toContain(copy.remoteModel('gpu.example.net'));
+    expect(el.querySelector('[data-copy="C-STATE-3"]')?.textContent).toContain(
+      copy.remoteModel('gpu.example.net'),
+    );
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Accept')!.click();
     await settle();
     expect(assistant['acceptRemoteModel']).toHaveBeenCalledWith('gpu.example.net');
@@ -172,7 +206,13 @@ describe('AssistantPage', () => {
     await mount();
     const later = vi.fn();
     document.addEventListener('keydown', later);
-    const e = new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true });
+    const e = new KeyboardEvent('keydown', {
+      key: 'k',
+      code: 'KeyK',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
     document.body.dispatchEvent(e);
     await tick();
     expect(e.defaultPrevented).toBe(true);
@@ -202,7 +242,15 @@ describe('AssistantPage', () => {
 
   it('CHAT-KEY-6: Ctrl+/ opens the list of shortcuts', async () => {
     await mount();
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: '/',
+        code: 'Slash',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     fixture.detectChanges();
     expect(page.sheet()).toBe('shortcuts');
     expect(el.textContent).toContain('Keyboard shortcuts');
@@ -210,7 +258,15 @@ describe('AssistantPage', () => {
 
   it('CHAT-KEY-7: Alt+N starts a new chat', async () => {
     await mount('/assistant/c1');
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'n',
+        code: 'KeyN',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     await settle();
     expect(page.id()).toBeNull();
   });

@@ -46,14 +46,19 @@ export class KeyboardViewport {
 
   private readonly focusIn = (e: Event) => {
     const t = e.target as HTMLElement | null;
-    const field = !!t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox'));
+    const field =
+      !!t &&
+      (t.tagName === 'TEXTAREA' ||
+        (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox'));
     this.setTyping(field);
   };
   private readonly focusOut = () => {
     // Focus moving between two fields fires out then in: decide on the next frame.
     setTimeout(() => {
       const a = this.doc.activeElement as HTMLElement | null;
-      this.setTyping(!!a && !!this.host?.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'));
+      this.setTyping(
+        !!a && !!this.host?.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT'),
+      );
     });
   };
 
@@ -61,7 +66,10 @@ export class KeyboardViewport {
     inject(DestroyRef, { optional: true })?.onDestroy(() => this.detach());
   }
 
-  attach(host: HTMLElement, viewport: ViewportLike | null = this.doc.defaultView?.visualViewport ?? null): void {
+  attach(
+    host: HTMLElement,
+    viewport: ViewportLike | null = this.doc.defaultView?.visualViewport ?? null,
+  ): void {
     this.detach();
     this.host = host;
     this.vv = viewport;

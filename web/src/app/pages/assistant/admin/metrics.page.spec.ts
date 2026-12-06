@@ -14,7 +14,17 @@ describe('AssistantMetricsPage', () => {
           provide: AssistantService,
           useValue: {
             metrics: vi.fn(async () => ({
-              rows: [{ model: 'qwen3.5:9b', promptVersion: 'v4', turns: 120, medianTtftS: 1.2, tokensPerS: 38.4, thumbsDownRate: 0.05, unverifiedShare: 0.125 }],
+              rows: [
+                {
+                  model: 'qwen3.5:9b',
+                  promptVersion: 'v4',
+                  turns: 120,
+                  medianTtftS: 1.2,
+                  tokensPerS: 38.4,
+                  thumbsDownRate: 0.05,
+                  unverifiedShare: 0.125,
+                },
+              ],
             })),
           },
         },
@@ -24,7 +34,9 @@ describe('AssistantMetricsPage', () => {
     fixture.detectChanges();
     await tick();
     fixture.detectChanges();
-    const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr > *')].map((c) => c.textContent?.trim());
+    const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr > *')].map(
+      (c) => c.textContent?.trim(),
+    );
     expect(cells).toEqual(['qwen3.5:9b', 'v4', '120', '1.2 s', '38.4', '5.0%', '12.5%']);
     expect(pct(null)).toBe('–');
   });

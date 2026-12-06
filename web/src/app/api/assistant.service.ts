@@ -55,7 +55,11 @@ export function toStatus(v: AssistantStatusView): AssistantStatus {
       liveSuggestions: env.liveSuggestions ?? false,
       researchWrites: (env.researchWrites ?? []).map((w) => w.label),
     },
-    halts: (v.halts ?? []).map((h) => ({ scope: h.scope, reason: h.reason ?? null, since: h.since ?? null })),
+    halts: (v.halts ?? []).map((h) => ({
+      scope: h.scope,
+      reason: h.reason ?? null,
+      since: h.since ?? null,
+    })),
     caps: {
       turnsPerMinute: caps.turnsPerMinute,
       turnsLeftToday: caps.turnsLeftToday ?? null,
@@ -91,7 +95,12 @@ export function toCatalog(v: ToolCatalogView): ToolCatalog {
       tools: c.tools
         .map((name) => byName.get(name))
         .filter((t) => !!t)
-        .map((t) => ({ name: t.name, label: t.label, badge: t.badge, researchWrite: t.researchWrite ?? false })),
+        .map((t) => ({
+          name: t.name,
+          label: t.label,
+          badge: t.badge,
+          researchWrite: t.researchWrite ?? false,
+        })),
     })),
   };
 }
@@ -144,7 +153,9 @@ export class AssistantService {
 
   async tools(conversationId: string | null): Promise<ToolCatalog> {
     return toCatalog(
-      await unwrap(listAssistantTools({ query: conversationId ? { conversation_id: conversationId } : {} })),
+      await unwrap(
+        listAssistantTools({ query: conversationId ? { conversation_id: conversationId } : {} }),
+      ),
     );
   }
 
@@ -163,7 +174,9 @@ export class AssistantService {
 
   /** The recorded turns of a conversation, for the trace sheet. */
   turns(id: string) {
-    return allItems((query) => unwrap(listAssistantTurns({ path: { conversation_id: id }, query })));
+    return allItems((query) =>
+      unwrap(listAssistantTurns({ path: { conversation_id: id }, query })),
+    );
   }
 
   trace(turnId: string) {

@@ -41,7 +41,9 @@ describe('AttachmentChipView', () => {
   });
 
   it('CHAT-ATT-9: a refused chip shows its reason', () => {
-    const { el } = render(chip({ state: 'refused', reasonCode: 'too_large', sizeBytes: 31 * 1024 * 1024 }));
+    const { el } = render(
+      chip({ state: 'refused', reasonCode: 'too_large', sizeBytes: 31 * 1024 * 1024 }),
+    );
     expect(el.textContent).toContain('Too large: 31.0 MB. The limit is 20 MB.');
     expect(el.querySelector('[data-state="refused"]')).not.toBeNull();
   });
@@ -63,7 +65,9 @@ describe('AttachmentChipView', () => {
     const { el, fixture } = render(chip({ state: 'failed', reasonCode: 'upload_failed' }));
     let retried = false;
     fixture.componentInstance.retried.subscribe(() => (retried = true));
-    const retry = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Retry')!;
+    const retry = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Retry',
+    )!;
     retry.click();
     expect(retried).toBe(true);
     expect(el.textContent).toContain(COPY['C-ATT-8']);
@@ -86,9 +90,13 @@ describe('AttachmentChipView', () => {
   });
 
   it('CHAT-FAIL-28: a reading video shows its percent and Cancel', () => {
-    const { el } = render(chip({ kind: 'video', state: 'reading', progress: 0.42, thumbnailUrl: undefined }));
+    const { el } = render(
+      chip({ kind: 'video', state: 'reading', progress: 0.42, thumbnailUrl: undefined }),
+    );
     expect(el.textContent).toContain('Reading video, 42%.');
-    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Cancel')).toBe(true);
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Cancel')).toBe(
+      true,
+    );
     expect(el.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('42');
   });
 
@@ -97,7 +105,9 @@ describe('AttachmentChipView', () => {
     let again = false;
     fixture.componentInstance.includeAgain.subscribe(() => (again = true));
     expect(el.textContent).toContain(COPY['C-ATT-12']);
-    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Include again')!.click();
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Include again')!
+      .click();
     expect(again).toBe(true);
   });
 
@@ -109,8 +119,16 @@ describe('AttachmentChipView', () => {
 
 describe('reasonText', () => {
   it('CHAT-FAIL-28: a long video names its length (C-ATT-4)', () => {
-    expect(reasonText('video_too_long:74', { id: 'v', attachmentId: null, kind: 'video', name: 'v', sizeBytes: 1, state: 'refused', seenByModel: true })).toBe(
-      'Video is 74 s. The limit is 60 s.',
-    );
+    expect(
+      reasonText('video_too_long:74', {
+        id: 'v',
+        attachmentId: null,
+        kind: 'video',
+        name: 'v',
+        sizeBytes: 1,
+        state: 'refused',
+        seenByModel: true,
+      }),
+    ).toBe('Video is 74 s. The limit is 60 s.');
   });
 });

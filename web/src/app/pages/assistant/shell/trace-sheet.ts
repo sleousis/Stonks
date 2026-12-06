@@ -53,11 +53,15 @@ export interface TraceRow {
  * One trace entry of a turn: which tool and how it ended. Metadata only
  * (CHAT-OBS-2): no arguments and no results, which can hold your data.
  */
-export function traceRow(entry: Record<string, unknown>, labels?: ReadonlyMap<string, string>): TraceRow {
+export function traceRow(
+  entry: Record<string, unknown>,
+  labels?: ReadonlyMap<string, string>,
+): TraceRow {
   const tool = typeof entry['tool'] === 'string' ? entry['tool'] : 'tool';
   let outcome: string;
   if (typeof entry['pending_action'] === 'string') outcome = 'Asked for your yes';
-  else if (entry['ok'] === true) outcome = entry['confirmed'] === true ? 'Ran after your yes' : 'Ran';
+  else if (entry['ok'] === true)
+    outcome = entry['confirmed'] === true ? 'Ran after your yes' : 'Ran';
   else outcome = 'Failed';
   return { tool: toolWords(tool, labels), outcome };
 }

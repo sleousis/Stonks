@@ -15,18 +15,27 @@ import { SHORTCUT_SHEET } from './shortcuts';
   template: `
     <app-panel-sheet [open]="open()" title="Keyboard shortcuts" (dismiss)="dismiss.emit()">
       <table class="keys">
-        <caption class="visually-hidden">Keyboard shortcuts</caption>
+        <caption class="visually-hidden">
+          Keyboard shortcuts
+        </caption>
         <thead>
-          <tr><th scope="col">Keys</th><th scope="col">What it does</th></tr>
+          <tr>
+            <th scope="col">Keys</th>
+            <th scope="col">What it does</th>
+          </tr>
         </thead>
         <tbody>
           @for (r of rows(); track r.keys + r.action) {
             <tr>
-              <td><kbd class="num">{{ r.keys }}</kbd></td>
+              <td>
+                <kbd class="num">{{ r.keys }}</kbd>
+              </td>
               <td>
                 {{ r.action }}
                 @if (r.note) {
-                  <span class="note">{{ r.note }}{{ singleKeys() ? '' : ', off in settings' }}</span>
+                  <span class="note"
+                    >{{ r.note }}{{ singleKeys() ? '' : ', off in settings' }}</span
+                  >
                 }
               </td>
             </tr>

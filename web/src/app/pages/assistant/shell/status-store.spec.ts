@@ -78,20 +78,37 @@ describe('StatusStore', () => {
 
   it('CHAT-SAFE-6: a frozen envelope blocks with its end time and reason', async () => {
     shellStatus.mockResolvedValue(
-      status({ envelope: { ...status().envelope, mode: 'frozen', frozenUntil: '2026-12-06T15:00:00Z', reason: 'Too many changes' } }),
+      status({
+        envelope: {
+          ...status().envelope,
+          mode: 'frozen',
+          frozenUntil: '2026-12-06T15:00:00Z',
+          reason: 'Too many changes',
+        },
+      }),
     );
     store.start();
     await flush();
-    expect(store.sendBlock()).toEqual({ reason: 'frozen', until: Date.parse('2026-12-06T15:00:00Z'), text: 'Too many changes' });
+    expect(store.sendBlock()).toEqual({
+      reason: 'frozen',
+      until: Date.parse('2026-12-06T15:00:00Z'),
+      text: 'Too many changes',
+    });
   });
 
   it('CHAT-SAFE-20: a daily cap blocks until the reset time', async () => {
     shellStatus.mockResolvedValue(
-      status({ capped: 'daily_cap', caps: { turnsPerMinute: 6, turnsLeftToday: 0, resetsAt: '2026-12-07T00:00:00Z' } }),
+      status({
+        capped: 'daily_cap',
+        caps: { turnsPerMinute: 6, turnsLeftToday: 0, resetsAt: '2026-12-07T00:00:00Z' },
+      }),
     );
     store.start();
     await flush();
-    expect(store.sendBlock()).toEqual({ reason: 'daily_cap', until: Date.parse('2026-12-07T00:00:00Z') });
+    expect(store.sendBlock()).toEqual({
+      reason: 'daily_cap',
+      until: Date.parse('2026-12-07T00:00:00Z'),
+    });
   });
 
   it('CHAT-STATE-1: not configured blocks as not_configured', async () => {
@@ -116,7 +133,9 @@ describe('StatusStore', () => {
   });
 
   it('exposes vision, thinking and steps for the chat view', async () => {
-    shellStatus.mockResolvedValue(status({ capabilities: { tools: true, vision: false, thinking: false }, maxSteps: 5 }));
+    shellStatus.mockResolvedValue(
+      status({ capabilities: { tools: true, vision: false, thinking: false }, maxSteps: 5 }),
+    );
     store.start();
     await flush();
     expect(store.visionAvailable()).toBe(false);

@@ -1,5 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, type ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  type ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 
 import { STATUS_PORT } from '../contracts';
 import { COPY } from '../shell/copy';
@@ -9,7 +18,9 @@ import { AttachmentStore } from './attachment-store';
 import { ACCEPT } from './limits';
 
 /** "denied" when the browser says the camera is blocked; anything else lets the picker try. */
-export async function cameraBlocked(nav: Navigator | undefined = globalThis.navigator): Promise<boolean> {
+export async function cameraBlocked(
+  nav: Navigator | undefined = globalThis.navigator,
+): Promise<boolean> {
   try {
     const p = await nav?.permissions?.query({ name: 'camera' as PermissionName });
     return p?.state === 'denied';
@@ -30,8 +41,22 @@ export async function cameraBlocked(nav: Navigator | undefined = globalThis.navi
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PanelSheet],
   template: `
-    <button type="button" class="plus" aria-label="Add files or tools" aria-haspopup="dialog" [attr.aria-expanded]="open()" (click)="open.set(true)">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+    <button
+      type="button"
+      class="plus"
+      aria-label="Add files or tools"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="open()"
+      (click)="open.set(true)"
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path
+          d="M10 4v12M4 10h12"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        />
+      </svg>
     </button>
     <app-panel-sheet [open]="open()" title="Add to your message" (dismiss)="open.set(false)">
       <p class="limits">{{ limitsText }}</p>
@@ -41,15 +66,50 @@ export async function cameraBlocked(nav: Navigator | undefined = globalThis.navi
       <ul class="rows">
         @if (phone()) {
           <li><button type="button" class="row" (click)="pickCamera()">Camera</button></li>
-          <li><button type="button" class="row" (click)="photosEl().nativeElement.click()">Photos</button></li>
+          <li>
+            <button type="button" class="row" (click)="photosEl().nativeElement.click()">
+              Photos
+            </button>
+          </li>
         }
-        <li><button type="button" class="row" (click)="filesEl().nativeElement.click()">Files</button></li>
-        <li><button type="button" class="row" (click)="open.set(false); tools.emit()">Tools</button></li>
+        <li>
+          <button type="button" class="row" (click)="filesEl().nativeElement.click()">Files</button>
+        </li>
+        <li>
+          <button type="button" class="row" (click)="open.set(false); tools.emit()">Tools</button>
+        </li>
       </ul>
     </app-panel-sheet>
-    <input #cameraInput type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" accept="image/jpeg,image/png,image/webp" capture="environment" (change)="take($event)" />
-    <input #photosInput type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" (change)="take($event)" />
-    <input #filesInput type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" multiple [attr.accept]="accept" (change)="take($event)" />
+    <input
+      #cameraInput
+      type="file"
+      class="visually-hidden"
+      tabindex="-1"
+      aria-hidden="true"
+      accept="image/jpeg,image/png,image/webp"
+      capture="environment"
+      (change)="take($event)"
+    />
+    <input
+      #photosInput
+      type="file"
+      class="visually-hidden"
+      tabindex="-1"
+      aria-hidden="true"
+      multiple
+      accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm"
+      (change)="take($event)"
+    />
+    <input
+      #filesInput
+      type="file"
+      class="visually-hidden"
+      tabindex="-1"
+      aria-hidden="true"
+      multiple
+      [attr.accept]="accept"
+      (change)="take($event)"
+    />
   `,
   styles: `
     :host {

@@ -29,7 +29,9 @@ describe('ContextMeter', () => {
     expect(el.querySelector('.meter')?.getAttribute('data-level')).toBe('warn');
     let asked = false;
     fixture.componentInstance.summarize.subscribe(() => (asked = true));
-    const btn = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === COPY['C-MEM-1-BUTTON'])!;
+    const btn = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === COPY['C-MEM-1-BUTTON'],
+    )!;
     btn.click();
     expect(asked).toBe(true);
     expect(el.textContent).toContain(COPY['C-MEM-1']);

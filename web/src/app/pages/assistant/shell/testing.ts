@@ -27,7 +27,6 @@ export function chat(id: string, updatedAt: string, extra: Partial<ChatSummary> 
   };
 }
 
-
 export function status(extra: Partial<AssistantStatus> = {}): AssistantStatus {
   return {
     configured: true,

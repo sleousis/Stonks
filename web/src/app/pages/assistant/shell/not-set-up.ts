@@ -21,7 +21,10 @@ import { COPY } from './copy';
       @if (isAdmin()) {
         <ol class="steps">
           <li>Run a model server on this machine or your network, such as Ollama.</li>
-          <li>Pull a model that can use tools, for example <span class="code">qwen3.5:9b-q4_K_M</span>.</li>
+          <li>
+            Pull a model that can use tools, for example
+            <span class="code">qwen3.5:9b-q4_K_M</span>.
+          </li>
           <li>Set the model address under Settings, assistant, then reload this page.</li>
         </ol>
         <a class="btn" routerLink="/settings">Open Settings</a>

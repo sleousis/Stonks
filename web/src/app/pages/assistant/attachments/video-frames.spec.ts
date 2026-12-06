@@ -1,6 +1,16 @@
-import { type VideoHandle, VideoRefused, extractFrames, meanAbsDiff, pickFrames } from './video-frames';
+import {
+  type VideoHandle,
+  VideoRefused,
+  extractFrames,
+  meanAbsDiff,
+  pickFrames,
+} from './video-frames';
 
-function fakeVideo(duration: number, scenes: (t: number) => number, opts: Partial<VideoHandle> = {}) {
+function fakeVideo(
+  duration: number,
+  scenes: (t: number) => number,
+  opts: Partial<VideoHandle> = {},
+) {
   const closed = { value: false };
   const handle: VideoHandle = {
     duration,
@@ -23,12 +33,20 @@ describe('pickFrames', () => {
     const picked = pickFrames(times, scores, 8, 2);
     expect(picked).toHaveLength(8);
     expect([...picked].sort((a, b) => a - b)).toEqual(picked);
-    for (let i = 1; i < picked.length; i++) expect(picked[i] - picked[i - 1]).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < picked.length; i++)
+      expect(picked[i] - picked[i - 1]).toBeGreaterThanOrEqual(2);
   });
 
   it('CHAT-ATT-4: flat scores fall back to even spacing', () => {
     const times = Array.from({ length: 40 }, (_, i) => i);
-    expect(pickFrames(times, times.map(() => 0), 8, 1)).toEqual([0, 5, 10, 15, 20, 25, 30, 35]);
+    expect(
+      pickFrames(
+        times,
+        times.map(() => 0),
+        8,
+        1,
+      ),
+    ).toEqual([0, 5, 10, 15, 20, 25, 30, 35]);
   });
 
   it('meanAbsDiff is 0 for equal frames and grows with change', () => {

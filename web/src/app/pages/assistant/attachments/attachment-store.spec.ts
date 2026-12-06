@@ -1,10 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 
-import { AssistantAttachmentsService, UploadRefused } from '../../../api/assistant-attachments.service';
+import {
+  AssistantAttachmentsService,
+  UploadRefused,
+} from '../../../api/assistant-attachments.service';
 import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import { tick } from '../../../../testing/http';
-import { AttachmentStore, FRAME_EXTRACTOR, HEIC_CONVERTER, VIDEO_MARKER_KEY } from './attachment-store';
+import {
+  AttachmentStore,
+  FRAME_EXTRACTOR,
+  HEIC_CONVERTER,
+  VIDEO_MARKER_KEY,
+} from './attachment-store';
 import { VideoRefused } from './video-frames';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -13,7 +21,8 @@ const png = (name = 'chart.png', size?: number) => {
   if (size) Object.defineProperty(f, 'size', { value: size });
   return f;
 };
-const txt = (name = 'notes.txt') => new File(['ticker,close\nAAPL.US,1'], name, { type: 'text/plain' });
+const txt = (name = 'notes.txt') =>
+  new File(['ticker,close\nAAPL.US,1'], name, { type: 'text/plain' });
 const mp4 = () => new File([new TextEncoder().encode('\0\0\0 ftypisom....')], 'clip.mp4');
 const heic = () => new File([new TextEncoder().encode('\0\0\0 ftypheic....')], 'IMG_1.HEIC');
 
@@ -38,10 +47,18 @@ describe('AttachmentStore', () => {
       onProgress(0.5);
       return { id: `att-${++n}`, kind: 'image', name: file.name, sizeBytes: file.size };
     });
-    uploadFrames = vi.fn(async () => ({ id: 'vid-1', kind: 'video', name: 'clip.mp4', sizeBytes: 9 }));
+    uploadFrames = vi.fn(async () => ({
+      id: 'vid-1',
+      kind: 'video',
+      name: 'clip.mp4',
+      sizeBytes: 9,
+    }));
     extract = vi.fn(async (_f: File, opts: { onProgress?: (p: number) => void }) => {
       opts.onProgress?.(0.4);
-      return { frames: [new Blob(['a'])], meta: { name: 'clip.mp4', durationS: 4, width: 1, height: 1, frameTimes: [0] } };
+      return {
+        frames: [new Blob(['a'])],
+        meta: { name: 'clip.mp4', durationS: 4, width: 1, height: 1, frameTimes: [0] },
+      };
     });
     convert = vi.fn(async () => null);
     (URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:thumb');
@@ -63,7 +80,11 @@ describe('AttachmentStore', () => {
     expect(store.chips('c1')()[0]).toMatchObject({ name: 'chart.png', kind: 'image' });
     await settle();
     const chip = store.chips('c1')()[0];
-    expect(chip).toMatchObject({ state: 'ready', attachmentId: 'att-1', thumbnailUrl: 'blob:thumb' });
+    expect(chip).toMatchObject({
+      state: 'ready',
+      attachmentId: 'att-1',
+      thumbnailUrl: 'blob:thumb',
+    });
     expect(chip.sizeBytes).toBe(PNG.length);
   });
 
@@ -96,7 +117,11 @@ describe('AttachmentStore', () => {
     expect(big).toMatchObject({ state: 'refused', reasonCode: 'too_large' });
     expect(ok.state).toBe('ready');
     expect(store.takeReady('c1')).toEqual(['att-1']);
-    expect(store.chips('c1')().map((c) => c.name)).toEqual(['big.png']);
+    expect(
+      store
+        .chips('c1')()
+        .map((c) => c.name),
+    ).toEqual(['big.png']);
   });
 
   it('CHAT-ATT-9: the sixth file of a message is refused as too many', async () => {
@@ -115,7 +140,10 @@ describe('AttachmentStore', () => {
   it('CHAT-ATT-18: a PDF is refused on its chip', async () => {
     store.addFiles('c1', [new File([new TextEncoder().encode('%PDF-1.7')], 'a.pdf')]);
     await settle();
-    expect(store.chips('c1')()[0]).toMatchObject({ state: 'refused', reasonCode: 'pdf_unsupported' });
+    expect(store.chips('c1')()[0]).toMatchObject({
+      state: 'refused',
+      reasonCode: 'pdf_unsupported',
+    });
     expect(upload).not.toHaveBeenCalled();
   });
 
@@ -133,7 +161,10 @@ describe('AttachmentStore', () => {
   it('CHAT-FAIL-27: pendingCount counts uploads still running, so Send holds', async () => {
     let finish!: () => void;
     upload.mockImplementationOnce(
-      () => new Promise((resolve) => (finish = () => resolve({ id: 'x', kind: 'text', name: 'n', sizeBytes: 1 }))),
+      () =>
+        new Promise(
+          (resolve) => (finish = () => resolve({ id: 'x', kind: 'text', name: 'n', sizeBytes: 1 })),
+        ),
     );
     store.addFiles('c1', [txt()]);
     await settle();
@@ -166,7 +197,10 @@ describe('AttachmentStore', () => {
   it('CHAT-ATT-13: a HEIC photo that cannot be converted is refused with C-ATT-11', async () => {
     store.addFiles('c1', [heic()]);
     await settle();
-    expect(store.chips('c1')()[0]).toMatchObject({ state: 'refused', reasonCode: 'heic_unsupported' });
+    expect(store.chips('c1')()[0]).toMatchObject({
+      state: 'refused',
+      reasonCode: 'heic_unsupported',
+    });
   });
 
   it('CHAT-ATT-4: a video is cut into frames in the browser and only frames upload', async () => {
@@ -175,14 +209,21 @@ describe('AttachmentStore', () => {
     expect(extract).toHaveBeenCalled();
     expect(uploadFrames).toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
-    expect(store.chips('c1')()[0]).toMatchObject({ kind: 'video', state: 'ready', attachmentId: 'vid-1' });
+    expect(store.chips('c1')()[0]).toMatchObject({
+      kind: 'video',
+      state: 'ready',
+      attachmentId: 'vid-1',
+    });
   });
 
   it('CHAT-FAIL-28: a video the browser cannot read is refused on its chip', async () => {
     extract.mockRejectedValueOnce(new VideoRefused('video_unreadable'));
     store.addFiles('c1', [mp4()]);
     await settle();
-    expect(store.chips('c1')()[0]).toMatchObject({ state: 'refused', reasonCode: 'video_unreadable' });
+    expect(store.chips('c1')()[0]).toMatchObject({
+      state: 'refused',
+      reasonCode: 'video_unreadable',
+    });
   });
 
   it('CHAT-FAIL-28: Cancel during extraction removes the chip', async () => {
@@ -203,7 +244,10 @@ describe('AttachmentStore', () => {
   });
 
   it('C-ATT-18: a reload during extraction shows Reading stopped', () => {
-    sessionStorage.setItem(VIDEO_MARKER_KEY, JSON.stringify([{ key: 'c1', name: 'clip.mp4', size: 9 }]));
+    sessionStorage.setItem(
+      VIDEO_MARKER_KEY,
+      JSON.stringify([{ key: 'c1', name: 'clip.mp4', size: 9 }]),
+    );
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -219,7 +263,11 @@ describe('AttachmentStore', () => {
   it('CHAT-CONV-6: addText turns pasted long text into a text chip', async () => {
     store.addText('c1', 'Pasted text.txt', 'x'.repeat(9000));
     await settle();
-    expect(store.chips('c1')()[0]).toMatchObject({ kind: 'text', state: 'ready', name: 'Pasted text.txt' });
+    expect(store.chips('c1')()[0]).toMatchObject({
+      kind: 'text',
+      state: 'ready',
+      name: 'Pasted text.txt',
+    });
   });
 
   it('CHAT-QUEUE-3: restore puts chips back by attachment id with their names', async () => {
@@ -227,7 +275,11 @@ describe('AttachmentStore', () => {
     await settle();
     const ids = store.takeReady('c1');
     store.restore('c1', ids);
-    expect(store.chips('c1')()[0]).toMatchObject({ attachmentId: 'att-1', name: 'chart.png', state: 'ready' });
+    expect(store.chips('c1')()[0]).toMatchObject({
+      attachmentId: 'att-1',
+      name: 'chart.png',
+      state: 'ready',
+    });
   });
 
   it('keeps each composer key separate', async () => {

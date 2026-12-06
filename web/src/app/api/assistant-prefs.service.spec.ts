@@ -19,7 +19,11 @@ describe('AssistantPrefsService', () => {
   it('CHAT-STATE-3 and CHAT-KEY-3: reads defaults (notify off, single keys on)', async () => {
     const done = svc.get();
     (await nextRequest(controller, '/api/assistant/prefs')).flush({});
-    expect(await done).toMatchObject({ firstVisitDone: false, singleKeyShortcuts: true, notifyOnReady: false });
+    expect(await done).toMatchObject({
+      firstVisitDone: false,
+      singleKeyShortcuts: true,
+      notifyOnReady: false,
+    });
   });
 
   it('CHAT-MEM-11: saving instructions sends the version it started from', async () => {

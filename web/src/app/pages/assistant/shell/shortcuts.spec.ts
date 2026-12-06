@@ -23,12 +23,12 @@ describe('matchPageShortcut', () => {
   });
 
   it('CHAT-KEY-1: on macOS Alt+N types a character in a text field, so it is left alone there', () => {
-    expect(matchPageShortcut(key('˜', { altKey: true, code: 'KeyN' }, field), ctx({ mac: true }))).toBe(
-      null,
-    );
-    expect(matchPageShortcut(key('˜', { altKey: true, code: 'KeyN' }, body), ctx({ mac: true }))).toBe(
-      'new-chat',
-    );
+    expect(
+      matchPageShortcut(key('˜', { altKey: true, code: 'KeyN' }, field), ctx({ mac: true })),
+    ).toBe(null);
+    expect(
+      matchPageShortcut(key('˜', { altKey: true, code: 'KeyN' }, body), ctx({ mac: true })),
+    ).toBe('new-chat');
   });
 
   it('CHAT-KEY-3: "/" outside a text field focuses the composer, but not inside one', () => {
@@ -73,12 +73,18 @@ describe('matchPageShortcut', () => {
   });
 
   it('CHAT-KEY-6: the sheet lists every binding with its fallback, both new-chat keys included', () => {
-    const keys = SHORTCUT_SHEET(false).map((r) => r.keys).join(' | ');
+    const keys = SHORTCUT_SHEET(false)
+      .map((r) => r.keys)
+      .join(' | ');
     expect(keys).toContain('Alt+N');
     expect(keys).toContain('Ctrl+Shift+O');
     expect(keys).toContain('Ctrl+Shift+C');
     expect(keys).toContain('Alt+Shift+C');
     expect(keys).toContain('F6');
-    expect(SHORTCUT_SHEET(true).map((r) => r.keys).join(' ')).toContain('Cmd+K');
+    expect(
+      SHORTCUT_SHEET(true)
+        .map((r) => r.keys)
+        .join(' '),
+    ).toContain('Cmd+K');
   });
 });

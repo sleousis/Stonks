@@ -25,7 +25,12 @@ export function secs(v: number | null): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PageHeader, LoadingState, ErrorState, EmptyState],
   template: `
-    <app-page-header title="Assistant quality" backPath="/assistant" backLabel="Assistant" description="Speed and use next to how often answers were marked wrong or unchecked. No chat text is shown." />
+    <app-page-header
+      title="Assistant quality"
+      backPath="/assistant"
+      backLabel="Assistant"
+      description="Speed and use next to how often answers were marked wrong or unchecked. No chat text is shown."
+    />
     @if (error(); as err) {
       <app-error-state title="Could not load the figures" [error]="err" (retry)="load()" />
     } @else if (!metrics()) {
@@ -35,7 +40,9 @@ export function secs(v: number | null): string {
     } @else {
       <div class="table-wrap">
         <table class="table">
-          <caption class="visually-hidden">Assistant figures by model and prompt version</caption>
+          <caption class="visually-hidden">
+            Assistant figures by model and prompt version
+          </caption>
           <thead>
             <tr>
               <th scope="col">Model</th>

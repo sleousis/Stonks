@@ -16,7 +16,12 @@ describe('HeaderChips', () => {
     const { el } = render({
       status: status(),
       researchOnly: false,
-      chat: chat('a', '2026-12-06T08:00:00Z', { skillName: 'review', portfolioName: 'Main', portfolioLive: true, thinking: true }),
+      chat: chat('a', '2026-12-06T08:00:00Z', {
+        skillName: 'review',
+        portfolioName: 'Main',
+        portfolioLive: true,
+        thinking: true,
+      }),
       contextPct: 62,
     });
     const text = el.textContent!;
@@ -28,13 +33,25 @@ describe('HeaderChips', () => {
   });
 
   it('CHAT-SAFE-6: a viewer or a halted desk reads Research only; no skill reads No skill', () => {
-    const { el } = render({ status: status(), researchOnly: true, chat: chat('a', '2026-12-06T08:00:00Z') });
+    const { el } = render({
+      status: status(),
+      researchOnly: true,
+      chat: chat('a', '2026-12-06T08:00:00Z'),
+    });
     expect(el.textContent).toContain(COPY['C-ENV-1']);
     expect(el.textContent).toContain(COPY['C-HEAD-1']);
   });
 
   it('CHAT-SAFE-6: a freeze reads Paused until HH:MM with the reason', () => {
-    const s = status({ envelope: { mode: 'frozen', frozenUntil: '2026-12-06T13:30:00Z', reason: 'admin review', liveSuggestions: false, researchWrites: [] } });
+    const s = status({
+      envelope: {
+        mode: 'frozen',
+        frozenUntil: '2026-12-06T13:30:00Z',
+        reason: 'admin review',
+        liveSuggestions: false,
+        researchWrites: [],
+      },
+    });
     expect(envelopeText(s, true, 'Europe/Berlin')).toBe('Paused until 14:30: admin review');
   });
 
@@ -47,13 +64,18 @@ describe('HeaderChips', () => {
   });
 
   it('spec 9.8: with the keyboard open the row is one summary chip', () => {
-    const { el } = render({ status: status(), chat: chat('a', '2026-12-06T08:00:00Z', { portfolioName: 'Main' }), compact: true });
+    const { el } = render({
+      status: status(),
+      chat: chat('a', '2026-12-06T08:00:00Z', { portfolioName: 'Main' }),
+      compact: true,
+    });
     expect(el.querySelectorAll('button')).toHaveLength(1);
     expect(el.textContent).toContain('Main PAPER');
   });
 
   it('CHAT-A11Y-2: every chip has a name', () => {
     const { el } = render({ status: status(), chat: chat('a', '2026-12-06T08:00:00Z') });
-    for (const b of el.querySelectorAll('button')) expect(b.getAttribute('aria-label')).toBeTruthy();
+    for (const b of el.querySelectorAll('button'))
+      expect(b.getAttribute('aria-label')).toBeTruthy();
   });
 });

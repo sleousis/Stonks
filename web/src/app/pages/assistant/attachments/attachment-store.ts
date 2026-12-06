@@ -19,7 +19,12 @@ import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import type { AttachmentChip, AttachmentsPort, ChipKind } from '../contracts';
 import { type AttachmentLimits, DEFAULT_LIMITS } from '../shell/models';
 import { SNIFF_BYTES, type Sniffed, checkFile, sniff } from './limits';
-import { type ExtractOptions, type ExtractedVideo, VideoRefused, extractFrames } from './video-frames';
+import {
+  type ExtractOptions,
+  type ExtractedVideo,
+  VideoRefused,
+  extractFrames,
+} from './video-frames';
 
 /** Cuts a video into frames (tests swap it). */
 export const FRAME_EXTRACTOR = new InjectionToken<
@@ -45,7 +50,9 @@ export async function heicToJpeg(file: File): Promise<File | null> {
     canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
     bitmap.close();
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
-    return blob ? new File([blob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), { type: 'image/jpeg' }) : null;
+    return blob
+      ? new File([blob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), { type: 'image/jpeg' })
+      : null;
   } catch {
     return null;
   }
@@ -195,10 +202,17 @@ export class AttachmentStore implements AttachmentsPort {
     return tray;
   }
 
-  private patch(key: string, chipId: string, change: Partial<AttachmentChip>, extra: Partial<Entry> = {}): void {
+  private patch(
+    key: string,
+    chipId: string,
+    change: Partial<AttachmentChip>,
+    extra: Partial<Entry> = {},
+  ): void {
     const tray = this.tray(key);
     tray.set(
-      tray().map((e) => (e.chip.id === chipId ? { ...e, ...extra, chip: { ...e.chip, ...change } } : e)),
+      tray().map((e) =>
+        e.chip.id === chipId ? { ...e, ...extra, chip: { ...e.chip, ...change } } : e,
+      ),
     );
   }
 
@@ -238,12 +252,24 @@ export class AttachmentStore implements AttachmentsPort {
     }
     const refused = checkFile(file, kind, counted, this.limits());
     if (refused) {
-      this.patch(key, chipId, { state: 'refused', reasonCode: refused.code, kind: chipKind(kind, chip.kind) });
+      this.patch(key, chipId, {
+        state: 'refused',
+        reasonCode: refused.code,
+        kind: chipKind(kind, chip.kind),
+      });
       return;
     }
     const k = chipKind(kind, chip.kind);
-    const thumb = k === 'image' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : undefined;
-    this.patch(key, chipId, { kind: k, name: file.name, sizeBytes: file.size, thumbnailUrl: thumb }, { file });
+    const thumb =
+      k === 'image' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : undefined;
+    this.patch(
+      key,
+      chipId,
+      { kind: k, name: file.name, sizeBytes: file.size, thumbnailUrl: thumb },
+      { file },
+    );
     await this.upload(key, chipId, file, k);
   }
 
@@ -253,7 +279,12 @@ export class AttachmentStore implements AttachmentsPort {
       return;
     }
     const ctrl = new AbortController();
-    this.patch(key, chipId, { state: kind === 'video' ? 'reading' : 'uploading', progress: 0, reasonCode: undefined }, { ctrl });
+    this.patch(
+      key,
+      chipId,
+      { state: kind === 'video' ? 'reading' : 'uploading', progress: 0, reasonCode: undefined },
+      { ctrl },
+    );
     try {
       let stored;
       if (kind === 'video') {
@@ -287,7 +318,12 @@ export class AttachmentStore implements AttachmentsPort {
         );
       }
       if (!this.alive(key, chipId)) return;
-      this.patch(key, chipId, { state: 'ready', attachmentId: stored.id, progress: 1 }, { ctrl: null });
+      this.patch(
+        key,
+        chipId,
+        { state: 'ready', attachmentId: stored.id, progress: 1 },
+        { ctrl: null },
+      );
       const chip = this.tray(key)().find((e) => e.chip.id === chipId)?.chip;
       if (chip) this.known.set(stored.id, chip);
     } catch (err) {
@@ -297,10 +333,18 @@ export class AttachmentStore implements AttachmentsPort {
         this.patch(
           key,
           chipId,
-          { state: 'refused', reasonCode: err.durationS ? `${err.code}:${Math.round(err.durationS)}` : err.code },
+          {
+            state: 'refused',
+            reasonCode: err.durationS ? `${err.code}:${Math.round(err.durationS)}` : err.code,
+          },
           { ctrl: null },
         );
-      } else if (err instanceof UploadRefused && err.code !== 'upload_failed' && err.status !== 0 && err.status < 500) {
+      } else if (
+        err instanceof UploadRefused &&
+        err.code !== 'upload_failed' &&
+        err.status !== 0 &&
+        err.status < 500
+      ) {
         this.patch(key, chipId, { state: 'refused', reasonCode: err.code }, { ctrl: null });
       } else if (err instanceof UploadRefused && err.status === 507) {
         this.patch(key, chipId, { state: 'refused', reasonCode: err.code }, { ctrl: null });
@@ -313,7 +357,8 @@ export class AttachmentStore implements AttachmentsPort {
   private flushWaiting(): void {
     for (const [key, tray] of this.trays) {
       for (const e of tray()) {
-        if (e.chip.state === 'waiting_online' && e.file) void this.upload(key, e.chip.id, e.file, e.chip.kind);
+        if (e.chip.state === 'waiting_online' && e.file)
+          void this.upload(key, e.chip.id, e.file, e.chip.kind);
       }
     }
   }
@@ -326,7 +371,9 @@ export class AttachmentStore implements AttachmentsPort {
 
   private mark(marker: { key: string; name: string; size: number }, on: boolean): void {
     try {
-      const list = JSON.parse(sessionStorage.getItem(VIDEO_MARKER_KEY) ?? '[]') as (typeof marker)[];
+      const list = JSON.parse(
+        sessionStorage.getItem(VIDEO_MARKER_KEY) ?? '[]',
+      ) as (typeof marker)[];
       const rest = list.filter((m) => !(m.key === marker.key && m.name === marker.name));
       const next = on ? [...rest, marker] : rest;
       if (next.length) sessionStorage.setItem(VIDEO_MARKER_KEY, JSON.stringify(next));
@@ -337,7 +384,7 @@ export class AttachmentStore implements AttachmentsPort {
   }
 
   private recoverInterruptedVideos(): void {
-    let list: { key: string; name: string; size: number }[] = [];
+    let list: { key: string; name: string; size: number }[];
     try {
       list = JSON.parse(sessionStorage.getItem(VIDEO_MARKER_KEY) ?? '[]');
       sessionStorage.removeItem(VIDEO_MARKER_KEY);

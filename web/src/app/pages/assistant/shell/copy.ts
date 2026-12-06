@@ -92,9 +92,7 @@ export function hhmm(epochMs: number, timeZone = 'Europe/Berlin', locale = 'en-G
       timeZone,
     }).format(epochMs);
   } catch {
-    return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(
-      epochMs,
-    );
+    return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(epochMs);
   }
 }
 
@@ -135,8 +133,7 @@ export const copy = {
   readingVideo: (pct: number) => `Reading video, ${Math.round(pct)}%.`, // C-ATT-9
   visionModel: (name: string) => `Installed vision model: ${name}.`, // C-ATT-7 extension
   skillSize: (n: number) => `${n.toLocaleString('en-GB')} of 20,000 characters`, // C-SKILL-7
-  skillDelete: (name: string) =>
-    `Delete ${name}? Chats that use it keep working without it.`, // C-SKILL-6
+  skillDelete: (name: string) => `Delete ${name}? Chats that use it keep working without it.`, // C-SKILL-6
   skillConflict: (v: number) => `This skill changed in another tab (version ${v}).`, // C-SKILL-8
   skillSaved: (name: string, v: number) => `Saved ${name}, version ${v}.`, // C-SKILL-12
   skillDiscard: (name: string) => `Discard changes to ${name}?`, // C-SKILL-13

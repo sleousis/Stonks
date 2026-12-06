@@ -8,15 +8,26 @@ import { COPY, copy } from './copy';
 import type { Prefs, ToolCatalog } from './models';
 import { SettingsSheet } from './settings-sheet';
 import { SheetStack } from './sheet-stack';
-import { status } from './testing';
 import { ToolsSheet } from './tools-sheet';
 
 const CATALOG: ToolCatalog = {
   catalogVersion: '1',
   researchWrites: ['Create a price alert'],
   categories: [
-    { id: 'market', label: 'Market data', description: 'Prices and charts', enabled: true, tools: [] },
-    { id: 'research', label: 'Research', description: 'Backtests and factors', enabled: true, tools: [] },
+    {
+      id: 'market',
+      label: 'Market data',
+      description: 'Prices and charts',
+      enabled: true,
+      tools: [],
+    },
+    {
+      id: 'research',
+      label: 'Research',
+      description: 'Backtests and factors',
+      enabled: true,
+      tools: [],
+    },
   ],
 };
 
@@ -42,10 +53,14 @@ beforeAll(() => {
 describe('ToolsSheet', () => {
   function mount(inputs: Record<string, unknown>) {
     TestBed.configureTestingModule({
-      providers: [SheetStack, { provide: AssistantService, useValue: { tools: vi.fn(async () => CATALOG) } }],
+      providers: [
+        SheetStack,
+        { provide: AssistantService, useValue: { tools: vi.fn(async () => CATALOG) } },
+      ],
     });
     const fixture = TestBed.createComponent(ToolsSheet);
-    for (const [k, v] of Object.entries({ open: true, ...inputs })) fixture.componentRef.setInput(k, v);
+    for (const [k, v] of Object.entries({ open: true, ...inputs }))
+      fixture.componentRef.setInput(k, v);
     fixture.detectChanges();
     return fixture;
   }
@@ -83,7 +98,10 @@ describe('SettingsSheet', () => {
     TestBed.configureTestingModule({
       providers: [
         SheetStack,
-        { provide: AssistantPrefsService, useValue: { get: vi.fn(async () => PREFS), update, exportAll: vi.fn() } },
+        {
+          provide: AssistantPrefsService,
+          useValue: { get: vi.fn(async () => PREFS), update, exportAll: vi.fn() },
+        },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     });
@@ -112,7 +130,9 @@ describe('SettingsSheet', () => {
     const fixture = mount();
     await tick();
     fixture.detectChanges();
-    const area = (fixture.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>('#custom-instructions')!;
+    const area = (fixture.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>(
+      '#custom-instructions',
+    )!;
     area.value = 'Answer in German.';
     area.dispatchEvent(new Event('input'));
     await fixture.componentInstance.saveInstructions();
@@ -123,8 +143,9 @@ describe('SettingsSheet', () => {
     const fixture = mount();
     await tick();
     fixture.detectChanges();
-    const sw = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Notify me when an answer is ready"]')!;
+    const sw = (fixture.nativeElement as HTMLElement).querySelector(
+      '[aria-label="Notify me when an answer is ready"]',
+    )!;
     expect(sw.getAttribute('aria-checked')).toBe('false');
   });
 });
-

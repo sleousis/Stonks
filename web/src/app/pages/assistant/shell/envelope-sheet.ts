@@ -27,14 +27,19 @@ export function haltScope(status: AssistantStatus | null): string | null {
   imports: [PanelSheet, KillSheet],
   template: `
     <app-panel-sheet [open]="open()" [title]="title" (dismiss)="dismiss.emit()">
-      <p class="now"><strong>{{ headline() }}</strong></p>
+      <p class="now">
+        <strong>{{ headline() }}</strong>
+      </p>
       @if (halt(); as scope) {
         <p class="callout" data-tone="loss">{{ haltText(scope) }}</p>
       }
       <ul class="can">
         <li>Reads your Stonks data with your permissions.</li>
         @if (writes().length) {
-          <li>Runs these without asking, unless Ask before any change is on: {{ writes().join(', ') }}.</li>
+          <li>
+            Runs these without asking, unless Ask before any change is on:
+            {{ writes().join(', ') }}.
+          </li>
         }
         @if (researchOnly()) {
           <li>Cannot suggest orders now.</li>
@@ -44,7 +49,9 @@ export function haltScope(status: AssistantStatus | null): string | null {
         <li>Never places an order.</li>
       </ul>
       @if (canStop()) {
-        <button type="button" class="btn btn-danger" (click)="killOpen.set(true)">{{ stop }}</button>
+        <button type="button" class="btn btn-danger" (click)="killOpen.set(true)">
+          {{ stop }}
+        </button>
       }
     </app-panel-sheet>
     @if (canStop()) {
@@ -76,7 +83,9 @@ export class EnvelopeSheet {
   protected readonly title = COPY['C-ENV-8'];
   protected readonly stop = COPY['C-ENV-8-LINK'];
   protected readonly killOpen = signal(false);
-  protected readonly headline = computed(() => envelopeText(this.status(), this.researchOnly(), this.timeZone()));
+  protected readonly headline = computed(() =>
+    envelopeText(this.status(), this.researchOnly(), this.timeZone()),
+  );
   protected readonly writes = computed(() => this.status()?.envelope.researchWrites ?? []);
   protected readonly halt = computed(() => haltScope(this.status()));
   protected haltText(scope: string): string {

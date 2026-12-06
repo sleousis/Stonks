@@ -8,7 +8,11 @@ import type { AssistantStatus, ChatSummary } from './models';
 export type ChipSheet = 'envelope' | 'skill' | 'portfolio' | 'model' | 'tools' | 'more';
 
 /** The envelope chip's words (C-ENV-1, C-ENV-2, C-ENV-3). */
-export function envelopeText(status: AssistantStatus | null, researchOnly: boolean, timeZone: string): string {
+export function envelopeText(
+  status: AssistantStatus | null,
+  researchOnly: boolean,
+  timeZone: string,
+): string {
   const env = status?.envelope;
   if (env?.mode === 'frozen' && env.frozenUntil) {
     return copy.envPaused(hhmm(Date.parse(env.frozenUntil), timeZone), env.reason ?? '');
@@ -31,7 +35,12 @@ export function envelopeText(status: AssistantStatus | null, researchOnly: boole
   host: { '[attr.data-compact]': 'compact() || null' },
   template: `
     @if (compact()) {
-      <button type="button" class="chip" (click)="opened.emit('more')" [attr.aria-label]="'Chat settings: ' + summary()">
+      <button
+        type="button"
+        class="chip"
+        (click)="opened.emit('more')"
+        [attr.aria-label]="'Chat settings: ' + summary()"
+      >
         <span class="text">{{ summary() }}</span>
       </button>
     } @else {
@@ -60,7 +69,14 @@ export function envelopeText(status: AssistantStatus | null, researchOnly: boole
         </li>
         @if (chat()?.portfolioName; as name) {
           <li>
-            <button type="button" class="chip" [attr.aria-label]="'Portfolio: ' + name + (chat()?.portfolioLive ? ', LIVE' : ', PAPER')" (click)="opened.emit('portfolio')">
+            <button
+              type="button"
+              class="chip"
+              [attr.aria-label]="
+                'Portfolio: ' + name + (chat()?.portfolioLive ? ', LIVE' : ', PAPER')
+              "
+              (click)="opened.emit('portfolio')"
+            >
               <span class="text">{{ name }}</span>
               <app-mode-stamp [live]="!!chat()?.portfolioLive" />
             </button>
@@ -68,7 +84,12 @@ export function envelopeText(status: AssistantStatus | null, researchOnly: boole
         }
         @if (status()?.model; as model) {
           <li class="wide-only">
-            <button type="button" class="chip" [attr.aria-label]="'Model: ' + model + badgesLabel()" (click)="opened.emit('model')">
+            <button
+              type="button"
+              class="chip"
+              [attr.aria-label]="'Model: ' + model + badgesLabel()"
+              (click)="opened.emit('model')"
+            >
               <span class="text num">{{ model }}</span>
               @for (b of badges(); track b) {
                 <span class="badge">{{ b }}</span>
@@ -78,19 +99,37 @@ export function envelopeText(status: AssistantStatus | null, researchOnly: boole
         }
         @if (thinkingOn()) {
           <li class="wide-only">
-            <button type="button" class="chip" (click)="opened.emit('tools')" aria-label="Thinking is on">
+            <button
+              type="button"
+              class="chip"
+              (click)="opened.emit('tools')"
+              aria-label="Thinking is on"
+            >
               <span class="text">{{ thinking }}</span>
             </button>
           </li>
         }
         @if (contextPct() !== null) {
           <li class="meter" [class.wide-only]="(contextPct() ?? 0) <= 70">
-            <app-context-meter [percent]="contextPct() ?? 0" [summarizing]="summarizing()" (summarize)="summarize.emit()" />
+            <app-context-meter
+              [percent]="contextPct() ?? 0"
+              [summarizing]="summarizing()"
+              (summarize)="summarize.emit()"
+            />
           </li>
         }
         <li>
-          <button type="button" class="chip more" aria-label="More chat settings" (click)="opened.emit('more')">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="15" cy="10" r="1.5" /></svg>
+          <button
+            type="button"
+            class="chip more"
+            aria-label="More chat settings"
+            (click)="opened.emit('more')"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="5" cy="10" r="1.5" />
+              <circle cx="10" cy="10" r="1.5" />
+              <circle cx="15" cy="10" r="1.5" />
+            </svg>
           </button>
         </li>
       </ul>
@@ -190,10 +229,16 @@ export class HeaderChips {
   readonly summarize = output<void>();
 
   protected readonly thinking = COPY['C-HEAD-4'];
-  protected readonly envText = computed(() => envelopeText(this.status(), this.researchOnly(), this.timeZone()));
-  protected readonly envTone = computed(() => (this.status()?.envelope.mode === 'frozen' ? 'warn' : null));
+  protected readonly envText = computed(() =>
+    envelopeText(this.status(), this.researchOnly(), this.timeZone()),
+  );
+  protected readonly envTone = computed(() =>
+    this.status()?.envelope.mode === 'frozen' ? 'warn' : null,
+  );
   protected readonly skillText = computed(() => this.chat()?.skillName ?? COPY['C-HEAD-1']);
-  protected readonly thinkingOn = computed(() => !!this.chat()?.thinking && !!this.status()?.capabilities.thinking);
+  protected readonly thinkingOn = computed(
+    () => !!this.chat()?.thinking && !!this.status()?.capabilities.thinking,
+  );
   protected readonly badges = computed(() => {
     const caps = this.status()?.capabilities;
     const out: string[] = [];
@@ -202,7 +247,9 @@ export class HeaderChips {
     if (caps?.thinking) out.push('Thinking');
     return out;
   });
-  protected readonly badgesLabel = computed(() => (this.badges().length ? `, can use ${this.badges().join(', ')}` : ''));
+  protected readonly badgesLabel = computed(() =>
+    this.badges().length ? `, can use ${this.badges().join(', ')}` : '',
+  );
   protected readonly summary = computed(() => {
     const parts = [this.envText(), this.skillText()];
     const name = this.chat()?.portfolioName;

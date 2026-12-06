@@ -20,7 +20,10 @@ describe('SessionGuard', () => {
       providers: [
         provideRouter([]),
         SessionGuard,
-        { provide: SessionService, useValue: { login, verify, me: signal({ email: 'ann@example.com' }) } },
+        {
+          provide: SessionService,
+          useValue: { login, verify, me: signal({ email: 'ann@example.com' }) },
+        },
       ],
     });
     guard = TestBed.inject(SessionGuard);

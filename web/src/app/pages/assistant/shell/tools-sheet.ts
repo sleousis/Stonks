@@ -84,7 +84,9 @@ export interface ToolsChange {
           <div class="row">
             <div class="what">
               <span class="name">{{ thinkingLabel }}</span>
-              <span class="about">The model thinks before it answers. Slower, often better on hard questions.</span>
+              <span class="about"
+                >The model thinks before it answers. Slower, often better on hard questions.</span
+              >
             </div>
             <button
               type="button"

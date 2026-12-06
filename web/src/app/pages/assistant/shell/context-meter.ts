@@ -15,12 +15,20 @@ import { COPY, copy } from './copy';
   template: `
     <span class="meter" [attr.data-level]="level()">
       <span class="label num" role="img" [attr.aria-label]="name()">{{ text() }}</span>
-      <span class="track" aria-hidden="true"><span class="fill" [style.transform]="'scaleX(' + pct() / 100 + ')'"></span></span>
+      <span class="track" aria-hidden="true"
+        ><span class="fill" [style.transform]="'scaleX(' + pct() / 100 + ')'"></span
+      ></span>
     </span>
     @if (level() !== 'ok' && showAction()) {
       <span class="long">
         <span>{{ long }}</span>
-        <button type="button" class="btn btn-compact" [disabled]="summarizing()" [attr.aria-busy]="summarizing()" (click)="summarize.emit()">
+        <button
+          type="button"
+          class="btn btn-compact"
+          [disabled]="summarizing()"
+          [attr.aria-busy]="summarizing()"
+          (click)="summarize.emit()"
+        >
           {{ action }}
         </button>
       </span>
@@ -94,5 +102,7 @@ export class ContextMeter {
   protected readonly pct = computed(() => Math.max(0, Math.min(100, Math.round(this.percent()))));
   protected readonly text = computed(() => copy.context(this.pct()));
   protected readonly name = computed(() => copy.contextName(this.pct()));
-  protected readonly level = computed(() => (this.pct() >= 80 ? 'high' : this.pct() >= 50 ? 'warn' : 'ok'));
+  protected readonly level = computed(() =>
+    this.pct() >= 80 ? 'high' : this.pct() >= 50 ? 'warn' : 'ok',
+  );
 }

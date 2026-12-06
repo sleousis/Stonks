@@ -23,7 +23,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       <div class="row">
         <ng-content select="[stkComposerTools]" />
         <label class="visually-hidden" for="composer-input">Message</label>
-        <textarea id="composer-input" class="input" rows="1" placeholder="Ask about your desk"></textarea>
+        <textarea
+          id="composer-input"
+          class="input"
+          rows="1"
+          placeholder="Ask about your desk"
+        ></textarea>
       </div>
     </div>
   `,

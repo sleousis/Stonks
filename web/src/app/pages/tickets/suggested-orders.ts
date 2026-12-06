@@ -90,9 +90,12 @@ export function draftOrigin(d: OrderDraftView): DraftOrigin {
 
 /** "14:02" in the person's zone. */
 function hhmm(iso: string, timeZone = 'Europe/Berlin'): string {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(
-    Date.parse(iso),
-  );
+  return new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone,
+  }).format(Date.parse(iso));
 }
 
 /** C-ORD-18 when the quote is known, else the plain source line. */
@@ -115,12 +118,17 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     const pct = Number(err.problem['moved_pct']);
     const n = Number.isFinite(pct) ? Math.abs(pct).toFixed(1) : null;
     return {
-      text: n ? `The price moved ${n}% since this was suggested.` : 'The price moved since this was suggested.',
+      text: n
+        ? `The price moved ${n}% since this was suggested.`
+        : 'The price moved since this was suggested.',
       recheck: true,
     };
   }
   if (err.code === 'draft_voided') {
-    const why = typeof err.problem['voided_reason'] === 'string' ? err.problem['voided_reason'] : 'a corporate action';
+    const why =
+      typeof err.problem['voided_reason'] === 'string'
+        ? err.problem['voided_reason']
+        : 'a corporate action';
     return { text: `Voided: ${why} since this was suggested.`, recheck: false };
   }
   return null;
@@ -162,7 +170,8 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                     class="chat-link"
                     [routerLink]="['/assistant', d.conversation_id]"
                     [queryParams]="o.messageId ? { m: o.messageId } : {}"
-                  >Open the chat<span class="visually-hidden"> this order came from</span></a>
+                    >Open the chat<span class="visually-hidden"> this order came from</span></a
+                  >
                 }
               }
             }
@@ -197,7 +206,9 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
               <p class="failure callout" data-tone="loss" role="alert">
                 {{ p }}
                 @if (recheck()[d.id]) {
-                  <button type="button" class="btn btn-compact" (click)="recheckPrice(d)">Re-check price</button>
+                  <button type="button" class="btn btn-compact" (click)="recheckPrice(d)">
+                    Re-check price
+                  </button>
                 }
               </p>
             }

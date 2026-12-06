@@ -49,7 +49,10 @@ describe('EmptyChat', () => {
   });
 
   it('CHAT-FAIL-2: with the model offline the starters are disabled with the reason', () => {
-    const { el } = render({ starters: STARTERS, disabledReason: 'The model is offline. Trying again in 12 s.' });
+    const { el } = render({
+      starters: STARTERS,
+      disabledReason: 'The model is offline. Trying again in 12 s.',
+    });
     const row = el.querySelector<HTMLButtonElement>('.starter')!;
     expect(row.disabled).toBe(true);
     expect(row.getAttribute('aria-describedby')).toBe('starter-reason');

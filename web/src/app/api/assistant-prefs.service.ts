@@ -3,7 +3,11 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import type { Prefs } from '../pages/assistant/shell/models';
 import { unwrap } from './api-call';
-import { exportAllAssistantData, getAssistantPrefs, updateAssistantPrefs } from './generated/sdk.gen';
+import {
+  exportAllAssistantData,
+  getAssistantPrefs,
+  updateAssistantPrefs,
+} from './generated/sdk.gen';
 import type { PrefsUpdate, PrefsView } from './generated/types.gen';
 
 const AS_BLOB = { responseType: 'blob' } as object;
@@ -38,7 +42,8 @@ export class AssistantPrefsService {
       body.baseInstructionsVersion = baseInstructionsVersion ?? null;
     }
     if (change.firstVisitDone !== undefined) body.firstVisitDone = change.firstVisitDone;
-    if (change.singleKeyShortcuts !== undefined) body.singleKeyShortcuts = change.singleKeyShortcuts;
+    if (change.singleKeyShortcuts !== undefined)
+      body.singleKeyShortcuts = change.singleKeyShortcuts;
     if (change.notifyOnReady !== undefined) body.notifyOnReady = change.notifyOnReady;
     if (change.retentionDays !== undefined) body.retentionDays = change.retentionDays;
     return toPrefs(await unwrap(updateAssistantPrefs({ body })));

@@ -17,7 +17,12 @@ beforeAll(() => {
 });
 
 function setPhone(phone: boolean): void {
-  window.matchMedia = ((q: string) => ({ matches: phone && q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  window.matchMedia = ((q: string) => ({
+    matches: phone && q.includes('max-width'),
+    media: q,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
 }
 
 describe('AttachMenu', () => {
@@ -36,7 +41,8 @@ describe('AttachMenu', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  const rows = (el: HTMLElement) => [...el.querySelectorAll('.row')].map((r) => r.textContent?.trim());
+  const rows = (el: HTMLElement) =>
+    [...el.querySelectorAll('.row')].map((r) => r.textContent?.trim());
 
   it('CHAT-PHONE-9: phones get Camera, Photos, Files and Tools', () => {
     setPhone(true);
@@ -68,19 +74,43 @@ describe('AttachMenu', () => {
   });
 
   it('CHAT-PHONE-9: a blocked camera says C-ATT-16', async () => {
-    expect(await cameraBlocked({ permissions: { query: async () => ({ state: 'denied' }) } } as unknown as Navigator)).toBe(true);
-    expect(await cameraBlocked({ permissions: { query: async () => { throw new Error('no'); } } } as unknown as Navigator)).toBe(false);
+    expect(
+      await cameraBlocked({
+        permissions: { query: async () => ({ state: 'denied' }) },
+      } as unknown as Navigator),
+    ).toBe(true);
+    expect(
+      await cameraBlocked({
+        permissions: {
+          query: async () => {
+            throw new Error('no');
+          },
+        },
+      } as unknown as Navigator),
+    ).toBe(false);
   });
 });
 
 describe('AttachmentTray', () => {
   it('CHAT-ATT-9: lists the chips of its composer', () => {
     const chips = signal([
-      { id: 'c1', attachmentId: null, kind: 'image' as const, name: 'chart.png', sizeBytes: 2048, state: 'uploading' as const, progress: 0.5, seenByModel: true },
+      {
+        id: 'c1',
+        attachmentId: null,
+        kind: 'image' as const,
+        name: 'chart.png',
+        sizeBytes: 2048,
+        state: 'uploading' as const,
+        progress: 0.5,
+        seenByModel: true,
+      },
     ]);
     TestBed.configureTestingModule({
       providers: [
-        { provide: AttachmentStore, useValue: { chips: () => chips, remove: vi.fn(), retry: vi.fn(), restore: vi.fn() } },
+        {
+          provide: AttachmentStore,
+          useValue: { chips: () => chips, remove: vi.fn(), retry: vi.fn(), restore: vi.fn() },
+        },
         { provide: STATUS_PORT, useValue: { visionAvailable: signal(true) } },
       ],
     });
