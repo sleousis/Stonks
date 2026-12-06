@@ -18,6 +18,8 @@ The playbook adds:
   R-2778-2) unless ``require_rs_high`` makes it a gate (classic). It is
   measured against the index and, when known, the sector ETF.
 - The tactical stop and the resistance-capped targets of :mod:`._levels`.
+- The base's span in weeks and its first date are evidence (R-2600-1: the
+  base is judged on the weekly scale, the pivot on the daily).
 """
 
 from __future__ import annotations
@@ -295,6 +297,8 @@ class Breakout(SwingSetup):
                 "rs_line_high": rs_index,
                 "rs_line_high_sector": rs_sector,
                 "contractions": base.contractions,
+                "base_start": bars.stamps[max(0, b - base_bars)],
+                "base_weeks": round(base_bars / 5, 1),
                 "base_depth": (base.pivot - base.low) / base.pivot if base.pivot else math.nan,
             },
         )

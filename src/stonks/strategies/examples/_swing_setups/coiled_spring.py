@@ -3,7 +3,8 @@
 After an advance (the close over a rising 50 day SMA), a narrowest-of-7
 bar within 5% under the top of a constructive base; the trigger is a
 close above that bar's high within two sessions, on volume. Stop: the
-NR7 bar's low. Target: the base top plus the base height.
+NR7 bar's low. Target: the base top plus the base height. HV6 over
+HV100 (R-987-1) is recorded as supporting evidence, never a gate.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ class CoiledSpring(SwingSetup):
     @classmethod
     def needs_for(cls, params: Mapping[str, Any]) -> frozenset[str]:
         bb = int(params["base_bars"])
-        return frozenset({"nr:7", "sma:50", f"hhi:{bb}", f"lli:{bb}"})
+        return frozenset({"nr:7", "sma:50", "hv_ratio", f"hhi:{bb}", f"lli:{bb}"})
 
     def scan(self, bars: Bars, ind: IndicatorBank, inputs: ScanInputs) -> dict[int, Plan]:
         p = self.p
@@ -61,6 +62,7 @@ class CoiledSpring(SwingSetup):
                 float(lo[s]),
                 float(max(top[s], h[s])) + height,
                 pivot=float(h[s]),
+                evidence={"hv_ratio": float(ind.get("hv_ratio")[s])},
             )
             if plan is not None:
                 out.setdefault(t, plan)

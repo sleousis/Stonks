@@ -1,5 +1,8 @@
 """The indicator bank of the playbook engine (R-935-1, R-1088-1, R-1878-1,
-R-4128-6).
+R-4128-6). KDJ (9, 3, 3) for the rebound gate and the high-zone review
+flag (R-1082-1, R-1089-1: its readings go to the evidence), the EMA set
+8, 21, 50, 200 (R-3224-1), HV6 over HV100 (R-987-1) and the Ichimoku
+lens (R-3194-1) as optional evidence.
 
 :func:`build_banks` computes the indicators the active setups and exits
 need for many windows at once: one pass per window length, every
@@ -170,6 +173,12 @@ def _compute(name: str, f: _Frames) -> np.ndarray:
         return f.per_column(lambda k: sp.stochastic(f.h[:, k], f.lo[:, k], f.c[:, k])[pos])
     if head == "fi":
         return f.per_column(lambda k: sp.force_index(f.c[:, k], f.v[:, k], _arg(name)))
+    if head == "hv_ratio":
+        return f.per_column(lambda k: sp.hv_ratio(f.c[:, k]))
+    if head == "ichimoku_bull":
+        return f.per_column(
+            lambda k: sp.ichimoku(f.h[:, k], f.lo[:, k], f.c[:, k])["bull"].astype(float)
+        )
     if head == "er":
         return f.per_column(lambda k: sp.efficiency_ratio(f.c[:, k], _arg(name)))
     raise KeyError(f"unknown indicator {name!r}")

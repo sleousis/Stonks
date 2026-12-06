@@ -92,3 +92,27 @@ def test_fib_levels():
     assert levels["r500"] == 150.0
     assert levels["x236"] == pytest.approx(223.6)
     assert levels["x618"] == pytest.approx(261.8)
+
+
+def test_hv_ratio_is_low_after_a_quiet_week_and_causal():
+    """R-987-1: HV6 over HV100, evidence of contraction only."""
+    rng = np.random.default_rng(3)
+    close = 100 * np.exp(np.cumsum(rng.normal(0, 0.02, 300)))
+    close[-7:] = close[-8] * (1 + 0.0005 * np.arange(1, 8) * (-1) ** np.arange(7))
+    r = sp.hv_ratio(close)
+    assert np.isnan(r[:100]).all()
+    assert r[-1] < 0.5
+    np.testing.assert_array_equal(sp.hv_ratio(close[:250]), r[:250])
+
+
+def test_ichimoku_spans_are_displaced_and_causal():
+    """R-3194-1: the cloud a bar sees was computed 26 bars earlier."""
+    n = 200
+    close = np.linspace(50, 150, n)
+    ic = sp.ichimoku(close + 1, close - 1, close)
+    assert np.isnan(ic["span_b"][: 51 + 26]).all()
+    assert ic["bull"][-1]
+    cut = sp.ichimoku(close[:150] + 1, close[:150] - 1, close[:150])
+    np.testing.assert_array_equal(cut["bull"], ic["bull"][:150])
+    falling = sp.ichimoku(close[::-1] + 1, close[::-1] - 1, close[::-1])
+    assert not falling["bull"].any()

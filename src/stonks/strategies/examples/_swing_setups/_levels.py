@@ -12,6 +12,12 @@
   pivot, minus ``stop_buffer_atr`` ATR, never above ``pivot - 0.5 ATR``
   so the stop keeps room for normal volatility (the 0.5 is an
   assumption).
+- Structure is mapped before the entry from prior swing highs and lows
+  and base boundaries (R-596-1, R-2492-1, R-3641-1); the plan keeps every
+  target so the R to each can be reported (R-1635-1, R-4004-10); a fresh
+  base after a large earlier rise still qualifies (R-2569-1); the ATR
+  room checks that a stop is outside ordinary noise (R-2482-1); the ABCD
+  extension is a management level only, never an entry (R-2208-1).
 - The swing pivot (R-532-1): a bar with ``swing_k`` lower highs on each
   side, confirmed ``swing_k`` bars later, so no level uses a later bar.
 """

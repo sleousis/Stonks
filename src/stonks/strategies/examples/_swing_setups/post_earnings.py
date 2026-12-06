@@ -1,7 +1,9 @@
 """Post-earnings setups (R-838-1, R-1104-1, R-3461-1, R-3467-1, R-3469-1,
 R-3470-1, R-3478-1, R-3574-1, R-4370-1), off by default.
 
-Both read the earnings reaction sessions (``ScanInputs.reaction_session``);
+A favourable report alone is never a trigger: the price must confirm
+with a close over the reaction session's high (R-2001-1). Both read the
+earnings reaction sessions (``ScanInputs.reaction_session``);
 without the earnings calendar there are none and the setup never
 triggers (unavailable, not a fail). The guidance part of R-4370-1 needs
 data the lake lacks.

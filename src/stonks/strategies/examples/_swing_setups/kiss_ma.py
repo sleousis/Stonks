@@ -1,6 +1,7 @@
 """Kiss of the moving average (R-866-1, R-868-1), off by default.
 
-At least 10 daylight sessions (lows over the 10 day SMA), then a session
+Landry's averages (R-973-1): daylight means the whole bar, its low, is
+over the average. At least 10 daylight sessions (lows over the 10 day SMA), then a session
 whose low touches it; the trigger is a close above that session's high
 within two sessions. Stop: the touch low. The 5 session variant after a
 major low is not modelled (no definition of a major low).

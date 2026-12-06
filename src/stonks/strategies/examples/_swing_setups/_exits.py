@@ -35,6 +35,23 @@ Review flags cause no exit (R-69-1, R-88-1, R-1087-1, R-1150-1, R-3235-1,
 R-2854-1: an RSI over 70 is never an exit, R-1853-1: a gap up is never an
 exit on its own): see :func:`review_flags`.
 
+The exits carry the playbook's management principles: a predeclared plan
+is followed, winners run under the trail and are not sold for comfort
+(R-842-1, R-1726-1, R-1898-1, R-3533-1, R-1811-1: the partial sells
+``partial_fraction`` at the first target, which caps at resistance); a
+failed breakout back into the base or a rejection under resistance is
+an exit (R-343-1, R-1252-1, R-1440-1); an invalidated trade leaves even
+when the business case remains (R-1678-1, R-3310-1, R-3507-1, R-3682-1,
+R-3791-1); a normal pullback inside valid structure is not a failure,
+and no momentum indicator forces an exit (R-3531-1, R-2925-1); the review
+point is the setup's time stop, not a forced 3 to 5 day exit (R-996-1,
+R-3161-1); whether a stop needs an intraday breach or a close is the
+``stop_trigger`` switch (R-3004-1). Distribution and exhaustion signs
+(R-1425-1, R-1842-1) are review flags. Every closed trade is recorded
+with its setup, exit reason and result in R (R-1855-1, R-2668-1).
+Casey Stubbs's trend-failure reversal is a separate optional study the
+source never defines fully (R-2934-1): not built.
+
 With every exit switch at its classic value, :func:`manage` gives the
 classic engine's ``_manage`` result.
 """

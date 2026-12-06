@@ -21,7 +21,12 @@ Never average down (R-555-1, R-840-1, R-897-1): an add (``allow_adds``,
 R-556-1, R-896-1) needs a fresh ``pivot_retest`` or ``daily_flag`` plan
 while the position is up at least 1R, and raises the stop to the add's
 stop when that is higher. A gap above the maximum entry is never chased
-(R-1723-1, R-668-1): see the fill check of :mod:`._exits`.
+(R-1723-1, R-668-1): see the fill check of :mod:`._exits`. Re-entry
+after a stop needs a newly qualifying plan (R-2963-1, R-3859-1). The
+replay reads daily bars only; no intraday bar can repair a broken daily
+setup (R-3808-1). The status walk watch, near pivot, awaiting
+confirmation, confirmed, extended, invalidated (R-3201-2, R-3721-1,
+R-3898-1) is :func:`watch_status`.
 """
 
 from __future__ import annotations

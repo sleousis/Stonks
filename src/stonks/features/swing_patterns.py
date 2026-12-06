@@ -11,6 +11,8 @@ Rule ids (``R-<line>-<n>``) point at the playbook's rule list.
   confirmation bar.
 - ``contractions``: the VCP's contractions between swing highs and the
   lows after them (R-109-1, R-2585-1).
+- The candlestick lessons kept on 12 Nov (R-525-1) enter as the close
+  location and the inside and outside bars below.
 - ``close_location``: where the close sits in the day's range, 0 to 1
   (R-540-1, R-4004-3).
 - ``narrow_range`` (NR7, R-1704-1, R-1824-1), ``nbar_envelope`` (the
@@ -18,6 +20,9 @@ Rule ids (``R-<line>-<n>``) point at the playbook's rule list.
   (R-1701-1, R-1702-1).
 - ``elder_impulse`` (R-806-1, R-2991-1: an unchanged slope is neutral),
   ``weekly_bars`` (completed weeks only, R-2996-1), ``force_index``.
+- ``ichimoku`` (R-3194-1, an optional context lens, report only) and
+  ``hv_ratio`` (R-987-1: HV6 over HV100 under 0.5 is supporting evidence
+  of contraction, never a trigger).
 - ``rsi_wilder`` (R-2220-1), ``macd_hist``, ``stochastic`` (R-74-1, the
   14, 3 setting is an assumption), ``efficiency_ratio`` (R-933-1),
   ``fib_levels`` (R-2205-1, R-2212-1, report and target option only).
@@ -39,6 +44,8 @@ __all__ = [
     "ema",
     "fib_levels",
     "force_index",
+    "hv_ratio",
+    "ichimoku",
     "inside_day",
     "macd_hist",
     "narrow_range",
@@ -239,6 +246,40 @@ def efficiency_ratio(close: np.ndarray, n: int = 10) -> np.ndarray:
     path = c.diff().abs().rolling(n, min_periods=n).sum()
     with np.errstate(invalid="ignore", divide="ignore"):
         return (net / path.where(path > 0)).to_numpy(dtype=float)
+
+
+def hv_ratio(close: np.ndarray, short: int = 6, long: int = 100) -> np.ndarray:
+    """Historical volatility of ``short`` sessions over that of ``long``
+    (log returns, sample deviation; the annualising factor cancels)."""
+    r = pd.Series(np.log(_f(close))).diff()
+    hs = r.rolling(short, min_periods=short).std()
+    hl = r.rolling(long, min_periods=long).std()
+    return (hs / hl.where(hl > 0)).to_numpy(dtype=float)
+
+
+def ichimoku(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> dict[str, np.ndarray]:
+    """Tenkan (9), kijun (26) and the cloud (spans of 26 and 52) as seen
+    on each bar: the spans are displaced 26 bars forward, so bar ``i``
+    reads spans computed on bar ``i - 26`` (causal). ``bull`` is the close
+    over the cloud with tenkan over kijun."""
+    h, lo, c = pd.Series(_f(high)), pd.Series(_f(low)), _f(close)
+
+    def mid(n: int) -> pd.Series:
+        return (h.rolling(n, min_periods=n).max() + lo.rolling(n, min_periods=n).min()) / 2
+
+    tenkan, kijun = mid(9), mid(26)
+    span_a = ((tenkan + kijun) / 2).shift(26).to_numpy(dtype=float)
+    span_b = mid(52).shift(26).to_numpy(dtype=float)
+    top = np.fmax(span_a, span_b)
+    with np.errstate(invalid="ignore"):
+        bull = (c > top) & (tenkan.to_numpy() > kijun.to_numpy())
+    return {
+        "tenkan": tenkan.to_numpy(dtype=float),
+        "kijun": kijun.to_numpy(dtype=float),
+        "span_a": span_a,
+        "span_b": span_b,
+        "bull": bull,
+    }
 
 
 def fib_levels(a: float, b: float) -> dict[str, float]:

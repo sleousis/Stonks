@@ -22,7 +22,30 @@
 - Entry window (R-2115-1, R-4004-4, R-1765-1, R-2009-1): the initial
   breakout session or up to ``entry_window - 1`` sessions after it.
 - The stop is structural and fixed before the entry (R-639-1, R-874-1,
-  R-1848-1, R-1922-1, R-1923-1); a stop under the entry is required.
+  R-1848-1, R-1922-1, R-1923-1); a stop under the entry is required, so
+  a setup whose invalidation cannot be stated never triggers (R-2022-1).
+
+The same rules carry the playbook's general entry principles: a breakout
+is a conditional trigger on a completed daily close, not approval, and an
+extended move is never chased (R-907-1, R-1295-1, R-1307-1, R-1719-1,
+R-2923-1); a maximum acceptable fill is set before the entry and the R is
+measured from it and the first attainable target (R-1720-1, R-1722-1,
+R-960-1); volume is read against a declared mean of earlier sessions
+(R-29-4, R-1200-1, R-1984-1); a near-pivot entry in the first one or two
+breakout sessions, or a constructive retest, is the timing (R-1422-1,
+R-2075-1, R-2103-1, R-2767-1, R-3271-1, R-3369-1, R-3675-1); a correction
+or a threshold alone is never an entry without its trigger (R-1276-1,
+R-1694-1, R-3518-1); the trend gate keeps trend alignment (R-2513-1); a
+trigger is the planned structure plus price and volume confirmation
+(R-2493-1); the strong close follows the owner's threshold, not the
+book's upper quarter (R-972-1); each plan records its signal bar apart
+from its trigger bar (R-3528-1) and its label (R-905-1); entry,
+confirmation, invalidation, stop and targets are fixed in the plan before
+any order (R-1675-1, R-2469-3). The research layer (fundamentals and
+institutional flow, R-3665-1, R-3823-1) ranks candidates in the context
+modules; no setup reads it. The scan over
+the run's universe is the screener (R-3338-1); the sector priority that
+orders it is the context ranking.
 """
 
 from __future__ import annotations

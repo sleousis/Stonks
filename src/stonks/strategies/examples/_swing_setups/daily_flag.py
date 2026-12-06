@@ -1,6 +1,9 @@
 """The daily flag setup (R-158-1, R-160-1, R-161-1, R-162-1, R-163-1,
 R-1792-1), the daily close version.
 
+A thrust must span several sessions and the trigger needs volume, so an
+isolated spike with a weak close never qualifies (R-3532-1).
+
 1. The thrust (R-160-1): a rise of ``flag_thrust_min`` to
    ``flag_thrust_max`` (20% to 40%) in ``flag_thrust_bars_min`` to
    ``flag_thrust_bars_max`` (3 to 5) sessions. On the last completed
