@@ -110,6 +110,8 @@ export const TRADING_KEYS = [
   'signal_score',
   'kill_switch',
   'buys_only',
+  'strategy_stop',
+  'controls_review',
   'circuit_breaker',
   'dry_run',
   'trading_run',
@@ -277,6 +279,18 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     short:
       'A kill switch that stops new buys but lets sells and exits go out, so you can still leave positions.',
     aliases: ['Buys only', 'New buys'],
+  },
+  strategy_stop: {
+    term: 'Stop this strategy',
+    short:
+      'Stops one strategy in your portfolios: it opens nothing new there, and its exits go on.',
+    aliases: ['Stopped strategies', 'Strategy stop'],
+  },
+  controls_review: {
+    term: 'Controls review',
+    short:
+      'A quarterly check of the risk limits, the halts that tripped and the Stop trading drill, signed off by an admin.',
+    aliases: ['Stop trading drill'],
   },
   circuit_breaker: {
     term: 'Circuit breaker',

@@ -29,19 +29,19 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [DATA](data.md) | Data | 160 | 109 | 43 | 8 | 89 | 47 | 24 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 146 | 92 | 49 | 5 | 77 | 31 | 38 | 0 |
 | [LAB](lab.md) | Research lab | 161 | 118 | 37 | 6 | 102 | 24 | 35 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 187 | 129 | 48 | 10 | 96 | 44 | 47 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 100 | 36 | 21 | 0 |
-| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 108 | 44 | 20 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 101 | 41 | 37 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 187 | 129 | 48 | 10 | 99 | 42 | 46 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 105 | 33 | 19 | 0 |
+| [EXEC](exec.md) | Execution | 172 | 118 | 46 | 8 | 109 | 44 | 19 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 179 | 135 | 38 | 6 | 102 | 40 | 37 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 85 | 27 | 51 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 87 | 46 | 58 | 0 |
 | [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 105 | 48 | 39 | 0 |
 | [UX](ux.md) | Console experience | 186 | 137 | 46 | 3 | 89 | 68 | 29 | 0 |
-| [OPS](ops.md) | Operations | 140 | 79 | 54 | 7 | 74 | 27 | 39 | 0 |
+| [OPS](ops.md) | Operations | 140 | 79 | 54 | 7 | 75 | 27 | 38 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 71 | 61 | 33 | 0 |
 | [QUAL](quality.md) | Quality | 151 | 118 | 31 | 2 | 39 | 61 | 51 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 381 | 214 | 145 | 22 | 0 | 0 | 0 | 381 |
-| **Total** | | **2731** | **1851** | **763** | **117** | **1223** | **605** | **522** | **381** |
+| **Total** | | **2731** | **1851** | **763** | **117** | **1234** | **599** | **517** | **381** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

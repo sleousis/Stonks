@@ -440,6 +440,14 @@ def api_live_reconcile(ctx: RunContext) -> JobOutcome:
     return live_reconcile_action(ctx)
 
 
+@API_ACTIONS.register("controls_review")
+def api_controls_review(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import controls_review_action
+
+    return controls_review_action(ctx)
+
+
 @API_ACTIONS.register("ibkr_reauth_reminder")
 def api_ibkr_reauth_reminder(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import ibkr_reauth_reminder_action

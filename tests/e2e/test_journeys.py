@@ -504,9 +504,7 @@ def lift_halts_after(stack):
         )
 
 
-def test_kill_switch_blocks_orders_until_resumed_with_a_fresh_code(
-    browse, stack, viewport, lift_halts_after
-):
+def test_kill_switch_blocks_orders_until_resumed(browse, stack, viewport, lift_halts_after):
     v = browse(stack.admin)
     page = v.go("/ops/halts")
     v.check_page("halts")
@@ -530,22 +528,36 @@ def test_kill_switch_blocks_orders_until_resumed_with_a_fresh_code(
     run_real_tick(v, stack.next_tick_date().isoformat(), "CCC.US")
     expect(tick_result(v).locator("dd").first).to_have_text("0")
 
-    # Let the sign-in code go stale so Resume has to ask for a fresh one.
+    # Let the sign-in code go stale: only real money asks for a fresh one.
     wait_until_second_factor_is_stale(v)
+    listed = v.api("GET", "/api/halts").json()
+    rows = listed if isinstance(listed, list) else listed["items"]
+    kill = next(h for h in rows if h["kind"] == "kill" and h["scope"] == "global")
     page = v.go("/ops/halts")
     page.get_by_role("button", name=re.compile("^Resume")).first.click()
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("Resume trading?")
-    # PO-07: no real money trades here, so resuming is one tap: no typed
-    # phrase, the reason filled in. The server still asks for a fresh code.
-    expect(dialog.locator("#resume-typed")).to_have_count(0)
-    expect(dialog.locator("#resume-reason")).to_have_count(0)
-    # F138: with a stale code the code field sits inside the ticket, and the
-    # ticket sends itself at the sixth digit. No separate code dialog.
-    code = dialog.get_by_label("Code from your authenticator app")
-    expect(code).to_be_visible()
-    v.check_page("halts-resume-ticket")
-    code.fill(stack.admin.code())
+    if not kill.get("real_money"):
+        # PORT3: paper only, so resuming is one tap: no typed phrase, the
+        # reason filled in, and no fresh code even when the last one is stale.
+        expect(dialog.locator("#resume-typed")).to_have_count(0)
+        expect(dialog.locator("#resume-reason")).to_have_count(0)
+        expect(dialog.locator("#resume-code")).to_have_count(0)
+        v.check_page("halts-resume-ticket")
+        dialog.get_by_role("button", name="Resume trading").click()
+    else:
+        # A live book elsewhere on this stack: the global switch is real money,
+        # so the reason, the typed words and the code sit inside the ticket (F138).
+        expect(dialog.locator(".checks li").first).to_be_visible()
+        override = dialog.locator("#resume-override")
+        if override.count():
+            override.check()
+        dialog.locator("#resume-reason").fill("e2e drill over")
+        dialog.locator("#resume-typed").fill("RESUME TRADING")
+        code = dialog.get_by_label("Code from your authenticator app")
+        expect(code).to_be_visible()
+        v.check_page("halts-resume-ticket")
+        code.fill(stack.admin.code())
     expect(page.locator("main")).to_contain_text("Trading is not halted")
     expect(page.locator("app-session-strip .strip")).to_have_attribute("data-tone", "calm")
 

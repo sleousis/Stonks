@@ -710,9 +710,11 @@ CASES: dict[str, Case] = {
         "/api/model-versions/retrain",
         lambda i: {"strategy_ids": ["bah_active"], "confirm": True},
     ),
+    # STRAT3: swap needs a fresh second factor, so a confirmed swap reads
+    # the check and stops there; it never calls the step-up route.
     "swap_model_version": _c(
-        "POST",
-        "/api/strategies/{strategy_id}/versions/{version}/swap",
+        "GET",
+        "/api/strategies/{strategy_id}/versions/{version}/check",
         lambda i: {"strategy_id": "bah_active", "version": 1, "confirm": True},
     ),
     "reject_model_version": _c(
@@ -742,9 +744,11 @@ CASES: dict[str, Case] = {
         "/api/studio/drafts/{draft_id}/register",
         lambda i: {"draft_id": i["draft"], "confirm": True},
     ),
+    # STRAT3: enabling is a promotion; a confirmed enable reads the draft and
+    # stops there, never calling the step-up route.
     "enable_draft": _c(
-        "POST",
-        "/api/studio/drafts/{draft_id}/enable",
+        "GET",
+        "/api/studio/drafts/{draft_id}",
         lambda i: {"draft_id": i["draft"], "confirm": True},
     ),
     "disable_draft": _c(

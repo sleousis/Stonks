@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## alerts endpoints
 
@@ -128,6 +128,13 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | POST | `/api/connections/{connection_id}/link` | Link Account | `portfolio.manage` | [LinkAccountRequest](#linkaccountrequest) | [LinkResultView](#linkresultview) |
 | POST | `/api/connections/{connection_id}/sync` | Sync Connection | `portfolio.manage` |  | [SyncResultView](#syncresultview) |
 
+## controls review endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/controls-review` | Get Controls Review | `settings.read` |  | [ControlsReviewView](#controlsreviewview) |
+| POST | `/api/controls-review/sign-off` | Sign Off Controls Review | `operations.run` | [SignOffRequest](#signoffrequest) | [ControlsReviewView](#controlsreviewview) |
+
 ## demo endpoints
 
 | Method | Path | Summary | Auth | Request | Response |
@@ -182,9 +189,12 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 |--------|------|---------|------|---------|----------|
 | GET | `/api/halts` | List Halts | sign-in |  | [Page_HaltView_](#page_haltview_) |
 | POST | `/api/halts/kill` | Engage Kill Switch | `killswitch.user` | [KillSwitchRequest](#killswitchrequest) | [HaltView](#haltview) |
+| GET | `/api/halts/strategy-stops` | List Strategy Stops | sign-in |  | [Page_StrategyStopView_](#page_strategystopview_) |
+| POST | `/api/halts/strategy-stops` | Stop Strategy | `killswitch.user` | [StrategyStopRequest](#strategystoprequest) | list[[StrategyStopView](#strategystopview)] |
+| POST | `/api/halts/strategy-stops/{stop_id}/resume` | Resume Strategy | `killswitch.user` | [ClearHaltRequest](#clearhaltrequest) | [StrategyStopView](#strategystopview) |
 | GET | `/api/halts/{halt_id}` | Get Halt | sign-in |  | [HaltView](#haltview) |
 | POST | `/api/halts/{halt_id}/clear` | Clear Halt | `risk.reset` | [ClearHaltRequest](#clearhaltrequest) | [HaltView](#haltview) |
-| POST | `/api/halts/{halt_id}/resume` | Resume Kill Switch | `killswitch.resume` | [ResumeRequest](#resumerequest) | [HaltView](#haltview) |
+| POST | `/api/halts/{halt_id}/resume` | Resume Kill Switch | `killswitch.user` | [ResumeRequest](#resumerequest) | [HaltView](#haltview) |
 | GET | `/api/halts/{halt_id}/resume-checks` | Get Resume Checks | `killswitch.user` |  | [ResumeChecksView](#resumechecksview) |
 
 ## health endpoints
@@ -325,7 +335,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/strategies/{strategy_id}/versions/{version}/calibration` | Model Calibration | sign-in |  | [CalibrationView](#calibrationview) |
 | GET | `/api/strategies/{strategy_id}/versions/{version}/check` | Check Swap | sign-in |  | [SwapReportView](#swapreportview) |
 | POST | `/api/strategies/{strategy_id}/versions/{version}/reject` | Reject Version | `strategy.promote` | [VersionChangeRequest](#versionchangerequest) \| null | [ModelVersionView](#modelversionview) |
-| POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.promote` | [VersionChangeRequest](#versionchangerequest) \| null | [ModelVersionView](#modelversionview) |
+| POST | `/api/strategies/{strategy_id}/versions/{version}/swap` | Swap Version | `strategy.go_live` | [VersionChangeRequest](#versionchangerequest) \| null | [ModelVersionView](#modelversionview) |
 
 ## notifications endpoints
 
@@ -519,7 +529,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | GET | `/api/strategies/{strategy_id}` | Get Strategy | sign-in |  | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/golive` | Get Golive | sign-in |  | [GoLiveReport](#golivereport) |
 | GET | `/api/strategies/{strategy_id}/history` | Get Strategy History | sign-in |  | [Page_StatusChangeView_](#page_statuschangeview_) |
-| POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [StrategyDetail](#strategydetail) |
 | GET | `/api/strategies/{strategy_id}/tearsheet` | Get Tear Sheet | sign-in |  | [TearSheetView](#tearsheetview) |
@@ -542,7 +552,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | DELETE | `/api/studio/drafts/{draft_id}` | Delete Draft | `lab.run` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
-| POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
+| POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) \| null | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
@@ -1511,6 +1521,23 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | `status` | "pending" \| "active" \| "error" | yes |  |
 | `updated_at` | date-time | yes |  |
 
+### ControlsReviewView
+
+One quarter's controls review: what to check and whether it was signed off.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `drill_current` | boolean | yes | A kill switch drill passed within about a quarter of the quarter's end. |
+| `due` | boolean | yes |  |
+| `ends` | date | yes |  |
+| `last_drill` | [DrillLineView](#drilllineview) \| null | no |  |
+| `limits` | list[[LimitLineView](#limitlineview)] | yes |  |
+| `quarter` | string | yes | e.g. 2026-Q4 |
+| `risk_enabled` | boolean | yes |  |
+| `signed_off` | [SignOffView](#signoffview) \| null | no |  |
+| `starts` | date | yes |  |
+| `trips` | list[[TripLineView](#triplineview)] | yes |  |
+
 ### ConversationCreate
 
 | Field | Type | Required | Description |
@@ -1815,6 +1842,14 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `kind` | string | yes |  |
 | `material` | boolean | yes |  |
 | `ours` | number \| string \| null | yes |  |
+
+### DrillLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `passed` | boolean | yes |  |
+| `ran_at` | string | yes |  |
+| `ran_by` | string | yes |  |
 
 ### DuplicateSource
 
@@ -2420,6 +2455,7 @@ Results of one group of closed legs, money in the base currency.
 | `id` | integer | yes |  |
 | `kind` | "month_loss" \| "week_loss" \| "drawdown" \| "operational" \| "kill" \| "runaway" \| "broker_drift" \| "intraday_loss" | yes |  |
 | `portfolio_id` | string \| null | yes |  |
+| `real_money` | boolean | no |  |
 | `reason` | string | yes |  |
 | `scope` | "global" \| "user" \| "portfolio" | yes |  |
 | `tripped_at` | string | yes |  |
@@ -3195,6 +3231,18 @@ One recorded lab run: what was tested, why, and how it came out.
 | `status` | "ok" \| "failed" | yes |  |
 | `trial_index` | integer | yes |  |
 
+### LimitLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `default` | any | yes |  |
+| `key` | string | yes |  |
+| `label` | string | yes |  |
+| `reason` | string \| null | no |  |
+| `updated_at` | string \| null | no |  |
+| `updated_by` | string \| null | no |  |
+| `value` | any | yes |  |
+
 ### LinkAccountRequest
 
 | Field | Type | Required | Description |
@@ -3246,6 +3294,13 @@ One recorded lab run: what was tested, why, and how it came out.
 | `max_global_day_notional` | number \| null | no |  |
 | `max_order_notional` | number \| null | no |  |
 | `max_user_day_notional` | number \| null | no |  |
+
+### LivePortfolioRef
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | string | yes |  |
 
 ### LivePreviewView
 
@@ -4480,6 +4535,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_StrategyStopView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[StrategyStopView](#strategystopview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_StrategySummary_
 
 | Field | Type | Required | Description |
@@ -5621,7 +5685,7 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `confirmation` | string | yes |  |
+| `confirmation` | string | no |  |
 | `override_checks` | boolean | no |  |
 | `reason` | string | yes |  |
 
@@ -5827,6 +5891,8 @@ Type: "viewer" \| "trader" \| "admin"
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
+| `confirmation` | string \| null | no |  |
+| `reason` | string \| null | no |  |
 
 ### RunNowView
 
@@ -5879,6 +5945,7 @@ Rename, replace the spec, or both. Unset fields stay.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `action` | string | yes |  |
+| `live_portfolios` | list[[LivePortfolioRef](#liveportfolioref)] | no |  |
 | `name` | string | yes |  |
 | `next_as_of` | date \| null | yes |  |
 | `next_run_at` | date-time \| null | yes |  |
@@ -6158,6 +6225,23 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 | `post_close_price` | number \| null | yes |  |
 | `side` | string | yes |  |
 | `total_bps` | number \| null | yes |  |
+
+### SignOffRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `notes` | string | no |  |
+| `quarter` | string \| null | no | Default: the current quarter. |
+
+### SignOffView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | integer | yes |  |
+| `notes` | string | yes |  |
+| `quarter` | string | yes |  |
+| `signed_off_at` | string | yes |  |
+| `signed_off_by` | string | yes |  |
 
 ### SignalICRequest
 
@@ -6542,6 +6626,31 @@ How many registered strategies are in each lifecycle status.
 | `shadow` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### StrategyStopRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolio_id` | string \| null | no |  |
+| `reason` | string | yes |  |
+| `strategy_id` | string | yes |  |
+
+### StrategyStopView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `active` | boolean | yes |  |
+| `clear_reason` | string \| null | yes |  |
+| `cleared_at` | string \| null | yes |  |
+| `cleared_by` | string \| null | yes |  |
+| `id` | integer | yes |  |
+| `portfolio_id` | string | yes |  |
+| `real_money` | boolean | no |  |
+| `reason` | string | yes |  |
+| `stopped_at` | string | yes |  |
+| `stopped_by` | string | yes |  |
+| `strategy_id` | string | yes |  |
+| `user_id` | string | yes |  |
+
 ### StrategySummary
 
 | Field | Type | Required | Description |
@@ -6802,6 +6911,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `confirmation` | string \| null | no | Exactly 'LOOSEN THE BREAKER' when the change loosens a circuit breaker. |
 | `reason` | string | yes | Why, kept in the audit log. |
 | `value` | any | yes | The new value; null turns an optional limit off. |
 
@@ -6809,6 +6919,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `confirmation` | string \| null | no | Exactly 'LOOSEN THE BREAKER' when the reset loosens a circuit breaker. |
 | `reason` | string | yes |  |
 
 ### SystemSettingView
@@ -7290,6 +7401,17 @@ Whether a portfolio trades paper or live money, and through what.
 | `name` | string | yes |  |
 | `portfolio_id` | string | yes |  |
 | `trading` | "paper" \| "live" | yes | paper: simulated fills or a paper broker account. live: real money. |
+
+### TripLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cleared_at` | string \| null | no |  |
+| `id` | integer | yes |  |
+| `kind` | string | yes |  |
+| `scope` | string | yes |  |
+| `target` | string | yes |  |
+| `tripped_at` | string | yes |  |
 
 ### TunerInfo
 

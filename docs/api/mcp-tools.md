@@ -2552,7 +2552,9 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 Promote a registered draft's strategy to active so production ticks rank
 and trade it. Same go-live gate as promote_strategy (override=true needs a
 reason of at least 20 characters). Without confirm=true returns a preview
-(survival results, warnings) and changes nothing.
+(survival results, warnings) and changes nothing. Enabling needs a fresh
+second factor (STRAT3), which an MCP token never has: with confirm=true
+this tool refuses and points at the web app.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 
@@ -2676,7 +2678,9 @@ Promote a strategy to active so production ticks rank and trade it.
 Needs a passing go-live check, or override=true with a reason of at
 least 20 characters; the change is audited. Without confirm=true
 returns a preview (current status, survival results, warnings) and
-changes nothing.
+changes nothing. Promoting can start real money, so it needs a fresh
+second factor (STRAT3), which an MCP token never has: with
+confirm=true this tool refuses and points at the web app.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 
@@ -2940,7 +2944,9 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 Make a candidate version live, so the next tick trades it. Needs a
 passing swap check, or override=true with a reason of at least 20
 characters, and the change is audited. Without confirm=true returns
-the swap check as a preview and changes nothing.
+the swap check as a preview and changes nothing. The swap itself
+needs a fresh second factor (STRAT3), which an MCP token never has:
+with confirm=true this tool refuses and points at the web app.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 

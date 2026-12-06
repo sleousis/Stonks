@@ -24,6 +24,8 @@ const KILL = {
   tripped_by: 'usr_1',
   tripped_at: '2026-10-09T14:00:00Z',
   active: true,
+  // Real money: a paper resume asks no code and no typed words (PORT3).
+  real_money: true,
 } as HaltView;
 
 describe('StripHaltActions', () => {
@@ -88,6 +90,16 @@ describe('StripHaltActions', () => {
       checks: [],
     });
     await settle(fixture);
+    // A live ticket: the reason and the typed words come before the code.
+    for (const [sel, text] of [
+      ['#resume-reason', 'Broker back'],
+      ['#resume-typed', 'RESUME TRADING'],
+    ]) {
+      const input = el.querySelector<HTMLInputElement>(`app-resume-sheet ${sel}`)!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
     return { fixture, el };
   }
 
@@ -107,7 +119,7 @@ describe('StripHaltActions', () => {
 
     const post = await nextRequest(http, '/api/halts/5/resume', 'POST');
     expect(ensure).toHaveBeenCalledWith('Resume trading');
-    expect(post.request.body).toEqual({ confirmation: 'RESUME TRADING', reason: 'Resumed by me.' });
+    expect(post.request.body).toEqual({ confirmation: 'RESUME TRADING', reason: 'Broker back' });
     post.flush({ ...KILL, active: false });
     await settle(fixture);
     http.expectNone('/api/halts/5/resume');
@@ -193,8 +205,8 @@ describe('StripHaltActions clearing a breaker', () => {
     expect(ticket.classList).toContain('live');
     expect(ticket.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
     expect(ticket.textContent).toContain('Down 8% from the high');
-    // No code step and no typed words for a clear: a reason is enough.
-    expect(el.querySelector('#resume-code')).toBeNull();
+    // No typed words for a clear; real money asks a fresh code on the ticket (PORT4).
+    expect(el.querySelector('#resume-code')).not.toBeNull();
     expect(el.querySelector('#resume-typed')).toBeNull();
     const submit = el.querySelector<HTMLButtonElement>('app-resume-sheet button[type="submit"]')!;
     expect(submit.textContent).toContain('Clear halt');
@@ -205,7 +217,12 @@ describe('StripHaltActions clearing a breaker', () => {
     reason.value = 'Checked the account';
     reason.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    submit.click();
+    expect(submit.disabled).toBe(true);
+    const code = el.querySelector<HTMLInputElement>('#resume-code')!;
+    code.value = '123456';
+    code.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/auth/mfa/verify', 'POST')).flush({});
     for (let i = 0; i < 3; i++) {
       await tick();
       fixture.detectChanges();

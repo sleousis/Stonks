@@ -20,7 +20,6 @@ import { ToastService } from '../../core/notify/toast.service';
 import { jobLabel } from '../../core/schedule/job-labels';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { realMoneyBooks } from '../orders/tick-confirm';
 import { SettingsDraft } from './settings-draft';
 
 /** A field's value as the input holds it: text for numbers and lists, a flag for switches. */
@@ -57,8 +56,21 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
 
 /** The switch that turns every risk check on or off: its own guarded row (F7). */
 export const MASTER_KEY = 'production.risk.enabled';
-/** What an admin types to turn every risk check off. */
-export const MASTER_OFF_PHRASE = 'TURN OFF RISK LIMITS';
+/** What an admin types to loosen a circuit breaker (ACCT8); the server checks it. */
+export const LOOSEN_PHRASE = 'LOOSEN THE BREAKER';
+const BREAKER_PREFIX = 'production.risk.rules.circuit_breaker.';
+
+/**
+ * A circuit breaker value that lets more through: a loss limit raised or
+ * turned off (empty), or the cooldown dropped. The server applies the same
+ * rule and refuses the change without the typed words.
+ */
+export function loosensBreaker(key: string, before: unknown, after: unknown): boolean {
+  if (!key.startsWith(BREAKER_PREFIX) || before === after) return false;
+  if (typeof before === 'string' || typeof after === 'string') return after === 'none';
+  if (before === null || before === undefined) return false;
+  return after === null || after === undefined || Number(after) > Number(before);
+}
 
 /** Settings edited as rows of two percents ("After a drop of 10%, buy at 50% size"), F81. */
 export const PAIR_KEYS: ReadonlySet<string> = new Set([
@@ -341,21 +353,18 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                 </p>
                 <p class="master-help">
                   @if (m.value === true) {
-                    Every risk check below runs before each order, for every portfolio.
+                    Every risk check below runs before each order, for every portfolio. Only the
+                    config file or the shell can turn them off, never this page.
                   } @else {
                     Off: no risk check runs, so orders go out without the limits below.
                   }
                 </p>
               </div>
-              <button
-                type="button"
-                class="btn"
-                [class.btn-danger]="m.value === true"
-                [disabled]="saving()"
-                (click)="toggleMaster(m)"
-              >
-                {{ m.value === true ? 'Turn off risk limits…' : 'Turn risk limits on…' }}
-              </button>
+              @if (m.value !== true) {
+                <button type="button" class="btn" [disabled]="saving()" (click)="toggleMaster(m)">
+                  Turn risk limits on…
+                </button>
+              }
             </div>
           }
           @for (g of groups(); track g.id) {
@@ -1010,57 +1019,36 @@ export class SystemSettings {
   }
 
   /**
-   * The master switch (F7): turning it off is red, names the real-money
-   * portfolios, needs the typed words, the reason and a fresh code, and is
-   * sent on its own, never with the other edits.
+   * The master switch (F7): this page only turns the risk limits back on.
+   * Turning them off is for the config file or the shell (ACCT8); the server
+   * refuses it from here. Turning on needs the reason and a fresh code.
    */
   async toggleMaster(m: SystemSettingView): Promise<void> {
-    if (this.saving()) return;
-    const turnOff = m.value === true;
+    if (this.saving() || m.value === true) return;
     this.submitted.set(true);
     if (this.reasonError()) {
       this.formError.set('Say why in the reason field below, then try again.');
       return;
     }
-    // Real-money portfolios, named in the confirm (F7). Unknown when the broker cannot be read.
-    const live = await this.api.broker().then(realMoneyBooks, () => null);
-    const money =
-      live === null
-        ? 'Portfolios that trade real money would trade with no limits.'
-        : live === 0
-          ? 'No portfolio trades real money right now.'
-          : live === 1
-            ? '1 portfolio trades real money and would trade with no limits.'
-            : `${live} portfolios trade real money and would trade with no limits.`;
-    const ok = await this.confirm.confirm(
-      turnOff
-        ? {
-            title: 'Turn off every risk limit?',
-            message: `Every risk check stops for every portfolio, from the next trading run: largest holding, loss limits, the breaker and the rest. ${money} Your authenticator code is asked for next.`,
-            confirmLabel: 'Turn off risk limits',
-            tone: 'danger',
-            typedConfirmation: MASTER_OFF_PHRASE,
-          }
-        : {
-            title: 'Turn the risk limits back on?',
-            message:
-              'Every risk check runs again for every portfolio, from the next trading run. Your authenticator code is asked for next.',
-            confirmLabel: 'Turn risk limits on',
-          },
-    );
+    const ok = await this.confirm.confirm({
+      title: 'Turn the risk limits back on?',
+      message:
+        'Every risk check runs again for every portfolio, from the next trading run. Your authenticator code is asked for next.',
+      confirmLabel: 'Turn risk limits on',
+    });
     if (!ok) return;
     this.saving.set(true);
-    if (!(await this.stepUp.ensure(turnOff ? 'Turn off risk limits' : 'Turn on risk limits'))) {
+    if (!(await this.stepUp.ensure('Turn on risk limits'))) {
       this.saving.set(false);
       return;
     }
     this.formError.set(null);
     try {
       this.keepSaved(
-        await this.api.changeSetting(m.key, { value: !turnOff, reason: this.reason().trim() }),
+        await this.api.changeSetting(m.key, { value: true, reason: this.reason().trim() }),
       );
       this.submitted.set(false);
-      this.toasts.success(turnOff ? 'Risk limits are off.' : 'Risk limits are on again.');
+      this.toasts.success('Risk limits are on again.');
     } catch (err) {
       this.formError.set(
         keyError(err, m.key) ?? (err instanceof Error ? err.message : String(err)),
@@ -1068,6 +1056,22 @@ export class SystemSettings {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /**
+   * Loosening a circuit breaker asks for the typed words first (ACCT8). Every
+   * admin gets an alert when it is saved. True when nothing loosens or the
+   * words were typed.
+   */
+  private async confirmLoosening(labels: readonly string[]): Promise<boolean> {
+    if (!labels.length) return true;
+    return this.confirm.confirm({
+      title: 'Loosen the circuit breaker?',
+      message: `${labels.join(', ')}: more loss is allowed before new buys stop, for every portfolio. Every admin gets an alert.`,
+      confirmLabel: 'Loosen the breaker',
+      tone: 'danger',
+      typedConfirmation: LOOSEN_PHRASE,
+    });
   }
 
   protected readonly ago = (iso: string) => `${formatAgo(iso)} (${formatDateTime(iso)})`;
@@ -1110,9 +1114,18 @@ export class SystemSettings {
     }
     const keys = Object.keys(values);
     if (!keys.length) return;
-    // Busy from here: a second Save during the code check sends nothing twice.
+    const current = new Map(this.items().map((i) => [i.key, i]));
+    const looser = keys.filter((k) => loosensBreaker(k, current.get(k)?.value, values[k]));
+    const labels = looser.map((k) => {
+      const item = current.get(k);
+      return item ? settingLabel(item) : k;
+    });
+    // Busy from here: a second Save during the checks sends nothing twice.
     this.saving.set(true);
-    if (!(await this.stepUp.ensure('Change system settings'))) {
+    if (
+      !(await this.confirmLoosening(labels)) ||
+      !(await this.stepUp.ensure('Change system settings'))
+    ) {
       this.saving.set(false);
       return;
     }
@@ -1123,7 +1136,10 @@ export class SystemSettings {
     try {
       for (const key of keys) {
         try {
-          this.keepSaved(await this.api.changeSetting(key, { value: values[key], reason }));
+          const confirmation = looser.includes(key) ? { confirmation: LOOSEN_PHRASE } : {};
+          this.keepSaved(
+            await this.api.changeSetting(key, { value: values[key], reason, ...confirmation }),
+          );
           done += 1;
         } catch (err) {
           const message = keyError(err, key);
@@ -1154,14 +1170,23 @@ export class SystemSettings {
       this.formError.set('Say why in the reason field, then try again.');
       return;
     }
+    const looser = loosensBreaker(f.key, f.value, f.default);
     this.saving.set(true);
-    if (!(await this.stepUp.ensure('Change system settings'))) {
+    if (
+      !(await this.confirmLoosening(looser ? [settingLabel(f)] : [])) ||
+      !(await this.stepUp.ensure('Change system settings'))
+    ) {
       this.saving.set(false);
       return;
     }
     this.formError.set(null);
     try {
-      this.keepSaved(await this.api.resetSetting(f.key, { reason: this.reason().trim() }));
+      this.keepSaved(
+        await this.api.resetSetting(f.key, {
+          reason: this.reason().trim(),
+          ...(looser ? { confirmation: LOOSEN_PHRASE } : {}),
+        }),
+      );
       this.submitted.set(false);
       this.toasts.success(`${settingLabel(f)} uses the default again.`);
     } catch (err) {

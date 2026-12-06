@@ -2406,6 +2406,52 @@ export type ConnectionView = {
 };
 
 /**
+ * ControlsReviewView
+ *
+ * One quarter's controls review: what to check and whether it was signed off.
+ */
+export type ControlsReviewView = {
+    /**
+     * Drill Current
+     *
+     * A kill switch drill passed within about a quarter of the quarter's end.
+     */
+    drill_current: boolean;
+    /**
+     * Due
+     */
+    due: boolean;
+    /**
+     * Ends
+     */
+    ends: string;
+    last_drill?: DrillLineView | null;
+    /**
+     * Limits
+     */
+    limits: Array<LimitLineView>;
+    /**
+     * Quarter
+     *
+     * e.g. 2026-Q4
+     */
+    quarter: string;
+    /**
+     * Risk Enabled
+     */
+    risk_enabled: boolean;
+    signed_off?: SignOffView | null;
+    /**
+     * Starts
+     */
+    starts: string;
+    /**
+     * Trips
+     */
+    trips: Array<TripLineView>;
+};
+
+/**
  * ConversationCreate
  */
 export type ConversationCreate = {
@@ -3266,6 +3312,24 @@ export type DriftItemView = {
      * Ours
      */
     ours: number | string | null;
+};
+
+/**
+ * DrillLineView
+ */
+export type DrillLineView = {
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Ran By
+     */
+    ran_by: string;
 };
 
 /**
@@ -4904,6 +4968,10 @@ export type HaltView = {
      * Portfolio Id
      */
     portfolio_id: string | null;
+    /**
+     * Real Money
+     */
+    real_money?: boolean;
     /**
      * Reason
      */
@@ -7244,6 +7312,40 @@ export type LedgerTrialView = {
 };
 
 /**
+ * LimitLineView
+ */
+export type LimitLineView = {
+    /**
+     * Default
+     */
+    default: unknown;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+    /**
+     * Updated By
+     */
+    updated_by?: string | null;
+    /**
+     * Value
+     */
+    value: unknown;
+};
+
+/**
  * LinkAccountRequest
  */
 export type LinkAccountRequest = {
@@ -7365,6 +7467,20 @@ export type LiveNotionalCapsSettings = {
      * Max User Day Notional
      */
     max_user_day_notional?: number | null;
+};
+
+/**
+ * LivePortfolioRef
+ */
+export type LivePortfolioRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -10598,6 +10714,28 @@ export type PageStatusChangeView = {
 };
 
 /**
+ * Page[StrategyStopView]
+ */
+export type PageStrategyStopView = {
+    /**
+     * Items
+     */
+    items: Array<StrategyStopView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[StrategySummary]
  */
 export type PageStrategySummary = {
@@ -13789,7 +13927,7 @@ export type ResumeRequest = {
     /**
      * Confirmation
      */
-    confirmation: string;
+    confirmation?: string;
     /**
      * Override Checks
      */
@@ -14288,6 +14426,14 @@ export type RunNowRequest = {
      * As Of
      */
     as_of?: string | null;
+    /**
+     * Confirmation
+     */
+    confirmation?: string | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 /**
@@ -14394,6 +14540,10 @@ export type ScheduledJobView = {
      * Action
      */
     action: string;
+    /**
+     * Live Portfolios
+     */
+    live_portfolios?: Array<LivePortfolioRef>;
     /**
      * Name
      */
@@ -15168,6 +15318,48 @@ export type ShortfallView = {
      * Total Bps
      */
     total_bps: number | null;
+};
+
+/**
+ * SignOffRequest
+ */
+export type SignOffRequest = {
+    /**
+     * Notes
+     */
+    notes?: string;
+    /**
+     * Quarter
+     *
+     * Default: the current quarter.
+     */
+    quarter?: string | null;
+};
+
+/**
+ * SignOffView
+ */
+export type SignOffView = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Notes
+     */
+    notes: string;
+    /**
+     * Quarter
+     */
+    quarter: string;
+    /**
+     * Signed Off At
+     */
+    signed_off_at: string;
+    /**
+     * Signed Off By
+     */
+    signed_off_by: string;
 };
 
 /**
@@ -16225,6 +16417,78 @@ export type StrategyStatusCounts = {
 };
 
 /**
+ * StrategyStopRequest
+ */
+export type StrategyStopRequest = {
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+};
+
+/**
+ * StrategyStopView
+ */
+export type StrategyStopView = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Clear Reason
+     */
+    clear_reason: string | null;
+    /**
+     * Cleared At
+     */
+    cleared_at: string | null;
+    /**
+     * Cleared By
+     */
+    cleared_by: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Real Money
+     */
+    real_money?: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Stopped At
+     */
+    stopped_at: string;
+    /**
+     * Stopped By
+     */
+    stopped_by: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * StrategySummary
  */
 export type StrategySummary = {
@@ -16974,6 +17238,12 @@ export type SystemChecklistView = {
  */
 export type SystemSettingChange = {
     /**
+     * Confirmation
+     *
+     * Exactly 'LOOSEN THE BREAKER' when the change loosens a circuit breaker.
+     */
+    confirmation?: string | null;
+    /**
      * Reason
      *
      * Why, kept in the audit log.
@@ -16991,6 +17261,12 @@ export type SystemSettingChange = {
  * SystemSettingReset
  */
 export type SystemSettingReset = {
+    /**
+     * Confirmation
+     *
+     * Exactly 'LOOSEN THE BREAKER' when the reset loosens a circuit breaker.
+     */
+    confirmation?: string | null;
     /**
      * Reason
      */
@@ -18436,6 +18712,36 @@ export type TradingModeView = {
      * paper: simulated fills or a paper broker account. live: real money.
      */
     trading: 'paper' | 'live';
+};
+
+/**
+ * TripLineView
+ */
+export type TripLineView = {
+    /**
+     * Cleared At
+     */
+    cleared_at?: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Tripped At
+     */
+    tripped_at: string;
 };
 
 /**
@@ -22552,6 +22858,95 @@ export type SyncConnectionResponses = {
 
 export type SyncConnectionResponse = SyncConnectionResponses[keyof SyncConnectionResponses];
 
+export type GetControlsReviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Quarter
+         *
+         * default: this quarter
+         */
+        quarter?: string | null;
+    };
+    url: '/api/controls-review';
+};
+
+export type GetControlsReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetControlsReviewError = GetControlsReviewErrors[keyof GetControlsReviewErrors];
+
+export type GetControlsReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ControlsReviewView;
+};
+
+export type GetControlsReviewResponse = GetControlsReviewResponses[keyof GetControlsReviewResponses];
+
+export type SignOffControlsReviewData = {
+    body: SignOffRequest;
+    path?: never;
+    query?: never;
+    url: '/api/controls-review/sign-off';
+};
+
+export type SignOffControlsReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignOffControlsReviewError = SignOffControlsReviewErrors[keyof SignOffControlsReviewErrors];
+
+export type SignOffControlsReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ControlsReviewView;
+};
+
+export type SignOffControlsReviewResponse = SignOffControlsReviewResponses[keyof SignOffControlsReviewResponses];
+
 export type ListTradeDecisionsData = {
     body?: never;
     path?: never;
@@ -23511,6 +23906,153 @@ export type EngageKillSwitchResponses = {
 };
 
 export type EngageKillSwitchResponse = EngageKillSwitchResponses[keyof EngageKillSwitchResponses];
+
+export type ListStrategyStopsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Include Cleared
+         *
+         * also resumed stops
+         */
+        include_cleared?: boolean;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/halts/strategy-stops';
+};
+
+export type ListStrategyStopsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListStrategyStopsError = ListStrategyStopsErrors[keyof ListStrategyStopsErrors];
+
+export type ListStrategyStopsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageStrategyStopView;
+};
+
+export type ListStrategyStopsResponse = ListStrategyStopsResponses[keyof ListStrategyStopsResponses];
+
+export type StopStrategyData = {
+    body: StrategyStopRequest;
+    path?: never;
+    query?: never;
+    url: '/api/halts/strategy-stops';
+};
+
+export type StopStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopStrategyError = StopStrategyErrors[keyof StopStrategyErrors];
+
+export type StopStrategyResponses = {
+    /**
+     * Response Stopstrategy
+     *
+     * Successful Response
+     */
+    201: Array<StrategyStopView>;
+};
+
+export type StopStrategyResponse = StopStrategyResponses[keyof StopStrategyResponses];
+
+export type ResumeStrategyData = {
+    body: ClearHaltRequest;
+    path: {
+        /**
+         * Stop Id
+         */
+        stop_id: number;
+    };
+    query?: never;
+    url: '/api/halts/strategy-stops/{stop_id}/resume';
+};
+
+export type ResumeStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResumeStrategyError = ResumeStrategyErrors[keyof ResumeStrategyErrors];
+
+export type ResumeStrategyResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyStopView;
+};
+
+export type ResumeStrategyResponse = ResumeStrategyResponses[keyof ResumeStrategyResponses];
 
 export type GetHaltData = {
     body?: never;

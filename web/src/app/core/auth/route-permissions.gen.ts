@@ -21,6 +21,7 @@ export type RoutePermission =
   | 'risk.reset'
   | 'settings.manage'
   | 'settings.read'
+  | 'strategy.go_live'
   | 'strategy.promote'
   | 'strategy.trial'
   | 'tokens.manage'
@@ -51,6 +52,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/backups/jobs/{job_id}/result': 'operations.run',
   'GET /api/backups/restores/{job_id}/result': 'operations.run',
   'GET /api/brokers/gateways': 'data.read',
+  'GET /api/controls-review': 'settings.read',
   'GET /api/decisions': 'data.read',
   'GET /api/exports/lab-trials': 'lab.run',
   'GET /api/halts/{halt_id}/resume-checks': 'killswitch.user',
@@ -110,13 +112,16 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/connections/{connection_id}/sync': 'portfolio.manage',
   'POST /api/connections/keys': 'connection.manage',
   'POST /api/connections/portal': 'connection.manage',
+  'POST /api/controls-review/sign-off': 'operations.run',
   'POST /api/demo': 'data.read',
   'POST /api/factors/check': 'data.read',
   'POST /api/factors/tearsheets': 'lab.run',
   'POST /api/factors/values': 'data.read',
   'POST /api/halts/{halt_id}/clear': 'risk.reset',
-  'POST /api/halts/{halt_id}/resume': 'killswitch.resume',
+  'POST /api/halts/{halt_id}/resume': 'killswitch.user',
   'POST /api/halts/kill': 'killswitch.user',
+  'POST /api/halts/strategy-stops': 'killswitch.user',
+  'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',
   'POST /api/health/run': 'operations.run',
   'POST /api/ingest/backfill/pause': 'operations.run',
@@ -173,15 +178,15 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports': 'portfolio.manage',
   'POST /api/statement-imports/{import_id}/undo': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
-  'POST /api/strategies/{strategy_id}/promote': 'strategy.promote',
+  'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/shadow': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/versions/{version}/reject': 'strategy.promote',
-  'POST /api/strategies/{strategy_id}/versions/{version}/swap': 'strategy.promote',
+  'POST /api/strategies/{strategy_id}/versions/{version}/swap': 'strategy.go_live',
   'POST /api/studio/drafts': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/backtests': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/disable': 'strategy.promote',
-  'POST /api/studio/drafts/{draft_id}/enable': 'strategy.promote',
+  'POST /api/studio/drafts/{draft_id}/enable': 'strategy.go_live',
   'POST /api/studio/drafts/{draft_id}/lab-runs': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/register': 'strategy.trial',
   'POST /api/studio/drafts/{draft_id}/validate': 'lab.run',

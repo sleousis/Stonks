@@ -1,0 +1,155 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+
+import type { StrategyStopView, SubscriptionView } from '../../api/models';
+import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
+import { StepUpService } from '../../core/auth/step-up.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { TRADER } from '../../../testing/auth-fixtures';
+import { nextRequest, page, tick } from '../../../testing/http';
+import { book } from '../../../testing/portfolio-fixtures';
+import { StrategyStopsPanel, stoppableStrategies } from './strategy-stops-panel';
+
+function follow(over: Partial<SubscriptionView>): SubscriptionView {
+  return {
+    id: 'sub_1',
+    strategy_id: 'momentum',
+    strategy_name: 'Momentum',
+    strategy_status: 'active',
+    portfolio_id: 'pf_paper',
+    mode: 'paper',
+    enabled: true,
+    ...over,
+  } as SubscriptionView;
+}
+
+const STOP = {
+  id: 4,
+  portfolio_id: 'pf_live',
+  strategy_id: 'momentum',
+  user_id: 'usr_t',
+  reason: 'Odd fills',
+  stopped_by: 'usr_t',
+  stopped_at: '2026-12-06T09:00:00Z',
+  cleared_at: null,
+  cleared_by: null,
+  clear_reason: null,
+  active: true,
+  real_money: true,
+} as StrategyStopView;
+
+describe('stoppableStrategies', () => {
+  it('keeps enabled follows that place orders, one row per strategy', () => {
+    const rows = stoppableStrategies([
+      follow({}),
+      follow({ id: 's2', portfolio_id: 'pf_live' }),
+      follow({ id: 's3', strategy_id: 'alerts', strategy_name: 'Alerts', mode: 'notify' }),
+      follow({ id: 's4', strategy_id: 'off', strategy_name: 'Off', enabled: false }),
+    ]);
+    expect(rows).toEqual([
+      { id: 'momentum', name: 'Momentum', portfolios: ['pf_paper', 'pf_live'] },
+    ]);
+  });
+});
+
+describe('StrategyStopsPanel', () => {
+  let fixture: ComponentFixture<StrategyStopsPanel>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+  let confirm: ReturnType<typeof vi.fn>;
+  let confirmWithReason: ReturnType<typeof vi.fn>;
+  let ensure: ReturnType<typeof vi.fn>;
+
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+  }
+
+  beforeEach(async () => {
+    confirm = vi.fn().mockResolvedValue(true);
+    confirmWithReason = vi.fn().mockResolvedValue('Fills look fine');
+    ensure = vi.fn().mockResolvedValue(true);
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideApi(),
+        provideHttpClientTesting(),
+        { provide: ConfirmService, useValue: { confirm, confirmWithReason } },
+        { provide: StepUpService, useValue: { ensure } },
+        {
+          provide: PortfolioContextService,
+          useValue: {
+            options: signal([
+              book({ id: 'pf_paper', name: 'Paper book' }),
+              book({ id: 'pf_live', name: 'Live book', trading: 'live' }),
+            ]),
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const signingIn = TestBed.inject(SessionService).load();
+    (await nextRequest(http, '/api/auth/me')).flush(TRADER);
+    await signingIn;
+    fixture = TestBed.createComponent(StrategyStopsPanel);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/halts/strategy-stops')).flush(page([STOP]));
+    (await nextRequest(http, '/api/subscriptions')).flush(
+      page([follow({}), follow({ id: 's2', portfolio_id: 'pf_live' })]),
+    );
+    await settle();
+  });
+
+  afterEach(() => http.verify());
+
+  it('lists a stop by names, never ids, with the LIVE stamp', () => {
+    const list = el.querySelector('[aria-label="Stopped strategies"]')!;
+    expect(list.textContent).toContain('Momentum');
+    expect(list.textContent).toContain('Live book');
+    expect(list.textContent).not.toContain('pf_live');
+    expect(list.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+  });
+
+  it('stops a strategy in one portfolio after a reason and a confirm (PORT5)', async () => {
+    const where = el.querySelector<HTMLSelectElement>('#stop-where')!;
+    where.value = 'pf_paper';
+    where.dispatchEvent(new Event('change'));
+    const reason = el.querySelector<HTMLInputElement>('#stop-reason')!;
+    reason.value = 'Odd fills';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLFormElement>('.stop-form')!.dispatchEvent(new Event('submit'));
+    const post = await nextRequest(http, '/api/halts/strategy-stops', 'POST');
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ tone: 'danger' }));
+    expect(post.request.body).toEqual({
+      strategy_id: 'momentum',
+      reason: 'Odd fills',
+      portfolio_id: 'pf_paper',
+    });
+    post.flush([]);
+    (await nextRequest(http, '/api/halts/strategy-stops')).flush(page([STOP]));
+    await settle();
+  });
+
+  it('sends nothing without a reason', async () => {
+    el.querySelector<HTMLFormElement>('.stop-form')!.dispatchEvent(new Event('submit'));
+    await settle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(el.querySelector('#stop-reason')?.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('resumes a real-money stop only after a fresh code', async () => {
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!.click();
+    const post = await nextRequest(http, '/api/halts/strategy-stops/4/resume', 'POST');
+    expect(ensure).toHaveBeenCalled();
+    expect(post.request.body).toEqual({ reason: 'Fills look fine' });
+    post.flush({ ...STOP, active: false });
+    (await nextRequest(http, '/api/halts/strategy-stops')).flush(page([]));
+    await settle();
+  });
+});

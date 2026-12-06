@@ -536,6 +536,21 @@ def ibkr_reauth_reminder_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {"sent": sent})
 
 
+@register_action("controls_review")
+def controls_review_action(ctx: RunContext) -> JobOutcome:
+    """Remind the admins of the quarter's controls review, once per quarter
+    while it is not signed off (owner decision PORT8). Nothing blocks."""
+    from stonks.production.controls_review import quarter_of, send_reminder
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        sent = send_reminder(state, ctx.now.date())
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
+
+
 @register_action("live_submit")
 def live_submit_action(ctx: RunContext) -> JobOutcome:
     """Send the approved order tickets due now (roadmap 19.8). It reads the

@@ -29,6 +29,8 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HALT_KIND_LABEL, HALT_STOPS_LABEL, haltAction } from './halt-labels';
 import { ResumeSheet } from './resume-sheet';
+import { ControlsReviewCard } from './controls-review-card';
+import { StrategyStopsPanel } from './strategy-stops-panel';
 
 type KillScope = KillSwitchRequest['scope'];
 
@@ -111,6 +113,8 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
     HelpTip,
     UpdatedAgo,
     ResumeSheet,
+    StrategyStopsPanel,
+    ControlsReviewCard,
   ],
   templateUrl: './halts.page.html',
   styleUrl: './halts.page.scss',
@@ -286,7 +290,7 @@ export class HaltsPage {
 
   async resume(h: HaltView): Promise<void> {
     const sheet = this.resumeSheet();
-    const live = this.liveFor(h.scope, h.portfolio_id);
+    const live = h.real_money || this.liveFor(h.scope, h.portfolio_id);
     const opened = sheet.open({
       live,
       lines: [
@@ -308,7 +312,7 @@ export class HaltsPage {
     if (answer === null) return;
     this.busyId.set(h.id);
     try {
-      // The code comes first, paper or real money: the server always wants one.
+      // Real money: the code comes first. Paper resumes with the reason only.
       if (!(await this.resumer.resume([h], answer))) return;
       this.toasts.success('Resumed trading.');
       await this.reload();
@@ -323,7 +327,7 @@ export class HaltsPage {
     // The same ticket as a resume (F8): LIVE stamp and brass when real money trades again.
     const body = await this.resumeSheet().open({
       action: 'clear',
-      live: this.liveFor(h.scope, h.portfolio_id),
+      live: h.real_money || this.liveFor(h.scope, h.portfolio_id),
       lines: [
         { label: 'Scope', value: this.scopeText(h) },
         { label: 'Halt', value: HALT_KIND_LABEL[h.kind] },
