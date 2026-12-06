@@ -1222,7 +1222,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Promote a registered draft's strategy to active so production ticks rank\nand trade it. Same go-live gate as promote_strategy (override=true needs a\nreason of at least 20 characters). Without confirm=true returns a preview\n(survival results, warnings) and changes nothing.",
+      "description": "Promote a registered draft's strategy to active so production ticks rank\nand trade it. Same go-live gate as promote_strategy (override=true needs a\nreason of at least 20 characters). Without confirm=true returns a preview\n(survival results, warnings) and changes nothing. Enabling needs a fresh\nsecond factor (STRAT3), which an MCP token never has: with confirm=true\nthis tool refuses and points at the web app.",
       "input_schema": {
         "properties": {
           "confirm": {
@@ -2720,6 +2720,22 @@
         "type": "object"
       },
       "name": "get_model_version_history",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Your use today against your limits: lab runs, data credits,\nalerts, assistant messages, data exports, portfolios and strategy\nfollows. A null limit means\nnone.",
+      "input_schema": {
+        "properties": {},
+        "title": "get_my_quotasArguments",
+        "type": "object"
+      },
+      "name": "get_my_quotas",
       "needs_confirm": false
     },
     {
@@ -5895,6 +5911,55 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Admins: the accounts people made by signing up, with when they\nsigned up, whether their email is confirmed and whether they wait\nfor approval. Needs users.read.",
+      "input_schema": {
+        "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "pending: only accounts waiting for an admin",
+            "title": "Approval"
+          },
+          "limit": {
+            "default": 100,
+            "description": "page size",
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "rows to skip",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "title": "list_signupsArguments",
+        "type": "object"
+      },
+      "name": "list_signups",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Market-data sources an ingest can name, which is the default, and whether each is configured.",
       "input_schema": {
         "properties": {},
@@ -6843,7 +6908,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Promote a strategy to active so production ticks rank and trade it.\nNeeds a passing go-live check, or override=true with a reason of at\nleast 20 characters; the change is audited. Without confirm=true\nreturns a preview (current status, survival results, warnings) and\nchanges nothing.",
+      "description": "Promote a strategy to active so production ticks rank and trade it.\nNeeds a passing go-live check, or override=true with a reason of at\nleast 20 characters; the change is audited. Without confirm=true\nreturns a preview (current status, survival results, warnings) and\nchanges nothing. Promoting can start real money, so it needs a fresh\nsecond factor (STRAT3), which an MCP token never has: with\nconfirm=true this tool refuses and points at the web app.",
       "input_schema": {
         "properties": {
           "confirm": {
@@ -9795,7 +9860,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Make a candidate version live, so the next tick trades it. Needs a\npassing swap check, or override=true with a reason of at least 20\ncharacters, and the change is audited. Without confirm=true returns\nthe swap check as a preview and changes nothing.",
+      "description": "Make a candidate version live, so the next tick trades it. Needs a\npassing swap check, or override=true with a reason of at least 20\ncharacters, and the change is audited. Without confirm=true returns\nthe swap check as a preview and changes nothing. The swap itself\nneeds a fresh second factor (STRAT3), which an MCP token never has:\nwith confirm=true this tool refuses and points at the web app.",
       "input_schema": {
         "properties": {
           "confirm": {

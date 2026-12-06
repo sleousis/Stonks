@@ -213,3 +213,16 @@ Enforced: today CLAUDE.md's working rules. `statsmodels`, `arch` and `cvxpy` get
 **P48. Tests come first and are hermetic, and every invariant gets a property test.**
 Why: invariants such as cost monotonicity, cash never going negative and rules never adding exposure should be checked for all inputs, not for three examples (Slatkin).
 Enforced: TDD with `FakeDataSource`. Hypothesis property tests (`tests/property/`, BL-49) cover `orders_from_targets` (cash-safe, idempotent, split at zero), the ledger (cash plus marked positions equals equity, a fill moves equity by its cost), fills (inside the order and the bar, participation cap), costs (never negative, always adverse, impact grows with size), the risk rules and the price adjustment. They run derandomized in CI. Pyright runs over `src/` in CI, and `core/` and `execution/` are checked in strict mode with no baseline allowed (`tools/pyright_gate.py`).
+
+**P49. The app never crashes and never stalls on slow work.**
+Why: on 2026-12-06 the owner's app took 12 minutes to start and its backfill page hung for up to 9 minutes. Startup read 671,107 backfill units before it served, each status poll read the whole 117 MB state file again, and each bar write listed a folder of 327,000 series (474 s cold on a busy disk).
+Rules:
+- Startup does no heavy or lock-prone work before it serves. Background blocks (the backfill, the scheduler, Telegram) start their own threads and do their recovery there.
+- Every read that can be slow is time-bounded. It serves the last known value with its age, and says it is being refreshed.
+- One refresh at a time, so requests never pile up threads behind a stalled read.
+- Lock waits are bounded (`BUSY_TIMEOUT_SECONDS`) and a slow state query is logged with its text and thread.
+- No write transaction spans slow file I/O such as bar writes or folder listings.
+- Hot queries read an index, never a whole large table. Writes never list a large folder.
+- A failing block (backfill, lab, notify) is contained, and the health page says what is degraded.
+- Every stall or crash fix ships with a test that simulates the stall.
+Enforced: `app/last_known.py` (bounded reads, one refresh), `BackfillJobService.start_hosted` (no store read at startup), `SqliteState` slow-query log, state migration 065 (backfill indexes), `ParquetBarStore._check_case` (no folder listing per write). Tests: `tests/unit/test_last_known.py`, `tests/unit/test_state_slow_query.py`, `tests/unit/test_backfill_state.py`, `tests/unit/test_bar_store_parquet.py` and `tests/integration/app/test_backfill_job.py` (startup and status with the state reads blocked).

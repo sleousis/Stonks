@@ -13,6 +13,7 @@ import {
   KEEP_CURRENT,
   SystemSettings,
   keyError,
+  loosensBreaker,
   kindOf,
   parseRaw,
   settingLabel,
@@ -125,6 +126,18 @@ const ITEMS = [
   JOB,
   OFFSET,
 ];
+
+describe('loosensBreaker', () => {
+  it('flags a breaker limit raised, turned off or its cooldown dropped', () => {
+    const k = 'production.risk.rules.circuit_breaker.';
+    expect(loosensBreaker(`${k}max_month_loss`, 0.05, 0.1)).toBe(true);
+    expect(loosensBreaker(`${k}max_month_loss`, 0.05, null)).toBe(true);
+    expect(loosensBreaker(`${k}max_month_loss`, 0.1, 0.05)).toBe(false);
+    expect(loosensBreaker(`${k}max_month_loss`, null, 0.05)).toBe(false);
+    expect(loosensBreaker(`${k}cooldown`, 'rest_of_month', 'none')).toBe(true);
+    expect(loosensBreaker('production.risk.max_weight_per_ticker', 0.1, 0.5)).toBe(false);
+  });
+});
 
 describe('system settings values', () => {
   it('reads how to edit a setting from its value, default and choices', () => {
@@ -312,41 +325,56 @@ describe('SystemSettings', () => {
     await settle();
   });
 
-  it('keeps the risk limits switch apart, behind typed words and a fresh code (F7)', async () => {
+  it('never offers to turn the risk limits off: only TOML or the shell can (ACCT8)', async () => {
     await render();
     expect(el.querySelector(`input[id="set-${ENABLED.key}"]`)).toBeNull();
     const master = el.querySelector('.master')!;
     expect(master.textContent).toContain('On');
+    expect(master.textContent).toContain('config file or the shell');
+    expect(master.querySelector('button')).toBeNull();
+  });
+
+  it('turns the risk limits back on behind a reason and a fresh code (F7)', async () => {
+    await render(ITEMS.map((i) => (i.key === ENABLED.key ? { ...ENABLED, value: false } : i)));
     const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
-    const off = [...master.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Turn off risk limits'),
-    )!;
-    expect(off.classList).toContain('btn-danger');
-    // A reason first.
-    off.click();
+    const on = el.querySelector<HTMLButtonElement>('.master button')!;
+    expect(on.textContent).toContain('Turn risk limits on');
+    on.click();
     await settle();
-    expect(confirm).not.toHaveBeenCalled();
-    type(el.querySelector<HTMLInputElement>('#ops-settings-reason')!, 'Broker migration');
-    off.click();
-    (await nextRequest(http, '/api/brokers')).flush({
-      kind: 'simulated',
-      paper: true,
-      real_money_books: 2,
-    });
+    expect(confirm).not.toHaveBeenCalled(); // a reason first
+    type(el.querySelector<HTMLInputElement>('#ops-settings-reason')!, 'Back to normal');
+    on.click();
     await settle();
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tone: 'danger',
-        typedConfirmation: 'TURN OFF RISK LIMITS',
-        message: expect.stringContaining('2 portfolios trade real money'),
-      }),
-    );
+    expect(confirm).toHaveBeenCalled();
     expect(ensure).toHaveBeenCalled();
     const put = await nextRequest(http, `/api/settings/system/${ENABLED.key}`, 'PUT');
-    expect(put.request.body).toEqual({ value: false, reason: 'Broker migration' });
-    put.flush({ ...ENABLED, value: false });
+    expect(put.request.body).toEqual({ value: true, reason: 'Back to normal' });
+    put.flush({ ...ENABLED, value: true });
     await settle();
-    expect(el.querySelector('.master')?.textContent).toContain('Off');
+    expect(el.querySelector('.master')?.textContent).toContain('On');
+  });
+
+  it('asks for the typed words before loosening the breaker (ACCT8)', async () => {
+    await render();
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const select = el.querySelector<HTMLSelectElement>(`[id="set-${COOLDOWN.key}"]`)!;
+    select.value = 'none';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    type(el.querySelector<HTMLInputElement>('#ops-settings-reason')!, 'Too many trips');
+    saveButton().click();
+    await settle();
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ typedConfirmation: 'LOOSEN THE BREAKER', tone: 'danger' }),
+    );
+    const put = await nextRequest(http, `/api/settings/system/${COOLDOWN.key}`, 'PUT');
+    expect(put.request.body).toEqual({
+      value: 'none',
+      reason: 'Too many trips',
+      confirmation: 'LOOSEN THE BREAKER',
+    });
+    put.flush({ ...COOLDOWN, value: 'none' });
+    await settle();
   });
 
   it('marks the settings as unsaved for the leave guard (F91)', async () => {
@@ -489,5 +517,90 @@ describe('SystemSettings', () => {
     post.flush({ ...MODEL_BOOKS, overridden: false, updated_at: null });
     await settle();
     expect(el.textContent).not.toContain('Use the default');
+  });
+
+  describe('sign-up and quotas (open sign-up)', () => {
+    const MODE = item({
+      key: 'accounts.signup.mode',
+      group: 'accounts' as SystemSettingView['group'],
+      label: 'Sign-up',
+      help: 'open: anyone may create an account.',
+      value: 'open',
+      default: 'open',
+      choices: ['open', 'approval', 'closed'],
+    });
+    const LAB = item({
+      key: 'accounts.quotas.lab_jobs_per_day',
+      group: 'accounts' as SystemSettingView['group'],
+      label: 'Lab runs a day',
+      value: 20,
+      default: 20,
+    });
+
+    async function renderAccounts(emailAvailable: boolean): Promise<void> {
+      TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(SystemSettings);
+      el = fixture.nativeElement;
+      fixture.detectChanges();
+      (await nextRequest(http, '/api/settings/system')).flush({ items: [MODE, LAB] });
+      await settle();
+      (await nextRequest(http, '/api/auth/signup')).flush({
+        mode: 'open',
+        email_available: emailAvailable,
+        captcha: { provider: 'none', site_key: '' },
+        versions: { terms: 1, privacy: 1, risk: 1 },
+        password: { min: 12, max: 256 },
+      });
+      await settle();
+    }
+
+    it('shows its own group with the modes in words', async () => {
+      await renderAccounts(true);
+      const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
+      expect(titles).toContain('Sign-up and quotas');
+      const options = [...input('accounts.signup.mode').querySelectorAll('option')].map((o) =>
+        o.textContent?.trim(),
+      );
+      expect(options).toEqual([
+        'Open: anyone can create an account',
+        'Approval: an admin approves each account',
+        'Closed: only admins add people',
+      ]);
+      expect(el.querySelector('.email-warning')).toBeNull();
+    });
+
+    it('says which mode is in force when the setting is unset (Owner S5)', async () => {
+      TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(SystemSettings);
+      el = fixture.nativeElement;
+      fixture.detectChanges();
+      (await nextRequest(http, '/api/settings/system')).flush({
+        items: [{ ...MODE, value: null, default: null }, LAB],
+      });
+      await settle();
+      (await nextRequest(http, '/api/auth/signup')).flush({
+        mode: 'approval',
+        email_available: true,
+        captcha: { provider: 'none', site_key: '' },
+        versions: { terms: 1, privacy: 1, risk: 1 },
+        password: { min: 12, max: 256 },
+      });
+      await settle();
+      expect(el.querySelector('.mode-note')?.textContent).toContain('Sign-up is Approval now');
+    });
+
+    it('shows no mode note when the setting is in force', async () => {
+      await renderAccounts(true);
+      expect(el.querySelector('.mode-note')).toBeNull();
+    });
+
+    it('warns when sign-up is open but the server cannot send email', async () => {
+      await renderAccounts(false);
+      expect(el.querySelector('.email-warning')?.textContent).toContain(
+        'This server cannot send email',
+      );
+    });
   });
 });

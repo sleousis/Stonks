@@ -1491,7 +1491,7 @@ def users_list() -> None:
     )
     people = _users_call(lambda: svc.list_users(cli))
     table = Table(title="Users")
-    for col in ("id", "email", "name", "role", "status", "2FA"):
+    for col in ("id", "email", "name", "role", "status", "2FA", "real money"):
         table.add_column(col)
     for info in people:
         u = info.user
@@ -1502,8 +1502,132 @@ def users_list() -> None:
             u.role.value,
             u.status,
             "yes" if info.mfa_enrolled else "no",
+            "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+
+
+@users_app.command("real-money")
+def users_real_money(
+    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    grant: bool = typer.Option(
+        ..., "--grant/--revoke", help="allow real money for this person, or take it back"
+    ),
+    reason: str = typer.Option(..., "--reason", help="why (kept in the audit log)"),
+) -> None:
+    """Allow or take back real money for one person (REQ-ACCT-REG-20). The
+    person still needs a confirmed email, an authenticator and the accepted
+    terms. Taking it back pauses their approve and auto follows."""
+    from stonks.accounts import NotFound, UserRepository
+    from stonks.accounts.real_money import real_money_status, set_real_money_grant
+    from stonks.accounts.users import normalize_email
+    from stonks.app.errors import NotFoundError
+
+    settings = _settings()
+
+    def run() -> Any:
+        with SqliteState(settings.state.path) as state:
+            try:
+                user = UserRepository(state).get_by_email(normalize_email(email))
+            except NotFound:
+                raise NotFoundError("no user with that email") from None
+            set_real_money_grant(state, user.id, grant, actor="service:cli", reason=reason)
+            return real_money_status(state, user.id, settings.accounts.signup.versions)
+
+    status = _users_call(run)
+    console.print(f"real money {'allowed' if status.granted else 'not allowed'} for {email}")
+    for blocker in status.blockers:
+        console.print(f"  still missing: {blocker}")
+
+
+def _signup_service(settings: Settings) -> Any:
+    from contextlib import contextmanager
+    from pathlib import Path
+
+    from stonks.signup.mailer import mailer_from_env
+    from stonks.signup.service import SignupService
+
+    @contextmanager
+    def state_factory():
+        with SqliteState(settings.state.path) as state:
+            yield state
+
+    return SignupService(
+        state_factory,
+        auth=_auth_service(settings),
+        settings=lambda: settings.accounts.signup,
+        mailer=mailer_from_env(),
+        data_dir=lambda: Path(settings.state.path).parent,
+    )
+
+
+@users_app.command("signups")
+def users_signups(
+    pending: bool = typer.Option(False, "--pending", help="only accounts waiting for approval"),
+) -> None:
+    """Accounts made by sign-up, waiting ones first, then newest."""
+    from stonks.accounts import DEFAULT_OWNER_ID, Role
+    from stonks.auth import Principal
+    from stonks.auth.principal import ROLE_SCOPES
+
+    svc = _signup_service(_settings())
+    cli = Principal.create(
+        user_id=DEFAULT_OWNER_ID,
+        kind="human",
+        role=Role.ADMIN,
+        scopes=ROLE_SCOPES[Role.ADMIN],
+        mfa_fresh=False,
+        via="cli",
+    )
+    rows = _users_call(lambda: svc.list_signups(cli, pending_only=pending))
+    if not rows:
+        console.print("No new sign-ups. New accounts show here.")
+        return
+    table = Table(title="New sign-ups")
+    for col in ("id", "email", "name", "role", "created", "email confirmed", "approval", "status"):
+        table.add_column(col)
+    for row in rows:
+        u = row.user
+        table.add_row(
+            u.id,
+            u.email or "-",
+            u.display_name,
+            u.role.value,
+            u.created_at,
+            u.email_verified_at or "no",
+            u.approval or "-",
+            "deleted" if u.deleted else u.status,
+        )
+    console.print(table)
+
+
+@users_app.command("approve")
+def users_approve(
+    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+) -> None:
+    """Approve an account that waits for an admin. They get an email when
+    this server can send one."""
+    svc = _signup_service(_settings())
+    user = _users_call(lambda: svc.approve_from_shell(email))
+    console.print(f"{user.id} is approved and can sign in")
+
+
+@users_app.command("delete")
+def users_delete(
+    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    yes: bool = typer.Option(False, "--yes", help="confirm: this can't be undone"),
+) -> None:
+    """Delete an account. One that never signed in and still waits is
+    removed; any other is disabled first (``stonks users disable``) and then
+    has its personal data erased (the row stays without it; orders, fills,
+    the feed and the audit log stay without a name). Refused for the last
+    admin and for live portfolios."""
+    if not yes:
+        console.print("[red]error:[/red] deleting an account can't be undone; add --yes")
+        raise typer.Exit(1)
+    svc = _signup_service(_settings())
+    result = _users_call(lambda: svc.delete_from_shell(email))
+    console.print(f"account {result}")
 
 
 # ---- lab --------------------------------------------------------------------
@@ -2414,8 +2538,8 @@ def halts_resume(
         False, "--override-checks", help="resume although a resume check failed (audited)"
     ),
 ) -> None:
-    """Turn a kill switch off. Shows the resume checks, then asks you to
-    type RESUME TRADING."""
+    """Turn a kill switch off. Shows the resume checks; when the switch covers
+    a book that trades real money, asks you to type RESUME TRADING."""
     from stonks.app.halts import RESUME_PHRASE, ResumeRequest
 
     context, service = _halt_service()
@@ -2428,7 +2552,11 @@ def halts_resume(
     if not checks.passed and not override_checks:
         console.print("[red]resume checks failed[/red]: fix them or pass --override-checks")
         raise typer.Exit(code=1)
-    typed = typer.prompt(f"Type {RESUME_PHRASE} to resume trading")
+    # PORT3: only a switch over a book that trades real money asks the typed
+    # words; a paper-only resume needs the reason alone.
+    typed = ""
+    if _halt_call(lambda: service.get(who, halt_id)).real_money:
+        typed = typer.prompt(f"Type {RESUME_PHRASE} to resume real-money trading")
     body = ResumeRequest(confirmation=typed, reason=reason, override_checks=override_checks)
     view = _halt_call(lambda: service.resume_kill(who, halt_id, body))
     console.print(f"[green]trading resumed[/green]: halt #{view.id} cleared")

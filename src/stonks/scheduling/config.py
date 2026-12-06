@@ -75,7 +75,8 @@ class JobConfig(BaseModel):
     #: A registered job action (``ingest_prices``, ``tick``, ``health``,
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
-    #: ``model_retrain``, ``lab_verify``, ``backfill_topup``).
+    #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
+    #: ``account_cleanup``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -125,7 +126,9 @@ def default_jobs() -> list[JobConfig]:
     ``algo_slices`` (every 5 minutes) sends the due child slices of TWAP and
     VWAP parents at a broker that does not run them, and skips while no
     parent is working. ``backfill_topup`` (03:30 UTC, off by default) tops
-    up the backfilled lake through the API's lake writer."""
+    up the backfilled lake through the API's lake writer.
+    ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
+    quarterly controls review once per quarter until it is signed off."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -209,6 +212,13 @@ def default_jobs() -> list[JobConfig]:
             action="broker_health",
             trigger=IntervalTriggerConfig(every_minutes=5),
             catch_up="none",
+        ),
+        # Open sign-up: purge unconfirmed accounts, expire data exports,
+        # prune rate-limit rows and spent links (docs/signup.md).
+        JobConfig(
+            name="account_cleanup",
+            action="account_cleanup",
+            trigger=DailyTriggerConfig(at=time(4, 30)),
         ),
         # Roadmap 22.6: candidates only, a swap stays a governed human action.
         JobConfig(
@@ -347,6 +357,14 @@ def default_jobs() -> list[JobConfig]:
             name="engine_stop",
             action="engine_stop",
             trigger=SessionTriggerConfig(offset_minutes=10),
+        ),
+        # The quarterly controls review (PORT8): a reminder to the admins each
+        # Monday morning until the quarter is signed off, sent once per quarter.
+        JobConfig(
+            name="controls_review",
+            action="controls_review",
+            trigger=DailyTriggerConfig(at=time(8, 0), weekdays=[0]),
+            catch_up="none",
         ),
         # The finished EODHD backfill's lake kept current: yesterday's bars
         # for every stored ticker by one bulk call per exchange, through the

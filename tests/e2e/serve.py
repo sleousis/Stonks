@@ -2,7 +2,9 @@
 canned one (:mod:`tests.e2e.fake_market`), so no request can reach a vendor,
 the assistant's model swapped for :mod:`tests.e2e.fake_assistant`, and,
 when ``STONKS_E2E_TELEGRAM_LOG`` is set, Telegram swapped for a file
-(:mod:`tests.e2e.fake_telegram`).
+(:mod:`tests.e2e.fake_telegram`). With ``STONKS_E2E_MAIL`` set, account
+emails (confirm, reset) count as available and stay queued in
+``account_emails`` for the journeys to read: no SMTP server is ever asked.
 
 Started by :func:`tests.e2e.stack.start_server` with the stack root as the
 working directory (``config/default.toml`` is read from there) and
@@ -60,10 +62,38 @@ def _install_fake_telegram() -> None:
     bot.HttpTelegramApi = fake  # type: ignore[assignment,misc]
 
 
+MAIL_ENV = "STONKS_E2E_MAIL"
+#: Links in queued emails point here; the journeys open the token themselves.
+#: HTTPS, as behind ``tailscale serve``: sign-up is Open only with HTTPS and
+#: working email (Owner S5).
+MAIL_BASE_URL = "https://stonks.e2e.test"
+
+
+def _install_fake_mailer() -> None:
+    """Account emails as on a server with SMTP: sign-up asks to confirm the
+    address. Nothing delivers them (no email channel is configured), so each
+    stays sealed in ``account_emails`` until a journey reads its link."""
+    if not os.environ.get(MAIL_ENV):
+        return
+    import stonks.app.services as services
+    import stonks.signup.mailer as mailer
+
+    def fake() -> mailer.QueuedMailer:
+        return mailer.QueuedMailer(
+            smtp_configured=lambda: True,
+            base_url=lambda: MAIL_BASE_URL,
+            box=mailer.env_box,
+        )
+
+    mailer.mailer_from_env = fake  # type: ignore[assignment]
+    services.mailer_from_env = fake  # type: ignore[assignment]
+
+
 def main(argv: list[str] | None = None) -> None:
     _install_canned_source()
     _install_fake_assistant()
     _install_fake_telegram()
+    _install_fake_mailer()
     from stonks.cli import app
 
     app(["serve", *(argv if argv is not None else sys.argv[1:])])

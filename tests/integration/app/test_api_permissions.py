@@ -31,6 +31,12 @@ PUBLIC_UNSAFE = {
     ("POST", "/api/auth/mfa/enrol"),
     ("POST", "/api/auth/mfa/enrol/confirm"),
     ("POST", "/api/auth/mfa/verify"),
+    # Open sign-up: no principal exists yet (docs/design/open-signup.md 8.5).
+    ("POST", "/api/auth/signup"),
+    ("POST", "/api/auth/signup/verify"),
+    ("POST", "/api/auth/signup/resend"),
+    ("POST", "/api/auth/password/forgot"),
+    ("POST", "/api/auth/password/reset"),
 }
 
 
@@ -89,8 +95,10 @@ def test_every_unsafe_route_declares_a_permission(app):
 
 def test_openapi_lists_the_permission_per_route(app):
     paths = app.openapi()["paths"]
+    # STRAT3: promoting needs the go-live permission, which asks a fresh
+    # second factor.
     assert paths["/api/strategies/{strategy_id}/promote"]["post"]["x-permission"] == (
-        "strategy.promote"
+        "strategy.go_live"
     )
     assert paths["/api/ticks"]["post"]["x-permission"] == "operations.run"
     # AS-15: a backup is an operation.

@@ -8,7 +8,7 @@ An end-to-end multi-asset research and trading system: ingest data into a lake, 
 
 Asset classes (closed set in `core.types.AssetClass`): `equity`, `crypto`, `commodity`, `bond`. Equities are the default and have the richest metadata (statements, dividends, insiders, analysts, ...). Other classes use the same `bars` time series plus small profile tables.
 
-Read first: `docs/architecture.md` (the system), `docs/principles.md` (the research and risk rules every change must respect), `docs/operations.md`, `docs/backfill.md`, `docs/deploy.md`, `docs/roadmap.md`, `docs/design/accounts-and-modes.md`, `docs/design/intraday.md`, `docs/strategies/README.md`.
+Read first: `docs/architecture.md` (the system), `docs/principles.md` (the research and risk rules every change must respect), `docs/operations.md`, `docs/backfill.md`, `docs/deploy.md`, `docs/roadmap.md`, `docs/design/accounts-and-modes.md`, `docs/design/intraday.md`, `docs/strategies/README.md`, `docs/requirements/README.md` (the numbered requirements; a PR that changes behaviour updates its rows and `uv run python -m tools.requirements_check` must pass).
 
 ## Commands
 
@@ -85,7 +85,7 @@ uv run stonks tick [--dry-run] [--as-of YYYY-MM-DD] [--tickers AAPL.US,MSFT.US]
 uv run stonks health [--notify]   # also opens or clears the global operational halt
 uv run stonks halts list [--all]
 uv run stonks halts kill --scope global|user|portfolio [--portfolio ID] [--buys-only] --reason "..."
-uv run stonks halts resume ID --reason "..."   # asks you to type RESUME TRADING
+uv run stonks halts resume ID --reason "..."   # asks you to type RESUME TRADING when it covers real money
 uv run stonks halts clear ID --reason "..."    # circuit-breaker or operational halt
 uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod]   # broker vs ledger drift
 uv run stonks halts drill [--json-out F --portfolio ID --no-record]   # kill switch dry run: scratch state, simulated broker, run recorded for the stage gates
@@ -127,6 +127,8 @@ uv run stonks starter install|list   # three simple strategies On trial and a sm
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
 uv run stonks users create --email E --name N [--role viewer|trader|admin]
 uv run stonks users set-role|disable|enable|reset-2fa --email E   # reset-2fa: sole-admin lockout
+uv run stonks users real-money --email E --grant|--revoke --reason "..."   # per-person real-money grant (REQ-ACCT-REG-20)
+uv run stonks users signups [--pending] | approve --email E | delete --email E --yes   # open sign-up (docs/signup.md)
 
 # Operator entry points
 uv run python -m stonks.notify vapid-keygen|test --user EMAIL|deliver
@@ -177,7 +179,7 @@ Migrations live in `src/stonks/store/migrations_duckdb/` (the lake) and `src/sto
 - **Upserts never erase.** Statement upserts use `COALESCE(EXCLUDED.col, table.col)`, so a NULL never overwrites a stored value but a real restated value does. A fund holdings upsert replaces a whole `(fund, as_of, source)` list and marks missing holdings `removed`.
 - **Bars.** `bars (ticker, timestamp, interval, ...)` holds every interval. `prices` is a read-only view of `interval='1d'`. Bars sit behind the `BarStore` seam: the DuckDB table or hive-partitioned Parquet under `<lake dir>/bars`, recorded in `lake_settings.bars_backend`.
 - **Instruments.** `instruments` (renamed from `tickers`) carries `asset_class` and the domain identifiers. The EODHD ticker (`AAPL.US`) is one access key among many.
-- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events` and `assistant_tool_audit` are never updated in place.
+- **Append-only state.** `status_changes`, `audit_log`, `order_tickets`, `live_stage_changes` (a trigger refuses an unlogged stage write), `model_version_events`, `option_events`, `assistant_tool_audit` and `controls_reviews` are never updated in place. `risk_halts` and `strategy_stops` allow one update, the clear (who, when, why), and refuse every delete.
 - **Backfill crash guard.** State migration 063 adds `backfill_units.in_flight_at` (set while a unit's rows are written) and `crashes`. A unit left in flight by a native crash is written alone next time, and failed after two crashes; `stonks ingest backfill retry` resets it.
 - **Error columns.** `jobs.error` and `lab_runs.error` hold a plain sentence for everyone. `*.error_detail` holds the raw error and is returned to admins only.
 

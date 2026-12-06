@@ -48,8 +48,11 @@ from stonks.production.monitor_settings import RiskMonitorSettings
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
+from stonks.quotas.settings import QuotaSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
+from stonks.signup.settings import SignupSettings
+from stonks.status_board.settings import StatusBoardConfig
 from stonks.store.audit import AuditTolerances
 from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
@@ -306,6 +309,12 @@ class HealthConfig(BaseModel):
     # Lab worker jobs queued longer than this with no live worker are
     # unhealthy (roadmap 14.9). Never trips the operational halt.
     stuck_lab_queue_minutes: int = Field(default=30, ge=1)
+    # P49: a running lab job with no progress for this long is listed as
+    # degraded on the health report. Never trips the operational halt.
+    stalled_lab_job_minutes: int = Field(default=30, ge=1)
+    # P49: slow state queries (see store/state.py) in this window are listed
+    # as degraded on the health report.
+    slow_query_window_minutes: int = Field(default=15, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -559,6 +568,16 @@ class AuthConfig(BaseModel):
     totp_issuer: str = "Stonks"
 
 
+class AccountsConfig(BaseModel):
+    """``[accounts]``: open sign-up (``[accounts.signup]``) and per-person
+    quotas (``[accounts.quotas]``). See docs/signup.md."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    signup: SignupSettings = Field(default_factory=SignupSettings)
+    quotas: QuotaSettings = Field(default_factory=QuotaSettings)
+
+
 class McpConfig(BaseModel):
     """MCP server (``stonks mcp``): a client of the running REST API, never
     of the lake. The bearer token comes from ``STONKS_API_TOKEN`` only."""
@@ -669,6 +688,8 @@ class Settings(BaseSettings):
     notify: NotifyConfig = NotifyConfig()
     api: ApiConfig = Field(default_factory=ApiConfig)
     auth: AuthConfig = AuthConfig()
+    # ``[accounts]``: open sign-up and per-person quotas (docs/signup.md).
+    accounts: AccountsConfig = Field(default_factory=AccountsConfig)
     backtest: BacktestSettings = BacktestSettings()
     lab: LabSettings = LabSettings()
     audit: AuditConfig = AuditConfig()
@@ -697,6 +718,9 @@ class Settings(BaseSettings):
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
+    # ``[status_board]``: the component health behind
+    # ``GET /api/status/components``, read by the status page outside the app.
+    status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -714,6 +738,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "ALPACA_API_KEY",
     "ALPACA_SECRET_KEY",
     "STONKS_IBKR_FLEX_TOKEN",
+    "STONKS_CAPTCHA_SECRET",
 )
 
 

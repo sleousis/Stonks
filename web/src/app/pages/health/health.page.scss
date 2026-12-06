@@ -256,3 +256,12 @@
   font-weight: var(--weight-regular);
   overflow-wrap: anywhere;
 }
+
+// Slow or offline blocks (P49): under the verdict, before the checks.
+.degraded-section {
+  margin-bottom: var(--space-6);
+}
+
+.degraded-list .row-meta {
+  white-space: normal;
+}

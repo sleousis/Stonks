@@ -68,6 +68,8 @@ export const ALLOW = {
   'src/app/shell/nav-items.ts': ['kill-switch'],
   // Admins only: the start command an operator copies when the scheduler is stopped (F93).
   'src/app/pages/ops/schedule.page.ts': ['cli'],
+  // Admins only: the drill command an operator copies for the controls review (PORT8).
+  'src/app/pages/ops/controls-review-card.ts': ['cli'],
   'src/app/shell/shell-commands.ts': ['kill-switch'],
 };
 

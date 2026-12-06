@@ -1,0 +1,323 @@
+"""Open sign-up over HTTP: the public routes, the sign-in gate codes,
+consent enforcement on unsafe requests, paper trading for viewers, the
+admin approval routes and the person's own account routes."""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import UTC, datetime
+
+import pyotp
+import pytest
+from fastapi.testclient import TestClient
+
+from stonks.accounts import Role
+from stonks.api import create_app
+from stonks.app.context import AppContext
+from stonks.app.services import Services
+from stonks.auth import AuthService, AuthSettings
+from stonks.connections.ratelimit import reset_limiters
+from stonks.security import KeyRing, SecretBox, generate_key
+from stonks.signup.service import SignupService
+from stonks.signup.settings import SignupSettings
+from stonks.store.state import SqliteState
+from tests.fakes.signup import FakeCaptcha, FakeMailer
+from tests.integration.app.test_api import REMOTE
+from tests.integration.auth.helpers import FAST_HASHER, PASSWORD, add_user
+
+BASE = "https://testserver"
+VERSIONS = {"terms": 1, "privacy": 1, "risk": 1}
+
+
+@pytest.fixture(autouse=True)
+def _limits():
+    reset_limiters()
+    yield
+    reset_limiters()
+
+
+@pytest.fixture
+def cfg():
+    return SignupSettings()
+
+
+@pytest.fixture
+def mailer():
+    return FakeMailer()
+
+
+@pytest.fixture
+def consent():
+    """The legal versions the server asks for (empty: none due)."""
+    return {}
+
+
+@pytest.fixture
+def auth(settings, seeded, consent) -> AuthService:
+    @contextmanager
+    def factory():
+        with SqliteState(settings.state.path) as state:
+            yield state
+
+    return AuthService(
+        factory,
+        settings=AuthSettings(),
+        hasher=FAST_HASHER,
+        box=SecretBox(KeyRing.parse(f"k1:{generate_key()}")),
+        legacy_token=lambda: None,
+        clock=lambda: datetime.now(UTC),
+        consent_versions=lambda: consent,
+    )
+
+
+@pytest.fixture
+def app(settings, seeded, fake_source, auth, cfg, mailer):
+    settings.api.allowed_hosts = ["testserver"]
+    svc = Services.create(AppContext(settings, source_factory=lambda: fake_source))
+    application = create_app(settings, services=svc)
+    application.state.auth = auth
+
+    @contextmanager
+    def factory():
+        with SqliteState(settings.state.path) as state:
+            yield state
+
+    application.state.signup = SignupService(
+        factory,
+        auth=auth,
+        settings=lambda: cfg,
+        mailer=mailer,
+        captcha=lambda s: FakeCaptcha(),
+        publish=lambda state, event: None,
+    )
+    return application
+
+
+@pytest.fixture
+def client(app):
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        yield c
+
+
+def _body(email="new@example.com", **kw):
+    return {
+        "email": email,
+        "display_name": "New Person",
+        "password": PASSWORD,
+        "accept_terms": True,
+        "accept_risk": True,
+    } | kw
+
+
+def _sign_in(client: TestClient, email: str) -> dict[str, str]:
+    resp = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+    assert resp.status_code == 200, resp.text
+    csrf = {"X-CSRF-Token": resp.json()["csrf_token"]}
+    secret = client.post("/api/auth/mfa/enrol", headers=csrf).json()["secret"]
+    done = client.post(
+        "/api/auth/mfa/enrol/confirm", json={"code": pyotp.TOTP(secret).now()}, headers=csrf
+    )
+    assert done.status_code == 200, done.text
+    return {"X-CSRF-Token": done.json()["csrf_token"]}
+
+
+# ---- public routes -----------------------------------------------------------------
+
+
+def test_the_public_config_needs_no_sign_in(client):
+    resp = client.get("/api/auth/signup")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["mode"] == "open" and body["email_available"] is True
+    assert body["captcha"] == {"provider": "none", "site_key": ""}
+    assert body["versions"] == VERSIONS and body["password"]["min"] == 12
+    legal = client.get("/api/auth/legal/terms").json()
+    assert legal["kind"] == "terms" and legal["version"] == 1 and legal["text"]
+
+
+def test_sign_up_confirm_then_sign_in(client, mailer):
+    resp = client.post("/api/auth/signup", json=_body())
+    assert resp.status_code == 202 and resp.json() == {"status": "check_email"}
+    blocked = client.post(
+        "/api/auth/login", json={"email": "new@example.com", "password": PASSWORD}
+    )
+    assert blocked.status_code == 403 and blocked.json()["code"] == "email_unverified"
+
+    token = mailer.last("verify").token()
+    ok = client.post("/api/auth/signup/verify", json={"token": token})
+    assert ok.status_code == 200 and ok.json() == {"status": "verified"}
+    again = client.post("/api/auth/signup/verify", json={"token": token})
+    assert again.status_code == 400 and again.json()["code"] == "link_used"
+    _sign_in(client, "new@example.com")
+
+
+def test_a_known_address_gets_the_same_answer(client, settings):
+    add_user(settings.state.path, "known@example.com")
+    resp = client.post("/api/auth/signup", json=_body("known@example.com"))
+    assert resp.status_code == 202 and resp.json() == {"status": "check_email"}
+
+
+def test_field_errors_carry_codes(client):
+    resp = client.post("/api/auth/signup", json=_body(password="short"))
+    assert resp.status_code == 422
+    assert resp.json()["errors"][0] == {
+        "field": "password",
+        "code": "password_too_short",
+        "message": resp.json()["errors"][0]["message"],
+    }
+
+
+def test_closed_sign_up_is_403(client, cfg):
+    cfg.mode = "closed"
+    resp = client.post("/api/auth/signup", json=_body())
+    assert resp.status_code == 403 and resp.json()["code"] == "signup_closed"
+
+
+def test_resend_and_forgot_always_answer_202(client):
+    for path in ("/api/auth/signup/resend", "/api/auth/password/forgot"):
+        resp = client.post(path, json={"email": "nobody@example.com"})
+        assert resp.status_code == 202 and resp.json() == {"accepted": True}
+
+
+def test_reset_by_link(client, settings, mailer):
+    add_user(settings.state.path, "r@example.com")
+    client.post("/api/auth/password/forgot", json={"email": "r@example.com"})
+    token = mailer.last("reset").token()
+    resp = client.post(
+        "/api/auth/password/reset", json={"token": token, "password": "a whole new passphrase"}
+    )
+    assert resp.status_code == 204
+    old = client.post("/api/auth/login", json={"email": "r@example.com", "password": PASSWORD})
+    assert old.status_code == 401
+
+
+# ---- consent ---------------------------------------------------------------------------
+
+
+def test_unsafe_requests_wait_for_consent(client, settings, consent):
+    consent.update(VERSIONS)
+    add_user(settings.state.path, "c@example.com", Role.TRADER)
+    csrf = _sign_in(client, "c@example.com")
+    me = client.get("/api/auth/consents")
+    assert me.status_code == 200 and all(c["due"] for c in me.json())
+    refused = client.post("/api/portfolios", json={"name": "Mine"}, headers=csrf)
+    assert refused.status_code == 403 and refused.json()["code"] == "consent_required"
+    ok = client.post(
+        "/api/auth/consents", json={"kinds": ["terms", "privacy", "risk"]}, headers=csrf
+    )
+    assert ok.status_code == 200 and not any(c["due"] for c in ok.json())
+    made = client.post("/api/portfolios", json={"name": "Mine"}, headers=csrf)
+    assert made.status_code == 201, made.text
+
+
+# ---- paper trading for viewers ----------------------------------------------------------
+
+
+def test_a_viewer_opens_a_paper_portfolio(client, settings):
+    add_user(settings.state.path, "v@example.com", Role.VIEWER)
+    csrf = _sign_in(client, "v@example.com")
+    made = client.post("/api/portfolios", json={"name": "Practice"}, headers=csrf)
+    assert made.status_code == 201, made.text
+
+
+# ---- admin and own account ----------------------------------------------------------------
+
+
+def test_admin_sees_and_approves_a_waiting_account(client, settings, mailer):
+    mailer.works = False
+    resp = client.post("/api/auth/signup", json=_body("wait@example.com"))
+    assert resp.json() == {"status": "awaiting_approval"}
+    add_user(settings.state.path, "boss@example.com", Role.ADMIN)
+    csrf = _sign_in(client, "boss@example.com")
+    assert client.get("/api/auth/signups/pending").json() == {"count": 1}
+    rows = client.get("/api/auth/users", params={"origin": "self"}).json()["items"]
+    (row,) = rows
+    assert row["approval"] == "pending" and row["origin"] == "self"
+    done = client.post(f"/api/auth/users/{row['id']}/approve", headers=csrf)
+    assert done.status_code == 200, done.text
+    assert done.json()["approval"] == "approved"
+    assert client.get("/api/auth/signups/pending").json() == {"count": 0}
+
+
+def test_my_quotas_and_deletion_check(client, settings):
+    add_user(settings.state.path, "q@example.com", Role.TRADER)
+    _sign_in(client, "q@example.com")
+    quotas = {q["kind"]: q for q in client.get("/api/account/quotas").json()}
+    # Owner S6: no per-person quotas by default.
+    assert quotas["lab_jobs_per_day"]["limit"] is None
+    check = client.get("/api/account/deletion").json()
+    assert check == {"portfolios": [], "last_admin": False}
+
+
+def test_a_quota_answers_429_with_its_use(client, settings):
+    settings.accounts.quotas.price_alerts_active = 0
+    add_user(settings.state.path, "p@example.com", Role.TRADER)
+    csrf = _sign_in(client, "p@example.com")
+    resp = client.post(
+        "/api/price-alerts",
+        json={"condition": "crosses_above", "ticker": "UP.US", "level": 100.0},
+        headers=csrf,
+    )
+    assert resp.status_code == 429 and resp.json()["code"] == "quota_exceeded"
+    (err,) = resp.json()["errors"]
+    assert (err["field"], err["used"], err["limit"]) == ("price_alerts_active", 0, 0)
+    assert "Retry-After" not in resp.headers  # a standing limit, no reset time
+
+
+def test_paper_portfolios_have_a_quota(client, settings):
+    """Security review M5: every book runs in the production tick, so one
+    person can't open them without end."""
+    settings.accounts.quotas.portfolios_active = 1
+    add_user(settings.state.path, "pf@example.com", Role.VIEWER)
+    csrf = _sign_in(client, "pf@example.com")
+    first = client.post("/api/portfolios", json={"name": "One"}, headers=csrf)
+    assert first.status_code in (200, 201), first.text
+    second = client.post("/api/portfolios", json={"name": "Two"}, headers=csrf)
+    assert second.status_code == 429 and second.json()["code"] == "quota_exceeded"
+    (err,) = second.json()["errors"]
+    assert (err["field"], err["used"], err["limit"]) == ("portfolios_active", 1, 1)
+    kinds = {q["kind"] for q in client.get("/api/account/quotas").json()}
+    assert {"portfolios_active", "subscriptions_active"} <= kinds
+
+
+# ---- real money (REQ-ACCT-REG-5, REQ-ACCT-REG-20) ---------------------------------------
+
+
+def test_a_new_account_trades_paper_and_waits_for_an_admin_for_real_money(client, settings, mailer):
+    client.post("/api/auth/signup", json=_body("fam@example.com"))
+    client.post("/api/auth/signup/verify", json={"token": mailer.last("verify").token()})
+    csrf = _sign_in(client, "fam@example.com")
+    assert client.get("/api/auth/me").json()["role"] == "trader"
+    made = client.post("/api/portfolios", json={"name": "Practice"}, headers=csrf)
+    assert made.status_code == 201, made.text
+    mine = client.get("/api/auth/me/real-money").json()
+    assert mine["unlocked"] is False and mine["granted"] is False
+    assert mine["blockers"] == ["ask an admin to allow real money for your account"]
+    user_id = mine["user_id"]
+    refused = client.put(
+        f"/api/auth/users/{user_id}/real-money",
+        json={"granted": True, "reason": "please"},
+        headers=csrf,
+    )
+    assert refused.status_code == 403
+    client.post("/api/auth/logout", headers=csrf)
+
+    add_user(settings.state.path, "boss@example.com", Role.ADMIN)
+    boss = _sign_in(client, "boss@example.com")
+    short = client.put(
+        f"/api/auth/users/{user_id}/real-money",
+        json={"granted": True, "reason": "ok"},
+        headers=boss,
+    )
+    assert short.status_code == 422
+    done = client.put(
+        f"/api/auth/users/{user_id}/real-money",
+        json={"granted": True, "reason": "my daughter, checked"},
+        headers=boss,
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["unlocked"] is True and done.json()["blockers"] == []
+    row = [u for u in client.get("/api/auth/users").json()["items"] if u["id"] == user_id]
+    assert row[0]["real_money_granted"] is True
+    seen = client.get(f"/api/auth/users/{user_id}/real-money").json()
+    assert seen["granted_by"] is not None

@@ -634,7 +634,7 @@ uv run stonks serve --host 127.0.0.1 --port 8001 *>> C:\Git\Stonks\data\eodhd\ap
 - `STONKS_DATA_DIR` moves the lake, the state database and the artifacts together.
 - Port 8001 leaves 8000 free for a development server.
 - The app is the lake's only writer. The backfill runs on its own thread and writes through the app's `lake_write` lane, so the console and the lab work while it runs. See [backfill.md](backfill.md#running-it-inside-the-app). Never run `stonks ingest backfill run` against the same folder while the app runs.
-- `127.0.0.1` keeps it on this PC. For a phone, use Tailscale (`tailscale serve`), never a router port.
+- `127.0.0.1` keeps it on this PC. For a phone, use Tailscale (`tailscale serve`), never a router port. See [6. Phone access with Tailscale](#6-phone-access-with-tailscale).
 
 ### 3. The hidden scheduled task
 
@@ -674,6 +674,62 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
 
 DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version runs well.
+
+### 6. Phone access with Tailscale
+
+The app stays on `127.0.0.1:8001`. Tailscale's own HTTPS proxy, `tailscale serve`, puts it on your tailnet. Only your devices reach it, with a real `*.ts.net` certificate. Nothing opens to the internet, and no router port opens.
+
+```mermaid
+flowchart LR
+  P[Phone<br/>Tailscale app] -- tailnet, WireGuard --> S["tailscale serve<br/>https://pc.tailnet.ts.net"]
+  S -- "http://127.0.0.1:8001" --> A[stonks serve]
+```
+
+1. Install Tailscale for Windows from [tailscale.com/download](https://tailscale.com/download/windows). The installer asks for admin rights once.
+2. Sign in: `tailscale up --unattended`. `--unattended` keeps the tailnet up when nobody is signed in to Windows.
+3. In the admin console, **DNS**, turn on **MagicDNS** and **HTTPS certificates**. `tailscale serve` also prints a link to turn them on if they are off.
+4. Put the app on the tailnet:
+
+   ```powershell
+   tailscale serve --bg --https=443 http://127.0.0.1:8001
+   tailscale status --json | ConvertFrom-Json | ForEach-Object { $_.Self.DNSName }   # your name, for example pc.tailnet.ts.net.
+   ```
+
+5. Add two lines to `.env` at the repo root, with your name (no trailing dot), then restart the `Stonks app` task once:
+
+   ```dotenv
+   STONKS_API_ALLOWED_HOSTS=pc.tailnet.ts.net
+   STONKS_NOTIFY_PUBLIC_BASE_URL=https://pc.tailnet.ts.net
+   ```
+
+6. On the phone, install the Tailscale app and sign in with the same account. Open `https://pc.tailnet.ts.net`, sign in to Stonks and add it to the home screen.
+
+Why the two lines:
+
+| Setting | Why |
+|---------|-----|
+| `STONKS_API_ALLOWED_HOSTS` | `tailscale serve` passes the phone's `Host` header (`pc.tailnet.ts.net`). The API answers only names it knows and returns `400` for any other ([security.md](security.md#allowed-hosts)). |
+| `STONKS_NOTIFY_PUBLIC_BASE_URL` | Absolute links in Telegram and email messages point at this address. |
+
+Nothing else changes:
+
+- **Forwarded headers.** `tailscale serve` connects from `127.0.0.1` and sets `X-Forwarded-For` and `X-Forwarded-Proto: https`. `127.0.0.1` is already in `[api].trusted_proxies`, so the login limit and the audit log see the phone's tailnet address.
+- **Cookies and CSRF.** The session cookie is `Secure`, which HTTPS satisfies. The CSRF check is a token, not an origin, so it needs no setting.
+- **CSP, the PWA and web push** are same-origin and work on the `ts.net` address. On an iPhone, web push needs the console added to the home screen first (iOS 16.4 or later). A phone subscribes from the `ts.net` address, so turn on notifications there too.
+- `http://127.0.0.1:8001` on the PC keeps working.
+
+Good to know:
+
+- The tailnet machine key expires after 180 days by default. For this PC, choose **Disable key expiry** in the admin console, **Machines**.
+- The certificate's name (`pc.tailnet.ts.net`) is published in public certificate logs. The console itself stays reachable only from your tailnet.
+- Never use `tailscale funnel` for Stonks. Funnel puts the login page on the public internet.
+
+| Do | Command |
+|----|---------|
+| Check | `tailscale serve status` |
+| Stop serving the console | `tailscale serve --https=443 off` |
+| Leave the tailnet | `tailscale down` |
+| Remove everything | `tailscale serve reset`, then uninstall Tailscale in Windows Settings, Apps |
 
 ### Daily jobs
 

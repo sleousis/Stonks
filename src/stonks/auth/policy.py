@@ -31,11 +31,19 @@ class Permission(StrEnum):
     CONNECTION_MANAGE = "connection.manage"
     LAB_RUN = "lab.run"
     KILLSWITCH_USER = "killswitch.user"
+    #: Resume a kill switch that covers a real-money book (REQ-PORT-HALT-10).
+    #: A paper-only resume needs only ``KILLSWITCH_USER``.
     KILLSWITCH_RESUME = "killswitch.resume"
     RISK_RESET = "risk.reset"
+    #: Clear a halt on a real-money book (REQ-PORT-HALT-19, REQ-EXEC-HALT-5).
+    RISK_RESET_LIVE = "risk.reset_live"
     NOTIFICATIONS_MANAGE = "notifications.manage"
     KILLSWITCH_GLOBAL = "killswitch.global"
     STRATEGY_PROMOTE = "strategy.promote"
+    #: Approve a strategy (promote to ``active``) or swap in a model version:
+    #: both can start or change real-money trading for its followers, so they
+    #: need a fresh second factor on the server (REQ-STRAT-SEC-3).
+    STRATEGY_GO_LIVE = "strategy.go_live"
     #: Put your own Studio draft On trial. On trial is paper only and
     #: changes nothing for anyone else, so traders may (approval stays admin).
     STRATEGY_TRIAL = "strategy.trial"
@@ -58,11 +66,25 @@ class Permission(StrEnum):
     LIVE_MANAGE = "live.manage"
     #: A remote lab worker claims, runs and reports lab jobs (roadmap 14.9).
     LAB_WORKER = "lab.worker"
+    #: Read every component's coarse health (``GET /api/status/components``),
+    #: for the status page outside the app.
+    STATUS_READ = "status.read"
     #: Read the system settings an admin may edit in the console (F61).
     SETTINGS_READ = "settings.read"
     #: Change or reset one of them. Risk limits guard real money, so it
     #: needs a fresh second factor like a restore.
     SETTINGS_MANAGE = "settings.manage"
+    #: Open and rename simulated portfolios, and follow strategies in notify
+    #: or paper mode on them. No money moves, so every role may (open
+    #: sign-up: a new viewer paper trades). The services still need
+    #: ``portfolio.trade`` for approve and auto and for broker portfolios.
+    PAPER_MANAGE = "paper.manage"
+    #: Your own account: read and accept the terms and notices.
+    ACCOUNT_SELF = "account.self"
+    #: Export your own data (a fresh second factor to start one).
+    ACCOUNT_EXPORT = "account.export"
+    #: Delete your own account (typed phrase plus a fresh second factor).
+    ACCOUNT_DELETE = "account.delete"
 
 
 @dataclass(frozen=True)
@@ -83,9 +105,12 @@ POLICY: dict[Permission, Rule] = {
     Permission.KILLSWITCH_USER: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
     Permission.KILLSWITCH_RESUME: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.RISK_RESET: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
+    # Clearing a halt on real money reopens buys with real money.
+    Permission.RISK_RESET_LIVE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.NOTIFICATIONS_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
     Permission.KILLSWITCH_GLOBAL: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.STRATEGY_PROMOTE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
+    Permission.STRATEGY_GO_LIVE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.STRATEGY_TRIAL: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
     Permission.CODE_STRATEGIES: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.OPERATIONS_RUN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
@@ -109,8 +134,17 @@ POLICY: dict[Permission, Rule] = {
     # Its own scope: the worker writes results for every owner and registers
     # strategies, so only an admin mints one, and it can do nothing else.
     Permission.LAB_WORKER: Rule(_ADMINS, frozenset({ApiScope.LAB_WORKER})),
+    # Its own confined scope, so the status page's token reads this and
+    # nothing else. Admins may read it too.
+    Permission.STATUS_READ: Rule(_ADMINS, frozenset({ApiScope.STATUS_PROBE, ApiScope.ADMIN})),
     Permission.SETTINGS_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.SETTINGS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.PAPER_MANAGE: Rule(_ALL, frozenset({ApiScope.PAPER, ApiScope.TRADE})),
+    Permission.ACCOUNT_SELF: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
+    Permission.ACCOUNT_EXPORT: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
+    Permission.ACCOUNT_DELETE: Rule(
+        _ALL, frozenset({ApiScope.READ}), step_up=True, session_only=True
+    ),
 }
 
 

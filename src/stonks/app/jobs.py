@@ -213,6 +213,13 @@ class Job(BaseModel):
         return self.status in TERMINAL_STATUSES
 
 
+@dataclass(frozen=True)
+class StalledJob:
+    job: Job
+    #: When it last started running or changed its progress or message.
+    last_progress_at: datetime
+
+
 class JobStore:
     """CRUD + guarded status transitions over the ``jobs`` table."""
 
@@ -409,6 +416,28 @@ class JobStore:
                 wanted,
             )
         return [self._job(r) for r in rows]
+
+    def stalled(self, kinds: Iterable[str], *, since: datetime) -> list[StalledJob]:
+        """Running jobs of ``kinds`` with no progress since ``since``
+        (P49): neither started nor changed their progress or message after
+        it. Oldest progress first."""
+        wanted = sorted(set(kinds))
+        if not wanted:
+            return []
+        marks = ", ".join("?" * len(wanted))
+        with self._state() as s:
+            rows = s.sql(
+                "SELECT *, COALESCE(progress_at, started_at, created_at) AS last_progress_at "
+                f"FROM jobs WHERE status = 'running' AND kind IN ({marks})",
+                wanted,
+            )
+        cutoff = since.astimezone(UTC)
+        found = [
+            StalledJob(_row_to_job(r), datetime.fromisoformat(r["last_progress_at"])) for r in rows
+        ]
+        return sorted(
+            (f for f in found if f.last_progress_at < cutoff), key=lambda f: f.last_progress_at
+        )
 
     def list(
         self,

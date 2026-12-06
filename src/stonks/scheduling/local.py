@@ -349,6 +349,15 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@register_action("account_cleanup")
+def account_cleanup_action(ctx: RunContext) -> JobOutcome:
+    """Open sign-up housekeeping: unconfirmed accounts, expired exports,
+    old rate-limit rows and spent links."""
+    from stonks.signup.cleanup import run_cleanup
+
+    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
 @register_action("screen_alerts")
 def screen_alerts_action(ctx: RunContext) -> JobOutcome:
     """Every due screen alert of every person, run in this process on the
@@ -540,6 +549,21 @@ def ibkr_reauth_reminder_action(ctx: RunContext) -> JobOutcome:
     finally:
         state.close()
     return JobOutcome("succeeded", {"sent": sent})
+
+
+@register_action("controls_review")
+def controls_review_action(ctx: RunContext) -> JobOutcome:
+    """Remind the admins of the quarter's controls review, once per quarter
+    while it is not signed off (owner decision PORT8). Nothing blocks."""
+    from stonks.production.controls_review import quarter_of, send_reminder
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        sent = send_reminder(state, ctx.now.date())
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
 
 
 @register_action("live_submit")

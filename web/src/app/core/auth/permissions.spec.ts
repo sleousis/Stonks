@@ -13,8 +13,9 @@ describe('permissions', () => {
   });
 
   it('reads the route permissions from the contract', () => {
+    // Approving can start real money: its own permission, with step-up on the server (STRAT3).
     expect(ROUTE_PERMISSIONS['POST /api/strategies/{strategy_id}/promote']).toBe(
-      'strategy.promote',
+      'strategy.go_live',
     );
     expect(ROUTE_PERMISSIONS['POST /api/ticks']).toBe('operations.run');
   });

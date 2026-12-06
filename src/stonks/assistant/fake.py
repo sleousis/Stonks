@@ -46,10 +46,16 @@ def call(name: str, arguments: dict[str, Any] | None = None, *, id: str | None =
 class FakeChatModel(ChatModel):
     turns: list[Script] = field(default_factory=list[Script])
     name: str = "fake"
+    #: Set: :meth:`ping` fails with this message (the model is offline).
+    offline: str | None = None
     #: Every request: (messages, tool names, max_tokens).
     requests: list[tuple[list[ChatMessage], list[str], int]] = field(
         default_factory=list[tuple[list[ChatMessage], list[str], int]]
     )
+
+    async def ping(self) -> None:
+        if self.offline is not None:
+            raise ModelError(self.offline)
 
     async def stream(
         self,

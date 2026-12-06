@@ -130,8 +130,14 @@ def _principal(role: Role, scopes=None, *, via="session", mfa_fresh=False) -> Pr
 
 
 def test_role_scopes_never_exceed_the_role():
-    assert ROLE_SCOPES[Role.VIEWER] == {ApiScope.READ}
-    assert ROLE_SCOPES[Role.TRADER] == {ApiScope.READ, ApiScope.TRADE, ApiScope.LAB}
+    # Every role paper trades (open sign-up, REQ-ACCT-SIGNUP-17).
+    assert ROLE_SCOPES[Role.VIEWER] == {ApiScope.READ, ApiScope.PAPER}
+    assert ROLE_SCOPES[Role.TRADER] == {
+        ApiScope.READ,
+        ApiScope.PAPER,
+        ApiScope.TRADE,
+        ApiScope.LAB,
+    }
     assert ROLE_SCOPES[Role.ADMIN] == set(ApiScope)
 
 
@@ -215,3 +221,15 @@ def test_every_permission_has_a_rule():
     from stonks.auth.policy import POLICY
 
     assert set(POLICY) == set(Permission)
+
+
+def test_the_status_probe_scope_is_admin_only_confined_and_read_only():
+    """The public status page's token reads the component health and nothing else."""
+    assert ApiScope.STATUS_PROBE not in ROLE_SCOPES[Role.TRADER]
+    probe = _principal(Role.ADMIN, {ApiScope.STATUS_PROBE}, via="token")
+    assert probe.confined and not probe.can_write
+    assert allowed(probe, Permission.STATUS_READ)
+    assert not allowed(probe, Permission.READ)
+    assert allowed(_principal(Role.ADMIN, via="token"), Permission.STATUS_READ)
+    assert not allowed(_principal(Role.TRADER, via="token"), Permission.STATUS_READ)
+    assert not allowed(_principal(Role.VIEWER), Permission.STATUS_READ)

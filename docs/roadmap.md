@@ -10,7 +10,7 @@ Stonks 1.0.0 is released: the `v1.0.0` tag (2026-12-05, commit `caf9aaa9`), the 
 |-------|--------|
 | 1 to 8 | Done, except 5.4 end-to-end tests (now 13.14). 8.4 moved to 11.8. |
 | 9 | Waves 1 to 5 done. Details under Phase 9. |
-| 10 | Done: 10.1 to 10.7, including DuckDB 2.0 and the backfill inside the app. |
+| 10 | Done: 10.1 to 10.7, including DuckDB 2.0 and the backfill inside the app. The lake reads only the bar files it needs and keeps a coverage index (#92). |
 | 11 | Done except parts of 11.6. 11.8 is this docs refresh. |
 | 12 | Done. Runbooks for every incident in 12.11 live in `docs/runbooks/` (tick failed, data stale, broker outage, disk full, restore). |
 | 13 | Done: 13.1 to 13.14. |
@@ -24,6 +24,28 @@ Stonks 1.0.0 is released: the `v1.0.0` tag (2026-12-05, commit `caf9aaa9`), the 
 | 21 | All of 21.1 to 21.3.5 done and connected in the engine process, off by default. Design: `docs/design/intraday.md`. |
 | 22 | All of 22.1 to 22.10 done. Factors: `docs/factors.md`. |
 | 23 | Done: 23.1 to 23.17. |
+
+### Merged on 2026-12-06
+
+After the tag, on the owner's PC with the full lake:
+
+| Pull request | What it brought |
+|--------------|-----------------|
+| #91 | Faster startup on a big Parquet lake, the sign-in e2e flake fixed, a Portfolios page (moved out of Profile) and a Backfill page under Data with Pause and Resume. |
+| #92 | Ticker-scoped bar reads open only the needed Parquet files, and the `bar_series` and `bar_partitions` coverage index (lake migration 027). |
+| #93 | A simpler console: Today answers the daily questions in the first phone screen, fewer taps to approve, the lab remembers its inputs. Universe members resolve to stored ticker keys. |
+| #94, #95 | Lab snapshot export lists only the requested series, and a racing bar index write retries. |
+| #96 | Renamed and reused index members: the `symbol_changes` table (lake migration 028), reused tickers dropped from membership, and a `reused_ticker` preflight warning. |
+| #97 | CI shards balanced by measured test time, one console build shared by the e2e shards, and docs-only pull requests skip the tests. |
+| #98 | Live nested progress for every job (`job_progress`, state migration 064), shown in the Lab, the backfill page and the jobs views. |
+| #99 | One `investments_swing` backtest on the S&P 500 goes from hours to minutes with identical results. `[lab.parallel] worker_memory_gb` caps the pool to what fits in memory. |
+| #101 | Startup and the backfill status never stall on slow state reads (P49): the app serves before it reads the backfill state, the status answers within 2 s with the last counts, the state indexes of migration 065, and `jobs.progress_at` (migration 066). |
+| #102 | Phone access to the app on the home PC with `tailscale serve` ([deploy.md](deploy.md#local-pc-without-docker), section 6). |
+| #103 | A running-jobs indicator in the top bar with each job's step, percent and time left. The lab step tree stays closed (`docs/design/live-progress.md`). |
+| #104 | The MCP permission tests run as one case per tool, so xdist spreads them. |
+| #105 | The platform requirements in `docs/requirements/` (2738 numbered rows, 158 open owner questions) and `tools/requirements_check.py`. They specify open sign-up, which is not built yet. |
+
+The agentic chat is still being built on branch `feat/agentic-chat`.
 
 ### Merged on 2026-12-05
 
@@ -486,7 +508,7 @@ Waves: 19.1, 19.4, 19.6 and 19.7 first (done), then 19.2 and 19.8, then 19.3, 19
 
 ## Phase 20: Complete product
 
-Decided with the owner on 2026-09-27. Stonks stays private: the owner plus invited traders, no billing or public sign-up. Research data comes from EODHD All-in-one, live prices from Interactive Brokers.
+Decided with the owner on 2026-09-27, corrected on 2026-12-06: anyone who reaches Stonks can register an account, and an admin can still create accounts. There is no billing. Open sign-up is specified in [the requirements](requirements/acct.md) (section REG). Research data comes from EODHD All-in-one, live prices from Interactive Brokers.
 
 **Status:** the backend of 20.1 to 20.5 is done: services, API, CLI and MCP, with minimal console services. The console screens come next, after the usability pass. 20.6 is planned.
 
@@ -578,6 +600,7 @@ From a second study of the top GitHub projects for "stocks", "algotrade", "algot
 | 23.15 Live safety extras | Checks before resuming after the kill switch, a replay of recent days before a book starts or moves up a stage, a per-ticker loss breaker, and a broker event journal with replay. Done: resume checks (`production/resume_checks.py`, shown in the console, the CLI and `GET /api/halts/{id}/resume-checks`, override audited), the `recent_replay` gate check and the replay before approve or auto starts (`production/live/replay.py`, never on P&L), `losing_lock.max_loss_pct`, and the IBKR event journal with `ReplayIbClient` and `stonks live journal` (`[brokers.ibkr.journal]`, off by default). | done |
 | 23.16 Execution algorithms and planner | IBKR Adaptive, TWAP and VWAP behind one seam, and a rebalancing planner that shows the trades to reach target weights before sending. Done: the `ExecutionAlgo` seam and registry (`execution/algos/`), native algo orders at IBKR, child slices sent by Stonks at other brokers (`production/algo_slices.py`, the `algo_slices` job), settings per portfolio and strategy, TCA by algo, the algo cost assumption in the backtest, and the planner (`portfolio/planner.py`) with whole shares, costs, turnover and a tax preview, confirmed into tickets in the console, `stonks plan`, `stonks algos` and MCP. SQLite 054. See [execution algos](execution-algos.md). | done |
 | 23.17 Smaller comforts | Done. Privacy mode hides every money amount with one switch per device (`h`, Alt+Shift+H, the eye button, Settings), percentages stay. A demo portfolio from synthetic bars, labelled Sample data, never in real books or the lake (`/demo`, `/api/demo`). Screen alerts: a saved screen runs daily or weekly after the price update and notifies about names that newly match, in its own `screen_alert` category (the `screen_alerts` job, `stonks screener alert`, MCP). CSV statement import for brokers without an API into `broker_activities` and a sync snapshot, with a preview, duplicate protection and undo (`/connections/import`, `stonks imports`). SQLite `051_smaller_comforts`. | done |
+| 23.18 Open sign-up | Anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed): email confirmation, an admin approval fallback without email, abuse limits, an optional captcha, the leaked-password check, terms and risk consent, per-person quotas, password reset by link, data export and account deletion. See `docs/signup.md` and `docs/design/open-signup.md`. | done (migration 067) |
 
 ## Execution order
 

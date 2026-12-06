@@ -43,6 +43,7 @@
         <kbd aria-hidden="true">{{ modKey }} K</kbd>
       </button>
       @if (session.me()) {
+        <app-running-jobs />
         <app-notification-bell />
       }
       <app-account-menu (signOut)="signOut()" />

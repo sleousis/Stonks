@@ -63,7 +63,16 @@ def _operations(app):
 
 def test_every_mutating_route_requires_token(app, client):
     # Sign-in and sign-out check their own credentials (tests/.../test_api_auth.py).
-    public = {"/api/auth/login", "/api/auth/logout"}
+    # Open sign-up and the reset link have no principal yet (open-signup.md 8.5).
+    public = {
+        "/api/auth/login",
+        "/api/auth/logout",
+        "/api/auth/signup",
+        "/api/auth/signup/verify",
+        "/api/auth/signup/resend",
+        "/api/auth/password/forgot",
+        "/api/auth/password/reset",
+    }
     mutating = [
         (m, p)
         for m, p, _ in _operations(app)
@@ -146,11 +155,17 @@ def test_strategy_routes(client, seeded):
     assert client.get("/api/strategies", params={"status": "bogus"}).status_code == 422
 
 
-def test_strategy_status_routes(client, seeded):
+def test_strategy_status_routes(app, client, seeded):
     """Status routes go through the governed service (BL-24): promotion
-    needs a passing go-live check, demotion a reason. Without a body both
-    are refused and nothing changes (see test_governance_wiring)."""
+    needs a fresh second factor (STRAT3) and a passing go-live check,
+    demotion a reason. Without a body both are refused and nothing changes
+    (see test_governance_wiring)."""
+    from tests.integration.app.stepup import allow_step_up
+
     sid = seeded["shadow_id"]
+    token = client.post(f"/api/strategies/{sid}/promote", headers=AUTH)
+    assert (token.status_code, token.json()["code"]) == (403, "step_up_required")
+    allow_step_up(app)
     assert client.post(f"/api/strategies/{sid}/promote", headers=AUTH).status_code == 409
     for action in ("retire", "shadow"):
         resp = client.post(f"/api/strategies/{seeded['active_id']}/{action}", headers=AUTH)

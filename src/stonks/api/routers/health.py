@@ -26,6 +26,10 @@ class HealthRunRequest(BaseModel):
 class Health(BaseModel):
     status: str
     version: str
+    #: Some block is degraded (P49), from the last checks: the app serves,
+    #: slower or with older values. The status stays "ok"; the signed-in
+    #: health report lists each block.
+    degraded: bool = False
 
 
 def _version() -> str:
@@ -36,8 +40,10 @@ def _version() -> str:
 
 
 @router.get("", response_model=Health, operation_id="getHealth", summary="Liveness probe")
-def health() -> Health:
-    return Health(status="ok", version=_version())
+def health(services: ServicesDep) -> Health:
+    return Health(
+        status="ok", version=_version(), degraded=bool(services.degraded.blocks(fresh=False))
+    )
 
 
 @report_router.get("/report", response_model=HealthReportView, operation_id="getHealthReport")
@@ -50,6 +56,9 @@ def health_report(
 ) -> HealthReportView:
     """Every ``stonks health`` check: bar freshness, stuck ticks and ingest
     runs, recent ingest failures, open halts. Always 200; see ``healthy``.
+    ``degraded_blocks`` lists each slow or offline block with a sentence
+    (P49): a stale backfill status, slow state queries, an offline
+    assistant model, a lab job with no progress.
     Read-only: it never opens or clears the operational halt."""
     return services.operations.health_report(tickers)
 

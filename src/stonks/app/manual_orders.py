@@ -284,7 +284,7 @@ class ManualOrdersService:
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
             live = self._live(account)
-            self._authorize(who, live, confirm_live)
+            self._authorize(state, who, live, confirm_live)
             book = self._book(state, account)
             tick = build_tick_settings(self._ctx.settings, [])
             with self._ctx.lake() as lake, closing_broker(book.broker):
@@ -315,7 +315,7 @@ class ManualOrdersService:
         strategy's). Cancelling only lowers risk, so no second factor."""
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
-            self._authorize(who, False, confirm_live)
+            self._authorize(state, who, False, confirm_live)
             broker = self._broker(account)
             try:
                 result: CancelResult = cancel_order(
@@ -348,7 +348,7 @@ class ManualOrdersService:
         with self._ctx.state() as state:
             account = self._portfolio(state, who, body.portfolio_id)
             live = self._live(account)
-            self._authorize(who, live and not preview, confirm_live)
+            self._authorize(state, who, live and not preview, confirm_live)
             book = self._book(state, account)
             tick = build_tick_settings(self._ctx.settings, [])
             order = ManualOrder(
@@ -403,13 +403,17 @@ class ManualOrdersService:
             raise NotFoundError("you have no portfolio yet")
         return str(rows[0]["id"])
 
-    def _authorize(self, who: Who, live: bool, confirm_live: bool) -> None:
+    def _authorize(self, state: SqliteState, who: Who, live: bool, confirm_live: bool) -> None:
         if not live:
             return
         if isinstance(who, Principal):
             require(who, Permission.ORDER_LIVE)
         elif not confirm_live:
             raise PermissionDenied(f"this book trades real money: confirm by typing {LIVE_PHRASE}")
+        # REQ-ACCT-REG-5, REQ-ACCT-REG-20: the account checks and the grant.
+        from stonks.accounts.real_money import require_real_money
+
+        require_real_money(state, who.user_id, self._ctx.settings.accounts.signup.versions)
 
     def _live(self, account: AccountPortfolio) -> bool:
         """Whether orders in ``account`` are real money (the same rule as

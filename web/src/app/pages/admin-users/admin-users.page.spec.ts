@@ -98,7 +98,29 @@ describe('AdminUsersPage', () => {
     const note = el.querySelector('.first-run')!;
     expect(note.textContent).toContain('Only you so far.');
     expect(note.textContent).toContain('Use Add person');
+    // Anyone may create an account (open sign-up): the note says where those show.
+    expect(note.textContent).toContain('New sign-ups');
     expect(el.textContent).not.toContain('Ask your admin');
+  });
+
+  it('has two views, People and New sign-ups, the second from ?view=signups', async () => {
+    fixture = TestBed.createComponent(AdminUsersPage);
+    fixture.componentRef.setInput('view', 'signups');
+    fixture.detectChanges();
+    await tick();
+    const both = controller.match((r) => r.url.split('?')[0] === '/api/auth/users');
+    expect(both).toHaveLength(2);
+    for (const req of both) {
+      req.flush(page(req.request.urlWithParams.includes('origin=self') ? [] : [ANN, ME]));
+    }
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = [...el.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Everyone', 'New sign-ups']);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelector('app-signups-view')).not.toBeNull();
+    expect(el.querySelector('table')).toBeNull();
   });
 
   it('shows no first-run note once others have an account', async () => {
@@ -113,7 +135,7 @@ describe('AdminUsersPage', () => {
     // One line per role, each saying what it may do (AO-13, ux-ease flow 8); Trader first.
     const roles = [...el.querySelectorAll<HTMLInputElement>('#add-user input[type="radio"]')];
     expect(roles.map((r) => r.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-      'Viewer: sees everything, changes nothing.',
+      'Viewer: sees everything and runs paper portfolios. No real money.',
       'Trader: follows strategies and approves orders on their own portfolios.',
       'Admin: everything, including people and settings.',
     ]);
@@ -295,6 +317,38 @@ describe('AdminUsersPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('#reset-password-form')).toBeNull();
+  });
+
+  it('marks a trader without real money as Paper only (REQ-ACCT-REG-20)', async () => {
+    const el = await render([{ ...ANN, real_money_granted: false }, ME]);
+    expect(rowOf(el, 'Ann').textContent).toContain('Paper only');
+    expect(rowOf(el, 'Boss').textContent).not.toContain('Paper only');
+    expect(button(rowOf(el, 'Boss'), 'Allow real money')).toBeUndefined();
+  });
+
+  it('allows real money with a reason and a fresh code (REQ-ACCT-REG-20)', async () => {
+    const el = await render([{ ...ANN, real_money_granted: false }, ME]);
+    button(rowOf(el, 'Ann'), 'Allow real money').click();
+    fixture.detectChanges();
+    const sheet = el.querySelector('#real-money-form')!;
+    expect(sheet.textContent).toContain('authenticator app');
+    const submit = button(sheet, 'Allow real money');
+    expect(submit.disabled).toBe(true);
+    const reason = el.querySelector<HTMLTextAreaElement>('#grant-reason')!;
+    reason.value = 'my brother, checked';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    await tick();
+    expect(ensure).toHaveBeenCalledWith('Allow real money');
+    const req = await nextRequest(controller, '/api/auth/users/usr_1/real-money', 'PUT');
+    expect(req.request.body).toEqual({ granted: true, reason: 'my brother, checked' });
+    req.flush({ user_id: 'usr_1', granted: true, blockers: [], unlocked: true });
+    await reload([{ ...ANN, real_money_granted: true }, ME]);
+    expect(el.querySelector('#real-money-form')).toBeNull();
+    expect(rowOf(el, 'Ann').textContent).not.toContain('Paper only');
+    expect(button(rowOf(el, 'Ann'), 'Take back real money')).toBeTruthy();
   });
 
   it('is called People, and Close is a secondary button so Add person is the one primary', async () => {

@@ -6,8 +6,10 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
+  untracked,
   linkedSignal,
   resource,
   signal,
@@ -222,6 +224,15 @@ export class LabPage {
     const universeId = this.universe();
     if (!suite && !universeId) return null;
     return { ...(suite ? { suite } : {}), ...(universeId ? { universeId } : {}) };
+  });
+  /**
+   * `?job=<id>`: follow that lab job, as the top bar's running jobs open it.
+   * A job this page cannot show, or one that is gone, leaves the page as it is.
+   */
+  readonly job = input<string | undefined>();
+  private readonly followLinked = effect(() => {
+    const id = this.job();
+    if (id) untracked(() => void this.openLinked(id));
   });
   /** `?tickers=AAPL.US,MSFT.US`: a watchlist opened in the lab. */
   readonly tickers = input<string | undefined>();
@@ -576,6 +587,18 @@ export class LabPage {
   protected open(job: Job): void {
     void this.follow(job.id, job.kind as LabKind, this.jobStrategy(job), job.params);
     this.revealResult();
+  }
+
+  private async openLinked(jobId: string): Promise<void> {
+    if (this.followed()?.jobId === jobId) return;
+    let job: Job;
+    try {
+      job = await this.jobsApi.get(jobId, true);
+    } catch {
+      return;
+    }
+    if (this.job() !== jobId || !LAB_KINDS.includes(job.kind as LabKind)) return;
+    this.open(job);
   }
 
   protected async cancel(jobId: string, kind: string, label: string): Promise<void> {

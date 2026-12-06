@@ -135,6 +135,14 @@ tr.open .avatar {
   white-space: nowrap;
 }
 
+// A trader without real money yet, under the chip on phones (it wraps).
+.paper-only {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 .more-button svg {
   width: 16px;
   height: 16px;

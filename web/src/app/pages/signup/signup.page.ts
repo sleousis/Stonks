@@ -1,0 +1,234 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  resource,
+  signal,
+} from '@angular/core';
+import {
+  type AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+
+import type { LegalKind } from '../../api/account.service';
+import { AuthService } from '../../api/auth.service';
+import { PASSWORD_MAX, PASSWORD_MIN, passwordPolicy } from '../../core/auth/passwords';
+import { LegalSheet } from '../legal/legal-sheet';
+import { CaptchaWidget } from './captcha-widget';
+import { PublicSheet } from './public-sheet';
+import { COPY, fieldCodes, fieldMessage, formMessage, problemCode } from './signup-copy';
+import { SignupState } from './signup-state';
+
+type Field = 'email' | 'display_name' | 'password' | 'accept_terms' | 'accept_risk';
+const ORDER: readonly Field[] = [
+  'email',
+  'display_name',
+  'password',
+  'accept_terms',
+  'accept_risk',
+];
+const IDS: Record<Field, string> = {
+  email: 'su-email',
+  display_name: 'su-name',
+  password: 'su-password',
+  accept_terms: 'su-terms',
+  accept_risk: 'su-risk',
+};
+
+/**
+ * Create account (`/signup`, section 5.3): one screen, so the whole cost
+ * shows up front. The server's `status` decides where the person goes
+ * next (check your email, or wait for an admin), never anything the email
+ * says. Shown without the app frame.
+ */
+@Component({
+  selector: 'app-signup-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule, RouterLink, PublicSheet, LegalSheet, CaptchaWidget],
+  templateUrl: './signup.page.html',
+  styleUrl: './signup.page.scss',
+})
+export class SignupPage {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly state = inject(SignupState);
+  private readonly fb = inject(NonNullableFormBuilder);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected readonly copy = COPY;
+  protected readonly ids = IDS;
+
+  protected readonly config = resource({ loader: () => this.auth.signupConfig() });
+  /** The config, or null while loading or after a failed call. */
+  private readonly cfg = computed(() => (this.config.hasValue() ? this.config.value() : null));
+  /** Closed: the form is replaced by D4. A failed config call still shows the form. */
+  protected readonly closed = computed(() => this.cfg()?.mode === 'closed');
+  protected readonly ready = computed(() => !this.config.isLoading());
+  protected readonly captcha = computed(() => {
+    const c = this.cfg()?.captcha;
+    return c && c.provider !== 'none' && c.site_key ? c : null;
+  });
+  private readonly limits = computed(
+    () => this.cfg()?.password ?? { min: PASSWORD_MIN, max: PASSWORD_MAX },
+  );
+
+  protected readonly form = this.fb.group({
+    email: [
+      this.state.email() ?? '',
+      [Validators.required, Validators.email, Validators.maxLength(320)],
+    ],
+    display_name: [
+      this.state.name() ?? '',
+      [Validators.required, Validators.maxLength(80), notBlank],
+    ],
+    password: ['', [Validators.required, passwordPolicy(PASSWORD_MIN, PASSWORD_MAX)]],
+    accept_terms: [false, Validators.requiredTrue],
+    accept_risk: [false, Validators.requiredTrue],
+    /** The honeypot: hidden from people and screen readers, left empty by them. */
+    website: [''],
+  });
+
+  protected readonly showPassword = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly formError = signal<string | null>(null);
+  /** Field errors the server sent, until that field changes. */
+  protected readonly serverErrors = signal<Partial<Record<Field | 'captcha_token', string>>>({});
+  protected readonly captchaToken = signal<string | null>(null);
+  protected readonly captchaReset = signal(0);
+  protected readonly reading = signal<LegalKind | null>(null);
+
+  constructor() {
+    for (const name of ORDER) {
+      (this.form.controls[name] as AbstractControl).valueChanges.subscribe(() =>
+        this.clearServer(name),
+      );
+    }
+  }
+
+  /** The error under a field, or null: the server's words first, then the form's. */
+  protected error(name: Field): string | null {
+    const server = this.serverErrors()[name];
+    if (server) return server;
+    const c = this.form.controls[name];
+    if (!c.touched || c.valid) return null;
+    switch (name) {
+      case 'email':
+        return COPY.D5;
+      case 'display_name':
+        return c.hasError('maxlength') ? 'Use at most 80 characters.' : 'Enter your name.';
+      case 'password': {
+        const problem = c.getError('password');
+        if (problem === 'too_long') return `Use at most ${this.limits().max} characters.`;
+        return `Use at least ${this.limits().min} characters.`;
+      }
+      default:
+        return COPY.D10;
+    }
+  }
+
+  protected describedBy(name: Field, hint?: string): string | null {
+    const ids = [hint, this.error(name) ? `${IDS[name]}-error` : null].filter(Boolean);
+    return ids.length ? ids.join(' ') : null;
+  }
+
+  protected async submit(): Promise<void> {
+    if (this.busy()) return;
+    this.formError.set(null);
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      this.focusFirstError();
+      return;
+    }
+    if (this.captcha() && !this.captchaToken()) {
+      this.serverErrors.update((e) => ({ ...e, captcha_token: COPY.D11 }));
+      return;
+    }
+    const v = this.form.getRawValue();
+    const email = v.email.trim();
+    const name = v.display_name.trim();
+    this.busy.set(true);
+    try {
+      const answer = await this.auth.signUp({
+        email,
+        display_name: name,
+        password: v.password,
+        accept_terms: v.accept_terms,
+        accept_risk: v.accept_risk,
+        website: v.website,
+        captcha_token: this.captchaToken(),
+      });
+      this.state.remember(email, name);
+      this.state.emailAvailable.set(this.cfg()?.email_available ?? null);
+      this.form.controls.password.reset();
+      await this.router.navigate(
+        answer.status === 'awaiting_approval' ? ['/signup/waiting'] : ['/signup/sent'],
+      );
+    } catch (err) {
+      this.showProblem(err);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected open(kind: LegalKind, event: Event): void {
+    event.preventDefault();
+    this.reading.set(kind);
+  }
+
+  protected onCaptcha(token: string | null): void {
+    this.captchaToken.set(token);
+    if (token) this.clearServer('captcha_token');
+  }
+
+  private showProblem(err: unknown): void {
+    const fields = fieldCodes(err);
+    const errors: Partial<Record<Field | 'captcha_token', string>> = {};
+    for (const [field, code] of Object.entries(fields)) {
+      const words = fieldMessage(code);
+      if (words && (ORDER.includes(field as Field) || field === 'captcha_token')) {
+        errors[field as Field] = words;
+      }
+    }
+    const code = problemCode(err);
+    if (code === 'captcha_failed') {
+      errors.captcha_token = COPY.D11;
+      this.captchaToken.set(null);
+      this.captchaReset.update((n) => n + 1);
+    }
+    if (Object.keys(errors).length) {
+      // A common password is cleared and focused (section 6); every other value stays.
+      if (errors.password) this.form.controls.password.reset('', { emitEvent: false });
+      this.serverErrors.set(errors);
+      this.focusFirstError();
+      return;
+    }
+    this.formError.set(formMessage(err));
+  }
+
+  private clearServer(name: Field | 'captcha_token'): void {
+    if (!this.serverErrors()[name]) return;
+    this.serverErrors.update((errors) => {
+      const rest = { ...errors };
+      delete rest[name];
+      return rest;
+    });
+  }
+
+  private focusFirstError(): void {
+    const first = ORDER.find((n) => this.error(n));
+    if (!first) return;
+    queueMicrotask(() =>
+      this.host.nativeElement.querySelector<HTMLElement>(`#${IDS[first]}`)?.focus(),
+    );
+  }
+}
+
+/** A name of only spaces is no name. */
+function notBlank(control: { value: unknown }) {
+  return String(control.value ?? '').trim() ? null : { required: true };
+}

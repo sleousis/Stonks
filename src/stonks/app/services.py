@@ -9,6 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from stonks.app.account import AccountService
 from stonks.app.alerts import AlertService
 from stonks.app.assistant import AssistantService
 from stonks.app.assistant_chat import AssistantChatService
@@ -22,6 +23,7 @@ from stonks.app.calendars import CalendarService
 from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
+from stonks.app.degraded import DegradedService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.indices import IndexService
@@ -46,9 +48,11 @@ from stonks.app.planner import ExecutionService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
+from stonks.app.real_money import RealMoneyService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screener import ScreenerService
 from stonks.app.signals import SignalService
+from stonks.app.status_board import StatusBoardService
 from stonks.app.strategies import StrategyService
 from stonks.app.stream_tokens import IssuedStreamToken, StreamTokenSigner
 from stonks.app.studio import RuleStrategySource, StudioService, user_strategies_dir
@@ -59,6 +63,7 @@ from stonks.app.ticks import TickService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install, uninstall
+from stonks.auth.passwords import PasswordPolicy
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.auth.service import AuthService
@@ -66,6 +71,10 @@ from stonks.config import configured_secrets
 from stonks.lab.offload.executor import make_lab_executor
 from stonks.logging import get_logger
 from stonks.production.tick import recover_interrupted_ticks
+from stonks.quotas.service import QuotaService
+from stonks.signup.mailer import mailer_from_env
+from stonks.signup.password_screen import ConfiguredScreen
+from stonks.signup.service import SignupService
 
 _log = get_logger("stonks.app.services")
 
@@ -84,7 +93,29 @@ def _auth_service(context: AppContext) -> AuthService:
         token = context.settings.api.token
         return token.get_secret_value() if token is not None else None
 
-    return AuthService(context.state, settings=context.settings.auth, legacy_token=legacy)
+    return AuthService(
+        context.state,
+        settings=context.settings.auth,
+        legacy_token=legacy,
+        policy=PasswordPolicy(
+            ConfiguredScreen(lambda: context.settings.accounts.signup.password_screen_online)
+        ),
+        consent_versions=lambda: context.settings.accounts.signup.versions,
+    )
+
+
+def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
+    """Open sign-up over the live settings (console overrides apply within
+    the settings poll) and the account email queue."""
+    from stonks.app.account import data_dir
+
+    return SignupService(
+        context.state,
+        auth=auth,
+        settings=lambda: context.settings.accounts.signup,
+        mailer=mailer_from_env(),
+        data_dir=lambda: data_dir(context),
+    )
 
 
 def _configured_secrets(context: AppContext) -> list[str]:
@@ -229,6 +260,14 @@ class Services:
     signals: SignalService
     universes: UniverseService
     auth: AuthService
+    #: Open sign-up: self-service accounts, links, approvals (docs/signup.md).
+    signup: SignupService
+    #: Per-person quotas (``[accounts.quotas]``).
+    quotas: QuotaService
+    #: The signed-in person's own data: export and deletion.
+    account: AccountService
+    #: Real-money readiness and the admin grant (REQ-ACCT-REG-20).
+    real_money: RealMoneyService
     subscriptions: SubscriptionService
     insights: InsightsService
     ledger: TrialLedgerService
@@ -246,6 +285,10 @@ class Services:
     #: The full backfill as a long-running job of the app (``[ingest.backfill]
     #: run_in_app``), writing through the lake-writer lane batch by batch.
     backfill: BackfillJobService
+    #: What is degraded right now, for the health report (P49).
+    degraded: DegradedService
+    #: Every component's coarse health for the public status page (P49).
+    status_board: StatusBoardService = field(init=False)
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -284,6 +327,12 @@ class Services:
         portfolio = PortfolioService(context)
         assistant = AssistantService(context)
         universes = UniverseService(context, runner)
+        auth = _auth_service(context)
+        quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
+        backfill = BackfillJobService(context, runner)
+        degraded = DegradedService(
+            context, jobs=runner.store, backfill=backfill, assistant=assistant
+        )
         services = cls(
             context=context,
             runner=runner,
@@ -309,7 +358,7 @@ class Services:
             lab=lab,
             # Roadmap 14.9: the lab queue over the API for remote workers.
             lab_workers=LabWorkerService(context, runner),
-            operations=OperationsService(context),
+            operations=OperationsService(context, degraded=degraded.blocks),
             price_checks=PriceCheckService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
@@ -324,7 +373,11 @@ class Services:
             schedule=ScheduleService(context),
             signals=SignalService(context, strategies, runner),
             universes=universes,
-            auth=_auth_service(context),
+            auth=auth,
+            signup=_signup_service(context, auth),
+            quotas=quotas,
+            account=AccountService(context, runner, quotas),
+            real_money=RealMoneyService(context),
             subscriptions=SubscriptionService(context),
             insights=InsightsService(context, portfolio),
             ledger=TrialLedgerService(context),
@@ -347,11 +400,14 @@ class Services:
             calendars=CalendarService(context, runner),
             screener=ScreenerService(context, universes, runner),
             backfill_topup=BackfillTopupService(context, runner),
-            backfill=BackfillJobService(context, runner),
+            backfill=backfill,
+            degraded=degraded,
         )
         services.schedule.bind(services)
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
+        # The base settings: the status answer never waits on the overrides.
+        services.status_board = StatusBoardService(services, settings=lambda: context.base_settings)
         return services
 
     def start(self) -> None:

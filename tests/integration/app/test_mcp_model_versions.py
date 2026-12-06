@@ -66,20 +66,18 @@ async def test_retrain_preview_check_and_swap(mcp):
 
     preview = await call(mcp, "swap_model_version", {"strategy_id": "mf", "version": 2})
     assert preview["preview"] is True and preview["warnings"] == ["the swap check fails"]
-    err = await call_error(
-        mcp, "swap_model_version", {"strategy_id": "mf", "version": 2, "confirm": True}
-    )
-    assert "swap check" in err and "override" in err
-
-    out = await call(
-        mcp,
-        "swap_model_version",
-        {"strategy_id": "mf", "version": 2, "confirm": True, "override": True,
-         "reason": LONG_REASON},
-    )  # fmt: skip
-    assert out["applied"] is True and out["version"]["status"] == "live"
-    history = await call(mcp, "get_model_version_history", {"strategy_id": "mf"})
-    assert history["items"][-1]["actor"] == "user:usr_owner"
+    # STRAT3: a swap needs a fresh second factor, which an MCP token never
+    # has, so even an override with a reason is refused and points at the web app.
+    for extra in ({}, {"override": True, "reason": LONG_REASON}):
+        err = await call_error(
+            mcp, "swap_model_version", {"strategy_id": "mf", "version": 2, "confirm": True} | extra
+        )
+        assert "step_up_required" in err and "web app" in err
+    versions = await call(mcp, "list_model_versions", {"strategy_id": "mf"})
+    assert [(v["version"], v["status"]) for v in versions["items"]] == [
+        (1, "live"),
+        (2, "candidate"),
+    ]
 
 
 @pytest.mark.anyio

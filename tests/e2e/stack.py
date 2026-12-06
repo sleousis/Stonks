@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -131,6 +132,7 @@ class Stack:
                 "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
                 [_HASHER.hash(PASSWORD), datetime.now(UTC).isoformat(), user.id],
             )
+            accept_notices(state, user.id)
         return Person(email, PASSWORD, "", user.id, role)
 
     def notify(self, person: Person, title: str, body: str, category: str = "signal") -> str:
@@ -149,6 +151,35 @@ class Stack:
                 )
             )
         return result.notification_ids[0]
+
+    def email_link(self, to: str, purpose: str = "verify") -> str:
+        """The token of the newest queued account email to ``to`` (the part
+        after ``#t=``), opened with the stack's own keys."""
+        with SqliteState(self.data_dir / "state.sqlite") as state:
+            rows = state.sql(
+                "SELECT body_sealed FROM account_emails WHERE to_address = ? AND purpose = ?"
+                " ORDER BY id DESC LIMIT 1",
+                [to.lower(), purpose],
+            )
+        if not rows:
+            raise AssertionError(f"no {purpose} email queued for {to}")
+        body = SecretBox.from_env(self.env).open(rows[0]["body_sealed"], aad="account_emails.body")
+        match = re.search(r"#t=([A-Za-z0-9_\-.~]+)", body.decode("utf-8"))
+        if match is None:
+            raise AssertionError(f"no link in the {purpose} email to {to}")
+        return match.group(1)
+
+    def set_setting(self, key: str, value: object) -> None:
+        """A console override, as an admin saves it; the server re-reads
+        overrides every 2 s."""
+        from stonks.config_overrides.store import OverrideStore
+
+        with SqliteState(self.data_dir / "state.sqlite") as state:
+            OverrideStore(state).set(key, value, actor="test:e2e", reason="e2e journey")
+
+    def clear_setting(self, key: str) -> None:
+        with SqliteState(self.data_dir / "state.sqlite") as state:
+            state.execute("DELETE FROM settings_overrides WHERE key = ?", [key])
 
     def next_tick_date(self) -> date:
         """Increasing business days: a real tick may not go behind the last
@@ -255,6 +286,18 @@ def _seal_totp(box: SecretBox, user_id: str, secret: str) -> str:
     return box.seal(secret.encode(), aad=f"users.totp_secret:{user_id}").token
 
 
+def accept_notices(state: SqliteState, user_id: str) -> None:
+    """Record the current Terms, Privacy and Risk notices as accepted, as
+    a person does once (open sign-up, 5.8), so sign-in lands on the app
+    rather than the consent step."""
+    from stonks.accounts.consents import ConsentService
+    from stonks.signup.settings import SignupSettings
+
+    s = SignupSettings()
+    versions = {"terms": s.terms_version, "privacy": s.privacy_version, "risk": s.risk_version}
+    ConsentService(state).accept(user_id, list(versions), versions, actor="test:e2e")
+
+
 def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, str]:
     hasher = _HASHER
     users = UserRepository(state)
@@ -272,6 +315,8 @@ def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, st
             [email, hasher.hash(PASSWORD), now, _seal_totp(box, user_id, secret), now, user_id],
         )
     state.execute("UPDATE users SET display_name = 'Ada Admin' WHERE id = ?", [DEFAULT_OWNER_ID])
+    for user_id in (DEFAULT_OWNER_ID, trader_user.id):
+        accept_notices(state, user_id)
 
     portfolio = PortfolioRepository(state).create(
         Scope.for_user(trader_user), name=TRADER_PORTFOLIO_NAME, initial_cash=TRADER_CASH
@@ -350,6 +395,9 @@ def build_stack(
         # password or code on purpose. The per-IP limit of 5 would lock out
         # later journeys on the same stack; the limit itself has unit tests.
         "STONKS_AUTH_MAX_FAILURES": "100",
+        # Account emails count as available and stay queued for the sign-up
+        # journeys to read (tests/e2e/serve.py); no SMTP server is asked.
+        "STONKS_E2E_MAIL": "1",
     }
     for name, value in (env or {}).items():
         if value is None:

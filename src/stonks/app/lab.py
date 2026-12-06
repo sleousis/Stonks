@@ -12,7 +12,8 @@ registers the result (with its lab provenance in ``meta.json``) when asked.
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self
@@ -1029,15 +1030,38 @@ def lab_dataset(
         raise ValidationError(str(exc)) from None
 
 
-def build_data_ensurer(settings: Any, lake: Any, source: Any) -> DataEnsurer:
+def build_data_ensurer(
+    settings: Any, lake: Any, source: Any, *, on_demand: bool = False
+) -> DataEnsurer:
     """A :class:`~stonks.ingest.ensure.DataEnsurer` over ``source`` with the
-    ``[ensure]`` settings and the configured ingest pipeline."""
+    ``[ensure]`` settings and the configured ingest pipeline. ``on_demand``:
+    a fetch a person started, which draws from the global vendor budget and
+    never from the tick's and backfill's reserve (REQ-QUAL-OPEN-20); wrap
+    the call in :func:`vendor_budget_errors`."""
+    budget = None
+    if on_demand:
+        from stonks.ingest.vendor_budget import VendorBudget
+
+        budget = VendorBudget(source.fetch_usage, settings.ensure.vendor_budget)
     return DataEnsurer(
         lake,
         source,
         settings.ensure,
         pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
+        budget=budget,
     )
+
+
+@contextmanager
+def vendor_budget_errors() -> Iterator[None]:
+    """A fetch past the global vendor budget as a plain 409 (and a plain
+    job error)."""
+    from stonks.ingest.vendor_budget import VendorBudgetExhausted
+
+    try:
+        yield
+    except VendorBudgetExhausted as exc:
+        raise ConflictError(str(exc)) from None
 
 
 def lab_benchmark(settings: Any, option: str | None) -> str:
@@ -1213,7 +1237,17 @@ class LabService:
 
     # ---- backtests ---------------------------------------------------------
 
+    def check_lab_quota(self, owner_id: str | None) -> None:
+        """Open sign-up quotas: lab jobs a day and at once (429
+        ``quota_exceeded``; admins are exempt)."""
+        from stonks.quotas.service import quotas_for
+
+        quotas = quotas_for(self._ctx)
+        quotas.check(owner_id, "lab_jobs_per_day")
+        quotas.check(owner_id, "lab_jobs_running")
+
     def submit_backtest(self, request: BacktestRequest, *, owner_id: str | None = None) -> Job:
+        self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         self._strategies.resolve(request.strategy)  # validate before queueing
         if request.universe_id is not None:
@@ -1239,6 +1273,7 @@ class LabService:
     # ---- lab runs ----------------------------------------------------------
 
     def submit_lab_run(self, request: LabRunRequest, *, owner_id: str | None = None) -> Job:
+        self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         cls = self._strategies.strategy_class(request.strategy)
         pinned = pinned_params(cls, request.strategy)
@@ -1247,6 +1282,19 @@ class LabService:
             self._require_universe(request.universe_id)
         if request.ensure_data:
             self._ctx.build_source(None)  # fail fast when it isn't configured
+            from stonks.quotas.service import estimate_credits, quotas_for
+
+            tickers = len(getattr(request, "universe", None) or [])
+            if request.universe_id is not None:
+                # A stored universe's members cost credits too (review M6),
+                # counted as ``submit_ensure`` counts them.
+                with self._ctx.lake() as lake:
+                    tickers = len(
+                        lake.members_between(request.universe_id, request.start, request.end)
+                    )
+            quotas_for(self._ctx).charge(
+                owner_id, "vendor_credits_per_day", estimate_credits(request.interval, tickers)
+            )
         return self._runner.submit(LAB_RUN_JOB, request.model_dump(mode="json"), owner_id=owner_id)
 
     def run_lab(self, request: LabRunRequest, progress: JobContext | None = None) -> LabRunView:
@@ -1263,8 +1311,9 @@ class LabService:
         source = self._ctx.build_source(None)
         with self._ctx.lake() as lake:
             dataset = lab_dataset(self._ctx.settings, request, lake)
-            ensurer = build_data_ensurer(self._ctx.settings, lake, source)
-            _, report = prepare_dataset(dataset, ensurer=ensurer, strategy=cls)
+            ensurer = build_data_ensurer(self._ctx.settings, lake, source, on_demand=True)
+            with vendor_budget_errors():
+                _, report = prepare_dataset(dataset, ensurer=ensurer, strategy=cls)
         if report is not None:
             return report
         return EnsureReport(  # no tickers to fetch
@@ -1360,6 +1409,7 @@ class LabService:
     def submit_sweep(self, request: Any, *, owner_id: str | None = None) -> Job:
         """Queue a sweep (``app.sweep.SweepRequest``); the typed result is
         ``SweepResultView``."""
+        self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         if request.universe_id is not None:
             self._require_universe(request.universe_id)

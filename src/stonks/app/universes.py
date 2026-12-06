@@ -338,6 +338,14 @@ class UniverseService:
         self.get(universe_id)
         _interval(request.interval)
         self._ctx.build_source(request.source)  # fail fast when it isn't configured
+        if owner_id is not None:
+            from stonks.quotas.service import estimate_credits, quotas_for
+
+            with self._ctx.lake() as lake:
+                members = lake.members_between(universe_id, request.start, request.end)
+            quotas_for(self._ctx).charge(
+                owner_id, "vendor_credits_per_day", estimate_credits(request.interval, len(members))
+            )
         body = {"universe_id": universe_id, **request.model_dump(mode="json")}
         return self._runner.submit(UNIVERSE_ENSURE_JOB, body, owner_id=owner_id)
 
@@ -353,13 +361,19 @@ class UniverseService:
                 tickers = lake.members_between(universe_id, request.start, request.end)
                 members.detail(f"{len(tickers)} members between {request.start} and {request.end}")
             settings = self._ctx.settings
+            from stonks.app.lab import vendor_budget_errors
+            from stonks.ingest.vendor_budget import VendorBudget
+
             ensurer = DataEnsurer(
                 lake,
                 source,
                 ensure_settings(settings),
                 pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
+                # REQ-UNIV-OPEN-4: the one global budget, never the reserve.
+                budget=VendorBudget(source.fetch_usage, ensure_settings(settings).vendor_budget),
             )
-            return ensurer.ensure(tickers, request.start, request.end, interval)
+            with vendor_budget_errors():
+                return ensurer.ensure(tickers, request.start, request.end, interval)
 
     # ---- helpers ----------------------------------------------------------------------
 

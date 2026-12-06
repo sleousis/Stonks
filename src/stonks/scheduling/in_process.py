@@ -315,6 +315,14 @@ def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@IN_PROCESS_ACTIONS.register("account_cleanup")
+def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
+    """Open sign-up housekeeping on the server's state file."""
+    from stonks.signup.cleanup import run_cleanup
+
+    return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
+
+
 @IN_PROCESS_ACTIONS.register("screen_alerts")
 def in_process_screen_alerts(ctx: RunContext) -> JobOutcome:
     """Every due screen alert of every person on the day's data."""
@@ -481,6 +489,13 @@ def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
     )
     status, error, result, job_id = ex.run_job(job, BACKFILL_TOPUP_JOB, BackfillTopupView)
     return backfill_topup_outcome(status, error, result, job_id)
+
+
+@IN_PROCESS_ACTIONS.register("controls_review")
+def in_process_controls_review(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import controls_review_action
+
+    return controls_review_action(ctx)
 
 
 @IN_PROCESS_ACTIONS.register("live_submit")

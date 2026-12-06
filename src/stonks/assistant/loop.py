@@ -545,7 +545,7 @@ class AgentLoop:
                 conversation_id, self._owner_id, self._config.model, PROMPT_VERSION
             )
         except sqlite3.IntegrityError:
-            # one running turn per person (migration 065), shared with the chat
+            # one running turn per person (migration 070), shared with the chat
             yield AssistantEvent(
                 "error", {"code": "busy", "message": "Another answer is still running."}
             )

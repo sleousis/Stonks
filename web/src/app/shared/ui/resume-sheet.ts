@@ -72,9 +72,10 @@ const CHECK_LABEL: Record<string, string> = {
  * - A live resume asks for a reason and the typed words RESUME TRADING,
  *   and above them shows the resume checks (roadmap 23.15). A failed check
  *   shows on paper too and needs a ticked override.
- * - A resume needs a fresh second factor. When the session's code is stale
- *   the code field sits inside the ticket, so the ticket stays in view, and
- *   the ticket sends itself at the sixth digit once everything else is in.
+ * - Real money needs a fresh second factor, to resume and to clear (PORT3,
+ *   PORT4). When the session's code is stale the code field sits inside the
+ *   ticket, so the ticket stays in view, and the ticket sends itself at the
+ *   sixth digit once everything else is in. Paper never asks for a code.
  * - A clear asks for a reason (kept in the audit log), paper or live.
  *
  * The page hosts one, calls `open()` and, for a resume, `setChecks()`.
@@ -141,7 +142,7 @@ const CHECK_LABEL: Record<string, string> = {
                 @if (codeError(); as err) {
                   <p id="resume-code-error" class="error" role="alert">{{ err }}</p>
                 } @else {
-                  <p id="resume-code-hint" class="hint">Resuming needs a fresh code.</p>
+                  <p id="resume-code-hint" class="hint">{{ codeHint() }}</p>
                 }
                 <button type="button" class="btn-link switch" (click)="toggleRecovery()">
                   {{ useRecovery() ? 'Use the app code instead' : 'Use a recovery code' }}
@@ -357,18 +358,21 @@ export class ResumeSheet {
   protected readonly verifying = signal(false);
 
   /**
-   * A resume needs a fresh code, and the session's is stale: ask for it on
-   * the ticket, not in a second dialog. Read when the sheet opens, so a code
-   * accepted on the ticket does not hide the field while it closes.
+   * Real money trades again (a live resume or clear) and the session's code
+   * is stale: ask for it on the ticket, not in a second dialog. Paper never
+   * asks (PORT3). Read when the sheet opens, so a code accepted on the
+   * ticket does not hide the field while it closes.
    */
   protected readonly needsCode = linkedSignal({
     source: this.current,
     computation: (req) =>
-      !!req &&
-      (req.action ?? 'resume') === 'resume' &&
-      this.session.viaSession() &&
-      this.session.me()?.mfa_fresh === false,
+      !!req && req.live && this.session.viaSession() && this.session.me()?.mfa_fresh === false,
   });
+  protected readonly codeHint = computed(() =>
+    this.isResume()
+      ? 'Resuming real money needs a fresh code.'
+      : 'Clearing real money needs a fresh code.',
+  );
 
   protected readonly stateKind = computed(() => {
     const state = this.checks();
@@ -394,7 +398,7 @@ export class ResumeSheet {
   protected readonly canConfirm = computed(() => {
     const req = this.current();
     if (!req) return false;
-    if (!this.isResume()) return true;
+    if (!this.isResume()) return this.codeReady();
     return (
       (!req.live || typedMatches(this.phrase, this.typed())) &&
       (!this.failed() || this.override()) &&

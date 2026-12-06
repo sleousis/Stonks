@@ -36,6 +36,9 @@ CATALOGS = {
     "/api/assistant/skills",
     "/api/assistant/skills/{skill_id}/versions",
     "/api/assistant/admin/cases",
+    # One row per quota kind and per notice: set by the code, not by use.
+    "/api/account/quotas",
+    "/api/auth/consents",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

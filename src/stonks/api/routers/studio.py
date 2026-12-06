@@ -231,7 +231,7 @@ def register_draft(draft_id: str, services: ServicesDep, principal: PrincipalDep
     "/drafts/{draft_id}/enable",
     response_model=Draft,
     operation_id="enableDraft",
-    dependencies=needs(Permission.STRATEGY_PROMOTE),
+    dependencies=needs(Permission.STRATEGY_GO_LIVE),
 )
 def enable_draft(
     draft_id: str,
@@ -241,7 +241,8 @@ def enable_draft(
 ) -> Draft:
     """Promote the registered strategy to ``active``: the same go-live gate
     as ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``
-    needs a ``reason`` of at least 20 characters)."""
+    needs a ``reason`` of at least 20 characters). Needs a fresh second
+    factor (step-up), as a promotion does."""
     body = body or StatusChangeRequest()
     return _call(
         services,

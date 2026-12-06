@@ -44,7 +44,7 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 
 ### First run: the starter set
 
-A fresh install has no strategy, so invited traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (admins). It is safe to run again.
+A fresh install has no strategy, so new traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (admins). It is safe to run again.
 
 | Starter | What it does |
 |---------|--------------|
@@ -105,6 +105,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `ingest_metadata`: splits, dividends and other metadata for the universe, from Yahoo | close + 25 min | none |
 | `ingest_prices`: last 7 days of daily bars for `[production].universe` | close + 30 min | 60 min |
 | `ingest_borrow`: IBKR's short stock files into `borrow_rates` (`[sources.ibkr_borrow] markets`) | close + 35 min | none |
+| `account_cleanup`: delete accounts never confirmed, expired data exports, old sign-up limits and spent links ([signup.md](signup.md)) | 04:30 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
@@ -123,6 +124,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
+| `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
@@ -208,9 +210,23 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `ingest_failures` (Recent data update failures) | An ingest failed in the last N hours. | `ingest_failure_lookback_hours` (24) |
 | `var_violations` (Risk estimate accuracy) | A portfolio's rolling 95% VaR violation ratio is outside 0.5 to 1.5, after at least 60 scored days. It never opens a halt. | see Live risk below |
 | `lab_queue` (Lab workers) | Lab worker jobs waited more than N minutes with no live worker, or a running one lost its worker. It never opens a halt. | `stuck_lab_queue_minutes` (30) |
+| `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy or opens a halt. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
+
+### Degraded, not failed (P49)
+
+Some parts of the app keep serving while they are slow or down. The report lists each one under `degraded_blocks` with a plain sentence, sets `degraded`, and stays 200 with `healthy` unchanged. A degraded block never opens a halt. The console's Health page shows them under "Slow or offline".
+
+| Block | Listed when | Setting (default) |
+|-------|-------------|-------------------|
+| `backfill_status` | The backfill status read runs past its wait or failed, so the counts shown are older. The sentence gives their age. | none |
+| `state_queries` | A state database query took longer than 1 s in the last N minutes. | `slow_query_window_minutes` (15) |
+| `assistant_model` | The assistant is on and its model endpoint does not answer `GET /models`. Pinged at most once a minute. | `[assistant]` |
+| `lab_job` | A running lab job has not started or changed its progress for N minutes. | `stalled_lab_job_minutes` (30) |
+
+Each check waits at most 2 s and then serves its last result. `GET /api/health` adds only the `degraded` flag, from the last results, so the probe never waits on a check.
 
 Freshness covers the tickers you pass, else `[production].universe`. A universe id there is resolved to its members on today's date, the same way the tick does. When nothing resolves (the universe was never refreshed), no freshness check runs, so it never opens the operational halt.
 
@@ -256,6 +272,8 @@ Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_secon
 Over HTTP, `GET /api/health/live` (the process, plus the scheduler when `stonks serve` hosts it) and `GET /api/health/ready` (state migrated, lake present) are open to everyone, like `GET /api/health`. They answer 200 with each check's name and `ok`, or 503 naming the failing checks; details go to the log, not the response.
 
 With `[scheduler] backend = "in_process"`, `stonks serve` starts the scheduler with the app and stops it (after the running job) on shutdown. `GET /api/schedule` lists the jobs, their next fire and recent runs; `POST /api/schedule/{job}/run-now` (token, audited as `schedule.run_now`) starts a `manual:` run in the background.
+
+A job that sends real-money orders (`tick`, `live_submit`, `live_stops`, `algo_slices`, `options_live`) while a portfolio trades real money needs a `reason` and the typed words `RUN LIVE JOB` in the body. `GET /api/schedule` names those portfolios in `live_portfolios`, and the audit row keeps the reason and the portfolio ids. Other jobs need neither.
 
 `GET /api/schedule` also says:
 
@@ -985,7 +1003,7 @@ There is no one-day loss limit: the shortest breaker is the week loss over `week
 
 Admins change the common operational settings in Settings, System, without editing TOML or restarting. The API is `GET /api/settings/system`, `PUT /api/settings/system/{key}` and `POST /api/settings/system/{key}/reset`; the shell has `stonks settings list|set|reset`.
 
-- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, and per scheduler job its on switch and time.
+- **What:** risk limits (the per-ticker cap, open positions, cash buffer, smallest order, the circuit breaker, the drawdown scaler, sector cap, longest hold, stale data halt), the trading universe, test books, starting cash, the oldest usable price, the alert level and backends, sign-up and quotas (Accounts), and per scheduler job its on switch and time.
 - **Never:** secrets, store paths, the API, sign-in and broker settings. They stay in the environment and TOML.
 - **How it is stored:** each change is one row in `settings_overrides` (state DB) laid over the TOML values, plus an `audit_log` row with the old value, the new value and the reason. Reset drops the row, so the TOML value applies again.
 - **Checks:** a value is validated like the config file (422 when it would not load). A stored value a newer release no longer accepts is skipped and shown with a `problem`.
@@ -1024,13 +1042,39 @@ flowchart LR
 - A `user` kill switch covers every portfolio you own, `pf_default` included when you are its owner.
 - Engaging stop-all while a buys-only kill switch is on escalates it to stop everything. The old row closes with "escalated to all" and a new one opens. Engaging buys-only never weakens a stop-all.
 - Engaging also cancels the orders your portfolios still have working at an external broker (only buys with `buys_only`), and books the result. A failed cancel is logged and audited but never undoes the halt. Engage again to retry.
-- Resume the kill switch with `POST /api/halts/{id}/resume` and the text `RESUME TRADING`. Clear other halts with `POST /api/halts/{id}/clear` and a reason.
+- Resume the kill switch with `POST /api/halts/{id}/resume` and a reason. Clear other halts with `POST /api/halts/{id}/clear` and a reason.
+- Real money (`real_money` on the halt: it covers a portfolio at stage `live_small` or `live_scale`, or `pf_default` with a live broker) keeps the full ritual. A resume needs the text `RESUME TRADING` and a fresh second factor in a web session. A clear needs a fresh second factor (`risk.reset_live`). A halt over paper only needs the reason, from the web app, the CLI or a token.
 - Before the phrase, the console, `stonks halts resume` and `GET /api/halts/{id}/resume-checks` show the resume checks for each covered portfolio at a real broker: the gateway answers, the last reconcile was clean, the account reads, and net liquidation is at least `[production.live.resume] min_equity_multiple` (1.5) times the largest position. A failed check refuses the resume unless you override it (`override_checks`, `--override-checks`). The audit row keeps the checks and the override. An unknown answer is shown and never blocks.
 - Every action writes an `audit_log` row. Every clear also writes a `risk_reset` row in `status_changes`.
 - A trip sends a `risk` notification to the portfolio owner, or to the admins for a global halt.
 - A halt on a broker portfolio also stops its paper account.
 - MCP can list halts and turn the kill switch on (with `confirm=true`). It cannot resume.
-- In the console the kill switch is called Stop trading. The session strip, the command palette and the Halts page open the same sheet: it starts on the portfolio on screen, shows the ticket and needs a reason. The strip shows it once a person has something that trades (a broker portfolio, or a follow on Paper, Approve each trade or Automatic), and always to admins. While trading is stopped the strip turns red and offers Resume and Review halts. Resuming real money needs the typed words and a fresh code. A paper resume needs neither, unless the last code is too old.
+- `risk_halts` is append-only: a trigger refuses every delete, and every update except the one clear (who, when, why).
+- In the console the kill switch is called Stop trading. The session strip, the command palette and the Halts page open the same sheet: it starts on the portfolio on screen, shows the ticket and needs a reason. The strip shows it once a person has something that trades (a broker portfolio, or a follow on Paper, Approve each trade or Automatic), and always to admins. While trading is stopped the strip turns red and offers Resume and Review halts. Resuming real money needs the typed words and a fresh code, and clearing a halt over real money a fresh code. A paper resume or clear needs only the reason.
+
+### Stop one strategy
+
+A trader can stop one strategy in their own portfolios, without stopping anything else. Stopping it for everyone stays the admin's Retire.
+
+- `POST /api/halts/strategy-stops` with `strategy_id`, a `reason` and an optional `portfolio_id`. Without one it stops the strategy in every portfolio of yours that follows it (an enabled follow that places orders). It needs `killswitch.user`.
+- The trading run and the intraday engine drop the strategy's opening orders in that portfolio (a halt on a broker portfolio also stops its paper account). Its exits and the positions it holds go on. Dropped orders show in the decisions with the gate `strategy_stop`.
+- `POST /api/halts/strategy-stops/{id}/resume` with a reason. On real money it needs a fresh second factor (`risk.reset_live`).
+- `strategy_stops` is append-only like `risk_halts`, and every stop and resume writes an `audit_log` row.
+- In the console: Stopped strategies on the Halts page.
+
+### Controls review
+
+Once a quarter the admins review the risk controls. Nothing blocks while it waits.
+
+- The Halts page shows the checklist to admins: every risk limit with its value and its last change, the halts that tripped this quarter, and the newest kill switch drill. A drill counts when one passed within 92 days of the quarter's end. Run it with `uv run stonks halts drill`.
+- Sign off with the button, or `POST /api/controls-review/sign-off` (`operations.run`, audited as `controls_review.sign_off`). The sign-off keeps the checklist as it read then, in `controls_reviews` (append-only).
+- The `controls_review` job sends one `system` warning to every admin per quarter while the quarter is not signed off. `GET /api/controls-review?quarter=2026-Q4` reads any quarter.
+
+### Risk limits switch
+
+`production.risk.enabled` turns the whole risk layer on or off. The console and the API can only turn it on. Turning it off is refused there (403); set it in the TOML file or with `uv run stonks settings set production.risk.enabled false --reason "..."` in the shell.
+
+Loosening a circuit breaker from the console or the API (a higher `max_month_loss`, `max_week_loss` or `max_drawdown_halt`, a limit turned off, or a shorter `cooldown`) needs the typed words `LOOSEN THE BREAKER` in the `confirmation` field, and sends a high `risk` alert to every admin. Tightening needs neither.
 
 ### Quit rule
 

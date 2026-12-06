@@ -179,7 +179,7 @@ def test_two_turns_at_once_cannot_both_pass_the_write_limit(store, path):
     _run(loop_a.send(conv_a.id, "make a draft"))
     ran = [c for c in bridge_a.calls + bridge_b.calls if c[0] == "create_draft"]
     assert len(ran) == 1
-    # one running turn per person (migration 065): the second never starts
+    # one running turn per person (migration 070): the second never starts
     refused = next(e for e in bridge_a.second_events if e.kind == "error").data
     assert refused["code"] == "busy"
 

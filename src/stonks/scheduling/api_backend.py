@@ -348,6 +348,15 @@ def api_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 
+@API_ACTIONS.register("account_cleanup")
+def api_account_cleanup(ctx: RunContext) -> JobOutcome:
+    """Open sign-up housekeeping. State only (SQLite takes several writers),
+    so it runs here like in every backend."""
+    from stonks.signup.cleanup import run_cleanup
+
+    return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
 @API_ACTIONS.register("screen_alerts")
 def api_screen_alerts(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it runs the screens
@@ -445,6 +454,14 @@ def api_live_reconcile(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import live_reconcile_action
 
     return live_reconcile_action(ctx)
+
+
+@API_ACTIONS.register("controls_review")
+def api_controls_review(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import controls_review_action
+
+    return controls_review_action(ctx)
 
 
 @API_ACTIONS.register("ibkr_reauth_reminder")

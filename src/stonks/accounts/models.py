@@ -22,6 +22,14 @@ MAX_WEIGHT = 100.0
 
 UserKind = Literal["human", "service"]
 UserStatus = Literal["active", "disabled"]
+#: Who created the account: an admin (or the shell), or the person (sign-up).
+UserOrigin = Literal["admin", "self"]
+#: ``None``: no approval needed. See ``docs/design/open-signup.md``.
+UserApproval = Literal["pending", "approved"]
+#: Why a self-service account waits for an admin (``users.approval_reason``).
+ApprovalReason = Literal["mode", "cap", "no_email"]
+#: What :func:`sign_in_gate` decides for a correct password.
+SignInGate = Literal["ok", "verify_email", "awaiting_approval", "refused"]
 PortfolioKind = Literal["simulated", "broker"]
 PortfolioStatus = Literal["active", "paused", "archived"]
 
@@ -107,9 +115,53 @@ class User:
     timezone: str
     created_at: str
     last_login_at: str | None
+    origin: UserOrigin = "admin"
+    email_verified_at: str | None = None
+    approval: UserApproval | None = None
+    approval_reason: ApprovalReason | None = None
+    approved_by: str | None = None
+    approved_at: str | None = None
+    deleted_at: str | None = None
+    #: When an admin allowed real money for this person (REQ-ACCT-REG-20,
+    #: ``accounts/real_money.py``); admins hold it by their role.
+    real_money_granted_at: str | None = None
+
+    @property
+    def deleted(self) -> bool:
+        return self.deleted_at is not None
+
+    @property
+    def real_money_granted(self) -> bool:
+        return self.role is Role.ADMIN or self.real_money_granted_at is not None
+
+    @property
+    def needs_email_confirm(self) -> bool:
+        """A self-service account whose mailbox nobody proved yet. Only an
+        account made while the server could send no email skips this: an
+        admin's approval stands in for the email there."""
+        return (
+            self.origin == "self"
+            and self.email_verified_at is None
+            and self.approval_reason != "no_email"
+        )
 
     @classmethod
     def from_row(cls, row: Any) -> User:
+        keys = row.keys() if hasattr(row, "keys") else ()
+        extra = {
+            name: row[name]
+            for name in (
+                "origin",
+                "email_verified_at",
+                "approval",
+                "approval_reason",
+                "approved_by",
+                "approved_at",
+                "deleted_at",
+                "real_money_granted_at",
+            )
+            if name in keys
+        }
         return cls(
             id=row["id"],
             kind=row["kind"],
@@ -120,7 +172,24 @@ class User:
             timezone=row["timezone"],
             created_at=row["created_at"],
             last_login_at=row["last_login_at"],
+            **extra,
         )
+
+
+def sign_in_gate(user: User) -> SignInGate:
+    """The one place that decides whether a person with a correct password
+    may sign in. ``refused`` (disabled, deleted, a service account) reads as
+    a wrong password to the caller; the other two codes are shown only
+    after a correct password, so they reveal nothing to anyone else."""
+    if user.kind != "human" or user.status != "active" or user.deleted:
+        return "refused"
+    # The email first: it is the step the person can take now. An account
+    # held by the daily cap needs both the email and an admin.
+    if user.needs_email_confirm:
+        return "verify_email"
+    if user.approval == "pending":
+        return "awaiting_approval"
+    return "ok"
 
 
 @dataclass(frozen=True)

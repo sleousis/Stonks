@@ -932,6 +932,24 @@ wheels = [
 ]
 
 [[package]]
+name = "disposable-email-domains"
+version = "0.0.300"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/2e/3276cb66649dbaaec8c9fd3162f69bbef24ef069174dfbe26cae3db7dd62/disposable_email_domains-0.0.300.tar.gz", hash = "sha256:cc0323c36ea14922ea7a1c10d6866f9e1d5479ba0014108cba84b4c974b7715f", size = 128735, upload-time = "2026-12-02T22:58:35.534Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e0/e3/52ee64b1d6535e9febe85bd8cdc10b1a5eb4c339347fbab680cd6284012e/disposable_email_domains-0.0.300-py3-none-any.whl", hash = "sha256:c5fc35eb91a79e0647f62d581067b27cbec31b7b4b978e9426bb954ae3fe967b", size = 66029, upload-time = "2026-12-02T22:58:34.188Z" },
+]
+
+[[package]]
+name = "dnspython"
+version = "2.9.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/49/900383b471c645a3c397f47b3211d1fcecb3a540c98f683494cdf86b33de/dnspython-2.9.2.tar.gz", hash = "sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9", size = 455484, upload-time = "2026-11-03T23:56:53.601Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/0c/5346358b3a20275d256978c35203ddc2c8617f78c1b23795b79ba22ced6d/dnspython-2.9.2-py3-none-any.whl", hash = "sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8", size = 360455, upload-time = "2026-11-03T23:56:52.088Z" },
+]
+
+[[package]]
 name = "duckdb"
 version = "2.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -953,6 +971,19 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/2c/77/850bef8d72ffb9219f0b1aac23fbc1bf7d038ee6ea666f331fa273031aa2/einops-0.8.2.tar.gz", hash = "sha256:609da665570e5e265e27283aab09e7f279ade90c4f01bcfca111f3d3e13f2827", size = 56261, upload-time = "2026-01-26T04:13:17.638Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/09/f8d8f8f31e4483c10a906437b4ce31bdf3d6d417b73fe33f1a8b59e34228/einops-0.8.2-py3-none-any.whl", hash = "sha256:54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193", size = 65638, upload-time = "2026-01-26T04:13:18.546Z" },
+]
+
+[[package]]
+name = "email-validator"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "dnspython" },
+    { name = "idna" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/4d/f5e9d9de19f4b8f9e33d802fe3efb0ef96e88d4d6d45d604f335bef2f1ef/email_validator-2.4.0.tar.gz", hash = "sha256:be487bc50bc3bd832a98515a55a15649d9bec06d954fa178663190714b6c4ee1", size = 55168, upload-time = "2026-11-14T20:21:28.125Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b8/8b/99e715c59560afa0bf68f21ed16eec794d94293945f57934b70c5255d741/email_validator-2.4.0-py3-none-any.whl", hash = "sha256:4454e41c4e1c6b6caee34a1dc71d5e736791562be8fd179b02e298f796522684", size = 36810, upload-time = "2026-11-14T20:21:27.14Z" },
 ]
 
 [[package]]
@@ -3979,7 +4010,9 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "cryptography" },
     { name = "cvxpy" },
+    { name = "disposable-email-domains" },
     { name = "duckdb" },
+    { name = "email-validator" },
     { name = "exchange-calendars" },
     { name = "fastapi" },
     { name = "filelock" },
@@ -4054,8 +4087,10 @@ requires-dist = [
     { name = "chronos-forecasting", marker = "extra == 'chronos'", specifier = ">=2.2,<3" },
     { name = "cryptography", specifier = ">=50.0.2" },
     { name = "cvxpy", specifier = ">=1.9.4" },
+    { name = "disposable-email-domains", specifier = ">=0.0.300" },
     { name = "duckdb", specifier = ">=2.0.1,<3" },
     { name = "einops", marker = "extra == 'kronos'", specifier = ">=0.8" },
+    { name = "email-validator", specifier = ">=2.4.0" },
     { name = "exchange-calendars", specifier = "!=4.13.3,>=4.13.4" },
     { name = "fastapi", specifier = ">=0.165.0" },
     { name = "filelock", specifier = ">=4.0.9" },

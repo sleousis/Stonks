@@ -120,7 +120,7 @@ def test_full_sign_in_then_me_then_logout(remote, settings):
     assert len(s["codes"]) == 10
     me = remote.get("/api/auth/me").json()
     assert me["user_id"] == uid and me["via"] == "session" and me["mfa_enrolled"]
-    assert me["scopes"] == ["read", "trade", "lab"] and me["mfa_fresh"]
+    assert me["scopes"] == ["read", "trade", "lab", "paper"] and me["mfa_fresh"]
     # Unsafe methods need the CSRF header with the cookie.
     body = {"name": "script", "scopes": ["read"]}
     assert remote.post("/api/auth/tokens", json=body).status_code == 403
