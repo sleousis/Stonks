@@ -43,17 +43,20 @@ Every broker portfolio has a live stage. A stage only moves up by a logged human
 ```mermaid
 stateDiagram-v2
   [*] --> sim_paper
-  sim_paper --> broker_paper: gate 1 passes + owner promotes
+  sim_paper --> gateway_readonly: gate 1 passes + owner promotes
+  gateway_readonly --> broker_paper: read-only gate passes + owner promotes
   broker_paper --> live_small: gate 2 passes + owner promotes
   live_small --> live_scale: gate 3 passes + owner promotes
   live_scale --> live_scale: owner raises the allocation by hand
   live_small --> broker_paper: drift, repeated rejects or owner
   broker_paper --> sim_paper: owner
+  gateway_readonly --> sim_paper: owner
 ```
 
 | Stage | Money | Broker | Who trades |
 |---|---|---|---|
 | 0. `sim_paper` | none | `SimulatedBroker` | the tick, as today |
+| 0b. `gateway_readonly` | none | IB Gateway (paper or live), read only | nobody: sync, reconcile and preview read the account, and no order is sent, not even a close (REQ-EXEC-STAGE-14) |
 | 1. `broker_paper` | none | IBKR paper account (`DU...` id) through IB Gateway in paper mode | the tick, auto mode |
 | 2. `live_small` | a small allocation the owner sets | IBKR live account (`U...` id) | auto (approve mode is optional) |
 | 3. `live_scale` | the owner raises the allocation by hand | same | auto |
@@ -779,14 +782,14 @@ flowchart LR
   S --> I[IBKR adapter: live opens<br/>need live_small or up]
 ```
 
-- **Stages.** `portfolios.live_stage` in {`sim_paper`, `broker_paper`, `live_small`, `live_scale`}, default `sim_paper`. `production/live/stages.py` is the only writer. Every change writes an append-only `live_stage_changes` row first, then an `audit_log` row, and a trigger refuses a stage write without its log row. Moving up goes one stage at a time with a passing gate report embedded in the row. Moving down goes to any lower stage with a reason.
+- **Stages.** `portfolios.live_stage` in {`sim_paper`, `gateway_readonly`, `broker_paper`, `live_small`, `live_scale`} (`gateway_readonly` since migration 072), default `sim_paper`. `production/live/stages.py` is the only writer. Every change writes an append-only `live_stage_changes` row first, then an `audit_log` row, and a trigger refuses a stage write without its log row. Moving up goes one stage at a time with a passing gate report embedded in the row. Moving down goes to any lower stage with a reason.
 - **Who.** Moving up needs `live.manage` (a fresh second factor) and the target stage typed in `confirm`. The shell (`stonks live stage promote`) is trusted like `stonks users`: it asks for the typed stage and still needs a passing report. Moving down needs `portfolio.trade` only. MCP reads the stage and the gate report, and never changes them.
 - **No automatic moves.** Owner decisions win over section 1 and section 6: there is no ramp, no mandatory approve stage, and a dirty week, drift or a gate that breaks never demotes. A dirty week sends a normal-urgency push. The halts and the kill switch still stop trading.
 - **Gate days.** `live_gate_days` (migration 037), one row per portfolio past `sim_paper` per session, written by the `live_gate_days` job after the tick: orders sent, filled, rejected by the broker, refused by our own rules (read from the tick's risk adjustments, not failures), stuck, fills and fills with no commission, the session's mean TCA gap, the book's return and its model book's return, and drift. Uptime is not recorded yet: the gateway status table keeps only the latest check.
 - **Clean session.** No drift, no stuck order, every commission booked, and a rejection rate under `max_reject_rate` (2%). A clean week is `week_sessions` (5) clean sessions in a row.
 - **Model book.** `ShadowModelBook` weighs the model books (`shadow_portfolio_snapshots`) of the portfolio's approve and auto subscriptions. Active strategies keep one with `[production] model_books = "all"`. Tracking error is the annualised standard deviation of the daily return differences. It is reported, and gates only when `max_tracking_error` is set.
 - **Drift seam.** `DriftSource` reads the unexplained items of the session's last end-of-day `reconcile_reports` row. Until 19.5 creates that table it reads nothing, and the reconciliation check shows as "no data yet".
-- **Gate reports.** `gate_report` checks what the next stage needs, with the thresholds under `[production.live.stages]`. Gate 1 (to `broker_paper`): a broker link, a subscription, 20 paper days on each, every strategy active. Gate 2 (to `live_small`): 20 sessions in `broker_paper`, the last 20 clean, the allocation and the account profile set, a kill switch drill, tracking error. Gate 3 (to `live_scale`): 40 sessions in `live_small`, the last 30 clean, 30 filled orders, and the TCA gap's bootstrap 95% interval includes zero or sits below it. A check with no data yet (drift, tracking) does not block. The kill switch drill does block: gates 2 and 3 need the latest drill for the portfolio, or a global one, to have passed within `drill_max_age_days` (section 7). A failed drill after a pass blocks again until a new drill passes. The other rehearsal items of gate 1 in section 1 (re-authentication, restarts) are not checked yet.
+- **Gate reports.** `gate_report` checks what the next stage needs, with the thresholds under `[production.live.stages]`. Gate 1 (to `gateway_readonly`): a broker link, a subscription, 20 paper days on each, every strategy active. The read-only gate (to `broker_paper`, REQ-EXEC-STAGE-14): a broker link, `min_gateway_readonly_sessions` (5) sessions at the read-only stage, the last 5 clean, every one reconciled, and no order sent. Gate 2 (to `live_small`): 20 sessions in `broker_paper`, the last 20 clean, the allocation and the account profile set, a kill switch drill, tracking error. Gate 3 (to `live_scale`): 40 sessions in `live_small`, the last 30 clean, 30 filled orders, and the TCA gap's bootstrap 95% interval includes zero or sits below it. A check with no data yet (drift, tracking) does not block. The kill switch drill does block: gates 2 and 3 need the latest drill for the portfolio, or a global one, to have passed within `drill_max_age_days` (section 7). A failed drill after a pass blocks again until a new drill passes. The other rehearsal items of gate 1 in section 1 (re-authentication, restarts) are not checked yet.
 - **Preview.** `production/live/preview.py` runs the tick as a dry run for the portfolio's live book with an `order_sink` that receives the decided orders. Every broker the tick opens is wrapped in `PreviewBroker`, which refuses to place or cancel anything. The preview asks the broker's `what_if` for each order and reports a failed one. Only a dry-run tick row is written. The gate report does not embed a preview yet.
 - **Live context.** `LiveContext.stage` is the stored stage.
 - **Adapter.** `IbkrBroker` takes a `stage_lookup` (`connect_ibkr` reads `portfolios.live_stage` of the portfolio it serves). At a live gateway an order that may open needs `live_small` or up, and an unknown stage refuses. Closes and cancels still go out, so a book moved down can wind down (P28).

@@ -230,6 +230,7 @@ describe('glossary', () => {
       'Approve each trade',
       'Automatic',
       'Simulated',
+      'Broker read-only',
       'Broker paper',
       'Real money, small',
       'Real money, full',
