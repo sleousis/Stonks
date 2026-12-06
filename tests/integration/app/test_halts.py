@@ -9,7 +9,6 @@ import json
 import pytest
 
 from stonks.accounts import DEFAULT_OWNER_ID, PortfolioRepository, Role, Scope, UserRepository
-from stonks.api.deps import current_principal
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.halts import (
     RESUME_PHRASE,
@@ -88,13 +87,12 @@ def test_another_users_portfolio_reads_as_missing(halts, people):
         )
 
 
-def test_resume_needs_the_typed_confirmation(halts, people, settings):
+def test_a_paper_resume_is_audited_and_needs_no_typed_words(halts, people, settings):
+    """REQ-PORT-HALT-10 (PORT3): nothing here trades real money, so the
+    reason is enough. The real-money ritual is in test_halts_real_money.py."""
     view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="panic"))
-    with pytest.raises(ValidationError, match=RESUME_PHRASE):
-        halts.resume_kill(people["owner"], view.id, ResumeRequest(confirmation="yes", reason="ok"))
-    resumed = halts.resume_kill(
-        people["owner"], view.id, ResumeRequest(confirmation=RESUME_PHRASE, reason="calm again")
-    )
+    assert view.real_money is False
+    resumed = halts.resume_kill(people["owner"], view.id, ResumeRequest(reason="calm again"))
     assert not resumed.active and resumed.cleared_by == f"user:{DEFAULT_OWNER_ID}"
     assert len(_audit(settings, "kill_switch.resume")) == 1
     with SqliteState(settings.state.path) as state:
@@ -142,31 +140,9 @@ def test_the_rest_routes_engage_list_and_resume(client):
     halt_id = r.json()["id"]
     listed = client.get("/api/halts", headers=AUTH).json()["items"]
     assert [h["id"] for h in listed] == [halt_id]
-    bad = client.post(
-        f"/api/halts/{halt_id}/resume",
-        json={"confirmation": "resume", "reason": "ok"},
-        headers=AUTH,
-    )
-    # The legacy token can't resume: resuming needs a fresh second factor.
-    assert bad.status_code == 403 and "step_up_required" in bad.json()["detail"]
-    owner = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
-    client.app.dependency_overrides[current_principal] = lambda: _principal(
-        owner, via="session", fresh=True
-    )
-    try:
-        bad = client.post(
-            f"/api/halts/{halt_id}/resume",
-            json={"confirmation": "resume", "reason": "ok"},
-            headers=AUTH,
-        )
-        assert bad.status_code == 422
-        ok = client.post(
-            f"/api/halts/{halt_id}/resume",
-            json={"confirmation": RESUME_PHRASE, "reason": "ok"},
-            headers=AUTH,
-        )
-    finally:
-        client.app.dependency_overrides.clear()
+    assert r.json()["real_money"] is False
+    # Paper only: the token resumes with a reason, no phrase, no fresh code.
+    ok = client.post(f"/api/halts/{halt_id}/resume", json={"reason": "ok"}, headers=AUTH)
     assert ok.status_code == 200 and ok.json()["active"] is False
     assert client.get("/api/halts", headers=AUTH).json()["items"] == []
     assert client.get("/api/halts?include_cleared=true", headers=AUTH).json()["total"] == 1
@@ -191,16 +167,18 @@ def _principal(scope: Scope, *, via: str, fresh: bool) -> Principal:
     )
 
 
-def test_resume_needs_a_fresh_second_factor_for_sessions(halts, people):
+def test_a_paper_resume_needs_no_fresh_second_factor(halts, people):
+    """REQ-PORT-HALT-10 (PORT3). The real-money case needs one:
+    test_halts_real_money.py."""
     trader = people["trader"]
     halt = halts.engage_kill(trader, KillSwitchRequest(scope="user", reason="away"))
-    body = ResumeRequest(confirmation=RESUME_PHRASE, reason="back")
-    with pytest.raises(StepUpRequired):
-        halts.resume_kill(_principal(trader, via="session", fresh=False), halt.id, body)
-    with pytest.raises(StepUpRequired):
-        halts.resume_kill(_principal(trader, via="token", fresh=False), halt.id, body)
-    view = halts.resume_kill(_principal(trader, via="session", fresh=True), halt.id, body)
+    body = ResumeRequest(reason="back")
+    view = halts.resume_kill(_principal(trader, via="token", fresh=False), halt.id, body)
     assert view.active is False
+    with pytest.raises(StepUpRequired):  # the permission still holds step-up
+        from stonks.auth.policy import Permission, require
+
+        require(_principal(trader, via="token", fresh=False), Permission.KILLSWITCH_RESUME)
 
 
 def test_the_cli_scope_resumes_without_step_up(halts, people):

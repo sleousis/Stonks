@@ -52,9 +52,29 @@ _log = get_logger("stonks.app.schedule")
 RECENT_RUNS_MAX = 200
 
 
+#: What an admin types to run a job that touches real-money orders now
+#: (owner decision OPS8, REQ-OPS-SCHED-21).
+RUN_LIVE_PHRASE = "RUN LIVE JOB"
+
+#: Jobs whose run can send, change or cancel orders of a book that trades
+#: real money: the trading run, ticket submission, protective stops, algo
+#: slices and live options.
+LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
+
+
+class LivePortfolioRef(BaseModel):
+    id: str
+    name: str
+
+
 class RunNowRequest(BaseModel):
     #: The date the run is for; default today (UTC).
     as_of: date | None = None
+    #: Why, kept in the audit log. Needed when the job touches real money.
+    reason: str | None = Field(default=None, max_length=500)
+    #: Exactly ``RUN LIVE JOB`` when the job touches real money
+    #: (``live_portfolios`` on the job is not empty).
+    confirmation: str | None = Field(default=None, max_length=64)
 
 
 class RunNowView(BaseModel):
@@ -102,6 +122,9 @@ class ScheduledJobView(BaseModel):
     next_run_at: datetime | None
     next_as_of: date | None
     off_reason: JobOffReason | None = None
+    #: The portfolios trading real money a run of this job can send orders
+    #: for. Not empty: Run now needs a reason and the typed ``RUN LIVE JOB``.
+    live_portfolios: list[LivePortfolioRef] = Field(default_factory=list)
 
 
 #: Who started a run: a trigger, Run now, or someone outside the scheduler
@@ -212,10 +235,11 @@ class MarketSessionsView(BaseModel):
 class ScheduleView(BaseModel):
     #: The backend ``[scheduler].backend`` resolves to.
     backend: str
-    #: True while this API process hosts the scheduler loop.
+    #: True while this API process hosts the scheduler loop (its thread is alive).
     hosted: bool
-    #: A scheduler (here or on its own) heartbeated lately or is running a job.
-    running: bool = False
+    #: A scheduler (here or on its own) heartbeated lately or is running a
+    #: job. Null when the heartbeat could not be read (unknown).
+    running: bool | None = False
     jobs: list[ScheduledJobView]
     recent: list[ScheduledRunView]
     #: Market session times from the calendar (null if it cannot be read).
@@ -323,12 +347,15 @@ class ScheduleService:
         then serve's own delivery worker (``[notify] deliver_in_serve``:
         in ``auto`` a standby worker that sends only while no scheduler
         holds the lock)."""
-        if self.handle is None and resolve_backend(self.config, os.environ) == "in_process":
+        backend = resolve_backend(self.config, os.environ)
+        if self.handle is None and backend == "in_process":
             self.handle = start_in_process_scheduler(
                 self._services, self._ctx.settings, config=self.config
             )
             if self.handle is not None:
                 _log.info("scheduler.hosted")
+        if self.handle is None and backend == "local":
+            self._warn_if_no_scheduler()
         if self.delivery is None:
             self.delivery = delivery.start_serve_delivery_worker(
                 self._ctx.settings,
@@ -337,6 +364,29 @@ class ScheduleService:
                 hosted_delivery=self.handle is not None and self.handle.delivery is not None,
             )
         return self.handle
+
+    def _warn_if_no_scheduler(self) -> None:
+        """Serve hosts no scheduler and expects a separate ``local`` one:
+        say so when none has a fresh heartbeat. On 2026-12-06 the Local PC
+        install had run without any scheduler since v1.0, silently."""
+        try:
+            alive = self._scheduler_running(self._store(), [], self._clock())
+        except Exception:
+            alive = None
+        if alive:
+            return
+        _log.warning(
+            "scheduler.none",
+            backend="local",
+            hint="no scheduler runs scheduled jobs; set STONKS_SCHEDULER_BACKEND=in_process "
+            "to run it inside stonks serve, or start `python -m stonks.scheduling run`",
+        )
+
+    def hosting(self) -> bool:
+        """Whether this process's scheduler thread is alive right now."""
+        handle = self.handle
+        thread = getattr(handle, "thread", None)
+        return handle is not None and thread is not None and thread.is_alive()
 
     def stop_hosted(self, timeout: float = 30.0) -> None:
         worker, self.delivery = self.delivery, None
@@ -354,6 +404,7 @@ class ScheduleService:
         jobs = []
         specs = self._specs()
         facts = self._install_facts({s.action for s in specs})
+        live = self._live_portfolios() if any(s.action in LIVE_ORDER_ACTIONS for s in specs) else []
         for spec in specs:
             fire = spec.trigger.next_fire(now)
             jobs.append(
@@ -365,6 +416,7 @@ class ScheduleService:
                     next_run_at=fire.scheduled_for if fire else None,
                     next_as_of=fire.as_of if fire else None,
                     off_reason=self._off_reason(spec.action, facts),
+                    live_portfolios=live if spec.action in LIVE_ORDER_ACTIONS else [],
                 )
             )
         limit = min(limit, RECENT_RUNS_MAX)
@@ -375,12 +427,31 @@ class ScheduleService:
         )[:limit]
         return ScheduleView(
             backend=resolve_backend(self.config, os.environ),
-            hosted=self.handle is not None,
+            hosted=self.hosting(),
             running=self._scheduler_running(store, recent, now),
             jobs=jobs,
             recent=recent,
             market=self.market_sessions(now),
         )
+
+    def _live_portfolios(self) -> list[LivePortfolioRef]:
+        """The active portfolios that trade real money. A read that fails
+        counts as one unknown live book, so the typed phrase is never
+        skipped by an error."""
+        from stonks.production.live.real_money import real_money_portfolios
+
+        try:
+            with self._ctx.state() as state:
+                ids = real_money_portfolios(state, self._ctx.settings)
+                if not ids:
+                    return []
+                marks = ", ".join("?" * len(ids))
+                rows = state.sql(f"SELECT id, name FROM portfolios WHERE id IN ({marks})", ids)
+                names = {r["id"]: r["name"] for r in rows}
+                return [LivePortfolioRef(id=i, name=names.get(i) or i) for i in ids]
+        except Exception as exc:
+            _log.warning("schedule.live_portfolios_failed", error_type=type(exc).__name__)
+            return [LivePortfolioRef(id="unknown", name="a portfolio that could not be read")]
 
     def _install_facts(self, actions: set[str]) -> dict[str, bool]:
         """What this install has, read only for the jobs that need it: a
@@ -454,10 +525,12 @@ class ScheduleService:
 
     def _scheduler_running(
         self, store: RunStore, recent: list[ScheduledRunView], now: datetime
-    ) -> bool:
+    ) -> bool | None:
         """A fresh heartbeat, or a scheduled run in progress (the heartbeat
         is written between jobs, so a long trading run is not a silence).
-        A Run now runs on serve's own thread, so it never counts."""
+        A Run now runs on serve's own thread, so it never counts. None
+        when the heartbeat could not be read (a slow or locked state
+        database): unknown, never "stopped"."""
         if any(r.status == "running" and r.origin == "schedule" for r in recent):
             return True
         silence = max(timedelta(minutes=5), timedelta(seconds=3 * self.config.watchdog_seconds))
@@ -465,7 +538,7 @@ class ScheduleService:
             return scheduler_liveness(store, now=now, max_silence=silence).ok
         except Exception as exc:
             _log.warning("schedule.liveness_failed", error_type=type(exc).__name__)
-            return False
+            return None
 
     def market_sessions(self, now: datetime | None = None) -> MarketSessionsView | None:
         """Pre-open, open and close for today and the next session, from
@@ -512,6 +585,17 @@ class ScheduleService:
         spec = next((s for s in self._specs(runnable=True) if s.name == job), None)
         if spec is None:
             raise NotFoundError(f"no scheduled job {job!r}")
+        live = self._live_portfolios() if spec.action in LIVE_ORDER_ACTIONS else []
+        reason = (request.reason or "").strip()
+        if live:
+            names = ", ".join(f"{p.name} ({p.id})" for p in live)
+            if (request.confirmation or "").strip() != RUN_LIVE_PHRASE:
+                raise ValidationError(
+                    f"{job} sends real-money orders for {names}: "
+                    f"type {RUN_LIVE_PHRASE!r} and give a reason"
+                )
+            if not reason:
+                raise ValidationError(f"{job} sends real-money orders for {names}: give a reason")
         now = self._clock()
         as_of = request.as_of or now.date()
         fire = Fire(now, as_of, f"{MANUAL_PREFIX}{now.isoformat()}")
@@ -526,7 +610,12 @@ class ScheduleService:
                     "schedule.run_now",
                     "scheduled_job",
                     job,
-                    details={"as_of": as_of.isoformat(), "run_key": fire.key},
+                    details={
+                        "as_of": as_of.isoformat(),
+                        "run_key": fire.key,
+                        **({"reason": reason} if reason else {}),
+                        **({"live_portfolios": [p.id for p in live]} if live else {}),
+                    },
                 )
             thread = threading.Thread(
                 target=self._run_manual,

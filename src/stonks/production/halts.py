@@ -404,13 +404,26 @@ def run_health(
     report (as ``actor``), with :func:`halt_health_check` appended. Only
     trusted entry points run it: the scheduled health job, ``stonks
     health`` and the admin route. Reads use :func:`read_health`. Without
-    the halt table this is ``check_health`` alone."""
+    the halt table this is ``check_health`` alone.
+
+    It first closes data updates a dead process left ``running`` (a no-op
+    on a read-only lake), so they never read as stuck."""
+    _sweep_interrupted_ingest(lake, now)
     report = check_health(state, lake, universe, config, now=now)
     if not halts_enabled(state):
         return report
     sync_operational_halt(state, report, actor=actor)
     halt_check = halt_health_check(state, report.checked_at.date())
     return HealthReport(checks=[*report.checks, halt_check], checked_at=report.checked_at)
+
+
+def _sweep_interrupted_ingest(lake: DuckDBLake, now: datetime | None) -> None:
+    from stonks.store.ingest_runs import recover_interrupted_ingest_runs
+
+    try:
+        recover_interrupted_ingest_runs(lake, now=now)
+    except Exception as exc:  # the checks still run and report what they see
+        _log.warning("health.ingest_sweep_failed", error=str(exc))
 
 
 def read_health(

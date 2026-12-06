@@ -24,6 +24,9 @@ router = APIRouter(prefix="/api/strategies", tags=["strategies"], responses=PROB
 #: gate) or 422 (missing reason, short override reason) without one.
 StatusBody = Annotated[StatusChangeRequest | None, Body()]
 _promote = [Depends(require_permission(Permission.STRATEGY_PROMOTE))]
+#: Approving can start real-money trading for followers: a fresh second
+#: factor on the server, so API tokens get 403 ``step_up_required``.
+_go_live = [Depends(require_permission(Permission.STRATEGY_GO_LIVE))]
 
 
 @router.get("", response_model=Page[StrategySummary], operation_id="listStrategies")
@@ -108,14 +111,15 @@ def _change(
     "/{strategy_id}/promote",
     response_model=StrategyDetail,
     operation_id="promoteStrategy",
-    dependencies=_promote,
+    dependencies=_go_live,
 )
 def promote(
     strategy_id: str, services: ServicesDep, principal: PrincipalDep, body: StatusBody = None
 ) -> StrategyDetail:
     """Move to ``active``. Needs a passing go-live check (409 with the
     failing checks otherwise), or ``override`` with a ``reason`` of at
-    least 20 characters (422 when shorter)."""
+    least 20 characters (422 when shorter). Needs a second factor from the
+    last few minutes (step-up), so API tokens get 403."""
     return _change(services, principal, strategy_id, "active", body)
 
 

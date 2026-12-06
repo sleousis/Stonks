@@ -170,12 +170,13 @@ def test_step_up_routes_are_refused_with_a_web_app_pointer(app, people):
 
     async def attempt() -> ApiError:
         try:
-            await bridge._api.post("/api/halts/1/resume", {"confirmation": "x", "reason": "y"})
+            # Connecting a broker always needs a fresh second factor.
+            await bridge._api.post("/api/connections/keys", {"provider": "fake", "fields": {}})
         except ApiError as exc:
             return exc
         finally:
             await bridge.aclose()
-        raise AssertionError("resume should need step-up")
+        raise AssertionError("connecting a broker should need step-up")
 
     error = anyio.run(attempt)
     assert error.code == "step_up_required"

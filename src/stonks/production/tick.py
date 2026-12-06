@@ -59,7 +59,6 @@ from __future__ import annotations
 import json
 import os
 import socket
-import sys
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -116,6 +115,7 @@ from stonks.portfolio.pipeline import (
     build_orders,
     vols_from_history,
 )
+from stonks.processes import process_alive
 from stonks.production.auto_pause import (
     broker_error_reason,
     is_short_outage,
@@ -202,6 +202,8 @@ from stonks.production.shadow import (
     shadow_held_tickers,
 )
 from stonks.production.signals import record_signals, signals_recorded
+from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
+from stonks.production.strategy_stops import gate_stopped, stopped_strategies
 from stonks.production.tca import annotate_orders, decision_values, tca_recorded
 from stonks.production.tickets import (
     hard_to_borrow_orders,
@@ -974,6 +976,36 @@ def _expect_consumers(run: _TickRun) -> None:
             run.pool.expect(sid)
 
 
+def _gate_strategy_stops(
+    state: SqliteState,
+    portfolio_ids: tuple[str | None, ...],
+    proposed: list[Order],
+    decisions: Any,
+    log: Any,
+) -> tuple[list[Order], Any]:
+    """Drop the opening orders of strategies stopped in these portfolios
+    (PORT5) and mark their decisions as held by the ``strategy_stop`` gate."""
+    stopped = stopped_strategies(state, portfolio_ids)
+    if not stopped or not proposed:
+        return proposed, decisions
+    before = {o.ticker for o in proposed}
+    kept, dropped = gate_stopped(proposed, stopped)
+    if dropped:
+        log.warning(
+            "tick.strategy_stopped",
+            strategies=sorted(stopped),
+            tickers=sorted({o.ticker for o in dropped}),
+        )
+    if decisions is not None:
+        decisions = mark_decisions(
+            decisions,
+            before - {o.ticker for o in kept},
+            "halt",
+            {"halt": "buys", "gate": STRATEGY_STOP_GATE},
+        )
+    return kept, decisions
+
+
 def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     state, lake, settings, as_of, log = run.state, run.lake, run.settings, run.as_of, run.log
     tick_id, dry_run = run.tick_id, run.dry_run
@@ -1501,6 +1533,11 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 "halt",
                 {"halt": halt.halt, "gate": halt.gate},
             )
+    # PORT5: a strategy its owner stopped in this portfolio (or in the broker
+    # portfolio this paper account mirrors) opens nothing; its exits go on.
+    proposed, decisions = _gate_strategy_stops(
+        state, (portfolio_id, book.parent_id), proposed, decisions, log
+    )
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
         decisions = mark_decisions(decisions, external_skipped, "external")
@@ -2162,31 +2199,7 @@ def tick_owner() -> dict[str, Any]:
     return {"host": socket.gethostname(), "pid": os.getpid()}
 
 
-def _process_alive(pid: int) -> bool:
-    """Whether a process with ``pid`` runs on this host."""
-    if pid <= 0:
-        return False
-    if sys.platform == "win32":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return False
-            return code.value == 259  # STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+_process_alive = process_alive  # the shared helper (stonks.processes)
 
 
 def _owner_gone(tick_id: str, summary: str | None, started_at: str, now: datetime) -> bool:

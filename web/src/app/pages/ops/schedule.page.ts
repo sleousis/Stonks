@@ -31,6 +31,7 @@ import { formatDate, formatDateTime, formatNumber, formatTime } from '../../core
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { TRADING_RUN_ACTION, jobLabel } from '../../core/schedule/job-labels';
+
 import { runWord } from '../../core/schedule/run-status';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -44,6 +45,9 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { isLiveBroker, tickTicket } from '../orders/tick-confirm';
+
+/** What an admin types to run a job that sends real-money orders now (OPS8). */
+export const RUN_LIVE_PHRASE = 'RUN LIVE JOB';
 
 const RECENT_RUNS = 30;
 /** How an admin starts the scheduler (docs/operations.md, Scheduler). */
@@ -121,12 +125,19 @@ export const RUN_ORIGINS: Readonly<Record<string, string>> = {
 };
 
 /** The scheduler's state in one line, and what an admin can do about it. */
-export function schedulerState(view: { hosted: boolean; running?: boolean }): {
-  running: boolean;
+export function schedulerState(view: { hosted: boolean; running?: boolean | null }): {
+  /** null: the server could not read the scheduler's heartbeat just now. */
+  running: boolean | null;
   text: string;
 } {
   if (view.hosted) return { running: true, text: 'The scheduler runs inside the server.' };
   if (view.running) return { running: true, text: 'The scheduler runs as its own service.' };
+  if (view.running === null) {
+    return {
+      running: null,
+      text: 'Could not check whether a scheduler runs: the server was too slow to answer. Try again in a minute.',
+    };
+  }
   return {
     running: false,
     text: 'No scheduler is running, so jobs do not fire on their own. Trading runs and other jobs only start with Run now or from their pages.',
@@ -311,9 +322,12 @@ export class SchedulePage {
     const n = this.jobRows().length;
     const jobs = n === 1 ? '1 job' : `${n} jobs`;
     const next = this.nextJob();
-    const head = state.running
-      ? `The scheduler is running ${jobs}.`
-      : `No scheduler is running. ${jobs} wait.`;
+    const head =
+      state.running === null
+        ? `Could not check the scheduler. ${jobs} are set up.`
+        : state.running
+          ? `The scheduler is running ${jobs}.`
+          : `No scheduler is running. ${jobs} wait.`;
     return next?.next_run_at
       ? `${head} Next is ${this.jobName(next)} at ${formatTime(next.next_run_at)}.`
       : head;
@@ -435,8 +449,27 @@ export class SchedulePage {
     }
   }
 
-  /** What Run now asks: an order ticket for the trading run, a plain confirm otherwise. */
+  /**
+   * What Run now asks: an order ticket for the trading run, a plain confirm
+   * otherwise. A job that sends real-money orders (`live_portfolios`) also
+   * asks for a reason and the typed words RUN LIVE JOB, and names the
+   * portfolios (OPS8).
+   */
   private runNowOptions(job: JobRow): ConfirmOptions | null {
+    const options = this.baseRunNowOptions(job);
+    const live = job.live_portfolios ?? [];
+    if (!options || !live.length) return options;
+    const names = live.map((p) => p.name).join(', ');
+    return {
+      ...options,
+      message: `${options.message} It sends real-money orders for ${names}.`,
+      tone: 'danger',
+      typedConfirmation: RUN_LIVE_PHRASE,
+      reason: { hint: 'Why it runs outside the schedule. Kept in the audit log.' },
+    };
+  }
+
+  private baseRunNowOptions(job: JobRow): ConfirmOptions | null {
     const label = jobLabel(job);
     if (job.action !== TRADING_RUN_ACTION) {
       return {
@@ -474,10 +507,19 @@ export class SchedulePage {
       );
       return;
     }
-    if (!(await this.confirm.confirm(options))) return;
+    const live = !!job.live_portfolios?.length;
+    const reason = live
+      ? await this.confirm.confirmWithReason(options)
+      : (await this.confirm.confirm(options))
+        ? ''
+        : null;
+    if (reason === null) return;
     this.running.set(job.name);
     try {
-      const started = await this.scheduleApi.runNow(job.name);
+      const started = await this.scheduleApi.runNow(
+        job.name,
+        live ? { reason, confirmation: RUN_LIVE_PHRASE } : {},
+      );
       this.toasts.success(`Started the ${label.toLowerCase()} for ${formatDate(started.as_of)}.`);
       this.schedule.reload();
     } catch {

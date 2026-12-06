@@ -19,6 +19,8 @@ from stonks.app.halts import (
     KillSwitchRequest,
     ResumeChecksView,
     ResumeRequest,
+    StrategyStopRequest,
+    StrategyStopView,
 )
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
@@ -43,6 +45,56 @@ def list_halts(
     """Halts you can see, newest first: global ones, your own and those of
     your portfolios. By default only those in force today."""
     return page_of(halts.list(principal, include_cleared=include_cleared), page)
+
+
+@router.get(
+    "/strategy-stops", response_model=Page[StrategyStopView], operation_id="listStrategyStops"
+)
+def list_strategy_stops(
+    halts: HaltsDep,
+    principal: PrincipalDep,
+    page: PageDep,
+    include_cleared: Annotated[bool, Query(description="also resumed stops")] = False,
+) -> Page[StrategyStopView]:
+    """Your strategy stops, newest first: by default only those in force."""
+    return page_of(halts.strategy_stops(principal, include_cleared=include_cleared), page)
+
+
+@router.post(
+    "/strategy-stops",
+    status_code=201,
+    response_model=list[StrategyStopView],
+    operation_id="stopStrategy",
+    dependencies=needs(Permission.KILLSWITCH_USER),
+)
+def stop_strategy(
+    body: StrategyStopRequest, request: Request, halts: HaltsDep, principal: PrincipalDep
+) -> list[StrategyStopView]:
+    """Stop one strategy in one of your portfolios (``portfolio_id``), or in
+    every portfolio of yours that follows it. Its new orders stop there; its
+    exits and the positions it holds go on. Stopping a strategy for everyone
+    is the admin registry action (retire). Returns the stops, open ones
+    included as they are."""
+    return halts.stop_strategy(principal, body, ip=client_ip(request))
+
+
+@router.post(
+    "/strategy-stops/{stop_id}/resume",
+    response_model=StrategyStopView,
+    operation_id="resumeStrategy",
+    dependencies=needs(Permission.KILLSWITCH_USER),
+)
+def resume_strategy(
+    stop_id: int,
+    body: ClearHaltRequest,
+    request: Request,
+    halts: HaltsDep,
+    principal: PrincipalDep,
+) -> StrategyStopView:
+    """Let a stopped strategy open orders again in that portfolio, with a
+    reason. On a portfolio that trades real money it needs a second factor
+    from the last few minutes (step-up), so API tokens get 403."""
+    return halts.resume_strategy(principal, stop_id, body, ip=client_ip(request))
 
 
 @router.get("/{halt_id}", response_model=HaltView, operation_id="getHalt")
@@ -86,15 +138,17 @@ def engage_kill_switch(
     "/{halt_id}/resume",
     response_model=HaltView,
     operation_id="resumeKillSwitch",
-    dependencies=needs(Permission.KILLSWITCH_RESUME),
+    dependencies=needs(Permission.KILLSWITCH_USER),
 )
 def resume_kill_switch(
     halt_id: int, body: ResumeRequest, request: Request, halts: HaltsDep, principal: PrincipalDep
 ) -> HaltView:
-    """Turn a kill switch off. ``confirmation`` must be exactly
-    ``RESUME TRADING``; the reason is audited. Needs a second factor from
-    the last few minutes (step-up), so API tokens get 403. A failed resume
-    check is a 409 unless ``override_checks`` is set (audited)."""
+    """Turn a kill switch off; the reason is audited. When it covers a book
+    that trades real money (``real_money`` on the halt), ``confirmation``
+    must be exactly ``RESUME TRADING`` and it needs a second factor from the
+    last few minutes (step-up), so API tokens get 403. A paper-only resume
+    needs the reason only. A failed resume check is a 409 unless
+    ``override_checks`` is set (audited)."""
     return halts.resume_kill(principal, halt_id, body, ip=client_ip(request))
 
 
@@ -108,5 +162,7 @@ def clear_halt(
     halt_id: int, body: ClearHaltRequest, request: Request, halts: HaltsDep, principal: PrincipalDep
 ) -> HaltView:
     """The logged reset of a circuit-breaker or operational halt (not the
-    kill switch). A latched drawdown halt stays until this is called."""
+    kill switch). A latched drawdown halt stays until this is called. On a
+    book that trades real money it needs a second factor from the last few
+    minutes (step-up), so API tokens get 403."""
     return halts.clear(principal, halt_id, body, ip=client_ip(request))

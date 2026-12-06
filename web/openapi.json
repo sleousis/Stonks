@@ -1951,6 +1951,52 @@
         "title": "BackupView",
         "type": "object"
       },
+      "BannerRequest": {
+        "description": "``POST /api/deploy/banner``.",
+        "properties": {
+          "eta_seconds": {
+            "minimum": 0.0,
+            "title": "Eta Seconds",
+            "type": "integer"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "eta_seconds"
+        ],
+        "title": "BannerRequest",
+        "type": "object"
+      },
+      "BannerView": {
+        "description": "A short notice for every signed-in user, until ``until``.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "until"
+        ],
+        "title": "BannerView",
+        "type": "object"
+      },
       "BarSeries": {
         "properties": {
           "bars": {
@@ -4666,6 +4712,85 @@
         "title": "ConsentView",
         "type": "object"
       },
+      "ControlsReviewView": {
+        "description": "One quarter's controls review: what to check and whether it was signed off.",
+        "properties": {
+          "drill_current": {
+            "description": "A kill switch drill passed within about a quarter of the quarter's end.",
+            "title": "Drill Current",
+            "type": "boolean"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "ends": {
+            "format": "date",
+            "title": "Ends",
+            "type": "string"
+          },
+          "last_drill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrillLineView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitLineView"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "quarter": {
+            "description": "e.g. 2026-Q4",
+            "title": "Quarter",
+            "type": "string"
+          },
+          "risk_enabled": {
+            "title": "Risk Enabled",
+            "type": "boolean"
+          },
+          "signed_off": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignOffView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "starts": {
+            "format": "date",
+            "title": "Starts",
+            "type": "string"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/TripLineView"
+            },
+            "title": "Trips",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quarter",
+          "starts",
+          "ends",
+          "risk_enabled",
+          "limits",
+          "trips",
+          "drill_current",
+          "due"
+        ],
+        "title": "ControlsReviewView",
+        "type": "object"
+      },
       "ConversationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -5463,6 +5588,46 @@
         "title": "DemoPositionView",
         "type": "object"
       },
+      "DeployBackupView": {
+        "properties": {
+          "backup_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "DeployBackupView",
+        "type": "object"
+      },
       "DeployCommand": {
         "description": "A command in ``control/inbox`` (``pending``) or ``control/done``.",
         "properties": {
@@ -5583,7 +5748,8 @@
               "failed_down",
               "paused",
               "resumed",
-              "deployer_fallback"
+              "deployer_fallback",
+              "app_down"
             ],
             "title": "Kind",
             "type": "string"
@@ -6839,6 +7005,331 @@
         "title": "DraftValidation",
         "type": "object"
       },
+      "DrainCancelBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "DrainCancelBody",
+        "type": "object"
+      },
+      "DrainForceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "maxLength": 40,
+            "title": "Confirmation",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "confirmation"
+        ],
+        "title": "DrainForceBody",
+        "type": "object"
+      },
+      "DrainItem": {
+        "description": "One thing the drain waits for, holds or parked (CD-59).",
+        "properties": {
+          "eta": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "participant": {
+            "title": "Participant",
+            "type": "string"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wait",
+                  "checkpoint",
+                  "rerun"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "state": {
+            "enum": [
+              "busy",
+              "held",
+              "parked",
+              "quiet",
+              "finished"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "participant",
+          "kind",
+          "label",
+          "state"
+        ],
+        "title": "DrainItem",
+        "type": "object"
+      },
+      "DrainReleaseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "deploy_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploy Id"
+          }
+        },
+        "title": "DrainReleaseBody",
+        "type": "object"
+      },
+      "DrainRequest": {
+        "description": "``POST /api/ops/drain``.",
+        "properties": {
+          "deadline_s": {
+            "default": 600,
+            "minimum": 1.0,
+            "title": "Deadline S",
+            "type": "integer"
+          },
+          "deploy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploy Id"
+          },
+          "expiry_s": {
+            "default": 900,
+            "minimum": 1.0,
+            "title": "Expiry S",
+            "type": "integer"
+          },
+          "long_jobs": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wait",
+                  "checkpoint"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Long Jobs"
+          },
+          "origin": {
+            "enum": [
+              "deploy",
+              "console",
+              "cli",
+              "script",
+              "windows",
+              "cutover",
+              "restore"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "reason"
+        ],
+        "title": "DrainRequest",
+        "type": "object"
+      },
+      "DrainStatus": {
+        "description": "``GET /api/ops/drain`` and the answer of every drain call.",
+        "properties": {
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/Blocker"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "title": "Deadline At",
+            "type": "string"
+          },
+          "deploy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploy Id"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DrainItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "origin": {
+            "enum": [
+              "deploy",
+              "console",
+              "cli",
+              "script",
+              "windows",
+              "cutover",
+              "restore"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "draining",
+              "drained",
+              "cancelled",
+              "expired",
+              "exiting",
+              "exited",
+              "refused"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "origin",
+          "reason",
+          "started_at",
+          "deadline_at",
+          "expires_at"
+        ],
+        "title": "DrainStatus",
+        "type": "object"
+      },
       "DrawdownScalingSettings": {
         "additionalProperties": false,
         "properties": {
@@ -6931,6 +7422,29 @@
           "detail"
         ],
         "title": "DriftItemView",
+        "type": "object"
+      },
+      "DrillLineView": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "ran_by": {
+            "title": "Ran By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ran_at",
+          "ran_by",
+          "passed"
+        ],
+        "title": "DrillLineView",
         "type": "object"
       },
       "DuplicateSource": {
@@ -9903,6 +10417,11 @@
             ],
             "title": "Portfolio Id"
           },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -9961,6 +10480,17 @@
             "default": false,
             "title": "Degraded",
             "type": "boolean"
+          },
+          "rehearsal_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rehearsal Sha"
           },
           "status": {
             "title": "Status",
@@ -11990,6 +12520,11 @@
             ],
             "title": "Finished At"
           },
+          "held": {
+            "default": false,
+            "title": "Held",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -12024,6 +12559,11 @@
             "additionalProperties": true,
             "title": "Params",
             "type": "object"
+          },
+          "parked": {
+            "default": false,
+            "title": "Parked",
+            "type": "boolean"
           },
           "progress": {
             "title": "Progress",
@@ -14752,6 +15292,65 @@
         "title": "LegalVersionsView",
         "type": "object"
       },
+      "LimitLineView": {
+        "properties": {
+          "default": {
+            "title": "Default"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "default"
+        ],
+        "title": "LimitLineView",
+        "type": "object"
+      },
       "LinkAccountRequest": {
         "additionalProperties": false,
         "properties": {
@@ -15015,6 +15614,24 @@
           }
         },
         "title": "LiveNotionalCapsSettings",
+        "type": "object"
+      },
+      "LivePortfolioRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LivePortfolioRef",
         "type": "object"
       },
       "LivePreviewView": {
@@ -17176,6 +17793,27 @@
           "recovery_codes_left"
         ],
         "title": "MfaView",
+        "type": "object"
+      },
+      "Migrations": {
+        "description": "Migrations by store: file stems (``\"068_drain\"``) or the version\nnumbers the stores record (``68``). Compare with :meth:`all`, which\nkeeps only the leading number of each.",
+        "properties": {
+          "lake": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lake",
+            "type": "array"
+          },
+          "state": {
+            "items": {
+              "type": "string"
+            },
+            "title": "State",
+            "type": "array"
+          }
+        },
+        "title": "Migrations",
         "type": "object"
       },
       "ModelVersionView": {
@@ -20562,6 +21200,37 @@
           "offset"
         ],
         "title": "Page[StatusChangeView]",
+        "type": "object"
+      },
+      "Page_StrategyStopView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyStopView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[StrategyStopView]",
         "type": "object"
       },
       "Page_StrategySummary_": {
@@ -25390,6 +26059,72 @@
         "title": "QuotaUseView",
         "type": "object"
       },
+      "Readiness": {
+        "description": "``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).",
+        "properties": {
+          "backfill_running": {
+            "default": false,
+            "title": "Backfill Running",
+            "type": "boolean"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/Blocker"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "drain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrainStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "migrations": {
+            "$ref": "#/components/schemas/Migrations"
+          },
+          "next_trading_fire_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Trading Fire At"
+          },
+          "sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "Readiness",
+        "type": "object"
+      },
       "RealMoneyGrantRequest": {
         "properties": {
           "granted": {
@@ -26677,6 +27412,7 @@
         "additionalProperties": false,
         "properties": {
           "confirmation": {
+            "default": "",
             "maxLength": 64,
             "title": "Confirmation",
             "type": "string"
@@ -26694,7 +27430,6 @@
           }
         },
         "required": [
-          "confirmation",
           "reason"
         ],
         "title": "ResumeRequest",
@@ -27987,6 +28722,30 @@
               }
             ],
             "title": "As Of"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "title": "RunNowRequest",
@@ -28188,9 +28947,16 @@
             "type": "array"
           },
           "running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": false,
-            "title": "Running",
-            "type": "boolean"
+            "title": "Running"
           }
         },
         "required": [
@@ -28207,6 +28973,13 @@
           "action": {
             "title": "Action",
             "type": "string"
+          },
+          "live_portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/LivePortfolioRef"
+            },
+            "title": "Live Portfolios",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -29731,6 +30504,63 @@
           "opportunity_cost"
         ],
         "title": "ShortfallView",
+        "type": "object"
+      },
+      "SignOffRequest": {
+        "properties": {
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: the current quarter.",
+            "title": "Quarter"
+          }
+        },
+        "title": "SignOffRequest",
+        "type": "object"
+      },
+      "SignOffView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "title": "Quarter",
+            "type": "string"
+          },
+          "signed_off_at": {
+            "title": "Signed Off At",
+            "type": "string"
+          },
+          "signed_off_by": {
+            "title": "Signed Off By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "quarter",
+          "signed_off_by",
+          "signed_off_at",
+          "notes"
+        ],
+        "title": "SignOffView",
         "type": "object"
       },
       "SignalICRequest": {
@@ -31892,6 +32722,130 @@
         "title": "StrategyStatusCounts",
         "type": "object"
       },
+      "StrategyStopRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "strategy_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "reason"
+        ],
+        "title": "StrategyStopRequest",
+        "type": "object"
+      },
+      "StrategyStopView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "clear_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Reason"
+          },
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "cleared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "stopped_at": {
+            "title": "Stopped At",
+            "type": "string"
+          },
+          "stopped_by": {
+            "title": "Stopped By",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "strategy_id",
+          "user_id",
+          "reason",
+          "stopped_by",
+          "stopped_at",
+          "cleared_at",
+          "cleared_by",
+          "clear_reason",
+          "active"
+        ],
+        "title": "StrategyStopView",
+        "type": "object"
+      },
       "StrategySummary": {
         "properties": {
           "applicable_asset_classes": {
@@ -33331,6 +34285,19 @@
       },
       "SystemSettingChange": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the change loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "description": "Why, kept in the audit log.",
             "maxLength": 500,
@@ -33352,6 +34319,19 @@
       },
       "SystemSettingReset": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the reset loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "maxLength": 500,
             "minLength": 3,
@@ -36024,6 +37004,50 @@
           "detail"
         ],
         "title": "TradingModeView",
+        "type": "object"
+      },
+      "TripLineView": {
+        "properties": {
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "tripped_at": {
+            "title": "Tripped At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "target",
+          "tripped_at"
+        ],
+        "title": "TripLineView",
         "type": "object"
       },
       "TunerInfo": {
@@ -46837,6 +47861,193 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/controls-review": {
+      "get": {
+        "description": "The quarter's checklist: every risk limit in force with its value and\nlast change, the halts that tripped in the quarter, the newest kill\nswitch drill, and the sign-off when there is one.",
+        "operationId": "getControlsReview",
+        "parameters": [
+          {
+            "description": "default: this quarter",
+            "in": "query",
+            "name": "quarter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d{4}-Q[1-4]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "default: this quarter",
+              "title": "Quarter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "settings.read"
+      }
+    },
+    "/api/controls-review/sign-off": {
+      "post": {
+        "description": "Record that you reviewed the quarter's controls (audited). The\nchecklist as it reads now is kept with the sign-off.",
+        "operationId": "signOffControlsReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sign Off Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/decisions": {
       "get": {
         "description": "Why a ticker did or did not trade in one of your portfolios, newest\nfirst: the step that kept it out or trimmed it (universe, rank,\nconstructor, buffer, stale price, a named risk rule, a halt).",
@@ -47264,6 +48475,350 @@
         "x-permission": "data.read"
       }
     },
+    "/api/deploy/backup": {
+      "post": {
+        "description": "The backup an update takes before the swap: the one job a drained\napp still starts.",
+        "operationId": "startDeployBackup",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployBackupView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Deploy Backup",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/deploy/backup/{job_id}": {
+      "get": {
+        "description": "The update's backup job; asking keeps a drained app drained while it\nruns.",
+        "operationId": "getDeployBackup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployBackupView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Deploy Backup",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/deploy/backup/{job_id}/verify": {
+      "post": {
+        "description": "Verify the update's backup (checksums, schema versions, row counts).",
+        "operationId": "verifyDeployBackup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/stonks__app__backups__VerifyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify Deploy Backup",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/deploy/banner": {
+      "post": {
+        "description": "Show \"Stonks is updating\" to signed-in users before the swap.",
+        "operationId": "setDeployBanner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BannerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Deploy Banner",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
     "/api/deploy/notice": {
       "post": {
         "description": "Send a deploy notice (started, done, deferred, ...) to every admin as\nthe ``deploy`` category, once per deploy and kind. With\n``telegram_sent`` (the deployer sent it while the app was down) the app\ndelivers push and the feed only.",
@@ -47350,6 +48905,84 @@
           "deploys"
         ],
         "x-permission": "deploy.agent"
+      }
+    },
+    "/api/deploy/readiness": {
+      "get": {
+        "description": "Whether the app can restart now: the running sha, what blocks (a\ntrading run due, long jobs), the next trading fire, the migrations both\nstores applied and the drain.",
+        "operationId": "getDeployReadiness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Deploy Readiness",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "app.restart"
       }
     },
     "/api/deploy/roster": {
@@ -47506,6 +49139,92 @@
           "deploys"
         ],
         "x-permission": "deploy.manage"
+      }
+    },
+    "/api/deploys/banner": {
+      "get": {
+        "description": "\"Stonks is updating\", while an update is about to restart the app\n(null otherwise).",
+        "operationId": "getDeployBanner",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BannerView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getdeploybanner"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Deploy Banner",
+        "tags": [
+          "deploys"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/deploys/commands": {
@@ -49351,6 +51070,316 @@
         "x-permission": "killswitch.user"
       }
     },
+    "/api/halts/strategy-stops": {
+      "get": {
+        "description": "Your strategy stops, newest first: by default only those in force.",
+        "operationId": "listStrategyStops",
+        "parameters": [
+          {
+            "description": "also resumed stops",
+            "in": "query",
+            "name": "include_cleared",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "also resumed stops",
+              "title": "Include Cleared",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StrategyStopView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Strategy Stops",
+        "tags": [
+          "halts"
+        ]
+      },
+      "post": {
+        "description": "Stop one strategy in one of your portfolios (``portfolio_id``), or in\nevery portfolio of yours that follows it. Its new orders stop there; its\nexits and the positions it holds go on. Stopping a strategy for everyone\nis the admin registry action (retire). Returns the stops, open ones\nincluded as they are.",
+        "operationId": "stopStrategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyStopRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StrategyStopView"
+                  },
+                  "title": "Response Stopstrategy",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
+    "/api/halts/strategy-stops/{stop_id}/resume": {
+      "post": {
+        "description": "Let a stopped strategy open orders again in that portfolio, with a\nreason. On a portfolio that trades real money it needs a second factor\nfrom the last few minutes (step-up), so API tokens get 403.",
+        "operationId": "resumeStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stop_id",
+            "required": true,
+            "schema": {
+              "title": "Stop Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearHaltRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyStopView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
     "/api/halts/{halt_id}": {
       "get": {
         "operationId": "getHalt",
@@ -49440,7 +51469,7 @@
     },
     "/api/halts/{halt_id}/clear": {
       "post": {
-        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called.",
+        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called. On a\nbook that trades real money it needs a second factor from the last few\nminutes (step-up), so API tokens get 403.",
         "operationId": "clearHalt",
         "parameters": [
           {
@@ -49539,7 +51568,7 @@
     },
     "/api/halts/{halt_id}/resume": {
       "post": {
-        "description": "Turn a kill switch off. ``confirmation`` must be exactly\n``RESUME TRADING``; the reason is audited. Needs a second factor from\nthe last few minutes (step-up), so API tokens get 403. A failed resume\ncheck is a 409 unless ``override_checks`` is set (audited).",
+        "description": "Turn a kill switch off; the reason is audited. When it covers a book\nthat trades real money (``real_money`` on the halt), ``confirmation``\nmust be exactly ``RESUME TRADING`` and it needs a second factor from the\nlast few minutes (step-up), so API tokens get 403. A paper-only resume\nneeds the reason only. A failed resume check is a 409 unless\n``override_checks`` is set (audited).",
         "operationId": "resumeKillSwitch",
         "parameters": [
           {
@@ -49633,7 +51662,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "killswitch.resume"
+        "x-permission": "killswitch.user"
       }
     },
     "/api/halts/{halt_id}/resume-checks": {
@@ -57843,6 +59872,589 @@
           "onboarding"
         ],
         "x-permission": "operations.run"
+      }
+    },
+    "/api/ops/drain": {
+      "get": {
+        "description": "The drain now, with what it waits for, holds and parked; or the\nlast one. 204 when the app never drained.",
+        "operationId": "getDrain",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrainStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "No drain yet"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Drain",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "app.restart"
+      },
+      "post": {
+        "description": "Prepare for restart: new jobs are held, running work goes to a safe\npoint, the scheduler starts nothing new. 409 with the blockers when a\ntrading run, a submit window, the engine or a restore holds now.",
+        "operationId": "startDrain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrainStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Drain",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/ops/drain/cancel": {
+      "post": {
+        "description": "Lift the drain: held jobs start now. 409 once the app is exiting.",
+        "operationId": "cancelDrain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrainCancelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrainStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Drain",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/ops/drain/exit": {
+      "post": {
+        "description": "Only when drained: the app leaves through its normal shutdown and\nits launcher starts it again (exit code 75).",
+        "operationId": "exitDrained",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrainStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Exit Drained",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/ops/drain/force": {
+      "post": {
+        "description": "Force a drain that waits on long jobs: they park at their next\ncheckpoint or are asked to stop; after a minute the drain counts as\ndone. Refused while a trading run, a submit window or the engine runs.",
+        "operationId": "forceDrain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrainForceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrainStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Force Drain",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/ops/drain/release": {
+      "post": {
+        "description": "The deployer's gate passed: held and parked work resumes now.",
+        "operationId": "releaseDrain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrainReleaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Release Drain",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "app.restart"
+      }
+    },
+    "/api/ops/drain/resume-report": {
+      "get": {
+        "description": "What the last drain paused and what resumed after the start.",
+        "operationId": "getDrainResumeReport",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "204": {
+            "description": "Nothing was paused"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Resume Report",
+        "tags": [
+          "operations"
+        ],
+        "x-permission": "app.restart"
       }
     },
     "/api/options/backtests": {
@@ -68775,7 +71387,7 @@
     },
     "/api/strategies/{strategy_id}/promote": {
       "post": {
-        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter).",
+        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter). Needs a second factor from the\nlast few minutes (step-up), so API tokens get 403.",
         "operationId": "promoteStrategy",
         "parameters": [
           {
@@ -68876,7 +71488,7 @@
         "tags": [
           "strategies"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/strategies/{strategy_id}/retire": {
@@ -69732,7 +72344,7 @@
     },
     "/api/strategies/{strategy_id}/versions/{version}/swap": {
       "post": {
-        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter).",
+        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
         "operationId": "swapModelVersion",
         "parameters": [
           {
@@ -69844,7 +72456,7 @@
         "tags": [
           "model-versions"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/stream/status": {
@@ -70754,7 +73366,7 @@
     },
     "/api/studio/drafts/{draft_id}/enable": {
       "post": {
-        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters).",
+        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters). Needs a fresh second\nfactor (step-up), as a promotion does.",
         "operationId": "enableDraft",
         "parameters": [
           {
@@ -70865,7 +73477,7 @@
         "tags": [
           "studio"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/studio/drafts/{draft_id}/lab-runs": {

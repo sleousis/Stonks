@@ -205,9 +205,11 @@ def restore_system_settings(stack):
         state.execute("DELETE FROM settings_overrides WHERE key = ?", [RISK_SWITCH])
 
 
-def test_system_settings_turns_risk_limits_off_and_on_behind_typed_words_and_a_code(
+def test_system_settings_never_turns_risk_limits_off_and_turns_them_back_on_with_a_code(
     browse, stack, viewport, restore_system_settings
 ):
+    """ACCT8: only TOML or the shell turns the risk layer off; the console
+    can only turn it back on."""
     v = sign_in(browse, stack.admin)
     allow_step_up(v)
     # The old Settings tab for the system lands here.
@@ -216,30 +218,29 @@ def test_system_settings_turns_risk_limits_off_and_on_behind_typed_words_and_a_c
     expect(page.get_by_role("heading", level=1)).to_have_text("System settings")
     master = page.get_by_role("group", name="Risk limits")
     expect(master).to_contain_text("On")
+    expect(master).to_contain_text("config file or the shell")
+    expect(master.get_by_role("button")).to_have_count(0)
     v.check_page("system-settings")
 
-    # Turning the limits off asks for a reason first.
-    master.get_by_role("button", name="Turn off risk limits…").click()
-    expect(page.get_by_role("alert")).to_contain_text("Say why in the reason field")
-    page.get_by_label("Reason for the change").fill(f"e2e drill of the switch ({viewport})")
-    master.get_by_role("button", name="Turn off risk limits…").click()
+    # The API refuses to turn them off too.
+    refused = v.api(
+        "PUT",
+        f"/api/settings/system/{RISK_SWITCH}",
+        data={"value": False, "reason": "e2e: never from the console"},
+    )
+    assert refused.status == 403
 
-    # Then a red confirm with the typed words, then a fresh code.
-    dialog = page.get_by_role("dialog", name="Turn off every risk limit?")
-    expect(dialog).to_contain_text("real money")
-    confirm = dialog.get_by_role("button", name="Turn off risk limits")
-    expect(confirm).to_be_disabled()
-    dialog.locator("#confirm-typed").fill("turn off")
-    expect(confirm).to_be_disabled()
-    dialog.locator("#confirm-typed").fill("TURN OFF RISK LIMITS")
-    v.check_page("system-settings-confirm")
-    confirm.click()
-    answer_step_up_if_asked(v, stack.admin, toast(page, "Risk limits are off."))
+    # Off from the shell (the override store, as `stonks settings set` writes it).
+    from stonks.config_overrides import OverrideStore
+    from stonks.store.state import SqliteState
+
+    with SqliteState(stack.data_dir / "state.sqlite") as state:
+        OverrideStore(state).set(RISK_SWITCH, False, actor="shell", reason="e2e drill")
+    page.reload()
+    master = page.get_by_role("group", name="Risk limits")
     expect(master).to_contain_text("Off")
-    saved = v.api("GET", "/api/settings/system").json()["items"]
-    assert next(i for i in saved if i["key"] == RISK_SWITCH)["value"] is False
 
-    # Back on: a plain confirm and a code.
+    # Back on: a reason, a plain confirm and a code.
     page.get_by_label("Reason for the change").fill(f"e2e drill over ({viewport})")
     master.get_by_role("button", name="Turn risk limits on…").click()
     page.get_by_role("dialog", name="Turn the risk limits back on?").get_by_role(

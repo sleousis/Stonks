@@ -1222,7 +1222,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Promote a registered draft's strategy to active so production ticks rank\nand trade it. Same go-live gate as promote_strategy (override=true needs a\nreason of at least 20 characters). Without confirm=true returns a preview\n(survival results, warnings) and changes nothing.",
+      "description": "Promote a registered draft's strategy to active so production ticks rank\nand trade it. Same go-live gate as promote_strategy (override=true needs a\nreason of at least 20 characters). Without confirm=true returns a preview\n(survival results, warnings) and changes nothing. Enabling needs a fresh\nsecond factor (STRAT3), which an MCP token never has: with confirm=true\nthis tool refuses and points at the web app.",
       "input_schema": {
         "properties": {
           "confirm": {
@@ -6908,7 +6908,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Promote a strategy to active so production ticks rank and trade it.\nNeeds a passing go-live check, or override=true with a reason of at\nleast 20 characters; the change is audited. Without confirm=true\nreturns a preview (current status, survival results, warnings) and\nchanges nothing.",
+      "description": "Promote a strategy to active so production ticks rank and trade it.\nNeeds a passing go-live check, or override=true with a reason of at\nleast 20 characters; the change is audited. Without confirm=true\nreturns a preview (current status, survival results, warnings) and\nchanges nothing. Promoting can start real money, so it needs a fresh\nsecond factor (STRAT3), which an MCP token never has: with\nconfirm=true this tool refuses and points at the web app.",
       "input_schema": {
         "properties": {
           "confirm": {
@@ -9860,7 +9860,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Make a candidate version live, so the next tick trades it. Needs a\npassing swap check, or override=true with a reason of at least 20\ncharacters, and the change is audited. Without confirm=true returns\nthe swap check as a preview and changes nothing.",
+      "description": "Make a candidate version live, so the next tick trades it. Needs a\npassing swap check, or override=true with a reason of at least 20\ncharacters, and the change is audited. Without confirm=true returns\nthe swap check as a preview and changes nothing. The swap itself\nneeds a fresh second factor (STRAT3), which an MCP token never has:\nwith confirm=true this tool refuses and points at the web app.",
       "input_schema": {
         "properties": {
           "confirm": {

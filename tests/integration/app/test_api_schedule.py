@@ -434,3 +434,149 @@ def test_a_broker_portfolio_turns_the_live_jobs_on(settings, seeded, fake_source
     with TestClient(create_app(settings, services=services), client=LOOPBACK) as c:
         jobs = {j["name"]: j["off_reason"] for j in c.get("/api/schedule").json()["jobs"]}
     assert jobs["live_submit"] is None
+
+
+# ---- 2026-12-06: the scheduler never ran on the Local PC install ---------------------
+
+
+def test_a_failed_liveness_read_is_unknown_not_stopped(services, monkeypatch):
+    """A slow or locked state DB must not show a live scheduler as Stopped."""
+    from datetime import UTC, datetime
+
+    import stonks.app.schedule as schedule_mod
+
+    def boom(*_a, **_k):
+        raise TimeoutError("database is locked")
+
+    monkeypatch.setattr(schedule_mod, "scheduler_liveness", boom)
+    schedule = services.schedule
+    assert schedule._scheduler_running(schedule._store(), [], datetime.now(UTC)) is None
+
+
+def test_a_dead_hosted_scheduler_thread_is_not_hosted(services):
+    import threading
+
+    from stonks.scheduling.in_process import SchedulerHandle
+
+    dead = threading.Thread(target=lambda: None)
+    dead.start()
+    dead.join()
+    services.schedule.handle = SchedulerHandle(scheduler=None, thread=dead, lock=None)
+    try:
+        assert services.schedule.overview().hosted is False
+    finally:
+        services.schedule.handle = None
+
+
+def test_the_environment_makes_serve_host_the_scheduler(
+    settings, seeded, fake_source, tmp_path, monkeypatch
+):
+    """``STONKS_SCHEDULER_BACKEND=in_process`` from the start script, since
+    the Local PC install has no local config layer for ``[scheduler]``."""
+    from stonks.config import load_settings
+
+    (tmp_path / "s.toml").write_text("")
+    monkeypatch.setenv("STONKS_SCHEDULER_BACKEND", "in_process")
+    assert load_settings(tmp_path / "s.toml").scheduler.backend == "in_process"
+
+    config = _config(tmp_path)
+    config.backend = load_settings(tmp_path / "s.toml").scheduler.backend
+    services = _services(settings, fake_source, config)
+    with TestClient(create_app(settings, services=services), client=LOOPBACK) as c:
+        assert c.get("/api/schedule").json()["hosted"] is True
+
+
+def test_a_bad_scheduler_backend_in_the_environment_is_refused(tmp_path, monkeypatch):
+    from stonks.config import load_settings
+
+    (tmp_path / "s.toml").write_text("")
+    monkeypatch.setenv("STONKS_SCHEDULER_BACKEND", "cron")
+    with pytest.raises(ValueError, match="backend"):
+        load_settings(tmp_path / "s.toml")
+
+
+def test_serve_without_any_scheduler_says_so_in_the_log(services, monkeypatch):
+    """No scheduler hosted and none configured elsewhere: a warning, never silence."""
+    from stonks.app import schedule as schedule_mod
+
+    events: list[str] = []
+    monkeypatch.setattr(schedule_mod._log, "warning", lambda event, **_k: events.append(event))
+    monkeypatch.delenv("STONKS_API_URL", raising=False)
+    services.schedule.stop_hosted()
+    services.schedule.start_hosted()
+    try:
+        assert "scheduler.none" in events
+    finally:
+        services.schedule.stop_hosted()
+
+
+# ---- Run now on a job that touches real money (owner decision OPS8) ----------------
+
+
+def _live_submit_config(tmp_path) -> SchedulerConfig:
+    config = _config(tmp_path)
+    config.jobs.append(
+        JobConfig(
+            name="live_submit",
+            action="live_submit",
+            trigger=IntervalTriggerConfig(every_minutes=10_000),
+        )
+    )
+    return config
+
+
+def _real_money_book(settings) -> str:
+    from stonks.accounts import PortfolioRepository, Role, Scope
+    from stonks.production.live.stages import change_stage
+
+    with SqliteState(settings.state.path) as state:
+        owner = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
+        pid = PortfolioRepository(state).create(owner, name="Real", kind="broker").id
+        for stage in ("broker_paper", "live_small"):
+            change_stage(
+                state,
+                pid,
+                stage,
+                actor="t",
+                reason="setup",
+                gate_report={"target": stage, "passed": True},
+            )
+    return pid
+
+
+def test_run_now_on_a_live_job_needs_a_reason_and_run_live_job(
+    settings, seeded, fake_source, tmp_path
+):
+    """REQ-OPS-SCHED-21."""
+    services = _services(settings, fake_source, _live_submit_config(tmp_path))
+    pid = _real_money_book(settings)
+    with TestClient(create_app(settings, services=services), client=LOOPBACK) as client:
+        jobs = {j["name"]: j for j in client.get("/api/schedule", headers=AUTH).json()["jobs"]}
+        assert jobs["live_submit"]["live_portfolios"] == [{"id": pid, "name": "Real"}]
+        assert jobs["health"]["live_portfolios"] == []
+        url = "/api/schedule/live_submit/run-now"
+        bare = client.post(url, json={}, headers=AUTH)
+        assert bare.status_code == 422 and "RUN LIVE JOB" in bare.json()["detail"]
+        assert "Real" in bare.json()["detail"]
+        no_reason = client.post(url, json={"confirmation": "RUN LIVE JOB"}, headers=AUTH)
+        assert no_reason.status_code == 422
+        ok = client.post(
+            url, json={"confirmation": "RUN LIVE JOB", "reason": "missed the open"}, headers=AUTH
+        )
+        assert ok.status_code == 202, ok.text
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql(
+            "SELECT details_json FROM audit_log WHERE action = 'schedule.run_now'"
+            " AND target_id = 'live_submit'"
+        )
+    details = json.loads(row["details_json"])
+    assert details["live_portfolios"] == [pid] and details["reason"] == "missed the open"
+
+
+def test_run_now_on_a_live_job_needs_no_phrase_without_real_money(
+    settings, seeded, fake_source, tmp_path
+):
+    services = _services(settings, fake_source, _live_submit_config(tmp_path))
+    with TestClient(create_app(settings, services=services), client=LOOPBACK) as client:
+        resp = client.post("/api/schedule/live_submit/run-now", json={}, headers=AUTH)
+        assert resp.status_code == 202, resp.text

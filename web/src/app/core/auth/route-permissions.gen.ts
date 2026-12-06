@@ -5,6 +5,7 @@ export type RoutePermission =
   | 'account.delete'
   | 'account.export'
   | 'account.self'
+  | 'app.restart'
   | 'backups.restore'
   | 'connection.manage'
   | 'data.read'
@@ -29,6 +30,7 @@ export type RoutePermission =
   | 'settings.manage'
   | 'settings.read'
   | 'status.read'
+  | 'strategy.go_live'
   | 'strategy.promote'
   | 'strategy.trial'
   | 'tokens.manage'
@@ -69,9 +71,13 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/backups/jobs/{job_id}/result': 'operations.run',
   'GET /api/backups/restores/{job_id}/result': 'operations.run',
   'GET /api/brokers/gateways': 'data.read',
+  'GET /api/controls-review': 'settings.read',
   'GET /api/decisions': 'data.read',
+  'GET /api/deploy/backup/{job_id}': 'app.restart',
+  'GET /api/deploy/readiness': 'app.restart',
   'GET /api/deploy/roster': 'deploy.agent',
   'GET /api/deploys': 'deploy.manage',
+  'GET /api/deploys/banner': 'data.read',
   'GET /api/deploys/version': 'data.read',
   'GET /api/exports/lab-trials': 'lab.run',
   'GET /api/halts/{halt_id}/resume-checks': 'killswitch.user',
@@ -84,6 +90,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/lab/worker/snapshots/{name}': 'lab.worker',
   'GET /api/market/breadth': 'data.read',
   'GET /api/onboarding/system': 'operations.run',
+  'GET /api/ops/drain': 'app.restart',
+  'GET /api/ops/drain/resume-report': 'app.restart',
   'GET /api/options/backtests/{job_id}/result': 'data.read',
   'GET /api/options/chains/{underlying}': 'data.read',
   'GET /api/options/strategies': 'data.read',
@@ -136,7 +144,11 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/connections/{connection_id}/sync': 'portfolio.manage',
   'POST /api/connections/keys': 'connection.manage',
   'POST /api/connections/portal': 'connection.manage',
+  'POST /api/controls-review/sign-off': 'operations.run',
   'POST /api/demo': 'data.read',
+  'POST /api/deploy/backup': 'app.restart',
+  'POST /api/deploy/backup/{job_id}/verify': 'app.restart',
+  'POST /api/deploy/banner': 'app.restart',
   'POST /api/deploy/notice': 'deploy.agent',
   'POST /api/deploys/commands': 'deploy.manage',
   'POST /api/deploys/rollback': 'deploy.rollback',
@@ -144,8 +156,10 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/factors/tearsheets': 'lab.run',
   'POST /api/factors/values': 'data.read',
   'POST /api/halts/{halt_id}/clear': 'risk.reset',
-  'POST /api/halts/{halt_id}/resume': 'killswitch.resume',
+  'POST /api/halts/{halt_id}/resume': 'killswitch.user',
   'POST /api/halts/kill': 'killswitch.user',
+  'POST /api/halts/strategy-stops': 'killswitch.user',
+  'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',
   'POST /api/health/run': 'operations.run',
   'POST /api/ingest/backfill/pause': 'operations.run',
@@ -170,6 +184,11 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/model-versions/retrain': 'lab.run',
   'POST /api/notifications/read': 'data.read',
   'POST /api/notifications/test': 'data.read',
+  'POST /api/ops/drain': 'app.restart',
+  'POST /api/ops/drain/cancel': 'app.restart',
+  'POST /api/ops/drain/exit': 'app.restart',
+  'POST /api/ops/drain/force': 'app.restart',
+  'POST /api/ops/drain/release': 'app.restart',
   'POST /api/options/backtests': 'lab.run',
   'POST /api/options/payoff': 'data.read',
   'POST /api/orders/{client_id}/cancel': 'portfolio.trade',
@@ -202,15 +221,15 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports': 'portfolio.manage',
   'POST /api/statement-imports/{import_id}/undo': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
-  'POST /api/strategies/{strategy_id}/promote': 'strategy.promote',
+  'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/shadow': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/versions/{version}/reject': 'strategy.promote',
-  'POST /api/strategies/{strategy_id}/versions/{version}/swap': 'strategy.promote',
+  'POST /api/strategies/{strategy_id}/versions/{version}/swap': 'strategy.go_live',
   'POST /api/studio/drafts': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/backtests': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/disable': 'strategy.promote',
-  'POST /api/studio/drafts/{draft_id}/enable': 'strategy.promote',
+  'POST /api/studio/drafts/{draft_id}/enable': 'strategy.go_live',
   'POST /api/studio/drafts/{draft_id}/lab-runs': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/register': 'strategy.trial',
   'POST /api/studio/drafts/{draft_id}/validate': 'lab.run',
