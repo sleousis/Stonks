@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
-from stonks.app.jobs import Job, JobRunner
+from stonks.app.jobs import Job, JobProgress, JobRunner
 from stonks.auth import Permission, Principal, require
 from stonks.ingest.redact import redact_secrets
 from stonks.lab.offload.queue import LabQueue
@@ -101,6 +101,10 @@ class WorkerHeartbeat(BaseModel):
     worker_id: str = Field(pattern=WORKER_ID_PATTERN)
     progress: float = Field(default=0.0, ge=0.0, le=1.0)
     message: str | None = Field(default=None, max_length=500)
+    #: The job's progress tree on the worker (docs/design/live-progress.md).
+    #: Stored as the job's ``progress_tree``; ``alive_at`` becomes the
+    #: server's clock. Older workers leave it out.
+    progress_tree: JobProgress | None = None
 
 
 class HeartbeatReply(BaseModel):
@@ -221,7 +225,10 @@ class LabWorkerService:
             queue.heartbeat(job_id, beat.worker_id)
             # Written only while no cancel is flagged, so the
             # "cancellation requested" message is never overwritten.
-            queue.worker_progress(job_id, beat.worker_id, beat.progress, beat.message)
+            tree = None
+            if beat.progress_tree is not None:
+                tree = beat.progress_tree.model_dump(mode="json")
+            queue.worker_progress(job_id, beat.worker_id, beat.progress, beat.message, tree)
         queue.beat_worker(beat.worker_id, job_id if running else None)
         return HeartbeatReply(running=running, cancel_requested=cancel)
 

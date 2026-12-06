@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
-from stonks.app.jobs import Job, JobStatus
+from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 
@@ -36,6 +36,21 @@ class JobEvent(BaseModel):
     #: ``untracked`` (no worker will update this job any more; poll
     #: ``GET /api/jobs/{id}`` or restart the server to recover it).
     reason: Literal["timeout", "untracked"] | None = None
+    #: The whole progress tree (``null`` on ``beat`` events and for jobs
+    #: that never reported).
+    progress_tree: JobProgress | None = None
+    #: The running steps, task first.
+    steps: list[ProgressStep] = []
+    eta_seconds: float | None = None
+    #: Last change of the progress tree.
+    updated_at: datetime | None = None
+    #: Last heartbeat of the process running the job. A ``beat`` event
+    #: carries only this (and ``server_time``): the job is alive, nothing moved.
+    alive_at: datetime | None = None
+    #: The server's clock when the event was sent.
+    server_time: datetime | None = None
+    cancellable: bool = False
+    cancel_requested: bool = False
 
 
 @router.get("", response_model=Page[Job], operation_id="listJobs")
@@ -118,11 +133,13 @@ async def stream_job_events(
 ) -> AsyncIterable[ServerSentEvent]:
     """Server-sent events with the job's status/progress until it finishes.
 
-    Events: ``status`` on every change, then ``done`` when the job reaches
-    a terminal status, or ``end`` (with ``reason``) when the stream gives up
-    first: after ``api.sse_max_stream_seconds``, or when no worker in this
-    process tracks the job any more. The stream also ends when the client
-    disconnects; the store is polled off the event loop.
+    Events: ``status`` on every change (with the progress tree), ``beat``
+    when only the heartbeat moved (``alive_at``, no tree), then ``done``
+    when the job reaches a terminal status, or ``end`` (with ``reason``)
+    when the stream gives up first: after ``api.sse_max_stream_seconds``,
+    or when no worker in this process tracks the job any more. The stream
+    also ends when the client disconnects; the store is polled off the
+    event loop.
     """
     poll = float(request.app.state.sse_poll_seconds)
     max_seconds = services.context.settings.api.sse_max_stream_seconds
@@ -132,12 +149,16 @@ async def stream_job_events(
     untracked_polls = 0
     current = job
     while True:
-        snapshot = (current.status, current.progress, current.message)
+        snapshot = _snapshot(current)
         if snapshot != last:
+            beat_only = last is not None and snapshot[:-1] == last[:-1] and not current.is_terminal
             last = snapshot
             seq += 1
-            kind: Literal["status", "done"] = "done" if current.is_terminal else "status"
-            yield ServerSentEvent(data=_event(current), event=kind, id=str(seq))
+            if beat_only:
+                yield ServerSentEvent(data=_beat(current), event="beat", id=str(seq))
+            else:
+                kind: Literal["status", "done"] = "done" if current.is_terminal else "status"
+                yield ServerSentEvent(data=_event(current), event=kind, id=str(seq))
         if current.is_terminal or await request.is_disconnected():
             return
         # Two consecutive polls, so a job between row insert and hand-off
@@ -155,6 +176,19 @@ async def stream_job_events(
         current = await run_in_threadpool(services.jobs.get, current.id)
 
 
+def _snapshot(job: Job) -> tuple[object, ...]:
+    """What makes an event: the status, the old bar and message, the
+    cancel flag, the tree's last change and, last, the heartbeat."""
+    return (
+        job.status,
+        job.progress,
+        job.message,
+        job.cancel_requested,
+        job.updated_at,
+        job.alive_at,
+    )
+
+
 def _event(job: Job, reason: Literal["timeout", "untracked"] | None = None) -> JobEvent:
     return JobEvent(
         job_id=job.id,
@@ -163,4 +197,27 @@ def _event(job: Job, reason: Literal["timeout", "untracked"] | None = None) -> J
         message=job.message,
         error=job.error,
         reason=reason,
+        progress_tree=job.progress_tree,
+        steps=job.steps,
+        eta_seconds=job.eta_seconds,
+        updated_at=job.updated_at,
+        alive_at=job.alive_at,
+        server_time=job.server_time,
+        cancellable=job.cancellable,
+        cancel_requested=job.cancel_requested,
+    )
+
+
+def _beat(job: Job) -> JobEvent:
+    """The light event of a heartbeat: alive, nothing moved."""
+    return JobEvent(
+        job_id=job.id,
+        status=job.status,
+        progress=job.progress,
+        message=job.message,
+        alive_at=job.alive_at,
+        updated_at=job.updated_at,
+        server_time=job.server_time,
+        cancellable=job.cancellable,
+        cancel_requested=job.cancel_requested,
     )

@@ -76,6 +76,8 @@ class WalkForwardScore:
 
 class WalkForwardPermutationTest:
     id = "walk_forward_mcpt"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 4
 
     def __init__(
         self,

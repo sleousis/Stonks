@@ -165,47 +165,61 @@
       </div>
       <div class="panel-body">
         @if (followed(); as f) {
-          @let status = f.handle.status();
-          @if (!f.handle.done() || status !== 'succeeded') {
-            <div class="job" aria-live="polite">
-              <div class="job-head">
-                <app-status-pill [status]="status ?? 'queued'" />
+          <app-live-progress [handle]="f.handle" [label]="kindLabel(f.kind)" [plain]="jobError">
+            @if (followedCancellable()) {
+              <button
+                jobActions
+                type="button"
+                class="btn btn-danger btn-compact"
+                [disabled]="cancelling() === f.jobId"
+                [attr.aria-busy]="cancelling() === f.jobId"
+                (click)="cancel(f.jobId, f.kind, f.label)"
+              >
+                {{ cancelling() === f.jobId ? 'Cancelling…' : cancelLabel(f.kind) }}
+              </button>
+            }
+          </app-live-progress>
+
+          @if (showTrials()) {
+            <section class="trials" aria-labelledby="lab-trials-title">
+              <div class="trials-head">
+                <h3 id="lab-trials-title">Trials so far</h3>
+                @if (trialsShown(); as t) {
+                  <span class="muted num-text">{{ trialsCount(t) }}</span>
+                }
               </div>
-              @if (!f.handle.done()) {
-                <div class="progress">
-                  <p class="progress-label" id="lab-progress-label">
-                    <span>{{ f.handle.message() ?? 'Queued' }}</span>
-                    <span class="num">{{ f.handle.progress() | pct: { digits: 0 } }}</span>
-                  </p>
-                  <progress
-                    max="1"
-                    aria-labelledby="lab-progress-label"
-                    [value]="f.handle.progress()"
-                  ></progress>
-                </div>
+              @if (trials.error() && !trialsShown()) {
+                <app-error-state
+                  title="Could not load the trials"
+                  [error]="trials.error()"
+                  (retry)="trials.reload()"
+                />
+              } @else if (trialsShown(); as t) {
+                @if (t.trials.length === 0) {
+                  <p class="muted trials-empty">{{ words.trialsEmpty }}</p>
+                } @else {
+                  <app-data-table
+                    caption="Trials finished so far, with the best marked"
+                    [rows]="t.trials"
+                    [columns]="trialColumns"
+                    [rowKey]="trialKey"
+                    [initialSort]="{ key: 'trial', dir: 'asc' }"
+                    [pageSize]="10"
+                  >
+                    <ng-template appCell="trial" [appCellOf]="t.trials" let-trial>
+                      <span class="trial-name">
+                        <span class="num-text">Trial {{ trial.trial_index + 1 }}</span>
+                        @if (trial.trial_index === t.best_index) {
+                          <span class="best">Best so far</span>
+                        }
+                      </span>
+                    </ng-template>
+                  </app-data-table>
+                }
+              } @else {
+                <app-loading-state label="Loading the trials" [rows]="3" />
               }
-              @if (f.handle.error(); as e) {
-                @let failure = jobError(e, f.handle.errorDetail());
-                <app-job-failure [text]="failure.text" [detail]="failure.details" />
-              } @else if (status === 'cancelled') {
-                <p class="muted">The job was cancelled before it finished.</p>
-              }
-              @if (followedCancellable()) {
-                <button
-                  type="button"
-                  class="btn btn-danger"
-                  [disabled]="cancelling() === f.jobId"
-                  [attr.aria-busy]="cancelling() === f.jobId"
-                  (click)="cancel(f.jobId, f.kind, f.label)"
-                >
-                  {{
-                    cancelling() === f.jobId
-                      ? 'Cancelling…'
-                      : 'Cancel ' + kindLabel(f.kind).toLowerCase()
-                  }}
-                </button>
-              }
-            </div>
+            </section>
           }
 
           @if (resultError(); as err) {

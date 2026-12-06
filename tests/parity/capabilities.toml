@@ -276,6 +276,15 @@ cli = "stonks lab run"
 mcp = "run_lab"
 
 [[capability]]
+id = "lab.run_trials"
+domain = "lab"
+title = "A lab run's trials so far, while it tunes and after"
+routes = ["GET /api/lab/runs/{job_id}/trials"]
+console = ["getLabRunTrials"]
+cli = { limited = "a CLI lab run runs in the foreground, so there is no running job to read" }
+mcp = { limited = "live progress is for people watching the console; agents read the finished run" }
+
+[[capability]]
 id = "lab.ensure_result"
 domain = "lab"
 title = "The data job a lab run with ensure_data chains first"

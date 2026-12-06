@@ -10,6 +10,12 @@ objective that tunes) is not the run's search and is not reported.
 A search where no trial scored has no winner: :func:`best_of` then returns
 NaN, and :func:`tune_and_fit` with ``require_score`` raises
 :class:`TuningFailed` with the first trial's error.
+
+Progress (docs/design/live-progress.md, 4.1): :func:`tune_and_fit` reports
+a "Tuning" step counted in trials (the budget) and a "Fitting the best
+parameters" step. :func:`counting_trials` makes a step the one the trials
+of the search count into, each running trial a child "Trial {i+1}"; inside
+a trial it is cleared, so a search nested in a trial counts on its own.
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from stonks.core.params import ParameterSpec, Params, ParamSpace, tunable_only
+from stonks.core.progress import StepHandle, step
 from stonks.core.protocols import Objective, Strategy, TrialOutcome, TunerResult
 from stonks.lab.parallel import (
     DatasetSpec,
@@ -61,6 +68,56 @@ def trial_sink(sink: TrialSink | None) -> Iterator[None]:
         yield
     finally:
         _TRIAL_SINK.reset(token)
+
+
+@dataclasses.dataclass
+class _TrialCount:
+    """The step a search's trials count into, and how many it counted."""
+
+    handle: StepHandle
+    noun: str
+    counted: int = 0
+
+    def reserve(self, n: int) -> int:
+        """Make room for ``n`` more trials; the index of the first one."""
+        first = self.counted
+        self.counted += n
+        total = self.handle.total
+        if total is None or self.counted > total:
+            self.handle.update(total=self.counted)
+        return first
+
+
+_TRIAL_COUNT: ContextVar[_TrialCount | None] = ContextVar("stonks_lab_trial_count", default=None)
+
+
+@contextmanager
+def counting_trials(handle: StepHandle, noun: str = "Trial") -> Iterator[None]:
+    """Count the trials :func:`evaluate_candidates` runs inside the block
+    into ``handle`` (a progress step), each running one a child labelled
+    "{noun} {i+1}"."""
+    token = _TRIAL_COUNT.set(_TrialCount(handle, noun))
+    try:
+        yield
+    finally:
+        _TRIAL_COUNT.reset(token)
+
+
+def count_skipped_trials(n: int) -> None:
+    """Count ``n`` trials that finished without running (pruned by a
+    screen) into the current search's step."""
+    count = _TRIAL_COUNT.get()
+    if count is not None and n > 0:
+        count.reserve(n)
+        count.handle.advance(n)
+
+
+def expect_trials(n: int) -> None:
+    """The search will run ``n`` trials in all (a grid smaller than the
+    budget): the step's total becomes ``n``."""
+    count = _TRIAL_COUNT.get()
+    if count is not None:
+        count.handle.update(total=max(n, count.counted))
 
 
 class TuningFailed(RuntimeError):
@@ -130,19 +187,24 @@ def tune_and_fit(
     NaN best score (a re-tuning test then scores that fold or draw NaN)."""
     fixed = dict(fixed_params or {})
     space = fix_params(strategy_cls.parameter_spec(), fixed)
-    tuned = setup.tuner.tune(
-        strategy_cls=strategy_cls,
-        param_space=space,
-        objective=setup.objective,
-        dataset=dataset,
-        budget=setup.budget,
-    )
+    with (
+        step("tuning", "Tuning", total=setup.budget, unit="trial", weight=45) as tuning,
+        counting_trials(tuning),
+    ):
+        tuned = setup.tuner.tune(
+            strategy_cls=strategy_cls,
+            param_space=space,
+            objective=setup.objective,
+            dataset=dataset,
+            budget=setup.budget,
+        )
     if require_score and not has_score(tuned):
         raise TuningFailed(tuned, first_trial_error(tuned))
     best = {**tuned.best_params, **fixed}
     if best != dict(tuned.best_params):
         tuned = dataclasses.replace(tuned, best_params=best)
-    strategy = fitted_strategy(strategy_cls, best, dataset)  # fit: no-op for rule-based
+    with step("fit", "Fitting the best settings", weight=2):
+        strategy = fitted_strategy(strategy_cls, best, dataset)  # fit: no-op for rule-based
     return strategy, tuned
 
 
@@ -298,7 +360,9 @@ def evaluate_candidates(
     tasks: list[tuple[int, dict[str, Any]]] = list(enumerate(dict(c) for c in candidates))
     sink = _TRIAL_SINK.get()
     report = None if sink is None else _reporter(sink, task_seeds(root_seed, len(tasks)))
+    progress = _trial_progress(len(tasks))
     token = _TRIAL_SINK.set(None)
+    count_token = _TRIAL_COUNT.set(None)
     try:
         return _evaluate(
             strategy_cls,
@@ -310,9 +374,28 @@ def evaluate_candidates(
             root_seed,
             log_prefix,
             report,
+            progress,
         )
     finally:
+        _TRIAL_COUNT.reset(count_token)
         _TRIAL_SINK.reset(token)
+
+
+def _trial_progress(n: int) -> dict[str, Any]:
+    """``run_tasks``'s progress arguments for ``n`` trials: counted into
+    the search's step (:func:`counting_trials`) when there is one, else a
+    "Trials" step of their own."""
+    count = _TRIAL_COUNT.get()
+    if count is None:
+        return {"label": "Trials", "unit": "trial"}
+    first = count.reserve(n)
+    noun = count.noun
+    return {
+        "unit": "trial",
+        "count_into": count.handle,
+        "task_offset": first,
+        "task_label": lambda i: f"{noun} {first + i + 1}",
+    }
 
 
 def _reporter(sink: TrialSink, seeds: list[int]) -> Callable[[int, TrialOutcome], None]:
@@ -334,6 +417,7 @@ def _evaluate(
     root_seed: int,
     log_prefix: str,
     on_result: Callable[[int, TrialOutcome], None] | None,
+    progress: dict[str, Any],
 ) -> list[TrialOutcome]:
     workers = planned_workers(len(tasks), settings=parallel)
     if workers > 1:
@@ -353,6 +437,7 @@ def _evaluate(
                     root_seed=root_seed,
                     checkpoint=checkpoint,
                     on_result=on_result,
+                    **progress,
                 )
         _log.warning(f"{log_prefix}.parallel.unavailable", workers=workers, reason=problem)
     return run_tasks(
@@ -362,6 +447,7 @@ def _evaluate(
         max_workers=1,
         root_seed=root_seed,
         on_result=on_result,
+        **progress,
     )
 
 

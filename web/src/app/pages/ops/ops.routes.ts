@@ -26,6 +26,13 @@ export default [
     loadComponent: () => import('./schedule.page').then((m) => m.SchedulePage),
   },
   {
+    // Every background job and its live progress. Admins see everyone's,
+    // others their own (the API decides), so no guard.
+    path: 'jobs',
+    title: 'Jobs',
+    loadComponent: () => import('./jobs.page').then((m) => m.JobsPage),
+  },
+  {
     path: 'data-quality',
     canActivate: [adminGuard],
     title: 'Data quality',

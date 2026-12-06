@@ -17,6 +17,13 @@ Pause stops it after the batch in flight is stored; resume carries on from
 ``backfill_app.json`` next to the state database, so an app restart brings
 it back as it was. ``[ingest.backfill] run_in_app`` turns it on, and
 ``auto_start`` starts it when the app starts.
+
+Progress: the backfill is not a runner job, so it keeps its own
+:class:`~stonks.core.progress.ProgressTracker` (docs/design/live-progress.md,
+4.2): one step per phase counted in units, the calls left today as the
+running phase's detail, refreshed after each stored batch and on every
+status read, and frozen when the run ends. ``BackfillStatusView.progress``
+carries it (``None`` before the first run since the app started).
 """
 
 from __future__ import annotations
@@ -34,9 +41,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
-from stonks.app.jobs import JobRunner
+from stonks.app.jobs import JobProgress, JobRunner
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.config import Settings
+from stonks.core.progress import ProgressTracker, StepHandle
 from stonks.ingest.sources.base import DataSource
 from stonks.logging import get_logger
 
@@ -48,6 +56,8 @@ CONTROL_FILE = "backfill_app.json"
 STOP_TIMEOUT_SECONDS = 60.0
 #: Sleeps up to this long are the request pace, never cut short by a stop.
 _PACE_SECONDS = 5.0
+#: Fewest seconds between two progress refreshes from the run's own thread.
+_PROGRESS_SECONDS = 2.0
 
 RunState = Literal["off", "idle", "running", "pausing", "paused", "finished", "stopped", "failed"]
 _Desired = Literal["running", "paused", "finished"]
@@ -113,6 +123,9 @@ class BackfillStatusView(BaseModel):
     calls_left: int
     #: Days left at the daily budget (``None``: no budget).
     eta_days: float | None
+    #: The current or last run's progress: one step per phase, counted in
+    #: units (``None`` before the first run since the app started).
+    progress: JobProgress | None = None
 
 
 def check_start(settings: Settings, request: BackfillStartRequest) -> list[str]:
@@ -166,6 +179,7 @@ class BackfillJobService:
         self._detail: str | None = None
         self._error: str | None = None
         self._counts = (0, 0, 0)
+        self._progress = _PhaseProgress()
 
     def use_source(
         self,
@@ -295,6 +309,7 @@ class BackfillJobService:
             )
         today = report.today
         eta = report.eta_days
+        self._progress.refresh(report.phases, report.calls_left, report.daily_budget)
         return BackfillStatusView(
             state=state,
             running=alive,
@@ -328,6 +343,7 @@ class BackfillJobService:
             daily_budget=report.daily_budget,
             calls_left=report.calls_left,
             eta_days=round(eta, 1) if eta != float("inf") else None,
+            progress=self._progress.document(),
             **run,
         )
 
@@ -345,6 +361,7 @@ class BackfillJobService:
         self._stopped_at = None
         self._last_stop = self._detail = self._error = None
         self._counts = (0, 0, 0)
+        self._progress.begin(check_start(self._ctx.settings, request), clock=self._clock)
         # not a daemon: at exit the interpreter waits for the batch in flight
         self._thread = threading.Thread(
             target=self._work, args=(request, self._stop), name="stonks-backfill"
@@ -363,6 +380,7 @@ class BackfillJobService:
             with self._lock:
                 self._state, self._error = "failed", message
                 self._stopped_at = self._clock()
+            self._progress.end("failed")
             return
         with self._lock:
             self._last_stop, self._detail = report.stopped, report.detail
@@ -374,7 +392,31 @@ class BackfillJobService:
             else:
                 self._state = "finished"
                 self._save("finished", request)
+        self._refresh_progress(force=True)
+        self._progress.end("cancelled" if report.stopped == "stopped" else "succeeded")
         _log.info("backfill_job.ended", stopped=report.stopped, detail=report.detail)
+
+    def _refresh_progress(self, *, force: bool = False) -> None:
+        """Bring the progress tree up to the stored counts (at most every
+        :data:`_PROGRESS_SECONDS` unless ``force``). Never raises."""
+        if not force and not self._progress.due():
+            return
+        from stonks.ingest.backfill.service import backfill_status
+        from stonks.ingest.backfill.state import BackfillState
+
+        cfg = self._ctx.settings.ingest.backfill
+        request = self._request
+        budget = (request.budget if request else None) or cfg.daily_budget
+        try:
+            with self._ctx.state() as sqlite:
+                report = backfill_status(
+                    BackfillState(sqlite, clock=self._clock),
+                    cfg.model_copy(update={"daily_budget": budget}),
+                    today=self._clock(),
+                )
+            self._progress.refresh(report.phases, report.calls_left, report.daily_budget)
+        except Exception as exc:  # progress never stops the backfill
+            _log.warning("backfill_job.progress_failed", error=str(exc))
 
     def _run(self, request: BackfillStartRequest, stop: threading.Event) -> Any:
         from stonks.app.backfill_topup import default_source
@@ -471,6 +513,7 @@ class BackfillJobService:
         finally:
             release.set()
             waiter.join()
+            self._refresh_progress()
 
     # ---- what it was doing, kept across restarts ---------------------------------------
 
@@ -506,3 +549,80 @@ class BackfillJobService:
             _log.warning("backfill_job.control_unreadable", path=str(path), error=str(exc))
             return None
         return desired, request
+
+
+class _PhaseProgress:
+    """The backfill's progress tree: one step per phase of the run, in run
+    order, counted in units (done plus failed of all units), the running
+    phase's detail the calls left today. Thread safe."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._tracker: ProgressTracker | None = None
+        self._phases: list[str] = []
+        self._open: dict[str, StepHandle] = {}
+        self._finished: set[str] = set()
+        self._last = float("-inf")
+
+    def begin(self, phases: list[str], *, clock: Callable[[], datetime]) -> None:
+        with self._lock:
+            tracker = ProgressTracker(clock=_Clock(clock), label="Backfill")
+            tracker.start()
+            self._tracker, self._phases = tracker, list(phases)
+            self._open, self._finished, self._last = {}, set(), float("-inf")
+
+    def due(self) -> bool:
+        return time.monotonic() - self._last >= _PROGRESS_SECONDS
+
+    def refresh(self, phases: list[Any], calls_left: int, budget: int) -> None:
+        with self._lock:
+            tracker = self._tracker
+            if tracker is None or tracker.root.status in ("done", "failed", "cancelled"):
+                return
+            self._last = time.monotonic()
+            by_id = {p.phase: p for p in phases}
+            ours = [by_id[pid] for pid in self._phases if pid in by_id]
+            tracker.root.plan([(p.phase, p.title, 1) for p in ours])
+            detail = f"{calls_left:,} of {budget:,} calls left today"
+            running = False
+            for p in ours:
+                if p.phase in self._finished:
+                    continue
+                total = p.done + p.failed + p.retry + p.remaining
+                finished = p.done + p.failed
+                complete = p.listed and p.remaining == 0 and p.retry == 0
+                if not complete and running:
+                    continue  # later phases wait their turn
+                handle = self._open.get(p.phase)
+                if handle is None:
+                    handle = tracker.root.child(p.phase, p.title, unit="unit")
+                    self._open[p.phase] = handle
+                handle.update(done=finished, total=total if p.listed else None, detail=detail)
+                if complete:
+                    handle.finish("done")
+                    self._finished.add(p.phase)
+                else:
+                    running = True
+
+    def end(self, outcome: Literal["succeeded", "failed", "cancelled"]) -> None:
+        with self._lock:
+            if self._tracker is not None:
+                self._tracker.freeze(outcome)
+
+    def document(self) -> JobProgress | None:
+        with self._lock:
+            tracker = self._tracker
+        if tracker is None:
+            return None
+        return JobProgress.model_validate(tracker.snapshot())
+
+
+class _Clock:
+    """The service's ``() -> datetime`` clock as a ``core.clock.Clock``."""
+
+    def __init__(self, now: Callable[[], datetime]) -> None:
+        self._now = now
+
+    def now(self) -> datetime:
+        when = self._now()
+        return when if when.tzinfo is not None else when.replace(tzinfo=UTC)

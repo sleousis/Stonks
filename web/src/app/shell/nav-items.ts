@@ -209,7 +209,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'j',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['backups', 'jobs', 'scheduler'],
+    keywords: ['backups', 'scheduler'],
+  },
+  {
+    // Every background job with its live progress (docs/design/live-progress.md).
+    path: '/ops/jobs',
+    label: 'Jobs',
+    workspace: 'System',
+    adminOnly: true,
+    keywords: ['jobs', 'progress', 'running', 'background', 'lab runs', 'queue'],
   },
   {
     path: '/data',

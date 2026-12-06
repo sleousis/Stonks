@@ -57,6 +57,7 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from stonks.core.interval import Interval
+from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
 from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.pipeline import _SOFT_FAIL_EXCEPTIONS, IngestPipeline
@@ -337,9 +338,15 @@ class DataEnsurer:
         end: date,
         interval: Interval = Interval.DAY_1,
     ) -> EnsureReport:
-        """Fetch the missing ranges of ``tickers`` over ``[start, end]``."""
+        """Fetch the missing ranges of ``tickers`` over ``[start, end]``.
+        Progress: "Checking coverage" (tickers), then the write pipeline's
+        "Fetching" (one ticker at a time, see ``IngestPipeline``)."""
         tickers = list(dict.fromkeys(tickers))
-        plan = self.plan(tickers, start, end, interval)
+        with step(
+            "coverage", "Checking coverage", total=len(tickers), unit="ticker", weight=1
+        ) as coverage:
+            plan = self.plan(tickers, start, end, interval)
+            coverage.update(done=len(tickers), detail=f"{len(plan.gaps)} with gaps")
         report = EnsureReport(
             interval=str(interval),
             start=plan.start or start,
@@ -357,7 +364,8 @@ class DataEnsurer:
             return report
         prefetched: dict[str, list[Any]] = {}
         if interval == Interval.DAY_1 and self._settings.bulk and self._limits.bulk:
-            prefetched, report.bulk_days = self._bulk(plan)
+            with step("bulk", "Fetching whole market days", weight=2):
+                prefetched, report.bulk_days = self._bulk(plan)
         todo = [t for t in plan.gaps if t not in prefetched]
         return self._write(plan, prefetched, todo, interval, report)
 

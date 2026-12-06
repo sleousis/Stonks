@@ -258,6 +258,8 @@ class MonteCarloPermutationTest:
     """
 
     id = "mcpt"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 4
 
     #: Plain words for each option, shown by the console's options editor.
     option_help: ClassVar[dict[str, str]] = {
@@ -476,6 +478,8 @@ def permuted_scores(
         permutation_seeds(n, seed),
         payload=scorer,
         max_workers=max_workers,
+        label="Permutations",
+        unit="permutation",
     )
 
 

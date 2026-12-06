@@ -15,15 +15,20 @@ method opens a short-lived SQLite connection, like ``JobStore``.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from stonks.store.state import SqliteState
 
 WORKER_EXECUTOR = "worker"
+
+#: A worker's progress tree larger than this is not stored (the worker
+#: trims its own to 64 KB; this guards the server against a broken one).
+_MAX_TREE_CHARS = 256 * 1024
 
 #: A job a worker without the server's artifacts can run: it names no
 #: registered strategy (``LabRunRequest.strategy.strategy_id``). Sweeps name
@@ -115,7 +120,7 @@ class LabQueue:
         with self._state() as s:
             cur = s.execute(
                 "UPDATE jobs SET status='queued', started_at=NULL, worker_id=NULL, "
-                "heartbeat_at=NULL, progress=0, progress_message=NULL "
+                "heartbeat_at=NULL, progress=0, progress_message=NULL, progress_json=NULL "
                 "WHERE id=? AND worker_id=? AND executor=? AND status='running' "
                 "AND cancel_requested_at IS NULL",
                 [job_id, worker_id, WORKER_EXECUTOR],
@@ -130,20 +135,50 @@ class LabQueue:
             )
 
     def worker_progress(
-        self, job_id: str, worker_id: str, progress: float, message: str | None
+        self,
+        job_id: str,
+        worker_id: str,
+        progress: float,
+        message: str | None,
+        progress_json: str | dict[str, Any] | None = None,
     ) -> bool:
         """Store a remote worker's progress unless a cancel was asked. The
         check and the write are one statement, so a heartbeat that read "no
         cancel" just before the cancel landed never replaces the
-        "cancellation requested" message. False when nothing was written."""
+        "cancellation requested" message. False when nothing was written.
+
+        ``progress_json`` is the worker's progress tree (the ``JobProgress``
+        document). Its ``alive_at`` becomes this server's clock, so the
+        console never compares against the worker's. Without one (or one
+        that does not parse) the stored tree stays."""
         clamped = min(1.0, max(0.0, float(progress)))
+        tree = self._tree(progress_json, worker_id)
         with self._state() as s:
             cur = s.execute(
-                "UPDATE jobs SET progress=?, progress_message=? "
+                "UPDATE jobs SET progress=?, progress_message=?, "
+                "progress_json=COALESCE(?, progress_json) "
                 "WHERE id=? AND worker_id=? AND status='running' AND cancel_requested_at IS NULL",
-                [clamped, message, job_id, worker_id],
+                [clamped, message, tree, job_id, worker_id],
             )
             return cur.rowcount == 1
+
+    def _tree(self, progress_json: str | dict[str, Any] | None, worker_id: str) -> str | None:
+        if progress_json is None:
+            return None
+        try:
+            doc = (
+                json.loads(progress_json) if isinstance(progress_json, str) else dict(progress_json)
+            )
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(doc, dict) or not isinstance(doc.get("root"), dict):
+            return None
+        doc["alive_at"] = self._now()
+        root = doc["root"]
+        if not root.get("detail"):
+            root["detail"] = f"on worker {worker_id}"
+        text = json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=str)
+        return text if len(text) <= _MAX_TREE_CHARS else None
 
     def request_cancel(self, job_id: str) -> bool:
         """Flag a running worker job for cancellation; False when it is not
@@ -178,7 +213,7 @@ class LabQueue:
             cur = s.execute(
                 "UPDATE jobs SET status='queued', started_at=NULL, finished_at=NULL, "
                 "worker_id=NULL, heartbeat_at=NULL, cancel_requested_at=NULL, error=NULL, "
-                "result_json=NULL, progress=0, progress_message=NULL "
+                "result_json=NULL, progress=0, progress_message=NULL, progress_json=NULL "
                 "WHERE id=? AND worker_id=? AND executor=? AND status='cancelled'",
                 [job_id, worker_id, WORKER_EXECUTOR],
             )

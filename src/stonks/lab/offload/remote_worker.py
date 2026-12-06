@@ -110,18 +110,27 @@ class _RemoteHeartbeat:
         while not self._stop.wait(self._interval):
             self.beat()
 
-    def _progress(self) -> tuple[float, str | None]:
-        if self._store is None:
-            return 0.0, self.message
+    def _progress(self) -> tuple[float, str | None, dict[str, Any] | None]:
+        if self._store is None or self._ctx is None:
+            return 0.0, self.message, None
         job = self._store.get(self._job_id)
-        return job.progress, job.message
+        tree = None
+        if self._ctx.tracker.started:
+            # The tree straight from the job's tracker: fresher than the
+            # scratch store, which the writer thread fills twice a second.
+            tree = self._ctx.tracker.snapshot()
+        return job.progress, job.message, tree
 
     def beat(self) -> None:
         worker = self._worker
         try:
-            progress, message = self._progress()
+            progress, message, tree = self._progress()
             reply = worker.client.heartbeat(
-                self._job_id, worker.worker_id, progress=progress, message=message
+                self._job_id,
+                worker.worker_id,
+                progress=progress,
+                message=message,
+                progress_tree=tree,
             )
         except Exception as exc:  # a missed beat is retried on the next one
             _log.warning("lab_worker.heartbeat_failed", job_id=self._job_id, error=str(exc))

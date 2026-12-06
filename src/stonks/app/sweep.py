@@ -214,13 +214,21 @@ def run_sweep(
                 payload=payload,
                 settings=parallel,
                 root_seed=request.seed,
+                label="Sweeping",
+                unit="combination",
             )
         # In-process: same task function, but close the connections before
         # the snapshot is deleted (Windows cannot delete an open file).
         worker = _open_worker(payload)
         try:
             return run_tasks(
-                _run_task, list(tasks), payload=worker, max_workers=1, root_seed=request.seed
+                _run_task,
+                list(tasks),
+                payload=worker,
+                max_workers=1,
+                root_seed=request.seed,
+                label="Sweeping",
+                unit="combination",
             )
         finally:
             worker.lake.close()

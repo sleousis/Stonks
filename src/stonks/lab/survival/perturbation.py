@@ -67,6 +67,8 @@ _PRICE_COLS = ("open", "high", "low", "close", "adj_close")
 
 class PerturbationTest:
     id = "perturbation"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 2
 
     #: Plain words for each option, shown by the console's options editor.
     option_help: ClassVar[dict[str, str]] = {
@@ -119,6 +121,8 @@ class PerturbationTest:
                     window=window,
                 ),
                 max_workers=self._max_workers,
+                label="Noise levels",
+                unit="noise level",
             )
             if noisy
             else []

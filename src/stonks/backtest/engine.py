@@ -204,6 +204,7 @@ from stonks.backtest.report import (
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.corporate_actions import CorporateActionsProvider, Split
 from stonks.core.interval import Interval
+from stonks.core.progress import plan, step
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.core.types import AssetClass, Order, Portfolio
@@ -223,6 +224,29 @@ if TYPE_CHECKING:
     from stonks.portfolio.pipeline import ConstructionSettings
 
 _log = get_logger("stonks.backtest.engine")
+
+#: A backtest's progress steps (docs/design/live-progress.md, 4.2): the
+#: bar loop is nearly all of its time.
+_BACKTEST_STEPS = [
+    ("load", "Loading data", 1),
+    ("simulate", "Simulating", 8),
+    ("metrics", "Computing metrics", 1),
+]
+
+
+@dataclass
+class _Loop:
+    """What the bar loop hands to the report."""
+
+    equity_dates: list[datetime]
+    equity_curve: list[float]
+    applied: list[Any]
+    exposure: list[Any]
+
+
+def _bar_unit(interval: Interval) -> str:
+    """What one simulated bar is called on the progress line."""
+    return "bar" if interval.is_intraday else "day"
 
 
 @dataclass(frozen=True)
@@ -356,11 +380,31 @@ class Backtester:
             )
         accrue = getattr(self._broker, "accrue", None)
         spec = getattr(self._broker, "market_stats_spec", None)
-        bars_by_ts, asset_classes = self._load_bars(spec)
-        self._asset_classes = asset_classes
-        self._history = self._load_history(bars_by_ts)
-        self._broker.set_asset_classes(asset_classes)
-        self._membership = self._load_membership()
+        plan(_BACKTEST_STEPS)
+        with step("load", "Loading data", weight=1):
+            bars_by_ts, asset_classes = self._load_bars(spec)
+            self._asset_classes = asset_classes
+            self._history = self._load_history(bars_by_ts)
+            self._broker.set_asset_classes(asset_classes)
+            self._membership = self._load_membership()
+        with step(
+            "simulate",
+            "Simulating",
+            total=len(bars_by_ts),
+            unit=_bar_unit(self._config.interval),
+            weight=8,
+        ) as simulating:
+            loop = self._simulate(bars_by_ts, accrue, simulating)
+        with step("metrics", "Computing metrics", weight=1):
+            return self._report(loop, asset_classes)
+
+    def _simulate(
+        self,
+        bars_by_ts: Mapping[datetime, Any],
+        accrue: Any,
+        simulating: Any,
+    ) -> _Loop:
+        """The bar loop of :meth:`run`, one progress unit per bar."""
         set_interval = getattr(self._broker, "set_interval", None)
         if callable(set_interval):
             set_interval(self._config.interval)
@@ -425,9 +469,15 @@ class Backtester:
             self._equity.append((as_of, equity_curve[-1]))
             if self._config.allow_short:
                 exposure.append(_exposure(as_of, portfolio, marks, equity_curve[-1]))
+            simulating.advance()
 
         if pending:
             _log.debug("unfilled_orders_at_end", count=len(pending))
+        return _Loop(equity_dates, equity_curve, applied, exposure)
+
+    def _report(self, loop: _Loop, asset_classes: dict[str, Any]) -> BacktestReport:
+        equity_dates, equity_curve = loop.equity_dates, loop.equity_curve
+        applied, exposure = loop.applied, loop.exposure
         strategy_id = ",".join(s.id for s in self._strategies) or "empty"
         report = compute_report(
             strategy_id,

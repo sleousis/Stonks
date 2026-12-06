@@ -153,6 +153,8 @@ class CPCVTest:
     clear 0.9."""
 
     id = "cpcv"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 4
 
     class Options(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -292,4 +294,6 @@ class CPCVTest:
                 payload=dataclasses.replace(job, dataset=shipped),
                 max_workers=self.options.max_workers,
                 root_seed=self.options.seed,
+                label="Paths",
+                unit="path",
             )

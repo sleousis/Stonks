@@ -453,9 +453,19 @@ def run_folds(
                     max_workers=max_workers,
                     root_seed=seed,
                     checkpoint=getattr(objective, "checkpoint", None),
+                    label="Folds",
+                    unit="fold",
                 )
         _log.warning("walk_forward.parallel.unavailable", workers=workers, reason=problem)
-    return run_tasks(_run_fold, list(folds), payload=job, max_workers=1, root_seed=seed)
+    return run_tasks(
+        _run_fold,
+        list(folds),
+        payload=job,
+        max_workers=1,
+        root_seed=seed,
+        label="Folds",
+        unit="fold",
+    )
 
 
 def _without_lake(dataset: Any) -> Any:
@@ -609,6 +619,8 @@ def _summarize(results: Sequence[FoldResult], cfg: WalkForwardConfig, strategy_i
 
 class WalkForwardTest:
     id = "walk_forward"
+    #: Share of the suite's progress bar (heavy: it re-runs the strategy).
+    progress_weight = 4
     #: Leaves ``stitched_oos_report`` on the dataset (``SurvivalSuite`` runs
     #: it before the tests that read it).
     publishes_to_dataset = True

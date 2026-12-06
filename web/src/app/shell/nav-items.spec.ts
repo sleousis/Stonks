@@ -32,6 +32,7 @@ describe('nav items', () => {
     expect(tabs('System')).toEqual([
       'Overview',
       'Schedule',
+      'Jobs',
       'Data',
       'Intraday engine',
       'Halts',
@@ -57,6 +58,7 @@ describe('nav items', () => {
     expect(workspaceForUrl('/portfolios')).toBe('Portfolio');
     expect(workspaceForUrl('/ops/halts/all')).toBe('System');
     expect(workspaceForUrl('/ops/schedule')).toBe('System');
+    expect(workspaceForUrl('/ops/jobs')).toBe('System');
     expect(workspaceForUrl('/ops/settings')).toBe('System');
     expect(workspaceForUrl('/notifications/settings')).toBe('Account');
     expect(workspaceForUrl('/nowhere')).toBeNull();
@@ -83,7 +85,7 @@ describe('nav items', () => {
     for (const ws of WORKSPACES) {
       const items = NAV_ITEMS.filter((i) => i.workspace === ws.name);
       expect(items.length).toBeGreaterThan(0);
-      expect(items.length).toBeLessThanOrEqual(ws.name === 'System' ? 7 : 6);
+      expect(items.length).toBeLessThanOrEqual(ws.name === 'System' ? 8 : 6);
     }
   });
 

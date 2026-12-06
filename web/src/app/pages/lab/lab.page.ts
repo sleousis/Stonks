@@ -15,7 +15,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { JobsApiService } from '../../api/jobs-api.service';
-import { LabService } from '../../api/lab.service';
+import { LabService, type LabRunTrialsView, type LabTrialView } from '../../api/lab.service';
 import type {
   BacktestRequest,
   BacktestResult,
@@ -35,7 +35,6 @@ import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.se
 import { formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
-import { PctPipe } from '../../shared/format.pipes';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -55,7 +54,8 @@ import { LabNav } from './lab-nav';
 import { type StrategyPreset, presetFromStrategy, presetTickers } from './strategy-preset';
 import { WatchlistsService } from '../../api/watchlists.service';
 import { jobErrorText } from '../../shared/lab-results/job-error';
-import { JobFailure } from '../../shared/ui/job-failure';
+import { LiveProgress } from '../../shared/ui/live-progress';
+import { PROGRESS_WORDS, cancelLabel } from '../../shared/progress-words';
 
 /** The run types the forms on this screen start. */
 export type FormKind = 'backtest' | 'lab_run';
@@ -147,7 +147,6 @@ export function canCancel(kind: string, status: string | null | undefined): bool
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ColumnsPicker,
-    PctPipe,
     PageHeader,
     StatusPill,
     DataTable,
@@ -155,7 +154,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
     LoadingState,
     EmptyState,
     ErrorState,
-    JobFailure,
+    LiveProgress,
     BacktestFormView,
     LabRunFormView,
     SimpleTestFormView,
@@ -376,12 +375,76 @@ export class LabPage {
   protected readonly resultError = signal<unknown>(null);
   protected readonly cancelling = signal<string | null>(null);
 
+  /** The server says when a job can be cancelled; older servers fall back to the kind. */
   protected readonly followedCancellable = computed(() => {
     const f = this.followed();
-    return (
-      this.canRun() && !!f && !f.handle.done() && canCancel(f.kind, f.handle.status() ?? 'queued')
-    );
+    if (!this.canRun() || !f || f.handle.done()) return false;
+    return f.handle.cancellable?.() ?? canCancel(f.kind, f.handle.status() ?? 'queued');
   });
+
+  // Trials so far ------------------------------------------------------------
+  /**
+   * The followed lab run's tuning count, once tuning started. The trials
+   * table reloads when it moves, never on a timer of its own.
+   */
+  private readonly tuningCount = computed<{ jobId: string; done: number } | null>(
+    () => {
+      const f = this.followed();
+      if (!f || f.kind !== 'lab_run' || f.handle.done()) return null;
+      const tuning = f.handle.tree?.()?.root.children?.find((c) => c.key === 'tuning');
+      if (!tuning || tuning.status === 'pending') return null;
+      return { jobId: f.jobId, done: tuning.done };
+    },
+    { equal: (a, b) => a?.jobId === b?.jobId && a?.done === b?.done },
+  );
+  protected readonly showTrials = computed(() => this.tuningCount() !== null);
+  protected readonly trials = resource({
+    params: () => this.tuningCount() ?? undefined,
+    loader: ({ params }) => this.lab.labRunTrials(params.jobId),
+  });
+  /** The last trials read for this job, kept on screen while the next one loads. */
+  protected readonly trialsShown = linkedSignal<
+    { jobId: string | null; value: LabRunTrialsView | null },
+    LabRunTrialsView | null
+  >({
+    source: () => ({
+      jobId: this.tuningCount()?.jobId ?? null,
+      value: this.trials.hasValue() ? (this.trials.value() ?? null) : null,
+    }),
+    computation: (src, prev) =>
+      src.value ?? (prev && prev.source.jobId === src.jobId ? prev.value : null),
+  });
+  protected readonly trialColumns: TableColumn<LabTrialView>[] = [
+    { key: 'trial', label: 'Trial', value: (t) => t.trial_index + 1, mobile: 'title' },
+    {
+      key: 'params',
+      label: 'Settings',
+      value: (t) => paramsText(t.params),
+      sortable: false,
+      wrap: true,
+    },
+    {
+      key: 'score',
+      label: 'Score',
+      format: 'number',
+      value: (t) => t.score,
+      mobile: 'figure',
+    },
+    {
+      key: 'status',
+      label: 'Outcome',
+      // docs/design/vocabulary.md: a trial that ran or broke reads Done or Error.
+      value: (t) => (t.status === 'ok' ? 'Done' : 'Error'),
+      mobile: 'inline',
+    },
+  ];
+  protected readonly trialKey = (t: LabTrialView) => String(t.trial_index);
+  protected trialsCount(t: LabRunTrialsView): string {
+    const n = t.trials.length;
+    return t.total_planned ? `${n} of ${t.total_planned}` : `${n}`;
+  }
+  protected readonly words = PROGRESS_WORDS;
+  protected readonly cancelLabel = cancelLabel;
 
   /** The next step under a finished lab run's result. */
   protected readonly next = computed<NextStep | null>(() => {
@@ -643,6 +706,20 @@ function writeView(view: LabView): void {
   } catch {
     // Storage blocked: the choice lasts for this visit only.
   }
+}
+
+/** A trial's settings in plain words: "lookback 60, threshold 0.5". */
+export function paramsText(params: Readonly<Record<string, unknown>>): string {
+  const parts = Object.entries(params).map(([k, v]) => {
+    const value =
+      typeof v === 'number'
+        ? String(Number(v.toPrecision(6)))
+        : typeof v === 'string'
+          ? v
+          : JSON.stringify(v);
+    return `${k.replace(/_/g, ' ')} ${value}`;
+  });
+  return parts.length ? parts.join(', ') : 'Default settings';
 }
 
 /** "3 tickers" or "the sp500 universe", for confirmations. */

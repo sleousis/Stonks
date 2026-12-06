@@ -52,7 +52,12 @@ from pydantic import BaseModel, ConfigDict
 from stonks.core.params import ParameterSpec, ParamSpace, tunable_only
 from stonks.core.protocols import Objective, Strategy, TrialOutcome, TunerResult
 from stonks.lab.parallel import ParallelSettings
-from stonks.lab.tuning.base import best_of, evaluate_candidates, merge_with_defaults
+from stonks.lab.tuning.base import (
+    best_of,
+    count_skipped_trials,
+    evaluate_candidates,
+    merge_with_defaults,
+)
 from stonks.lab.tuning.registry import register_tuner
 from stonks.logging import get_logger
 
@@ -273,6 +278,7 @@ class OptunaTuner:
                             params, f"{PRUNED} (fast score {fast:.4g})"
                         )
             todo = [i for i, o in enumerate(outcomes) if o is None]
+            count_skipped_trials(len(asked) - len(todo))  # pruned by the screen
             full = evaluate_candidates(
                 strategy_cls,
                 [candidates[i] for i in todo],

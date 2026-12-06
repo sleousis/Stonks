@@ -14,6 +14,7 @@ during one stops it before its next run.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self, cast
@@ -45,6 +46,7 @@ from stonks.assistant.research_store import (
 from stonks.assistant.settings import AssistantConfig
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.progress import step
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.universes.base import UNIVERSE_ID_PATTERN
@@ -226,6 +228,7 @@ class ServiceLabExecutor(LabExecutor):
         self._strategies = strategies
         self._catalog = catalog
         self._job = job
+        self._trial_numbers = itertools.count(1)
 
     def strategies(self) -> list[StrategyChoice]:
         return [
@@ -265,12 +268,15 @@ class ServiceLabExecutor(LabExecutor):
         request = self.request(proposal, session)
         cls = self._strategies.strategy_class(request.strategy)
         checkpoint()
-        view = self._lab.run_lab_class(
-            cls,
-            request,
-            progress=cast(JobContext, _Checkpoints(self._job, checkpoint)),
-            family=session.id,
-        )
+        n = next(self._trial_numbers)
+        # each research trial is a step; its lab run's stages report inside
+        with step(f"trial-{n}", f"Research trial {n}", detail=cls.__name__):
+            view = self._lab.run_lab_class(
+                cls,
+                request,
+                progress=cast(JobContext, _Checkpoints(self._job, checkpoint)),
+                family=session.id,
+            )
         if view.registered_strategy_id is not None:  # pragma: no cover - defence in depth
             raise RuntimeError("a research run registered a strategy")
         return LabOutcome(

@@ -14,6 +14,7 @@ from stonks.app.errors import ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.core.interval import Interval
+from stonks.core.progress import plan, step
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -147,9 +148,11 @@ class IngestService:
             pipeline = build_ingest_pipeline(self._ctx.settings, source, lake)
             tickers = list(request.tickers)
             if not tickers and request.exchange:
-                tickers = source.list_tickers(request.exchange)
-                if progress is not None:
-                    progress.progress(0.1, f"{len(tickers)} tickers on {request.exchange}")
+                plan([("list", "Listing tickers", 1), ("fetch", "Fetching", 9)])
+                with step("list", "Listing tickers", weight=1) as listing:
+                    tickers = source.list_tickers(request.exchange)
+                    listing.detail(f"{len(tickers)} tickers on {request.exchange}")
+            # the pipeline reports "Fetching", one ticker at a time
             result = self._dispatch(pipeline, request, tickers)
         return IngestResultView(
             run_id=result.run_id,

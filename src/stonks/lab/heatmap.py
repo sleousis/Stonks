@@ -37,9 +37,15 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.params import ParameterSpec, ParamSpace
+from stonks.core.progress import step
 from stonks.core.protocols import Objective, Strategy, SurvivalReport, TrialOutcome
 from stonks.lab.parallel import ParallelSettings
-from stonks.lab.tuning.base import evaluate_candidates, grid_axes, merge_with_defaults
+from stonks.lab.tuning.base import (
+    counting_trials,
+    evaluate_candidates,
+    grid_axes,
+    merge_with_defaults,
+)
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.lab.heatmap")
@@ -228,25 +234,31 @@ def sweep_heatmap(
         y=y_spec.name,
         cells=len(candidates),
     )
-    fast_scores = _fast_scores(strategy_cls, candidates, dataset) if options.fast else None
-    if fast_scores is not None:
-        trials = [
-            TrialOutcome.failed(c, f"{HEATMAP_FAST} (fast score {s:.4g})")
-            for c, s in zip(candidates, fast_scores, strict=True)
-        ]
-        flat, metric = fast_scores, FAST_METRIC
-    else:
-        trials = evaluate_candidates(
-            strategy_cls,
-            candidates,
-            objective,
-            dataset,
-            parallel=parallel or ParallelSettings(),
-            root_seed=seed,
-            log_prefix="heatmap",
-        )
-        flat = [float(t.score) for t in trials]
-        metric = str(getattr(objective, "name", type(objective).__name__))
+    with (
+        step(
+            "heatmap", "Parameter heatmap", total=len(candidates), unit="cell", weight=10
+        ) as cells,
+        counting_trials(cells, "Cell"),
+    ):
+        fast_scores = _fast_scores(strategy_cls, candidates, dataset) if options.fast else None
+        if fast_scores is not None:
+            trials = [
+                TrialOutcome.failed(c, f"{HEATMAP_FAST} (fast score {s:.4g})")
+                for c, s in zip(candidates, fast_scores, strict=True)
+            ]
+            flat, metric = fast_scores, FAST_METRIC
+        else:
+            trials = evaluate_candidates(
+                strategy_cls,
+                candidates,
+                objective,
+                dataset,
+                parallel=parallel or ParallelSettings(),
+                root_seed=seed,
+                log_prefix="heatmap",
+            )
+            flat = [float(t.score) for t in trials]
+            metric = str(getattr(objective, "name", type(objective).__name__))
     width = len(xs)
     heatmap = ParameterHeatmap(
         x=x_spec.name,
