@@ -80,7 +80,7 @@ def model_calibration(strategy_id: str, version: Version, services: ServicesDep)
     "/api/strategies/{strategy_id}/versions/{version}/swap",
     response_model=ModelVersionView,
     operation_id="swapModelVersion",
-    dependencies=needs(Permission.STRATEGY_PROMOTE),
+    dependencies=needs(Permission.STRATEGY_GO_LIVE),
 )
 def swap_version(
     strategy_id: str,
@@ -91,7 +91,9 @@ def swap_version(
 ) -> ModelVersionView:
     """Make the candidate live: the next tick trades it. Needs a passing
     swap check (409 with the failing checks otherwise), or ``override``
-    with a ``reason`` of at least 20 characters (422 when shorter)."""
+    with a ``reason`` of at least 20 characters (422 when shorter). Needs
+    a second factor from the last few minutes (step-up), so API tokens get
+    403."""
     body = body or VersionChangeRequest()
     return services.model_versions.swap(
         strategy_id, version, actor=principal.actor, reason=body.reason, override=body.override

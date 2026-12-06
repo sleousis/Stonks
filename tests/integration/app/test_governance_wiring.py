@@ -5,9 +5,17 @@ from __future__ import annotations
 
 import pytest
 
+from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH
 
 LONG_REASON = "owner override: incubation cut short, see ticket 42"
+
+
+@pytest.fixture(autouse=True)
+def _fresh_second_factor(app):
+    """Promote and enable need a fresh second factor (STRAT3); these tests
+    are about the governed body, so every request counts as stepped up."""
+    allow_step_up(app)
 
 
 def test_promote_route_takes_override_and_reason_and_audits_the_caller(client, seeded):

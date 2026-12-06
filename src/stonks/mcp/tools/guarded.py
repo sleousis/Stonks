@@ -25,6 +25,7 @@ from stonks.mcp.tools.common import (
     iso,
     seg,
     status_body,
+    step_up_refusal,
 )
 
 #: Broker the production tick trades through (``BrokerInfo``). A
@@ -48,6 +49,8 @@ def register(t: ToolContext) -> None:
         if not confirm:
             preview = status_change_preview(current, target)
             return preview | {"reason": reason, "override": override}
+        if action == "promote":
+            raise step_up_refusal("Promoting a strategy")
         updated = await t.post(
             f"/api/strategies/{sid}/{action}", status_body(reason, override), hints=STATUS_HINTS
         )
@@ -69,7 +72,9 @@ def register(t: ToolContext) -> None:
         Needs a passing go-live check, or override=true with a reason of at
         least 20 characters; the change is audited. Without confirm=true
         returns a preview (current status, survival results, warnings) and
-        changes nothing."""
+        changes nothing. Promoting can start real money, so it needs a fresh
+        second factor (STRAT3), which an MCP token never has: with
+        confirm=true this tool refuses and points at the web app."""
         return await change_status(strategy_id, "promote", "active", confirm, reason, override)
 
     @server.tool(annotations=STATUS_CHANGE)

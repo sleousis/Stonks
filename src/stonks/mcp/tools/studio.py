@@ -50,6 +50,7 @@ from stonks.mcp.tools.common import (
     register_route_reads,
     seg,
     status_body,
+    step_up_refusal,
 )
 
 ROUTE_READS: tuple[RouteRead, ...] = (
@@ -278,6 +279,8 @@ def register(t: ToolContext) -> None:
         body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         draft = await t.get(draft_path(draft_id), hints=HINTS)
+        if confirm and action == "enable":
+            raise step_up_refusal("Enabling a draft (a promotion)")
         if not confirm:
             strategy = None
             sid = draft.get("registered_strategy_id")
@@ -310,7 +313,9 @@ def register(t: ToolContext) -> None:
         """Promote a registered draft's strategy to active so production ticks rank
         and trade it. Same go-live gate as promote_strategy (override=true needs a
         reason of at least 20 characters). Without confirm=true returns a preview
-        (survival results, warnings) and changes nothing."""
+        (survival results, warnings) and changes nothing. Enabling needs a fresh
+        second factor (STRAT3), which an MCP token never has: with confirm=true
+        this tool refuses and points at the web app."""
         return await guarded(draft_id, "enable", confirm, status_body(reason, override))
 
     @server.tool(annotations=STATUS_CHANGE)

@@ -1,5 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { computed, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
 import type { HaltView, MeView } from '../../api/models';
@@ -15,6 +15,14 @@ import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { HaltsPage, actorText, endedText, sortHalts } from './halts.page';
 import { book } from '../../../testing/portfolio-fixtures';
+import { ControlsReviewCard } from './controls-review-card';
+import { StrategyStopsPanel } from './strategy-stops-panel';
+
+/** The panels below the halts have their own specs: stubbed here, so this one reads only halts. */
+@Component({ selector: 'app-strategy-stops-panel', template: '' })
+class StopsStub {}
+@Component({ selector: 'app-controls-review-card', template: '' })
+class ReviewStub {}
 
 function halt(over: Partial<HaltView>): HaltView {
   return {
@@ -121,6 +129,10 @@ describe('HaltsPage', () => {
           },
         },
       ],
+    });
+    TestBed.overrideComponent(HaltsPage, {
+      remove: { imports: [StrategyStopsPanel, ControlsReviewCard] },
+      add: { imports: [StopsStub, ReviewStub] },
     });
     http = TestBed.inject(HttpTestingController);
     const signingIn = TestBed.inject(SessionService).load();
@@ -233,11 +245,7 @@ describe('HaltsPage', () => {
       submit.click();
       fixture.detectChanges();
       const post = await nextRequest(http, '/api/halts/1/resume', 'POST');
-      expect(post.request.body).toEqual({
-        confirmation: 'RESUME TRADING',
-        reason: 'Resumed by me.',
-        override_checks: true,
-      });
+      expect(post.request.body).toEqual({ reason: 'Resumed by me.', override_checks: true });
       post.flush({ ...KILL, active: false, cleared_by: 'usr_owner' });
       await flushAll([BREAKER]);
     });
@@ -267,7 +275,7 @@ describe('HaltsPage', () => {
       expect(form.querySelector('#resume-override')).not.toBeNull();
     });
 
-    it('resumes a paper stop in one tap: no phrase, no checks, the code first', async () => {
+    it('resumes a paper stop in one tap: no phrase, no checks, no code (PORT3)', async () => {
       button('Resume trading')!.click();
       await settle();
       (await nextRequest(http, '/api/halts/1/resume-checks')).flush({
@@ -291,13 +299,9 @@ describe('HaltsPage', () => {
       fixture.detectChanges();
 
       const post = await nextRequest(http, '/api/halts/1/resume', 'POST');
-      // The server always wants a fresh code to resume: ask before sending,
-      // so one request does it instead of a refusal and a retry.
-      expect(stepUp).toHaveBeenCalledWith('Resume trading');
-      expect(post.request.body).toEqual({
-        confirmation: 'RESUME TRADING',
-        reason: 'Resumed by me.',
-      });
+      // Paper: the reason only, no fresh code and no typed words.
+      expect(stepUp).not.toHaveBeenCalled();
+      expect(post.request.body).toEqual({ reason: 'Resumed by me.' });
       post.flush({ ...KILL, active: false, cleared_by: 'usr_owner' });
       await flushAll([BREAKER]);
       expect(button('Resume trading')).toBeUndefined();
@@ -331,7 +335,11 @@ describe('HaltsPage', () => {
 
   describe('with real money', () => {
     beforeEach(() =>
-      setup(ADMIN, [book({ id: 'pf_live', name: 'Live book', is_default: true, trading: 'live' })]),
+      setup(
+        ADMIN,
+        [book({ id: 'pf_live', name: 'Live book', is_default: true, trading: 'live' })],
+        [{ ...KILL, real_money: true }, BREAKER, OLD],
+      ),
     );
 
     it('restarts real money on the live ticket: brass, never red (F8)', async () => {

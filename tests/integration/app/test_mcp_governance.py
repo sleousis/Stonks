@@ -34,31 +34,27 @@ async def mcp(test_client):
 
 
 @pytest.mark.anyio
-async def test_promote_with_override_and_reason(mcp, seeded):
+async def test_promote_previews_with_override_and_reason_and_refuses_to_apply(mcp, seeded):
+    """STRAT3: promoting needs a fresh second factor, which a token never has,
+    so the tool previews here and refuses to apply, pointing at the web app."""
     sid = seeded["shadow_id"]
     preview = await call(
         mcp, "promote_strategy", {"strategy_id": sid, "override": True, "reason": LONG_REASON}
     )
     assert preview["preview"] is True
     assert preview["reason"] == LONG_REASON and preview["override"] is True
-    out = await call(
-        mcp,
-        "promote_strategy",
-        {"strategy_id": sid, "override": True, "reason": LONG_REASON, "confirm": True},
-    )
-    assert out["applied"] is True
-    assert out["strategy"]["status"] == "active"
-    change = out["strategy"]["status_history"][-1]
-    assert change["override"] is True and change["actor"] == "user:usr_owner"
+    for extra in ({}, {"override": True, "reason": LONG_REASON}):
+        err = await call_error(
+            mcp, "promote_strategy", {"strategy_id": sid, "confirm": True} | extra
+        )
+        assert "step_up_required" in err and "web app" in err
+    assert (await call(mcp, "get_strategy", {"strategy_id": sid}))["status"] == "shadow"
 
 
 @pytest.mark.anyio
-async def test_refused_promotion_explains_the_gate(mcp, seeded):
-    err = await call_error(
-        mcp, "promote_strategy", {"strategy_id": seeded["shadow_id"], "confirm": True}
-    )
-    assert "go-live" in err
-    assert "override" in err  # the hint says how to proceed
+async def test_promoting_a_missing_strategy_is_not_found_first(mcp):
+    err = await call_error(mcp, "promote_strategy", {"strategy_id": "nope", "confirm": True})
+    assert "step_up_required" not in err
 
 
 @pytest.mark.anyio
@@ -80,15 +76,23 @@ async def test_strategy_history_tool(mcp, seeded):
 
 
 @pytest.mark.anyio
-async def test_enable_and_disable_draft_take_reason(mcp):
+async def test_enable_is_refused_and_disable_takes_a_reason(mcp, test_client):
+    from tests.integration.app.stepup import allow_step_up
+
     draft = await call(mcp, "create_draft", {"name": "trend", "spec": TREND})
     await call(mcp, "register_draft", {"draft_id": draft["id"], "confirm": True})
-    on = await call(
+    err = await call_error(
         mcp,
         "enable_draft",
         {"draft_id": draft["id"], "override": True, "reason": LONG_REASON, "confirm": True},
     )
-    assert on["draft"]["strategy_status"] == "active"
+    assert "step_up_required" in err and "web app" in err
+    # A person enables it in the web app with a fresh second factor.
+    allow_step_up(test_client.app)
+    on = await _api(test_client).post(
+        f"/api/studio/drafts/{draft['id']}/enable", {"override": True, "reason": LONG_REASON}
+    )
+    assert on["strategy_status"] == "active", on
     off = await call(
         mcp, "disable_draft", {"draft_id": draft["id"], "reason": "back to paper", "confirm": True}
     )

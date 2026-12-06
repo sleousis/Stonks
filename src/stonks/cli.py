@@ -2538,8 +2538,8 @@ def halts_resume(
         False, "--override-checks", help="resume although a resume check failed (audited)"
     ),
 ) -> None:
-    """Turn a kill switch off. Shows the resume checks, then asks you to
-    type RESUME TRADING."""
+    """Turn a kill switch off. Shows the resume checks; when the switch covers
+    a book that trades real money, asks you to type RESUME TRADING."""
     from stonks.app.halts import RESUME_PHRASE, ResumeRequest
 
     context, service = _halt_service()
@@ -2552,7 +2552,11 @@ def halts_resume(
     if not checks.passed and not override_checks:
         console.print("[red]resume checks failed[/red]: fix them or pass --override-checks")
         raise typer.Exit(code=1)
-    typed = typer.prompt(f"Type {RESUME_PHRASE} to resume trading")
+    # PORT3: only a switch over a book that trades real money asks the typed
+    # words; a paper-only resume needs the reason alone.
+    typed = ""
+    if _halt_call(lambda: service.get(who, halt_id)).real_money:
+        typed = typer.prompt(f"Type {RESUME_PHRASE} to resume real-money trading")
     body = ResumeRequest(confirmation=typed, reason=reason, override_checks=override_checks)
     view = _halt_call(lambda: service.resume_kill(who, halt_id, body))
     console.print(f"[green]trading resumed[/green]: halt #{view.id} cleared")

@@ -183,7 +183,7 @@ def test_old_real_money_settings_address_lands_on_going_live(browse, stack, view
 # ---- Stop and resume ------------------------------------------------------------------
 
 
-def test_stop_and_resume_on_paper_asks_for_a_fresh_code_inside_the_ticket(
+def test_stop_and_resume_on_paper_needs_no_code_and_no_typed_words(
     browse, stack, viewport, lift_halts_after
 ):
     person, pid = _paper_trader(stack, viewport, "halt")
@@ -206,28 +206,49 @@ def test_stop_and_resume_on_paper_asks_for_a_fresh_code_inside_the_ticket(
     expect(halts).to_contain_text(f"e2e stop and resume ({viewport})")
     v.check_page("stop-and-resume-halted")
 
-    # Let the sign-in code go stale: the ticket then holds the code field.
+    # Even with a stale sign-in code, paper asks for none (PORT3).
     wait_until_code_is_stale(v)
     page.reload()
     halts.get_by_role("button", name="Resume trading").click()
     ticket = page.get_by_role("dialog", name="Resume trading?")
     expect(ticket.get_by_role("group", name="Resume trading")).to_contain_text("PAPER")
-    # Paper resumes in one tap: no typed words, no reason to type.
+    # Paper resumes in one tap: no typed words, no reason to type, no code.
     expect(ticket.locator("#resume-typed")).to_have_count(0)
-    code = ticket.get_by_label("Code from your authenticator app")
-    expect(code).to_be_visible()
+    expect(ticket.locator("#resume-code")).to_have_count(0)
     v.check_page("resume-ticket")
-
-    # A wrong code keeps the ticket open with the error.
-    v.guard.expect_refusal(401, r"/api/auth/mfa/verify$", "a wrong code is refused")
-    code.fill("000000")
-    expect(ticket.get_by_role("alert")).to_be_visible()
-    expect(ticket).to_be_visible()
-    # The right one sends the ticket at the sixth digit.
-    code.fill(person.code())
+    ticket.get_by_role("button", name="Resume trading").click()
     expect(ticket).to_be_hidden()
     expect(page.locator("main")).to_contain_text("Trading is not halted")
     expect(page.get_by_role("list", name="Active halts")).to_have_count(0)
+
+
+def test_a_trader_stops_one_strategy_and_resumes_it_on_paper(browse, stack, viewport):
+    """PORT5: one strategy in your own portfolios, its exits go on."""
+    person, pid = _paper_trader(stack, viewport, "stratstop")
+    v = sign_in(browse, person)
+    page = v.go("/ops/halts")
+    panel = page.locator("app-strategy-stops-panel")
+    expect(panel.get_by_role("heading", name="Stopped strategies")).to_be_visible()
+    panel.get_by_label("Reason").fill(f"e2e odd fills ({viewport})")
+    panel.get_by_role("button", name="Stop this strategy").click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("exits")
+    dialog.get_by_role("button", name="Stop this strategy").click()
+    stops = panel.get_by_role("list", name="Stopped strategies")
+    expect(stops.locator("li")).to_have_count(1)
+    expect(stops).to_contain_text(f"e2e odd fills ({viewport})")
+    expect(stops).not_to_contain_text(pid)
+    v.check_page("strategy-stops")
+    listed = v.api("GET", "/api/halts/strategy-stops").json()["items"]
+    assert [(s["portfolio_id"], s["real_money"]) for s in listed] == [(pid, False)]
+
+    # Paper: a reason and no code.
+    stops.get_by_role("button", name="Resume").click()
+    dialog = page.locator("dialog[open]")
+    dialog.locator("#confirm-reason").fill("fills look fine")
+    dialog.get_by_role("button", name="Resume").click()
+    expect(stops).to_have_count(0)
+    assert v.api("GET", "/api/halts/strategy-stops").json()["total"] == 0
 
 
 def test_a_real_money_resume_is_the_live_ticket_with_typed_words(

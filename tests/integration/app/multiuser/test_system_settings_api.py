@@ -88,3 +88,71 @@ def test_a_schedule_switch_and_a_nested_rule(app, client, people):
     assert breaker.status_code == 200, breaker.text
     rules = client.get("/api/risk/policy", headers=ada).json()["rules"]
     assert rules["circuit_breaker"]["max_month_loss"] == 0.05
+
+
+# ---- the risk layer and the breaker (owner decision ACCT8) --------------------------
+
+MASTER = "production.risk.enabled"
+MONTH = "production.risk.rules.circuit_breaker.max_month_loss"
+
+
+def test_the_risk_layer_is_never_turned_off_from_the_api(app, client, settings, people):
+    """REQ-ACCT-SET-6: only TOML or the shell turn it off."""
+    allow_step_up(app)
+    ada = people["ada"]["headers"]
+    off = client.put(f"{URL}/{MASTER}", json={"value": False, "reason": "testing"}, headers=ada)
+    assert off.status_code == 403, off.text
+    assert "TOML" in off.json()["detail"]
+    on = client.put(f"{URL}/{MASTER}", json={"value": True, "reason": "keep it on"}, headers=ada)
+    assert on.status_code == 200, on.text
+    assert app.state.services.context.settings.production.risk.enabled is True
+
+
+def test_the_shell_may_turn_the_risk_layer_off(services, people):
+    from stonks.accounts import Scope
+    from stonks.app.system_settings import SystemSettingChange, SystemSettingsService
+
+    view = SystemSettingsService(services.context).change(
+        Scope.service("cli"), MASTER, SystemSettingChange(value=False, reason="maintenance")
+    )
+    assert view.value is False
+
+
+def test_a_reset_to_the_toml_value_is_fine_while_toml_keeps_it_on(app, client, services, people):
+    from stonks.accounts import Scope
+    from stonks.app.system_settings import SystemSettingChange, SystemSettingsService
+
+    svc = SystemSettingsService(services.context)
+    svc.change(Scope.service("cli"), MASTER, SystemSettingChange(value=False, reason="off for now"))
+    svc.change(Scope.service("cli"), MASTER, SystemSettingChange(value=True, reason="on again"))
+    allow_step_up(app)
+    ada = people["ada"]["headers"]
+    # TOML says on, so a reset is fine here
+    ok = client.post(f"{URL}/{MASTER}/reset", json={"reason": "back to TOML"}, headers=ada)
+    assert ok.status_code == 200, ok.text
+
+
+def test_loosening_the_breaker_needs_the_typed_words_and_alerts_every_admin(
+    app, client, settings, people
+):
+    """REQ-ACCT-SET-6: the server checks the words, and admins hear of it."""
+    allow_step_up(app)
+    ada = people["ada"]["headers"]
+    tight = client.put(f"{URL}/{MONTH}", json={"value": 0.05, "reason": "tight"}, headers=ada)
+    assert tight.status_code == 200, tight.text
+    looser = {"value": 0.2, "reason": "too many trips"}
+    refused = client.put(f"{URL}/{MONTH}", json=looser, headers=ada)
+    assert refused.status_code == 422 and "LOOSEN THE BREAKER" in refused.json()["detail"]
+    ok = client.put(
+        f"{URL}/{MONTH}", json={**looser, "confirmation": "LOOSEN THE BREAKER"}, headers=ada
+    )
+    assert ok.status_code == 200, ok.text
+    off = client.post(f"{URL}/{MONTH}/reset", json={"reason": "off"}, headers=ada)
+    assert off.status_code == 422  # back to TOML turns it off: also a loosening
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT o.level, o.urgency FROM notification_outbox o"
+            " JOIN users u ON u.id = o.user_id WHERE u.role = 'admin' AND o.title = ?",
+            ["Circuit breaker loosened"],
+        )
+    assert rows and all(r["urgency"] == "high" for r in rows)

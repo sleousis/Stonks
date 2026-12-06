@@ -28,6 +28,7 @@ from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from tests.e2e.conftest import Visit
 from tests.e2e.stack import Stack
+from tests.e2e.step_up import post_with_fresh_code
 from tests.e2e.test_journeys import fill_status_dialog
 from tests.e2e.ticker_field import add_tickers, chip
 
@@ -180,11 +181,13 @@ def test_approve_then_follow_ends_without_an_error(browse, stack: Stack):
     expect(ticket.locator("app-mode-stamp")).to_contain_text("PAPER")
     v.check_page("ux-approve-ticket")
     fill_status_dialog(dialog, "override", "Owner test of the follow flow on paper.")
-    with page.expect_response(
-        lambda r: r.request.method == "POST" and r.url.endswith(f"/api/strategies/{sid}/promote")
-    ) as promoted:
-        page.get_by_role("button", name="Override and approve").click()
-    assert promoted.value.ok, promoted.value.status
+    # STRAT3: approving needs a fresh second factor; a stale one asks for it.
+    post_with_fresh_code(
+        v,
+        stack.admin,
+        page.get_by_role("button", name="Override and approve").click,
+        rf"/api/strategies/{sid}/promote$",
+    )
 
     # The panel reads the follows again: Default already follows it, on paper.
     follow = page.locator("app-follow-panel")

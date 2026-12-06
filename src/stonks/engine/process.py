@@ -616,6 +616,7 @@ class EngineProcess:
             gate_event_orders,
             trip_intraday_runaway,
         )
+        from stonks.production.strategy_stops import gate_stopped, stopped_strategies
 
         book = next(b for b in self.books if b.id == decision.book_id)
         at = decision.at.astimezone(UTC)
@@ -633,10 +634,22 @@ class EngineProcess:
                 self.stats.halts_tripped += 1
                 verdict = event_verdict(self.state, book.portfolio_id, now=at)
                 self._verdicts[book.id] = verdict
-        if verdict is None or verdict.mode is None or not decision.orders:
-            return list(decision.orders)
+        orders = list(decision.orders)
+        stopped = stopped_strategies(self.state, (book.portfolio_id,))
+        if stopped and orders:
+            # PORT5: a strategy stopped in this portfolio opens nothing
+            orders, dropped = gate_stopped(orders, stopped)
+            if dropped:
+                self.stats.orders_halted += len(dropped)
+                _log.warning(
+                    "engine.strategy_stopped",
+                    book=book.id,
+                    orders=[o.client_id for o in dropped],
+                )
+        if verdict is None or verdict.mode is None or not orders:
+            return orders
         positions = self.book_portfolio(book.id).positions
-        kept, blocked = gate_event_orders(decision.orders, verdict, positions)
+        kept, blocked = gate_event_orders(orders, verdict, positions)
         if blocked:
             self.stats.orders_halted += len(blocked)
             _log.warning(
