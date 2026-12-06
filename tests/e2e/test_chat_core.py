@@ -1,0 +1,148 @@
+"""The chat view, end to end: send, stream, stop, queue, Escape, edit and
+versions, on desktop and on a phone. The stack serves the assistant from
+:mod:`tests.e2e.fake_assistant`; a ``[[scenario:NAME]]`` marker picks the
+script (design section 13.2).
+
+The journeys need the page to render ``stk-chat-view``. Until the shell
+mounts it they skip with that reason, so this file never fails for the wrong
+cause. The source checks at the top run without a browser.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from tests.e2e.conftest import Visit
+from tests.e2e.test_chat_shell import chat_person, open_assistant
+
+WEB_SRC = Path(__file__).resolve().parents[2] / "web" / "src" / "app"
+
+
+# ---- source checks (no browser) ---------------------------------------------
+
+
+def test_no_angular_sanitizer_bypass_in_console() -> None:
+    """CHAT-SAFE-13: model output always goes through DOMPurify and Angular's
+    sanitizer; nothing in the console bypasses Angular's sanitizer."""
+    hits = [
+        str(p.relative_to(WEB_SRC))
+        for p in WEB_SRC.rglob("*.ts")
+        if "bypassSecurityTrust" in p.read_text(encoding="utf-8")
+    ]
+    assert hits == []
+
+
+def test_markdown_renders_with_raw_html_off() -> None:
+    """CHAT-SAFE-13: the marked renderer escapes raw HTML instead of passing it."""
+    text = (WEB_SRC / "shared" / "markdown" / "marked-renderer.ts").read_text(encoding="utf-8")
+    assert "escapeHtml" in text
+    assert re.search(r"html\s*\(", text)
+
+
+# ---- journeys ---------------------------------------------------------------
+
+
+def chat_view(visit: Visit) -> Page:
+    page = open_assistant(visit)
+    if page.locator("stk-chat-view").count() == 0:
+        pytest.skip("the shell does not mount stk-chat-view yet")
+    return page
+
+
+def composer(page: Page):
+    return page.locator("stk-chat-view app-composer textarea")
+
+
+def send(page: Page, text: str) -> None:
+    box = composer(page)
+    box.fill(text)
+    box.press("Enter")
+
+
+@pytest.mark.e2e
+def test_send_stream_and_stop(browse, stack, viewport):
+    """CHAT-CONV-3, CHAT-QUEUE-4, CHAT-CONV-19: the message shows at once,
+    Send becomes Stop while the answer streams, Stop keeps the partial answer
+    with Stopped and Retry, and Send comes back."""
+    visit = browse(chat_person(stack, viewport, "core-stop"))
+    page = chat_view(visit)
+    send(page, "Tell me a long story [[scenario:plain]]")
+    expect(page.locator("app-user-message .bubble").last).to_contain_text("Tell me a long story")
+    stop = page.locator("app-composer .send[data-mode='stop']")
+    expect(stop).to_be_visible()
+    page.wait_for_timeout(600)
+    stop.click()
+    expect(page.locator("app-ending-line")).to_contain_text("Stopped")
+    expect(page.get_by_role("button", name="Retry")).to_be_visible()
+    expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible()
+    assert page.locator("app-message-answer .text").last.inner_text().strip() != ""
+
+
+@pytest.mark.e2e
+def test_queue_and_escape(browse, stack, viewport):
+    """CHAT-QUEUE-1, CHAT-QUEUE-3: a message sent while streaming queues
+    visibly; the first Escape puts it back in the box, the second stops."""
+    visit = browse(chat_person(stack, viewport, "core-queue"))
+    page = chat_view(visit)
+    send(page, "First [[scenario:plain]]")
+    expect(page.locator("app-composer .send[data-mode='stop']")).to_be_visible()
+    send(page, "Second question")
+    expect(page.get_by_role("region", name="Queued messages")).to_contain_text("Second question")
+    composer(page).press("Escape")
+    expect(page.get_by_role("region", name="Queued messages")).to_have_count(0)
+    expect(composer(page)).to_have_value(re.compile("Second question"))
+    page.locator("stk-chat-view app-transcript").press("Escape")
+    expect(page.locator("app-ending-line")).to_contain_text("Stopped")
+
+
+@pytest.mark.e2e
+def test_edit_makes_a_branch(browse, stack, viewport):
+    """CHAT-QUEUE-6, CHAT-QUEUE-5: Up edits the last message, Send edit
+    reruns it as a new version with 2/2 and the arrows go back to 1/2."""
+    visit = browse(chat_person(stack, viewport, "core-edit"))
+    page = chat_view(visit)
+    send(page, "What is in my portfolio?")
+    expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible(timeout=15_000)
+    composer(page).press("ArrowUp")
+    box = page.get_by_label("Edit your message")
+    box.fill("What is in my portfolio today?")
+    page.get_by_role("button", name="Send edit").click()
+    nav = page.get_by_role("navigation", name="Version 2 of 2")
+    expect(nav).to_be_visible(timeout=15_000)
+    nav.get_by_role("button", name="Previous version").click()
+    expect(page.get_by_role("navigation", name="Version 1 of 2")).to_be_visible()
+
+
+@pytest.mark.e2e
+def test_streaming_layout_is_stable(browse, stack, viewport):
+    """CHAT-STREAM-1: cumulative layout shift while an answer streams stays
+    under 0.1 (text is written once per frame into a reserved column)."""
+    visit = browse(chat_person(stack, viewport, "core-cls"))
+    page = chat_view(visit)
+    page.evaluate(
+        """() => {
+          window.__cls = 0;
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
+          }).observe({ type: 'layout-shift', buffered: true });
+        }"""
+    )
+    send(page, "Stream please [[scenario:plain]]")
+    expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible(timeout=20_000)
+    assert page.evaluate("window.__cls") < 0.1
+
+
+@pytest.mark.e2e
+def test_no_sideways_scroll_on_phone(browse, stack, viewport):
+    """CHAT-PHONE-2: long answers, code and tables scroll inside their block."""
+    if viewport != "phone":
+        pytest.skip("phone only")
+    visit = browse(chat_person(stack, viewport, "core-phone"))
+    page = chat_view(visit)
+    send(page, "Show everything [[scenario:kitchen_sink]]")
+    expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible(timeout=20_000)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
