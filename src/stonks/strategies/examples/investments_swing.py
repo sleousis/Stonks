@@ -338,20 +338,24 @@ def _kdj_columns(
     column equals the one-name result bit for bit."""
     hh = pd.DataFrame(high).rolling(n, min_periods=n).max().to_numpy(dtype=float)
     ll = pd.DataFrame(low).rolling(n, min_periods=n).min().to_numpy(dtype=float)
-    k_out = np.full(close.shape, np.nan)
-    d_out = np.full(close.shape, np.nan)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        valid = ~(np.isnan(hh) | np.isnan(ll) | np.isnan(close))
+        span = hh - ll
+        moves = valid & (span > 0)
+        # the elementwise steps of kdj_arrays, hoisted out of the recursion
+        rsv_part = (close - ll) / span * 100.0 / m1
+    k_keep, d_keep = 1 - 1 / m1, 1 - 1 / m2
+    k_out = np.empty(close.shape)
+    d_out = np.empty(close.shape)
     k_prev = np.full(close.shape[1], 50.0)
     d_prev = np.full(close.shape[1], 50.0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        for i in range(close.shape[0]):
-            valid = ~(np.isnan(hh[i]) | np.isnan(ll[i]) | np.isnan(close[i]))
-            span = hh[i] - ll[i]
-            moves = valid & (span > 0)
-            rsv = (close[i] - ll[i]) / span * 100.0
-            k_prev = np.where(moves, (1 - 1 / m1) * k_prev + rsv / m1, k_prev)
-            d_prev = np.where(moves, (1 - 1 / m2) * d_prev + k_prev / m2, d_prev)
-            k_out[i] = np.where(valid, k_prev, np.nan)
-            d_out[i] = np.where(valid, d_prev, np.nan)
+    for i in range(close.shape[0]):
+        k_prev = np.where(moves[i], k_keep * k_prev + rsv_part[i], k_prev)
+        d_prev = np.where(moves[i], d_keep * d_prev + k_prev / m2, d_prev)
+        k_out[i] = k_prev
+        d_out[i] = d_prev
+    k_out[~valid] = np.nan
+    d_out[~valid] = np.nan
     return k_out, d_out
 
 
