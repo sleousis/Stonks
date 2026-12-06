@@ -123,7 +123,10 @@ def test_a_lab_backtest_lists_the_runs_data_tickers(lake):
     config = backtest_config(dataset, dataset.val_window)
     assert isinstance(config, BacktestConfig)
     assert config.listed_tickers is not None
-    assert set(config.listed_tickers) == {*UNIVERSE, "SPY.US", "VIX.INDX"}
+    # the universe plus the strategy's references (SPY, VIX, sector ETFs),
+    # never the other names in the lake
+    assert {*UNIVERSE, "SPY.US", "VIX.INDX"} <= set(config.listed_tickers)
+    assert not set(config.listed_tickers) & set(OTHERS)
     # a dataset with no members (resolved later from a stored universe)
     # does not narrow the lake
     assert backtest_config(_dataset(lake, []), dataset.val_window).listed_tickers is None
@@ -142,7 +145,8 @@ def test_a_strategy_in_a_lab_backtest_never_sees_tickers_outside_the_run(lake, m
     dataset = _dataset(lake).for_strategy(InvestmentsSwing({}))
     run_backtest(InvestmentsSwing({}), dataset, dataset.val_window)
     assert seen, "the strategy never asked for its universe"
-    assert all(set(names) <= set(UNIVERSE) for names in seen)
+    # the run's own names (its universe and references), never the rest
+    assert all(not set(names) & set(OTHERS) for names in seen)
 
 
 def test_the_out_of_sample_test_no_longer_waits_on_a_whole_store_scan(lake, monkeypatch):
