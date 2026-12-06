@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import type { Role, UserView } from '../../api/models';
 import { UsersService } from '../../api/users.service';
@@ -64,6 +64,7 @@ export function roleLine(help: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     PageHeader,
     StatusPill,
     LoadingState,

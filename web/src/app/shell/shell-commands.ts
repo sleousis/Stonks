@@ -253,6 +253,15 @@ export function registerShellCommands(): void {
       run: go('/admin/users?view=signups'),
     },
     {
+      // REQ-UX-AUDIT-2: every recorded action, filtered and exported.
+      id: 'action.audit-log',
+      label: 'Open the audit log',
+      group: 'Actions',
+      keywords: ['audit', 'audit trail', 'who did what', 'history of actions', 'export audit'],
+      visible: () => viewer.isAdmin(),
+      run: go('/admin/audit'),
+    },
+    {
       id: BACK_UP_NOW,
       label: 'Back up now',
       group: 'Actions',
