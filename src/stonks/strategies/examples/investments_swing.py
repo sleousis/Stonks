@@ -70,7 +70,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
-from stonks.core.params import ParameterSpec
+from stonks.core.params import ParameterSpec, ParamUnit
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.features.swing import (
     detect_base,
@@ -156,6 +156,85 @@ _TUNED = frozenset(
         "max_hold_bars",
     }
 )
+#: The area of each setting, as the lab's trials view groups them.
+_GROUPS: dict[str, tuple[str, ...]] = {
+    "Setups": ("setups", "universe"),
+    "Market": ("index_ticker", "vix_ticker", "breadth_low", "breadth_high", "vix_stress"),
+    "Entry": ("min_rr", "earnings_blackout_days"),
+    "Breakout": (
+        "require_trend_template",
+        "sma200_rising_bars",
+        "min_above_low",
+        "max_below_high",
+        "min_rs_rank",
+        "base_bars",
+        "max_base_depth",
+        "max_last_contraction",
+        "vol_mult",
+        "vol_window",
+        "max_extension",
+        "require_rs_high",
+    ),
+    "Range breakout": (
+        "range_bars",
+        "max_range_height",
+        "min_touches",
+        "touch_tolerance",
+        "stop_atr_mult",
+    ),
+    "Oversold rebound": ("min_correction", "band_tolerance", "trigger_window", "stop_lookback"),
+    "Exits": (
+        "partial_fraction",
+        "breakeven_at_1r",
+        "trail_ema",
+        "time_stop_bars",
+        "max_hold_bars",
+    ),
+    "Ranking": ("sector_priority", "insider_priority", "insider_days"),
+    "Sizing": ("risk_per_trade", "max_position_weight", "max_positions"),
+}
+_GROUP_OF = {name: group for group, names in _GROUPS.items() for name in names}
+
+
+def _units(unit: ParamUnit, *names: str) -> dict[str, ParamUnit]:
+    return dict.fromkeys(names, unit)
+
+
+#: How each value reads: fractions as percents, multiples with an x, and the
+#: unit of a count. The rest are plain numbers.
+_UNIT_OF: dict[str, ParamUnit] = {
+    **_units(
+        "fraction",
+        "min_above_low",
+        "max_below_high",
+        "max_base_depth",
+        "max_last_contraction",
+        "max_extension",
+        "max_range_height",
+        "touch_tolerance",
+        "min_correction",
+        "band_tolerance",
+        "partial_fraction",
+        "breadth_low",
+        "breadth_high",
+        "risk_per_trade",
+        "max_position_weight",
+    ),
+    **_units("times", "vol_mult", "stop_atr_mult"),
+    **_units(
+        "sessions",
+        "sma200_rising_bars",
+        "base_bars",
+        "vol_window",
+        "range_bars",
+        "trigger_window",
+        "stop_lookback",
+        "earnings_blackout_days",
+        "time_stop_bars",
+        "max_hold_bars",
+    ),
+    **_units("days", "trail_ema", "insider_days"),
+}
 _TEMPLATE_KEYS = (
     "price_above_sma150_sma200",
     "sma150_above_sma200",
@@ -449,7 +528,16 @@ class InvestmentsSwing(BaseStrategy):
     def parameter_spec(cls):
         def p(name, kind, default, bounds, description, tunable=True):
             tunable = tunable and name in _TUNED
-            return ParameterSpec(name, kind, default, bounds, tunable, description)
+            return ParameterSpec(
+                name,
+                kind,
+                default,
+                bounds,
+                tunable,
+                description,
+                group=_GROUP_OF[name],
+                unit=_UNIT_OF.get(name),
+            )
 
         return [
             p(

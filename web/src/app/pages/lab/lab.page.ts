@@ -19,7 +19,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { JobsApiService } from '../../api/jobs-api.service';
-import { LabService, type LabRunTrialsView, type LabTrialView } from '../../api/lab.service';
+import { LabService, type LabRunTrialsView } from '../../api/lab.service';
 import type {
   BacktestRequest,
   BacktestResult,
@@ -40,6 +40,7 @@ import { formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -157,6 +158,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
     StatusPill,
     DataTable,
     TableCell,
+    TrialsTable,
     LoadingState,
     EmptyState,
     ErrorState,
@@ -435,31 +437,6 @@ export class LabPage {
     computation: (src, prev) =>
       src.value ?? (prev && prev.source.jobId === src.jobId ? prev.value : null),
   });
-  protected readonly trialColumns: TableColumn<LabTrialView>[] = [
-    { key: 'trial', label: 'Trial', value: (t) => t.trial_index + 1, mobile: 'title' },
-    {
-      key: 'params',
-      label: 'Settings',
-      value: (t) => paramsText(t.params),
-      sortable: false,
-      wrap: true,
-    },
-    {
-      key: 'score',
-      label: 'Score',
-      format: 'number',
-      value: (t) => t.score,
-      mobile: 'figure',
-    },
-    {
-      key: 'status',
-      label: 'Outcome',
-      // docs/design/vocabulary.md: a trial that ran or broke reads Done or Error.
-      value: (t) => (t.status === 'ok' ? 'Done' : 'Error'),
-      mobile: 'inline',
-    },
-  ];
-  protected readonly trialKey = (t: LabTrialView) => String(t.trial_index);
   protected trialsCount(t: LabRunTrialsView): string {
     const n = t.trials.length;
     return t.total_planned ? `${n} of ${t.total_planned}` : `${n}`;
@@ -778,20 +755,6 @@ function rememberRun(request: LabRunRequest): void {
     start: request.start ?? undefined,
     end: request.end ?? undefined,
   });
-}
-
-/** A trial's settings in plain words: "lookback 60, threshold 0.5". */
-export function paramsText(params: Readonly<Record<string, unknown>>): string {
-  const parts = Object.entries(params).map(([k, v]) => {
-    const value =
-      typeof v === 'number'
-        ? String(Number(v.toPrecision(6)))
-        : typeof v === 'string'
-          ? v
-          : JSON.stringify(v);
-    return `${k.replace(/_/g, ' ')} ${value}`;
-  });
-  return parts.length ? parts.join(', ') : 'Default settings';
 }
 
 /** "3 tickers" or "the sp500 universe", for confirmations. */
