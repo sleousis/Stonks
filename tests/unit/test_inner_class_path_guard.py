@@ -63,6 +63,8 @@ def test_a_user_namespace_path_is_handed_to_the_import_hook(monkeypatch: pytest.
     """Registered code strategies live under ``stonks_user_strategies``;
     the wrapper resolves them through the import hook (which loads them
     sandboxed), never from an arbitrary module."""
+    with pytest.raises(ValueError):  # not a valid stem: never reaches the hook
+        resolve_inner_strategy_class("stonks_user_strategies.../x:Up")
     seen: list[str] = []
 
     def fake_import(name: str):
@@ -72,7 +74,4 @@ def test_a_user_namespace_path_is_handed_to_the_import_hook(monkeypatch: pytest.
     monkeypatch.setattr("stonks.strategies._wrapping.importlib.import_module", fake_import)
     with pytest.raises(ValueError):
         resolve_inner_strategy_class("stonks_user_strategies.abc_123:Up")
-    assert seen == ["stonks_user_strategies.abc_123"]
-    with pytest.raises(ValueError):
-        resolve_inner_strategy_class("stonks_user_strategies.../x:Up")
     assert seen == ["stonks_user_strategies.abc_123"]

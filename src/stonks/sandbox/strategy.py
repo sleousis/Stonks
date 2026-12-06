@@ -31,7 +31,7 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, get_args
 
-from stonks.core.params import ParameterSpec, ParamSpace
+from stonks.core.params import ParameterSpec, ParamKind, ParamSpace
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.sandbox.base import CodeSandbox, LakeReader, SandboxError, SandboxSession
 from stonks.strategies.base import BaseStrategy
@@ -313,7 +313,8 @@ def sandboxed_strategy_class(
     if not isinstance(name, str) or not name.isidentifier():
         raise SandboxError("the sandbox sent a bad class name")
     specs = tuple(_spec(raw) for raw in described.get("parameter_spec") or [])
-    meta = described.get("meta") if isinstance(described.get("meta"), dict) else {}
+    raw_meta = described.get("meta")
+    meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
     attrs: dict[str, Any] = {
         "__module__": module_name,
         "__qualname__": name,
@@ -351,9 +352,12 @@ def _spec(raw: Any) -> ParameterSpec:
     if not isinstance(raw, dict) or not isinstance(raw.get("name"), str):
         raise SandboxError("the sandbox sent a bad parameter spec")
     bounds = raw.get("bounds")
+    kind = raw.get("kind")
+    if kind not in get_args(ParamKind):
+        raise SandboxError(f"the sandbox sent a bad parameter kind {kind!r}")
     return ParameterSpec(
         name=raw["name"],
-        kind=raw.get("kind"),
+        kind=kind,
         default=raw.get("default"),
         bounds=tuple(bounds)
         if isinstance(bounds, list) and raw.get("kind") != "categorical"
