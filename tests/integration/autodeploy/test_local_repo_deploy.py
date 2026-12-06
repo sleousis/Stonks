@@ -68,7 +68,13 @@ def test_deploy_then_failed_release_rolls_back(tmp_path: Path) -> None:
     _git(work, "symbolic-ref", "HEAD", "refs/heads/main")
     _commit(
         work,
-        {"README.md": "v0", "src/stonks/store/migrations_sqlite/001_init.sql": ""},
+        {
+            "README.md": "v0",
+            "src/stonks/store/migrations_sqlite/001_init.sql": "",
+            # The running release's stores hold lake 001 too: a release
+            # without it would be a schema downgrade (review finding 6).
+            "src/stonks/store/migrations_duckdb/001_init.sql": "",
+        },
         "Start (#1)",
     )
     v1 = _commit(work, {"src/stonks/app/x.py": "v1"}, "Release one (#2)")

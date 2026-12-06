@@ -11,8 +11,8 @@
 # 2. Copies supervisor.ps1, run-app.ps1 and restart-app.ps1 into bin\.
 # 3. Clones the public repository into mirror.git and builds the deployer's
 #    own copy of -Ref into deployer\<sha> (uv sync, no console build).
-# 4. Records the dev checkout as the running release (current.json), so the
-#    first deploy keeps it as the rollback target.
+# 4. Records no running release: the dev checkout is never a release or a
+#    rollback target. `stonks-deploy cutover` installs the first one.
 # 5. With -TokenFile, adds STONKS_DEPLOY_TOKEN to the env file when it is
 #    missing, without printing it.
 # 6. With -Register, registers the hidden task "Stonks deployer" (current

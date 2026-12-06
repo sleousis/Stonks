@@ -455,7 +455,7 @@ class JobStore:
             for job_id in drop:
                 s.execute(
                     "UPDATE jobs SET status='failed', finished_at=?, "
-                    "error='not run: the server restarted before it started' "
+                    "error='interrupted: the server restarted before the job started' "
                     "WHERE id=? AND status='queued'",
                     [now, job_id],
                 )

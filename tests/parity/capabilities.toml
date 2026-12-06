@@ -1193,7 +1193,7 @@ routes = [
   "GET /api/ops/drain/resume-report",
 ]
 console = { limited = "the deployer and restart-app.ps1 drive the drain; the console shows the update banner" }
-cli = { limited = "stonks-deploy restart and deploy\pc\restart-app.ps1 on the PC" }
+cli = { limited = "stonks-deploy restart and deploy/pc/restart-app.ps1 on the PC" }
 mcp = { limited = "admin operations that restart the app; never from the assistant" }
 
 [[capability]]

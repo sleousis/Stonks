@@ -78,6 +78,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'deploy.agent': { roles: ADMINS, scopes: ['deploy_agent'] },
   'deploy.manage': { roles: ADMINS, scopes: ['admin'] },
   'deploy.rollback': { roles: ADMINS, scopes: ['admin'] },
+  'app.restart': { roles: ADMINS, scopes: ['admin', 'deploy_agent'] },
 };
 
 /** True when `me` holds `permission` (false when nobody is signed in). */
