@@ -92,7 +92,7 @@ def test_passkey_signs_in_as_the_second_factor(svc, db, clock):
     signed_in = svc.principal_for_session(result.session.token, unsafe=False)
     assert signed_in.user_id == uid and signed_in.mfa_fresh
     assert _audit(db, "auth.passkey.add")
-    assert '"passkey"' in _audit(db, "auth.mfa.verify")[-1]["details"]
+    assert '"passkey"' in _audit(db, "auth.mfa.verify")[-1]["details_json"]
     [key] = svc.list_passkeys(signed_in)
     assert key.last_used_at is not None
 
@@ -176,7 +176,7 @@ def test_wrong_origin_is_refused_and_counts_as_a_failure(svc, db, clock):
             "SELECT COUNT(*) AS n FROM login_attempts WHERE stage = 'mfa' AND success = 0"
         )
     assert row["n"] == 1
-    assert '"passkey"' in _audit(db, "auth.mfa.failed")[-1]["details"]
+    assert '"passkey"' in _audit(db, "auth.mfa.failed")[-1]["details_json"]
 
 
 def test_assertion_replay_and_cloned_counter_are_refused(svc, db, clock):
