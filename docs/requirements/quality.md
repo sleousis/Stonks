@@ -10,7 +10,7 @@ Date: 2026-12-06. Baseline: branch feat/roadmap at 6edd55c6. Area QUAL: the rule
 - Every requirement is one testable sentence. Numbers marked "target" are proposed, not measured.
 - This file owns a rule when two or more area files repeat it (see section 14). Area files keep their page-level cases and point here.
 - Owner correction of 2026-12-06 applies: Stonks is open. Anyone who reaches it can register an account, and an admin can still create users. `PRODUCT.md:11` ("A private group ... An admin creates every account. There is no public sign-up") and `docs/roadmap.md:489` said otherwise (REQ-QUAL-MAINT-6). The product docs were corrected with these requirements on 2026-12-06 (`PRODUCT.md`, `DESIGN.md`, `docs/roadmap.md`, `docs/operations.md`). Section 4 holds what open sign-up needs.
-- OWNER-BAR: "never crash, never stall, never lose data, never send a late or doubled order" (memory note of 2026-12-06 on resilience). It is not a P-number yet. `docs/principles.md` ends at P48, so no item cites P49 (Open question 1).
+- OWNER-BAR: "never crash, never stall, never lose data, never send a late or doubled order" (memory note of 2026-12-06 on resilience). It is principle P49 in `docs/principles.md` (PR #101).
 - External sources, by key:
   - ASVS: OWASP ASVS 5.0.0 (May 2025), chapters V1 to V17, https://github.com/OWASP/ASVS/tree/v5.0.0 and https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/OWASP_Application_Security_Verification_Standard_5.0.0_en.pdf
   - NIST-63B: NIST SP 800-63B-4 final (July 2025), passwords, blocklists, rate limits, https://pages.nist.gov/800-63-4/sp800-63b.html
@@ -66,14 +66,14 @@ Baselines below were measured on one Ryzen 9 9950X with synthetic data (`docs/ca
 
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
-| REQ-QUAL-PERF-1 | API reads have p95 under 150 ms and p99 under 500 ms at 20 concurrent signed-in users (target). Baseline: p95 35 ms idle, 50 ms during a lab run, 4 clients. | must | partial: baseline measured once (`docs/capacity.md` "Memory and API latency", `tools/api_load.py`); not gated and not run at 20 clients. | SRE-SLO |
-| REQ-QUAL-PERF-2 | Kill switch, ticket approval and order preview have p95 under 1 s, 2 s and 2 s (paper) or 5 s (live) (targets). | must | new: no measurement. | exec MAN-19, TKT-17 |
+| REQ-QUAL-PERF-1 | API reads have p95 under 150 ms and p99 under 500 ms at 20 concurrent signed-in users (target). Baseline: p95 35 ms idle, 50 ms during a lab run, 4 clients. | must | partial: baseline measured once (`docs/capacity.md` "Memory and API latency", `tools/api_load.py`); not gated and not run at 20 clients. | SRE-SLO; Owner QUAL11, PERF: accepted on the owner's home PC, the benchmark warns and does not block (2026-12-06) |
+| REQ-QUAL-PERF-2 | Kill switch, ticket approval and order preview have p95 under 1 s, 2 s and 2 s (paper) or 5 s (live) (targets). | must | new: no measurement. | exec MAN-19, TKT-17; Owner QUAL11, PERF: accepted on the owner's home PC, the benchmark warns and does not block (2026-12-06) |
 | REQ-QUAL-PERF-3 | The console meets Core Web Vitals "good" at p75 on a mid-range phone over 4G: LCP under 2.5 s, INP under 200 ms, CLS under 0.1. | should | new: no Lighthouse or field measurement in CI. | CWV |
 | REQ-QUAL-PERF-4 | The initial console bundle stays under 1 MB, and the build warns over 600 kB. | must | existing: `web/angular.json:44-48` budgets. | CWV |
-| REQ-QUAL-PERF-5 | The daily tick finishes in under 5 min for 20 strategies, 50 portfolios and a 500-ticker universe (target). Baseline: 2.13 s for 20 strategies on 30 tickers; 1.33 s for 5 strategies and 20 portfolios. | must | partial: baseline in `docs/capacity.md` "Tick"; no gate and no 500-ticker run. | port TICK-21 |
-| REQ-QUAL-PERF-6 | A promotion-preset lab run on 10 tickers over 500 days with 10 trials finishes in under 120 s on 4 workers (target). Baseline: 241 s on 1 process, 82 s with 4. | should | partial: baseline in `docs/capacity.md` "Lab"; no gate. | P45 |
+| REQ-QUAL-PERF-5 | The daily tick finishes in under 5 min for 20 strategies, 50 portfolios and a 500-ticker universe (target). Baseline: 2.13 s for 20 strategies on 30 tickers; 1.33 s for 5 strategies and 20 portfolios. | must | partial: baseline in `docs/capacity.md` "Tick"; no gate and no 500-ticker run. | port TICK-21; Owner QUAL11, PERF: accepted on the owner's home PC, the benchmark warns and does not block (2026-12-06) |
+| REQ-QUAL-PERF-6 | A promotion-preset lab run on 10 tickers over 500 days with 10 trials finishes in under 120 s on 4 workers (target). Baseline: 241 s on 1 process, 82 s with 4. | should | partial: baseline in `docs/capacity.md` "Lab"; no gate. | P45; Owner QUAL11, PERF: accepted on the owner's home PC, the benchmark warns and does not block (2026-12-06) |
 | REQ-QUAL-PERF-7 | The backfill reports its throughput (units per hour, calls per hour) and an ETA, and never uses more than the vendor's daily call budget. | must | existing: `stonks ingest backfill status` (CLAUDE.md commands, `docs/backfill.md`), `CallBudget`. | data BF rows |
-| REQ-QUAL-PERF-8 | A benchmark job runs `tools.benchmark all` on each release and fails when a budget above regresses by more than 20 % against the stored baseline. | should | new: `tools/benchmark.py` exists; no CI job. | SRE-SLO |
+| REQ-QUAL-PERF-8 | A benchmark job runs `tools.benchmark all` on each release on the owner's home PC and warns, without blocking the release, when a budget above regresses by more than 20 % against the stored baseline. | should | new: `tools/benchmark.py` exists; no CI job. | SRE-SLO; Owner QUAL11 (2026-12-06) |
 | REQ-QUAL-PERF-9 | API resident memory stays under 400 MB idle plus 50 MB per running job (target). Baseline: 245 MB idle, 293 MB with a lab run. | should | partial: measured in `docs/capacity.md`; not gated. | docs/capacity.md |
 | REQ-QUAL-PERF-10 | The default test suite runs in under 15 min on the CI shards. | should | partial: about 12 min on 3 workers (CLAUDE.md); time-balanced shards `tools/ci_shards.py` (#97); no time gate. | CLAUDE.md |
 
@@ -90,7 +90,7 @@ Baselines below were measured on one Ryzen 9 9950X with synthetic data (`docs/ca
 | REQ-QUAL-SEC-7 | Every API route declares the permission it needs, and a test fails when one does not. | must | existing: CLAUDE.md "Every API route declares the permission", `needs(...)` deps (`src/stonks/api/routers/auth.py:487`). | ASVS V8.2 |
 | REQ-QUAL-SEC-8 | Every response carries a CSP with hashed inline scripts only, plus nosniff, frame DENY and a strict referrer policy, and the public proxy adds HSTS. | must | existing: `src/stonks/api/csp.py`, `tests/unit/test_api_csp.py`, `deploy/Caddyfile:13-14`. | ASVS V3.4 |
 | REQ-QUAL-SEC-9 | The API answers only allowed Host names and trusts X-Forwarded-For only from listed proxies. | must | existing: `src/stonks/api/app.py:20,136`, `docs/security.md:125-131`. | ASVS V13 |
-| REQ-QUAL-SEC-10 | Every request is rate limited per credential and per IP (target 600 a minute), with 429 and Retry-After, not only sign-in. | must | new: no general limiter in `src/stonks/api` (acct SEC-7). | ASVS V2.4, OWASP-ATH |
+| REQ-QUAL-SEC-10 | Every request is counted against one safety ceiling of 600 a minute per credential, answered with 429 and Retry-After, to stop runaway scripts; there are no per-person quotas. | must | new: no general limiter in `src/stonks/api` (acct SEC-7). | ASVS V2.4, OWASP-ATH; Owner API3, S6 (2026-12-06) |
 | REQ-QUAL-SEC-11 | Secrets come only from the environment, never TOML or git, and are scrubbed from logs, job errors and API errors. | must | existing: CLAUDE.md working rules, `docs/security.md:235-237`. | ASVS V13.3, V16.2 |
 | REQ-QUAL-SEC-12 | Stored broker keys and second-factor seeds are encrypted with AES-GCM under rotatable keys from `STONKS_SECRET_KEYS`. | must | existing: `src/stonks/security/crypto.py` (CLAUDE.md "security/"). | ASVS V11, V14 |
 | REQ-QUAL-SEC-13 | CI runs CodeQL, pip-audit and npm audit on every PR, and a new high finding fails the build unless listed with a reason and an expiry date. | must | partial: `.github/workflows/codeql.yml`, `.github/workflows/ci.yml:297-320` with allowlists in `.github/audit/`; allowlist entries carry no expiry. | ASVS V15.2, SCORECARD |
@@ -101,8 +101,8 @@ Baselines below were measured on one Ryzen 9 9950X with synthetic data (`docs/ca
 | REQ-QUAL-SEC-18 | User-supplied CSV, uploads and exports are size-capped, parsed without code execution, and exported cells are escaped against formula injection. | must | partial: import size caps exist (univ summary); escaping is new (api LIST-10, books TAX-25). | ASVS V5, V1.2 |
 | REQ-QUAL-SEC-19 | Security events (sign-in, failed sign-in, 2FA change, token use, role change, sign-up, deletion, admin actions) write `audit_log` rows that cannot be edited or deleted through the app. | must | partial: list in `docs/security.md:239-241`; sign-up and deletion rows are new; append-only by convention, no trigger on `audit_log`. | ASVS V16.3, V16.4 |
 | REQ-QUAL-SEC-20 | Loopback open reads are off on every server profile, and startup refuses `open_reads_on_loopback` when the bind address is not loopback. | must | partial: off by default (`docs/security.md:133-135`); the refusal is new. | ASVS V13.2 |
-| REQ-QUAL-SEC-21 | The shared `STONKS_API_TOKEN` is refused when public sign-up is on. | must | new: the token still acts as `usr_owner` (`docs/security.md:109-111`), and `docs/deploy.md:589` relies on it for public mode. | ASVS V6.3, open sign-up |
-| REQ-QUAL-SEC-22 | A yearly external penetration test or ASVS review is filed before public sign-up opens, and again each year. | should | new. | ASVS |
+| REQ-QUAL-SEC-21 | The shared `STONKS_API_TOKEN` stops working at the next release (REQ-ACCT-TOK-10). | must | new: the token still acts as `usr_owner` (`docs/security.md:109-111`), and `docs/deploy.md:589` relies on it for public mode. | ASVS V6.3, open sign-up; Owner ACCT3 (2026-12-06) |
+| REQ-QUAL-SEC-22 | A yearly external penetration test or ASVS review is filed before public sign-up opens, and again each year. | could | new. | ASVS; Owner S8: nothing is public (2026-12-06) |
 
 ## 4. Open sign-up and account lifecycle (OPEN)
 
@@ -114,12 +114,12 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-OPEN-2 | An admin can still create users from the CLI and console. | must | existing: `src/stonks/api/routers/auth.py:482`, `stonks users create` (CLAUDE.md). | Owner correction |
 | REQ-QUAL-OPEN-3 | A new self-registered account can do nothing beyond its own settings until its email is verified by a single-use link that expires in 24 h. | must | new. | ASVS V6.4, OWASP-AUTH |
 | REQ-QUAL-OPEN-4 | The sign-up answer is the same whether or not the email is already registered, and an existing owner gets a notice email instead. | must | new. | ASVS V6.3 (no account enumeration) |
-| REQ-QUAL-OPEN-5 | A self-registered account starts as `viewer`, and only an admin can raise its role. | must | new: role defaults belong to admin create today. | ASVS V8.2, least privilege, univ Open question 8 |
+| REQ-QUAL-OPEN-5 | A self-registered account starts as `trader` (paper, lab and screens at once), real money stays locked until REQ-ACCT-REG-5 and the admin grant (REQ-ACCT-REG-20) pass, and only an admin can change its role. | must | new: role defaults belong to admin create today. | ASVS V8.2, least privilege, univ Open question 8; Owner S1, S2, QUAL4 (2026-12-06) |
 | REQ-QUAL-OPEN-6 | A self-registered account must enrol a second factor before following any strategy, connecting a broker, creating an API token or running a lab job. | must | partial: 2FA is mandatory at sign-in for all accounts (REQ-QUAL-SEC-4); the gate order for a new self-registered user is new. | ASVS V6.5 |
 | REQ-QUAL-OPEN-7 | Any action that can move real money (auto mode, live stage, live order, broker connect) needs a second factor checked in the last 10 minutes. | must | existing: step-up list in `docs/security.md:95-97`; strategy promote is a gap (strat SEC-3). | ASVS V6.3, V8.3 |
-| REQ-QUAL-OPEN-8 | Sign-up is limited per IP (target 5 an hour) and per email domain, answered with 429 and Retry-After. | must | new. | OWASP-ATH OAT-019, NIST-63B 3.2.2 |
-| REQ-QUAL-OPEN-9 | Sign-up shows a bot challenge that runs on the Stonks server (proof of work) and sends no personal data to a third party. | must | new. | OWASP-ATH, ALTCHA, GDPR Art. 25 |
-| REQ-QUAL-OPEN-10 | Sign-up refuses addresses on a disposable-email domain list that updates at least monthly, and an admin can add allow or deny domains. | should | new. | DEA |
+| REQ-QUAL-OPEN-8 | Retired 2026-12-06: sign-up rate limits are off; the install is reachable only over Tailscale. Was: Sign-up is limited per IP (target 5 an hour) and per email domain, answered with 429 and Retry-After. | goal | new. | OWASP-ATH OAT-019, NIST-63B 3.2.2; Owner S7 (2026-12-06) |
+| REQ-QUAL-OPEN-9 | Retired 2026-12-06: no bot challenge is needed on an install reachable only over Tailscale by the family. Was: Sign-up shows a bot challenge that runs on the Stonks server (proof of work) and sends no personal data to a third party. | goal | new. | OWASP-ATH, ALTCHA, GDPR Art. 25; Owner S7, S8 (2026-12-06) |
+| REQ-QUAL-OPEN-10 | Retired 2026-12-06: the disposable-email block is off. Was: Sign-up refuses addresses on a disposable-email domain list that updates at least monthly, and an admin can add allow or deny domains. | goal | new. | DEA; Owner S7 (2026-12-06) |
 | REQ-QUAL-OPEN-11 | Sign-up needs a ticked acceptance of the terms, the privacy notice and a risk disclaimer ("not financial advice, you can lose money, past results do not predict future ones"), and the accepted versions and time are stored per user. | must | new. | GDPR Art. 7 and 13, ESMA-SM, MIFID |
 | REQ-QUAL-OPEN-12 | When the terms or disclaimer change, each user must accept the new version at next sign-in before any trading action. | must | new. | GDPR Art. 7 |
 | REQ-QUAL-OPEN-13 | A user who forgot the password can request a reset link by email; the answer is the same for known and unknown emails, the token is single use, expires in 30 min, is stored hashed, and the reset ends every session. | must | new: only admin reset exists (`src/stonks/api/routers/auth.py:526-527`). | OWASP-FP, ASVS V6.4 |
@@ -128,11 +128,11 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-OPEN-16 | Account deletion is refused, with the reason, while a live portfolio holds positions or working orders at a broker. | must | new. | OWNER-BAR, GDPR Art. 17(3) |
 | REQ-QUAL-OPEN-17 | A user can download all their personal data (profile, portfolios, orders, fills, journal, alerts, drafts, audit rows about them) as a machine-readable archive within 30 days of asking. | must | new: per-object CSV exports exist (`src/stonks/api/routers/exports.py`), no full archive. | GDPR Art. 15, 20, EDPB-RTA |
 | REQ-QUAL-OPEN-18 | One user can never read, list, change or infer another user's portfolios, orders, drafts, universes, screens, alerts, jobs, lab results, imports, notifications or chats, and the API answers 404. | must | partial: GET sweep test for portfolio data (`tests/integration/app/test_api_auth.py`, `docs/security.md:86-93`); universes, screens, ledger hypotheses and stream tickers are shared today (univ OPEN-5, lab ROLE-9, adv STREAM-21). | ASVS V8.2, GDPR Art. 32 |
-| REQ-QUAL-OPEN-19 | Each user has quotas, set in settings with these defaults (target): 2 running lab jobs and 20 a day, 200 vendor calls a day from on-demand fetches, 50 price alerts, 20 screen alerts, 20 universes, 20 portfolios, 50 assistant turns a day; a request over quota gets 429 with a plain reason. | must | new: only saved screens (100) and import sizes are capped (univ summary). | open sign-up, univ OPEN-2 to OPEN-4, acct quota rows |
-| REQ-QUAL-OPEN-20 | On-demand vendor calls by users come from a separate daily share of the EODHD budget and never touch the share the tick and backfill need. | must | new. | data ENS-9, univ OPEN-4 |
-| REQ-QUAL-OPEN-21 | An admin can set sign-up to open, invite-only or closed from the console and CLI, the change is audited with a reason, and closed or paused sign-up shows a plain page. | must | new. | Owner correction |
+| REQ-QUAL-OPEN-19 | Retired 2026-12-06: no per-person quotas on the family install; only the global vendor budget and the API safety ceiling apply. Was: Each user has quotas, set in settings with these defaults (target): 2 running lab jobs and 20 a day, 200 vendor calls a day from on-demand fetches, 50 price alerts, 20 screen alerts, 20 universes, 20 portfolios, 50 assistant turns a day; a request over quota gets 429 with a plain reason. | goal | new: only saved screens (100) and import sizes are capped (univ summary). | open sign-up, univ OPEN-2 to OPEN-4, acct quota rows; Owner S6, QUAL5 (2026-12-06) |
+| REQ-QUAL-OPEN-20 | On-demand vendor calls by users draw from the one global daily EODHD budget, with no per-person share, and never touch the reserve the tick and backfill need. | must | new. | data ENS-9, univ OPEN-4; Owner S6, QUAL5 (2026-12-06) |
+| REQ-QUAL-OPEN-21 | An admin can set sign-up to Open, Approval or Closed from the console and CLI, the change is audited with a reason, and an upgraded install starts in Open when HTTPS and email work and in Approval otherwise (REQ-ACCT-REG-13). | must | new. | Owner correction; Owner S5, QUAL6 (2026-12-06) |
 | REQ-QUAL-OPEN-22 | An admin can disable an account, which ends its sessions and tokens at once and stops its follows and alerts. | must | partial: disable exists (`stonks users disable`); token revocation on disable is a gap (api AUTH-17), queued alerts still send (notif DELIV-11). | ASVS V7.4 |
-| REQ-QUAL-OPEN-23 | Accounts not verified within 7 days are removed, and accounts dormant for 24 months get a warning and are deleted 30 days later unless they sign in. | should | new. | GDPR Art. 5(1)(e) |
+| REQ-QUAL-OPEN-23 | Accounts not verified within 7 days are removed, and accounts dormant for 24 months get a warning and are deleted 30 days later unless they sign in. | should | new. | GDPR Art. 5(1)(e); Owner QUAL8: 24 months with a warning first (2026-12-06) |
 | REQ-QUAL-OPEN-24 | Admins see other users' totals only, never their positions, orders, tokens or notifications. | must | partial: rule in memory "admin totals only"; no REST and MCP test (api AUTH-18). | GDPR Art. 25 |
 | REQ-QUAL-OPEN-25 | The shared starter strategies and the shared registry are readable by every user, and any text a user writes into a shared object is shown as theirs and warned about before it becomes shared. | should | new: strat SEC-6. | GDPR Art. 25 |
 | REQ-QUAL-OPEN-26 | Sign-up, verification and reset emails come from a configured SMTP sender with SPF, DKIM and DMARC set, and sign-up is refused with a plain message when SMTP is not configured. | must | partial: SMTP settings exist (`src/stonks/notify/settings.py:8,59-66`); the guard is new. | OWASP-AUTH |
@@ -141,11 +141,11 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
-| REQ-QUAL-PRIV-1 | A privacy notice lists what personal data Stonks keeps, why, the legal basis, retention, processors (email, push, Telegram, broker, vendor) and how to use each right. | must | new. | GDPR Art. 12 to 14 |
-| REQ-QUAL-PRIV-2 | A written retention table names each personal-data table, how long it is kept and what removes it, and a scheduled job applies it. | must | new: only backup retention exists (`src/stonks/ops/backup.py:535-607`). | GDPR Art. 5(1)(e) |
+| REQ-QUAL-PRIV-1 | A privacy notice lists what personal data Stonks keeps, why, the legal basis, retention, processors (email, push, Telegram, broker, vendor) and how to use each right, and names the owner as data controller with a contact email read from a setting, never from the repository. | must | new. | GDPR Art. 12 to 14; Owner QUAL9 (2026-12-06) |
+| REQ-QUAL-PRIV-2 | A written retention table names each personal-data table, how long it is kept and what removes it (audit log and trade and tax records 10 years, logs 90 days, dormant accounts 24 months with a warning first), and a scheduled job applies it. | must | new: only backup retention exists (`src/stonks/ops/backup.py:535-607`). | GDPR Art. 5(1)(e); Owner QUAL8, ACCT11 (2026-12-06) |
 | REQ-QUAL-PRIV-3 | Trade, order and tax records are kept as long as the retention table says (default 7 years) even after account deletion, held under a pseudonymous id. | must | new: exec ORD-11, acct AUD-8. | GDPR Art. 17(3)(b) |
 | REQ-QUAL-PRIV-4 | Backups older than the retention window are pruned, and a deletion request is replayed after any restore. | must | partial: backup pruning exists; replay after restore is new (acct OPS-8). | GDPR Art. 17 |
-| REQ-QUAL-PRIV-5 | Logs hold no email, password, token, account number or amounts beyond ids, and logs are kept no longer than 90 days. | must | partial: secret scrubbing exists (`docs/security.md:235-237`); personal data and log age are not enforced (api OPS-9). | GDPR Art. 5(1)(c), ASVS V16.2 |
+| REQ-QUAL-PRIV-5 | Logs hold no email, password, token, account number or amounts beyond ids, and logs are kept no longer than 90 days. | must | partial: secret scrubbing exists (`docs/security.md:235-237`); personal data and log age are not enforced (api OPS-9). | GDPR Art. 5(1)(c), ASVS V16.2; Owner QUAL8: logs 90 days (2026-12-06) |
 | REQ-QUAL-PRIV-6 | Stonks sets only strictly necessary cookies and needs no cookie banner. | must | existing: session and CSRF cookies only (`src/stonks/api/routers/auth.py:238-247`); no analytics found. | EPRIV |
 | REQ-QUAL-PRIV-7 | The console loads no third-party script, font or tracker. | must | existing: CSP allows own origin only (`docs/security.md:141-147`). | GDPR Art. 25 |
 | REQ-QUAL-PRIV-8 | A personal-data breach runbook names who decides, how affected users are told, and the 72 hour notice to the authority. | should | new: no breach runbook in `docs/runbooks/`. | GDPR Art. 33, 34 |
@@ -176,9 +176,10 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-I18N-3 | Each user has a time zone, stored as an IANA name, and every time shown is in it with the zone named; exchange session times show in the exchange zone too. | must | partial: `users.timezone` default `UTC` (`src/stonks/accounts/users.py:53`); sign-up must set it from the browser; univ CAL-19, notif TG-9. | CLDR |
 | REQ-QUAL-I18N-4 | Numbers, dates and currencies are formatted by one service with the user's locale (for example `1.234,56 €` for de-DE), and machine exports use a fixed format (dot decimal, ISO 8601 UTC). | should | partial: one format service (`web/src/app/core/format/format.service.ts`); locale choice per user is new. | CLDR |
 | REQ-QUAL-I18N-5 | All stored timestamps are UTC with an offset, and no code calls a naive local "now" (the `Clock` seam only). | must | partial: `Clock` seam in `core/` (CLAUDE.md); no lint rule. | CLAUDE.md |
-| REQ-QUAL-I18N-6 | The console text sits in one message catalogue so a second language can be added without code changes. | could | new: English strings are inline. | CLDR |
+| REQ-QUAL-I18N-6 | The console text sits in one message catalogue so a second language can be added without code changes. | should | new: English strings are inline. | CLDR; Owner QUAL10: needed for Greek (2026-12-06) |
 | REQ-QUAL-I18N-7 | Tax reports support the user's jurisdiction or say plainly that it is not supported. | must | partial: us, eu and uk only (books summary). | docs/tax.md |
 | REQ-QUAL-I18N-8 | Sign-up accepts any Unicode name and internationalised email address. | should | new. | NIST-63B 3.1.1.2 |
+| REQ-QUAL-I18N-9 | The console is offered in English and Greek: each person picks a language in the profile (default from the browser), every console string, plain error sentence and notification template has a Greek text, and a CI check fails when a catalogue key has no Greek text. | should | new | Owner QUAL10 (2026-12-06) |
 
 ## 8. Observability (OBS)
 
@@ -221,21 +222,21 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-MAINT-6 | No doc, page or prompt says Stonks is private, invite-only or admin-created only; a CI text check fails on those phrases outside the history. | must | partial: `PRODUCT.md`, `DESIGN.md`, `docs/roadmap.md` and `docs/operations.md` were corrected on 2026-12-06. The CI text check is not built, and the console still says "No public sign-up" (`web/src/app/pages/login/login.page.html:370`, `web/src/app/pages/landing/landing.page.html:79`) until sign-up exists (REQ-ACCT-REG-1). | Owner correction; Intent review |
 | REQ-QUAL-MAINT-7 | Docs use plain short English, one topic per page, no em dashes, and a check fails on an em dash. | should | partial: CLAUDE.md docs rule; no check found. | CLAUDE.md |
 | REQ-QUAL-MAINT-8 | Each lake and state migration takes the next number and is tested on a copy of the previous release's data. | must | partial: numbered migrations (CLAUDE.md Schemas); upgrade test on real-shape data is new. | CLAUDE.md |
-| REQ-QUAL-MAINT-9 | The "never stall" bar becomes principle P49 with its enforcement line, and areas cite it. | should | new. | Open question 1 |
+| REQ-QUAL-MAINT-9 | The "never stall" bar becomes principle P49 with its enforcement line, and areas cite it. | should | existing: `docs/principles.md` P49 (PR #101). | Owner P49 (2026-12-06) |
 
 ## 11. Portability and public reachability (PORT)
 
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
-| REQ-QUAL-PORT-1 | Stonks runs from one Compose file on any Linux host and from a checkout on a Windows PC, with the same config. | must | existing: `deploy/compose.yaml`, `docs/deploy.md:434,591`. | docs/deploy.md |
-| REQ-QUAL-PORT-2 | CI builds and smoke-tests the image, validates Compose, shellchecks scripts and validates Terraform. | must | existing: `.github/workflows/ci.yml:329-376`. | docs/deploy.md |
-| REQ-QUAL-PORT-3 | Public mode serves HTTPS on a domain with an automatic certificate and HSTS, with only ports 80 and 443 open. | must | existing: `docs/deploy.md:582-589`, `deploy/Caddyfile:13-14`. | ASVS V12 |
-| REQ-QUAL-PORT-4 | Public sign-up is allowed only in public mode with HTTPS, a configured SMTP sender, the bot challenge and rate limits on, and startup refuses open sign-up otherwise. | must | new. | Owner correction, ASVS V13 |
-| REQ-QUAL-PORT-5 | The public install has a documented off-machine backup, a restore test each month, and a recovery target (RPO 24 h, RTO 4 h). | must | partial: Docker path has restic and restore test (ops BAK rows); local PC has none scripted. | ops BAK-13, BAK-17 |
-| REQ-QUAL-PORT-6 | A public install sits behind a reverse proxy or CDN that limits request rate and body size before the app. | should | partial: Caddy proxies (`deploy/Caddyfile`); no rate or body limit set there. | OWASP-ATH |
-| REQ-QUAL-PORT-7 | The owner's home PC install is not used for public sign-up unless it meets PORT-3 to PORT-6 and stays awake and on power backup in market hours. | must | new: today it binds 127.0.0.1:8001 (ops summary). | docs/deploy.md:511-530 |
+| REQ-QUAL-PORT-1 | Stonks runs from one Compose file on any Linux host and from a checkout on a Windows PC, with the same config. | should | existing: `deploy/compose.yaml`, `docs/deploy.md:434,591`. | docs/deploy.md; Owner S8, QUAL7: Docker path drops to should (2026-12-06) |
+| REQ-QUAL-PORT-2 | CI builds and smoke-tests the image, validates Compose, shellchecks scripts and validates Terraform. | should | existing: `.github/workflows/ci.yml:329-376`. | docs/deploy.md; Owner S8, QUAL7: Docker path drops to should (2026-12-06) |
+| REQ-QUAL-PORT-3 | Public mode serves HTTPS on a domain with an automatic certificate and HSTS, with only ports 80 and 443 open. | should | existing: `docs/deploy.md:582-589`, `deploy/Caddyfile:13-14`. | ASVS V12; Owner S8: nothing public (2026-12-06) |
+| REQ-QUAL-PORT-4 | Sign-up can be set to Open only when HTTPS and a configured SMTP sender work, and startup moves it to Approval otherwise; no bot challenge or sign-up rate limit is needed on the Tailscale-only install. | must | new. | Owner correction, ASVS V13; Owner S5, S7, S8 (2026-12-06) |
+| REQ-QUAL-PORT-5 | The home PC install has an off-machine backup to an encrypted cloud bucket (B2 or R2), a restore test each month, and a recovery target (RPO 24 h, RTO 4 h). | must | partial: Docker path has restic and restore test (ops BAK rows); local PC has none scripted. | ops BAK-13, BAK-17; Owner OPS2 (2026-12-06) |
+| REQ-QUAL-PORT-6 | Retired 2026-12-06: there is no public install to put behind a proxy. Was: A public install sits behind a reverse proxy or CDN that limits request rate and body size before the app. | goal | partial: Caddy proxies (`deploy/Caddyfile`); no rate or body limit set there. | OWASP-ATH; Owner S8 (2026-12-06) |
+| REQ-QUAL-PORT-7 | The install is the owner's home PC, reached by the family only over Tailscale with nothing public, and it stays awake and on power backup in market hours. | must | new: today it binds 127.0.0.1:8001 (ops summary). | docs/deploy.md:511-530; Owner S8, QUAL7 (2026-12-06) |
 | REQ-QUAL-PORT-8 | Python 3.12 and 3.13 are both tested, and the lock file is used for every install. | must | existing: `.github/workflows/ci.yml:215-246`, `uv sync --locked`. | CLAUDE.md |
-| REQ-QUAL-PORT-9 | The documented sizes are rechecked before public sign-up opens, for the expected number of users. | should | partial: sizes for 1, 5 and 20 traders (`docs/capacity.md` "Recommended sizes"); open sign-up has no user cap. | docs/capacity.md |
+| REQ-QUAL-PORT-9 | The documented sizes are rechecked before public sign-up opens, for the expected number of users. | should | partial: sizes for 1, 5 and 20 traders (`docs/capacity.md` "Recommended sizes"); open sign-up has no user cap. | docs/capacity.md; Owner S8: sizes for the family install (2026-12-06) |
 
 ## 12. Compliance framing (COMP)
 
@@ -244,17 +245,17 @@ Owner correction: anyone who reaches Stonks can register. These rows are platfor
 | REQ-QUAL-COMP-1 | Every page that shows a strategy, signal, backtest or result carries a short "not financial advice, past results do not predict future ones, you can lose money" line, kept in one copy deck. | must | partial: the assistant prompt says it (`src/stonks/assistant/prompt.py:45`); no console-wide line. | ESMA-SM, MIFID |
 | REQ-QUAL-COMP-2 | Backtest and paper results are always labelled as simulated, apart from live results. | must | partial: PAPER and LIVE stamps (adv IMON-9, notif ROUTE-11); books INT-1. | ESMA-SM |
 | REQ-QUAL-COMP-3 | Brokers are reached only through their official public APIs within their terms, or by user CSV import, and routes a broker's terms forbid are refused. | must | existing: `src/stonks/connections/route_policy.py`, memory "Brokers: public API only". | Broker terms |
-| REQ-QUAL-COMP-4 | Market data shown to users respects the vendor licence: before public sign-up the owner confirms the EODHD plan allows display to unrelated users, and the console shows the data source. | must | new. | EODHD terms (Open question 3) |
+| REQ-QUAL-COMP-4 | Market data shown to users respects the vendor licence: the owner's decision is recorded that the owner's own EODHD key serves the family install, used only within the family, and the console shows the data source. | should | new. | EODHD terms (Open question 3); Owner S4, QUAL3 (2026-12-06) |
 | REQ-QUAL-COMP-5 | The assistant states it is AI on the first screen and never places orders. | must | partial: drafts only (CLAUDE.md "assistant/"); first-screen line is CHAT-CONV-7. | AIACT Art. 50 |
-| REQ-QUAL-COMP-6 | One user's strategy is never auto-traded in another user's broker account until the owner has legal advice on whether that is investment advice or portfolio management. | must | new: `default_book.py` subscribes `pf_default` in auto (strat summary), and follows across users are allowed. | MIFID Annex I, Open question 2 |
-| REQ-QUAL-COMP-7 | Terms of use, privacy notice, risk disclaimer and an imprint or contact page are reachable without signing in. | must | new. | GDPR Art. 13, DSA |
+| REQ-QUAL-COMP-6 | One user's strategy may be followed in another user's portfolio in any mode, auto included, because the owner confirmed the legal check (S3); the follow dialog names the author and shows the risk disclosure. | must | new: `default_book.py` subscribes `pf_default` in auto (strat summary), and follows across users are allowed. | MIFID Annex I, Open question 2; Owner S3, QUAL2 (2026-12-06) |
+| REQ-QUAL-COMP-7 | Terms of use, privacy notice, risk disclaimer and a contact page are reachable without signing in, and the contact address comes from the same setting as REQ-QUAL-PRIV-1. | must | new. | GDPR Art. 13, DSA; Owner QUAL9 (2026-12-06) |
 | REQ-QUAL-COMP-8 | Tax CSVs say they are an aid, not a filing, and name the rules they used. | must | partial: `docs/tax.md`. | books TAX rows |
 
 ## 13. Interactions with other areas (XA)
 
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
-| REQ-QUAL-XA-1 | Every area's quota and rate-limit rows read their numbers from REQ-QUAL-OPEN-19 settings, not their own constants. | must | new. | P44 |
+| REQ-QUAL-XA-1 | Retired 2026-12-06: there are no per-person quotas to share; the API safety ceiling and size caps are settings. Was: Every area's quota and rate-limit rows read their numbers from REQ-QUAL-OPEN-19 settings, not their own constants. | goal | new. | P44; Owner S6 (2026-12-06) |
 | REQ-QUAL-XA-2 | Account deletion (OPEN-15) calls each area's erase hook (notify, assistant, journal, universes, screens, imports, connections), found by a registry. | must | new. | P43 |
 | REQ-QUAL-XA-3 | Data export (OPEN-17) calls each area's export hook, found by a registry. | must | new. | P43 |
 | REQ-QUAL-XA-4 | A disabled or deleted user stops receiving every notification channel, including messages already queued. | must | partial: notif DELIV-11. | GDPR Art. 17 |
@@ -277,32 +278,18 @@ These rules appeared in two or more area files. This file now owns them; areas k
 
 - Private versus open: `PRODUCT.md:11`, `docs/roadmap.md:489`, `docs/operations.md:47` and memory notes ("private invited use") said invite only. The owner correction of 2026-12-06 wins. OPEN-1 adds self sign-up, OPEN-2 keeps admin create, and MAINT-6 rewrites the docs.
 - Password length: NIST-63B asks 15 for single-factor passwords and allows 8 with MFA. Stonks has mandatory 2FA, so the current 12 minimum stays (SEC-2), and the breached-password check is added (SEC-3).
-- Bot protection versus privacy: hosted CAPTCHAs (reCAPTCHA, Turnstile) send visitor data to a third party and add a cognitive test. OPEN-9 picks a self-hosted proof-of-work challenge, which also meets WCAG 3.3.8 (A11Y-7).
+- Bot protection versus privacy: hosted CAPTCHAs (reCAPTCHA, Turnstile) send visitor data to a third party and add a cognitive test. OPEN-9 picked a self-hosted proof-of-work challenge; the owner then dropped the challenge for the Tailscale-only install (S7, S8).
 - Erasure versus records: GDPR Art. 17 against keeping trade and audit records. Resolved with pseudonymous ids and a retention table (PRIV-2, PRIV-3), as acct AUD-8 does.
 - Deletion versus open positions: deletion is refused while a live broker position or working order exists (OPEN-16), so erasure never strands real money.
 - Shared starter and registry versus per-user isolation: the registry stays shared (governance needs one list), but user text in shared objects is warned about (OPEN-25). Universes and screens become private by default (univ SET-23).
 - Public mode relies on a long `STONKS_API_TOKEN` (`docs/deploy.md:589`). With open sign-up the shared admin token is refused (SEC-21).
-- Several areas set their own quota numbers (acct, univ, strat). XA-1 makes OPEN-19 the one source.
+- Several areas set their own quota numbers (acct, univ, strat). The owner removed per-person quotas (S6), so OPEN-19 and XA-1 are retired.
 
 ## Out of scope
 
 - Billing, plans and payments. Sign-up is free; a paid tier is not asked for.
 - Social sign-in (Google, Apple) and passkeys as the only factor. Passkeys could later add to TOTP.
-- Formal certification (ISO 27001, SOC 2) and becoming a regulated investment firm. COMP-6 only blocks the risky path until the owner has advice.
+- Formal certification (ISO 27001, SOC 2) and becoming a regulated investment firm. The owner confirmed the legal check (S3).
 - High availability and multiple API processes (`docs/capacity.md` Limits).
-- Languages other than English in v1 (I18N-6 only keeps the door open).
+- Languages other than English and Greek (QUAL10).
 - Area-specific page rows already owned by the area files.
-
-## Open questions for the owner
-
-1. Should OWNER-BAR ("never crash, never stall, never lose data, never send a late or doubled order") become P49 in `docs/principles.md`?
-2. With open sign-up, may one user's strategy be followed in auto mode in another user's broker account? This may count as portfolio management or investment advice under MiFID II in the EU. COMP-6 blocks it until you have legal advice. Is paper and notify-only sharing acceptable meanwhile?
-3. Does your EODHD plan allow showing its data to unrelated public users (COMP-4)? If not, should each user bring their own data key?
-4. Which role should a self-registered account get: viewer (assumed) or trader after email and 2FA? Who raises it?
-5. Are the quota defaults in OPEN-19 right, and how big is the users' share of the daily EODHD budget (OPEN-20)?
-6. Default sign-up mode at first start of an upgraded install: open, invite-only or closed (OPEN-21)? Closed until PORT-4 passes is assumed.
-7. Where will the public install run: the cloud VM path or the home PC? The home PC needs PORT-7 first.
-8. Which retention periods: 7 years for trade and tax records, 90 days for logs, 24 months for dormant accounts (PRIV-2, PRIV-5, OPEN-23)?
-9. Who is the data controller and contact named in the privacy notice and imprint (PRIV-1, COMP-7)?
-10. Should the console be offered in other languages, and which first (I18N-6)?
-11. Are the performance targets (PERF-1, PERF-2, PERF-5, PERF-6) right, and should a benchmark gate block releases (PERF-8)?
