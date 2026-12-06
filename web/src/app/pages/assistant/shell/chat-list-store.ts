@@ -1,0 +1,216 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+
+import {
+  AssistantConversationsService,
+  type ChatPatch,
+} from '../../../api/assistant-conversations.service';
+import { errorMessage } from '../../../core/http/api-error';
+import { ToastService } from '../../../core/notify/toast.service';
+import { COPY } from './copy';
+import type { ChatSummary, SearchHit } from './models';
+
+export type DeleteAnswer = 'discard' | 'keep' | 'cancel';
+
+/**
+ * The conversation list (spec 9.10): pages of 50, title filter on the
+ * client, message search on the server, rename, pin, archive, delete with
+ * Undo and Recently deleted. A failed page keeps the rows already shown
+ * (CHAT-LIST-10); a failed change puts the row back as it was.
+ */
+@Injectable()
+export class ChatListStore {
+  private readonly api = inject(AssistantConversationsService);
+  private readonly toasts = inject(ToastService);
+
+  private readonly rows = signal<readonly ChatSummary[]>([]);
+  readonly chats = this.rows.asReadonly();
+  readonly state = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  readonly error = signal<unknown>(null);
+  readonly loadingMore = signal(false);
+  private next: string | null = null;
+  readonly hasMore = signal(false);
+
+  readonly deleted = signal<readonly ChatSummary[]>([]);
+  readonly deletedState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
+
+  readonly archivedRows = signal<readonly ChatSummary[]>([]);
+  readonly archivedState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
+
+  readonly hits = signal<readonly SearchHit[] | null>(null);
+  readonly searching = signal(false);
+  readonly searchError = signal<unknown>(null);
+
+  /** The C-DEL-1 question while it is open. */
+  readonly askDelete = signal<{ chat: ChatSummary; answer: (a: DeleteAnswer) => void } | null>(null);
+
+  readonly count = computed(() => this.rows().filter((c) => !c.archived).length);
+
+  /** First page again (and on refresh): marks and titles follow the server. */
+  async load(): Promise<void> {
+    this.state.set('loading');
+    this.error.set(null);
+    try {
+      const page = await this.api.page(0);
+      this.rows.set(page.items);
+      this.next = page.nextCursor;
+      this.hasMore.set(page.nextCursor !== null);
+      this.state.set('ready');
+    } catch (err) {
+      this.error.set(err);
+      this.state.set('error');
+    }
+  }
+
+  async loadMore(): Promise<void> {
+    if (!this.next || this.loadingMore()) return;
+    this.loadingMore.set(true);
+    try {
+      const page = await this.api.page(Number(this.next));
+      const have = new Set(this.rows().map((c) => c.id));
+      this.rows.update((rows) => [...rows, ...page.items.filter((c) => !have.has(c.id))]);
+      this.next = page.nextCursor;
+      this.hasMore.set(page.nextCursor !== null);
+    } catch (err) {
+      this.error.set(err);
+      this.state.set('error');
+    } finally {
+      this.loadingMore.set(false);
+    }
+  }
+
+  /** Put a chat the page learned about (created, branched, restored) at the top. */
+  upsert(c: ChatSummary): void {
+    this.rows.update((rows) => [c, ...rows.filter((r) => r.id !== c.id)]);
+  }
+
+  find(id: string | null): ChatSummary | null {
+    return id ? (this.rows().find((c) => c.id === id) ?? null) : null;
+  }
+
+  async rename(id: string, title: string): Promise<boolean> {
+    const clean = title.trim();
+    if (!clean || clean.length > 80) return false;
+    return this.patch(id, { title: clean });
+  }
+
+  setPinned(id: string, pinned: boolean): Promise<boolean> {
+    return this.patch(id, { pinned });
+  }
+
+  async setArchived(id: string, archived: boolean): Promise<boolean> {
+    const row = this.find(id) ?? this.archivedRows().find((c) => c.id === id) ?? null;
+    if (!archived && row && !this.find(id)) this.upsert({ ...row, archived: false });
+    const ok = await this.patch(id, { archived });
+    if (ok) {
+      this.archivedRows.update((list) =>
+        archived && row ? [{ ...row, archived: true }, ...list.filter((c) => c.id !== id)] : list.filter((c) => c.id !== id),
+      );
+    }
+    return ok;
+  }
+
+  /** A change to one chat, shown at once and undone if the server refuses. */
+  async patch(id: string, patch: ChatPatch): Promise<boolean> {
+    const before = this.rows();
+    this.rows.update((rows) => rows.map((c) => (c.id === id ? { ...c, ...(patch as Partial<ChatSummary>) } : c)));
+    try {
+      const saved = await this.api.update(id, patch);
+      this.rows.update((rows) => rows.map((c) => (c.id === id ? { ...c, ...saved } : c)));
+      return true;
+    } catch {
+      this.rows.set(before);
+      return false;
+    }
+  }
+
+  /**
+   * Delete (CHAT-LIST-3): a chat with a suggested order waiting asks C-DEL-1
+   * first (CHAT-GENUI-22). The row goes at once; an Undo toast stays 10 s and
+   * holds while it has focus or the pointer.
+   */
+  async remove(c: ChatSummary): Promise<boolean> {
+    let discard = false;
+    if (c.pendingOrders > 0) {
+      const answer = await new Promise<DeleteAnswer>((resolve) =>
+        this.askDelete.set({ chat: c, answer: resolve }),
+      );
+      this.askDelete.set(null);
+      if (answer === 'cancel') return false;
+      discard = answer === 'discard';
+    }
+    const before = this.rows();
+    this.rows.update((rows) => rows.filter((r) => r.id !== c.id));
+    try {
+      await this.api.delete(c.id, discard);
+    } catch (err) {
+      this.rows.set(before);
+      this.toasts.error(errorMessage(err), 'Could not delete the chat');
+      return false;
+    }
+    const text = c.sharedCase ? `${COPY['C-LIST-6']} ${COPY['C-DEL-2']}` : COPY['C-LIST-6'];
+    this.toasts.success(text, undefined, { label: 'Undo', run: () => this.restore(c.id) });
+    return true;
+  }
+
+  answerDelete(answer: DeleteAnswer): void {
+    this.askDelete()?.answer(answer);
+  }
+
+  async restore(id: string): Promise<ChatSummary | null> {
+    try {
+      const back = await this.api.restore(id);
+      this.deleted.update((list) => list.filter((c) => c.id !== id));
+      this.upsert(back);
+      return back;
+    } catch (err) {
+      this.toasts.error(errorMessage(err), 'Could not restore the chat');
+      return null;
+    }
+  }
+
+  async loadDeleted(): Promise<void> {
+    this.deletedState.set('loading');
+    try {
+      const page = await this.api.page(0, { deleted: true });
+      this.deleted.set(page.items);
+      this.deletedState.set('ready');
+    } catch {
+      this.deletedState.set('error');
+    }
+  }
+
+  async loadArchived(): Promise<void> {
+    this.archivedState.set('loading');
+    try {
+      const page = await this.api.page(0, { archived: true });
+      this.archivedRows.set(page.items.filter((c) => c.archived));
+      this.archivedState.set('ready');
+    } catch {
+      this.archivedState.set('error');
+    }
+  }
+
+  /** Search message text (CHAT-LIST-6), archived chats included (CHAT-LIST-7). */
+  async searchMessages(q: string): Promise<void> {
+    const query = q.trim();
+    if (!query) {
+      this.hits.set(null);
+      return;
+    }
+    this.searching.set(true);
+    this.searchError.set(null);
+    try {
+      this.hits.set(await this.api.search(query));
+    } catch (err) {
+      this.searchError.set(err);
+      this.hits.set(null);
+    } finally {
+      this.searching.set(false);
+    }
+  }
+
+  clearSearch(): void {
+    this.hits.set(null);
+    this.searchError.set(null);
+  }
+}
