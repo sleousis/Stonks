@@ -335,3 +335,43 @@ def test_workers_each_open_one_read_only_lake_on_the_snapshot(mem_lake):
     assert [(t, n) for t, n, *_ in out] == [("A.US", 23), ("B.US", 23), ("C.US", 0)]
     assert all(ro and not wrote for _, _, ro, wrote, _ in out)
     assert os.getpid() not in {pid for *_, pid in out}
+
+
+# ---- memory cap -------------------------------------------------------------
+
+GB = 1024**3
+
+
+def test_memory_cap_is_off_by_default(monkeypatch):
+    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: 4 * GB)
+    assert ParallelSettings(max_workers=20).resolved_workers() == 20
+
+
+def test_memory_cap_starts_only_the_workers_that_fit(monkeypatch):
+    # 31 GB, 8 GB kept for the app and the OS, 2.5 GB per worker: 9 fit
+    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: 31 * GB)
+    capped = ParallelSettings(max_workers=20, worker_memory_gb=2.5, memory_reserve_gb=8.0)
+    assert capped.resolved_workers() == 9
+    assert planned_workers(50, settings=capped) == 9
+    assert ParallelSettings(max_workers=4, worker_memory_gb=2.5).resolved_workers() == 4
+    monkeypatch.setattr(parallel, "default_max_workers", lambda: 24)
+    assert ParallelSettings(worker_memory_gb=2.5).resolved_workers() == 9
+
+
+def test_memory_cap_keeps_one_worker_and_ignores_an_unknown_memory(monkeypatch):
+    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: 6 * GB)
+    assert ParallelSettings(max_workers=8, worker_memory_gb=4.0).resolved_workers() == 1
+    monkeypatch.setattr(parallel, "physical_memory_bytes", lambda: None)
+    assert ParallelSettings(max_workers=8, worker_memory_gb=4.0).resolved_workers() == 8
+
+
+def test_memory_cap_settings_validate():
+    with pytest.raises(ValueError):
+        ParallelSettings(worker_memory_gb=-1.0)
+    with pytest.raises(ValueError):
+        ParallelSettings(memory_reserve_gb=-1.0)
+
+
+def test_physical_memory_is_known_here():
+    total = parallel.physical_memory_bytes()
+    assert total is None or total > 256 * 1024**2

@@ -13,6 +13,7 @@ import pytest
 from stonks.core.interval import Interval
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
+from stonks.strategies._common import LakeBarCaches
 from stonks.strategies.examples._swing_context import (
     SECTOR_ETFS,
     Regime,
@@ -191,6 +192,35 @@ def test_regime_never_sees_bars_after_as_of(make_lake):
     assert market_regime(view, stamp, UNIVERSE, vix_ticker="").index_above_200 is True
     assert market_regime(lake, day, UNIVERSE, vix_ticker="").index_above_200 is True
     assert _regime(lake).index_above_200 is False
+
+
+def _count_bar_reads(monkeypatch, lake) -> list[str]:
+    reads: list[str] = []
+    real = lake.get_bars
+
+    def counted(ticker, *args, **kwargs):
+        reads.append(ticker)
+        return real(ticker, *args, **kwargs)
+
+    monkeypatch.setattr(lake, "get_bars", counted)
+    return reads
+
+
+def test_regime_and_sector_leaders_reuse_the_callers_bar_caches(make_lake, monkeypatch):
+    # an empty LakeBarCaches is falsy (it has __len__): it must still be used,
+    # or every call reloads every series from the lake
+    lake = make_lake({"SPY.US": _trend(0.001), **_breadth_series(7), **_etf_series(["XLE.US"])})
+    reads = _count_bar_reads(monkeypatch, lake)
+    caches = LakeBarCaches()
+    for day in (AS_OF - timedelta(days=3), AS_OF):
+        market_regime(lake, day, UNIVERSE, vix_ticker="", bar_caches=caches)
+        sector_leaders(lake, day, bar_caches=caches)
+    assert sorted(reads) == sorted(set(reads))
+    view = PitSession(lake).at(datetime(2025, 6, 27), decision_interval=Interval.DAY_1)
+    reads.clear()
+    market_regime(view, datetime(2025, 6, 27), UNIVERSE, vix_ticker="", bar_caches=caches)
+    market_regime(view, datetime(2025, 6, 26), UNIVERSE, vix_ticker="", bar_caches=caches)
+    assert sorted(reads) == sorted(set(reads))
 
 
 def test_regime_fails_soft_on_a_lake_without_readers():
@@ -499,3 +529,23 @@ def test_context_tickers_lists_index_vix_and_sector_etfs():
     assert len(got) == 13
     assert "VIX.INDX" not in context_tickers("SPY.US", "")
     assert context_tickers("", "")[0] == "XLB.US"
+
+
+def test_breadth_ema_is_pandas_ewm_bit_for_bit():
+    """The breadth runs one EMA per name each day; done on all names at
+    once it must give pandas' ``ewm(span, adjust=False)`` last values
+    exactly, gaps, flat stretches and shorter series included."""
+    from stonks.strategies.examples._swing_context import _ema_last
+
+    rng = np.random.default_rng(3)
+    rows, n = 60, 250
+    x = 100 * np.exp(np.cumsum(rng.normal(0, 0.02, (rows, n)), axis=1))
+    x[rng.random((rows, n)) < 0.02] = np.nan
+    x[rng.random((rows, n)) < 0.02] = 100.0
+    lengths = rng.integers(1, n + 1, rows)
+    series = [x[r, n - lengths[r] :] for r in range(rows)]
+    got = _ema_last(series, 50)
+    for r, values in enumerate(series):
+        expected = pd.Series(values).ewm(span=50, adjust=False).mean().iloc[-1]
+        assert np.array_equal([got[r]], [expected], equal_nan=True), r
+    assert len(_ema_last([], 50)) == 0

@@ -57,7 +57,7 @@ from stonks.core.interval import known_through as core_known_through
 from stonks.core.interval import visible_cutoff as core_visible_cutoff
 from stonks.core.timeutil import as_datetime, iso
 from stonks.core.types import Order, Portfolio
-from stonks.features.price_adjustment import SeriesAdjustment
+from stonks.features.price_adjustment import PRICE_COLUMNS, SeriesAdjustment
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.pit import PointInTimeLake
 
@@ -205,7 +205,7 @@ class _Series:
     """One ticker's full bar history at one interval, oldest first, with
     the back-adjustment factors from its corporate actions."""
 
-    __slots__ = ("adjustment", "closes", "frame", "interval", "timestamps")
+    __slots__ = ("_raw", "adjustment", "closes", "frame", "interval", "timestamps")
 
     def __init__(
         self,
@@ -222,6 +222,8 @@ class _Series:
         else:
             self.timestamps = pd.to_datetime(frame["timestamp"]).to_numpy(dtype="datetime64[us]")
             self.closes = frame["close"].to_numpy(dtype=float)
+        #: Float columns, converted once on first read (see :meth:`arrays`).
+        self._raw: dict[str, np.ndarray] = {}
 
     def end_index(self, as_of: Any) -> int:
         """Number of bars with ``timestamp <= as_of``."""
@@ -237,6 +239,27 @@ class _Series:
         if basis == "raw":
             return self.frame.iloc[lo:hi].reset_index(drop=True)
         return self.adjustment.apply(self.frame, lo, hi)
+
+    def arrays(
+        self, lo: int, hi: int, columns: Sequence[str], basis: PriceBasis
+    ) -> dict[str, np.ndarray]:
+        """Float copies of ``columns`` over rows ``lo:hi``: bit for bit the
+        columns of :meth:`rows` (the same products), without the frame."""
+        out: dict[str, np.ndarray] = {}
+        adj = self.adjustment
+        for col in columns:
+            raw = self._raw.get(col)
+            if raw is None:
+                raw = self.frame[col].to_numpy(dtype=float)
+                self._raw[col] = raw
+            values = raw[lo:hi].copy()
+            if basis == "adjusted" and hi > lo and not adj.is_identity:
+                if col in PRICE_COLUMNS and adj.price is not None:
+                    values = values * (adj.price[lo:hi] / adj.price[hi - 1])
+                elif col == "volume" and adj.volume is not None:
+                    values = values * (adj.volume[lo:hi] / adj.volume[hi - 1])
+            out[col] = values
+        return out
 
     def close_slice(self, lo: int, hi: int, basis: PriceBasis) -> np.ndarray:
         """Closes ``lo:hi`` (a copy), adjusted as of row ``hi - 1`` unless raw."""
@@ -315,6 +338,29 @@ class BarCache:
             return series.frame.iloc[0:0].copy()
         end = self._limit(series, series.visible_end(as_of))
         return series.rows(max(0, end - n), end, basis)
+
+    def last_n_arrays(
+        self,
+        ticker: str,
+        interval: Interval,
+        as_of: Any,
+        n: int,
+        columns: Sequence[str],
+        *,
+        basis: PriceBasis = "adjusted",
+    ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        """:meth:`last_n_bars` as arrays: the bar stamps (``datetime64[us]``)
+        and a float copy of each of ``columns``, the same values bit for bit
+        but without building a frame (a cross-sectional strategy reads
+        every name on every bar)."""
+        series = self._get(ticker, interval)
+        if n <= 0 or series.frame.empty:
+            return np.array([], dtype="datetime64[us]"), {
+                c: np.array([], dtype=float) for c in columns
+            }
+        end = self._limit(series, series.visible_end(as_of))
+        lo = max(0, end - n)
+        return series.timestamps[lo:end].copy(), series.arrays(lo, end, columns, basis)
 
     def last_n_closes(
         self,
