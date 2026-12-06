@@ -18,6 +18,8 @@ export interface ConfirmTicket {
   lines: readonly TicketLine[];
   /** `buy` or `sell`, shown with <app-side-tag>. */
   side?: string;
+  /** Places or approves orders without one side (a whole run): live ones get the brass confirm too. */
+  orders?: boolean;
   /** Real money (brass LIVE stamp) or simulated (grey PAPER). */
   live: boolean;
 }

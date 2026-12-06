@@ -161,6 +161,12 @@ class BarStore(ABC):
         """``{(ticker, interval): (rows, checksum)}`` over every stored bar;
         equal for two stores holding the same bars."""
 
+    def series_tickers(self, interval: str | Interval) -> list[str]:
+        """Every ticker with a stored series of ``interval``, spelled as
+        stored (:func:`canonical_tickers` reads it). This default knows
+        none."""
+        return []
+
     def relation(self, tickers: Iterable[str], interval: str | Interval | None = None) -> str:
         """A parenthesised SELECT over the bars of ``tickers`` (and of
         ``interval`` when given, every interval otherwise), with the
@@ -289,6 +295,12 @@ class DuckDBTableBarStore(BarStore):
     def series_checksums(self) -> dict[tuple[str, str], tuple[int, int]]:
         return checksums(self._lake.con, "SELECT * FROM bars")
 
+    def series_tickers(self, interval: str | Interval) -> list[str]:
+        rows = self._lake.con.execute(
+            "SELECT DISTINCT ticker FROM bars WHERE interval = ?", [_code(interval)]
+        ).fetchall()
+        return sorted(str(r[0]) for r in rows)
+
 
 class ParquetBarStore(BarStore):
     """Bars in hive-partitioned Parquet files under ``root`` (see the
@@ -345,15 +357,27 @@ class ParquetBarStore(BarStore):
         self, *, tickers: Iterable[str] | None = None, intervals: Iterable[str] | None = None
     ) -> list[Path]:
         """Every partition file (sentinel excluded), optionally narrowed to
-        some tickers / interval codes, sorted by path."""
-        wanted_t = None if tickers is None else set(tickers)
+        some tickers / interval codes, sorted by path.
+
+        With ``tickers`` only those tickers' series directories are listed
+        (never the whole store, which holds millions of files); a ticker is
+        matched by its exact spelling, as :meth:`series_globs` does."""
         wanted_i = None if intervals is None else set(intervals)
+        if tickers is not None:
+            codes = self._interval_codes()
+            if wanted_i is not None:
+                codes = [c for c in codes if c in wanted_i]
+            out = [
+                path
+                for code in codes
+                for ticker in _unique(tickers)
+                for path in _series_files(self.series_dir(code, ticker))
+            ]
+            return sorted(out)
         out = []
         for path in self.root.glob("interval=*/ticker=*/year=*/*.parquet"):
             interval, ticker, year = _partition_of(path)
             if (interval, ticker, year) == _SENTINEL:
-                continue
-            if wanted_t is not None and ticker not in wanted_t:
                 continue
             if wanted_i is not None and interval not in wanted_i:
                 continue
@@ -448,6 +472,18 @@ class ParquetBarStore(BarStore):
                 if _has_files(series):
                     out.append(series / "year=*" / "*.parquet")
         return out
+
+    def series_tickers(self, interval: str | Interval) -> list[str]:
+        """Every ticker with a series directory of ``interval`` (one
+        directory listing, no file is read)."""
+        code = _code(interval)
+        try:
+            with os.scandir(self.root / f"interval={_encode(code)}") as entries:
+                names = [e.name for e in entries if e.name.startswith("ticker=") and e.is_dir()]
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+        out = [unquote(n.split("=", 1)[1]) for n in names]
+        return sorted(t for t in out if (code, t) != _SENTINEL[:2])
 
     def _interval_codes(self) -> list[str]:
         try:
@@ -817,6 +853,27 @@ def _has_files(series: Path) -> bool:
     return False
 
 
+def _series_files(series: Path) -> list[Path]:
+    """The partition files (``year=*/*.parquet``) of the series directory
+    ``series``, empty when it does not exist under exactly its own name
+    (not another ticker's that differs only by case, see :func:`_has_files`)."""
+    try:
+        with os.scandir(series) as entries:
+            years = [e.path for e in entries if e.name.startswith("year=") and e.is_dir()]
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    if not years or os.path.basename(os.path.realpath(series)) != series.name:
+        return []
+    out = []
+    for year in years:
+        try:
+            with os.scandir(year) as files:
+                out.extend(Path(f.path) for f in files if f.name.endswith(".parquet"))
+        except OSError:
+            continue
+    return out
+
+
 def _list(paths: Iterable[Path]) -> str:
     return "[" + ", ".join(_lit(p.as_posix()) for p in paths) + "]"
 
@@ -882,6 +939,45 @@ def bars_relation(lake: Any, tickers: Iterable[str], interval: str | Interval | 
     same rows."""
     bars_for = getattr(lake, "bars_for", None)
     return str(bars_for(tickers, interval)) if callable(bars_for) else "bars"
+
+
+def canonical_tickers(
+    lake: Any, tickers: Iterable[str], interval: str | Interval = Interval.DAY_1
+) -> dict[str, str]:
+    """``{ticker: stored key}``: one canonical key per series. A ticker the
+    lake stores under a spelling that differs only by case (a vendor that
+    upper-cases ``CSRA_old.US`` to ``CSRA_OLD.US``) maps to that stored
+    spelling: first a stored bar series of ``interval``, then an
+    ``instruments`` id. An exact match always wins; a ticker the lake does
+    not know maps to itself. Reads only."""
+    wanted = _unique(tickers)
+    if not wanted:
+        return {}
+    folded: dict[str, list[str]] = {}
+    store = getattr(lake, "bar_store", None)
+    if store is not None:
+        for key in store.series_tickers(interval):
+            folded.setdefault(key.casefold(), []).append(key)
+    lower = sorted({t.lower() for t in wanted})
+    rows = lake.con.execute(
+        "SELECT id FROM instruments WHERE lower(id) = ANY(?) ORDER BY id", [lower]
+    ).fetchall()
+    instruments: dict[str, list[str]] = {}
+    for (key,) in rows:
+        instruments.setdefault(str(key).casefold(), []).append(str(key))
+    out: dict[str, str] = {}
+    for ticker in wanted:
+        series = folded.get(ticker.casefold(), [])
+        known = instruments.get(ticker.casefold(), [])
+        if ticker in series or (not series and ticker in known):
+            out[ticker] = ticker
+        elif series:
+            out[ticker] = sorted(series)[0]
+        elif known:
+            out[ticker] = known[0]
+        else:
+            out[ticker] = ticker
+    return out
 
 
 def prices_relation(lake: Any, tickers: Iterable[str]) -> str:

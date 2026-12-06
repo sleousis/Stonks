@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { MODES } from '../../shared/governance-labels';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { sub } from '../../../testing/home-fixtures';
@@ -78,7 +79,7 @@ describe('FollowPanel', () => {
     );
     await tick();
     fixture.detectChanges();
-    expect(el.textContent).toContain('You follow Mom');
+    expect(el.querySelector('.lead')!.textContent!.trim()).toBe('You follow it for alerts.');
     expect(
       el.querySelector<HTMLInputElement>('app-follow-control input[value="notify"]')!.checked,
     ).toBe(true);
@@ -111,6 +112,9 @@ describe('FollowPanel', () => {
 
   it('shows the same follow control as Today once you follow it (M8)', async () => {
     const el = await render([sub({ strategy_id: 'mom', portfolio_id: 'pf_1' })]);
+    // One sentence names the portfolio and the mode (ux-ease flow 5).
+    expect(el.querySelector('.lead')!.textContent!.trim()).toBe('You follow it in Main, Paper.');
+    expect(el.textContent).toContain('Change mode');
     const control = el.querySelector('app-follow-control')!;
     expect(control.textContent).toContain('In Main');
     expect(control.querySelector<HTMLInputElement>('input[value="paper"]')!.checked).toBe(true);
@@ -136,6 +140,58 @@ describe('FollowPanel', () => {
     );
     pick(el, 'paper');
     expect(el.textContent).toContain('trades for you only once it is');
+  });
+
+  it('reloads what you follow when the strategy is approved (ux-ease flow 5)', async () => {
+    fixture = TestBed.createComponent(FollowPanel);
+    fixture.componentRef.setInput('strategyId', 'mom');
+    fixture.componentRef.setInput('status', 'shadow');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/portfolios')).flush(page([MAIN]));
+    (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
+    await tick();
+    fixture.detectChanges();
+    // Approval makes Default follow it on paper: the panel reads the list again.
+    fixture.componentRef.setInput('status', 'active');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/subscriptions')).flush(
+      page([sub({ strategy_id: 'mom', portfolio_id: 'pf_1', mode: 'paper' })]),
+    );
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.lead')!.textContent!.trim()).toBe('You follow it in Main, Paper.');
+    expect(button(el, 'Follow')).toBeUndefined();
+  });
+
+  it('a follow that already exists reads in plain words, with no id (ux-ease flow 5)', async () => {
+    const toasts = TestBed.inject(ToastService);
+    const error = vi.spyOn(toasts, 'error');
+    const info = vi.spyOn(toasts, 'info');
+    const el = await render();
+    pick(el, 'paper');
+    button(el, 'Follow').click();
+    const req = await nextRequest(controller, '/api/subscriptions', 'POST');
+    // Quiet: the panel says it in its own words, not the interceptor's "Conflict".
+    expect(req.request.headers.has('X-Stonks-Silent')).toBe(false);
+    req.flush(
+      {
+        title: 'Conflict',
+        status: 409,
+        detail:
+          "this portfolio already follows mom (paper, sub_9f2): change that follow's mode instead",
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    (await nextRequest(controller, '/api/subscriptions')).flush(
+      page([sub({ strategy_id: 'mom', portfolio_id: 'pf_1', mode: 'paper' })]),
+    );
+    await tick();
+    fixture.detectChanges();
+    expect(error).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith('Main already follows this strategy, on Paper.');
+    expect(el.querySelector('.lead')!.textContent!.trim()).toBe('You follow it in Main, Paper.');
+    expect(el.textContent).not.toContain('sub_9f2');
   });
 
   it('locks following without portfolio.trade', async () => {

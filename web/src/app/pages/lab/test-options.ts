@@ -77,7 +77,13 @@ export function optionLabel(key: string, title: string | undefined): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Choice values that need plain words, not their code name (ux-ease copy rules). */
+const VALUE_WORDS: Readonly<Record<string, string>> = {
+  psr: 'Probability the Sharpe ratio is real',
+};
+
 function valueLabel(v: unknown): string {
+  if (typeof v === 'string' && VALUE_WORDS[v]) return VALUE_WORDS[v];
   if (v === true) return 'Yes';
   if (v === false) return 'No';
   if (v === null) return 'Not set';

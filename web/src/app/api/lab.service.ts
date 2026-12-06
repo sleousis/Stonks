@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { unwrap } from './api-call';
 import {
   getBacktestResult,
+  getLabEnsureResult,
   getLabRunResult,
   getLedgerRun,
   getSweepResult,
@@ -38,6 +39,11 @@ export class LabService {
 
   labRunResult(jobId: string) {
     return unwrap(getLabRunResult({ path: { job_id: jobId } }));
+  }
+
+  /** The report of a lab run's data job (its `ensure_job_id`): what it fetched. */
+  ensureResult(jobId: string) {
+    return unwrap(getLabEnsureResult({ path: { job_id: jobId } }));
   }
 
   startSweep(body: SweepRequest) {

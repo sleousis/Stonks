@@ -54,8 +54,8 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
 /**
  * Phones only: the bottom nav (Today, Orders, Strategies, Portfolio, More)
  * and the More sheet, the one site map on a phone (F25): every workspace as
- * a group that opens on tap, then the account pages, the theme, Hide money
- * amounts and Sign out. 64px plus the safe area, 44px targets, the current
+ * an open group with all its pages, then the account pages, the theme, Hide
+ * money amounts and Sign out. Orders opens Approvals while orders wait. 64px plus the safe area, 44px targets, the current
  * place in accent with a 2px top bar. Orders carries the tickets that wait.
  * Entry pages (No access, Not found) mark no tab (F84).
  */
@@ -68,7 +68,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
       @for (t of tabs; track t.path) {
         <a
           class="tab"
-          [routerLink]="t.path"
+          [routerLink]="target(t)"
           [attr.aria-current]="activePath() === t.path ? 'page' : null"
         >
           <span class="glyph">
@@ -129,7 +129,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
         <app-nav (navigate)="hide()" />
         @if (session.me()) {
           <section class="account" aria-labelledby="more-account">
-            <h2 id="more-account" class="group-title">Account</h2>
+            <h3 id="more-account" class="group-title">Account</h3>
             <ul>
               @for (item of state.accountItems(); track item.path) {
                 <li>
@@ -273,6 +273,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
       overscroll-behavior: contain;
     }
     .group-title {
+      margin: 0;
       padding: 0 0 var(--space-2);
       border-bottom: 2px solid var(--rule-strong);
       font-size: var(--text-lead);
@@ -359,6 +360,15 @@ export class BottomNav {
 
   /** More is marked for a known page no tab holds (Markets, Journal, System, Account). */
   protected readonly moreCurrent = computed(() => !!this.state.activeItem() && !this.activePath());
+
+  /**
+   * Where a tab goes. Orders goes where its badge points: Approvals while
+   * orders wait, the Orders list otherwise. Badge and target read the same
+   * count, so the tab never opens an empty Approvals (ux-ease, Navigation).
+   */
+  protected target(t: Tab): string {
+    return t.path === '/orders' && this.state.waiting() > 0 ? '/orders/approvals' : t.path;
+  }
 
   /** "3 tickets waiting", read after "Orders" while tickets wait. */
   protected readonly waitingWords = ticketWords;

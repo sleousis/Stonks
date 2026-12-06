@@ -72,6 +72,7 @@ from stonks.ingest.sessions import (
 )
 from stonks.ingest.sources.base import DataSource, DataSourceError
 from stonks.logging import get_logger
+from stonks.store.bars import canonical_tickers
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.ingest.ensure")
@@ -285,7 +286,7 @@ class DataEnsurer:
     def plan(
         self, tickers: Sequence[str], start: date, end: date, interval: Interval = Interval.DAY_1
     ) -> _Plan:
-        tickers = list(dict.fromkeys(tickers))
+        tickers = self.stored_keys(tickers, interval)
         plan = _Plan()
         if not interval.is_intraday and interval != Interval.DAY_1:
             # sources serve daily and native intraday bars; coarser ones are
@@ -337,8 +338,10 @@ class DataEnsurer:
         end: date,
         interval: Interval = Interval.DAY_1,
     ) -> EnsureReport:
-        """Fetch the missing ranges of ``tickers`` over ``[start, end]``."""
-        tickers = list(dict.fromkeys(tickers))
+        """Fetch the missing ranges of ``tickers`` over ``[start, end]``.
+        Each ticker is read and written under its stored key
+        (:meth:`stored_keys`)."""
+        tickers = self.stored_keys(tickers, interval)
         plan = self.plan(tickers, start, end, interval)
         report = EnsureReport(
             interval=str(interval),
@@ -360,6 +363,22 @@ class DataEnsurer:
             prefetched, report.bulk_days = self._bulk(plan)
         todo = [t for t in plan.gaps if t not in prefetched]
         return self._write(plan, prefetched, todo, interval, report)
+
+    def stored_keys(self, tickers: Sequence[str], interval: Interval) -> list[str]:
+        """``tickers`` (deduplicated, in order) each under the key the lake
+        stores its series as. A vendor that changes only the case of a key
+        (EODHD index histories upper-case delisted names, ``CSRA_OLD.US``
+        for the stored ``CSRA_old.US``) then fetches and writes the stored
+        series, so the Parquet store's case guard never trips."""
+        wanted = list(dict.fromkeys(tickers))
+        keys = canonical_tickers(self._lake, wanted, interval)
+        out: list[str] = []
+        for ticker in wanted:
+            key = keys.get(ticker, ticker)
+            if key != ticker:
+                _log.info("ensure.ticker.stored_key", ticker=ticker, stored=key)
+            out.append(key)
+        return list(dict.fromkeys(out))
 
     # ---- internals -----------------------------------------------------------
 

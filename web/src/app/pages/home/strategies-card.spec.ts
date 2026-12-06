@@ -307,6 +307,13 @@ describe('StrategiesCard', () => {
     expect(labels).toEqual(['Alerts only', 'Paper', 'Approve each trade', 'Automatic']);
   });
 
+  it('offers a viewer nothing to follow (flow 1)', async () => {
+    TestBed.inject(SessionService)['meSignal'].set({ ...TRADER, role: 'viewer', scopes: ['read'] });
+    const el = await render([]);
+    expect(el.textContent).not.toContain('Follow a strategy');
+    expect(el.querySelector('a')?.textContent?.trim()).toBe('See strategies');
+  });
+
   it('offers a retry when the list cannot load', async () => {
     const el = await render(null, 500);
     expect(el.textContent).toContain('Could not load your strategies');

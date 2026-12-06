@@ -110,17 +110,19 @@ describe('AdminUsersPage', () => {
     const el = await render();
     button(el, 'Add person').click();
     fixture.detectChanges();
-    // The role says what it may do (AO-13).
-    expect(el.querySelector('#user-role-hint')?.textContent).toBe('Trades their own portfolios.');
-    const role = el.querySelector<HTMLSelectElement>('#user-role')!;
-    role.value = 'viewer';
-    role.dispatchEvent(new Event('change'));
+    // One line per role, each saying what it may do (AO-13, ux-ease flow 8); Trader first.
+    const roles = [...el.querySelectorAll<HTMLInputElement>('#add-user input[type="radio"]')];
+    expect(roles.map((r) => r.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Viewer: sees everything, changes nothing.',
+      'Trader: follows strategies and approves orders on their own portfolios.',
+      'Admin: everything, including people and settings.',
+    ]);
+    expect(roles.find((r) => r.checked)?.value).toBe('trader');
+    roles[0].click();
     fixture.detectChanges();
-    expect(el.querySelector('#user-role-hint')?.textContent).toBe(
-      'Sees data and their own portfolio.',
-    );
-    role.value = 'trader';
-    role.dispatchEvent(new Event('change'));
+    expect(roles[0].checked).toBe(true);
+    roles[1].click();
+    fixture.detectChanges();
     type(el, '#user-name', 'Cal');
     type(el, '#user-email', ' cal@example.com ');
     type(el, '#user-password', 'a long first password');
@@ -293,6 +295,17 @@ describe('AdminUsersPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('#reset-password-form')).toBeNull();
+  });
+
+  it('is called People, and Close is a secondary button so Add person is the one primary', async () => {
+    const el = await render();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('People');
+    button(el, 'Add person').click();
+    fixture.detectChanges();
+    const close = button(el, 'Close');
+    expect(close.classList).not.toContain('btn-primary');
+    const primaries = [...el.querySelectorAll('.btn-primary')].map((b) => b.textContent?.trim());
+    expect(primaries).toEqual(['Add person']);
   });
 
   it('opens the Add form from ?add=1', async () => {

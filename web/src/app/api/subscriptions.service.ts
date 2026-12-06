@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import { listSubscriptions, subscribe, updateSubscription } from './generated/sdk.gen';
 import type { SubscribeRequest, SubscriptionUpdate, SubscriptionView } from './models';
@@ -25,8 +26,9 @@ export class SubscriptionsService {
     return allItems((query) => unwrap(listSubscriptions({ query })));
   }
 
-  subscribe(body: SubscribeRequest): Promise<SubscriptionView> {
-    return unwrap(subscribe({ body }));
+  /** `silent`: the caller says a refusal in its own words (no interceptor toast). */
+  subscribe(body: SubscribeRequest, silent = false): Promise<SubscriptionView> {
+    return unwrap(subscribe({ body, ...(silent ? { headers: SILENT_HEADERS } : {}) }));
   }
 
   update(id: string, body: SubscriptionUpdate): Promise<SubscriptionView> {

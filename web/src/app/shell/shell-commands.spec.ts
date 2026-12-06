@@ -81,20 +81,24 @@ describe('registerShellCommands', () => {
     me.set(ADMIN);
     expect(labels()).toEqual(
       expect.arrayContaining([
-        'Lists',
+        'Watchlists',
+        'Dashboard',
+        'People',
+        'Settings',
         'Build',
         'Universes',
         'Model versions',
         'Stop and resume',
         'Halts',
-        'System settings',
         'Approvals',
         'Broker connections',
         'Data quality',
       ]),
     );
     for (const old of [
-      'Dashboard',
+      'Lists',
+      'Users',
+      'System settings',
       'Leaderboard',
       'Trial results',
       'Strategy review',

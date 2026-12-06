@@ -116,6 +116,7 @@ export const TRADING_KEYS = [
   'fill',
   'universe',
   'recovery_code',
+  'waiting_for_you',
 ] as const;
 
 export type TradingKey = (typeof TRADING_KEYS)[number];
@@ -148,6 +149,9 @@ export const PRODUCT_KEYS = [
   'signal',
   'watchlist',
   'trade_costs',
+  'dashboard',
+  'people',
+  'role',
 ] as const;
 
 export type ProductKey = (typeof PRODUCT_KEYS)[number];
@@ -243,6 +247,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
       'An order the assistant proposed. It waits in Approvals and nothing is placed until you approve it with a code.',
     aliases: ['Suggested orders', 'Order draft', 'Order drafts'],
   },
+  waiting_for_you: {
+    term: 'Waiting for you',
+    short:
+      'Orders that wait for your approval before they go out. Approve all opens one ticket for every order of a trading run.',
+    aliases: ['Approve all', 'Waiting for approval'],
+  },
   signal_score: {
     term: 'Signal score',
     short:
@@ -253,7 +263,13 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     term: 'Stop trading',
     short:
       'Stops new orders at once, for one portfolio, all yours or everyone. No position is closed. Also called the kill switch or a halt.',
-    aliases: ['Kill switch', 'Halt', 'Halts'],
+    aliases: [
+      'Kill switch',
+      'Halt',
+      'Halts',
+      'Other portfolio stopped',
+      'Other portfolios stopped',
+    ],
   },
   buys_only: {
     term: 'Stop new buys only',
@@ -413,7 +429,24 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   watchlist: {
     term: 'Watchlist',
     short: 'Your own list of tickers to keep an eye on. Today and the calendar can show only them.',
-    aliases: ['Watchlists'],
+    aliases: ['Watchlists', 'Lists', 'My lists'],
+  },
+  dashboard: {
+    term: 'Dashboard',
+    short:
+      "The admin's first page: system checks, the scheduler, data and halts in one place. Was called Overview and Health.",
+    aliases: ['System overview'],
+  },
+  people: {
+    term: 'People',
+    short: 'The admin page for accounts: add a person, set their role, reset a password or a code.',
+    aliases: ['Users', 'Add person'],
+  },
+  role: {
+    term: 'Role',
+    short:
+      'What a person may do. Viewer sees everything and changes nothing; Trader trades their own portfolios; Admin does everything.',
+    aliases: ['Roles', 'Viewer', 'Trader', 'Admin'],
   },
   trade_costs: {
     term: 'Trade costs',
@@ -459,7 +492,14 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     term: 'Probabilistic Sharpe ratio',
     short:
       'The chance the true Sharpe ratio is above zero, given how long and how lopsided the record is.',
-    aliases: ['Probabilistic Sharpe', 'PSR', 'psr', 'psr0'],
+    aliases: [
+      'Probabilistic Sharpe',
+      'PSR',
+      'psr',
+      'psr0',
+      'Default (PSR)',
+      'Default: probability the Sharpe ratio is real',
+    ],
   },
   sortino: {
     term: 'Sortino ratio',
@@ -575,7 +615,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     term: 'p-value',
     short:
       'The chance of a result this good from luck alone. Smaller is stronger evidence; under 0.05 is the usual bar.',
-    aliases: ['p value'],
+    aliases: ['p value', 'Max p-value', 'Chance it is luck, at most', 'Chance it is luck'],
   },
   is_score: {
     term: 'In-sample score',
@@ -625,7 +665,14 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   permutation: {
     term: 'Monte Carlo permutation test (MCPT)',
     short: 'Shuffles the price history many times and checks the real result beats most shuffles.',
-    aliases: ['MCPT', 'Monte Carlo permutation', 'Permutation test'],
+    aliases: [
+      'MCPT',
+      'Monte Carlo permutation',
+      'Permutation test',
+      'Shuffles',
+      'Number of reshuffles',
+      'Reshuffles',
+    ],
   },
   ulcer_index: {
     term: 'Ulcer index',

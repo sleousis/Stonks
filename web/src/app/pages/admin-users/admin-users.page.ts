@@ -9,7 +9,6 @@ import {
   resource,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import type { Role, UserView } from '../../api/models';
@@ -26,11 +25,21 @@ import { Sheet } from '../../shared/ui/sheet';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 
+/** The roles, each with its line from docs/design/vocabulary.md (Roles). */
 export const ROLES: readonly { value: Role; label: string; help: string }[] = [
-  { value: 'viewer', label: 'Viewer', help: 'Sees data and their own portfolio.' },
-  { value: 'trader', label: 'Trader', help: 'Trades their own portfolios.' },
-  { value: 'admin', label: 'Admin', help: 'Runs the system and manages people.' },
+  { value: 'viewer', label: 'Viewer', help: 'Sees everything, changes nothing.' },
+  {
+    value: 'trader',
+    label: 'Trader',
+    help: 'Follows strategies and approves orders on their own portfolios.',
+  },
+  { value: 'admin', label: 'Admin', help: 'Everything, including people and settings.' },
 ];
+
+/** "sees everything, changes nothing.": the help as it reads after "Viewer: ". */
+export function roleLine(help: string): string {
+  return help.charAt(0).toLowerCase() + help.slice(1);
+}
 
 /**
  * Admins: the people with an account. Identity, role and status only, never
@@ -145,13 +154,8 @@ export class AdminUsersPage {
       [Validators.required, Validators.minLength(PASSWORD_MIN), Validators.maxLength(PASSWORD_MAX)],
     ],
   });
-  /** What the picked role may do, under the Role select (AO-13). */
-  private readonly pickedRole = toSignal(this.form.controls.role.valueChanges, {
-    initialValue: this.form.controls.role.value,
-  });
-  protected readonly roleHelp = computed(
-    () => ROLES.find((r) => r.value === this.pickedRole())?.help ?? '',
-  );
+  /** Each role's line in the role choice (AO-13): what it may do, in its own words. */
+  protected readonly roleLine = roleLine;
 
   protected readonly showNewPassword = signal(false);
 

@@ -79,11 +79,48 @@ describe('LabRunFormView', () => {
       'Above 0 and below 1.',
     );
     const mode = el.querySelector<HTMLSelectElement>('#lr-opt-oos-mode')!;
+    // Plain words for the choice, never "PSR" (ux-ease copy rules).
     expect([...mode.options].map((o) => o.textContent!.trim())).toEqual([
-      'Default (PSR)',
-      'PSR',
+      'Default: probability the Sharpe ratio is real',
+      'Probability the Sharpe ratio is real',
       'Sharpe',
     ]);
+  });
+
+  it('shows each test hint on tap, in place, never only in a title (ux-ease flow 4)', async () => {
+    await create();
+    expect(el.querySelector('.suite-list [title]')).toBeNull();
+    const chips = [...el.querySelectorAll<HTMLButtonElement>('.suite-list button.chip')];
+    expect(chips.map((c) => c.textContent!.trim())).toEqual(['Out of sample', 'Period stability']);
+    expect(chips[0].getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('.chip-hint')).toBeNull();
+    chips[0].click();
+    fixture.detectChanges();
+    expect(chips[0].getAttribute('aria-expanded')).toBe('true');
+    const hint = el.querySelector('.chip-hint')!;
+    expect(hint.textContent).toContain('Guards against settings that only fit the past');
+    expect(chips[0].getAttribute('aria-controls')).toBe(hint.id);
+    // A second tap closes it; another chip swaps it.
+    chips[1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.chip-hint')!.textContent).toContain('one lucky stretch');
+    chips[1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.chip-hint')).toBeNull();
+  });
+
+  it('names the shuffle test fields in plain words', async () => {
+    await create();
+    el.querySelector<HTMLInputElement>('input[name="lr-suite"][value="promotion"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('label[for="lr-mcpt-n"]')!.textContent!.trim()).toBe(
+      'Number of reshuffles',
+    );
+    expect(el.querySelector('label[for="lr-mcpt-p"]')!.textContent!.trim()).toBe(
+      'Chance it is luck, at most',
+    );
+    expect(el.textContent).not.toContain('p-value');
+    expect(el.textContent).not.toContain('Shuffles');
   });
 
   it('sends only the filled options', async () => {

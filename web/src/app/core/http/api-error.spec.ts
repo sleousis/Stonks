@@ -8,7 +8,8 @@ describe('toApiError', () => {
     const err = toApiError(body, new HttpErrorResponse({ status: 409, error: body }));
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(409);
-    expect(err.title).toBe('Conflict');
+    // The title comes from the status, never the server's HTTP name (ux-ease, Copy rules).
+    expect(err.title).toBe('This was not done');
     expect(err.message).toBe('strategy is already active');
   });
 
@@ -22,10 +23,69 @@ describe('toApiError', () => {
     expect(toApiError('plain', { status: 500 }).problem).toEqual({});
   });
 
-  it('falls back to the title when there is no detail', () => {
+  it('never shows an HTTP status name: a bare one becomes what to do', () => {
     const err = toApiError({ title: 'Not Found', status: 404 });
     expect(err.status).toBe(404);
-    expect(err.message).toBe('Not Found');
+    expect(err.title).toBe('This no longer exists');
+    expect(err.message).not.toMatch(/not found/i);
+    const crash = toApiError({
+      title: 'Internal Server Error',
+      status: 500,
+      detail: 'internal server error',
+    });
+    expect(crash.title).toBe('Something went wrong on the server. Try again');
+    expect(crash.message).not.toMatch(/internal server error/i);
+  });
+
+  it('titles every status from the Copy rules table, whatever the server sent', () => {
+    const cases: [number, string][] = [
+      [400, 'Check what you entered'],
+      [422, 'Check what you entered'],
+      [401, 'Sign in again'],
+      [403, 'You do not have access to this'],
+      [404, 'This no longer exists'],
+      [409, 'This was not done'],
+      [503, 'Stonks is busy. Try again in a minute'],
+      [500, 'Something went wrong on the server. Try again'],
+      [502, 'Something went wrong on the server. Try again'],
+    ];
+    for (const [status, title] of cases) {
+      const err = toApiError({ title: 'Forbidden', status, detail: 'x happened' }, { status });
+      expect(err.title, String(status)).toBe(title);
+      expect(err.title).not.toMatch(/Conflict|Forbidden|Invalid request|Bad request|HTTP/);
+    }
+  });
+
+  it('titles a closed code prompt by what it needs (403 step_up_required)', () => {
+    const err = toApiError({
+      title: 'Forbidden',
+      status: 403,
+      detail: 'step_up_required: approving needs a fresh second factor',
+    });
+    expect(err.title).toBe('This needs a code from your authenticator app');
+  });
+
+  it('a refused order reads "This was not done", never "already done"', () => {
+    const err = toApiError(
+      { title: 'Conflict', status: 409, code: 'order_refused', detail: 'order refused by risk' },
+      { status: 409 },
+    );
+    expect(err.title).toBe('This was not done');
+  });
+
+  it('strips ids a person cannot use from the message', () => {
+    const err = toApiError(
+      {
+        title: 'Conflict',
+        status: 409,
+        detail:
+          'portfolio pf_65e4069a9c46 already follows sub_1a2b3c4d (ticket tk_9f8e7d6c5b4a, run 3fa85f6457174562b3fc2c963f66afa6)',
+      },
+      { status: 409 },
+    );
+    expect(err.message).not.toMatch(/pf_|sub_|tk_|[0-9a-f]{8,}/);
+    expect(err.message).toContain('portfolio already follows');
+    expect(err.message).not.toMatch(/\s{2,}|\(\s*\)|\(\s*,/);
   });
 
   it('lists field errors from a 422 without the body/query prefix', () => {
@@ -43,16 +103,32 @@ describe('toApiError', () => {
       { field: 'tickers.0', message: 'String should match pattern' },
       { field: 'limit', message: 'Input should be greater than 0' },
     ]);
+    // Field words, never API names, and no "validation failed" prefix.
+    expect(err.title).toBe('Check what you entered');
     expect(err.message).toBe(
-      'validation failed: tickers.0 String should match pattern; limit Input should be greater than 0',
+      'Tickers: string should match pattern. Limit: input should be greater than 0.',
     );
+  });
+
+  it('asks to fill in a missing field by its words', () => {
+    const body = {
+      title: 'Invalid request',
+      status: 422,
+      detail: 'validation failed',
+      errors: [{ loc: ['body', 'start_date'], msg: 'Field required', type: 'missing' }],
+    };
+    const err = toApiError(body, { status: 422 });
+    expect(err.message).toBe('Fill in Start date.');
+    expect(err.message).not.toContain('start_date');
   });
 
   it('adds a sign-in hint to 401s', () => {
     const body = { title: 'Unauthorized', status: 401, detail: 'missing or invalid bearer token' };
     const err = toApiError(body, new HttpErrorResponse({ status: 401, error: body }));
     expect(err.isAuth).toBe(true);
-    expect(err.message).toBe('missing or invalid bearer token. Sign in again.');
+    // The title says what to do; the message is not repeated.
+    expect(err.title).toBe('Sign in again');
+    expect(err.message).toBe('missing or invalid bearer token');
   });
 
   it('reads the auth code at the start of the detail and says it plainly', () => {
@@ -124,10 +200,13 @@ describe('toApiError', () => {
     expect(err.message).toBe('gate refused');
   });
 
-  it('uses a plain-text error body', () => {
+  it('uses a plain-text error body, unless it is only a status name', () => {
+    expect(toApiError('broker is down', new HttpErrorResponse({ status: 502 })).message).toBe(
+      'broker is down',
+    );
     const err = toApiError('bad gateway', new HttpErrorResponse({ status: 502 }));
-    expect(err.message).toBe('bad gateway');
-    expect(err.title).toBe('Server error');
+    expect(err.message).toBe('Nothing was changed. If it keeps happening, tell your admin.');
+    expect(err.title).toBe('Something went wrong on the server. Try again');
   });
 
   it('accepts an HttpErrorResponse directly', () => {

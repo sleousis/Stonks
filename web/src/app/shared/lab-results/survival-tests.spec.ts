@@ -7,6 +7,9 @@ describe('testReason', () => {
   const r = (test_id: string, passed: boolean, notes: string) => ({ test_id, passed, notes });
 
   it('turns machine notes into one plain sentence', () => {
+    expect(testReason(r('oos', false, 'insufficient trades: 1 < 20'))).toBe(
+      'Only 1 trade on the unseen data, it needs 20.',
+    );
     expect(testReason(r('oos', false, 'insufficient trades: 5 < 20'))).toBe(
       'Only 5 trades on the unseen data, it needs 20.',
     );

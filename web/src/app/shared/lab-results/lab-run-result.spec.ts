@@ -5,15 +5,16 @@ import { LAB_RUN_VIEW } from '../../../testing/lab-fixtures';
 import { LabRunResultView } from './lab-run-result';
 
 describe('LabRunResultView', () => {
-  function render(ensureJobId: string | null): HTMLElement {
+  function render(ensureJobId: string | null, fetched: boolean | null = true): HTMLElement {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(LabRunResultView);
     fixture.componentRef.setInput('result', { ...LAB_RUN_VIEW, ensure_job_id: ensureJobId });
+    fixture.componentRef.setInput('fetched', fetched);
     fixture.detectChanges();
     return fixture.nativeElement;
   }
 
-  it('says when missing data was fetched first', () => {
+  it('says when missing data was fetched first (the data job wrote rows)', () => {
     expect(render('job_e').querySelector('.data-job')?.textContent).toContain(
       'Missing prices were fetched first',
     );

@@ -249,6 +249,32 @@ describe('glossary', () => {
     expect(findGlossary('Approved')!.entry.short).toContain('does not mean real money');
   });
 
+  it('explains the words of the fewer-steps change (docs/design/ux-ease.md)', () => {
+    // Nav renames: one name per page, old words still find the entry.
+    expect(findGlossary('Watchlists')!.key).toBe('watchlist');
+    expect(findGlossary('Lists')!.key).toBe('watchlist');
+    expect(findGlossary('My lists')!.key).toBe('watchlist');
+    expect(findGlossary('Dashboard')!.key).toBe('dashboard');
+    expect(findGlossary('People')!.key).toBe('people');
+    expect(findGlossary('Users')!.key).toBe('people');
+    // Roles, as the Add person lines say them.
+    expect(findGlossary('Role')!.key).toBe('role');
+    expect(findGlossary('Role')!.entry.short).toContain('Viewer');
+    // Today and Approvals.
+    expect(findGlossary('Waiting for you')!.key).toBe('waiting_for_you');
+    expect(findGlossary('Approve all')!.key).toBe('waiting_for_you');
+    // Halts on another portfolio.
+    expect(findGlossary('Other portfolio stopped')!.key).toBe('kill_switch');
+    // Lab test words.
+    expect(findGlossary('Number of reshuffles')!.key).toBe('permutation');
+    expect(findGlossary('Shuffles')!.key).toBe('permutation');
+    expect(findGlossary('Chance it is luck, at most')!.key).toBe('p_value');
+    expect(findGlossary('Max p-value')!.key).toBe('p_value');
+    expect(findGlossary('Default: probability the Sharpe ratio is real')!.key).toBe(
+      'probabilistic_sharpe',
+    );
+  });
+
   it('links to the in-app glossary, never an outside wiki (UI-13)', () => {
     expect(glossaryUrl()).toBe('/help/glossary');
     expect(glossaryUrl('sharpe')).toBe('/help/glossary#sharpe');

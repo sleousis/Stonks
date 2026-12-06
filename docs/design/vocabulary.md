@@ -57,7 +57,10 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Tick, run (a daily trading run) | Trading run |
 | Subscription, follow | Follow (the noun and the verb) |
 | Sleeve | The strategy's part of your portfolio |
-| Overview (the admin page) | Dashboard, in both the menu and the page title |
+| Overview (the admin page), Health | Dashboard, in both the menu and the page title |
+| Lists, My lists (the page of your ticker lists) | Watchlists, in both the menu and the page title |
+| Users (the admin page) | People, in both the menu and the page title. The button is Add person |
+| System settings (in the System menu) | Settings. The System workspace names the scope |
 | Order drafts, Drafts (orders the assistant proposed) | Suggested orders, in Approvals |
 | Live settings (a broker portfolio's settings page) | Real-money settings |
 | Live safeguards | Safeguards |
@@ -86,6 +89,51 @@ One word per state, on every page.
 | A job or run not started yet | Waiting |
 | A job that was stopped | Cancelled |
 | A job that had nothing to do | Skipped |
+
+## Roles
+
+The Add person form shows one line per role. Trader is chosen first.
+
+| Role | Line people read |
+|---|---|
+| Viewer | Viewer: sees everything, changes nothing. |
+| Trader | Trader: follows strategies and approves orders on their own portfolios. |
+| Admin | Admin: everything, including people and settings. |
+
+## Today and Approvals words
+
+| Words people see | Meaning |
+|---|---|
+| Waiting for you | Orders that wait for your approval: strategy tickets and suggested orders. |
+| Approve all N | Opens one ticket for every order of a trading run, with the PAPER or LIVE stamp. |
+| Last trading run, Next trading run | The trading run that finished last and the one that starts next. |
+| Get set up: 2 of 3 done | The setup steps, folded to one line once you have a portfolio and a follow. |
+
+## Halt words
+
+| Words people see | Meaning |
+|---|---|
+| Trading stopped (red rail) | A halt covers the portfolio picked in the rail: that portfolio, all its owner's portfolios, or every portfolio. |
+| 1 other portfolio stopped, 2 other portfolios stopped | A neutral chip for halts on portfolios other than the picked one. The rail stays calm. |
+| N orders waiting for your approval are cancelled and do not come back on resume. | What Stop trading does to suggested orders in its scope. |
+
+## Error titles
+
+An error says what happened and what to do. The title comes from the status, never from the server, and no HTTP status name, field name or id (`sub_`, `pf_`, `tk_`, hex strings) shows.
+
+| Status | Title |
+|---|---|
+| 400, 422 | Check what you entered |
+| 401 | Sign in again |
+| 403 | You do not have access to this |
+| 403, the code prompt closed | This needs a code from your authenticator app |
+| 404 | This no longer exists |
+| 409 | This was not done |
+| 503 | Stonks is busy. Try again in a minute |
+| Other 5xx | Something went wrong on the server. Try again |
+| No connection | Cannot reach Stonks |
+
+A field error uses the field's words: "Fill in Start date." or "Start date: must be before End date."
 
 ## Stamps
 
@@ -138,4 +186,7 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Waiting for a worker, Queued | Waiting |
 | Trial ledger | Lab history |
 | Signal IC | Signal check |
+| Shuffles | Number of reshuffles |
+| Max p-value | Chance it is luck, at most |
+| Default (PSR) | Default: probability the Sharpe ratio is real |
 | A crashed job's error text | "The test stopped because of a problem on our side." The raw error stays under Details for admins. |
