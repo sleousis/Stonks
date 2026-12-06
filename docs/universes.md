@@ -79,6 +79,12 @@ A key can still hold a later company's bars: the index names the old member by a
 
 The lab finds these spans once per run, the preflight lists them as `reused_ticker`, and every backtest drops them from the membership, so those bars never trade as the member. A backtest outside the lab finds them itself. Refresh a universe again after a backfill so the keys pick up new series. The data ensurer also reads and writes a ticker under its stored spelling, so a case variant never fails.
 
+## Owners and sharing
+
+A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily tick trades (`[production].universe`) is readable by everyone whatever its switch. Universes stored before owners existed have no owner and stay readable and editable as before; the first person to flip the switch on one becomes its owner.
+
+Every change to a definition (create, edit, index import, delete, refresh started, share) writes a row to the audit log with who, when, and the old and new definition. Only a change to the universe the daily tick trades needs a reason, and only admins make it.
+
 ## On-demand data
 
 `DataEnsurer` (`ingest/ensure.py`) takes tickers, a window and an interval.
@@ -263,6 +269,11 @@ A saved screen can run daily or weekly after the price update and notify you abo
 - API: `GET /api/screener/alerts`, `GET /api/screener/alerts/events`, `GET|PUT|DELETE /api/screener/screens/{id}/alert`, and `POST /api/screener/alerts/evaluate` for the operator.
 - MCP: `list_screen_alerts`, `list_screen_alert_events`, `set_screen_alert` and the guarded `delete_screen_alert`.
 - Changing an alert needs `notifications.manage`.
+
+
+### Money in one currency
+
+Price, dollar volume and market cap compare in one base currency, so a London name in pence and a US name in dollars sort together. The default is your first portfolio's currency; a screen can name another with `base_currency`. Values convert at the FX rate known on the screen date (`stonks ingest fx`), pence and other minor units scale to the major unit first, and a ticker with no rate is left out of the money metric and named in `fx_missing`. The rule's `min_price` and `min_adv` still compare in each instrument's own currency.
 
 ## Adding a kind or an index source
 

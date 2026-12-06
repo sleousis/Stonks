@@ -1260,7 +1260,7 @@ flowchart LR
 |---|---|---|
 | Get set up | `/welcome` | The first-run guide: protect your account, follow a strategy, turn on alerts, then two optional steps (a paper portfolio, a watchlist). Each can be skipped, kept per user on the server. Admins also see the install checklist |
 | Watchlists | `/watchlists` | Your own ticker lists: create, edit, delete, open in the lab, chart a ticker |
-| Charts | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals, other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
+| Charts (the instrument page) | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals; About the ticker (profile, next earnings and ex-dividend dates, recent filings and news, its universes and your screens); a forecast fan for traders; other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
 | Leaderboard | `/leaderboard` | The comparison view: every strategy ranked by its trial result, with its status and verdict, each linking to its strategy page |
 | Tear sheet | `/strategies/:id/tearsheet` | The printable version of the strategy page: verdict, trial figures and curve, monthly returns, test book trades, robustness tests, go-live check, status history, Download PDF |
 

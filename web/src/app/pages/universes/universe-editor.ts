@@ -14,6 +14,7 @@ import {
 import type { IndexHistoryImport, MetricView, UniverseView } from '../../api/models';
 import { ScreenerService } from '../../api/screener.service';
 import { UniversesService } from '../../api/universes.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { formatNumber } from '../../core/format/format';
 import { DataCoverageService } from '../../shared/ui/data-plan-note';
@@ -78,6 +79,7 @@ function blankForm(): UniverseForm {
 })
 export class UniverseEditor {
   private readonly api = inject(UniversesService);
+  private readonly confirm = inject(ConfirmService);
   private readonly screener = inject(ScreenerService);
   private readonly toasts = inject(ToastService);
   private readonly coverage = inject(DataCoverageService);
@@ -262,10 +264,21 @@ export class UniverseEditor {
     const metrics = this.metricList();
     this.saving.set(true);
     try {
+      // Owner UNIV2: only the universe the daily tick trades asks why.
+      let reason: string | null = null;
+      if (this.mode() === 'edit' && this.universe()?.trading) {
+        reason = await this.confirm.confirmWithReason({
+          title: 'Change the universe the daily tick trades?',
+          message: 'Every book that trades this universe buys from the new list from the next tick.',
+          confirmLabel: 'Save the change',
+          reason: { label: 'Why', hint: 'Kept in the audit log.' },
+        });
+        if (reason === null) return;
+      }
       await this.importIndexFirst(f);
       const view =
         this.mode() === 'edit'
-          ? await this.api.update(f.id, universeUpdateBody(f, metrics))
+          ? await this.api.update(f.id, { ...universeUpdateBody(f, metrics), reason })
           : await this.api.create(universeCreateBody(f, metrics));
       this.submitted.set(false);
       this.saved.emit(view);
