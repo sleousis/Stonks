@@ -60,6 +60,13 @@ _STATIC: tuple[EditableSetting, ...] = (
         "Buys worth less than this are skipped.",
     ),
     EditableSetting(
+        f"{_RULES}.circuit_breaker.max_day_loss",
+        "risk",
+        "Daily loss limit",
+        "Stops new buys for the rest of the day after this loss since the last run. "
+        "Empty turns it off.",
+    ),
+    EditableSetting(
         f"{_RULES}.circuit_breaker.max_month_loss",
         "risk",
         "Monthly loss limit",

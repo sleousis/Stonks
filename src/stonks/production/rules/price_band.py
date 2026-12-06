@@ -16,7 +16,7 @@ An opening order whose reference moved more than ``max_gap_pct`` from its
 decision price is dropped. An opening order with no reference at all is
 dropped. A closing order is never dropped (P28): with no reference it goes
 out unbanded and the adjustment says so. Only prices change, never a
-quantity. Acts only on live books. Off by default.
+quantity. Acts only on live books. On by default at 5% (REQ-PORT-PRE-4).
 """
 
 from __future__ import annotations
@@ -36,8 +36,9 @@ from stonks.production.rules._common import adjustment, is_opening_order, settin
 class PriceBandSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    #: Limit within this fraction of the reference; ``None`` is off.
-    band_pct: float | None = Field(default=None, gt=0.0, lt=1.0)
+    #: Limit within this fraction of the reference (5% by default,
+    #: REQ-PORT-PRE-4); ``None`` is off, and then a live book opens nothing.
+    band_pct: float | None = Field(default=0.05, gt=0.0, lt=1.0)
     #: And within this fraction outside the bid or ask of a live quote.
     nbbo_band_pct: float = Field(default=0.01, gt=0.0, lt=1.0)
     #: The band with only a delayed quote or the lake close.

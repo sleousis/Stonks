@@ -52,11 +52,14 @@ ALL_ON = {
 }
 
 
-def test_the_live_rules_are_registered_and_off_by_default():
+def test_the_live_rules_are_registered_and_only_the_pre4_caps_are_on_by_default():
+    """REQ-PORT-PRE-4: the notional caps and the price band are finite by
+    default; the other live safeguards stay off until set."""
     names = {r.name for r in registered_rules()}
     assert set(LIVE_RULES) <= names
     pol = policy()
-    assert not any(rule(n).enabled(pol) for n in LIVE_RULES)
+    on = {n for n in LIVE_RULES if rule(n).enabled(pol)}
+    assert on == {"live_notional_caps", "price_band"}
 
 
 @pytest.mark.parametrize("name", LIVE_RULES)
@@ -255,3 +258,67 @@ def test_apply_risk_runs_every_live_rule_and_keeps_closes():
         assert o.order_type == "limit"
         if o.side == "buy":
             assert o.quantity * PRICES[o.ticker] <= 1_000.0 + 1e-6
+
+
+# ---- REQ-PORT-PRE-4: the shipped caps are finite and must be set --------------------
+
+FINITE = {
+    "live_notional_caps": {"max_order_notional": 5_000.0, "max_day_notional": 25_000.0},
+    "price_band": {"band_pct": 0.05},
+}
+
+
+def test_pre4_the_shipped_config_sets_finite_live_caps():
+    """REQ-PORT-PRE-4: 5,000 per order, 25,000 per day and a 5% band ship."""
+    from stonks.config import load_settings
+
+    rules = load_settings().production.risk.rules
+    assert rules.live_notional_caps.max_order_notional == 5_000.0
+    assert rules.live_notional_caps.max_day_notional == 25_000.0
+    assert rules.price_band.band_pct == 0.05
+
+
+@pytest.mark.parametrize(
+    "unset",
+    ["max_order_notional", "max_day_notional", "band_pct"],
+)
+def test_pre4_a_live_book_opens_nothing_while_a_cap_is_unset(unset):
+    """REQ-PORT-PRE-4: a live book refuses opening orders while any of the
+    three caps is unset; closing orders still pass (P28)."""
+    rules = {k: dict(v) for k, v in FINITE.items()}
+    for block in rules.values():
+        if unset in block:
+            block[unset] = None
+    pol = policy(**rules)
+    book = Portfolio(cash=1e6, positions={"A.US": 5.0})
+    ctx = context(book, PRICES, pol, live=live())
+    orders = [sell("A.US", 5.0), buy("B.US", 1.0)]
+    kept, adj = rule("live_caps_required").apply(orders, ctx)
+    assert kept == [orders[0]]
+    assert [a.ticker for a in adj] == ["B.US"]
+    assert unset in adj[0].reason
+
+
+def test_pre4_with_every_cap_set_or_off_live_nothing_is_refused():
+    book = Portfolio(cash=1e6)
+    orders = [buy("B.US", 1.0)]
+    with_caps = context(book, PRICES, policy(**FINITE), live=live())
+    assert rule("live_caps_required").apply(orders, with_caps) == (orders, [])
+    paper = context(book, PRICES, policy(), live=None)
+    assert rule("live_caps_required").apply(orders, paper) == (orders, [])
+
+
+def test_pre4_a_portfolio_may_only_tighten_the_caps():
+    from stonks.production.rules.settings import RuleSettings, tighter_rule_settings
+
+    base = RuleSettings.model_validate(FINITE)
+    looser = {
+        "live_notional_caps": {"max_order_notional": 50_000.0, "max_day_notional": 100_000.0},
+        "price_band": {"band_pct": 0.20},
+    }
+    merged = tighter_rule_settings(base, looser)
+    assert merged.live_notional_caps.max_order_notional == 5_000.0
+    assert merged.live_notional_caps.max_day_notional == 25_000.0
+    assert merged.price_band.band_pct == 0.05
+    tighter = tighter_rule_settings(base, {"live_notional_caps": {"max_order_notional": 1_000.0}})
+    assert tighter.live_notional_caps.max_order_notional == 1_000.0

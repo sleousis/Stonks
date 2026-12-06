@@ -177,3 +177,27 @@ def test_api_demotion_without_reason_is_refused(client, seeded, action):
     resp = client.post(f"/api/strategies/{seeded['active_id']}/{action}", headers=AUTH)
     assert resp.status_code == 422
     assert "reason" in resp.json()["detail"]
+
+
+# ---- REQ-STRAT-MON-7: the strategy page states auto-demote ---------------------------
+
+
+def test_mon7_the_detail_states_the_quit_limit_and_auto_demote(services, ready_id):
+    quit = services.strategies.get(ready_id).quit_rule
+    assert quit.quit_multiple == 1.5
+    assert quit.auto_demote_setting == "real_money"
+    assert quit.followed_with_real_money is False
+    assert quit.auto_demote is False  # paper only: a breach alerts
+    with SqliteState(services.strategies._ctx.settings.state.path) as state:
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
+            " VALUES ('pf_ibkr', 'usr_owner', 'IBKR', 'broker', 'EUR', 'x')"
+        )
+        state.execute(
+            "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
+            " risk_overrides_json, created_at, updated_at)"
+            " VALUES ('sub_live', 'usr_owner', ?, 'pf_ibkr', 'auto', 1.0, '{}', 'x', 'x')",
+            [ready_id],
+        )
+    quit = services.strategies.get(ready_id).quit_rule
+    assert quit.followed_with_real_money is True and quit.auto_demote is True
