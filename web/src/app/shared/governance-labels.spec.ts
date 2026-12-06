@@ -9,7 +9,7 @@ import { DraftShip } from '../pages/studio/draft-ship';
 import { StrategyDetailPage } from '../pages/strategies/strategy-detail.page';
 import { provideFakeChart } from '../../testing/fake-chart';
 import { nextRequest, tick } from '../../testing/http';
-import { STRATEGY_METADATA } from '../../testing/strategy-fixtures';
+import { QUIT_RULE, STRATEGY_METADATA } from '../../testing/strategy-fixtures';
 import { makeDraft } from '../../testing/studio-fixtures';
 import {
   LIFECYCLE,
@@ -105,6 +105,7 @@ describe('governance labels', () => {
       metadata: STRATEGY_METADATA,
       status_history: [],
       survival_reports: [],
+      quit_rule: QUIT_RULE,
     };
     (await nextRequest(controller, '/api/strategies/mom')).flush(detail);
     (await nextRequest(controller, '/api/strategies/mom/history')).flush([]);

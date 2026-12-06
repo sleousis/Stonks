@@ -64,6 +64,7 @@ from stonks.ingest.pipeline import _SOFT_FAIL_EXCEPTIONS
 from stonks.ingest.redact import format_exception
 from stonks.ingest.sources.base import QuotaExceededError, RateLimitedError, UnknownSymbolError
 from stonks.logging import get_logger
+from stonks.store.ingest_runs import recover_interrupted_ingest_runs
 
 _log = get_logger("stonks.ingest.backfill.runner")
 
@@ -146,7 +147,12 @@ class BackfillRunner:
             self._flush_calls()
 
     def _recover_crashed(self) -> None:
-        """Units the last run died while writing (see the module notes)."""
+        """Units the last run died while writing (see the module notes),
+        and the data update rows that died with them."""
+        try:
+            recover_interrupted_ingest_runs(self._ctx.lake)
+        except Exception as exc:  # the backfill still runs
+            _log.warning("backfill.recover_ingest_runs_failed", error=str(exc))
         for unit in self._ctx.state.recover_crashed():
             _log.error(
                 "backfill.unit_crashed_process",

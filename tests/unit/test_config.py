@@ -227,7 +227,7 @@ def test_the_default_config_turns_the_breaker_on_and_keeps_the_quit_rule_alertin
     assert s.production.risk.rules.circuit_breaker.active
     assert not s.production.risk.rules.operational_halt.active
     assert s.production.quit_rule == QuitRuleSettings(
-        quit_multiple=1.5, auto_demote=False, min_eval_days=126
+        quit_multiple=1.5, auto_demote=None, min_eval_days=126
     )
 
 
