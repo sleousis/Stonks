@@ -14,6 +14,7 @@ from stonks.strategies.examples._swing_presets import (
     classic_values,
     migrate_preset,
     new_switch_classic,
+    playbook_values,
     preset_values,
 )
 from stonks.strategies.examples.investments_swing import InvestmentsSwing
@@ -64,7 +65,23 @@ def test_classic_over_the_spec_is_the_v1_defaults():
 def test_playbook_changes_only_the_three_documented_legacy_defaults():
     s = InvestmentsSwing({})
     changed = {k for k in LEGACY_KEYS if s.params[k] != _v1()[k]}
-    assert changed == set(CHANGED_DEFAULTS)
+    assert changed == set(CHANGED_DEFAULTS) == set(playbook_values())
+    assert {k: s.params[k] for k in changed} == playbook_values()
+
+
+def test_the_spec_keeps_the_old_defaults_of_legacy_names():
+    """Legacy spec defaults stay the v1 values: the playbook preset changes
+    three of them, so a tuner-filled playbook set still gets them."""
+    assert {k: _spec()[k].default for k in LEGACY_KEYS} == _v1()
+
+
+def test_a_tuner_filled_playbook_set_gets_the_playbook_values():
+    filled = {name: spec.default for name, spec in _spec().items()}
+    s = InvestmentsSwing(filled)
+    assert s.params["rule_preset"] == "playbook"
+    for k, v in playbook_values().items():
+        assert s.params[k] == v, k
+    assert s._engine == "playbook"
 
 
 def test_new_switch_classic_holds_no_legacy_name():
@@ -108,7 +125,8 @@ def test_a_partial_set_gets_the_playbook_defaults():
     s = InvestmentsSwing({"min_rr": 2.5})
     assert s.params["rule_preset"] == "playbook"
     assert s.params["min_rr"] == 2.5
-    assert s.params["setups"] == _spec()["setups"].default
+    assert s.params["setups"] == playbook_values()["setups"]
+    assert s.params["require_rs_high"] is False
     assert s._engine == "playbook"
 
 
@@ -119,8 +137,9 @@ def test_explicit_values_win_over_the_preset():
 
 
 def test_a_new_switch_off_its_classic_value_picks_the_playbook_engine():
-    name, value = next((k, v) for k, v in new_switch_classic().items() if isinstance(v, bool))
-    s = InvestmentsSwing({"rule_preset": "classic", name: not value})
+    # off both its classic value (0.0) and its playbook default (0.02)
+    s = InvestmentsSwing({"rule_preset": "classic", "max_entry_pct": 0.03})
+    assert s.params["max_entry_pct"] == 0.03
     assert s._engine == "playbook"
 
 
@@ -146,3 +165,21 @@ def test_ten_tuned_parameters():
         "min_rs_rank", "base_bars", "vol_mult", "max_extension", "range_bars",
         "min_correction", "min_rr", "max_hold_bars", "max_entry_pct", "min_close_location",
     }  # fmt: skip
+
+
+def test_a_tuner_filled_set_with_rule_preset_classic_runs_classic():
+    """Tuners fill every name with its spec default (``fix_params``); a value
+    at the playbook default counts as unset under ``classic``."""
+    filled = {name: spec.default for name, spec in _spec().items()}
+    filled.update(rule_preset="classic", min_rs_rank=50.0)
+    s = InvestmentsSwing(filled)
+    assert s._engine == "classic"
+    assert s.params["min_rs_rank"] == 50.0
+    for k, v in classic_values().items():
+        assert s.params[k] == v, k
+
+
+def test_under_classic_a_value_at_the_playbook_default_takes_the_classic_value():
+    name, value = next((k, v) for k, v in new_switch_classic().items() if isinstance(v, bool))
+    s = InvestmentsSwing({"rule_preset": "classic", name: _spec()[name].default})
+    assert s.params[name] == value

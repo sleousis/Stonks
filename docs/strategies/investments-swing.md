@@ -18,7 +18,10 @@ The strategy turns the testable rules of the owner's trading playbook (`INVESTME
 | `playbook` (default) | Every rule the playbook makes a rule is on. Supplementary material from other authors is built but off. |
 | `classic` | Every rule added by the full playbook extension is off. The strategy behaves exactly as it did before (three setups, close-based stop, market orders). |
 
-Any parameter you set by hand wins over the preset. So `{"rule_preset": "classic", "late_volume": true}` is classic plus late volume confirmation.
+A value you set by hand wins over the preset, with one exception. Tuners and forms fill every parameter with its spec default, so a value equal to the spec default counts as unset and takes the preset's value. In practice:
+
+- Under `classic`, a new parameter at its playbook default takes its classic value. To combine classic with one playbook rule, use `playbook` and switch the others off, or give a value that differs from both (for example `max_entry_pct` 0.03).
+- The spec keeps the old defaults of `setups`, `require_rs_high` and `band_tolerance`. The `playbook` preset sets them to the playbook values, so under `playbook` the RS line high gate cannot be turned back on (use `classic` for it).
 
 ### Two engines
 
@@ -35,7 +38,7 @@ Registered strategies, lab runs, manifests and model versions store the complete
 | Exactly the 41 parameters that existed before the extension | `classic`. Old runs, `lab verify` and old model versions keep their meaning. |
 | Anything else (a partial set, a console override) | `playbook`, with the playbook defaults for what it leaves out |
 
-To keep the old behaviour in a new or partial set, add `"rule_preset": "classic"`.
+To keep the old behaviour in a new or partial set, add `"rule_preset": "classic"`. A lab run that pins an old stored set as fixed parameters re-tunes it: add `"rule_preset": "classic"` there too, because the tuner fills `rule_preset` with its default.
 
 ## How a decision works
 
@@ -156,7 +159,7 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 
 | Name | Playbook default | Classic | Tuned | What it does |
 |---|---|---|---|---|
-| `setups` | `breakout,range_breakout,oversold_rebound,pivot_retest,daily_flag` | `breakout,range_breakout,oversold_rebound` |  | Comma list of the setups to run (docs/strategies/investments-swing.md). |
+| `setups` | `breakout,range_breakout,oversold_rebound,pivot_retest,daily_flag` | `breakout,range_breakout,oversold_rebound` |  | Comma list of the setups to run; the playbook preset adds pivot_retest and daily_flag (docs/strategies/investments-swing.md). |
 | `universe` | `""` | same |  | Comma-separated tickers ranked together; empty = the lake's. |
 | `index_ticker` | `SPY.US` | same |  | Index for the RS line and the market regime; empty disables both. |
 | `vix_ticker` | `VIX.INDX` | same |  | Volatility index that halves risk above vix_stress; empty disables it. |
@@ -171,14 +174,14 @@ Every parameter, its playbook default and its classic value. "same" means the cl
 | `vol_mult` | `1.5` | same | yes | Signal volume over its recent mean. |
 | `vol_window` | `20` | same |  | Sessions in the volume mean. |
 | `max_extension` | `0.05` | same | yes | Highest close above the pivot or range top. |
-| `require_rs_high` | `False` | `True` |  | Breakouts need the RS line at its high; off, the high only ranks (R-41-1). |
+| `require_rs_high` | `False` | `True` |  | Breakouts need the RS line at its high; the playbook preset turns it off so the high only ranks (R-41-1). |
 | `range_bars` | `20` | same | yes | Sessions in the range. |
 | `max_range_height` | `0.15` | same |  | Tallest range over its bottom. |
 | `min_touches` | `2` | same |  | Sessions touching each boundary. |
 | `touch_tolerance` | `0.02` | same |  | How near a touch must come. |
 | `stop_atr_mult` | `1.5` | same |  | Range stop in ATRs under the top. |
 | `min_correction` | `0.1` | same | yes | Least drop from the 60 day high. |
-| `band_tolerance` | `0.0` | `0.01` |  | How far over the middle band the rebound gate may close (R-4128-4). |
+| `band_tolerance` | `0.0` | `0.01` |  | How far over the middle band the rebound gate may close; the playbook preset uses 0 (R-4128-4). |
 | `trigger_window` | `3` | same |  | Sessions after the gate bar to trigger. |
 | `stop_lookback` | `5` | same |  | Sessions whose lowest low is the stop. |
 | `min_rr` | `2.0` | same | yes | Least reward over risk to enter. |

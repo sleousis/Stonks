@@ -101,9 +101,9 @@ from stonks.strategies.examples._swing_context import (
 from stonks.strategies.examples._swing_playbook import PlaybookEngine
 from stonks.strategies.examples._swing_presets import (
     RULE_PRESETS,
+    apply_preset,
     migrate_preset,
     new_switch_classic,
-    preset_values,
 )
 
 __all__ = [
@@ -285,14 +285,6 @@ def _lane_params() -> list[ParameterSpec]:
     return [*setup_params(), *context_params()]
 
 
-def _default_setups() -> str:
-    """The setups on by default: every registered setup the playbook makes
-    a rule (design 4.2)."""
-    from stonks.strategies.examples._swing_setups import default_setups
-
-    return default_setups()
-
-
 def _tuned(spec: ParameterSpec) -> ParameterSpec:
     """``spec`` tunable only when it is one of the :data:`_TUNED` names."""
     tunable = spec.name in _TUNED
@@ -464,7 +456,7 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
         # explicit value always wins, and a complete pre-extension set
         # keeps its old meaning (classic)
         preset = migrate_preset(raw)
-        super().__init__({**preset_values(preset), **raw, "rule_preset": preset})
+        super().__init__(apply_preset(raw, preset, self.parameter_spec()))
         self._engine = self._choose_engine()
         if self._engine == "classic":
             self._setups = _parse_setups(str(self.params["setups"]))
@@ -513,9 +505,10 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
             p(
                 "setups",
                 "categorical",
-                _default_setups(),
+                ",".join(BRANCHES),
                 None,
-                "Comma list of the setups to run (docs/strategies/investments-swing.md).",
+                "Comma list of the setups to run; the playbook preset adds pivot_retest and "
+                "daily_flag (docs/strategies/investments-swing.md).",
                 tunable=False,
             ),
             p(
@@ -569,9 +562,10 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
             p(
                 "require_rs_high",
                 "bool",
-                False,
+                True,
                 None,
-                "Breakouts need the RS line at its high; off, the high only ranks (R-41-1).",
+                "Breakouts need the RS line at its high; the playbook preset turns it off "
+                "so the high only ranks (R-41-1).",
             ),
             # range breakout
             p("range_bars", "int", 20, (10, 60), "Sessions in the range."),
@@ -584,9 +578,10 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
             p(
                 "band_tolerance",
                 "float",
-                0.0,
+                0.01,
                 (0.0, 0.05),
-                "How far over the middle band the rebound gate may close (R-4128-4).",
+                "How far over the middle band the rebound gate may close; the playbook "
+                "preset uses 0 (R-4128-4).",
             ),
             p("trigger_window", "int", 3, (1, 10), "Sessions after the gate bar to trigger."),
             p("stop_lookback", "int", 5, (2, 20), "Sessions whose lowest low is the stop."),

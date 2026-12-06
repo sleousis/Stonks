@@ -16,10 +16,11 @@ defaults for what it leaves out.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import cache
 from typing import Any, Literal
 
+from stonks.core.params import ParameterSpec
 from stonks.strategies.base import ASSET_CLASSES_PARAM, SHORT_MODE_PARAM
 
 __all__ = [
@@ -27,9 +28,11 @@ __all__ = [
     "LEGACY_KEYS",
     "RULE_PRESETS",
     "RulePreset",
+    "apply_preset",
     "classic_values",
     "migrate_preset",
     "new_switch_classic",
+    "playbook_values",
     "preset_values",
 ]
 
@@ -64,6 +67,17 @@ CHANGED_DEFAULTS: Mapping[str, Any] = {
 }
 
 
+@cache
+def playbook_values() -> dict[str, Any]:
+    """The ``playbook`` preset: the three legacy parameters whose value the
+    playbook changes. Their spec defaults stay the old values, so a stored
+    or tuner-filled set that holds the old value is read as "unset" and
+    takes these (see :func:`apply_preset`)."""
+    from stonks.strategies.examples._swing_setups import default_setups
+
+    return {"require_rs_high": False, "band_tolerance": 0.0, "setups": default_setups()}
+
+
 def _lane_classic_values() -> dict[str, Any]:
     """The classic values the SETUPS and CONTEXT lanes declare."""
     from stonks.strategies.examples._swing_context import context_classic_values
@@ -91,10 +105,30 @@ def new_switch_classic() -> dict[str, Any]:
 def preset_values(preset: str) -> dict[str, Any]:
     """The parameter values a preset sets (explicit values win over them)."""
     if preset == "playbook":
-        return {}
+        return dict(playbook_values())
     if preset == "classic":
         return dict(classic_values())
     raise ValueError(f"rule_preset must be one of {RULE_PRESETS}, got {preset!r}")
+
+
+def apply_preset(
+    raw: Mapping[str, Any], preset: str, spec: Sequence[ParameterSpec]
+) -> dict[str, Any]:
+    """``raw`` with ``preset`` applied: the preset's value for every name
+    ``raw`` leaves out *or* holds at its spec default.
+
+    A value at the spec default counts as unset because tuners and forms
+    fill every name with its spec default (``fix_params``): a lab run that
+    pins only ``rule_preset=classic`` must still run classic. A value off
+    the spec default is an explicit choice and wins over the preset."""
+    values = preset_values(preset)
+    defaults = {s.name: s.default for s in spec}
+    out = dict(raw)
+    for name, value in values.items():
+        if name not in out or (name in defaults and out[name] == defaults[name]):
+            out[name] = value
+    out["rule_preset"] = preset
+    return out
 
 
 def migrate_preset(raw: Mapping[str, Any]) -> str:
