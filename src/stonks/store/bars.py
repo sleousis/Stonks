@@ -326,6 +326,11 @@ class ParquetBarStore(BarStore):
         #: series' writer lock) and when the call ends. The lake keeps its
         #: ``bar_series`` index current with it (see ``store/bar_series.py``).
         self.listener: BarWriteListener | None = None
+        #: Per interval directory, ``{casefolded name: stored name}`` of its
+        #: series, listed at most once per store and kept current by the
+        #: writes (``_check_case``). Only case-sensitive file systems need it.
+        self._series_names: dict[Path, dict[str, str]] = {}
+        self._case_insensitive: bool | None = None
         con.execute("SET TimeZone = 'UTC'")
 
     # ---- layout ------------------------------------------------------------
@@ -771,20 +776,54 @@ class ParquetBarStore(BarStore):
                 delay = min(delay * 2, 0.1)
 
     def _check_case(self, interval: str, ticker: str) -> None:
+        """Refuse a ticker that differs only by case from a stored series:
+        case-insensitive file systems cannot keep both.
+
+        Never lists the interval directory per write (P49): it holds one
+        directory per series (327,000 on the owner's lake, and one cold
+        listing took 474 s on a busy disk). An existing series is checked
+        by its own path. A new one needs no listing where the file system
+        ignores case (the path check already saw any other spelling);
+        elsewhere the names are listed once per store and kept current."""
         series = self.series_dir(interval, ticker)
         parent = series.parent
+        exists = series.is_dir()
+        if exists and os.name == "nt":
+            # realpath returns the spelling stored on disk
+            stored = os.path.basename(os.path.realpath(series))
+            if stored != series.name:
+                self._refuse_case(ticker, stored)
+            return
+        insensitive = self._ignores_case()
+        if exists and not insensitive:
+            return
+        if not exists and insensitive:
+            return
         if not parent.is_dir():
             return
-        names = os.listdir(parent)
-        if series.name in names:
-            return
-        folded = series.name.casefold()
-        clash = next((n for n in names if n.casefold() == folded), None)
-        if clash is not None:
-            raise ValueError(
-                f"ticker {ticker!r} differs only by case from the stored series {clash!r}; "
-                "the Parquet bar store cannot keep both on case-insensitive file systems"
-            )
+        names = self._series_names.get(parent)
+        if names is None:
+            names = {n.casefold(): n for n in os.listdir(parent)}
+            self._series_names[parent] = names
+        stored = names.get(series.name.casefold())
+        if stored is not None and stored != series.name:
+            self._refuse_case(ticker, stored)
+        names[series.name.casefold()] = series.name
+
+    def _ignores_case(self) -> bool:
+        """Whether the store's file system treats names case-insensitively
+        (probed once on the store's own root)."""
+        if self._case_insensitive is None:
+            flipped = self.root.parent / self.root.name.swapcase()
+            self._case_insensitive = flipped.name != self.root.name and flipped.is_dir()
+        return self._case_insensitive
+
+    @staticmethod
+    def _refuse_case(ticker: str, stored: str) -> None:
+        raise ValueError(
+            f"ticker {ticker!r} differs only by case from the stored series {stored!r}; "
+            "the Parquet bar store cannot keep both on case-insensitive file systems"
+        )
 
     @contextmanager
     def _series_lock(self, interval: str, ticker: str, *, required: bool) -> Iterator[None]:

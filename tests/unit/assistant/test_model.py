@@ -246,3 +246,42 @@ def test_fake_model_replays_its_script():
 def test_fake_model_error():
     with pytest.raises(ModelError):
         _collect(FakeChatModel([Script(error="boom")]))
+
+
+# ---- ping: is the model endpoint up (the health report, P49) -------------------
+
+
+def test_ping_asks_the_models_route_with_the_key():
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, json={"data": [{"id": "qwen"}]})
+
+    anyio.run(_model(handler).ping)
+    assert str(seen[0].url) == "http://llm.local/v1/models"
+    assert seen[0].method == "GET"
+    assert seen[0].headers["authorization"] == f"Bearer {KEY}"
+
+
+def test_ping_of_an_unreachable_endpoint_is_a_model_error():
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("refused")
+
+    with pytest.raises(ModelError, match="not reachable"):
+        anyio.run(_model(handler).ping)
+
+
+def test_ping_http_errors_are_redacted():
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(503, text=f"loading {KEY}")
+
+    with pytest.raises(ModelError, match="HTTP 503") as info:
+        anyio.run(_model(handler).ping)
+    assert KEY not in str(info.value)
+
+
+def test_fake_model_ping():
+    anyio.run(FakeChatModel().ping)
+    with pytest.raises(ModelError, match="down"):
+        anyio.run(FakeChatModel(offline="down").ping)

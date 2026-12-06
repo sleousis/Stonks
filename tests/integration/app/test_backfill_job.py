@@ -346,3 +346,100 @@ def test_api_start_when_off_is_a_conflict(settings):
         status = tc.get("/api/ingest/backfill/status", headers=_headers())
         assert status.status_code == 200
         assert status.json()["state"] == "off"
+
+
+# ---- P49: startup and the status never stall on the state database -----------------------
+
+
+def _block(monkeypatch, name: str) -> tuple[threading.Event, threading.Event]:
+    """Make ``BackfillState.<name>`` wait until the test opens the gate."""
+    entered, gate = threading.Event(), threading.Event()
+    real = getattr(BackfillState, name)
+
+    def blocked(self, *args, **kwargs):
+        entered.set()
+        gate.wait(WAIT)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(BackfillState, name, blocked)
+    return entered, gate
+
+
+def test_startup_serves_while_the_backfill_state_reads_are_blocked(paid, monkeypatch):
+    import time
+
+    paid.ingest.backfill.auto_start = True
+    paid.api.allowed_hosts = ["testserver"]
+    _, summary_gate = _block(monkeypatch, "summary")
+    recovering, recover_gate = _block(monkeypatch, "recover_crashed")
+    svc = Services.create(AppContext(paid))
+    svc.backfill.use_source(FakeVendor)
+    app = create_app(paid, services=svc)
+    started = time.monotonic()
+    try:
+        with TestClient(app, client=LOOPBACK) as tc:
+            # the lifespan finished while both reads were still blocked
+            assert not summary_gate.is_set() and not recover_gate.is_set()
+            assert time.monotonic() - started < WAIT / 2
+            # crash recovery runs on the backfill's own thread
+            assert recovering.wait(WAIT)
+            assert tc.get("/api/health").status_code == 200
+            for _ in range(5):
+                asked = time.monotonic()
+                resp = tc.get("/api/ingest/backfill/status", headers=_headers())
+                assert time.monotonic() - asked < 10
+                assert resp.status_code == 200, resp.text
+            body = resp.json()
+            assert body["state"] == "running"
+            assert body["summary_age_seconds"] is None
+            assert "being refreshed" in body["note"]
+            refreshers = [
+                t for t in threading.enumerate() if t.name.startswith("stonks-refresh-backfill")
+            ]
+            assert len(refreshers) == 1  # one refresh, however many polls
+            summary_gate.set()
+            recover_gate.set()
+            deadline = time.monotonic() + WAIT
+            while time.monotonic() < deadline:
+                body = tc.get("/api/ingest/backfill/status", headers=_headers()).json()
+                if body["note"] is None:
+                    break
+            assert body["note"] is None
+            assert body["summary_age_seconds"] is not None
+            assert {p["phase"] for p in body["phases"]}
+    finally:
+        summary_gate.set()
+        recover_gate.set()
+
+
+def test_status_serves_the_last_known_summary_when_a_read_is_slow(paid, monkeypatch):
+    svc = _services(paid, FakeVendor())
+    try:
+        first = svc.backfill.status()
+        assert first.note is None and first.phases
+        _, gate = _block(monkeypatch, "summary")
+        view = svc.backfill.status()
+        assert view.phases == first.phases
+        assert view.summary_age_seconds is not None
+        assert "being refreshed" in (view.note or "")
+        gate.set()
+    finally:
+        svc.shutdown()
+
+
+def test_status_says_when_a_refresh_failed_and_old_counts_are_shown(paid, monkeypatch):
+    svc = _services(paid, FakeVendor())
+    try:
+        first = svc.backfill.status()
+        assert first.note is None and first.phases
+
+        def broken(self):
+            raise RuntimeError("database is locked")
+
+        monkeypatch.setattr(BackfillState, "summary", broken)
+        view = svc.backfill.status()
+        assert view.phases == first.phases
+        assert view.note is not None
+        assert "could not be refreshed" in view.note and "database is locked" in view.note
+    finally:
+        svc.shutdown()

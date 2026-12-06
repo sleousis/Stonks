@@ -73,7 +73,7 @@ def state(tmp_path: Path) -> Iterator[SqliteState]:
 
 
 # Test-run switches, not app settings: they must survive the isolation.
-_TEST_SWITCHES = frozenset({"STONKS_UPDATE_GOLDEN", "STONKS_RUN_LIVE_TESTS"})
+_TEST_SWITCHES = frozenset({"STONKS_UPDATE_GOLDEN", "STONKS_RUN_LIVE_TESTS", "STONKS_UX_SHOTS"})
 
 
 def _is_isolated_var(name: str) -> bool:

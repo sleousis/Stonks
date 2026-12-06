@@ -486,7 +486,7 @@ Waves: 19.1, 19.4, 19.6 and 19.7 first (done), then 19.2 and 19.8, then 19.3, 19
 
 ## Phase 20: Complete product
 
-Decided with the owner on 2026-09-27. Stonks stays private: the owner plus invited traders, no billing or public sign-up. Research data comes from EODHD All-in-one, live prices from Interactive Brokers.
+Decided with the owner on 2026-09-27, corrected on 2026-12-06: anyone who reaches Stonks can register an account, and an admin can still create accounts. There is no billing. Open sign-up is specified in [the requirements](requirements/acct.md) (section REG). Research data comes from EODHD All-in-one, live prices from Interactive Brokers.
 
 **Status:** the backend of 20.1 to 20.5 is done: services, API, CLI and MCP, with minimal console services. The console screens come next, after the usability pass. 20.6 is planned.
 

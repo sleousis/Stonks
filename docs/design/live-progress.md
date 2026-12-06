@@ -242,7 +242,7 @@ The live channel stays SSE with the existing 1 s poll fallback in `JobsService`.
 
 | Who or where | What changes |
 |---|---|
-| Trader on desktop, lab page | Full component open under the run form, tree expanded to the active path, trials table below it. |
+| Trader on desktop, lab page | Full component under the run form, active path only ("Show all steps" closed), trials table below it. |
 | Trader on a phone | Bar, percent, ETA and the active path lines. The full tree sits behind "Show all steps". Trials table becomes cards. |
 | Admin on the Jobs page | Sees every user's jobs; others see their own. Cancel on ops kinds needs admin (unchanged rule). |
 | Viewer role | Sees progress; no Cancel. |
@@ -379,7 +379,9 @@ Delivers: the component per sections 6, 7 and 9; `JobHandle` gains `tree`, `step
 - Integration: a lab run on `FakeDataSource` with 4 trials and 2 survival tests produces the stage tree, a moving fraction, `lab_runs.job_id`, and live trials from the new route; SSE carries the tree; a cancelled run freezes as `cancelled`.
 - Console: component states from section 7 in specs; e2e on the seeded stack (`tests/e2e/stack.py`) following a lab run to completion.
 
-## 11. Open Questions
+## 11. Decisions
 
-- Should the shell show a running-jobs link (for example in the account menu) that opens the Jobs page, or is the Jobs page in Operations enough?
-- Should the lab page keep the full tree open by default on desktop, or show only the active path like every other page?
+The owner answered the two open questions of the first draft.
+
+- **The shell shows running jobs: yes.** The top bar (desktop and phone) carries a running-jobs indicator, hidden while nothing runs. It shows the count and opens, on hover or a click or tap, a short list: the job's kind, its step line, percent and time left. A row opens the job's page: `/lab?job={id}` for lab runs, backtests, sweeps and signal checks, `/ops/jobs?job={id}` (the row opens in place) for everything else, and "All jobs" opens the Jobs page. One quiet poll feeds it (`core/jobs/running-jobs.service.ts`): every 5 s while a job runs, every 20 s otherwise, paused while the tab is hidden, each read cut off after 8 s, no error toasts, hidden after three failed reads in a row. The API scopes the list, so a viewer sees only their own jobs. A polite live region says when a job starts or ends, never the percent.
+- **The lab page keeps the full tree closed: no.** The lab page shows only the active path like every other page. "Show all steps" starts closed everywhere; only a failed job opens its tree, at the failed step.
