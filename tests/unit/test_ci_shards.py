@@ -182,3 +182,11 @@ def test_shard_reads_the_durations_file_under_root(tmp_path):
         '{"tests/test_slow.py": 90.0, "tests/test_a.py": 40.0, "tests/test_b.py": 40.0}'
     )
     assert ci_shards.shard(root / "tests", root, 1, 2) == ["tests/test_slow.py"]
+
+
+def test_the_committed_durations_file_is_valid():
+    data = ci_shards.load_durations(ROOT)
+    assert data, "tools/test_durations.json is missing or empty"
+    assert all(k.startswith("tests/") and k.endswith(".py") for k in data)
+    assert all(isinstance(v, float | int) and v >= 0 for v in data.values())
+    assert list(data) == sorted(data)
