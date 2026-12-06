@@ -16,13 +16,17 @@ beforeAll(() => {
   };
 });
 
+// A stubbed global, restored after each test: a leaked matchMedia changes
+// motion and layout checks in specs that run later in the same worker.
+afterEach(() => vi.unstubAllGlobals());
+
 function setPhone(phone: boolean): void {
-  window.matchMedia = ((q: string) => ({
+  vi.stubGlobal('matchMedia', (q: string) => ({
     matches: phone && q.includes('max-width'),
     media: q,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
-  })) as unknown as typeof window.matchMedia;
+  }));
 }
 
 describe('AttachMenu', () => {
