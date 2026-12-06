@@ -98,7 +98,7 @@ import {
                   title(a)
                 }}</span>
                 <span class="rule">
-                  @if (a.name || a.target_kind === 'watchlist') {
+                  @if (a.name) {
                     {{ target(a) }}:
                   }
                   {{ condition(a) }}
@@ -111,7 +111,7 @@ import {
                   f.text
                 }}</time><span class="visually-hidden">{{ f.label }}</span>
               } @else {
-                <span class="muted">Never</span>
+                <span class="muted words">Never</span>
               }
             </ng-template>
             <ng-template appCell="enabled" [appCellOf]="alerts.value()" let-a>
@@ -135,17 +135,19 @@ import {
                     type="button"
                     class="btn"
                     [disabled]="!canManage()"
+                    [attr.aria-label]="'Change ' + title(a)"
                     (click)="editing.set(a)"
                   >
-                    Change<span class="visually-hidden">: {{ title(a) }}</span>
+                    Change
                   </button>
                   <button
                     type="button"
                     class="btn btn-danger"
                     [disabled]="busy() === a.id || !canManage()"
+                    [attr.aria-label]="'Delete ' + title(a)"
                     (click)="remove(a)"
                   >
-                    Delete<span class="visually-hidden">: {{ title(a) }}</span>
+                    Delete
                   </button>
                 </div>
               </div>
@@ -198,6 +200,10 @@ import {
       font-size: var(--text-sm);
       color: var(--ink-2);
       overflow-wrap: anywhere;
+    }
+    /* Words in a figure column stay in the body face. */
+    .words {
+      font-family: var(--font-sans);
     }
     .switch {
       display: inline-flex;
@@ -301,38 +307,36 @@ export class PriceAlertsPage {
     },
   ]);
 
-  /** What the row's detail adds: the rule in full and its history. */
+  /**
+   * What the row's detail adds: the rule in full, its history and the last
+   * price per ticker. One untitled group: the shared group headings are h4,
+   * which would skip a level under this page's h2.
+   */
   protected detailGroups(a: PriceAlertView): DetailGroup[] {
     const seen = Object.entries(a.last_seen ?? {}) as [
       string,
       { price?: number; observed_at?: string },
     ][];
-    const prices = seen.map(([ticker, s]) => ({
-      label: ticker,
-      text: `${formatNumber(s.price ?? null, { digits: 2, fixed: true })} on ${formatDate(s.observed_at ?? null)}`,
-      figure: true,
-    }));
     return [
       {
-        title: 'Rule',
+        title: 'More',
         items: [
           { label: 'Watches', text: this.target(a) },
           { label: 'Fires when', text: this.condition(a) },
           { label: 'Made', text: formatDate(a.created_at), figure: true },
-        ],
-      },
-      {
-        title: 'Fired',
-        items: [
-          { label: 'Times', text: formatNumber(a.times_fired ?? 0), figure: true },
+          { label: 'Times fired', text: formatNumber(a.times_fired ?? 0), figure: true },
           {
-            label: 'Last',
+            label: 'Last fired',
             text: a.last_fired_at ? formatAgoFull(a.last_fired_at).full : 'Never',
             figure: !!a.last_fired_at,
           },
+          ...seen.map(([ticker, s]) => ({
+            label: `Last price of ${ticker}`,
+            text: `${formatNumber(s.price ?? null, { digits: 2, fixed: true })} on ${formatDate(s.observed_at ?? null)}`,
+            figure: true,
+          })),
         ],
       },
-      ...(prices.length ? [{ title: 'Last price checked', items: prices }] : []),
     ];
   }
 

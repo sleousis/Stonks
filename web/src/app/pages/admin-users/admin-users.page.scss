@@ -180,3 +180,8 @@ tr:hover .avatar {
     font-weight: var(--weight-semibold);
   }
 }
+
+// Words in a figure column stay in the body face.
+.words {
+  font-family: var(--font-sans);
+}

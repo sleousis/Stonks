@@ -196,20 +196,18 @@ export class AdminUsersPage {
     },
   ];
 
-  /** The account facts the row's detail adds. */
+  /**
+   * The account facts the row's detail adds. One untitled group: the shared
+   * group headings are h4, which would skip a level under this page's h2.
+   */
   protected detailGroups(u: UserView): DetailGroup[] {
     return [
       {
-        title: 'Account',
+        title: 'More',
         items: [
           { label: 'Email', text: u.email ?? 'No email' },
           { label: 'Joined', text: formatDate(u.created_at), figure: true },
           { label: 'Made by', text: u.origin === 'self' ? 'Signed up' : 'An admin' },
-        ],
-      },
-      {
-        title: 'Sign-in',
-        items: [
           {
             label: 'Last sign-in',
             text: u.last_login_at ? formatAgoFull(u.last_login_at).full : 'Never',

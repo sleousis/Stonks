@@ -163,7 +163,7 @@ describe('PriceAlertsPage', () => {
     const [first, second] = rows(el);
     expect(first.textContent).toContain('250');
     expect(first.textContent).toContain('200.00');
-    expect(first.textContent).toContain('+25.0%');
+    expect(first.textContent).toContain('+25.00%');
     expect(first.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04T22:00:00.000Z');
     expect(second.textContent).toContain('8% in 5 days');
     expect(second.textContent).toContain('Never');

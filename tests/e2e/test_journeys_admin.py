@@ -139,7 +139,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
 
     # Disable: they are signed out, and cannot sign in.
     page = admin.go("/admin/users")
-    expect(_row(admin, email)).to_contain_text("Active")
+    # Active needs no pill (and shows once above the table when everyone is).
+    expect(_row(admin, email)).not_to_contain_text("No authenticator")
     _person_action(admin, name, "Disable")
     dialog = page.get_by_role("dialog", name=f"Disable {name}?")
     expect(dialog).to_contain_text("pauses")
@@ -159,7 +160,9 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     # Enable again.
     _person_action(admin, name, "Enable")
     page.get_by_role("dialog", name=f"Enable {name}?").get_by_role("button", name="Enable").click()
-    answer_step_up_if_asked(admin, stack.admin, _row(admin, email).get_by_text("Active"))
+    answer_step_up_if_asked(
+        admin, stack.admin, page.locator(".toast", has_text=f"{name} is enabled")
+    )
 
     # Reset the password and the authenticator app: they set up a new app
     # with the new password at their next sign-in.
