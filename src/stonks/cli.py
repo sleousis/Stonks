@@ -1491,7 +1491,7 @@ def users_list() -> None:
     )
     people = _users_call(lambda: svc.list_users(cli))
     table = Table(title="Users")
-    for col in ("id", "email", "name", "role", "status", "2FA"):
+    for col in ("id", "email", "name", "role", "status", "2FA", "real money"):
         table.add_column(col)
     for info in people:
         u = info.user
@@ -1502,8 +1502,42 @@ def users_list() -> None:
             u.role.value,
             u.status,
             "yes" if info.mfa_enrolled else "no",
+            "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+
+
+@users_app.command("real-money")
+def users_real_money(
+    email: str = typer.Option(..., "--email", help="the person's sign-in email"),
+    grant: bool = typer.Option(
+        ..., "--grant/--revoke", help="allow real money for this person, or take it back"
+    ),
+    reason: str = typer.Option(..., "--reason", help="why (kept in the audit log)"),
+) -> None:
+    """Allow or take back real money for one person (REQ-ACCT-REG-20). The
+    person still needs a confirmed email, an authenticator and the accepted
+    terms. Taking it back pauses their approve and auto follows."""
+    from stonks.accounts import NotFound, UserRepository
+    from stonks.accounts.real_money import real_money_status, set_real_money_grant
+    from stonks.accounts.users import normalize_email
+    from stonks.app.errors import NotFoundError
+
+    settings = _settings()
+
+    def run() -> Any:
+        with SqliteState(settings.state.path) as state:
+            try:
+                user = UserRepository(state).get_by_email(normalize_email(email))
+            except NotFound:
+                raise NotFoundError("no user with that email") from None
+            set_real_money_grant(state, user.id, grant, actor="service:cli", reason=reason)
+            return real_money_status(state, user.id, settings.accounts.signup.versions)
+
+    status = _users_call(run)
+    console.print(f"real money {'allowed' if status.granted else 'not allowed'} for {email}")
+    for blocker in status.blockers:
+        console.print(f"  still missing: {blocker}")
 
 
 def _signup_service(settings: Settings) -> Any:

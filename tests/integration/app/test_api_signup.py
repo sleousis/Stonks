@@ -243,8 +243,8 @@ def test_my_quotas_and_deletion_check(client, settings):
     add_user(settings.state.path, "q@example.com", Role.TRADER)
     _sign_in(client, "q@example.com")
     quotas = {q["kind"]: q for q in client.get("/api/account/quotas").json()}
-    assert quotas["lab_jobs_per_day"]["limit"] == 20
-    assert quotas["lab_jobs_per_day"]["resets_at"] is not None
+    # Owner S6: no per-person quotas by default.
+    assert quotas["lab_jobs_per_day"]["limit"] is None
     check = client.get("/api/account/deletion").json()
     assert check == {"portfolios": [], "last_admin": False}
 
@@ -262,3 +262,46 @@ def test_a_quota_answers_429_with_its_use(client, settings):
     (err,) = resp.json()["errors"]
     assert (err["field"], err["used"], err["limit"]) == ("price_alerts_active", 0, 0)
     assert "Retry-After" not in resp.headers  # a standing limit, no reset time
+
+
+# ---- real money (REQ-ACCT-REG-5, REQ-ACCT-REG-20) ---------------------------------------
+
+
+def test_a_new_account_trades_paper_and_waits_for_an_admin_for_real_money(client, settings, mailer):
+    client.post("/api/auth/signup", json=_body("fam@example.com"))
+    client.post("/api/auth/signup/verify", json={"token": mailer.last("verify").token()})
+    csrf = _sign_in(client, "fam@example.com")
+    assert client.get("/api/auth/me").json()["role"] == "trader"
+    made = client.post("/api/portfolios", json={"name": "Practice"}, headers=csrf)
+    assert made.status_code == 201, made.text
+    mine = client.get("/api/auth/me/real-money").json()
+    assert mine["unlocked"] is False and mine["granted"] is False
+    assert mine["blockers"] == ["ask an admin to allow real money for your account"]
+    user_id = mine["user_id"]
+    refused = client.put(
+        f"/api/auth/users/{user_id}/real-money",
+        json={"granted": True, "reason": "please"},
+        headers=csrf,
+    )
+    assert refused.status_code == 403
+    client.post("/api/auth/logout", headers=csrf)
+
+    add_user(settings.state.path, "boss@example.com", Role.ADMIN)
+    boss = _sign_in(client, "boss@example.com")
+    short = client.put(
+        f"/api/auth/users/{user_id}/real-money",
+        json={"granted": True, "reason": "ok"},
+        headers=boss,
+    )
+    assert short.status_code == 422
+    done = client.put(
+        f"/api/auth/users/{user_id}/real-money",
+        json={"granted": True, "reason": "my daughter, checked"},
+        headers=boss,
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["unlocked"] is True and done.json()["blockers"] == []
+    row = [u for u in client.get("/api/auth/users").json()["items"] if u["id"] == user_id]
+    assert row[0]["real_money_granted"] is True
+    seen = client.get(f"/api/auth/users/{user_id}/real-money").json()
+    assert seen["granted_by"] is not None

@@ -113,7 +113,7 @@ def _actions(db):
 def test_open_sign_up_sends_a_link_and_sign_in_waits_for_it(svc, db, auth, mailer):
     assert _sign_up(svc) == "check_email"
     (user,) = _users(db)
-    assert user["role"] == "viewer" and user["approval"] is None
+    assert user["role"] == "trader" and user["approval"] is None  # Owner S1
     assert user["email_verified_at"] is None
     sent = mailer.last("verify")
     assert sent.to == EMAIL and sent.email.subject == "Confirm your Stonks email"
@@ -221,6 +221,7 @@ def test_consent_is_required(svc, field):
 
 
 def test_disposable_and_blocked_domains_are_refused(svc, cfg):
+    cfg.disposable_email = "block"  # off by default (Owner S7)
     with pytest.raises(FieldError) as exc:
         _sign_up(svc, email="x@mailinator.com")
     assert exc.value.code == "email_domain_blocked"

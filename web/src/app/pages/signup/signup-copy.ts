@@ -13,7 +13,7 @@ export const COPY = {
   L4: 'New here? Create an account',
   L5: 'Forgot your password?',
   F1: 'Create your Stonks account',
-  F2: 'You start with paper money. Live trading needs the Trader role, a broker and every live check.',
+  F2: 'You start with paper money, the lab and screens. Real money needs an admin to allow it, a broker and every live check.',
   F3: { label: 'Email', help: 'We send a link to confirm it.' },
   F4: { label: 'Name', help: 'Shown to admins and in your portfolios.' },
   F5: { label: 'Password', help: 'At least 12 characters. A short sentence works well.' },
@@ -65,7 +65,7 @@ export const COPY = {
     help: "We'll ask for a code from your authenticator app. The file is ready for 7 days.",
   },
   P2: { title: 'Delete your account?', action: 'Delete account' },
-  P3: "This deletes your email, name, password, paper portfolios, follows, alerts, watchlists and broker connections. It can't be undone. Kept without your name: orders of live portfolios and the security log. Download your data first. Type DELETE to confirm.",
+  P3: "This deletes your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm.",
   P4: 'Your account is deleted.',
   A1: {
     view: 'New sign-ups',

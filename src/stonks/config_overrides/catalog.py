@@ -160,7 +160,8 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         "accounts",
         "Sign-up",
         "open: anyone may create an account. approval: an admin approves each one. "
-        "closed: only admins create accounts.",
+        "closed: only admins create accounts. Empty: open when HTTPS and email work, "
+        "approval otherwise. Open without both works as approval.",
     ),
     EditableSetting(
         f"{_SIGNUP}.default_role",
@@ -187,25 +188,31 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         f"{_SIGNUP}.max_new_accounts_per_day",
         "accounts",
         "New accounts a day",
-        "Past this, new accounts wait for an admin and admins get one alert.",
+        "Past this, new accounts wait for an admin and admins get one alert. Empty means no limit.",
     ),
     EditableSetting(
-        f"{_SIGNUP}.per_ip_per_hour", "accounts", "Sign-ups per address an hour", "From one IP."
+        f"{_SIGNUP}.per_ip_per_hour",
+        "accounts",
+        "Sign-ups per address an hour",
+        "From one IP. Empty means no limit.",
     ),
     EditableSetting(
-        f"{_SIGNUP}.per_ip_per_day", "accounts", "Sign-ups per address a day", "From one IP."
+        f"{_SIGNUP}.per_ip_per_day",
+        "accounts",
+        "Sign-ups per address a day",
+        "From one IP. Empty means no limit.",
     ),
     EditableSetting(
         f"{_SIGNUP}.emails_per_address_per_hour",
         "accounts",
         "Account emails an hour",
-        "Confirm, reset and already-registered emails to one address.",
+        "Confirm, reset and already-registered emails to one address. Empty means no limit.",
     ),
     EditableSetting(
         f"{_SIGNUP}.emails_per_address_per_day",
         "accounts",
         "Account emails a day",
-        "Confirm, reset and already-registered emails to one address.",
+        "Confirm, reset and already-registered emails to one address. Empty means no limit.",
     ),
     EditableSetting(
         f"{_SIGNUP}.verify_link_hours", "accounts", "Confirm link lifetime", "In hours."

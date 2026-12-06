@@ -67,6 +67,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/login` | Login | none | [LoginRequest](#loginrequest) | [LoginView](#loginview) |
 | POST | `/api/auth/logout` | Logout | none |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
+| GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
@@ -92,6 +93,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/users/{user_id}/password` | Reset User Password | `users.manage` | [PasswordResetRequest](#passwordresetrequest) |  |
 | GET | `/api/auth/users/{user_id}/quotas` | Get User Quotas | `users.read` |  | [QuotaOverridesView](#quotaoverridesview) |
 | PATCH | `/api/auth/users/{user_id}/quotas` | Set User Quotas | `users.manage` | [QuotaOverridesView](#quotaoverridesview) | [QuotaOverridesView](#quotaoverridesview) |
+| GET | `/api/auth/users/{user_id}/real-money` | Get User Real Money | `users.read` |  | [RealMoneyView](#realmoneyview) |
+| PUT | `/api/auth/users/{user_id}/real-money` | Set User Real Money | `users.manage` | [RealMoneyGrantRequest](#realmoneygrantrequest) | [RealMoneyView](#realmoneyview) |
 
 ## backups endpoints
 
@@ -2013,6 +2016,7 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 | `bulk_days` | integer | no |  |
 | `clipped_start` | date \| null | no |  |
 | `end` | date | yes |  |
+| `estimated_calls` | integer | no |  |
 | `failed` | list[string] | no |  |
 | `gaps` | integer | no |  |
 | `interval` | string | yes |  |
@@ -5565,6 +5569,26 @@ Per-person quota overrides. A kind left out uses the default; null means no limi
 | `resets_at` | string \| null | yes |  |
 | `used` | integer | yes |  |
 
+### RealMoneyGrantRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `granted` | boolean | yes |  |
+| `reason` | string | yes |  |
+
+### RealMoneyView
+
+Where one person stands on the way to real money.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blockers` | list[string] | no |  |
+| `granted` | boolean | yes |  |
+| `granted_at` | string \| null | no |  |
+| `granted_by` | string \| null | no |  |
+| `unlocked` | boolean | yes |  |
+| `user_id` | string | yes |  |
+
 ### RebalancePlanView
 
 | Field | Type | Required | Description |
@@ -7607,6 +7631,7 @@ Identity and status only. Admins never see holdings here.
 | `last_login_at` | string \| null | yes |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `origin` | "admin" \| "self" | no |  |
+| `real_money_granted` | boolean | no |  |
 | `role` | [Role](#role) | yes |  |
 | `status` | "active" \| "disabled" | yes |  |
 

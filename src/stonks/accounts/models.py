@@ -119,10 +119,17 @@ class User:
     approved_by: str | None = None
     approved_at: str | None = None
     deleted_at: str | None = None
+    #: When an admin allowed real money for this person (REQ-ACCT-REG-20,
+    #: ``accounts/real_money.py``); admins hold it by their role.
+    real_money_granted_at: str | None = None
 
     @property
     def deleted(self) -> bool:
         return self.deleted_at is not None
+
+    @property
+    def real_money_granted(self) -> bool:
+        return self.role is Role.ADMIN or self.real_money_granted_at is not None
 
     @classmethod
     def from_row(cls, row: Any) -> User:
@@ -136,6 +143,7 @@ class User:
                 "approved_by",
                 "approved_at",
                 "deleted_at",
+                "real_money_granted_at",
             )
             if name in keys
         }

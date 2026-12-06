@@ -542,6 +542,32 @@ describe('SystemSettings', () => {
       expect(el.querySelector('.email-warning')).toBeNull();
     });
 
+    it('says which mode is in force when the setting is unset (Owner S5)', async () => {
+      TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(SystemSettings);
+      el = fixture.nativeElement;
+      fixture.detectChanges();
+      (await nextRequest(http, '/api/settings/system')).flush({
+        items: [{ ...MODE, value: null, default: null }, LAB],
+      });
+      await settle();
+      (await nextRequest(http, '/api/auth/signup')).flush({
+        mode: 'approval',
+        email_available: true,
+        captcha: { provider: 'none', site_key: '' },
+        versions: { terms: 1, privacy: 1, risk: 1 },
+        password: { min: 12, max: 256 },
+      });
+      await settle();
+      expect(el.querySelector('.mode-note')?.textContent).toContain('Sign-up is Approval now');
+    });
+
+    it('shows no mode note when the setting is in force', async () => {
+      await renderAccounts(true);
+      expect(el.querySelector('.mode-note')).toBeNull();
+    });
+
     it('warns when sign-up is open but the server cannot send email', async () => {
       await renderAccounts(false);
       expect(el.querySelector('.email-warning')?.textContent).toContain(

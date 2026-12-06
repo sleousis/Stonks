@@ -12,7 +12,8 @@ registers the result (with its lab provenance in ``meta.json``) when asked.
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self
@@ -1029,15 +1030,38 @@ def lab_dataset(
         raise ValidationError(str(exc)) from None
 
 
-def build_data_ensurer(settings: Any, lake: Any, source: Any) -> DataEnsurer:
+def build_data_ensurer(
+    settings: Any, lake: Any, source: Any, *, on_demand: bool = False
+) -> DataEnsurer:
     """A :class:`~stonks.ingest.ensure.DataEnsurer` over ``source`` with the
-    ``[ensure]`` settings and the configured ingest pipeline."""
+    ``[ensure]`` settings and the configured ingest pipeline. ``on_demand``:
+    a fetch a person started, which draws from the global vendor budget and
+    never from the tick's and backfill's reserve (REQ-QUAL-OPEN-20); wrap
+    the call in :func:`vendor_budget_errors`."""
+    budget = None
+    if on_demand:
+        from stonks.ingest.vendor_budget import VendorBudget
+
+        budget = VendorBudget(source.fetch_usage, settings.ensure.vendor_budget)
     return DataEnsurer(
         lake,
         source,
         settings.ensure,
         pipeline_factory=lambda src, lk: build_ingest_pipeline(settings, src, lk),
+        budget=budget,
     )
+
+
+@contextmanager
+def vendor_budget_errors() -> Iterator[None]:
+    """A fetch past the global vendor budget as a plain 409 (and a plain
+    job error)."""
+    from stonks.ingest.vendor_budget import VendorBudgetExhausted
+
+    try:
+        yield
+    except VendorBudgetExhausted as exc:
+        raise ConflictError(str(exc)) from None
 
 
 def lab_benchmark(settings: Any, option: str | None) -> str:
@@ -1280,8 +1304,9 @@ class LabService:
         source = self._ctx.build_source(None)
         with self._ctx.lake() as lake:
             dataset = lab_dataset(self._ctx.settings, request, lake)
-            ensurer = build_data_ensurer(self._ctx.settings, lake, source)
-            _, report = prepare_dataset(dataset, ensurer=ensurer, strategy=cls)
+            ensurer = build_data_ensurer(self._ctx.settings, lake, source, on_demand=True)
+            with vendor_budget_errors():
+                _, report = prepare_dataset(dataset, ensurer=ensurer, strategy=cls)
         if report is not None:
             return report
         return EnsureReport(  # no tickers to fetch
