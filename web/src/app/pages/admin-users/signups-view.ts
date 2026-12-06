@@ -98,7 +98,7 @@ export class SignupsView {
       title: `Delete ${u.display_name}?`,
       message: pending
         ? 'The account is removed. They can sign up again with the same email.'
-        : 'Their email, name, password, paper portfolios, follows, alerts and connections are erased. Orders of live portfolios and the security log are kept without their name. This cannot be undone.',
+        : 'Their email, name, password, follows, alerts, connections and notes are erased. Their orders and fills, alert feed and the security log are kept without their name. This cannot be undone.',
       confirmLabel: COPY.A1.delete,
       tone: 'danger',
     });

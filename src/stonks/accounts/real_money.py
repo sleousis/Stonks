@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from sqlite3 import Row
 from typing import Any, ClassVar
 
 from stonks.accounts.audit import AuditLog, iso_now
@@ -84,7 +85,7 @@ class RealMoneyStatus:
         return not self.blockers
 
 
-def _user_row(state: SqliteState, user_id: str) -> Mapping[str, Any] | None:
+def _user_row(state: SqliteState, user_id: str) -> Row | None:
     rows = state.sql("SELECT * FROM users WHERE id = ?", [user_id])
     return rows[0] if rows else None
 
@@ -110,7 +111,7 @@ def _documents_due(
 
 
 def _blockers_for(
-    state: SqliteState, row: Mapping[str, Any], versions: Mapping[str, int] | None
+    state: SqliteState, row: Row, versions: Mapping[str, int] | None
 ) -> list[str]:
     if row["kind"] != "human":
         return []

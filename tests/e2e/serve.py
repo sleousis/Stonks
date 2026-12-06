@@ -64,7 +64,9 @@ def _install_fake_telegram() -> None:
 
 MAIL_ENV = "STONKS_E2E_MAIL"
 #: Links in queued emails point here; the journeys open the token themselves.
-MAIL_BASE_URL = "http://127.0.0.1"
+#: HTTPS, as behind ``tailscale serve``: sign-up is Open only with HTTPS and
+#: working email (Owner S5).
+MAIL_BASE_URL = "https://stonks.e2e.test"
 
 
 def _install_fake_mailer() -> None:

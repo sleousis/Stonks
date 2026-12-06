@@ -166,13 +166,13 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 
 | Key | Default | Notes |
 |---|---|---|
-| `accounts.signup.mode` | `open` | `open`, `approval`, `closed`. |
-| `accounts.signup.default_role` | `viewer` | `viewer` or `trader`. A validator refuses `admin`. |
-| `accounts.signup.disposable_email` | `block` | `allow` or `block`. |
+| `accounts.signup.mode` | unset | `open`, `approval`, `closed`. Unset: `open` with HTTPS and email, `approval` otherwise; `open` without both works as `approval` (Owner S5). |
+| `accounts.signup.default_role` | `trader` | `viewer` or `trader`. A validator refuses `admin`. Real money waits for the account checks and an admin grant (Owner S1, S2). |
+| `accounts.signup.disposable_email` | `allow` | `allow` or `block` (Owner S7). |
 | `accounts.signup.blocked_domains`, `allowed_domains` | `[]` | Admin lists. `allowed_domains`, when set, wins over everything. |
-| `accounts.signup.max_new_accounts_per_day` | `50` | Past it, new accounts wait for approval and admins get one "sign-up surge" alert per day. |
-| `accounts.signup.per_ip_per_hour`, `per_ip_per_day` | `5`, `20` | Sign-up attempts from one client IP. |
-| `accounts.signup.emails_per_address_per_hour`, `per_day` | `3`, `10` | Verification, already-registered and reset emails to one address. |
+| `accounts.signup.max_new_accounts_per_day` | unset (no cap, Owner S7) | Past it, new accounts wait for approval and admins get one "sign-up surge" alert per day. |
+| `accounts.signup.per_ip_per_hour`, `per_ip_per_day` | unset (no limit, Owner S7) | Sign-up attempts from one client IP. |
+| `accounts.signup.emails_per_address_per_hour`, `per_day` | unset (no limit, Owner S7) | Verification, already-registered and reset emails to one address. |
 | `accounts.signup.verify_link_hours` | `24` | |
 | `accounts.signup.reset_link_minutes` | `30` | |
 | `accounts.signup.unverified_days` | `7` | Then the account is purged. |
@@ -180,13 +180,13 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.signup.notify_admins` | `approval_only` | `approval_only` or `every_account`. |
 | `accounts.signup.terms_version`, `privacy_version`, `risk_version` | `1` | Bumping one makes everyone accept it again. |
 | `accounts.signup.password_screen_online` | `false` | Adds the Have I Been Pwned range check (k-anonymity, network). |
-| `accounts.quotas.lab_jobs_per_day` | `20` | Backtests, lab runs and sweeps submitted. |
-| `accounts.quotas.lab_jobs_running` | `2` | Queued or running at once. |
-| `accounts.quotas.vendor_credits_per_day` | `1000` | EODHD cost units spent by on-demand fetches the user starts (`--ensure-data`, universe ensure). |
-| `accounts.quotas.price_alerts_active` | `50` | |
-| `accounts.quotas.screen_alerts_active` | `10` | |
-| `accounts.quotas.assistant_messages_per_day` | `100` | |
-| `accounts.quotas.data_exports_per_day` | `1` | |
+| `accounts.quotas.lab_jobs_per_day` | unset (no limit, Owner S6) | Backtests, lab runs and sweeps submitted. |
+| `accounts.quotas.lab_jobs_running` | unset (no limit, Owner S6) | Queued or running at once. |
+| `accounts.quotas.vendor_credits_per_day` | unset (no limit, Owner S6) | EODHD cost units spent by on-demand fetches the user starts (`--ensure-data`, universe ensure). |
+| `accounts.quotas.price_alerts_active` | unset (no limit, Owner S6) | |
+| `accounts.quotas.screen_alerts_active` | unset (no limit, Owner S6) | |
+| `accounts.quotas.assistant_messages_per_day` | unset (no limit, Owner S6) | |
+| `accounts.quotas.data_exports_per_day` | unset (no limit, Owner S6) | |
 
 Quota values: an integer limit, `0` means none allowed, empty means no limit. Days are UTC (the EODHD counter resets at midnight UTC). Admins are exempt. `users.quota_overrides_json` overrides single keys for one user.
 
@@ -359,7 +359,7 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | L4 | Sign-in footer (replaces "No public sign-up...") | New here? Create an account |
 | L5 | Sign-in link | Forgot your password? |
 | F1 | Sign-up title | Create your Stonks account |
-| F2 | Lead | You start with paper money. Live trading needs the Trader role, a broker and every live check. |
+| F2 | Lead | You start with paper money, the lab and screens. Real money needs an admin to allow it, a broker and every live check. |
 | F3 | Email label / helper | Email / We send a link to confirm it. |
 | F4 | Name label / helper | Name / Shown to admins and in your portfolios. |
 | F5 | Password label / helper | Password / At least 12 characters. A short sentence works well. |
@@ -399,7 +399,7 @@ Terms: "account" (never "profile" for the login identity), "sign up" (verb), "Cr
 | C1 | Consent step | We updated {document}. Read it and accept to continue. / Accept and continue / Sign out |
 | P1 | Your data | Download my data / We'll ask for a code from your authenticator app. The file is ready for 7 days. |
 | P2 | Delete dialog title / button | Delete your account? / Delete account |
-| P3 | Delete dialog body | This deletes your email, name, password, paper portfolios, follows, alerts, watchlists and broker connections. It can't be undone. Kept without your name: orders of live portfolios and the security log. Download your data first. Type DELETE to confirm. |
+| P3 | Delete dialog body | This deletes your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first. Type DELETE to confirm. |
 | P4 | After deletion (landing) | Your account is deleted. |
 | A1 | People view | New sign-ups / Waiting for approval / Approve / Disable / Delete |
 | A2 | Admin notification | New account waits for approval: {name}. / Open New sign-ups |
