@@ -49,6 +49,7 @@ from stonks.app.portfolio import PortfolioService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.real_money import RealMoneyService
+from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screener import ScreenerService
 from stonks.app.signals import SignalService
@@ -75,6 +76,7 @@ from stonks.quotas.service import QuotaService
 from stonks.signup.mailer import mailer_from_env
 from stonks.signup.password_screen import ConfiguredScreen
 from stonks.signup.service import SignupService
+from stonks.store.ingest_runs import recover_interrupted_ingest_runs
 
 _log = get_logger("stonks.app.services")
 
@@ -244,6 +246,7 @@ class Services:
     tickets: TicketService
     execution: ExecutionService
     price_alerts: PriceAlertService
+    retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
     lab: LabService
@@ -353,6 +356,7 @@ class Services:
             tickets=TicketService(context),
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context),
+            retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner),
             ticks=TickService(context, orders, runner),
             lab=lab,
@@ -420,9 +424,21 @@ class Services:
             _log.warning("jobs.recovered_interrupted", count=recovered)
         with self.context.state() as state:  # ticks run here, as jobs (TO-06)
             recover_interrupted_ticks(state)
+        self._recover_interrupted_ingest()
         settings = self.context.settings
         if settings.api.allow_code_strategies and self._user_finder is None:
             self._user_finder = install(user_strategies_dir(settings))
+
+    def _recover_interrupted_ingest(self) -> None:
+        """Close data updates a killed process left ``running`` (this
+        process holds the lake, so none of them can still be writing). A
+        lake another process holds is left alone: the next health run
+        sweeps it."""
+        try:
+            with self.context.lake() as lake:
+                recover_interrupted_ingest_runs(lake)
+        except Exception as exc:
+            _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
         # the backfill stores its batch in flight first, through the lane

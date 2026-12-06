@@ -2,6 +2,7 @@ import type { HaltView } from '../../api/models';
 
 const KIND_TEXT: Record<HaltView['kind'], string> = {
   kill: 'Stop trading',
+  day_loss: 'daily loss limit',
   month_loss: 'monthly loss breaker',
   week_loss: 'weekly loss breaker',
   drawdown: 'drawdown breaker',

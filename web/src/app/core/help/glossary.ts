@@ -113,6 +113,12 @@ export const TRADING_KEYS = [
   'strategy_stop',
   'controls_review',
   'circuit_breaker',
+  'daily_loss_limit',
+  'live_caps',
+  'large_order',
+  'stop_point',
+  'auto_demote',
+  'retired_positions',
   'dry_run',
   'trading_run',
   'fill',
@@ -359,6 +365,42 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     short:
       'Halts trading by itself after a big weekly or monthly loss or a deep drawdown, until someone clears it.',
     aliases: ['Breaker', 'Drawdown breaker', 'Loss breaker'],
+  },
+  daily_loss_limit: {
+    term: 'Daily loss limit',
+    short:
+      'Stops new buys for the rest of the day after a portfolio loses 3% since the last run. Sells still go out.',
+    aliases: ['Daily loss', 'Day loss', 'One-day loss limit'],
+  },
+  live_caps: {
+    term: 'Live caps',
+    short:
+      'Real-money limits: 5,000 per order, 25,000 a day and a price within 5%, in the portfolio currency. Yours can only be stricter.',
+    aliases: ['Live cap', 'Price band', 'Order cap', 'Day cap'],
+  },
+  large_order: {
+    term: 'Large order check',
+    short:
+      'An order above 10% of the portfolio, or 5 times your usual order, asks you to type its amount first.',
+    aliases: ['Large order', 'Fat-finger check', 'Fat finger'],
+  },
+  stop_point: {
+    term: 'Stop point',
+    short:
+      "The loss since approval at which a strategy counts as broken: 1.5 times its backtest's worst drop, or less.",
+    aliases: ['Quit rule', 'Quit threshold'],
+  },
+  auto_demote: {
+    term: 'Auto-demote',
+    short:
+      'A strategy past its stop point goes back to On trial by itself. On while someone follows it automatically with real money.',
+    aliases: ['Auto demote'],
+  },
+  retired_positions: {
+    term: 'A strategy you follow stopped',
+    short:
+      'A retired strategy leaves you a choice for what it holds: sell at the next run, or keep. Nothing is sold until you choose.',
+    aliases: ['Sell at the next run', 'Keep them', 'Retired positions'],
   },
   dry_run: {
     term: 'Dry run',

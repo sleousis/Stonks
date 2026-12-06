@@ -2531,3 +2531,12 @@ console = [
 ]
 cli = ["stonks imports preview", "stonks imports commit", "stonks imports list", "stonks imports undo", "stonks imports presets"]
 mcp = { limited = "a person maps and checks the columns of their own file in the console or CLI" }
+
+[[capability]]
+id = "strategies.retirement_choices"
+domain = "strategies"
+title = "Decide what happens to a retired strategy's positions in your portfolios: exit or keep"
+routes = ["GET /api/retirement-choices", "POST /api/retirement-choices/{choice_id}/answer"]
+console = ["listRetirementChoices", "answerRetirementChoice"]
+cli = { limited = "the owner answers on the console Today card, reminded after 3 days" }
+mcp = { limited = "a choice about real positions stays with the owner in the console" }

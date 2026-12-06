@@ -9,7 +9,7 @@ import { provideRouter } from '@angular/router';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { tickerChips } from '../../../testing/ticker-field';
 import { tick } from '../../../testing/http';
-import { STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
+import { QUIT_RULE, STRATEGY_METADATA } from '../../../testing/strategy-fixtures';
 import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { StrategyDetail } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -29,6 +29,7 @@ function registered(id: string, classPath: string): StrategyDetail {
     metadata: STRATEGY_METADATA,
     status_history: [],
     survival_reports: [],
+    quit_rule: QUIT_RULE,
   };
 }
 

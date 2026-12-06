@@ -20,7 +20,7 @@ import { kindLabel, runStatusLabel, sourceLabel } from './data-labels';
 import { INGEST_KINDS } from './ingest-request';
 
 const PAGE_SIZE = 15;
-const STATUSES = ['running', 'ok', 'partial', 'error'] as const;
+const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
 
 /** Data update history: what ran, how it ended, counts and the provider's error text. */
 @Component({

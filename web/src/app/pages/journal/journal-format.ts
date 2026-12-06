@@ -1,5 +1,5 @@
 import { strategyDisplayName } from '../../shared/strategy-names';
-import { MISSING, formatNumber, formatPercent } from '../../core/format/format';
+import { MISSING, formatNumber, formatPercent, wordsLocale } from '../../core/format/format';
 
 /** An R multiple ("+2.0R"), or the empty mark when no stop is known. */
 export function formatR(value: number | null | undefined): string {
@@ -167,7 +167,7 @@ export function shiftMonth(month: string, by: number): string {
 /** "March 2026". */
 export function monthName(month: string): string {
   const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, {
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(wordsLocale(), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

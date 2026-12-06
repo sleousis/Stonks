@@ -271,7 +271,7 @@ class ConversationStore:
     def add_message(self, conversation_id: str, message: ChatMessage) -> int:
         now = _now()
         with self._open() as state, state.transaction():
-            # the legacy loop writes one linear branch (migration 070 tree)
+            # the legacy loop writes one linear branch (migration 072 tree)
             cur = state.execute(
                 "INSERT INTO assistant_messages (conversation_id, parent_id, role, content,"
                 " tool_calls_json, tool_call_id, tool_name, created_at)"

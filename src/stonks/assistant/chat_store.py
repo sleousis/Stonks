@@ -1,4 +1,4 @@
-"""The agentic chat's state (migration 070): conversations as message trees,
+"""The agentic chat's state (migration 072): conversations as message trees,
 turns, the queue, cards, the tool audit and full tool results.
 
 Every read that takes an id from a client names the owner, so another
