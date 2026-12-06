@@ -1,0 +1,125 @@
+{
+  "name": "grounding",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "grounding",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12,
+        "state": "checked",
+        "figures": [
+          {
+            "text": "191.20",
+            "occurrence": 0,
+            "status": "verified",
+            "source": {
+              "toolCallId": "call_1",
+              "tool": "get_prices",
+              "key": "close",
+              "asOf": 1764996400000
+            }
+          },
+          {
+            "text": "12%",
+            "occurrence": 0,
+            "status": "unverified"
+          },
+          {
+            "text": "€1,240",
+            "occurrence": 0,
+            "status": "not_from_stonks",
+            "computable": {
+              "kind": "pnl",
+              "args": {
+                "portfolioId": "pf_default"
+              }
+            }
+          }
+        ],
+        "claims": [
+          {
+            "text": "I created an alert",
+            "occurrence": 0,
+            "kind": "action"
+          }
+        ],
+        "memoryClaims": [],
+        "asOf": {
+          "oldest": 1764992800000,
+          "newest": 1764996400000
+        },
+        "stale": null,
+        "notChecked": [
+          {
+            "what": "get_news",
+            "reason": "timed_out"
+          }
+        ],
+        "mostlyUnverified": false
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.grounding",
+      "value": {
+        "messageId": 12,
+        "state": "checked",
+        "figures": [
+          {
+            "text": "191.20",
+            "occurrence": 0,
+            "status": "verified",
+            "source": {
+              "toolCallId": "call_1",
+              "tool": "get_prices",
+              "key": "close",
+              "asOf": 1764996400000
+            }
+          },
+          {
+            "text": "12%",
+            "occurrence": 0,
+            "status": "unverified"
+          },
+          {
+            "text": "€1,240",
+            "occurrence": 0,
+            "status": "not_from_stonks",
+            "computable": {
+              "kind": "pnl",
+              "args": {
+                "portfolioId": "pf_default"
+              }
+            }
+          }
+        ],
+        "claims": [
+          {
+            "text": "I created an alert",
+            "occurrence": 0,
+            "kind": "action"
+          }
+        ],
+        "memoryClaims": [],
+        "asOf": {
+          "oldest": 1764992800000,
+          "newest": 1764996400000
+        },
+        "stale": null,
+        "notChecked": [
+          {
+            "what": "get_news",
+            "reason": "timed_out"
+          }
+        ],
+        "mostlyUnverified": false
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

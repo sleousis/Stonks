@@ -1,0 +1,29 @@
+{
+  "name": "notice",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "notice",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "kind": "disclaimer",
+        "messageId": 12,
+        "data": {}
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.notice",
+      "value": {
+        "kind": "disclaimer",
+        "messageId": 12,
+        "data": {}
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

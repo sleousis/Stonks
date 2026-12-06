@@ -16,6 +16,10 @@ also built directly.
 A broker says whether it trades real money with a ``real_money``
 attribute (IBKR: a live gateway, Alpaca: the live endpoint). A broker
 without one counts as real money, so an unknown adapter fails safe.
+
+At the read-only gateway stage (``gateway_readonly``, REQ-EXEC-STAGE-14)
+no order goes out at all, at a paper or a live broker, closes included:
+the account may hold positions Stonks does not own. Cancels still work.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from typing import Any
 
 from stonks.core.types import Order
 from stonks.execution.brokers.base import StageRefusedError
-from stonks.production.live.stages import REAL_MONEY
+from stonks.production.live.stages import READ_ONLY, REAL_MONEY
 
 #: Reads the portfolio's live stage at each call (``None``: unknown).
 StageLookup = Callable[[], "str | None"]
@@ -41,9 +45,22 @@ def order_closes(order: Order) -> bool:
     )
 
 
+def read_only_refusal(stage: str | None) -> str | None:
+    """Why no order at all may go out at ``stage``, or ``None``."""
+    if stage in READ_ONLY:
+        return (
+            f"the portfolio is at the read-only gateway stage ({stage}): no order is sent"
+            " until it moves up to broker_paper"
+        )
+    return None
+
+
 def stage_refusal(order: Order, stage: str | None) -> str | None:
     """Why ``order`` may not go to a real-money broker at ``stage``, or
     ``None`` when it may."""
+    read_only = read_only_refusal(stage)
+    if read_only is not None:
+        return read_only
     if order_closes(order) or stage in REAL_MONEY:
         return None
     return (
@@ -52,19 +69,24 @@ def stage_refusal(order: Order, stage: str | None) -> str | None:
     )
 
 
-def ensure_stage_allows(order: Order, lookup: StageLookup | None) -> None:
+def ensure_stage_allows(
+    order: Order, lookup: StageLookup | None, *, real_money: bool = True
+) -> None:
     """Raise :class:`StageRefusedError` (a rejection, and a
-    ``LiveTradingRefusedError``) when ``order`` may not go to
-    a real-money broker now. A stage that cannot be read refuses opens."""
-    if order_closes(order):
-        return
+    ``LiveTradingRefusedError``) when ``order`` may not go out now: any
+    order at the read-only gateway stage, and at a real-money broker an
+    opening order below ``live_small``. A stage that cannot be read refuses
+    opens at a real-money broker and lets closes through (P28)."""
+    closes = order_closes(order)
     try:
         stage = lookup() if lookup is not None else None
     except Exception as exc:
+        if closes or not real_money:
+            return
         raise StageRefusedError(
             f"the portfolio's live stage could not be read ({exc}): refusing to open"
         ) from exc
-    reason = stage_refusal(order, stage)
+    reason = stage_refusal(order, stage) if real_money else read_only_refusal(stage)
     if reason is not None:
         raise StageRefusedError(reason)
 
@@ -84,8 +106,7 @@ def guard_live_stage[B](broker: B, lookup: StageLookup | None) -> B:
     send: Callable[..., Any] = broker.place_order  # type: ignore[attr-defined]
 
     def place_order(order: Order, *args: Any, **kwargs: Any) -> Any:
-        if trades_real_money(broker):
-            ensure_stage_allows(order, lookup)
+        ensure_stage_allows(order, lookup, real_money=trades_real_money(broker))
         return send(order, *args, **kwargs)
 
     setattr(broker, "place_order", place_order)  # noqa: B010 - an instance attribute

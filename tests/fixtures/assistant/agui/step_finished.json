@@ -1,0 +1,22 @@
+{
+  "name": "step_finished",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "step_finished",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "stepName": "skill:portfolio-review:1"
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "STEP_FINISHED",
+      "stepName": "skill:portfolio-review:1",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

@@ -1,0 +1,402 @@
+// AG-UI events on GET /api/assistant/conversations/{id}/events.
+// Written from the spec; the Python encoder (src/stonks/api/agui.py) must match.
+// Every event has seq (per conversation, strictly increasing) and timestamp (server epoch ms).
+
+export type ThreadId = string; // conversation id, cnv_<hex>
+export type RunId = string; // turn id, trn_<hex>
+
+export type RunKind =
+  'message' | 'edit' | 'regenerate' | 'retry' | 'continue' | 'keep_going' | 'resume' | 'refresh';
+
+export type Ending =
+  | 'answered'
+  | 'stopped'
+  | 'length'
+  | 'empty_reasoning'
+  | 'max_steps'
+  | 'loop_detected'
+  | 'repetition_stopped'
+  | 'deadline'
+  | 'interrupted'
+  | 'awaiting_confirm'
+  | 'awaiting_input'
+  | 'refused';
+
+export type ErrorCode =
+  | 'model_offline'
+  | 'model_connect_timeout'
+  | 'model_first_byte_timeout'
+  | 'model_idle_timeout'
+  | 'model_not_found'
+  | 'model_oom'
+  | 'model_overloaded'
+  | 'gpu_busy'
+  | 'invalid_history'
+  | 'turn_deadline'
+  | 'context_overflow'
+  | 'rate_limited'
+  | 'daily_cap'
+  | 'frozen'
+  | 'session_revoked'
+  | 'remote_model'
+  | 'store_busy'
+  | 'not_configured'
+  | 'internal';
+
+interface Base {
+  seq: number;
+  timestamp: number;
+  runId?: RunId;
+}
+
+export interface RunStartedEvent extends Base {
+  type: 'RUN_STARTED';
+  threadId: ThreadId;
+  runId: RunId;
+  input: { userMessageId: number; kind: RunKind; parentRunId?: RunId };
+}
+
+export interface Interrupt {
+  id: string;
+  reason: 'confirm' | 'question';
+  toolCallId: string;
+  expiresAt: number;
+  payload: ConfirmPayload | QuestionPayload;
+}
+
+export interface ConfirmPayload {
+  kind: 'generic' | 'price_alert' | 'vendor_budget' | 'heavy_job';
+  tool: string;
+  label: string;
+  verb: string; // "Create alert"
+  lines: { label: string; value: string; mono?: boolean }[];
+  cost?: { eodhdCalls: number; remainingToday: number | null };
+  job?: { trials: number; estimatedSeconds: number | null };
+}
+
+export interface QuestionPayload {
+  prompt: string;
+  kind: 'choices' | 'form';
+  choices?: { id: string; label: string; detail?: string }[];
+  fields?: {
+    id: string;
+    label: string;
+    type: 'number' | 'text' | 'select';
+    options?: string[];
+    required: boolean;
+  }[];
+}
+
+export interface RunFinishedEvent extends Base {
+  type: 'RUN_FINISHED';
+  threadId: ThreadId;
+  runId: RunId;
+  outcome: 'success' | 'interrupt';
+  interrupts?: Interrupt[];
+  result: { ending: Ending; assistantMessageId: number | null };
+}
+
+export interface RunErrorEvent extends Base {
+  type: 'RUN_ERROR';
+  message: string; // plain sentence, safe for everyone
+  code: ErrorCode;
+  retryAfterMs?: number;
+  partialKept: boolean;
+}
+
+export interface StepEvent extends Base {
+  type: 'STEP_STARTED' | 'STEP_FINISHED';
+  stepName: string; // "skill:portfolio-review:2" or "tool:3"
+}
+
+export interface TextMessageStartEvent extends Base {
+  type: 'TEXT_MESSAGE_START';
+  messageId: number;
+  role: 'assistant';
+}
+export interface TextMessageContentEvent extends Base {
+  type: 'TEXT_MESSAGE_CONTENT';
+  messageId: number;
+  delta: string;
+}
+export interface TextMessageEndEvent extends Base {
+  type: 'TEXT_MESSAGE_END';
+  messageId: number;
+}
+
+export interface ReasoningEvent extends Base {
+  type: 'REASONING_START' | 'REASONING_MESSAGE_START' | 'REASONING_MESSAGE_END' | 'REASONING_END';
+  messageId: number;
+}
+export interface ReasoningContentEvent extends Base {
+  type: 'REASONING_MESSAGE_CONTENT';
+  messageId: number;
+  delta: string;
+}
+
+export interface ToolCallStartEvent extends Base {
+  type: 'TOOL_CALL_START';
+  toolCallId: string;
+  toolCallName: string;
+  parentMessageId: number;
+}
+export interface ToolCallArgsEvent extends Base {
+  type: 'TOOL_CALL_ARGS';
+  toolCallId: string;
+  delta: string;
+}
+export interface ToolCallEndEvent extends Base {
+  type: 'TOOL_CALL_END';
+  toolCallId: string;
+}
+export interface ToolCallResultEvent extends Base {
+  type: 'TOOL_CALL_RESULT';
+  messageId: number;
+  toolCallId: string;
+  content: string; // the shortened JSON the model saw
+  role: 'tool';
+}
+
+// ---- Stonks custom events ----------------------------------------------------
+
+export type StatusPhase =
+  'queued' | 'loading_model' | 'thinking' | 'tool' | 'writing' | 'checking_figures' | 'idle_wait';
+
+export interface StatusValue {
+  phase: StatusPhase;
+  startedAt: number;
+  ahead?: number; // queued
+  step?: number; // tool
+  maxSteps?: number;
+  toolLabel?: string;
+  sinceMs?: number; // idle_wait
+  contextPct?: number;
+}
+
+export type ToolStatus =
+  'running' | 'waiting' | 'done' | 'failed' | 'timed_out' | 'cancelled' | 'not_run';
+
+export interface ToolMeta {
+  toolCallId: string;
+  tool: string;
+  label: string;
+  badge: 'reads' | 'changes';
+  status: ToolStatus;
+  reason?: string; // plain guard or failure reason
+  durationMs?: number;
+  trimmed?: { shownChars: number; totalChars: number };
+  external?: boolean;
+  change?: { summary: string; link?: string; undo?: boolean };
+  jobId?: string;
+}
+
+export type WidgetKind = 'price_chart' | 'positions' | 'pnl' | 'run_card' | 'table' | 'empty';
+
+export interface Widget {
+  toolCallId: string;
+  kind: WidgetKind | string; // unknown kinds fall back to fallbackMarkdown
+  version: 1;
+  mode?: 'PAPER' | 'LIVE';
+  data: unknown; // per-kind shape documented in docs/design/assistant-chat.md
+  totalRows?: number;
+  shownRows?: number;
+  caption?: {
+    adjusted?: boolean;
+    asOf?: number;
+    interval?: string;
+    label?: 'model_forecast' | 'backtest';
+  };
+  openInStonks?: { path: string; query?: Record<string, string> };
+  fallbackMarkdown: string;
+}
+
+export type SuggestedOrderStatus =
+  | 'pending'
+  | 'needs_recheck'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'withdrawn'
+  | 'voided'
+  | 'submitted'
+  | 'working'
+  | 'filled'
+  | 'cancelled';
+
+export interface SuggestedOrder {
+  draftId: string;
+  toolCallId: string;
+  stamp: 'PAPER' | 'LIVE';
+  side: 'buy' | 'sell';
+  quantity: number;
+  ticker: string;
+  instrumentName: string | null;
+  orderType: 'limit' | 'market';
+  limit: number | null;
+  lastClose: number;
+  distancePct: number | null;
+  quoteAsOf: number;
+  notional: number;
+  instrumentCurrency: string;
+  baseCurrency: string;
+  convertedNotional: number | null;
+  fxRateDate: string | null;
+  capCurrency: string;
+  maxOrderNotional: number;
+  remainingDayNotional: number;
+  portfolioId: string;
+  portfolioName: string;
+  expiresAt: number;
+  firstExecution: { exchangeTime: string; localTime: string; extendedHours: boolean } | null;
+  risk: { passed: boolean; checks: { name: string; ok: boolean; reason?: string }[] };
+  haltStatus: 'none' | 'halted' | 'unknown';
+  sessionWarning: 'opening_auction' | 'close' | null;
+  waitingForTradingRun: boolean;
+  submitWindowOpensAt: number | null;
+  status: SuggestedOrderStatus;
+  voidReason?: 'split' | 'ex_dividend' | 'ticker_change';
+  replacedByVersion?: number;
+  sources: string[]; // toolCallIds
+}
+
+export interface OrderStatusValue {
+  draftId: string;
+  status: SuggestedOrderStatus;
+  at: number;
+  reason?: string;
+  replacedByVersion?: number;
+}
+
+export type FigureStatus =
+  | 'pending'
+  | 'verified'
+  | 'unverified'
+  | 'not_from_stonks'
+  | 'data_quality'
+  | 'mixed_modes'
+  | 'mixed_currency';
+
+export interface Figure {
+  text: string;
+  occurrence: number; // n-th occurrence of text in the answer's plain text, from 0
+  status: FigureStatus;
+  source?: { toolCallId: string; tool: string; key: string; asOf: number | null };
+  computable?: {
+    kind: 'return' | 'pnl' | 'position_value' | 'position_size';
+    args: Record<string, string>;
+  };
+  reason?: string;
+}
+
+export interface Grounding {
+  messageId: number;
+  state: 'checked' | 'timed_out';
+  figures: Figure[];
+  claims: { text: string; occurrence: number; kind: 'action' | 'order' }[];
+  memoryClaims: { text: string; occurrence: number }[];
+  asOf: { oldest: number; newest: number } | null;
+  stale: { kind: 'prices' | 'broker_sync'; day?: string; sessions?: number; at?: number } | null;
+  notChecked: { what: string; reason: string }[];
+  mostlyUnverified: boolean;
+}
+
+export type NoticeKind =
+  | 'disclaimer'
+  | 'portfolio_changed'
+  | 'skill_deleted'
+  | 'model_fallback'
+  | 'across_users'
+  | 'standing_changes'
+  | 'tools_trimmed'
+  | 'after_cutoff'
+  | 'context_dropped'
+  | 'summarized'
+  | 'context_truncated'
+  | 'order_claim';
+
+export interface Notice {
+  kind: NoticeKind;
+  messageId?: number;
+  data: Record<string, string | number | boolean | null>;
+}
+
+export interface Outcome {
+  runId: RunId;
+  changes: { summary: string; toolCallId: string; link?: string; undo: boolean }[];
+  suggestedOrders: number;
+  ordersPlaced: 0;
+}
+
+export type QueueItemState = 'queued' | 'held' | 'waiting_other_chat' | 'waiting_edit' | 'starting';
+
+export interface QueueItem {
+  id: string;
+  clientMessageId: string;
+  text: string;
+  attachmentIds: string[];
+  contextRefs: { kind: string; id: string; label: string }[];
+  state: QueueItemState;
+  otherConversation?: { id: string; title: string };
+  createdAt: number;
+}
+
+export interface QueueSnapshot {
+  conversationId: ThreadId;
+  items: QueueItem[];
+  hold: null | 'card' | 'question' | 'stopped' | 'error' | 'suggested_order';
+}
+
+export interface ConversationChange {
+  title?: string;
+  deleted?: boolean;
+  restored?: boolean;
+  skill?: { id: string; name: string; deleted: boolean } | null;
+  portfolio?: { id: string; name: string; stamp: 'PAPER' | 'LIVE'; gone: boolean } | null;
+  thinking?: boolean;
+  askBeforeChange?: boolean;
+  activeLeafId?: number;
+}
+
+export interface UserMessageEcho {
+  messageId: number;
+  clientMessageId: string;
+  parentId: number | null;
+  text: string;
+  attachmentIds: string[];
+  createdAt: number;
+}
+
+export type CustomEvent =
+  | (Base & { type: 'CUSTOM'; name: 'stonks.status'; value: StatusValue })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.tool_meta'; value: ToolMeta })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.widget'; value: Widget })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.suggested_order'; value: SuggestedOrder })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.order_status'; value: OrderStatusValue })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.grounding'; value: Grounding })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.notice'; value: Notice })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.outcome'; value: Outcome })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.queue'; value: QueueSnapshot })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.conversation'; value: ConversationChange })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.user_message'; value: UserMessageEcho })
+  | (Base & {
+      type: 'CUSTOM';
+      name: 'stonks.reset';
+      value: { reason: 'buffer_expired' | 'deleted' };
+    })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.heartbeat'; value: { serverTime: number } });
+
+export type AssistantStreamEvent =
+  | RunStartedEvent
+  | RunFinishedEvent
+  | RunErrorEvent
+  | StepEvent
+  | TextMessageStartEvent
+  | TextMessageContentEvent
+  | TextMessageEndEvent
+  | ReasoningEvent
+  | ReasoningContentEvent
+  | ToolCallStartEvent
+  | ToolCallArgsEvent
+  | ToolCallEndEvent
+  | ToolCallResultEvent
+  | CustomEvent;
