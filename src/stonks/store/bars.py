@@ -56,7 +56,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol
 from urllib.parse import quote, unquote
 
 import duckdb
@@ -118,6 +118,17 @@ _SENTINEL = ("_", "_", 0)
 _LOCK_DIR = "_locks"
 
 
+class BarWriteListener(Protocol):
+    """Hears about every write of a :class:`ParquetBarStore`."""
+
+    def partitions_written(self, interval: str, ticker: str, years: list[int]) -> None:
+        """The ``years`` partitions of one series were replaced; called
+        under the series' writer lock."""
+
+    def write_done(self) -> None:
+        """An upsert or delete call ended (also on failure)."""
+
+
 class BarStore(ABC):
     """Storage for the lake's ``bars`` (key ``(ticker, timestamp,
     interval)``). ``DuckDBLake`` routes every bar read and write through
@@ -149,6 +160,23 @@ class BarStore(ABC):
     def series_checksums(self) -> dict[tuple[str, str], tuple[int, int]]:
         """``{(ticker, interval): (rows, checksum)}`` over every stored bar;
         equal for two stores holding the same bars."""
+
+    def relation(self, tickers: Iterable[str], interval: str | Interval | None = None) -> str:
+        """A parenthesised SELECT over the bars of ``tickers`` (and of
+        ``interval`` when given, every interval otherwise), with the
+        ``bars`` columns and types, to use after ``FROM`` (it may take an
+        alias). Empty for no tickers. Use it for every read of a known set
+        of tickers: on the Parquet store it names only their files, where
+        the full ``bars`` view makes DuckDB list every partition first.
+
+        This default filters the ``bars`` relation (the lake's table)."""
+        wanted = _unique(tickers)
+        if not wanted:
+            return f"({_EMPTY_BARS_SQL})"
+        where = f"ticker IN ({', '.join(_lit(t) for t in wanted)})"
+        if interval is not None:
+            where += f" AND interval = {_lit(_code(interval))}"
+        return f"(SELECT {', '.join(BAR_COLUMNS)} FROM bars WHERE {where})"
 
 
 def open_bar_reader(root: str | Path) -> duckdb.DuckDBPyConnection:
@@ -282,6 +310,10 @@ class ParquetBarStore(BarStore):
         self.read_only = read_only
         self.lock_timeout = lock_timeout
         self._con = con
+        #: Told which partitions each write or delete replaced (under the
+        #: series' writer lock) and when the call ends. The lake keeps its
+        #: ``bar_series`` index current with it (see ``store/bar_series.py``).
+        self.listener: BarWriteListener | None = None
         con.execute("SET TimeZone = 'UTC'")
 
     # ---- layout ------------------------------------------------------------
@@ -392,6 +424,46 @@ class ParquetBarStore(BarStore):
                 return _EMPTY_BARS_SQL
         return self._select_from(_lit(self.glob))
 
+    def relation(self, tickers: Iterable[str], interval: str | Interval | None = None) -> str:
+        globs = self.series_globs(tickers, interval)
+        if not globs:
+            return f"({_EMPTY_BARS_SQL})"
+        return f"({self._select_from(_list(globs))})"
+
+    def series_globs(
+        self, tickers: Iterable[str], interval: str | Interval | None = None
+    ) -> list[Path]:
+        """``<series dir>/year=*/*.parquet`` for every stored series of
+        ``tickers`` (of ``interval``, or of every interval) that holds at
+        least one file, so the pattern always matches. A ticker is matched
+        by its exact spelling, also on case-insensitive file systems."""
+        wanted = _unique(tickers)
+        if not wanted:
+            return []
+        intervals = self._interval_codes() if interval is None else [_code(interval)]
+        out = []
+        for code in intervals:
+            for ticker in wanted:
+                series = self.series_dir(code, ticker)
+                if _has_files(series):
+                    out.append(series / "year=*" / "*.parquet")
+        return out
+
+    def _interval_codes(self) -> list[str]:
+        try:
+            entries = list(os.scandir(self.root))
+        except FileNotFoundError:
+            return []
+        codes = []
+        for entry in entries:
+            name = entry.name
+            if not name.startswith("interval=") or not entry.is_dir():
+                continue
+            code = unquote(name.split("=", 1)[1])
+            if code != _SENTINEL[0]:
+                codes.append(code)
+        return sorted(codes)
+
     # ---- reads ---------------------------------------------------------------
 
     def get(self, ticker: str, interval: Interval, start: Any, end: Any) -> pd.DataFrame:
@@ -459,7 +531,8 @@ class ParquetBarStore(BarStore):
         by_year: dict[int, list[datetime]] = {}
         for ts in stamps:
             by_year.setdefault(ts.year, []).append(ts)
-        with self._series_lock(interval.code, ticker, required=True):
+        touched: list[int] = []
+        with self._series_lock(interval.code, ticker, required=True), self._notify_done():
             for year, wanted in sorted(by_year.items()):
                 part = self.partition_dir(interval.code, ticker, year)
                 existing = sorted(part.glob("*.parquet"))
@@ -479,6 +552,9 @@ class ParquetBarStore(BarStore):
                     if path.name != PART_FILE:
                         self._retry_io(path.unlink)
                 removed += n
+                touched.append(year)
+            if touched:
+                self._partitions_written(interval.code, ticker, touched)
         return removed
 
     def aggregate(self, ticker: str, source: Interval, target: Interval) -> int:
@@ -546,6 +622,20 @@ class ParquetBarStore(BarStore):
 
     # ---- internals ---------------------------------------------------------------
 
+    def _partitions_written(self, interval: str, ticker: str, years: list[int]) -> None:
+        if self.listener is not None:
+            self.listener.partitions_written(interval, ticker, years)
+
+    @contextmanager
+    def _notify_done(self) -> Iterator[None]:
+        """Tell the listener a write call ended, also when it failed part
+        way: the partitions already replaced stay replaced."""
+        try:
+            yield
+        finally:
+            if self.listener is not None:
+                self.listener.write_done()
+
     def _check_writable(self) -> None:
         if self.read_only:
             raise duckdb.InvalidInputException(
@@ -579,11 +669,13 @@ class ParquetBarStore(BarStore):
         for interval, ticker, year in groups:
             by_series.setdefault((interval, ticker), []).append(int(year))
         self.ensure_layout()
-        for (interval, ticker), years in by_series.items():
-            self._check_case(interval, ticker)
-            with self._series_lock(interval, ticker, required=True):
-                for year in years:
-                    self._rewrite_partition(stage, interval, ticker, year)
+        with self._notify_done():
+            for (interval, ticker), years in by_series.items():
+                self._check_case(interval, ticker)
+                with self._series_lock(interval, ticker, required=True):
+                    for year in years:
+                        self._rewrite_partition(stage, interval, ticker, year)
+                    self._partitions_written(interval, ticker, years)
 
     def _rewrite_partition(self, stage: str, interval: str, ticker: str, year: int) -> None:
         part = self.partition_dir(interval, ticker, year)
@@ -690,6 +782,41 @@ def _lit(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def _unique(tickers: Iterable[str]) -> list[str]:
+    if isinstance(tickers, str):
+        tickers = [tickers]
+    return list(dict.fromkeys(str(t) for t in tickers))
+
+
+def _code(interval: str | Interval) -> str:
+    return interval.code if isinstance(interval, Interval) else str(interval)
+
+
+def _has_files(series: Path) -> bool:
+    """Whether the series directory ``series`` exists under exactly its own
+    name (not another ticker's that differs only by case) and holds at
+    least one partition file. Newest year first: one listing in the usual
+    case."""
+    try:
+        with os.scandir(series) as entries:
+            years = sorted(
+                (e.path for e in entries if e.name.startswith("year=") and e.is_dir()),
+                reverse=True,
+            )
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    if not years or os.path.basename(os.path.realpath(series)) != series.name:
+        return False
+    for year in years:
+        try:
+            with os.scandir(year) as files:
+                if any(f.name.endswith(".parquet") for f in files):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def _list(paths: Iterable[Path]) -> str:
     return "[" + ", ".join(_lit(p.as_posix()) for p in paths) + "]"
 
@@ -746,3 +873,19 @@ def _link_or_copy(src: Path, dst: Path) -> None:
 def _unlink_quietly(path: Path) -> None:
     with contextlib.suppress(OSError):
         path.unlink()
+
+
+def bars_relation(lake: Any, tickers: Iterable[str], interval: str | Interval | None = None) -> str:
+    """``lake.bars_for(tickers, interval)`` (see ``DuckDBLake.bars_for``),
+    or the whole ``bars`` relation for a lake without it (test doubles).
+    Callers keep their own ticker and interval filters, so both read the
+    same rows."""
+    bars_for = getattr(lake, "bars_for", None)
+    return str(bars_for(tickers, interval)) if callable(bars_for) else "bars"
+
+
+def prices_relation(lake: Any, tickers: Iterable[str]) -> str:
+    """``lake.prices_for(tickers)``, or the whole ``prices`` view for a
+    lake without it; see :func:`bars_relation`."""
+    prices_for = getattr(lake, "prices_for", None)
+    return str(prices_for(tickers)) if callable(prices_for) else "prices"

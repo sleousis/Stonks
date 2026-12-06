@@ -54,6 +54,7 @@ from stonks.backtest.costs import CostModel, Trade
 from stonks.core.types import Fill, Order, OrderSide
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.store.bars import prices_relation
 
 if TYPE_CHECKING:
     from stonks.store.lake import DuckDBLake
@@ -738,9 +739,9 @@ def _next_session(
     from stonks.fx.units import price_scales
 
     df = lake.sql(
-        """
+        f"""
         SELECT ticker, arg_min(open, date) AS open, arg_min(close, date) AS close
-          FROM prices
+          FROM {prices_relation(lake, tickers)}
          WHERE ticker = ANY(?) AND date > ?
          GROUP BY ticker
         """,

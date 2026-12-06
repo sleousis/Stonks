@@ -68,6 +68,7 @@ from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
+from stonks.store.bars import bars_relation
 
 if TYPE_CHECKING:
     from stonks.backtest.simulated_broker import SimulatedBroker
@@ -493,11 +494,12 @@ def load_atr(
     if lake is None or not tickers:
         return {}, {}
     df = lake.sql(
-        """
+        f"""
         SELECT ticker, timestamp, high, low, close FROM (
             SELECT ticker, timestamp, high, low, close,
                    row_number() OVER (PARTITION BY ticker ORDER BY timestamp DESC) AS rn
-              FROM bars WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?)
+              FROM {bars_relation(lake, tickers, "1d")}
+             WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?)
          WHERE rn <= ? ORDER BY ticker, timestamp
         """,
         [sorted(set(tickers)), day_start(as_of + timedelta(days=1)), window * 3 + 1],
@@ -865,12 +867,14 @@ def sweep_paper_stops(
     first = min(day for _, day in stops) + timedelta(days=1)
     if first > as_of:
         return []
+    stopped = sorted({o.ticker for o, _ in stops})
     bars = lake.sql(
-        "SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low FROM bars"
+        "SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low"
+        f" FROM {bars_relation(lake, stopped, '1d')}"
         " WHERE interval = '1d' AND ticker = ANY(?) AND timestamp >= ? AND timestamp < ?"
         " ORDER BY timestamp, ticker",
         [
-            sorted({o.ticker for o, _ in stops}),
+            stopped,
             day_start(first),
             day_start(as_of + timedelta(days=1)),
         ],

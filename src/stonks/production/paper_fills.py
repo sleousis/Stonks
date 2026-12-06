@@ -46,6 +46,7 @@ from stonks.core.timeutil import day_start
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.store.bars import bars_relation
 
 if TYPE_CHECKING:
     from stonks.backtest.simulated_broker import SimulatedBroker
@@ -270,9 +271,9 @@ def load_open_bars(
         return {}
     span = (through - after).days + 1
     frame = lake.sql(
-        """
+        f"""
         SELECT ticker, timestamp, open, high, low, close, adj_close, volume
-          FROM bars
+          FROM {bars_relation(lake, tickers, "1d")}
          WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?
         QUALIFY ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY timestamp DESC) <= ?
          ORDER BY timestamp, ticker

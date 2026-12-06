@@ -33,6 +33,7 @@ import pandas as pd
 
 from stonks.code_identity import source_hash
 from stonks.logging import get_logger
+from stonks.store.bars import bars_relation
 from stonks.store.duck import registered
 from stonks.store.pit import PointInTimeLake
 
@@ -99,7 +100,8 @@ def data_fingerprint(
     try:
         bars = sql(
             "SELECT COUNT(*) AS n, COALESCE(SUM(hash(ticker, timestamp, open, high, low, "
-            "close, adj_close, volume)), 0) AS h FROM bars WHERE ticker = ANY(?) "
+            "close, adj_close, volume)), 0) AS h "
+            f"FROM {bars_relation(lake, tickers, interval)} WHERE ticker = ANY(?) "
             "AND interval = ? AND timestamp BETWEEN ? AND ?",
             [tickers, interval, start, end],
         )

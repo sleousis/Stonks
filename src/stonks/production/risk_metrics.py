@@ -39,6 +39,7 @@ from stonks.logging import get_logger
 from stonks.production.decay import DecaySettings, evaluate_decay, expected_ir
 from stonks.production.monitor_settings import RiskMonitorSettings
 from stonks.production.prices import load_history
+from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -538,7 +539,8 @@ def _marks(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str, float]:
     df = lake.sql(
         "SELECT ticker, close FROM ("
         " SELECT ticker, close, row_number() OVER (PARTITION BY ticker ORDER BY date DESC) AS rn"
-        " FROM prices WHERE ticker = ANY(?) AND date <= ?) WHERE rn = 1",
+        f" FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?) AND date <= ?)"
+        " WHERE rn = 1",
         [sorted(set(tickers)), as_of],
     )
     scales = price_scales(lake, tickers)

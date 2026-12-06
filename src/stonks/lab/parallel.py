@@ -100,7 +100,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.core.protocols import Strategy
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.logging import get_logger
-from stonks.store.bars import ParquetBarStore
+from stonks.store.bars import ParquetBarStore, bars_relation
 from stonks.store.duck import registered
 from stonks.store.lake import DuckDBLake
 
@@ -428,7 +428,7 @@ def _sweep_stale_snapshots() -> None:
 def _copy_bars(
     source: DuckDBLake, target: DuckDBLake, tickers: list[str], end: date | None
 ) -> None:
-    query = "SELECT * FROM bars WHERE ticker = ANY(?)"
+    query = f"SELECT * FROM {bars_relation(source, tickers)} WHERE ticker = ANY(?)"
     params: list[Any] = [tickers]
     if end is not None:
         # bar timestamps are naive UTC; everything before the next midnight

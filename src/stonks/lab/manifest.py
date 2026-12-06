@@ -48,6 +48,7 @@ from typing import Any
 
 from stonks.code_identity import source_hash
 from stonks.logging import get_logger
+from stonks.store.bars import bars_relation
 
 _log = get_logger("stonks.lab.manifest")
 
@@ -552,7 +553,7 @@ def _bars_hashes(
                MIN(timestamp) FILTER (WHERE timestamp >= ?) AS first_ts,
                MAX(timestamp) AS last_ts,
                md5(string_agg({row_sql}, ',' ORDER BY timestamp)) AS bars_hash
-        FROM bars
+        FROM {bars_relation(lake, tickers, interval)}
         WHERE ticker = ANY(?) AND interval = ?{since} AND timestamp < ?
         GROUP BY ticker
         """,
