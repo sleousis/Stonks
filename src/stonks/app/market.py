@@ -51,6 +51,8 @@ class BarSeries(BaseModel):
     #: True when the window held more bars than ``limit``; the most recent
     #: ``limit`` bars are returned.
     truncated: bool
+    #: ISO 4217 code the prices are in, from the instrument; null when unknown.
+    currency: str | None = None
 
 
 #: How current a series is from the age of its last bar.
@@ -181,6 +183,7 @@ class MarketDataService:
                 """,
                 [ticker, iv.code, lo, hi, limit + 1],
             )
+            currency = _instrument_currency(lake, ticker)
         truncated = len(df) > limit
         records = df.head(limit).to_dict(orient="records")[::-1]
         bars = [
@@ -190,7 +193,9 @@ class MarketDataService:
             )
             for r in records
         ]
-        return BarSeries(ticker=ticker, interval=iv.code, bars=bars, truncated=truncated)
+        return BarSeries(
+            ticker=ticker, interval=iv.code, bars=bars, truncated=truncated, currency=currency
+        )
 
     def coverage(
         self,
@@ -428,3 +433,15 @@ def _last_price_day(lake: Any) -> date | None:
         return None
     day = pd.Timestamp(value)
     return date.fromisoformat(str(day.date()))
+
+
+def _instrument_currency(lake: Any, ticker: str) -> str | None:
+    """The instrument's currency, upper case; None when the lake does not say."""
+    try:
+        df = lake.sql(
+            "SELECT currency FROM instruments WHERE id = ? AND currency IS NOT NULL LIMIT 1",
+            [ticker],
+        )
+    except Exception:  # bars still load without the instruments table
+        return None
+    return str(df["currency"].iloc[0]).upper() if not df.empty else None

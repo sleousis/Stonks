@@ -1959,6 +1959,17 @@
             "title": "Bars",
             "type": "array"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "interval": {
             "title": "Interval",
             "type": "string"
@@ -3628,6 +3639,17 @@
               }
             ],
             "title": "Strength"
+          },
+          "target_weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight"
           }
         },
         "required": [
@@ -17192,6 +17214,11 @@
           "as_of": {
             "format": "date",
             "title": "As Of",
+            "type": "string"
+          },
+          "currency": {
+            "default": "USD",
+            "title": "Currency",
             "type": "string"
           },
           "days_to_expiry": {
@@ -55618,7 +55645,7 @@
     },
     "/api/market/coverage": {
       "get": {
-        "description": "First/last bar and row count per (ticker, interval).",
+        "description": "First/last bar and row count per (ticker, interval), times in UTC.\nFilter by part of the ticker and by freshness; sort on any column.",
         "operationId": "listCoverage",
         "parameters": [
           {
@@ -55651,6 +55678,86 @@
                 }
               ],
               "title": "Interval"
+            }
+          },
+          {
+            "description": "Part of the ticker, any case.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the ticker, any case.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Keep series by the age of their last bar.",
+            "in": "query",
+            "name": "freshness",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fresh",
+                    "stale",
+                    "old"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep series by the age of their last bar.",
+              "title": "Freshness"
+            }
+          },
+          {
+            "description": "Sort the whole list.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ticker",
+                    "interval",
+                    "first_bar",
+                    "last_bar",
+                    "rows"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort the whole list.",
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
             }
           },
           {

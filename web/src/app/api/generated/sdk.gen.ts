@@ -2363,7 +2363,8 @@ export const getMarketBreadth = <ThrowOnError extends boolean = false>(options?:
 /**
  * List Coverage
  *
- * First/last bar and row count per (ticker, interval).
+ * First/last bar and row count per (ticker, interval), times in UTC.
+ * Filter by part of the ticker and by freshness; sort on any column.
  */
 export const listCoverage = <ThrowOnError extends boolean = false>(options?: Options<ListCoverageData, ThrowOnError>): RequestResult<ListCoverageResponses, ListCoverageErrors, ThrowOnError> => (options?.client ?? client).get<ListCoverageResponses, ListCoverageErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

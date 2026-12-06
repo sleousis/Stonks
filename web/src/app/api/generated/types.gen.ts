@@ -1134,6 +1134,10 @@ export type BarSeries = {
      */
     bars: Array<BarView>;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Interval
      */
     interval: string;
@@ -2030,6 +2034,10 @@ export type ChartSignalView = {
      * Strength
      */
     strength: number | null;
+    /**
+     * Target Weight
+     */
+    target_weight?: number | null;
 };
 
 /**
@@ -9213,6 +9221,10 @@ export type OptionChainView = {
      * As Of
      */
     as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string;
     /**
      * Days To Expiry
      */
@@ -29110,6 +29122,28 @@ export type ListCoverageData = {
          * Interval
          */
         interval?: string | null;
+        /**
+         * Q
+         *
+         * Part of the ticker, any case.
+         */
+        q?: string | null;
+        /**
+         * Freshness
+         *
+         * Keep series by the age of their last bar.
+         */
+        freshness?: 'fresh' | 'stale' | 'old' | null;
+        /**
+         * Sort
+         *
+         * Sort the whole list.
+         */
+        sort?: 'ticker' | 'interval' | 'first_bar' | 'last_bar' | 'rows' | null;
+        /**
+         * Dir
+         */
+        dir?: 'asc' | 'desc';
         /**
          * Limit
          *

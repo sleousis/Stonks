@@ -184,6 +184,8 @@ def test_market_routes(client):
         params={"ticker": "UP.US", "interval": "1d", "start": "2026-03-30", "end": "2026-04-01"},
     ).json()
     assert len(bars["bars"]) == 3
+    # The prices' currency, for tables that show money (null when unknown).
+    assert "currency" in bars
     assert (
         client.get("/api/market/bars", params={"ticker": "UP.US", "interval": "9q"}).status_code
         == 422

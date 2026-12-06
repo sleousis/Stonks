@@ -1103,6 +1103,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `bars` | list[[BarView](#barview)] | yes |  |
+| `currency` | string \| null | no |  |
 | `interval` | string | yes |  |
 | `ticker` | string | yes |  |
 | `truncated` | boolean | yes |  |
@@ -1421,6 +1422,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `strategy_id` | string | yes |  |
 | `strategy_name` | string \| null | no | The strategy's plain title (a starter's), or null: the console names it from the id. |
 | `strength` | number \| null | yes |  |
+| `target_weight` | number \| null | no |  |
 
 ### ChartView
 
@@ -4021,6 +4023,7 @@ An objective a lab request can name in ``objective``.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `currency` | string | no |  |
 | `days_to_expiry` | integer \| null | no |  |
 | `expiries` | list[date] | yes |  |
 | `expiry` | date \| null | no |  |
