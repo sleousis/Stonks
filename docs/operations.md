@@ -444,6 +444,35 @@ Set `STONKS_VAPID_PUBLIC_KEY`, `STONKS_VAPID_PRIVATE_KEY` and `STONKS_VAPID_SUBJ
 
 The scheduler runs the delivery worker, and `stonks serve` runs it while no scheduler does (`[notify] deliver_in_serve`, see [the scheduler](#scheduler)). With `deliver_in_serve = "off"` and no scheduler, run `deliver` every minute from cron or a timer. The console's install and push opt-in are described in [ui.md](ui.md#install-and-notifications-pwa).
 
+### Who hears what, and when
+
+| Category | What | Urgency |
+|----------|------|---------|
+| `fill` | An order filled on a real-money portfolio: "LIVE Main: order filled", side and ticker, never an amount. Once per order. Paper fills never notify; they show in the daily summary. | normal |
+| `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
+| `risk` | Halts, limits, broker drift and failures. | high on real money |
+| `briefing` | The assistant's morning note, with its own switches apart from `system`. | normal |
+
+Quiet hours hold everything but high urgency. Only halts, rejected orders, drift and failures on a real-money portfolio are high: the router publishes any event about a paper portfolio as normal, whatever its producer asked. Events about no single portfolio (a global halt, a test) keep their urgency.
+
+Every role manages its own push devices, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
+
+### Retention and clearing the feed
+
+The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
+
+### Signed webhooks
+
+Setting your webhook makes a signing secret, shown once (Alert settings, More channels). New signing secret makes another and retires the old one. Each request carries `X-Stonks-Signature-256: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed by the secret. Check it on the raw bytes before parsing:
+
+```python
+import hashlib, hmac
+
+def from_stonks(body: bytes, header: str, secret: str) -> bool:
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header)
+```
+
 ## Price alerts
 
 Each person keeps their own alert rules, on one ticker or on every ticker of one of their watchlists:
@@ -456,12 +485,14 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 
 - The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
+- A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
 - Manage rules in the console, over MCP or the API (`/api/price-alerts`), or from the shell:
 
 ```bash
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_above --level 250
 uv run stonks price-alerts create --user you@example.com --watchlist wl_... --condition moves_pct --pct 8 --window-days 5
+uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_below --level 180 --trigger every --cooldown-hours 48 --ends 2027-06-30
 uv run stonks price-alerts list|events --user you@example.com
 uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```

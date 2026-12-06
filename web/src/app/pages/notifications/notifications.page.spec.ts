@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { FeedItemView, FeedView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import {
   NOTIFICATION_POLL_MS,
   NotificationFeedService,
@@ -133,6 +134,19 @@ describe('NotificationsPage', () => {
     expect(el.querySelectorAll('.unread-tag').length).toBe(0);
     expect(TestBed.inject(NotificationFeedService).unread()).toBe(0);
     expect(button(el, 'Mark all read')!.disabled).toBe(true);
+  });
+
+  it('clears the feed after a confirm (REQ-NOTIF-DELIV-9)', async () => {
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    const { el } = await render();
+    button(el, 'Clear feed')!.click();
+    await tick();
+    const req = await nextRequest(http, '/api/notifications/clear', 'POST');
+    req.flush({ updated: 2, unread_count: 0 });
+    await settle();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Clear your feed?' }));
+    expect(items(el).length).toBe(0);
+    expect(TestBed.inject(NotificationFeedService).unread()).toBe(0);
   });
 
   it('marks one item read by its id', async () => {

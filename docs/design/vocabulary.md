@@ -193,7 +193,13 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Cash flow, Deposit, Withdrawal, Net deposits | Money put in or taken out. Never profit. |
 | Price alert | A rule on a ticker's daily close. |
 | Alert settings | The one page for what reaches you, where and when. |
-| Quiet hours | Hours when alerts wait for a morning summary. |
+| Quiet hours | Hours when alerts wait for a morning summary. Only halts, rejected orders, drift and failures on a real-money portfolio come through. |
+| Fill alert | "Order filled" on a real-money portfolio. Paper fills never alert; they show in the daily summary. |
+| Briefing | The assistant's morning note. Its own alert kind, apart from system alerts. |
+| Once, Every time | How often a price alert fires. Once (the default) turns the alert off after it fires. Every time waits a cooldown between firings. |
+| Ends on | The date after which a price alert stops checking. |
+| Clear feed | Hide every alert in your feed. Stonks keeps its own copy for the audit trail. |
+| Signing secret | The key Stonks signs each webhook with, so the receiver can prove it came from Stonks. Shown once. |
 
 ## Stop buttons
 

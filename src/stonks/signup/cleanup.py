@@ -5,6 +5,8 @@
 - Expires data exports past their 7 days and deletes their files.
 - Prunes sign-up rate-limit rows, spent or dead link tokens and sent
   account emails older than 30 days.
+- Prunes notification outbox, delivery and feed rows past their retention
+  (180 days, REQ-NOTIF-DELIV-9; ``stonks.notify.retention``).
 
 State only (SQLite), so every scheduler backend runs it the same way.
 """
@@ -33,6 +35,8 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
     """One pass over the state file ``settings`` names. Returns counts."""
     from stonks.accounts.data_export import DataExportService
     from stonks.auth.service import AuthService
+    from stonks.notify.retention import prune_notifications
+    from stonks.notify.settings import OutboxSettings
     from stonks.signup.mailer import mailer_from_env
     from stonks.signup.service import SignupService
 
@@ -68,7 +72,10 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
             "DELETE FROM account_emails WHERE created_at < ? AND status IN ('sent', 'dead')",
             [cutoff],
         ).rowcount
+    with SqliteState(path) as state:
+        notes = prune_notifications(state, OutboxSettings(), now=now)
     out = {
+        "notifications_pruned": notes["outbox"] + notes["feed"],
         "purged_unverified": purged,
         "exports_expired": expired,
         "attempts_pruned": int(attempts or 0),

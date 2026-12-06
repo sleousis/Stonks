@@ -22644,7 +22644,9 @@
               "system",
               "price_alert",
               "event_alert",
-              "screen_alert"
+              "screen_alert",
+              "briefing",
+              "fill"
             ],
             "title": "Category",
             "type": "string"
@@ -22789,6 +22791,22 @@
               }
             ],
             "title": "Webhook"
+          },
+          "webhook_signed": {
+            "default": false,
+            "title": "Webhook Signed",
+            "type": "boolean"
+          },
+          "webhook_signing_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Signing Secret"
           }
         },
         "required": [
@@ -23105,10 +23123,37 @@
             "title": "Condition",
             "type": "string"
           },
+          "cooldown_hours": {
+            "anyOf": [
+              {
+                "maximum": 8760.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hours an `every` alert waits after firing before it fires again.",
+            "title": "Cooldown Hours"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
             "type": "boolean"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day the alert is checked; null for no end.",
+            "title": "Expires On"
           },
           "level": {
             "anyOf": [
@@ -23159,6 +23204,16 @@
               }
             ],
             "title": "Ticker"
+          },
+          "trigger_mode": {
+            "default": "once",
+            "description": "once (the default) turns the alert off after it fires; every fires on each crossing after a cooldown.",
+            "enum": [
+              "once",
+              "every"
+            ],
+            "title": "Trigger Mode",
+            "type": "string"
           },
           "watchlist_id": {
             "anyOf": [
@@ -23267,6 +23322,16 @@
             "title": "Checked",
             "type": "integer"
           },
+          "cooled_down": {
+            "default": 0,
+            "title": "Cooled Down",
+            "type": "integer"
+          },
+          "expired": {
+            "default": 0,
+            "title": "Expired",
+            "type": "integer"
+          },
           "fired": {
             "title": "Fired",
             "type": "integer"
@@ -23297,8 +23362,22 @@
       },
       "PriceAlertUpdate": {
         "additionalProperties": false,
-        "description": "Change the name, the thresholds or switch the rule on or off. The\ntarget and the condition stay (make a new rule for another one).",
+        "description": "Change the name, the thresholds, how often it fires, its end date or\nswitch the rule on or off. The target and the condition stay (make a\nnew rule for another one).",
         "properties": {
+          "cooldown_hours": {
+            "anyOf": [
+              {
+                "maximum": 8760.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hours an `every` alert waits after firing before it fires again.",
+            "title": "Cooldown Hours"
+          },
           "enabled": {
             "anyOf": [
               {
@@ -23309,6 +23388,19 @@
               }
             ],
             "title": "Enabled"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day the alert is checked; null for no end.",
+            "title": "Expires On"
           },
           "level": {
             "anyOf": [
@@ -23349,6 +23441,21 @@
             "description": "Percent move, either way (moves_pct).",
             "title": "Pct"
           },
+          "trigger_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "once",
+                  "every"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Mode"
+          },
           "window_days": {
             "anyOf": [
               {
@@ -23378,6 +23485,17 @@
             "title": "Condition",
             "type": "string"
           },
+          "cooldown_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cooldown Hours"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -23386,6 +23504,18 @@
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
           },
           "id": {
             "title": "Id",
@@ -23450,6 +23580,15 @@
               }
             ],
             "title": "Ticker"
+          },
+          "trigger_mode": {
+            "default": "once",
+            "enum": [
+              "once",
+              "every"
+            ],
+            "title": "Trigger Mode",
+            "type": "string"
           },
           "updated_at": {
             "format": "date-time",
@@ -36722,6 +36861,20 @@
         "title": "WatchlistView",
         "type": "object"
       },
+      "WebhookSecretView": {
+        "description": "A new webhook signing secret, shown this once.",
+        "properties": {
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "WebhookSecretView",
+        "type": "object"
+      },
       "WebhookUpdate": {
         "description": "Your own webhook (a public ``https`` URL). Write-only: responses show\nits scheme and host only. Null removes it.",
         "properties": {
@@ -37851,7 +38004,9 @@
                       "system",
                       "price_alert",
                       "event_alert",
-                      "screen_alert"
+                      "screen_alert",
+                      "briefing",
+                      "fill"
                     ],
                     "type": "string"
                   },
@@ -56312,6 +56467,84 @@
         ]
       }
     },
+    "/api/notifications/clear": {
+      "post": {
+        "description": "Clear your feed: every notification is hidden from you. Stonks keeps\nits copy for the audit trail until the 180 day retention. Only touches\nyour own rows, so viewers may do it too.",
+        "operationId": "clearNotifications",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkReadView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clear Notifications",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/notifications/preferences": {
       "get": {
         "operationId": "getNotificationPreferences",
@@ -56476,7 +56709,7 @@
     },
     "/api/notifications/quiet-hours": {
       "put": {
-        "description": "Hold low and normal urgency deliveries for a morning digest; high\nurgency (halts, failed auto orders) always goes.",
+        "description": "Hold low and normal urgency deliveries for a morning digest; high\nurgency (halts, rejected orders, drift and failures on a real-money\nportfolio) always goes. Every role may set its own.",
         "operationId": "setQuietHours",
         "requestBody": {
           "content": {
@@ -56559,7 +56792,7 @@
         "tags": [
           "notifications"
         ],
-        "x-permission": "notifications.manage"
+        "x-permission": "notifications.self"
       }
     },
     "/api/notifications/read": {
@@ -56740,7 +56973,7 @@
     },
     "/api/notifications/webhook": {
       "put": {
-        "description": "Your fallback webhook. Write-only: never shown back in full.",
+        "description": "Your fallback webhook. Write-only: never shown back in full. Setting\none makes a new signing secret, shown once in ``webhook_signing_secret``:\neach request carries ``X-Stonks-Signature-256: sha256=<hex>``, the\nHMAC-SHA256 of the raw body keyed by it.",
         "operationId": "setNotificationWebhook",
         "requestBody": {
           "content": {
@@ -56820,6 +57053,84 @@
           }
         ],
         "summary": "Set Webhook",
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/api/notifications/webhook/secret": {
+      "post": {
+        "description": "A new signing secret for your webhook, shown once. The old one stops\nworking at once.",
+        "operationId": "rotateWebhookSecret",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecretView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rotate Webhook Secret",
         "tags": [
           "notifications"
         ],
@@ -62678,7 +62989,7 @@
         "tags": [
           "push"
         ],
-        "x-permission": "notifications.manage"
+        "x-permission": "notifications.self"
       },
       "get": {
         "description": "Your registered browsers and installed apps (no endpoints or keys).",
@@ -62871,7 +63182,7 @@
         "tags": [
           "push"
         ],
-        "x-permission": "notifications.manage"
+        "x-permission": "notifications.self"
       }
     },
     "/api/push/subscriptions/{device_id}": {
@@ -62954,7 +63265,7 @@
         "tags": [
           "push"
         ],
-        "x-permission": "notifications.manage"
+        "x-permission": "notifications.self"
       }
     },
     "/api/push/vapid-key": {
@@ -72896,7 +73207,7 @@
         "tags": [
           "telegram"
         ],
-        "x-permission": "notifications.manage"
+        "x-permission": "notifications.self"
       },
       "get": {
         "description": "Whether the server has a bot, and which chat is linked to you.",
@@ -73049,7 +73360,7 @@
         "tags": [
           "telegram"
         ],
-        "x-permission": "notifications.manage"
+        "x-permission": "notifications.self"
       }
     },
     "/api/tickets": {

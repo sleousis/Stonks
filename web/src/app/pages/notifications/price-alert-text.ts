@@ -42,3 +42,16 @@ export function targetText(
 export function alertTitle(a: PriceAlertView, watchlists: readonly WatchlistView[]): string {
   return a.name?.trim() || targetText(a, watchlists);
 }
+
+/** "Once", "Every time, 24 h apart", with ", ends 30 Jun 2026" when it has an end. */
+export function frequencyText(
+  a: Pick<PriceAlertView, 'trigger_mode' | 'cooldown_hours' | 'expires_on'>,
+): string {
+  const base =
+    a.trigger_mode === 'every'
+      ? a.cooldown_hours
+        ? `Every time, ${a.cooldown_hours} h apart`
+        : 'Every time'
+      : 'Once';
+  return a.expires_on ? `${base}, ends ${a.expires_on}` : base;
+}

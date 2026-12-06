@@ -42,6 +42,9 @@ MAX_RULES = 200
 _TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-_^=]{0,39}$")
 
 Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
+TriggerMode = Literal["once", "every"]
+#: The cooldown of an ``every`` rule when none is given: one firing a day.
+DEFAULT_COOLDOWN_HOURS = 24
 
 
 class PriceAlertView(BaseModel):
@@ -55,6 +58,12 @@ class PriceAlertView(BaseModel):
     pct: float | None
     window_days: int | None
     enabled: bool
+    #: ``once`` turns the alert off after it fires; ``every`` fires again
+    #: after ``cooldown_hours``.
+    trigger_mode: TriggerMode = "once"
+    cooldown_hours: int | None = None
+    #: The last day the alert is checked, or null for no end.
+    expires_on: date | None = None
     #: The price and time the rule last checked, per ticker.
     last_seen: dict[str, dict[str, Any]] = Field(default_factory=dict)
     created_at: datetime
@@ -71,6 +80,15 @@ class _RuleFields(BaseModel):
     window_days: int | None = Field(
         default=None, ge=1, le=365, description="Calendar days the move is measured over."
     )
+    cooldown_hours: int | None = Field(
+        default=None,
+        ge=0,
+        le=24 * 365,
+        description="Hours an `every` alert waits after firing before it fires again.",
+    )
+    expires_on: date | None = Field(
+        default=None, description="The last day the alert is checked; null for no end."
+    )
 
 
 class PriceAlertCreate(_RuleFields):
@@ -82,6 +100,11 @@ class PriceAlertCreate(_RuleFields):
     watchlist_id: str | None = Field(default=None, max_length=64)
     condition: Condition
     enabled: bool = True
+    trigger_mode: TriggerMode = Field(
+        default="once",
+        description="once (the default) turns the alert off after it fires; every fires on"
+        " each crossing after a cooldown.",
+    )
 
     @field_validator("ticker")
     @classmethod
@@ -102,11 +125,13 @@ class PriceAlertCreate(_RuleFields):
 
 
 class PriceAlertUpdate(_RuleFields):
-    """Change the name, the thresholds or switch the rule on or off. The
-    target and the condition stay (make a new rule for another one)."""
+    """Change the name, the thresholds, how often it fires, its end date or
+    switch the rule on or off. The target and the condition stay (make a
+    new rule for another one)."""
 
     name: str | None = Field(default=None, max_length=80)
     enabled: bool | None = None
+    trigger_mode: TriggerMode | None = None
 
 
 class PriceAlertEventView(BaseModel):
@@ -126,6 +151,15 @@ class PriceAlertRunView(BaseModel):
     fired: int
     published: int
     skipped_no_price: int
+    cooled_down: int = 0
+    expired: int = 0
+
+
+def _cooldown(trigger: str, hours: int | None) -> int | None:
+    """``every`` keeps its cooldown (a day when none is given); ``once`` has none."""
+    if trigger != "every":
+        return None
+    return DEFAULT_COOLDOWN_HOURS if hours is None else hours
 
 
 def _check_condition(
@@ -151,6 +185,9 @@ def _view(row: sqlite3.Row, seen: dict[str, dict[str, Any]]) -> PriceAlertView:
         pct=r["pct"],
         window_days=r["window_days"],
         enabled=bool(r["enabled"]),
+        trigger_mode=r["trigger_mode"],
+        cooldown_hours=r["cooldown_hours"],
+        expires_on=date.fromisoformat(r["expires_on"]) if r["expires_on"] else None,
         last_seen=seen,
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"]),
@@ -193,6 +230,7 @@ class PriceAlertService:
         from stonks.quotas.service import quotas_for
 
         quotas_for(self._ctx).check(principal.user_id, "price_alerts_active")
+        self._check_end(body.expires_on)
         now = iso_now()
         rid = f"pal_{secrets.token_hex(6)}"
         with self._ctx.state() as state, state.transaction():
@@ -214,7 +252,8 @@ class PriceAlertService:
             state.execute(
                 "INSERT INTO price_alert_rules (id, owner_id, name, target_kind, ticker,"
                 " watchlist_id, condition, level, pct, window_days, enabled, created_at,"
-                " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " updated_at, trigger_mode, cooldown_hours, expires_on)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     rid,
                     principal.user_id,
@@ -229,6 +268,9 @@ class PriceAlertService:
                     int(body.enabled),
                     now,
                     now,
+                    body.trigger_mode,
+                    _cooldown(body.trigger_mode, body.cooldown_hours),
+                    body.expires_on.isoformat() if body.expires_on else None,
                 ],
             )
             return _view(self._owned(state, principal, rid), {})
@@ -247,10 +289,29 @@ class PriceAlertService:
                 raise ValidationError(str(exc)) from None
             name = ((body.name or "").strip() or None) if "name" in fields else row["name"]
             enabled = row["enabled"] if body.enabled is None else int(body.enabled)
+            trigger = body.trigger_mode or row["trigger_mode"]
+            hours = body.cooldown_hours if "cooldown_hours" in fields else row["cooldown_hours"]
+            if "expires_on" in fields:
+                self._check_end(body.expires_on)
+                ends = body.expires_on.isoformat() if body.expires_on else None
+            else:
+                ends = row["expires_on"]
             state.execute(
                 "UPDATE price_alert_rules SET name = ?, level = ?, pct = ?, window_days = ?,"
-                " enabled = ?, updated_at = ? WHERE id = ?",
-                [name, level, pct, window, enabled, iso_now(), alert_id],
+                " enabled = ?, trigger_mode = ?, cooldown_hours = ?, expires_on = ?,"
+                " updated_at = ? WHERE id = ?",
+                [
+                    name,
+                    level,
+                    pct,
+                    window,
+                    enabled,
+                    trigger,
+                    _cooldown(trigger, hours),
+                    ends,
+                    iso_now(),
+                    alert_id,
+                ],
             )
             if any(f in fields for f in ("level", "pct", "window_days")):
                 # New thresholds start from the next price, not an old one.
@@ -320,6 +381,10 @@ class PriceAlertService:
         return configured_router(state).publish
 
     # ---- helpers -----------------------------------------------------------------------
+
+    def _check_end(self, ends: date | None) -> None:
+        if ends is not None and ends < self._clock().date():
+            raise ValidationError("the end date is in the past")
 
     @staticmethod
     def _owned(state: SqliteState, principal: Principal, alert_id: str) -> sqlite3.Row:

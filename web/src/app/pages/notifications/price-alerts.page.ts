@@ -18,7 +18,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { NotificationsTabs } from './notifications-tabs';
 import { PriceAlertEditor } from './price-alert-editor';
 import { PriceAlertEvents } from './price-alert-events';
-import { alertTitle, conditionText, targetText } from './price-alert-text';
+import { alertTitle, conditionText, frequencyText, targetText } from './price-alert-text';
 
 /**
  * Your price alerts: make one on a ticker or a watchlist, switch it on or
@@ -82,6 +82,7 @@ import { alertTitle, conditionText, targetText } from './price-alert-text';
                     }
                     {{ condition(a) }}
                   </p>
+                  <p class="rule muted">{{ frequency(a) }}</p>
                 </div>
                 <div class="controls">
                   <label class="check">
@@ -209,6 +210,9 @@ export class PriceAlertsPage {
   }
   protected condition(a: PriceAlertView): string {
     return conditionText(a);
+  }
+  protected frequency(a: PriceAlertView): string {
+    return frequencyText(a);
   }
 
   protected afterSave(): void {

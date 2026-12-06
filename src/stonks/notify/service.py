@@ -17,9 +17,10 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import secrets
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -82,6 +83,15 @@ class NotificationPreferences:
     event_alerts: tuple[EventAlertSwitch, ...] = field(default_factory=tuple)
     #: Countries and importance threshold of economic release alerts.
     economic_alerts: EconomicAlertPrefs | None = None
+    #: Requests to the webhook carry an HMAC signature (REQ-NOTIF-MAIL-5).
+    webhook_signed: bool = False
+    #: The signing secret, only in the answer that made it (shown once).
+    new_webhook_secret: str | None = None
+
+
+def new_webhook_secret() -> str:
+    """A fresh signing secret: ``whsec_`` and 32 random bytes, URL-safe."""
+    return "whsec_" + secrets.token_urlsafe(32)
 
 
 @dataclass(frozen=True)
@@ -376,6 +386,7 @@ def get_preferences(state: SqliteState, scope: Scope) -> NotificationPreferences
             for topic, enabled in EventAlertPrefStore(state).switches(user_id).items()
         ),
         economic_alerts=EconomicAlertPrefStore(state).get(user_id),
+        webhook_signed=bool(s.webhook_url) and store.webhook_signed(user_id),
     )
 
 
@@ -458,7 +469,9 @@ def set_quiet_hours(
 
 
 def set_webhook(state: SqliteState, scope: Scope, url: str | None) -> NotificationPreferences:
-    """The user's own webhook (a secret: stored, never shown or logged in full)."""
+    """The user's own webhook (a secret: stored, never shown or logged in
+    full). Setting one makes a new signing secret, returned once in
+    ``new_webhook_secret``; removing it removes the secret."""
     user_id = _person(state, scope)
     if url is not None:
         parts = urlsplit(url) if isinstance(url, str) else None
@@ -470,8 +483,9 @@ def set_webhook(state: SqliteState, scope: Scope, url: str | None) -> Notificati
             or not _host_is_public(parts.hostname)
         ):
             raise AccountsError("webhook must be a public https URL")
+    secret = new_webhook_secret() if url else None
     with state.transaction():
-        PreferenceStore(state).set_webhook(user_id, url, now=_now())
+        PreferenceStore(state).set_webhook(user_id, url, now=_now(), secret=secret)
         AuditLog(state).record(
             scope.actor,
             "notify.webhook",
@@ -479,7 +493,21 @@ def set_webhook(state: SqliteState, scope: Scope, url: str | None) -> Notificati
             user_id,
             details={"webhook": redact_url(url) if url else None},
         )
-    return get_preferences(state, scope)
+    return replace(get_preferences(state, scope), new_webhook_secret=secret)
+
+
+def rotate_webhook_secret(state: SqliteState, scope: Scope) -> str:
+    """A new signing secret for the caller's webhook, returned once. The
+    old one stops working at once."""
+    user_id = _person(state, scope)
+    store = PreferenceStore(state)
+    if not store.settings(user_id).webhook_url:
+        raise AccountsError("set a webhook first")
+    secret = new_webhook_secret()
+    with state.transaction():
+        store.set_webhook_secret(user_id, secret, now=_now())
+        AuditLog(state).record(scope.actor, "notify.webhook_secret", "user", user_id)
+    return secret
 
 
 # ---- feed ------------------------------------------------------------------------
@@ -497,7 +525,7 @@ def list_notifications(
     user_id = _person(state, scope)
     if not 1 <= limit <= FEED_LIMIT_MAX:
         raise AccountsError(f"limit must be 1-{FEED_LIMIT_MAX}")
-    sql = "SELECT * FROM alerts WHERE user_id = ?"
+    sql = "SELECT * FROM alerts WHERE user_id = ? AND cleared_at IS NULL"
     params: list = [user_id]
     if unread_only:
         sql += " AND read_at IS NULL"
@@ -546,5 +574,27 @@ def mark_read(state: SqliteState, scope: Scope, ids: Iterable[int] | None = None
 
 def unread_count(state: SqliteState, scope: Scope) -> int:
     user_id = _person(state, scope)
-    rows = state.sql("SELECT COUNT(*) FROM alerts WHERE user_id = ? AND read_at IS NULL", [user_id])
+    rows = state.sql(
+        "SELECT COUNT(*) FROM alerts WHERE user_id = ? AND read_at IS NULL AND cleared_at IS NULL",
+        [user_id],
+    )
     return int(rows[0][0])
+
+
+def clear_feed(state: SqliteState, scope: Scope) -> int:
+    """Hide every notification in the caller's feed (owner decision NOTIF2).
+    The rows stay for the audit trail until retention prunes them; the
+    audit log records the clear. Returns how many were cleared."""
+    user_id = _person(state, scope)
+    now = _iso(_now())
+    with state.transaction():
+        cleared = state.execute(
+            "UPDATE alerts SET cleared_at = ?, read_at = COALESCE(read_at, ?)"
+            " WHERE user_id = ? AND cleared_at IS NULL",
+            [now, now, user_id],
+        ).rowcount
+        if cleared:
+            AuditLog(state).record(
+                scope.actor, "notify.feed.clear", "user", user_id, details={"cleared": cleared}
+            )
+    return int(cleared or 0)

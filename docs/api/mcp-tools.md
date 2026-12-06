@@ -2063,7 +2063,8 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 
 Create a price alert on a ticker or one of your watchlists. It is
 checked after each data refresh and sent through your notification
-channels (push, email, Telegram) with your quiet hours.
+channels (push, email, Telegram) with your quiet hours. It fires
+once and turns itself off unless trigger_mode is every.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
 
@@ -2076,6 +2077,9 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `pct` | number \| null | no | `null` | percent move, either way |
 | `window_days` | integer \| null | no | `null` | calendar days the move is measured over |
 | `name` | string \| null | no | `null` |  |
+| `trigger_mode` | "once" \| "every" \| null | no | `null` | once (default) turns the alert off after it fires; every fires again |
+| `cooldown_hours` | integer \| null | no | `null` | every: hours between firings (default 24) |
+| `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
 
 ### `create_screen`
 
@@ -2361,7 +2365,8 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 
 ### `update_price_alert`
 
-Change a price alert's thresholds or name, or switch it on or off.
+Change a price alert's thresholds, name, how often it fires or its
+end date, or switch it on or off.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2373,6 +2378,9 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `window_days` | integer \| null | no | `null` | calendar days the move is measured over |
 | `name` | string \| null | no | `null` |  |
 | `enabled` | boolean \| null | no | `null` |  |
+| `trigger_mode` | "once" \| "every" \| null | no | `null` | once (default) turns the alert off after it fires; every fires again |
+| `cooldown_hours` | integer \| null | no | `null` | every: hours between firings (default 24) |
+| `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
 
 ### `update_screen`
 
