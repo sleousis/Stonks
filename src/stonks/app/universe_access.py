@@ -104,7 +104,7 @@ class UniverseAccess:
         text = (reason or "").strip() or None
         if universe_id == self.trading_universe() and (text is None or len(text) < MIN_REASON):
             raise ValidationError(
-                f"{universe_id!r} is the universe the daily tick trades; say why you change it"
+                f"{universe_id!r} is the universe the daily trading run trades; say why you change it"
             )
         return text
 

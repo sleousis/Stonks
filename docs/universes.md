@@ -81,9 +81,9 @@ The lab finds these spans once per run, the preflight lists them as `reused_tick
 
 ## Owners and sharing
 
-A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily tick trades (`[production].universe`) is readable by everyone whatever its switch. Universes stored before owners existed have no owner and stay readable and editable as before; the first person to flip the switch on one becomes its owner.
+A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily trading run trades (`[production].universe`) is readable by everyone whatever its switch. Universes stored before owners existed have no owner and stay readable and editable as before; the first person to flip the switch on one becomes its owner.
 
-Every change to a definition (create, edit, index import, delete, refresh started, share) writes a row to the audit log with who, when, and the old and new definition. Only a change to the universe the daily tick trades needs a reason, and only admins make it.
+Every change to a definition (create, edit, index import, delete, refresh started, share) writes a row to the audit log with who, when, and the old and new definition. Only a change to the universe the daily trading run trades needs a reason, and only admins make it.
 
 ## On-demand data
 

@@ -243,7 +243,7 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Subscribing to it in Google | Add to Google Calendar |
 | The Google Calendar API push | Push to Google Calendar. Buttons: Connect Google Calendar, Push now, Disconnect |
 | A universe's visibility switch | Shared with everyone (on), private (off). Others see "Shared with you, read only" |
-| The universe the daily tick trades | The universe the daily tick trades (never "production universe") |
+| The universe `[production].universe` names | The universe the daily trading run trades (never "production universe" or "tick") |
 | The facts next to a chart | About TICKER (the instrument page) |
 | A forecaster's quantile bands | Forecast fan, always stamped Research only |
 | The currency a screen compares money in | "Prices, dollar volume and market cap in EUR" |
