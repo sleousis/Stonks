@@ -49,6 +49,7 @@ from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.retention.settings import RetentionSettings
 from stonks.scheduling.config import SchedulerConfig
 from stonks.screener.settings import ScreenerSettings
 from stonks.signup.settings import SignupSettings
@@ -721,6 +722,8 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[retention]``: how long each kind of record is kept (docs/retention.md).
+    retention: RetentionSettings = Field(default_factory=RetentionSettings)
 
 
 #: Secrets read straight from the environment by blocks that keep their own

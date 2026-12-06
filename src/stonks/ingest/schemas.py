@@ -710,6 +710,11 @@ class TickerProfile(FrozenRow):
     ipo_date: date | None = None
     is_delisted: bool = False
     delisted_date: date | None = None
+    #: Why it delisted, when a source says (REQ-DATA-ADJ-4); adapters map
+    #: their vendor words to these.
+    delisting_reason: Literal["merger", "bankruptcy", "other"] | None = None
+    #: The deal price per share of a cash merger, when known.
+    delisting_price: float | None = None
     is_bank: bool = False
     fiscal_year_end: str | None = None
     security_type: (

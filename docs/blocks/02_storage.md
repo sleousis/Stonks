@@ -90,6 +90,7 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 015 | `universe_membership` (point-in-time universes, BL-37) |
 | 018 | `income_statement_versions`, `balance_sheet_versions`, `cash_flow_statement_versions` (P12) |
 | 025 | `macro_indicators_versions`, `fund_holdings_versions` (P12) |
+| 029 | `instruments.delisting_reason`, `delisting_price`; `bar_revisions`; release columns on `quarantined_bars` |
 
 ### Statement versions
 
@@ -121,6 +122,11 @@ Vendors revise macro prints and fund lists in place too. Migration `025` gives `
 - `upsert_fund_holdings(df, known_at=...)` treats each `(fund, as_of, source)` in `df` as the whole list. A changed weight adds a version. A holding missing from the list gets a `removed` version and leaves the current table.
 - `fund_holdings(funds, as_of=...)` reads, per holding, the latest version stored by the end of that day and skips removed ones.
 - Migration `025` copied the existing rows in as first versions: macro rows stamped with their observation date, holdings with their own `known_at`.
+- Each macro series has a default publication lag (`store/macro_lags.py`): monthly 15 days, quarterly 30, annual 90, a daily close such as the VIX none. A read with no lag uses it. A longer lag is fine; a shorter one raises unless the caller passes `allow_shorter_lag=True` (REQ-DATA-PIT-6).
+
+### Bar revisions
+
+Bars are last write wins, so a full bitemporal copy is not kept (Owner DATA4). Instead, when an upsert changes a stored bar's open, high, low, close or volume by more than a relative `1e-6`, the old and new values go to `bar_revisions` with `known_at`, the ingest run and the source (REQ-DATA-PIT-7). `adj_close` is left out: a split or dividend moves it on every past bar. Each bar store finds the changes where it already reads the old rows, so the log costs no extra file reads. `lake.bar_revisions(ticker, interval, known_by=...)` reads it. Retention never prunes it ([retention.md](../retention.md)).
 
 ### Statement audit and universe membership
 

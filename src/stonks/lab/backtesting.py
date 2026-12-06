@@ -61,6 +61,7 @@ def backtest_config(
         reused_members=getattr(dataset, "reused_members", None),
         allow_short=getattr(dataset, "shorting", None) is not None,
         lots=getattr(dataset, "lots", None),
+        delisting=getattr(dataset, "delisting", None),
     )
 
 

@@ -89,6 +89,8 @@ sequenceDiagram
 - Rows that cannot be right (missing or non-positive prices, high below low, close outside the range, duplicate timestamps, one-bar spikes that revert) go to `quarantined_bars`, not `bars`.
 - Findings that can be real (large moves that stick, stale or flat series, zero-volume streaks) are warnings only.
 - The thresholds are the `DataQualityConfig` defaults. The `[ingest.quality]` table is not read from the config file yet.
+- Only an admin can release a quarantined bar into `bars`, with a reason, and the release is audited (`stonks data quarantine release ID --reason ...` or `POST /api/data/quarantine/{id}/release`). Quarantined bars and ingest run rows are kept 2 years ([retention.md](../retention.md)).
+- A ticker that raises an error no vendor explains (a code bug) fails only that ticker. The run ends `partial` and the admins get an alert naming the error (REQ-DATA-ING-7).
 
 Details and triage: [runbooks/data-stale.md](../runbooks/data-stale.md).
 

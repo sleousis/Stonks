@@ -213,6 +213,18 @@ What a person types to confirm an action with a big effect. Always in capitals.
 
 The risk limits switch has no typed words in the console: only the config file or the shell turns the limits off. The console can only turn them back on.
 
+## Data rules words
+
+| Word | Meaning |
+|---|---|
+| Quarantined bar | A bar the ingest checks kept out of the data. Only an admin can release it, with a reason. |
+| Release | An admin puts a quarantined bar into the data after checking it. Always audited. |
+| Bar revision | A stored bar a later ingest changed. Stonks keeps the old values with when it saw the change. |
+| Publication lag | Days after its period ends that a macro number becomes public. Each series has a default. |
+| Delisting reason | Why a name stopped trading: merger, bankruptcy or other. A backtest settles the holding by it. |
+| Retention | How long Stonks keeps a kind of record before the daily job removes it. |
+| Dormant account | An account with no sign-in for 24 months. It gets a warning, then is deleted 30 days later. |
+
 ## Where to add a word
 
 Add a new term here first, then in the console glossary (`web/src/app/core/help/`), then in the page. A term that is not here does not ship.

@@ -13559,6 +13559,90 @@ export type QuantileCurvesView = {
 };
 
 /**
+ * QuarantineReleaseRequest
+ */
+export type QuarantineReleaseRequest = {
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * QuarantinedBarView
+ */
+export type QuarantinedBarView = {
+    /**
+     * Adj Close
+     */
+    adj_close: number | null;
+    /**
+     * Close
+     */
+    close: number | null;
+    /**
+     * High
+     */
+    high: number | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Low
+     */
+    low: number | null;
+    /**
+     * Open
+     */
+    open: number | null;
+    /**
+     * Quarantined At
+     */
+    quarantined_at: string;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Release Reason
+     */
+    release_reason?: string | null;
+    /**
+     * Released At
+     */
+    released_at?: string | null;
+    /**
+     * Released By
+     */
+    released_by?: string | null;
+    /**
+     * Run Id
+     */
+    run_id: number | null;
+    /**
+     * Source
+     */
+    source: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Timestamp
+     */
+    timestamp: string;
+    /**
+     * Volume
+     */
+    volume: number | null;
+};
+
+/**
  * QuietHoursUpdate
  */
 export type QuietHoursUpdate = {
@@ -14261,6 +14345,92 @@ export type ResumeRequest = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * RetentionRequest
+ */
+export type RetentionRequest = {
+    /**
+     * Dry Run
+     */
+    dry_run?: boolean;
+};
+
+/**
+ * RetentionRuleView
+ */
+export type RetentionRuleView = {
+    /**
+     * Counts
+     */
+    counts?: {
+        [key: string]: number;
+    };
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Rule
+     */
+    rule: string;
+    /**
+     * Status
+     */
+    status: 'done' | 'skipped' | 'failed';
+    /**
+     * Store
+     */
+    store: 'state' | 'lake' | 'files';
+};
+
+/**
+ * RetentionRunView
+ */
+export type RetentionRunView = {
+    /**
+     * Dry Run
+     */
+    dry_run: boolean;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Rules
+     */
+    rules: Array<RetentionRuleView>;
+};
+
+/**
+ * RetentionTableRow
+ */
+export type RetentionTableRow = {
+    /**
+     * Keep
+     */
+    keep: string;
+    /**
+     * Personal
+     */
+    personal: boolean;
+    /**
+     * Removed By
+     */
+    removed_by: string;
+    /**
+     * Rule
+     */
+    rule: string;
+    /**
+     * Store
+     */
+    store: 'state' | 'lake' | 'files';
+    /**
+     * Tables
+     */
+    tables: Array<string>;
 };
 
 /**
@@ -24668,6 +24838,112 @@ export type SignOffControlsReviewResponses = {
 
 export type SignOffControlsReviewResponse = SignOffControlsReviewResponses[keyof SignOffControlsReviewResponses];
 
+export type ListQuarantinedBarsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Ticker
+         */
+        ticker?: string | null;
+        /**
+         * Include Released
+         */
+        include_released?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/data/quarantine';
+};
+
+export type ListQuarantinedBarsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListQuarantinedBarsError = ListQuarantinedBarsErrors[keyof ListQuarantinedBarsErrors];
+
+export type ListQuarantinedBarsResponses = {
+    /**
+     * Response Listquarantinedbars
+     *
+     * Successful Response
+     */
+    200: Array<QuarantinedBarView>;
+};
+
+export type ListQuarantinedBarsResponse = ListQuarantinedBarsResponses[keyof ListQuarantinedBarsResponses];
+
+export type ReleaseQuarantinedBarData = {
+    body: QuarantineReleaseRequest;
+    path: {
+        /**
+         * Bar Id
+         */
+        bar_id: number;
+    };
+    query?: never;
+    url: '/api/data/quarantine/{bar_id}/release';
+};
+
+export type ReleaseQuarantinedBarErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReleaseQuarantinedBarError = ReleaseQuarantinedBarErrors[keyof ReleaseQuarantinedBarErrors];
+
+export type ReleaseQuarantinedBarResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuarantinedBarView;
+};
+
+export type ReleaseQuarantinedBarResponse = ReleaseQuarantinedBarResponses[keyof ReleaseQuarantinedBarResponses];
+
 export type ListTradeDecisionsData = {
     body?: never;
     path?: never;
@@ -29820,6 +30096,90 @@ export type GetSystemChecklistResponses = {
 };
 
 export type GetSystemChecklistResponse = GetSystemChecklistResponses[keyof GetSystemChecklistResponses];
+
+export type GetRetentionTableData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ops/retention';
+};
+
+export type GetRetentionTableErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRetentionTableError = GetRetentionTableErrors[keyof GetRetentionTableErrors];
+
+export type GetRetentionTableResponses = {
+    /**
+     * Response Getretentiontable
+     *
+     * Successful Response
+     */
+    200: Array<RetentionTableRow>;
+};
+
+export type GetRetentionTableResponse = GetRetentionTableResponses[keyof GetRetentionTableResponses];
+
+export type RunRetentionData = {
+    body: RetentionRequest;
+    path?: never;
+    query?: never;
+    url: '/api/ops/retention';
+};
+
+export type RunRetentionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunRetentionError = RunRetentionErrors[keyof RunRetentionErrors];
+
+export type RunRetentionResponses = {
+    /**
+     * Successful Response
+     */
+    200: RetentionRunView;
+};
+
+export type RunRetentionResponse = RunRetentionResponses[keyof RunRetentionResponses];
 
 export type StartOptionsBacktestData = {
     body: OptionsBacktestRequest;

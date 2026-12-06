@@ -153,7 +153,7 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 | REQ-OPS-OBS-8 | Admins can read the last 500 log lines, filtered by level and `run_id`, in the console without a shell, and the view never shows another user's email or any secret. | could | new | PRODUCT.md (phone first); SRE-PM; OBS-2 |
 | REQ-OPS-OBS-9 | The operator console shows the stated SLOs (PERF-6) with the current 28-day result. | should | new | SRE-SLO |
 | REQ-OPS-OBS-10 | Log lines carry user ids, never emails, names or broker account numbers. | should | new (not verified) | privacy; OBS-3 (metrics already avoid accounts) |
-| REQ-OPS-OBS-11 | `audit_log` rows for ops actions are kept for at least 10 years, are included in every backup, and are readable by admins in the console with filters by actor, action and date. | should | partial: `audit_log` is append-only and lives in the state DB that BAK-1 copies; retention period and console view not confirmed | P41; RTS6 (record keeping, practice only); Owner OPS10, ACCT11 (2026-12-06) |
+| REQ-OPS-OBS-11 | `audit_log` rows for ops actions are kept for at least 10 years, are included in every backup, and are readable by admins in the console with filters by actor, action and date. | should | partial: kept at least 10 years and never pruned (`src/stonks/retention/rules/records.py`, docs/retention.md), in the state file every backup copies; the admin console view with filters is not built (REQ-ACCT-AUD-7) | P41; RTS6 (record keeping, practice only); Owner OPS10, ACCT11 (2026-12-06) |
 
 ## 6. CI and releases (CI)
 

@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## account endpoints
 
@@ -162,6 +162,15 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/controls-review` | Get Controls Review | `settings.read` |  | [ControlsReviewView](#controlsreviewview) |
 | POST | `/api/controls-review/sign-off` | Sign Off Controls Review | `operations.run` | [SignOffRequest](#signoffrequest) | [ControlsReviewView](#controlsreviewview) |
+
+## data rules endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | list[[QuarantinedBarView](#quarantinedbarview)] |
+| POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
+| GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
+| POST | `/api/ops/retention` | Run Retention | `operations.run` | [RetentionRequest](#retentionrequest) | [RetentionRunView](#retentionrunview) |
 
 ## demo endpoints
 
@@ -5632,6 +5641,34 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | `series` | list[list[number \| null]] | no |  |
 | `spread` | list[number \| null] | no |  |
 
+### QuarantineReleaseRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes |  |
+
+### QuarantinedBarView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `adj_close` | number \| null | yes |  |
+| `close` | number \| null | yes |  |
+| `high` | number \| null | yes |  |
+| `id` | integer | yes |  |
+| `interval` | string | yes |  |
+| `low` | number \| null | yes |  |
+| `open` | number \| null | yes |  |
+| `quarantined_at` | date-time | yes |  |
+| `reasons` | list[string] | yes |  |
+| `release_reason` | string \| null | no |  |
+| `released_at` | date-time \| null | no |  |
+| `released_by` | string \| null | no |  |
+| `run_id` | integer \| null | yes |  |
+| `source` | string \| null | yes |  |
+| `ticker` | string | yes |  |
+| `timestamp` | date-time | yes |  |
+| `volume` | integer \| null | yes |  |
+
 ### QuietHoursUpdate
 
 | Field | Type | Required | Description |
@@ -5871,6 +5908,41 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | `confirmation` | string | no |  |
 | `override_checks` | boolean | no |  |
 | `reason` | string | yes |  |
+
+### RetentionRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `dry_run` | boolean | no |  |
+
+### RetentionRuleView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `counts` | dict[str, integer] | no |  |
+| `error` | string \| null | no |  |
+| `rule` | string | yes |  |
+| `status` | "done" \| "skipped" \| "failed" | yes |  |
+| `store` | "state" \| "lake" \| "files" | yes |  |
+
+### RetentionRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `dry_run` | boolean | yes |  |
+| `enabled` | boolean | yes |  |
+| `rules` | list[[RetentionRuleView](#retentionruleview)] | yes |  |
+
+### RetentionTableRow
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `keep` | string | yes |  |
+| `personal` | boolean | yes |  |
+| `removed_by` | string | yes |  |
+| `rule` | string | yes |  |
+| `store` | "state" \| "lake" \| "files" | yes |  |
+| `tables` | list[string] | yes |  |
 
 ### RetrainOutcomeView
 

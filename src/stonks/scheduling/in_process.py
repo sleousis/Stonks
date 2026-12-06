@@ -47,6 +47,7 @@ from stonks.scheduling.jobs import (
     job_universe,
     no_gateways,
     price_source,
+    retention_outcome,
     retrain_body,
     universes_outcome,
 )
@@ -321,6 +322,18 @@ def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     from stonks.signup.cleanup import run_cleanup
 
     return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
+
+
+@IN_PROCESS_ACTIONS.register("retention")
+def in_process_retention(ctx: RunContext) -> JobOutcome:
+    """The retention table on the server's own stores."""
+    from stonks.app.data_rules import RetentionRequest, RetentionService
+
+    if not ctx.settings.retention.enabled:
+        return JobOutcome("skipped", {"reason": "[retention] enabled = false"})
+    service = RetentionService(_executor(ctx).services.context)
+    view = service.run(None, RetentionRequest())
+    return retention_outcome(view.model_dump(mode="json"))
 
 
 @IN_PROCESS_ACTIONS.register("screen_alerts")

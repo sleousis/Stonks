@@ -1,0 +1,100 @@
+"""``stonks retention`` and ``stonks data quarantine``: the retention table
+and job (docs/retention.md), and quarantined bars (REQ-DATA-QUAL-12). They
+open the stores in this process: stop ``stonks serve`` first, or use the
+API (``POST /api/ops/retention``, ``POST /api/data/quarantine/{id}/release``)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+retention_app = typer.Typer(
+    help="How long records are kept (docs/retention.md)", no_args_is_help=True
+)
+data_app = typer.Typer(help="Data rules: quarantined bars", no_args_is_help=True)
+quarantine_app = typer.Typer(help="Bars the ingest checks kept out", no_args_is_help=True)
+data_app.add_typer(quarantine_app, name="quarantine")
+
+#: The actor on audit rows the shell writes.
+SHELL_ACTOR = "service:cli"
+
+
+def _context() -> Any:
+    from stonks.app.context import AppContext
+    from stonks.cli import _settings
+
+    return AppContext(_settings())
+
+
+@retention_app.command("show")
+def show() -> None:
+    """Print the retention table with the current settings."""
+    from stonks.app.data_rules import retention_table
+
+    table = Table("rule", "records", "kept", "removed by")
+    for row in retention_table(_context().settings.retention):
+        table.add_row(row.rule, ", ".join(row.tables), row.keep, row.removed_by)
+    Console().print(table)
+
+
+@retention_app.command("run")
+def run(dry_run: bool = typer.Option(False, "--dry-run", help="count, change nothing")) -> None:
+    """Apply the retention table now, in this process."""
+    from stonks.retention.job import run_retention_job
+    from stonks.store.lake import DuckDBLake
+
+    settings = _context().settings
+    with DuckDBLake(settings.lake.path) as lake:
+        report = run_retention_job(settings, lake=lake, dry_run=dry_run)
+    console = Console()
+    for o in report.outcomes:
+        counts = ", ".join(f"{k} {v}" for k, v in o.counts.items())
+        console.print(f"{o.rule:<24} {o.status:<8} {counts}{'  ' + o.error if o.error else ''}")
+    if report.failed:
+        raise typer.Exit(1)
+
+
+@quarantine_app.command("list")
+def quarantine_list(
+    ticker: str | None = typer.Option(None, "--ticker"),
+    released: bool = typer.Option(False, "--released", help="include released bars"),
+    limit: int = typer.Option(50, "--limit"),
+) -> None:
+    """Quarantined bars, newest first."""
+    from stonks.store.lake import DuckDBLake
+
+    with DuckDBLake(_context().settings.lake.path, read_only=True) as lake:
+        frame = lake.quarantined_bars(ticker=ticker, include_released=released, limit=limit)
+    table = Table("id", "ticker", "bar", "interval", "close", "reasons", "released")
+    for r in frame.to_dict("records"):
+        table.add_row(
+            str(r["id"]),
+            str(r["ticker"]),
+            str(r["timestamp"]),
+            str(r["interval"]),
+            str(r["close"]),
+            str(r["reasons"]),
+            "" if r["released_by"] is None else str(r["released_by"]),
+        )
+    Console().print(table)
+
+
+@quarantine_app.command("release")
+def quarantine_release(
+    bar_id: int = typer.Argument(..., help="the quarantined bar's id"),
+    reason: str = typer.Option(..., "--reason", help="why, kept in the audit log"),
+) -> None:
+    """Write a quarantined bar into the bar store (the shell is admin)."""
+    from stonks.app.data_rules import release_quarantined
+    from stonks.app.errors import AppError
+
+    if len(reason.strip()) < 3:
+        raise typer.BadParameter("give a reason of at least 3 characters")
+    try:
+        view = release_quarantined(_context(), SHELL_ACTOR, bar_id, reason.strip())
+    except AppError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    Console().print(f"released {view.ticker} {view.timestamp} ({view.interval})")

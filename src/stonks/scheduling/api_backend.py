@@ -46,6 +46,7 @@ from stonks.scheduling.jobs import (
     job_universe,
     no_gateways,
     price_source,
+    retention_outcome,
     retrain_body,
     retrain_outcome,
     universes_outcome,
@@ -355,6 +356,16 @@ def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     from stonks.signup.cleanup import run_cleanup
 
     return JobOutcome("succeeded", run_cleanup(ctx.settings))
+
+
+@API_ACTIONS.register("retention")
+def api_retention(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it applies the retention table
+    (``POST /api/ops/retention``)."""
+    if not ctx.settings.retention.enabled:
+        return JobOutcome("skipped", {"reason": "[retention] enabled = false"})
+    view = _executor(ctx).client.post("/api/ops/retention", {"dry_run": False})
+    return retention_outcome(view)
 
 
 @API_ACTIONS.register("screen_alerts")

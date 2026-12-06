@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from functools import partial
@@ -83,6 +84,8 @@ class IngestRunResult:
     quality: dict[str, Any] | None = None
     #: The units that failed, by ticker (or their log context), in run order.
     failed: tuple[str, ...] = ()
+    #: The failed units whose error no vendor explains (REQ-DATA-ING-7).
+    unexpected: tuple[str, ...] = ()
 
 
 class IngestPipeline:
@@ -920,10 +923,15 @@ class IngestPipeline:
         ok = 0
         failed = 0
         failed_units: list[str] = []
+        unexpected: list[tuple[str, str]] = []
         last_error: str | None = None
+        tag = getattr(self._lake, "revision_tag", None)
         try:
             unit = _UNIT_WORDS.get(event, event)
-            with step("fetch", "Fetching", total=len(units), unit=unit) as fetching:
+            with (
+                tag(run_id, self._source.source_id) if tag is not None else nullcontext(),
+                step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
+            ):
                 for context, work in units:
                     fetching.detail(_unit_detail(context, failed))
                     try:
@@ -933,6 +941,19 @@ class IngestPipeline:
                         failed_units.append(str(context.get("ticker", context)))
                         last_error = format_exception(exc)
                         log.warning(f"{event}.failed", **context, error=last_error)
+                        fetching.advance()
+                        continue
+                    except Exception as exc:
+                        # REQ-DATA-ING-7 (Owner DATA8): an unexpected error
+                        # fails only this unit; the run ends partial and the
+                        # admins get an alert naming it, so a code bug never
+                        # hides as quiet partial runs. Ctrl-C still aborts.
+                        failed += 1
+                        name = str(context.get("ticker", context))
+                        failed_units.append(name)
+                        last_error = format_exception(exc)
+                        unexpected.append((name, last_error))
+                        log.error(f"{event}.unexpected_error", **context, error=last_error)
                         fetching.advance()
                         continue
                     ok += 1
@@ -962,6 +983,8 @@ class IngestPipeline:
             error=last_error if status in ("error", "partial") else None,
         )
         log.info("run.finished", status=status, tickers_ok=ok, tickers_failed=failed)
+        if unexpected:
+            self._alert_unexpected(run_id, kind, unexpected)
         return IngestRunResult(
             run_id=run_id,
             kind=kind,
@@ -969,7 +992,32 @@ class IngestPipeline:
             tickers_ok=ok,
             tickers_failed=failed,
             failed=tuple(failed_units),
+            unexpected=tuple(name for name, _ in unexpected),
         )
+
+    def _alert_unexpected(self, run_id: int, kind: str, errors: list[tuple[str, str]]) -> None:
+        """Tell the admins an ingest run hit errors no vendor explains
+        (REQ-DATA-ING-7). The alert names the first error and how many
+        units it hit."""
+        if self._notifier is None:
+            return
+        first_unit, first_error = errors[0]
+        try:
+            self._notifier.notify(
+                Notification(
+                    level="error",
+                    title=f"Ingest {kind}: unexpected error on {len(errors)} of its units",
+                    message=f"{first_unit}: {first_error}",
+                    fields={
+                        "run_id": run_id,
+                        "source": self._source.source_id,
+                        "kind": kind,
+                        "units": [name for name, _ in errors][:20],
+                    },
+                )
+            )
+        except Exception as exc:  # an alert never breaks the run
+            self._log.error("run.alert_failed", run_id=run_id, error_type=type(exc).__name__)
 
 
 #: Progress unit names for ``_run_units`` events that are not plain nouns.

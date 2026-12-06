@@ -76,7 +76,7 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
-    #: ``account_cleanup``).
+    #: ``account_cleanup``, ``retention``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -219,6 +219,14 @@ def default_jobs() -> list[JobConfig]:
             name="account_cleanup",
             action="account_cleanup",
             trigger=DailyTriggerConfig(at=time(4, 30)),
+        ),
+        # How long each kind of record is kept (docs/retention.md): prune old
+        # logs, quarantined bars and ingest rows; warn, then erase, dormant
+        # accounts. The audit log, trades and bars are never pruned.
+        JobConfig(
+            name="retention",
+            action="retention",
+            trigger=DailyTriggerConfig(at=time(4, 45)),
         ),
         # Roadmap 22.6: candidates only, a swap stays a governed human action.
         JobConfig(

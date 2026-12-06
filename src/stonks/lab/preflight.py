@@ -315,11 +315,12 @@ def _quality(
     lake: Any, universe: list[str], start: date, end: date, interval: Any, add: Any
 ) -> None:
     quarantined = lake.quarantine_counts(universe, interval, start, end)
-    if quarantined:
+    if quarantined:  # REQ-DATA-QUAL-12: say who can release them
         add(
             "quarantined_bars",
             f"{sum(quarantined.values())} bars in the window were quarantined at ingest "
-            f"for {_names(sorted(quarantined))}: those days are missing from the data",
+            f"for {_names(sorted(quarantined))}: those days are missing from the data."
+            " Ask an admin to check them: only an admin can release a quarantined bar",
             counts=quarantined,
         )
     flags = lake.get_statement_flags(severity="error")

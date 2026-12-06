@@ -1,0 +1,235 @@
+"""Retention runs and quarantined bars for admins (REQ-QUAL-PRIV-2,
+REQ-DATA-QUAL-12, REQ-DATA-QUAL-16).
+
+- :class:`RetentionService` runs the retention rules on the server's own
+  stores (the scheduler's ``retention`` job reaches it through
+  ``POST /api/ops/retention``) and lists the retention table.
+- :class:`QuarantineService` lists quarantined bars and releases one into
+  the bar store. Only an admin may release, with a reason, and the release
+  is written to the audit log (Owner DATA3).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+import pandas as pd
+from pydantic import BaseModel, Field
+
+from stonks.accounts import AuditLog
+from stonks.app.context import AppContext
+from stonks.app.errors import ConflictError, NotFoundError
+from stonks.auth.policy import Permission, require
+from stonks.auth.principal import Principal
+from stonks.retention import retention_rules
+
+#: Who to ask when a lab run is blocked by quarantined bars.
+RELEASE_HINT = (
+    "an admin can release a quarantined bar after checking it"
+    " (Data quality, or `stonks data quarantine release`)"
+)
+
+
+# ---- retention --------------------------------------------------------------------
+
+
+class RetentionRequest(BaseModel):
+    #: Count what would go and change nothing.
+    dry_run: bool = False
+
+
+class RetentionRuleView(BaseModel):
+    rule: str
+    store: Literal["state", "lake", "files"]
+    status: Literal["done", "skipped", "failed"]
+    counts: dict[str, int] = Field(default_factory=dict)
+    error: str | None = None
+
+
+class RetentionRunView(BaseModel):
+    dry_run: bool
+    enabled: bool
+    rules: list[RetentionRuleView]
+
+
+class RetentionTableRow(BaseModel):
+    rule: str
+    store: Literal["state", "lake", "files"]
+    tables: list[str]
+    personal: bool
+    keep: str
+    removed_by: str
+
+
+class RetentionService:
+    def __init__(self, context: AppContext) -> None:
+        self._ctx = context
+
+    def table(self, principal: Principal) -> list[RetentionTableRow]:
+        """The retention table with the current settings (docs/retention.md)."""
+        require(principal, Permission.SETTINGS_READ)
+        return retention_table(self._ctx.settings.retention)
+
+    def run(self, principal: Principal | None, request: RetentionRequest) -> RetentionRunView:
+        """Apply every rule now (admins; the scheduler passes ``None``
+        through the admin-only route)."""
+        from stonks.retention.job import run_retention_job
+
+        if principal is not None:
+            require(principal, Permission.OPERATIONS_RUN)
+        settings = self._ctx.settings
+        if not settings.retention.enabled and not request.dry_run:
+            return RetentionRunView(dry_run=False, enabled=False, rules=[])
+        with self._ctx.lake() as lake:
+            report = run_retention_job(settings, lake=lake, dry_run=request.dry_run)
+        return RetentionRunView(
+            dry_run=report.dry_run,
+            enabled=settings.retention.enabled,
+            rules=[RetentionRuleView(**o.as_dict()) for o in report.outcomes],
+        )
+
+
+def retention_table(settings: Any) -> list[RetentionTableRow]:
+    return [
+        RetentionTableRow(
+            rule=r.id,
+            store=r.store,
+            tables=list(r.tables),
+            personal=r.personal,
+            keep=r.keep(settings),
+            removed_by=r.removed_by,
+        )
+        for r in retention_rules()
+    ]
+
+
+# ---- quarantine ---------------------------------------------------------------------
+
+
+class QuarantinedBarView(BaseModel):
+    id: int
+    run_id: int | None
+    ticker: str
+    timestamp: datetime
+    interval: str
+    open: float | None
+    high: float | None
+    low: float | None
+    close: float | None
+    adj_close: float | None
+    volume: int | None
+    reasons: list[str]
+    source: str | None
+    quarantined_at: datetime
+    released_at: datetime | None = None
+    released_by: str | None = None
+    release_reason: str | None = None
+
+
+class QuarantineReleaseRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+def _none(value: Any) -> Any:
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        return value
+    return value
+
+
+def _view(row: dict[str, Any]) -> QuarantinedBarView:
+    clean = {k: _none(v) for k, v in row.items()}
+    run_id, volume = clean.get("run_id"), clean.get("volume")
+    return QuarantinedBarView(
+        id=int(clean["id"]),
+        run_id=None if run_id is None else int(run_id),
+        ticker=str(clean["ticker"]),
+        timestamp=pd.Timestamp(clean["timestamp"]).to_pydatetime(),
+        interval=str(clean["interval"]),
+        open=clean.get("open"),
+        high=clean.get("high"),
+        low=clean.get("low"),
+        close=clean.get("close"),
+        adj_close=clean.get("adj_close"),
+        volume=None if volume is None else int(volume),
+        reasons=[r for r in str(clean.get("reasons") or "").split(",") if r],
+        source=clean.get("source"),
+        quarantined_at=pd.Timestamp(clean["quarantined_at"]).to_pydatetime(),
+        released_at=(
+            None
+            if clean.get("released_at") is None
+            else pd.Timestamp(clean["released_at"]).to_pydatetime()
+        ),
+        released_by=clean.get("released_by"),
+        release_reason=clean.get("release_reason"),
+    )
+
+
+class QuarantineService:
+    def __init__(self, context: AppContext) -> None:
+        self._ctx = context
+
+    def list(
+        self,
+        principal: Principal,
+        *,
+        ticker: str | None = None,
+        include_released: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[QuarantinedBarView]:
+        require(principal, Permission.READ)
+        with self._ctx.lake() as lake:
+            frame = lake.quarantined_bars(
+                ticker=ticker, include_released=include_released, limit=limit, offset=offset
+            )
+        return [_view(r) for r in frame.to_dict("records")]
+
+    def release(
+        self,
+        principal: Principal,
+        bar_id: int,
+        request: QuarantineReleaseRequest,
+        *,
+        ip: str | None = None,
+    ) -> QuarantinedBarView:
+        """Release one quarantined bar into the bar store (admins only,
+        Owner DATA3), audited as ``quarantine.released``."""
+        require(principal, Permission.OPERATIONS_RUN)
+        return release_quarantined(
+            self._ctx, principal.actor, bar_id, request.reason.strip(), ip=ip
+        )
+
+
+def release_quarantined(
+    ctx: AppContext, actor: str, bar_id: int, reason: str, *, ip: str | None = None
+) -> QuarantinedBarView:
+    """Release and audit (shared by the API and the admin shell)."""
+    with ctx.lake() as lake:
+        try:
+            row = lake.release_quarantined_bar(bar_id, by=actor, reason=reason)
+        except KeyError:
+            raise NotFoundError(f"no quarantined bar {bar_id}") from None
+        except ValueError as exc:
+            raise ConflictError(str(exc)) from None
+    with ctx.state() as state:
+        AuditLog(state).record(
+            actor,
+            "quarantine.released",
+            "quarantined_bar",
+            str(bar_id),
+            details={
+                "ticker": row["ticker"],
+                "timestamp": str(row["timestamp"]),
+                "interval": row["interval"],
+                "reasons": row["reasons"],
+                "reason": reason,
+            },
+            ip=ip,
+        )
+    return _view(row)

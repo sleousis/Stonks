@@ -1025,6 +1025,7 @@ def lab_dataset(
             construction=settings.backtest.construction,
             universe_id=request.universe_id,
             lots=getattr(settings.backtest, "lots", None),
+            delisting=getattr(settings.backtest, "delisting", None),
         )
     except ValueError as exc:  # e.g. [lab] embargo_bars leaves no validation window
         raise ValidationError(str(exc)) from None
@@ -1132,6 +1133,7 @@ def backtest_report(
         # (point in time, P14, BE-07).
         universe_id=universe_id,
         lots=getattr(settings.backtest, "lots", None),
+        delisting=getattr(settings.backtest, "delisting", None),
     )
     report = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config).run()
     report = with_trades(report, broker.fills, reference_price=broker.reference_price)
