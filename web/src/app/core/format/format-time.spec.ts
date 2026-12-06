@@ -43,8 +43,9 @@ describe('exchangeTime (REQ-UX-DS-7)', () => {
 
   it('names the weekday when the exchange is on another day', () => {
     activeFormat.set({ locale: 'en-GB', timeZone: 'Asia/Tokyo', dateStyle: 'iso' });
-    expect(exchangeTime('2026-09-28T13:30:00Z', 'America/New_York')).toBe(
-      'Exchange time: Mon 09:30 New York',
+    // 11:00 Monday in Tokyo is 22:00 Sunday in New York.
+    expect(exchangeTime('2026-09-28T02:00:00Z', 'America/New_York')).toBe(
+      'Exchange time: Sun 22:00 New York',
     );
   });
 
