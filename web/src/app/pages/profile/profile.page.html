@@ -200,6 +200,16 @@
       </section>
     }
 
+    <!-- Signed-in devices (REQ-UX-SEC-3): security alerts link here. -->
+    @if (me() && viaSession()) {
+      <section id="sessions" class="page-section" aria-labelledby="sessions-title">
+        <div class="section-head">
+          <h2 id="sessions-title">Signed-in devices</h2>
+        </div>
+        <app-profile-sessions />
+      </section>
+    }
+
     <!-- Display: theme, numbers and dates, shortcuts (moved from Settings, F24) -->
     <app-profile-display />
 

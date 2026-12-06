@@ -54,6 +54,8 @@ class Permission(StrEnum):
     PORTFOLIO_TOTALS = "portfolio.totals"
     USERS_READ = "users.read"
     USERS_MANAGE = "users.manage"
+    #: Browse and export the audit log of every person (REQ-UX-AUDIT-2).
+    AUDIT_READ = "audit.read"
     TOKENS_MANAGE = "tokens.manage"
     TOKENS_REVOKE = "tokens.revoke"
     RECOVERY_CODES = "mfa.recovery_codes"
@@ -120,6 +122,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.PORTFOLIO_TOTALS: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.USERS_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.USERS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.AUDIT_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.TOKENS_MANAGE: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
     # Any credential of the owner may revoke (a leaked token can revoke itself).
     Permission.TOKENS_REVOKE: Rule(_ALL, frozenset(ApiScope)),

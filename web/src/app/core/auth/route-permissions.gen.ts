@@ -5,6 +5,7 @@ export type RoutePermission =
   | 'account.delete'
   | 'account.export'
   | 'account.self'
+  | 'audit.read'
   | 'backups.restore'
   | 'connection.manage'
   | 'data.read'
@@ -39,6 +40,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/account': 'account.delete',
   'DELETE /api/assistant/conversations/{conversation_id}': 'data.read',
   'DELETE /api/assistant/freeze': 'killswitch.resume',
+  'DELETE /api/auth/sessions/{session_id}': 'account.self',
   'DELETE /api/auth/tokens/{token_id}': 'tokens.revoke',
   'DELETE /api/auth/users/{user_id}': 'users.manage',
   'DELETE /api/auth/users/{user_id}/mfa': 'users.manage',
@@ -58,7 +60,11 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/account/exports': 'account.export',
   'GET /api/account/exports/{export_id}/download': 'account.export',
   'GET /api/account/quotas': 'data.read',
+  'GET /api/audit': 'audit.read',
+  'GET /api/audit/export': 'audit.read',
+  'GET /api/audit/facets': 'audit.read',
   'GET /api/auth/consents': 'account.self',
+  'GET /api/auth/sessions': 'account.self',
   'GET /api/auth/signups/pending': 'users.read',
   'GET /api/auth/users': 'users.read',
   'GET /api/auth/users/{user_id}/quotas': 'users.read',
@@ -120,6 +126,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/auth/consents': 'account.self',
   'POST /api/auth/password': 'password.change',
   'POST /api/auth/recovery-codes': 'mfa.recovery_codes',
+  'POST /api/auth/sessions/sign-out-others': 'account.self',
   'POST /api/auth/tokens': 'tokens.manage',
   'POST /api/auth/users': 'users.manage',
   'POST /api/auth/users/{user_id}/approve': 'users.manage',

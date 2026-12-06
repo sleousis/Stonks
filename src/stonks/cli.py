@@ -1351,7 +1351,10 @@ def _auth_service(settings: Settings) -> Any:
         with SqliteState(settings.state.path) as state:
             yield state
 
-    return AuthService(state_factory, settings=settings.auth)
+    from stonks.auth.notices import configured_notifier
+
+    # Shell resets (reset-password, reset-2fa) tell the person too.
+    return AuthService(state_factory, settings=settings.auth, notifier=configured_notifier())
 
 
 def _users_call(fn: Any) -> Any:

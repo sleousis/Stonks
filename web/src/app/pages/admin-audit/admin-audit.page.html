@@ -1,0 +1,113 @@
+<app-page-header title="Audit log" [description]="standfirst()">
+  <button
+    actions
+    type="button"
+    class="btn btn-secondary"
+    [disabled]="exporting()"
+    (click)="exportCsv()"
+  >
+    {{ exporting() ? 'Making the file…' : 'Export CSV' }}
+  </button>
+</app-page-header>
+
+<section class="page-section" aria-labelledby="audit-filters-title">
+  <h2 id="audit-filters-title" class="visually-hidden">Filters</h2>
+  <form class="filters" [formGroup]="form" (ngSubmit)="apply()" novalidate>
+    <div class="field">
+      <label for="audit-person">Person</label>
+      <select id="audit-person" class="input" formControlName="userId">
+        <option value="">Anyone</option>
+        @if (people.hasValue()) {
+          @for (p of people.value(); track p.id) {
+            <option [value]="p.id">{{ p.display_name }}</option>
+          }
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="audit-action">Action</label>
+      <select id="audit-action" class="input" formControlName="action">
+        <option value="">Any action</option>
+        @if (facets.hasValue()) {
+          <optgroup label="Groups">
+            @for (g of groups(); track g) {
+              <option [value]="g">{{ g }}*</option>
+            }
+          </optgroup>
+          <optgroup label="Actions">
+            @for (a of facets.value().actions; track a) {
+              <option [value]="a">{{ a }}</option>
+            }
+          </optgroup>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="audit-kind">Object</label>
+      <select id="audit-kind" class="input" formControlName="targetKind">
+        <option value="">Any object</option>
+        @if (facets.hasValue()) {
+          @for (k of facets.value().target_kinds; track k) {
+            <option [value]="k">{{ k }}</option>
+          }
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="audit-target">Object id</label>
+      <input
+        id="audit-target"
+        class="input"
+        formControlName="targetId"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+    <div class="field">
+      <label for="audit-since">From</label>
+      <input id="audit-since" class="input" type="date" formControlName="since" />
+    </div>
+    <div class="field">
+      <label for="audit-until">To</label>
+      <input id="audit-until" class="input" type="date" formControlName="until" />
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Apply</button>
+      @if (filtered()) {
+        <button type="button" class="btn btn-ghost" (click)="clear()">Clear</button>
+      }
+    </div>
+  </form>
+</section>
+
+<section class="page-section" aria-labelledby="audit-rows-title">
+  <h2 id="audit-rows-title" class="visually-hidden">Recorded actions</h2>
+  @if (rows.error(); as err) {
+    <app-error-state title="Could not load the audit log" [error]="err" (retry)="rows.reload()" />
+  } @else if (current(); as page) {
+    @if (page.total === 0) {
+      <app-empty-state
+        title="No actions"
+        [message]="filtered() ? 'Nothing matches these filters.' : 'Recorded actions show here.'"
+      />
+    } @else {
+      <app-data-table
+        caption="Recorded actions, newest first"
+        [rows]="page.items"
+        [columns]="columns"
+        [rowKey]="rowKey"
+        [total]="page.total"
+        [offset]="page.offset"
+        [pageSize]="pageSize"
+        [busy]="rows.isLoading()"
+        (pageChange)="offset.set($event.offset)"
+      >
+        <ng-template appCell="details" [appCellOf]="page.items" let-r>
+          <code class="details">{{ r.details === '{}' ? '' : r.details }}</code>
+        </ng-template>
+      </app-data-table>
+    }
+  } @else {
+    <app-loading-state label="Loading the audit log" [rows]="6" />
+  }
+</section>

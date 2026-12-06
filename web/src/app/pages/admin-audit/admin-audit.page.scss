@@ -1,0 +1,42 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+// One column on phones, three from tablet; the buttons sit at the end.
+.filters {
+  display: grid;
+  gap: var(--space-3) var(--space-4);
+  align-items: end;
+
+  @include bp.from-tablet {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .input {
+    min-height: 44px;
+    width: 100%;
+  }
+}
+
+.filter-actions {
+  display: flex;
+  gap: var(--space-2);
+
+  .btn {
+    min-height: 44px;
+  }
+
+  @include bp.phone {
+    .btn-primary {
+      flex: 1;
+    }
+  }
+}
+
+.details {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [controls review](#controls-review-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## account endpoints
 
@@ -56,6 +56,14 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/research/{session_id}` | Get Research | sign-in |  | [ResearchSessionDetailView](#researchsessiondetailview) |
 | GET | `/api/assistant/status` | Assistant Status | sign-in |  | [AssistantStatusView](#assistantstatusview) |
 
+## audit endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/audit` | List Audit Log | `audit.read` |  | [Page_AuditEntryView_](#page_auditentryview_) |
+| GET | `/api/audit/export` | Audit log as CSV | `audit.read` |  | `text/csv` |
+| GET | `/api/audit/facets` | Audit Facets | `audit.read` |  | [AuditFacetsView](#auditfacetsview) |
+
 ## auth endpoints
 
 | Method | Path | Summary | Auth | Request | Response |
@@ -75,6 +83,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/password/forgot` | Forgot Password | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
 | POST | `/api/auth/password/reset` | Reset Password By Link | none | [PasswordResetByLinkRequest](#passwordresetbylinkrequest) |  |
 | POST | `/api/auth/recovery-codes` | Regenerate Recovery Codes | `mfa.recovery_codes` |  | [RecoveryCodesView](#recoverycodesview) |
+| GET | `/api/auth/sessions` | List Sessions | `account.self` |  | [Page_SessionView_](#page_sessionview_) |
+| POST | `/api/auth/sessions/sign-out-others` | Sign Out Other Sessions | `account.self` |  | [SessionsRevokedView](#sessionsrevokedview) |
+| DELETE | `/api/auth/sessions/{session_id}` | Sign Out Session | `account.self` |  |  |
 | GET | `/api/auth/signup` | Signup Config | none |  | [SignupConfigView](#signupconfigview) |
 | POST | `/api/auth/signup` | Sign Up | none | [SignupRequest](#signuprequest) | [SignupAcceptedView](#signupacceptedview) |
 | POST | `/api/auth/signup/resend` | Resend Link | none | [EmailRequest](#emailrequest) | [AcceptedView](#acceptedview) |
@@ -938,6 +949,28 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 | `reason` | string \| null | no |  |
 | `research_only` | boolean | no | No write tool at all for you right now. |
 | `timeout_seconds` | number | yes |  |
+
+### AuditEntryView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes |  |
+| `actor` | string | yes |  |
+| `actor_name` | string \| null | yes |  |
+| `created_at` | string | yes |  |
+| `details` | string | yes |  |
+| `id` | integer | yes |  |
+| `ip` | string \| null | yes |  |
+| `portfolio_id` | string \| null | yes |  |
+| `target_id` | string \| null | yes |  |
+| `target_kind` | string | yes |  |
+
+### AuditFacetsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `actions` | list[string] | yes |  |
+| `target_kinds` | list[string] | yes |  |
 
 ### AuthCheck
 
@@ -4290,6 +4323,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_AuditEntryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[AuditEntryView](#auditentryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_BackupView_
 
 | Field | Type | Required | Description |
@@ -4601,6 +4643,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[ScreenAlertView](#screenalertview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_SessionView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SessionView](#sessionview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -6322,6 +6373,25 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | `date` | date | yes |  |
 | `open` | date-time | yes |  |
 | `pre_open` | date-time | yes |  |
+
+### SessionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | string | yes |  |
+| `current` | boolean | yes |  |
+| `device` | string | yes |  |
+| `expires_at` | string | yes |  |
+| `id` | string | yes |  |
+| `ip` | string \| null | yes |  |
+| `last_seen_at` | string | yes |  |
+| `place` | string | yes |  |
+
+### SessionsRevokedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `signed_out` | integer | yes |  |
 
 ### ShadowDecisionView
 

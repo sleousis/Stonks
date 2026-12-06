@@ -62,6 +62,7 @@ from stonks.app.ticks import TickService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install, uninstall
+from stonks.auth.notices import configured_notifier
 from stonks.auth.passwords import PasswordPolicy
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -100,6 +101,7 @@ def _auth_service(context: AppContext) -> AuthService:
             ConfiguredScreen(lambda: context.settings.accounts.signup.password_screen_online)
         ),
         consent_versions=lambda: context.settings.accounts.signup.versions,
+        notifier=configured_notifier(),
     )
 
 

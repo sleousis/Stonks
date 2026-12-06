@@ -261,6 +261,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     ],
   },
   {
+    // Every recorded action, filtered and exported (REQ-UX-AUDIT-2).
+    path: '/admin/audit',
+    label: 'Audit log',
+    workspace: 'System',
+    adminOnly: true,
+    keywords: ['audit', 'audit trail', 'who did what', 'history of actions', 'export audit'],
+  },
+  {
     // Moved from Account > Settings (F24).
     path: '/ops/settings',
     label: 'Settings',

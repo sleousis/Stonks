@@ -23,12 +23,15 @@ import {
   listApiTokens,
   listConsents,
   listMcpToolsets,
+  listSessions,
   login,
   logout,
   regenerateRecoveryCodes,
   resendSignupLink,
   resetPasswordByLink,
   revokeApiToken,
+  signOutOtherSessions,
+  signOutSession,
   signUp,
   startMfaEnrolment,
   verifyMfa,
@@ -102,6 +105,23 @@ export class AuthService {
 
   revokeToken(tokenId: string) {
     return unwrap(revokeApiToken({ path: { token_id: tokenId } }));
+  }
+
+  // Signed-in devices (REQ-UX-SEC-3) -------------------------------------
+
+  /** Your signed-in sessions, the most recently used first; `current` is this one. */
+  sessions() {
+    return allItems((query) => unwrap(listSessions({ query })));
+  }
+
+  /** Signs out one of your sessions. */
+  signOutSession(sessionId: string) {
+    return unwrap(signOutSession({ path: { session_id: sessionId } }));
+  }
+
+  /** Signs out every session but this one; answers how many. */
+  signOutOthers() {
+    return unwrap(signOutOtherSessions());
   }
 
   // Open sign-up (docs/design/open-signup.md, 8.5) ------------------------

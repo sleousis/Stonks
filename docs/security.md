@@ -30,6 +30,18 @@ Emails are stored and matched in lower case, so `Alice@Example.com` and `alice@e
 
 Cookies: `stonks_session` is `HttpOnly; Secure; SameSite=Lax`. `stonks_csrf` is readable by the app. Send its value as `X-CSRF-Token` on every POST, PUT, PATCH and DELETE made with the cookie.
 
+## Signed-in devices and security alerts
+
+Profile, Signed-in devices lists your browser sessions: the browser, the network kind read from the address (This computer, Tailscale, Home network, Internet) and when each was last used. Sign out one, or Sign out everywhere else (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`, `POST /api/auth/sessions/sign-out-others`). The id a session shows is a hash of its stored hash: it opens nothing.
+
+You get a security alert in the feed, by Web Push and on Telegram when:
+
+- a browser and network pair not seen on your account in 90 days signs in,
+- a sign-in follows failed passwords or codes,
+- your password, second factor, recovery codes or API tokens change, or your other sessions are signed out.
+
+The alert names the browser and the network kind, never the address. It links to Signed-in devices. A password or second-factor reset drops the Telegram link first, so that alert reaches the feed and push only.
+
 ## Roles and scopes
 
 | Role | Scopes it can hold |
@@ -73,6 +85,7 @@ Every route that changes something names one permission. A test walks the route 
 | `backups.restore` | admin | admin, step-up | staged restore of a backup (typed `RESTORE <id>`) |
 | `portfolio.totals` | admin | admin | totals across every trader |
 | `users.read`, `users.manage` | admin | admin (manage needs step-up) | people admin |
+| `audit.read` | admin | admin | browse, filter and export the audit log |
 | `lab.worker` | admin | lab_worker | a remote lab worker: claim lab jobs, heartbeat, download the lake snapshot, upload results |
 | `tokens.manage` | all | browser session only | create tokens |
 | `tokens.revoke` | all | any | revoke your own token |
@@ -245,6 +258,8 @@ Job errors, API errors and log lines are scrubbed of every configured secret: ea
 ## Audit
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
+
+Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted).
 
 ## Settings
 

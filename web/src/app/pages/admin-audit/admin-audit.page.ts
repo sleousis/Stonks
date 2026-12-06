@@ -1,0 +1,174 @@
+import { DOCUMENT } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  resource,
+  signal,
+} from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+
+import { type AuditFilters, AuditService } from '../../api/audit.service';
+import type { AuditEntryView } from '../../api/models';
+import { UsersService } from '../../api/users.service';
+import { ApiError } from '../../core/http/api-error';
+import { ToastService } from '../../core/notify/toast.service';
+import { DataTable, type TableColumn, TableCell } from '../../shared/ui/data-table/data-table';
+import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { saveFile } from '../../shared/ui/export-button';
+import { PageHeader } from '../../shared/ui/page-header';
+import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+
+export const AUDIT_PAGE = 50;
+
+/** "Ann", "service: scheduler", or the raw actor. */
+export function actorLabel(row: Pick<AuditEntryView, 'actor' | 'actor_name'>): string {
+  if (row.actor_name) return row.actor_name;
+  if (row.actor.startsWith('service:')) return `service: ${row.actor.slice(8)}`;
+  return row.actor;
+}
+
+/** "user u_1", "portfolio pf_2", or the kind alone. */
+export function objectLabel(row: Pick<AuditEntryView, 'target_kind' | 'target_id'>): string {
+  return row.target_id ? `${row.target_kind} ${row.target_id}` : row.target_kind;
+}
+
+/** The details JSON, without the braces of an empty object. */
+export function detailsLabel(details: string): string {
+  return details === '{}' ? '' : details;
+}
+
+/** The action groups offered as `auth.`, `subscription.`: every prefix in the facets. */
+export function actionGroups(actions: readonly string[]): string[] {
+  const groups = new Set<string>();
+  for (const a of actions) {
+    const dot = a.indexOf('.');
+    if (dot > 0) groups.add(a.slice(0, dot + 1));
+  }
+  return [...groups].sort();
+}
+
+/**
+ * System, Audit log (REQ-UX-AUDIT-2, P41): every recorded action, newest
+ * first. Filter by person, action, object and dates, then export the same
+ * rows as CSV. Admins only. Read only: the log can never be edited.
+ */
+@Component({
+  selector: 'app-admin-audit-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    ReactiveFormsModule,
+    PageHeader,
+    DataTable,
+    TableCell,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+  ],
+  templateUrl: './admin-audit.page.html',
+  styleUrl: './admin-audit.page.scss',
+})
+export class AdminAuditPage {
+  private readonly api = inject(AuditService);
+  private readonly users = inject(UsersService);
+  private readonly toasts = inject(ToastService);
+  private readonly doc = inject(DOCUMENT);
+  private readonly fb = inject(NonNullableFormBuilder);
+
+  protected readonly pageSize = AUDIT_PAGE;
+  protected readonly form = this.fb.group({
+    userId: '',
+    action: '',
+    targetKind: '',
+    targetId: '',
+    since: '',
+    until: '',
+  });
+
+  /** The filters in force: the form's values when Apply was pressed. */
+  protected readonly filters = signal<AuditFilters>({});
+  protected readonly offset = signal(0);
+
+  protected readonly rows = resource({
+    params: () => ({ filters: this.filters(), offset: this.offset() }),
+    loader: ({ params }) => this.api.page(params.filters, AUDIT_PAGE, params.offset),
+  });
+  protected readonly current = keepLatest(this.rows);
+  protected readonly facets = resource({ loader: () => this.api.facets() });
+  protected readonly people = resource({ loader: () => this.users.list() });
+  protected readonly groups = computed(() =>
+    this.facets.hasValue() ? actionGroups(this.facets.value().actions) : [],
+  );
+  protected readonly filtered = computed(() => Object.values(this.filters()).some((v) => !!v));
+  protected readonly standfirst = computed(() => {
+    const page = this.current();
+    if (!page) return 'Every recorded action: who did what, to which object, and when.';
+    const n = page.total;
+    const rows = n === 1 ? '1 action' : `${n.toLocaleString('en-US')} actions`;
+    return this.filtered() ? `${rows} match the filters.` : `${rows} recorded. Newest first.`;
+  });
+  protected readonly exporting = signal(false);
+
+  protected readonly columns: readonly TableColumn<AuditEntryView>[] = [
+    { key: 'created_at', label: 'When', format: 'datetime', sortable: false, mobile: 'title' },
+    {
+      key: 'actor',
+      label: 'Person',
+      value: actorLabel,
+      sortable: false,
+      mobile: 'inline',
+      help: false,
+    },
+    { key: 'action', label: 'Action', sortable: false, mobile: 'show', help: false },
+    {
+      key: 'target',
+      label: 'Object',
+      value: objectLabel,
+      sortable: false,
+      mobile: 'show',
+      help: false,
+    },
+    { key: 'ip', label: 'IP', sortable: false, mobile: 'hide', help: false },
+    {
+      key: 'details',
+      label: 'Details',
+      value: (r) => detailsLabel(r.details),
+      sortable: false,
+      wrap: true,
+      mobile: 'show',
+      help: false,
+    },
+  ];
+  protected readonly rowKey = (r: AuditEntryView) => String(r.id);
+
+  protected apply(): void {
+    const v = this.form.getRawValue();
+    this.filters.set({
+      userId: v.userId || null,
+      action: v.action || null,
+      targetKind: v.targetKind || null,
+      targetId: v.targetId.trim() || null,
+      since: v.since || null,
+      until: v.until || null,
+    });
+    this.offset.set(0);
+  }
+
+  protected clear(): void {
+    this.form.reset();
+    this.apply();
+  }
+
+  protected async exportCsv(): Promise<void> {
+    this.exporting.set(true);
+    try {
+      saveFile(this.doc, await this.api.exportCsv(this.filters()));
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : 'The file could not be made.';
+      this.toasts.error(message, 'Download failed');
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+}
