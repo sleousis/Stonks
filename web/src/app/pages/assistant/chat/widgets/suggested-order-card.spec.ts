@@ -1,0 +1,99 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import type { SuggestedOrder } from '../../../../api/assistant-events';
+import { COPY } from '../copy';
+import { order } from '../testing';
+import { SuggestedOrderCard, approvalsLink, orderName } from './suggested-order-card';
+
+function mount(o: SuggestedOrder, now = 0) {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  const f = TestBed.createComponent(SuggestedOrderCard);
+  f.componentRef.setInput('order', o);
+  f.componentRef.setInput('now', now);
+  f.detectChanges();
+  return { f, el: f.nativeElement as HTMLElement };
+}
+
+describe('SuggestedOrderCard', () => {
+  it('CHAT-GENUI-1: the only primary action is Review in Approvals, linked to the draft; there is no Approve', () => {
+    const { el } = mount(order());
+    const link = el.querySelector('a.btn') as HTMLAnchorElement;
+    expect(link.textContent?.trim()).toBe(COPY['C-ORD-2-review']);
+    expect(link.getAttribute('href')).toBe('/approvals?draft=drf_1');
+    expect(approvalsLink(order()).query).toEqual({ draft: 'drf_1' });
+    const words = Array.from(el.querySelectorAll('button, a')).map((b) =>
+      b.textContent?.trim().toLowerCase(),
+    );
+    expect(words.some((w) => w?.includes('approve') && !w.includes('approvals'))).toBe(false);
+    expect(el.textContent).toContain(COPY['C-ORD-head']);
+  });
+
+  it('CHAT-GENUI-7: the card carries a PAPER or LIVE text stamp; only LIVE has the brass frame', () => {
+    const paper = mount(order()).el;
+    expect(paper.querySelector('app-mode-stamp')?.textContent).toContain('PAPER');
+    expect(paper.querySelector('.ticket')?.classList.contains('live')).toBe(false);
+    TestBed.resetTestingModule();
+    const live = mount(order({ stamp: 'LIVE' })).el;
+    expect(live.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+    expect(live.querySelector('.ticket')?.classList.contains('live')).toBe(true);
+  });
+
+  it('CHAT-GENUI-8: shows instrument, side, quantity, limit and distance, quote age, value, caps, portfolio and expiry as a clock time', () => {
+    const { el } = mount(order());
+    const t = el.textContent ?? '';
+    expect(t).toContain('AAPL.US');
+    expect(t).toContain('Apple Inc');
+    expect(el.querySelector('app-side-tag')).toBeTruthy();
+    expect(t).toContain('10');
+    expect(t).toMatch(/Limit .*190/);
+    expect(t).toContain('+0.26%');
+    expect(t).toContain('as of');
+    expect(t).toContain('Core');
+    expect(t).toContain('per order');
+    expect(t).toContain('left today');
+    expect(el.querySelector('.expiry')?.textContent).toBe(COPY['C-ORD-17']('15:42'));
+  });
+
+  it('CHAT-GENUI-9: failed risk checks are red lines and the card links to its source steps', () => {
+    const { f, el } = mount(
+      order({
+        risk: {
+          passed: false,
+          checks: [{ name: 'Per order cap', ok: false, reason: 'Over the per order cap' }],
+        },
+      }),
+    );
+    expect(el.querySelector('[data-failed-check]')?.textContent).toBe('Over the per order cap');
+    const spy = vi.fn();
+    f.componentInstance.source.subscribe(spy);
+    (el.querySelector('.src') as HTMLButtonElement).click();
+    expect(spy).toHaveBeenCalledWith('call_p');
+  });
+
+  it('CHAT-GENUI-18: Discard has the same size and weight as Review in Approvals and no countdown is shown', () => {
+    const { f, el } = mount(order());
+    const review = el.querySelector('a.btn')!;
+    const discard = el.querySelector('button.btn')!;
+    expect(discard.textContent?.trim()).toBe(COPY['C-ORD-2-discard']);
+    expect(review.className).toBe(discard.className);
+    expect(el.textContent).not.toMatch(/\d+:\d\d left|seconds left|minutes left/);
+    const spy = vi.fn();
+    f.componentInstance.discard.subscribe(spy);
+    (discard as HTMLButtonElement).click();
+    expect(spy).toHaveBeenCalledWith('drf_1');
+  });
+
+  it('CHAT-A11Y-16: the accessible name starts with the stamp, then side, quantity and instrument', () => {
+    const { el } = mount(order({ stamp: 'LIVE', side: 'sell', quantity: 5 }));
+    expect(el.querySelector('article')?.getAttribute('aria-label')).toBe('LIVE sell 5 AAPL.US');
+    expect(orderName(order())).toBe('PAPER buy 10 AAPL.US');
+  });
+
+  it('CHAT-GENUI-8: an expired card says when it expired and keeps a way to Approvals', () => {
+    const o = order({ status: 'expired' });
+    const { el } = mount(o, o.expiresAt + 1);
+    expect(el.querySelector('.expiry')?.textContent).toBe(COPY['C-ORD-4']('15:42'));
+    expect(el.querySelector('a')).toBeTruthy();
+  });
+});

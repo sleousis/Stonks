@@ -1,0 +1,27 @@
+{
+  "name": "tool_result",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "tool_result",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 13,
+        "toolCallId": "call_1",
+        "content": "{\"ok\":true,\"result\":{\"cash\":1000}}"
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "TOOL_CALL_RESULT",
+      "messageId": 13,
+      "toolCallId": "call_1",
+      "content": "{\"ok\":true,\"result\":{\"cash\":1000}}",
+      "role": "tool",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

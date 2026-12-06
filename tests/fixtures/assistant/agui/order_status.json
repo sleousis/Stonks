@@ -1,0 +1,28 @@
+{
+  "name": "order_status",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "order_status",
+      "runId": null,
+      "data": {
+        "draftId": "odr_5f2a",
+        "status": "approved",
+        "at": 1765000060000
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.order_status",
+      "value": {
+        "draftId": "odr_5f2a",
+        "status": "approved",
+        "at": 1765000060000
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}
