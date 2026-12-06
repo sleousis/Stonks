@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 import tests.integration.test_tick_modes as modes
+from stonks.config import RiskPolicy
 from stonks.connections.base import ProviderError
 from stonks.core.clock import FakeClock
 from stonks.production.halts import clear_halt, list_halts, trip_halt
@@ -52,6 +53,9 @@ def _tick(world, as_of, settings: TickSettings = modes.SETTINGS, traders=None, *
     return run_tick(world.state, world.lake, world.registry, settings, as_of=as_of, plan=plan, **kw)
 
 
+NO_BAND = RiskPolicy.model_validate({"rules": {"price_band": {"band_pct": None}}})
+
+
 def _submit(world, when: datetime, traders=None):
     open_trader = traders or world.traders
 
@@ -60,7 +64,8 @@ def _submit(world, when: datetime, traders=None):
 
         return open_trader(PortfolioRepository(world.state).get(Scope.service("t"), portfolio_id))
 
-    return submit_tickets(world.state, open_broker, clock=FakeClock(when))
+    # The band ships on (REQ-PORT-PRE-4); the fake trader has no quotes.
+    return submit_tickets(world.state, open_broker, clock=FakeClock(when), risk=NO_BAND)
 
 
 def _approve(world):

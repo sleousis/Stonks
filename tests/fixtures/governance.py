@@ -11,7 +11,6 @@ Tests that run the tick through an entrypoint need that.
 from __future__ import annotations
 
 from stonks.accounts.default_book import ensure_default_subscription
-from stonks.accounts.models import Mode
 from stonks.registry.store import StrategyRegistry
 
 TEST_ACTOR = "test"
@@ -25,4 +24,4 @@ def seed_status(
         strategy_id, status, actor=TEST_ACTOR, reason=TEST_REASON, override=status == "active"
     )
     if status == "active" and default_book:
-        ensure_default_subscription(registry._state, strategy_id, Mode.PAPER)
+        ensure_default_subscription(registry._state, strategy_id)

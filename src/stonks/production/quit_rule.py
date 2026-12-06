@@ -14,9 +14,11 @@ After each tick, for every active strategy:
    Monte Carlo report the multiple alone is used; with neither, the
    strategy is skipped;
 3. past the limit: an ``error`` notification to the admins and, when
-   ``auto_demote`` is on (off by default), the strategy moves to
-   ``shadow`` with ``actor="system"`` and the reason (audited in
-   ``status_changes``).
+   auto-demote applies, the strategy moves to ``shadow`` with
+   ``actor="system"`` and the reason (audited in ``status_changes``).
+   ``auto_demote`` unset (the default, REQ-STRAT-MON-7) demotes a strategy
+   that someone follows in auto at a real-money (broker) portfolio and only
+   alerts for a paper-only one; ``true`` always demotes, ``false`` never.
 
 ``min_eval_days`` (126) is the minimum evaluation horizon: each check
 says whether it has passed, so a retire for underperformance before it
@@ -45,7 +47,9 @@ __all__ = [
     "QuitRuleSettings",
     "apply_quit_rule",
     "attributed_drawdown",
+    "auto_demotes",
     "evaluate_quit_rule",
+    "followed_with_real_money",
     "quit_limit",
 ]
 
@@ -65,7 +69,9 @@ class QuitRuleSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     quit_multiple: float = Field(default=1.5, ge=1.0, le=3.0)
-    auto_demote: bool = False
+    #: ``None`` (default): demote only a strategy followed in auto at a
+    #: real-money portfolio; ``True``: always; ``False``: never, alert only.
+    auto_demote: bool | None = None
     min_eval_days: int = Field(default=126, ge=0)
 
 
@@ -209,6 +215,24 @@ def _attribution(state: SqliteState, strategy_id: str, as_of: date) -> list[Attr
     ]
 
 
+def followed_with_real_money(state: SqliteState, strategy_id: str) -> bool:
+    """Someone follows ``strategy_id`` in auto at an active broker portfolio."""
+    rows = state.sql(
+        "SELECT 1 FROM subscriptions s JOIN portfolios p ON p.id = s.portfolio_id"
+        " WHERE s.strategy_id = ? AND s.enabled = 1 AND s.mode = 'auto'"
+        " AND p.kind = 'broker' AND p.status = 'active' LIMIT 1",
+        [strategy_id],
+    )
+    return bool(rows)
+
+
+def auto_demotes(state: SqliteState, strategy_id: str, settings: QuitRuleSettings) -> bool:
+    """Whether a breach moves ``strategy_id`` to shadow (REQ-STRAT-MON-7)."""
+    if settings.auto_demote is not None:
+        return settings.auto_demote
+    return followed_with_real_money(state, strategy_id)
+
+
 def evaluate_quit_rule(
     state: SqliteState, closes: CloseLoader, as_of: date, settings: QuitRuleSettings
 ) -> list[QuitCheck]:
@@ -259,7 +283,7 @@ def apply_quit_rule(
         if check.breached:
             _log.error("quit_rule.breached", **check.as_dict())
             _alert(state, check, publish)
-            if settings.auto_demote:
+            if auto_demotes(state, check.strategy_id, settings):
                 check = _demote(check, registry)
         out.append(check)
     return out
