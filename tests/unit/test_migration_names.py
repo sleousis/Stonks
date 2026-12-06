@@ -17,7 +17,7 @@ def test_state_records_every_migration_by_name(tmp_path):
         state.migrate()
         names = state.applied_migration_names()
     assert names[0].startswith("001_")
-    assert "071_drain" in names
+    assert "073_drain" in names
     assert names == sorted(names)
 
 
@@ -38,7 +38,7 @@ def test_an_old_state_file_gets_its_names_filled(tmp_path):
     con.close()
     with SqliteState(path) as state:
         state.migrate()
-        assert "071_drain" in state.applied_migration_names()
+        assert "073_drain" in state.applied_migration_names()
 
 
 def test_a_number_that_names_another_file_is_refused(tmp_path):
@@ -46,8 +46,8 @@ def test_a_number_that_names_another_file_is_refused(tmp_path):
     with SqliteState(path) as state:
         state.migrate()
     con = sqlite3.connect(path)
-    con.execute("UPDATE schema_migrations SET name = '071_something_else' WHERE version = 71")
+    con.execute("UPDATE schema_migrations SET name = '073_something_else' WHERE version = 73")
     con.commit()
     con.close()
-    with SqliteState(path) as state, pytest.raises(MigrationMismatch, match="071"):
+    with SqliteState(path) as state, pytest.raises(MigrationMismatch, match="073"):
         state.migrate()

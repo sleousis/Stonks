@@ -1,4 +1,4 @@
-"""Migration 070 (REQ-OPS-CD-29): the ``deploy`` notification category.
+"""Migration 072 (REQ-OPS-CD-29): the ``deploy`` notification category.
 The notification tables are rebuilt to widen their category checks; their
 rows, ids, indexes, counters and ``claimed_by`` (057) survive."""
 

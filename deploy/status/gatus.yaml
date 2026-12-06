@@ -49,7 +49,9 @@ storage:
   path: "${STONKS_STATUS_DB}"
   caching: true
   maximum-number-of-results: 200
-  maximum-number-of-events: 100
+  # The 30-day bars come from each part's events: keep enough of them for
+  # a part that flaps.
+  maximum-number-of-events: 500
 
 # No /metrics on a public page.
 metrics: false
@@ -61,82 +63,23 @@ concurrency: 0
 skip-invalid-config-update: true
 
 ui:
+  # The page itself is the Stonks front end in deploy/status/web, built into
+  # gatus.exe by build-gatus.ps1. It reads only these fields: title and
+  # description (the tab and search results), header (beside the logo in
+  # the ink bar), the H1, the line under it, and buttons. No custom-css:
+  # the look lives in web/status.css with the console's tokens.
   title: "Stonks status"
   description: "Live health of the Stonks platform"
-  header: "Stonks status"
-  dashboard-heading: "Stonks platform status"
-  dashboard-subheading: "Live health of every Stonks service, checked every minute. The page runs on the same server as Stonks, so if it does not load, the whole server is offline."
+  header: "Status"
+  dashboard-heading: "Stonks status"
+  dashboard-subheading: "Every part of Stonks, checked every minute."
   default-sort-by: group
+  # The visitor's own system decides until they pick a theme on the page.
   dark-mode: false
   # A "Get updates" button can link to a public Telegram channel later:
   # buttons:
   #   - name: "Get updates"
   #     link: "https://t.me/<channel>"
-  #
-  # Colours from DESIGN.md: ground, raised sheet, ink, hairline, cobalt
-  # accent, and the gain and loss colours for up and down. Dark mode follows
-  # the console's ink chrome.
-  custom-css: |
-    :root {
-      --background: 220 20% 97.1%;
-      --foreground: 217.5 22.2% 7.1%;
-      --card: 0 0% 100%;
-      --card-foreground: 217.5 22.2% 7.1%;
-      --popover: 0 0% 100%;
-      --popover-foreground: 217.5 22.2% 7.1%;
-      --primary: 233.4 74.6% 52.2%;
-      --primary-foreground: 0 0% 100%;
-      --secondary: 220 18.8% 93.7%;
-      --secondary-foreground: 217.5 22.2% 7.1%;
-      --muted: 220 18.8% 93.7%;
-      --muted-foreground: 217 10.6% 39%;
-      --accent: 232.5 100% 95.3%;
-      --accent-foreground: 233.4 74.6% 52.2%;
-      --destructive: 0 62.3% 46.9%;
-      --destructive-foreground: 0 0% 100%;
-      --border: 220 16.4% 89.2%;
-      --input: 220 16.4% 89.2%;
-      --ring: 233.4 74.6% 52.2%;
-      --radius: 0.375rem;
-    }
-    .dark {
-      --background: 217.5 22.2% 7.1%;
-      --foreground: 217.5 21.1% 92.5%;
-      --card: 217 20% 12.7%;
-      --card-foreground: 217.5 21.1% 92.5%;
-      --popover: 217 20% 12.7%;
-      --popover-foreground: 217.5 21.1% 92.5%;
-      --primary: 232.6 100% 77.6%;
-      --primary-foreground: 217.5 22.2% 7.1%;
-      --secondary: 217.5 17.4% 18%;
-      --secondary-foreground: 217.5 21.1% 92.5%;
-      --muted: 217.5 17.4% 18%;
-      --muted-foreground: 216.5 12.8% 64.9%;
-      --accent: 217.5 17.4% 18%;
-      --accent-foreground: 232.6 100% 77.6%;
-      --border: 217.5 17.4% 18%;
-      --input: 217.5 17.4% 18%;
-      --ring: 232.6 100% 77.6%;
-    }
-    body {
-      font-family: Archivo, system-ui, -apple-system, "Segoe UI", sans-serif;
-      font-size: 0.875rem;
-    }
-    code, pre, .font-mono {
-      font-family: "Martian Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-      font-variant-numeric: tabular-nums slashed-zero;
-    }
-    .bg-green-500 { background-color: #0a7a52; }
-    .bg-green-700 { background-color: #086142; }
-    .bg-red-500 { background-color: #c22d2d; }
-    .bg-red-700 { background-color: #9b2a30; }
-    .text-green-600 { color: #0a7a52; }
-    .text-red-600, .text-red-500 { color: #c22d2d; }
-    .bg-green-50 { background-color: #dff3ea; }
-    .bg-red-50 { background-color: #fbe5e5; }
-    .bg-yellow-50 { background-color: #fdebd9; }
-    .dark .text-green-400 { color: #4fd1a1; }
-    .dark .text-red-400 { color: #f2c4c6; }
 
 alerting:
   telegram:

@@ -33,7 +33,8 @@ def _quote(ticker="A.US", last=100.0, delayed=False) -> Quote:
 
 def test_the_limit_is_the_max_gap_else_the_band():
     assert gap_limit(None) is None
-    assert gap_limit(PriceBandSettings()) is None  # the band is off
+    assert gap_limit(PriceBandSettings(band_pct=None)) is None  # the band is off
+    assert gap_limit(PriceBandSettings()) == 0.05  # the shipped band (REQ-PORT-PRE-4)
     assert gap_limit(PriceBandSettings(band_pct=0.02)) == 0.02
     assert gap_limit(PriceBandSettings(band_pct=0.02, max_gap_pct=0.05)) == 0.05
 
