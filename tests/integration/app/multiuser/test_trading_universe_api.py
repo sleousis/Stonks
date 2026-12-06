@@ -89,7 +89,12 @@ def test_a_trading_universe_change_needs_a_reason_and_others_do_not(client, peop
 
 
 def test_a_trader_cannot_rewrite_the_index_the_trading_universe_follows(client, people):
-    body = {"id": TRADING, "kind": "index", "spec": {"index_id": "toy"}}
+    body = {
+        "id": TRADING,
+        "kind": "index",
+        "spec": {"index_id": "toy"},
+        "reason": "set up the book",
+    }
     resp = client.post("/api/universes", json=body, headers=people["ada"]["headers"])
     assert resp.status_code == 201, resp.text
     content = "date,ticker,action\n2026-01-02,DOWN.US,member\n"

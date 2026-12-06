@@ -28,7 +28,7 @@ class FakeGoogle:
         self.calls: list[tuple[str, str]] = []
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
-        path = request.url.path
+        path = request.url.raw_path.decode().split("?")[0]
         self.calls.append((request.method, path))
         if path == "/token":
             form = parse_qs(request.content.decode())
