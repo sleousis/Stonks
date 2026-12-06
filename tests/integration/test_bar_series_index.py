@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
+import duckdb
 import numpy as np
 import pandas as pd
 import pytest
@@ -310,3 +311,24 @@ def test_a_parquet_export_of_a_table_lake_carries_a_ready_index(tmp_path):
         assert snap.bar_backend == "parquet"
         assert snap.bar_series_ready()
         _assert_index_matches(snap)
+
+
+def test_a_key_clash_with_another_connection_is_retried(parquet_lake, monkeypatch):
+    # Two connections that both find no index row both insert one; DuckDB
+    # fails the later commit with a ConstraintException. A retry finds the
+    # row and updates it, so the write must not fail.
+    real_apply = bar_series._apply
+    calls = {"n": 0}
+
+    def clash_once(cur, frame):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise duckdb.ConstraintException(
+                'Constraint Error: Duplicate key "ticker: A.US, interval: 1d, year: 2024"'
+            )
+        return real_apply(cur, frame)
+
+    monkeypatch.setattr(bar_series, "_apply", clash_once)
+    parquet_lake.upsert_prices(_daily("A.US", date(2024, 1, 1), 5))
+    assert calls["n"] == 2
+    _assert_index_matches(parquet_lake)
