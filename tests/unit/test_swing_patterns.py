@@ -1,0 +1,94 @@
+"""Price pattern helpers of the swing playbook (features/swing_patterns.py)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from stonks.features import swing_patterns as sp
+
+
+def test_swing_pivots_are_set_on_the_confirmation_bar():
+    high = np.array([1, 2, 3, 5, 3, 2, 1, 2, 3], dtype=float)
+    low = high - 1
+    highs, _ = sp.swing_points(high, low, 2)
+    assert highs.tolist() == [3]
+    sh, _ = sp.swing_pivots(high, low, 2)
+    assert np.isnan(sh[3]) and sh[5] == 5.0  # known two bars later (R-532-1)
+
+
+def test_swing_pivots_never_use_later_bars():
+    rng = np.random.default_rng(1)
+    high = rng.random(200).cumsum()
+    low = high - 1
+    full_h, full_l = sp.swing_pivots(high, low, 3)
+    cut_h, cut_l = sp.swing_pivots(high[:150], low[:150], 3)
+    np.testing.assert_array_equal(full_h[:150], cut_h)
+    np.testing.assert_array_equal(full_l[:150], cut_l)
+
+
+def test_ties_are_not_pivots():
+    high = np.array([1, 2, 5, 5, 2, 1], dtype=float)
+    assert sp.swing_points(high, high - 1, 2)[0].tolist() == []
+
+
+def test_contractions_from_the_base_high():
+    # 100 -> 80 -> 97 -> 89 -> 95 -> 91 -> 92
+    xs = [0, 8, 16, 23, 29, 33, 34]
+    ys = [100, 80, 97, 89, 95, 91, 92]
+    c = np.interp(np.arange(35), xs, ys)
+    found = sp.contractions(c, c, 5)
+    assert [round(x.depth, 3) for x in found] == [0.2, round(8 / 97, 3), round(4 / 95, 3)]
+    assert [x.low for x in found] == [80, 89, 91]
+
+
+def test_close_location_and_ranges():
+    clv = sp.close_location(np.array([10.0, 5.0]), np.array([0.0, 5.0]), np.array([7.5, 5.0]))
+    assert clv.tolist() == [0.75, 0.5]
+    high = np.array([10, 9, 8, 7, 6, 5, 4.5, 6], dtype=float)
+    low = np.array([0, 1, 2, 3, 4, 4.4, 4.4, 0], dtype=float)
+    nr = sp.narrow_range(high, low, 7)
+    assert nr.tolist() == [False] * 6 + [True, False]
+    assert sp.inside_day(high, low)[1] and sp.outside_day(high, low)[7]
+    top, bottom = sp.nbar_envelope(high, low, 3)
+    assert top[2] == 10 and bottom[2] == 0 and np.isnan(top[1])
+
+
+def test_elder_impulse_flat_is_neutral():
+    flat = np.full(60, 10.0)
+    assert np.nansum(np.abs(sp.elder_impulse(flat))) == 0
+    up = np.linspace(10, 30, 60) ** 1.2
+    assert sp.elder_impulse(up)[-1] == 1.0
+    assert sp.elder_impulse(up[::-1].copy())[-1] == -1.0
+
+
+def test_weekly_bars_use_completed_weeks_only():
+    stamps = pd.bdate_range("2025-01-06", periods=15).to_numpy()  # three full weeks
+    c = np.arange(15, dtype=float)
+    weekly, done = sp.weekly_bars(stamps, c, c + 1, c - 1, c, np.ones(15))
+    assert weekly["close"].tolist() == [4.0, 9.0, 14.0]
+    # every day of week 0 sees no completed week; week 1 sees week 0
+    assert done.tolist() == [-1] * 5 + [0] * 5 + [1] * 5
+    daily = sp.weekly_to_daily(weekly["close"], done)
+    assert np.isnan(daily[4]) and daily[5] == 4.0 and daily[14] == 9.0
+
+
+def test_oscillators_are_bounded():
+    rng = np.random.default_rng(3)
+    c = 50 + rng.normal(0, 1, 300).cumsum()
+    rsi = sp.rsi_wilder(c, 14)
+    assert np.isnan(rsi[:14]).all() and np.nanmin(rsi) >= 0 and np.nanmax(rsi) <= 100
+    k, d = sp.stochastic(c + 1, c - 1, c)
+    assert np.nanmin(k) >= 0 and np.nanmax(k) <= 100 and np.isnan(d[:17]).all()
+    er = sp.efficiency_ratio(c, 10)
+    assert np.nanmin(er) >= 0 and np.nanmax(er) <= 1
+    assert len(sp.macd_hist(c)) == 300
+    assert len(sp.force_index(c, np.ones(300))) == 300
+
+
+def test_fib_levels():
+    levels = sp.fib_levels(100.0, 200.0)
+    assert levels["r500"] == 150.0
+    assert levels["x236"] == pytest.approx(223.6)
+    assert levels["x618"] == pytest.approx(261.8)
