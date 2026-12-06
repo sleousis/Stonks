@@ -71,7 +71,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/mfa/enrol` | Start Enrolment | none |  | [EnrolStartView](#enrolstartview) |
 | POST | `/api/auth/mfa/enrol/confirm` | Confirm Enrolment | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
 | POST | `/api/auth/mfa/verify` | Verify Mfa | none | [MfaCodeRequest](#mfacoderequest) | [MfaView](#mfaview) |
-| GET | `/api/auth/passkeys` | List Passkeys | `account.self` |  | list[[PasskeyView](#passkeyview)] |
+| GET | `/api/auth/passkeys` | List Passkeys | `account.self` |  | [Page_PasskeyView_](#page_passkeyview_) |
 | POST | `/api/auth/passkeys` | Add Passkey | `account.self` | [PasskeyAddRequest](#passkeyaddrequest) | [PasskeyView](#passkeyview) |
 | POST | `/api/auth/passkeys/options` | Start Passkey Registration | `account.self` |  | [PasskeyOptionsView](#passkeyoptionsview) |
 | POST | `/api/auth/passkeys/verify` | Verify Passkey | none | [PasskeyAnswerRequest](#passkeyanswerrequest) | [MfaView](#mfaview) |
@@ -4533,6 +4533,15 @@ An order to propose. The server prices it and checks it; a person approves it in
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[OrderView](#orderview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_PasskeyView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PasskeyView](#passkeyview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

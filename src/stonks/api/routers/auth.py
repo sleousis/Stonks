@@ -811,13 +811,13 @@ def regenerate_recovery_codes(
 
 @router.get(
     "/passkeys",
-    response_model=list[PasskeyView],
+    response_model=Page[PasskeyView],
     operation_id="listPasskeys",
     dependencies=needs(Permission.ACCOUNT_SELF),
 )
-def list_passkeys(principal: PrincipalDep, auth: AuthDep) -> list[PasskeyView]:
+def list_passkeys(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page[PasskeyView]:
     """Your passkeys: name, synced or not, when added and last used."""
-    return [_passkey_view(p) for p in auth.list_passkeys(principal)]
+    return page_of([_passkey_view(p) for p in auth.list_passkeys(principal)], page)
 
 
 @router.post(

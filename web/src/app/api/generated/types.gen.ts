@@ -10599,6 +10599,28 @@ export type PageOrderView = {
 };
 
 /**
+ * Page[PasskeyView]
+ */
+export type PagePasskeyView = {
+    /**
+     * Items
+     */
+    items: Array<PasskeyView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[PlaybookView]
  */
 export type PagePlaybookView = {
@@ -22089,7 +22111,18 @@ export type VerifyMfaResponse = VerifyMfaResponses[keyof VerifyMfaResponses];
 export type ListPasskeysData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
     url: '/api/auth/passkeys';
 };
 
@@ -22128,11 +22161,9 @@ export type ListPasskeysError = ListPasskeysErrors[keyof ListPasskeysErrors];
 
 export type ListPasskeysResponses = {
     /**
-     * Response Listpasskeys
-     *
      * Successful Response
      */
-    200: Array<PasskeyView>;
+    200: PagePasskeyView;
 };
 
 export type ListPasskeysResponse = ListPasskeysResponses[keyof ListPasskeysResponses];

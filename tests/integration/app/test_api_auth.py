@@ -556,7 +556,7 @@ def test_add_a_passkey_then_sign_in_with_it(remote, settings):
     add_user(settings.state.path, "alice@example.com")
     first = _sign_in(remote, "alice@example.com")
     phone = _add_passkey(remote, first["csrf"])
-    listed = remote.get("/api/auth/passkeys").json()
+    listed = remote.get("/api/auth/passkeys").json()["items"]
     assert [p["name"] for p in listed] == ["Phone"]
     assert "public_key" not in listed[0]
 
@@ -596,8 +596,8 @@ def test_a_refused_passkey_is_a_401_and_removal_works(remote, settings):
         "/api/auth/passkeys/verify", json={"credential": answer}, headers=first["csrf"] | ORIGIN
     )
     assert resp.status_code == 401, resp.text
-    [key] = remote.get("/api/auth/passkeys").json()
+    [key] = remote.get("/api/auth/passkeys").json()["items"]
     gone = remote.delete(f"/api/auth/passkeys/{key['id']}", headers=first["csrf"])
     assert gone.status_code == 204, gone.text
-    assert remote.get("/api/auth/passkeys").json() == []
+    assert remote.get("/api/auth/passkeys").json()["items"] == []
     assert remote.delete("/api/auth/passkeys/nope", headers=first["csrf"]).status_code == 404

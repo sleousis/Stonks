@@ -19550,6 +19550,37 @@
         "title": "Page[OrderView]",
         "type": "object"
       },
+      "Page_PasskeyView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PasskeyView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PasskeyView]",
+        "type": "object"
+      },
       "Page_PlaybookView_": {
         "properties": {
           "items": {
@@ -40904,16 +40935,44 @@
       "get": {
         "description": "Your passkeys: name, synced or not, when added and last used.",
         "operationId": "listPasskeys",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PasskeyView"
-                  },
-                  "title": "Response Listpasskeys",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Page_PasskeyView_"
                 }
               }
             },

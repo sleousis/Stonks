@@ -98,7 +98,7 @@ export class AuthService {
   }
 
   passkeys() {
-    return unwrap(listPasskeys());
+    return allItems((query) => unwrap(listPasskeys({ query })));
   }
 
   /** Options for `navigator.credentials.create` (needs a fresh second factor). */
