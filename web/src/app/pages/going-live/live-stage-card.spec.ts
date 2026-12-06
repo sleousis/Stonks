@@ -229,9 +229,9 @@ describe('LiveStageCard', () => {
     fixture.detectChanges();
     button(el, 'Move down').click();
     const post = await nextRequest(http, '/api/portfolios/pf_live/live/stage/demote', 'POST');
-    expect(post.request.body).toEqual({ to_stage: 'sim_paper', reason: 'bad week' });
+    expect(post.request.body).toEqual({ to_stage: 'gateway_readonly', reason: 'bad week' });
     expect(ensure).not.toHaveBeenCalled();
-    post.flush({ ...STAGE, stage: 'sim_paper', next_stage: 'broker_paper' });
+    post.flush({ ...STAGE, stage: 'gateway_readonly', next_stage: 'broker_paper' });
     (await nextRequest(http, '/api/portfolios/pf_live/live/gate-report')).flush(report(false));
     await tick();
   });
