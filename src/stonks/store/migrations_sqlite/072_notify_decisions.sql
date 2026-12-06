@@ -16,11 +16,11 @@
 --    between firings; an end date stops the checks (REQ-NOTIF-PRICE-8).
 --    Rules made before this keep firing every time, as they did.
 
-CREATE TEMP TABLE _seq_070 AS
+CREATE TEMP TABLE _seq_072 AS
     SELECT name, seq FROM sqlite_sequence
      WHERE name IN ('alerts', 'notification_outbox', 'notification_deliveries');
-CREATE TEMP TABLE _outbox_070 AS SELECT * FROM notification_outbox;
-CREATE TEMP TABLE _deliveries_070 AS SELECT * FROM notification_deliveries;
+CREATE TEMP TABLE _outbox_072 AS SELECT * FROM notification_outbox;
+CREATE TEMP TABLE _deliveries_072 AS SELECT * FROM notification_deliveries;
 
 DROP INDEX IF EXISTS idx_deliveries_due;
 DROP INDEX IF EXISTS idx_deliveries_user;
@@ -34,7 +34,7 @@ DROP TABLE notification_deliveries;
 DROP TABLE notification_outbox;
 
 -- ---- alerts (the in-app feed) ---------------------------------------------
-CREATE TABLE alerts_070 (
+CREATE TABLE alerts_072 (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     level        TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
     title        TEXT NOT NULL,
@@ -50,14 +50,14 @@ CREATE TABLE alerts_070 (
     cleared_at   TEXT                          -- the person cleared it from their feed
 );
 
-INSERT INTO alerts_070 (id, level, title, message, context_json, created_at, user_id,
+INSERT INTO alerts_072 (id, level, title, message, context_json, created_at, user_id,
     category, dedupe_key, read_at)
 SELECT id, level, title, message, context_json, created_at, user_id, category, dedupe_key,
     read_at
 FROM alerts;
 
 DROP TABLE alerts;
-ALTER TABLE alerts_070 RENAME TO alerts;
+ALTER TABLE alerts_072 RENAME TO alerts;
 
 CREATE INDEX IF NOT EXISTS idx_alerts_level ON alerts(level, id);
 CREATE INDEX IF NOT EXISTS idx_alerts_user ON alerts(user_id, id);
@@ -88,7 +88,7 @@ INSERT INTO notification_outbox (id, user_id, category, level, urgency, title, b
     strategy_id, portfolio_id, dedupe_key, dedupe_active, alert_id, created_at)
 SELECT id, user_id, category, level, urgency, title, body, deep_link, strategy_id,
     portfolio_id, dedupe_key, dedupe_active, alert_id, created_at
-FROM _outbox_070;
+FROM _outbox_072;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_outbox_user_dedupe
     ON notification_outbox(user_id, dedupe_key)
@@ -120,14 +120,14 @@ INSERT INTO notification_deliveries (id, notification_id, user_id, channel, targ
     attempts, deferred, next_attempt_at, last_error, sent_at, created_at, updated_at, claimed_by)
 SELECT id, notification_id, user_id, channel, target_id, status, attempts, deferred,
     next_attempt_at, last_error, sent_at, created_at, updated_at, claimed_by
-FROM _deliveries_070;
+FROM _deliveries_072;
 
 CREATE INDEX IF NOT EXISTS idx_deliveries_due
     ON notification_deliveries(status, next_attempt_at);
 CREATE INDEX IF NOT EXISTS idx_deliveries_user ON notification_deliveries(user_id, id);
 
 -- ---- preferences ----------------------------------------------------------
-CREATE TABLE notification_prefs_070 (
+CREATE TABLE notification_prefs_072 (
     user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category    TEXT NOT NULL CHECK (category IN
                    ('signal', 'order', 'risk', 'system', 'price_alert', 'event_alert',
@@ -138,11 +138,11 @@ CREATE TABLE notification_prefs_070 (
     updated_at  TEXT NOT NULL
 );
 
-INSERT INTO notification_prefs_070 (user_id, category, strategy_id, channel, enabled, updated_at)
+INSERT INTO notification_prefs_072 (user_id, category, strategy_id, channel, enabled, updated_at)
 SELECT user_id, category, strategy_id, channel, enabled, updated_at FROM notification_prefs;
 
 DROP TABLE notification_prefs;
-ALTER TABLE notification_prefs_070 RENAME TO notification_prefs;
+ALTER TABLE notification_prefs_072 RENAME TO notification_prefs;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_notification_prefs
     ON notification_prefs(user_id, category, COALESCE(strategy_id, ''), channel);
@@ -150,11 +150,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_notification_prefs
 -- ---- AUTOINCREMENT counters -----------------------------------------------
 DELETE FROM sqlite_sequence
  WHERE name IN ('alerts', 'notification_outbox', 'notification_deliveries');
-INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_070;
+INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM _seq_072;
 
-DROP TABLE _seq_070;
-DROP TABLE _outbox_070;
-DROP TABLE _deliveries_070;
+DROP TABLE _seq_072;
+DROP TABLE _outbox_072;
+DROP TABLE _deliveries_072;
 
 -- A person who turned a channel off for system alerts had briefings off
 -- there too, and one who turned it off for orders would not expect fills:

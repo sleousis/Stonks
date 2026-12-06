@@ -173,6 +173,7 @@ const RUN_TITLE: Record<TickRun['status'], string> = {
 
 const HALT_TITLE: Record<HaltView['kind'], string> = {
   kill: 'Trading stopped',
+  day_loss: 'Daily loss limit',
   month_loss: 'Monthly loss breaker',
   week_loss: 'Weekly loss breaker',
   drawdown: 'Drawdown breaker',

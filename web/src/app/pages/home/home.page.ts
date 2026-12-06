@@ -9,6 +9,7 @@ import {
   formatPercent,
   formatTime,
   formatWeekday,
+  wordsLocale,
   isoDay,
 } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -26,6 +27,7 @@ import { SetupCard } from './setup-card';
 import { SignalsCard } from './signals-card';
 import { StrategiesCard } from './strategies-card';
 import { TotalsCard } from './totals-card';
+import { RetiredHoldingsCard } from './retired-holdings-card';
 import { WaitingBlock } from './waiting-block';
 
 /** The data a standfirst is built from. */
@@ -89,11 +91,11 @@ export function standfirst(f: StandfirstFacts): string {
  */
 export function sessionDayName(day: string | null | undefined, now = new Date()): string | null {
   if (!day) return null;
-  const { locale, timeZone } = activeFormat();
+  const { timeZone } = activeFormat();
   if (day === new Intl.DateTimeFormat('en-CA', { timeZone }).format(now)) return null;
   const at = Date.parse(`${day}T00:00:00Z`);
   if (!Number.isFinite(at)) return null;
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(wordsLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
@@ -127,6 +129,7 @@ function runTime(at: string, now: number): string {
     RouterLink,
     PageHeader,
     WaitingBlock,
+    RetiredHoldingsCard,
     PortfolioCard,
     HoldingsSection,
     TotalsCard,
@@ -142,6 +145,8 @@ function runTime(at: string, now: number): string {
     </app-page-header>
 
     <app-waiting-block class="waiting" />
+
+    <app-retired-holdings-card class="retired" />
 
     <app-setup-card class="setup" />
 
@@ -196,6 +201,7 @@ function runTime(at: string, now: number): string {
       min-height: 12rem;
     }
     .waiting:not(:empty),
+    .retired:not(:empty),
     .setup:not(:empty),
     .banner {
       display: block;

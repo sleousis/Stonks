@@ -189,6 +189,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/price-alerts': 'notifications.manage',
   'POST /api/price-alerts/evaluate': 'operations.run',
   'POST /api/push/subscriptions': 'notifications.self',
+  'POST /api/retirement-choices/{choice_id}/answer': 'portfolio.trade',
   'POST /api/schedule/{job}/run-now': 'operations.run',
   'POST /api/screener/alerts/evaluate': 'operations.run',
   'POST /api/screener/jobs': 'data.read',

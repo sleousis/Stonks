@@ -210,6 +210,16 @@ class NativeAlgoBroker(Protocol):
     native_algos: frozenset[str]
 
 
+@runtime_checkable
+class MarketOrdersOnly(Protocol):
+    """Optional capability: the broker rests no limit or stop order (eToro's
+    public API). The price band then keeps orders market and drops an
+    opening order whose price left the band since the decision instead of
+    setting a limit (REQ-PORT-PRE-4)."""
+
+    market_orders_only: bool
+
+
 # ---- live broker capabilities (roadmap 19.1) -------------------------------------
 
 

@@ -59,7 +59,6 @@ from __future__ import annotations
 import json
 import os
 import socket
-import sys
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -67,7 +66,6 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, get_args
 
 from stonks.accounts.book import BookSpec
-from stonks.accounts.default_book import align_default_book
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
 from stonks.accounts.models import Portfolio as AccountPortfolio
 from stonks.accounts.paper import ensure_paper_account
@@ -117,6 +115,7 @@ from stonks.portfolio.pipeline import (
     build_orders,
     vols_from_history,
 )
+from stonks.processes import process_alive
 from stonks.production.auto_pause import (
     broker_error_reason,
     is_short_outage,
@@ -1461,19 +1460,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     if retired and run.scoped and held:
         owners = _holding_owners(state, portfolio_id, held, book_input.prior_attribution)
         retired_owned = {t: sid for t, sid in owners.items() if sid in retired}
-        exits = [
-            Order(
-                client_id=make_id(sid, t, "sell" if portfolio.positions[t] > 0 else "cover"),
-                ticker=t,
-                side="sell" if portfolio.positions[t] > 0 else "buy",
-                quantity=abs(portfolio.positions[t]),
-                strategy_id=sid,
-                position_effect="close",
-            )
-            for t, sid in sorted(retired_owned.items())
-        ]
-        if exits:
-            log.info("tick.retired_exits", tickers=sorted(retired_owned))
+        exits = _retired_exit_orders(
+            state, book, retired_owned, portfolio.positions, make_id=make_id, log=log
+        )
     raw_signals = {sid: book_scores[sid] for sid in book_scores if sid in strategy_ids}
     decisions: list[TickerDecision] | None
     try:
@@ -1502,7 +1491,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     risk_adjustments = list(pipeline.adjustments)
     slice_policy = book_input.risk_overrides.get(winner_id) if winner_id else None
     proposed = pipeline.orders
-    if exits:
+    if retired_owned:
         proposed = [o for o in proposed if o.ticker not in retired_owned] + exits
     outside: list[str] = []
     if settings.scoped:
@@ -1874,7 +1863,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             **({"price_check_held": sorted(run.price_holds)} if run.price_holds else {}),
             **({"outside_universe_skipped": outside} if outside else {}),
             **({"external_holdings_skipped": external_skipped} if external_skipped else {}),
-            **({"retired_exits": sorted(retired_owned)} if retired_owned else {}),
+            **({"retired_exits": sorted(o.ticker for o in exits)} if exits else {}),
             **({"retired_subscriptions_ended": ended} if ended else {}),
             **({"open_order_conflicts": open_conflicts} if open_conflicts else {}),
             **({"tickets": ticket_summary} if ticket_summary is not None else {}),
@@ -2208,31 +2197,7 @@ def tick_owner() -> dict[str, Any]:
     return {"host": socket.gethostname(), "pid": os.getpid()}
 
 
-def _process_alive(pid: int) -> bool:
-    """Whether a process with ``pid`` runs on this host."""
-    if pid <= 0:
-        return False
-    if sys.platform == "win32":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return False
-            return code.value == 259  # STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+_process_alive = process_alive  # the shared helper (stonks.processes)
 
 
 def _owner_gone(tick_id: str, summary: str | None, started_at: str, now: datetime) -> bool:
@@ -2321,14 +2286,12 @@ def load_tick_plan(
     even with no strategy subscribed, so corporate actions on its holdings
     still apply. Every book is tightened by its owner's risk limits.
 
-    At an external broker the system's paper ``pf_default`` rows turn auto
-    first (:func:`~stonks.accounts.default_book.align_default_book`, BE-10),
+    At an external broker the system's paper ``pf_default`` rows stay paper
+    (REQ-STRAT-GATE-18: only the owner turns a follow to approve or auto),
     and a live default that holds positions with no auto strategy is named
     in ``notices``. A dry run writes nothing (no paper account rows, no
     mode switch, BE-52)."""
     live_default = settings.broker_kind != "simulated"
-    if live_default and not dry_run:
-        align_default_book(state, settings.broker_kind)
     rows = state.sql(
         "SELECT p.*, u.risk_policy_json AS owner_risk_json FROM portfolios p"
         " JOIN users u ON u.id = p.owner_id WHERE p.status = 'active' AND u.status = 'active'"
@@ -2466,6 +2429,53 @@ def _holding_owners(
         for r in rows:
             owners.setdefault(r["ticker"], r["strategy_id"])
     return owners
+
+
+def _retired_exit_orders(
+    state: SqliteState,
+    book: TickBook,
+    retired_owned: dict[str, str],
+    positions: Mapping[str, float],
+    *,
+    make_id: Callable[[str | None, str, SideToken], str],
+    log: Any,
+) -> list[Order]:
+    """The closing orders for the retired strategies' own holdings (BE-18).
+    REQ-STRAT-XA-2: the owner chooses; an open question or "keep" holds them."""
+    exiting = _retired_exits(state, book, sorted(set(retired_owned.values())))
+    exits = [
+        Order(
+            client_id=make_id(sid, t, "sell" if positions[t] > 0 else "cover"),
+            ticker=t,
+            side="sell" if positions[t] > 0 else "buy",
+            quantity=abs(positions[t]),
+            strategy_id=sid,
+            position_effect="close",
+        )
+        for t, sid in sorted(retired_owned.items())
+        if sid in exiting
+    ]
+    if exits:
+        log.info("tick.retired_exits", tickers=sorted(o.ticker for o in exits))
+    kept = sorted(t for t, sid in retired_owned.items() if sid not in exiting)
+    if kept:
+        log.info("tick.retired_held", tickers=kept)
+    return exits
+
+
+def _retired_exits(state: SqliteState, book: TickBook, retired: Sequence[str]) -> set[str]:
+    """The retired strategies whose positions this book sells now: the
+    owner answered "exit", or nobody was asked (BE-18). An open question or
+    "keep" holds them (REQ-STRAT-XA-2)."""
+    from stonks.accounts.retirement import choice_for_subscription
+
+    out: set[str] = set()
+    for sid in retired:
+        sub_id = book.subscription_ids.get(sid)
+        state_of = choice_for_subscription(state, sub_id) if sub_id else None
+        if state_of in (None, "exit"):
+            out.add(sid)
+    return out
 
 
 def _end_retired_subscriptions(
