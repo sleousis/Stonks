@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
 
@@ -14,7 +14,9 @@ from stonks.app.market import (
     BarSeries,
     BreadthView,
     CoverageRow,
+    CoverageSort,
     DataCoverage,
+    Freshness,
     InstrumentView,
 )
 from stonks.app.pagination import Page
@@ -109,10 +111,24 @@ def list_coverage(
     page: PageDep,
     ticker: str | None = None,
     interval: str | None = None,
+    q: Annotated[str | None, Query(description="Part of the ticker, any case.")] = None,
+    freshness: Annotated[
+        Freshness | None, Query(description="Keep series by the age of their last bar.")
+    ] = None,
+    sort: Annotated[CoverageSort | None, Query(description="Sort the whole list.")] = None,
+    dir: Literal["asc", "desc"] = "asc",
 ) -> Page[CoverageRow]:
-    """First/last bar and row count per (ticker, interval)."""
+    """First/last bar and row count per (ticker, interval), times in UTC.
+    Filter by part of the ticker and by freshness; sort on any column."""
     return services.market.coverage(
-        ticker=ticker, interval=interval, limit=page.limit, offset=page.offset
+        ticker=ticker,
+        interval=interval,
+        q=q,
+        freshness=freshness,
+        sort=sort,
+        dir=dir,
+        limit=page.limit,
+        offset=page.offset,
     )
 
 
