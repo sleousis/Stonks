@@ -29,7 +29,7 @@ import weakref
 from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, get_args
+from typing import Any, ClassVar, cast, get_args
 
 from stonks.core.params import ParameterSpec, ParamKind, ParamSpace
 from stonks.core.types import AssetClass, Features, Order, Portfolio
@@ -357,7 +357,7 @@ def _spec(raw: Any) -> ParameterSpec:
         raise SandboxError(f"the sandbox sent a bad parameter kind {kind!r}")
     return ParameterSpec(
         name=raw["name"],
-        kind=kind,
+        kind=cast("ParamKind", kind),
         default=raw.get("default"),
         bounds=tuple(bounds)
         if isinstance(bounds, list) and raw.get("kind") != "categorical"
