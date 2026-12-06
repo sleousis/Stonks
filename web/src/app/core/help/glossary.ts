@@ -117,6 +117,7 @@ export const TRADING_KEYS = [
   'universe',
   'recovery_code',
   'waiting_for_you',
+  'job',
 ] as const;
 
 export type TradingKey = (typeof TRADING_KEYS)[number];
@@ -294,6 +295,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     short:
       'The moment each day when strategies read prices, decide and send orders. Also called a tick.',
     aliases: ['Tick', 'Trading runs'],
+  },
+  job: {
+    term: 'Job',
+    short:
+      'Work Stonks does in the background, such as a lab run, a data update, a backup or a trading run. The top bar shows the ones running now.',
+    aliases: ['Jobs', 'Running jobs', 'Background job'],
   },
   fill: {
     term: 'Fill',

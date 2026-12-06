@@ -44,7 +44,7 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 
 ### First run: the starter set
 
-A fresh install has no strategy, so invited traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (admins). It is safe to run again.
+A fresh install has no strategy, so new traders would have nothing to follow. `stonks users bootstrap` also installs the starter set (skip it with `--no-starter`). `stonks starter install` does the same later, and so does `POST /api/starter/install` (admins). It is safe to run again.
 
 | Starter | What it does |
 |---------|--------------|
