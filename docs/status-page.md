@@ -55,14 +55,14 @@ The install goes to `%LOCALAPPDATA%\StonksStatus` (`bin`, `config`, `data\gatus.
 
 Run in PowerShell 7 as your own user. It needs no admin rights and opens no window.
 
-1. Add these to the repo `.env` (never to a tracked file):
+1. In the console, create an API token with only the `status_probe` scope. It reaches the status route and nothing else. Add it and your chat id to the repo `.env` (never to a tracked file):
 
    ```
-   STONKS_STATUS_TOKEN=<a long random string>
+   STONKS_STATUS_TOKEN=stk_...
    STONKS_STATUS_TELEGRAM_CHAT_ID=<your private chat id>
    ```
 
-   `STONKS_TELEGRAM_BOT_TOKEN` is the bot the app already uses. The app reads `STONKS_STATUS_TOKEN` at its next normal restart. Until then the in-app parts show down.
+   `STONKS_TELEGRAM_BOT_TOKEN` is the bot the app already uses. The status route arrives with the app's next normal restart. Until then the in-app parts show down.
 2. Run:
 
    ```

@@ -18,7 +18,7 @@
 #   STONKS_STATUS_APP_URL            the app, http://127.0.0.1:8001
 #   STONKS_STATUS_BOARD_PATH         the app's status route
 #   STONKS_STATUS_DB                 the Gatus SQLite file (forward slashes)
-#   STONKS_STATUS_TOKEN              sent as X-Status-Token (from .env)
+#   STONKS_STATUS_TOKEN              stk_ token, status_probe scope only
 #   STONKS_TELEGRAM_BOT_TOKEN        alerts (from the environment or .env)
 #   STONKS_STATUS_TELEGRAM_CHAT_ID   alerts (from the environment or .env)
 #   STONKS_STATUS_TAILNET_URL        https://<this PC's tailnet name>
@@ -31,8 +31,8 @@
 #
 # Rules:
 # - A component check fails only when the app reports it "down". "degraded",
-#   "unknown" and "not_configured" pass. A component the app does not report
-#   at all fails, so a contract mismatch shows up.
+#   "unknown" and "off" pass. A component the app does not report at all
+#   fails, so a contract mismatch shows up.
 # - "All systems normal" fails on anything less than fully operational, so
 #   a degraded part is still visible without painting it red.
 # - Only a few root checks send alerts, so a dead app sends a handful of
@@ -178,7 +178,7 @@ x-public-ui: &public-ui
 x-status-board: &status-board
   url: "${STONKS_STATUS_APP_URL}${STONKS_STATUS_BOARD_PATH}"
   headers:
-    X-Status-Token: "${STONKS_STATUS_TOKEN}"
+    Authorization: "Bearer ${STONKS_STATUS_TOKEN}"
   interval: 60s
   client:
     timeout: 5s
@@ -191,7 +191,7 @@ endpoints:
     group: "Status"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].overall == operational"
+      - "[BODY].overall == up"
 
   # One alert for every component that pages: a single private message
   # names the failing condition.
@@ -200,17 +200,17 @@ endpoints:
     group: "Status"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].overall != major_outage"
-      - "[BODY].components.data_backfill.status != down"
-      - "[BODY].components.data_lake.status != down"
-      - "[BODY].components.data_daily_ingest.status != down"
-      - "[BODY].components.research_scheduler.status != down"
-      - "[BODY].components.trading_tick.status != down"
-      - "[BODY].components.trading_halts.status != down"
-      - "[BODY].components.trading_broker.status != down"
-      - "[BODY].components.trading_reconcile.status != down"
-      - "[BODY].components.platform_state_db.status != down"
-      - "[BODY].components.platform_backups.status != down"
+      - "[BODY].overall != down"
+      - "[BODY].components.backfill.state != down"
+      - "[BODY].components.lake.state != down"
+      - "[BODY].components.ingest.state != down"
+      - "[BODY].components.scheduler.state != down"
+      - "[BODY].components.tick.state != down"
+      - "[BODY].components.halts.state != down"
+      - "[BODY].components.broker.state != down"
+      - "[BODY].components.reconcile.state != down"
+      - "[BODY].components.state_db.state != down"
+      - "[BODY].components.backups.state != down"
     alerts:
       - type: telegram
         description: "A Stonks component is down"
@@ -293,28 +293,28 @@ endpoints:
     group: "Data"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.data_eodhd_quota.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.vendor.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Backfill"
     group: "Data"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.data_backfill.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.backfill.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Data lake"
     group: "Data"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.data_lake.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.lake.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Daily prices"
     group: "Data"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.data_daily_ingest.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.ingest.state == any(up, degraded, unknown, off)"
 
   # Research
   - <<: *status-board
@@ -322,14 +322,14 @@ endpoints:
     group: "Research"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.research_lab.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.lab.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Scheduler"
     group: "Research"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.research_scheduler.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.scheduler.state == any(up, degraded, unknown, off)"
 
   # Trading
   - <<: *status-board
@@ -337,28 +337,28 @@ endpoints:
     group: "Trading"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.trading_tick.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.tick.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Safety halts"
     group: "Trading"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.trading_halts.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.halts.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Broker connection"
     group: "Trading"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.trading_broker.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.broker.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Reconciliation"
     group: "Trading"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.trading_reconcile.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.reconcile.state == any(up, degraded, unknown, off)"
 
   # Notifications. Telegram has no alert of its own: it would ride the
   # same channel.
@@ -367,7 +367,7 @@ endpoints:
     group: "Notifications"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.notify_telegram.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.telegram.state == any(up, degraded, unknown, off)"
 
   - name: "Telegram service"
     group: "Notifications"
@@ -385,14 +385,14 @@ endpoints:
     group: "Notifications"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.notify_webpush.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.push.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Email"
     group: "Notifications"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.notify_email.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.email.state == any(up, degraded, unknown, off)"
 
   # Assistant
   - <<: *status-board
@@ -400,7 +400,7 @@ endpoints:
     group: "Assistant"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.assistant_model.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.assistant.state == any(up, degraded, unknown, off)"
 
   - name: "Assistant model server"
     group: "Assistant"
@@ -420,14 +420,14 @@ endpoints:
     group: "Platform"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.platform_state_db.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.state_db.state == any(up, degraded, unknown, off)"
 
   - <<: *status-board
     name: "Backups"
     group: "Platform"
     conditions:
       - "[STATUS] == 200"
-      - "[BODY].components.platform_backups.status == any(up, degraded, unknown, not_configured)"
+      - "[BODY].components.backups.state == any(up, degraded, unknown, off)"
 
   # This page's own published route (port 8443). It does not depend on the
   # app, so a failure here means Tailscale or Funnel.
