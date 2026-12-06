@@ -307,9 +307,9 @@ def test_a_runaway_loop_is_stopped_at_its_time_limit(tmp_path: Path):
 def test_memory_is_capped(tmp_path: Path):
     file = tmp_path / "mem_1.py"
     file.write_text(HOSTILE, encoding="utf-8")
-    sandbox = SubprocessSandbox(SandboxSettings(memory_mb=512, call_timeout_seconds=60))
+    sandbox = SubprocessSandbox(SandboxSettings(memory_mb=1536, call_timeout_seconds=60))
     cls = sandboxed_strategy_class(sandbox, file, "stonks_user_strategies.mem_1")
     strategy = cls({})
     with pytest.raises((SandboxCallError, SandboxCrashed)):
-        _run(strategy, "memory", "2048")
+        _run(strategy, "memory", "8192")
     cls._host.session.close()
