@@ -131,11 +131,24 @@ schedule = [[0.10, 0.5], [0.20, 0.0]]
 # reduce_cushion = 0.10            # sell own positions below 10 % ...
 # restore_cushion = 0.20           # ... until the cushion is back at 20 %
 
+# Live caps (REQ-PORT-PRE-4, owner decision PORT1): act only on books that
+# trade real money; paper books and backtests are never touched. Amounts are
+# in the portfolio currency. A portfolio or owner limit can only tighten
+# them, and a live book opens nothing while any of the three is unset
+# (rule live_caps_required).
+[production.risk.rules.live_notional_caps]
+max_order_notional = 5000.0        # largest opening order
+max_day_notional = 25000.0         # opening notional per portfolio per day
+
+[production.risk.rules.price_band]
+band_pct = 0.05                    # a limit within 5% of the reference price
+
 # Circuit breaker (BL-28): halts new buys after a loss. On with the
 # recommended limits (comment a limit out to turn it off). A trip opens a
 # risk_halts row the owner sees and clears (`stonks halts list`,
 # `stonks halts clear ID --reason ...`). Sells and exits always pass.
 [production.risk.rules.circuit_breaker]
+max_day_loss = 0.03                # loss from the last snapshot: no new buys for the rest of the day
 max_month_loss = 0.06              # loss from the month's first snapshot
 max_week_loss = 0.04               # loss over week_sessions snapshots
 max_drawdown_halt = 0.20           # drawdown from the peak, held until cleared
@@ -152,8 +165,20 @@ cooldown = "rest_of_month"         # or "none": lift once the loss is made back
 # strategy's drawdown since promotion passes quit_multiple x its backtest
 # drawdown (or the Monte Carlo p95 when tighter).
 quit_multiple = 1.5
-auto_demote = false                # true: also move it to shadow
+# auto_demote unset (REQ-STRAT-MON-7): a strategy someone follows in auto at a
+# real-money portfolio also moves to shadow; a paper-only one only alerts.
+# auto_demote = true               # always move it to shadow
+# auto_demote = false              # never, alert only
 min_eval_days = 126                # evaluation horizon before a retire needs no override
+
+[production.fat_finger]
+# Fat-finger check (REQ-PORT-PRE-14): a manual order that opens or grows a
+# position and is worth more than equity_share of the portfolio, or more
+# than median_multiple times your median manual order (after min_history
+# orders), needs its amount typed back before it is placed.
+equity_share = 0.10
+median_multiple = 5.0
+min_history = 5
 
 [production.risk_monitor]
 # Live risk (BL-47): after each real tick, store each book's one-day VaR and
@@ -221,6 +246,7 @@ deadline_minutes = 2               # unsent tickets expire at open minus this
 # Stage gates (roadmap 19.9). A promotion needs every check to pass, a
 # fresh second factor and a typed confirmation. A dirty week only alerts.
 min_paper_days = 20                # gate 1: paper days of every live subscription
+min_gateway_readonly_sessions = 5  # read-only gateway: clean, reconciled sessions, no order sent
 min_broker_paper_sessions = 20     # gate 2: sessions in broker_paper
 broker_paper_clean_sessions = 20   # gate 2: the last 4 weeks clean
 min_live_small_sessions = 40       # gate 3: 8 weeks in live_small

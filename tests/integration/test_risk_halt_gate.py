@@ -271,3 +271,15 @@ def test_a_deposit_does_not_hide_a_loss_from_the_breaker(state):
     pol = policy(circuit_breaker={"max_month_loss": 0.06, "cooldown": "none"})
     verdict = RiskHaltGate().check(_ctx(state, pol=pol, dry_run=True))
     assert verdict is not None and "month_loss" in verdict.reason
+
+
+def test_rule20_a_bad_day_opens_a_day_loss_halt_that_lifts_tomorrow(state):
+    """REQ-PORT-RULE-20: the day loss is a named halt the owner sees, held
+    for the rest of the day only."""
+    _snapshots(state, date(2025, 6, 8), [10_000.0, 10_100.0, 9_700.0])
+    day = policy(circuit_breaker={"max_day_loss": 0.03})
+    verdict = RiskHaltGate().check(_ctx(state, pol=day))
+    assert verdict is not None and verdict.halt == "buys" and "day_loss" in verdict.reason
+    [halt] = active_halts(state, AS_OF, portfolio_id=PF)
+    assert (halt.kind, halt.expires_on) == ("day_loss", AS_OF + timedelta(days=1))
+    assert active_halts(state, AS_OF + timedelta(days=1), portfolio_id=PF) == []

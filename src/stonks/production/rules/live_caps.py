@@ -11,8 +11,10 @@ What was already sent today comes from ``ctx.live`` (read from ``orders``).
 An order is valued at its limit price when it has one, else at the
 reference price (``production.live.quotes``). An opening order with no
 price at all is dropped. Closing orders are never touched (P28). Acts only
-on live books. Every cap is off (``None``) by default. Portfolio and owner
-overrides can only tighten them.
+on live books. The per-order (5,000) and per-day (25,000) caps are finite
+by default (REQ-PORT-PRE-4, owner decision PORT1); the owner and global
+caps are off (``None``). Portfolio and owner overrides can only tighten
+them.
 """
 
 from __future__ import annotations
@@ -32,10 +34,10 @@ from stonks.production.rules._common import adjustment, is_opening_order, settin
 class LiveNotionalCapsSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    #: Largest opening order, in the account's base currency.
-    max_order_notional: float | None = Field(default=None, ge=0.0)
-    #: Opening notional per portfolio per day.
-    max_day_notional: float | None = Field(default=None, ge=0.0)
+    #: Largest opening order, in the portfolio currency (REQ-PORT-PRE-4).
+    max_order_notional: float | None = Field(default=5_000.0, ge=0.0)
+    #: Opening notional per portfolio per day (REQ-PORT-PRE-4).
+    max_day_notional: float | None = Field(default=25_000.0, ge=0.0)
     #: Opening notional per owner (all their portfolios) per day.
     max_user_day_notional: float | None = Field(default=None, ge=0.0)
     #: Opening notional across every portfolio per day.

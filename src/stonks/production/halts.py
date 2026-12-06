@@ -66,8 +66,10 @@ _log = get_logger("stonks.production.halts")
 #: ``runaway`` (a run that closes more than the ceiling, roadmap 19.6) and
 #: ``broker_drift`` (unexplained reconciliation drift, 19.5) came with
 #: migration 028. ``intraday_loss`` (a book lost more than its limit within
-#: a few minutes, roadmap 21.3.2) came with migration 042.
+#: a few minutes, roadmap 21.3.2) came with migration 042. ``day_loss`` (the
+#: one-day loss limit, REQ-PORT-RULE-20) came with migration 070.
 HaltKind = Literal[
+    "day_loss",
     "month_loss",
     "week_loss",
     "drawdown",

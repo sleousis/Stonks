@@ -87,10 +87,11 @@ def test_the_context_carries_the_stored_stage(state):
     from stonks.production.live.stages import change_stage
 
     assert build_live_context(state, "pf_default", DAY).stage == "sim_paper"
-    change_stage(
-        state, "pf_default", "broker_paper", actor="user:u", reason="soak",
-        gate_report={"target": "broker_paper", "passed": True},
-    )  # fmt: skip
+    for stage in ("gateway_readonly", "broker_paper"):
+        change_stage(
+            state, "pf_default", stage, actor="user:u", reason="soak",
+            gate_report={"target": stage, "passed": True},
+        )  # fmt: skip
     assert build_live_context(state, "pf_default", DAY).stage == "broker_paper"
     assert build_live_context(state, "pf_default", DAY, stage="live_small").stage == "live_small"
 
