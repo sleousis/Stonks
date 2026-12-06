@@ -206,3 +206,33 @@ def test_a_failed_read_is_logged_even_with_nothing_known():
     with capture_logs() as logs, pytest.raises(RuntimeError):
         cache.get(broken)
     assert any(e["event"] == "last_known.read_failed" for e in logs)
+
+
+def test_start_begins_a_read_without_waiting_and_peek_serves_it():
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=5.0)
+    release = threading.Event()
+    calls: list[int] = []
+
+    def read() -> int:
+        calls.append(1)
+        release.wait(WAIT)
+        return 7
+
+    started = time.monotonic()
+    assert cache.start(read) is True
+    assert time.monotonic() - started < 1.0
+    assert cache.start(read) is False or len(calls) <= 1  # joins the running read
+    assert cache.peek().value is None
+    release.set()
+    assert cache.wait_idle(WAIT)
+    assert cache.peek().value == 7
+    assert len(calls) == 1
+
+
+def test_start_skips_a_fresh_value():
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0)
+    cache.get(lambda: 1)
+    assert cache.start(lambda: 2, fresh_for=60) is False
+    assert cache.start(lambda: 3, fresh_for=0) is True
+    assert cache.wait_idle(WAIT)
+    assert cache.peek().value == 3

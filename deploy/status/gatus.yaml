@@ -1,0 +1,446 @@
+# Stonks status page: Gatus v5.38.0 configuration (docs/status-page.md).
+#
+# Gatus runs outside the Stonks app, so it keeps working and shows red when
+# the app is down or still starting. The install script copies this file to
+# %LOCALAPPDATA%\StonksStatus\config\gatus.yaml; Gatus reloads it on change.
+#
+# THIS PAGE IS PUBLIC. Tailscale Funnel puts it on the internet with no
+# login. So:
+# - every endpoint uses the public-ui block below (hides host, URL, port,
+#   conditions and errors, in the page and in its JSON API);
+# - names and messages are coarse and plain: no hostnames, IPs, ports,
+#   tickers, people, amounts, error text or quota numbers;
+# - Gatus talks to Stonks only on 127.0.0.1.
+#
+# Gatus expands environment variables over the whole file, comments too, so
+# never write a dollar sign here except in a variable. The wrapper
+# (run-gatus.ps1) sets every variable used below before Gatus starts:
+#   STONKS_STATUS_APP_URL            the app, http://127.0.0.1:8001
+#   STONKS_STATUS_BOARD_PATH         the app's status route
+#   STONKS_STATUS_DB                 the Gatus SQLite file (forward slashes)
+#   STONKS_STATUS_TOKEN              stk_ token, status_probe scope only
+#   STONKS_STATUS_BOARD_ENABLED      false while no token is set, so the
+#                                    public page never shows every part red
+#   STONKS_TELEGRAM_BOT_TOKEN        alerts (from the environment or .env)
+#   STONKS_STATUS_TELEGRAM_CHAT_ID   alerts (from the environment or .env)
+#   STONKS_STATUS_TAILNET_URL        https://<this PC's tailnet name>
+#   STONKS_STATUS_TAILNET_ENABLED    true when the app's 443 route exists
+#   STONKS_STATUS_PUBLIC_URL         this page's own published address
+#   STONKS_STATUS_PUBLIC_ENABLED     true when the 8443 route is set up
+#   STONKS_STATUS_OLLAMA_ENABLED     true to check the local Ollama server
+# Secrets never live in this file. With no Telegram token or chat id, Gatus
+# logs a warning, drops the Telegram provider and keeps monitoring.
+#
+# Rules:
+# - A component check fails only when the app reports it "down". "degraded",
+#   "unknown" and "off" pass. A component the app does not report at all
+#   fails, so a contract mismatch shows up.
+# - "All systems normal" fails on anything less than fully operational, so
+#   a degraded part is still visible without painting it red.
+# - Only a few root checks send alerts: a dead app sends one message (the
+#   API) plus the "No part is down" one, not one per component.
+
+web:
+  address: 127.0.0.1
+  port: 8090
+
+storage:
+  type: sqlite
+  path: "${STONKS_STATUS_DB}"
+  caching: true
+  maximum-number-of-results: 200
+  maximum-number-of-events: 100
+
+# No /metrics on a public page.
+metrics: false
+
+# Unlimited, so a slow check never delays the others.
+concurrency: 0
+
+# A bad edit keeps the last good configuration running.
+skip-invalid-config-update: true
+
+ui:
+  title: "Stonks status"
+  description: "Live health of the Stonks platform"
+  header: "Stonks status"
+  dashboard-heading: "Stonks platform status"
+  dashboard-subheading: "Live health of every Stonks service, checked every minute. The page runs on the same server as Stonks, so if it does not load, the whole server is offline."
+  default-sort-by: group
+  dark-mode: false
+  # A "Get updates" button can link to a public Telegram channel later:
+  # buttons:
+  #   - name: "Get updates"
+  #     link: "https://t.me/<channel>"
+  #
+  # Colours from DESIGN.md: ground, raised sheet, ink, hairline, cobalt
+  # accent, and the gain and loss colours for up and down. Dark mode follows
+  # the console's ink chrome.
+  custom-css: |
+    :root {
+      --background: 220 20% 97.1%;
+      --foreground: 217.5 22.2% 7.1%;
+      --card: 0 0% 100%;
+      --card-foreground: 217.5 22.2% 7.1%;
+      --popover: 0 0% 100%;
+      --popover-foreground: 217.5 22.2% 7.1%;
+      --primary: 233.4 74.6% 52.2%;
+      --primary-foreground: 0 0% 100%;
+      --secondary: 220 18.8% 93.7%;
+      --secondary-foreground: 217.5 22.2% 7.1%;
+      --muted: 220 18.8% 93.7%;
+      --muted-foreground: 217 10.6% 39%;
+      --accent: 232.5 100% 95.3%;
+      --accent-foreground: 233.4 74.6% 52.2%;
+      --destructive: 0 62.3% 46.9%;
+      --destructive-foreground: 0 0% 100%;
+      --border: 220 16.4% 89.2%;
+      --input: 220 16.4% 89.2%;
+      --ring: 233.4 74.6% 52.2%;
+      --radius: 0.375rem;
+    }
+    .dark {
+      --background: 217.5 22.2% 7.1%;
+      --foreground: 217.5 21.1% 92.5%;
+      --card: 217 20% 12.7%;
+      --card-foreground: 217.5 21.1% 92.5%;
+      --popover: 217 20% 12.7%;
+      --popover-foreground: 217.5 21.1% 92.5%;
+      --primary: 232.6 100% 77.6%;
+      --primary-foreground: 217.5 22.2% 7.1%;
+      --secondary: 217.5 17.4% 18%;
+      --secondary-foreground: 217.5 21.1% 92.5%;
+      --muted: 217.5 17.4% 18%;
+      --muted-foreground: 216.5 12.8% 64.9%;
+      --accent: 217.5 17.4% 18%;
+      --accent-foreground: 232.6 100% 77.6%;
+      --border: 217.5 17.4% 18%;
+      --input: 217.5 17.4% 18%;
+      --ring: 232.6 100% 77.6%;
+    }
+    body {
+      font-family: Archivo, system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 0.875rem;
+    }
+    code, pre, .font-mono {
+      font-family: "Martian Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-variant-numeric: tabular-nums slashed-zero;
+    }
+    .bg-green-500 { background-color: #0a7a52; }
+    .bg-green-700 { background-color: #086142; }
+    .bg-red-500 { background-color: #c22d2d; }
+    .bg-red-700 { background-color: #9b2a30; }
+    .text-green-600 { color: #0a7a52; }
+    .text-red-600, .text-red-500 { color: #c22d2d; }
+    .bg-green-50 { background-color: #dff3ea; }
+    .bg-red-50 { background-color: #fbe5e5; }
+    .bg-yellow-50 { background-color: #fdebd9; }
+    .dark .text-green-400 { color: #4fd1a1; }
+    .dark .text-red-400 { color: #f2c4c6; }
+
+alerting:
+  telegram:
+    token: "${STONKS_TELEGRAM_BOT_TOKEN}"
+    id: "${STONKS_STATUS_TELEGRAM_CHAT_ID}"
+    default-alert:
+      enabled: true
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+# Incidents and notices, written as code. A new one is one entry here; set
+# archived: true when it is over and it moves to the past incidents list.
+# Types: outage, warning, information, operational, none. Times are UTC.
+# Plain sentences only: this text is public.
+announcements:
+  - timestamp: 2026-12-06T12:00:00Z
+    type: information
+    message: "The Stonks status page is live. It checks every service each minute, independently of the app."
+    archived: true
+
+# Planned work. A window mutes alerts but keeps checking; add an
+# information announcement so visitors know. Example, kept off until needed:
+# maintenance:
+#   enabled: true
+#   start: "09:00"
+#   duration: 1h
+#   timezone: "Europe/Berlin"
+#   every: [Sunday]
+
+# Every endpoint uses this. Hides what the public must never see.
+x-public-ui: &public-ui
+  hide-hostname: true
+  hide-url: true
+  hide-port: true
+  hide-conditions: true
+  hide-errors: true
+
+# The app's component board (token, loopback, under 1 s, no secrets, P49).
+# Every component check below reuses this block.
+x-status-board: &status-board
+  enabled: ${STONKS_STATUS_BOARD_ENABLED}
+  url: "${STONKS_STATUS_APP_URL}${STONKS_STATUS_BOARD_PATH}"
+  headers:
+    Authorization: "Bearer ${STONKS_STATUS_TOKEN}"
+  interval: 60s
+  client:
+    timeout: 5s
+  ui: *public-ui
+
+endpoints:
+  # Status: the overall verdict first, like a banner.
+  - <<: *status-board
+    name: "All systems normal"
+    group: "Status"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].overall == up"
+
+  # One alert for every component that pages: a single private message
+  # names the failing condition. It waits for five good checks before it
+  # says resolved, so a part that flaps does not send pairs of messages.
+  # Halts are left out: a halt is never down.
+  - <<: *status-board
+    name: "No part is down"
+    group: "Status"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].overall != down"
+      - "[BODY].components.backfill.state != down"
+      - "[BODY].components.lake.state != down"
+      - "[BODY].components.ingest.state != down"
+      - "[BODY].components.scheduler.state != down"
+      - "[BODY].components.tick.state != down"
+      - "[BODY].components.broker.state != down"
+      - "[BODY].components.reconcile.state != down"
+      - "[BODY].components.state_db.state != down"
+      - "[BODY].components.backups.state != down"
+    alerts:
+      - type: telegram
+        success-threshold: 5
+        description: "A Stonks component is down, or the status token is refused"
+
+  # Console and API: probed directly, so they turn red when the app is down
+  # or starting. Only the API pages: the console and the board route fail
+  # with it, so they would only repeat its message.
+  - name: "Web console"
+    group: "Console and API"
+    url: "${STONKS_STATUS_APP_URL}/"
+    interval: 60s
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY] == pat(*<app-root*)"
+      - "[RESPONSE_TIME] < 5000"
+    ui: *public-ui
+
+  - name: "API"
+    group: "Console and API"
+    url: "${STONKS_STATUS_APP_URL}/api/health"
+    interval: 60s
+    client:
+      timeout: 5s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+      - "[RESPONSE_TIME] < 3000"
+    ui: *public-ui
+    alerts:
+      - type: telegram
+        failure-threshold: 2
+        description: "The Stonks API is down or still starting"
+
+  - <<: *status-board
+    name: "Health checks"
+    group: "Console and API"
+    conditions:
+      - "[STATUS] == 200"
+      - "[RESPONSE_TIME] < 2000"
+
+  # The app through its private tailnet route. No alert: when the app is
+  # down this fails too, and the API alert already says so.
+  - name: "Private access"
+    group: "Console and API"
+    enabled: ${STONKS_STATUS_TAILNET_ENABLED}
+    url: "${STONKS_STATUS_TAILNET_URL}/api/health"
+    interval: 3m
+    client:
+      timeout: 8s
+    conditions:
+      - "[STATUS] == 200"
+    ui: *public-ui
+
+  # Data
+  - name: "Market data vendor"
+    group: "Data"
+    # No API key: the key never appears in a URL Gatus shows or stores.
+    url: "https://eodhd.com/api/exchanges-list/?fmt=json"
+    interval: 5m
+    client:
+      timeout: 10s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[STATUS] < 500"
+    ui: *public-ui
+    alerts:
+      - type: telegram
+        description: "The market data vendor cannot be reached"
+
+  - <<: *status-board
+    name: "Market data allowance"
+    group: "Data"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.vendor.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Backfill"
+    group: "Data"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.backfill.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Data lake"
+    group: "Data"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.lake.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Daily prices"
+    group: "Data"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.ingest.state == any(up, degraded, unknown, off)"
+
+  # Research
+  - <<: *status-board
+    name: "Lab queue"
+    group: "Research"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.lab.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Scheduler"
+    group: "Research"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.scheduler.state == any(up, degraded, unknown, off)"
+
+  # Trading
+  - <<: *status-board
+    name: "Daily tick"
+    group: "Trading"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.tick.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Safety halts"
+    group: "Trading"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.halts.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Broker connection"
+    group: "Trading"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.broker.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Reconciliation"
+    group: "Trading"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.reconcile.state == any(up, degraded, unknown, off)"
+
+  # Notifications. Telegram has no alert of its own: it would ride the
+  # same channel.
+  - <<: *status-board
+    name: "Telegram bot"
+    group: "Notifications"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.telegram.state == any(up, degraded, unknown, off)"
+
+  - name: "Telegram service"
+    group: "Notifications"
+    url: "https://api.telegram.org"
+    interval: 5m
+    client:
+      timeout: 10s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[STATUS] < 500"
+    ui: *public-ui
+
+  - <<: *status-board
+    name: "Web push"
+    group: "Notifications"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.push.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Email"
+    group: "Notifications"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.email.state == any(up, degraded, unknown, off)"
+
+  # Assistant
+  - <<: *status-board
+    name: "Assistant"
+    group: "Assistant"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.assistant.state == any(up, degraded, unknown, off)"
+
+  - name: "Assistant model server"
+    group: "Assistant"
+    enabled: ${STONKS_STATUS_OLLAMA_ENABLED}
+    url: "http://127.0.0.1:11434/api/tags"
+    interval: 2m
+    client:
+      timeout: 5s
+    conditions:
+      - "[STATUS] == 200"
+      - "len([BODY].models) > 0"
+    ui: *public-ui
+
+  # Platform
+  - <<: *status-board
+    name: "State database"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.state_db.state == any(up, degraded, unknown, off)"
+
+  - <<: *status-board
+    name: "Backups"
+    group: "Platform"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].components.backups.state == any(up, degraded, unknown, off)"
+
+  # This page's own published route (port 8443). It does not depend on the
+  # app, so a failure here means Tailscale or Funnel.
+  - name: "Public status page"
+    group: "Platform"
+    enabled: ${STONKS_STATUS_PUBLIC_ENABLED}
+    url: "${STONKS_STATUS_PUBLIC_URL}/health"
+    interval: 3m
+    client:
+      timeout: 8s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == UP"
+    ui: *public-ui
+    alerts:
+      - type: telegram
+        description: "The public status page route is not answering"

@@ -575,7 +575,7 @@ export type AnnotationView = {
  *
  * What a credential may do. A token never exceeds its user's role.
  */
-export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'paper';
+export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper';
 
 /**
  * ArtifactFile
@@ -16570,6 +16570,77 @@ export type StatusChangeView = {
      * To Status
      */
     to_status: string | null;
+};
+
+/**
+ * StatusComponentView
+ */
+export type StatusComponentView = {
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number | null;
+    /**
+     * Group
+     */
+    group: 'data' | 'research' | 'trading' | 'notifications' | 'assistant' | 'platform';
+    /**
+     * Measured At
+     */
+    measured_at?: string | null;
+    /**
+     * Message
+     *
+     * A plain sentence on what the state means. No figures.
+     */
+    message: string;
+    /**
+     * Name
+     *
+     * The component's name for people.
+     */
+    name: string;
+    /**
+     * Refreshing
+     */
+    refreshing?: boolean;
+    /**
+     * State
+     */
+    state: 'up' | 'degraded' | 'down' | 'off' | 'unknown';
+};
+
+/**
+ * StatusComponentsView
+ */
+export type StatusComponentsView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Components
+     */
+    components: {
+        [key: string]: StatusComponentView;
+    };
+    /**
+     * Overall
+     */
+    overall: 'up' | 'degraded' | 'down';
+};
+
+/**
+ * StatusPageView
+ *
+ * Where the public status page lives (``[status_board] page_url``),
+ * for the console's link. ``None`` when not set.
+ */
+export type StatusPageView = {
+    /**
+     * Url
+     */
+    url?: string | null;
 };
 
 /**
@@ -34323,6 +34394,88 @@ export type ListStatementFlagsResponses = {
 };
 
 export type ListStatementFlagsResponse = ListStatementFlagsResponses[keyof ListStatementFlagsResponses];
+
+export type GetStatusComponentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/components';
+};
+
+export type GetStatusComponentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusComponentsError = GetStatusComponentsErrors[keyof GetStatusComponentsErrors];
+
+export type GetStatusComponentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatusComponentsView;
+};
+
+export type GetStatusComponentsResponse = GetStatusComponentsResponses[keyof GetStatusComponentsResponses];
+
+export type GetStatusPageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/page';
+};
+
+export type GetStatusPageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusPageError = GetStatusPageErrors[keyof GetStatusPageErrors];
+
+export type GetStatusPageResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatusPageView;
+};
+
+export type GetStatusPageResponse = GetStatusPageResponses[keyof GetStatusPageResponses];
 
 export type ListStrategiesData = {
     body?: never;

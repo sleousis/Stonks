@@ -25,6 +25,7 @@ export type RoutePermission =
   | 'risk.reset'
   | 'settings.manage'
   | 'settings.read'
+  | 'status.read'
   | 'strategy.promote'
   | 'strategy.trial'
   | 'tokens.manage'
@@ -96,6 +97,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/screener/jobs/{job_id}/result': 'data.read',
   'GET /api/settings/system': 'settings.read',
   'GET /api/settings/system/{key}': 'settings.read',
+  'GET /api/status/components': 'status.read',
   'GET /api/stream/status': 'data.read',
   'GET /api/subscriptions': 'data.read',
   'PATCH /api/auth/users/{user_id}': 'users.manage',
