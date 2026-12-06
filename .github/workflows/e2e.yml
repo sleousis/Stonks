@@ -25,9 +25,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels the older run. Runs on main
+# always finish.
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:

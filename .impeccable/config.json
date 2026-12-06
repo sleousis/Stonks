@@ -5,5 +5,31 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "archivo fallback",
+        "createdAt": "2026-12-06T17:45:09.174Z"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "archivo expanded fallback",
+        "createdAt": "2026-12-06T17:45:10.364Z"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "martian mono fallback",
+        "createdAt": "2026-12-06T17:45:11.777Z"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "martian mono fallback menlo",
+        "createdAt": "2026-12-06T17:45:13.190Z"
+      }
+    ]
   }
 }
