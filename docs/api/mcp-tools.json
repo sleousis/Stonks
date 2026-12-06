@@ -2729,6 +2729,22 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Your use today against your limits: lab runs, data credits,\nalerts, assistant messages and data exports. A null limit means\nnone.",
+      "input_schema": {
+        "properties": {},
+        "title": "get_my_quotasArguments",
+        "type": "object"
+      },
+      "name": "get_my_quotas",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Your own risk limits next to the system policy, what your\nportfolios follow (the system tightened by yours) and any of yours\nthat are looser than the system and so change nothing.",
       "input_schema": {
         "properties": {},
@@ -5886,6 +5902,55 @@
         "type": "object"
       },
       "name": "list_shadow_pnl",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Admins: the accounts people made by signing up, with when they\nsigned up, whether their email is confirmed and whether they wait\nfor approval. Needs users.read.",
+      "input_schema": {
+        "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "pending: only accounts waiting for an admin",
+            "title": "Approval"
+          },
+          "limit": {
+            "default": 100,
+            "description": "page size",
+            "maximum": 500,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "rows to skip",
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "title": "list_signupsArguments",
+        "type": "object"
+      },
+      "name": "list_signups",
       "needs_confirm": false
     },
     {

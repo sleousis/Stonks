@@ -5,8 +5,9 @@ which group it sits in, a label and one line of help for the console (the
 risk limits use the names of the trader's own Risk limits tab, and the
 console shows fractions as percents), and
 when a change takes effect: ``next_run`` for blocks that read settings on
-every run (the trading run, its risk rules and notifier), ``restart`` for
-the scheduler, which builds its job table when it starts.
+every run (the trading run, its risk rules and notifier, and sign-up and
+quotas, read on every request), ``restart`` for the scheduler, which builds
+its job table when it starts.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Group = Literal["risk", "trading", "notifications", "schedule"]
+Group = Literal["risk", "trading", "notifications", "schedule", "accounts"]
 Applies = Literal["next_run", "restart"]
 
 
@@ -148,6 +149,153 @@ _STATIC: tuple[EditableSetting, ...] = (
     ),
 )
 
+_SIGNUP = "accounts.signup"
+_QUOTAS = "accounts.quotas"
+
+#: "Sign-up and quotas" (open sign-up, docs/signup.md). Read on every
+#: request, so a change applies within the settings poll.
+_ACCOUNTS: tuple[EditableSetting, ...] = (
+    EditableSetting(
+        f"{_SIGNUP}.mode",
+        "accounts",
+        "Sign-up",
+        "open: anyone may create an account. approval: an admin approves each one. "
+        "closed: only admins create accounts.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.default_role",
+        "accounts",
+        "Role of a new account",
+        "viewer or trader. Sign-up never grants admin.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.disposable_email",
+        "accounts",
+        "Throwaway email addresses",
+        "block refuses addresses at known disposable email providers.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.blocked_domains", "accounts", "Blocked email domains", "Always refused."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.allowed_domains",
+        "accounts",
+        "Allowed email domains",
+        "When set, only these domains may sign up.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.max_new_accounts_per_day",
+        "accounts",
+        "New accounts a day",
+        "Past this, new accounts wait for an admin and admins get one alert.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.per_ip_per_hour", "accounts", "Sign-ups per address an hour", "From one IP."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.per_ip_per_day", "accounts", "Sign-ups per address a day", "From one IP."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.emails_per_address_per_hour",
+        "accounts",
+        "Account emails an hour",
+        "Confirm, reset and already-registered emails to one address.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.emails_per_address_per_day",
+        "accounts",
+        "Account emails a day",
+        "Confirm, reset and already-registered emails to one address.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.verify_link_hours", "accounts", "Confirm link lifetime", "In hours."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.reset_link_minutes", "accounts", "Reset link lifetime", "In minutes."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.unverified_days",
+        "accounts",
+        "Unconfirmed accounts kept",
+        "Days before an account whose email was never confirmed is deleted.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.captcha",
+        "accounts",
+        "Captcha",
+        "none, turnstile or hcaptcha. Its private key is set on the server, not here.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.captcha_site_key", "accounts", "Captcha site key", "The provider's public key."
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.notify_admins",
+        "accounts",
+        "Tell admins about",
+        "approval_only: accounts waiting for approval. every_account: every new one.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.terms_version",
+        "accounts",
+        "Terms version",
+        "Raise it after changing the terms: everyone accepts again.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.privacy_version",
+        "accounts",
+        "Privacy notice version",
+        "Raise it after changing the notice: everyone accepts again.",
+    ),
+    EditableSetting(
+        f"{_SIGNUP}.risk_version",
+        "accounts",
+        "Risk notice version",
+        "Raise it after changing the notice: everyone accepts again.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.lab_jobs_per_day",
+        "accounts",
+        "Lab runs a day",
+        "Backtests, lab runs and sweeps one person starts. Empty means no limit.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.lab_jobs_running",
+        "accounts",
+        "Lab runs at once",
+        "Queued or running for one person. Empty means no limit.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.vendor_credits_per_day",
+        "accounts",
+        "Data credits a day",
+        "EODHD credits one person's data fetches may spend. Empty means no limit.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.price_alerts_active",
+        "accounts",
+        "Price alerts on",
+        "Per person. Empty means no limit.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.screen_alerts_active",
+        "accounts",
+        "Screen alerts on",
+        "Per person. Empty means no limit.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.assistant_messages_per_day",
+        "accounts",
+        "Assistant messages a day",
+        "Per person. Empty means no limit.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.data_exports_per_day",
+        "accounts",
+        "Data exports a day",
+        "Per person. Empty means no limit.",
+    ),
+)
+
 #: Trigger fields an admin may change per job, by trigger type. A session
 #: job's label names its edge: "minutes after the close".
 _TRIGGER_FIELDS: dict[str, tuple[str, str, str]] = {
@@ -185,7 +333,7 @@ def _job_settings(settings: Any) -> list[EditableSetting]:
 
 def editable_settings(settings: Any) -> list[EditableSetting]:
     """Every key an admin may override, the schedule's jobs included."""
-    return [*_STATIC, *_job_settings(settings)]
+    return [*_STATIC, *_ACCOUNTS, *_job_settings(settings)]
 
 
 def find_setting(settings: Any, key: str) -> EditableSetting | None:

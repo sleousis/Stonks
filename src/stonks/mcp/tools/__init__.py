@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from stonks.mcp.tools import (
+    accounts,
     calendars,
     cash_flows,
     connections,
@@ -64,6 +65,7 @@ MODULES = (
     screen_alerts,
     live,
     options,
+    accounts,
 )
 
 

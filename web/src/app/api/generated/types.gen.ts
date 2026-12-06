@@ -5052,6 +5052,10 @@ export type HealthCheckView = {
      * Ok
      */
     ok: boolean;
+    /**
+     * Warning
+     */
+    warning?: boolean;
 };
 
 /**
@@ -17315,7 +17319,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts';
     /**
      * Help
      */

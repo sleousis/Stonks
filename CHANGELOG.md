@@ -6,6 +6,10 @@ Each release section is written by hand from the merge commits and pull request 
 
 ## [Unreleased]
 
+### Accounts
+
+- Open sign-up: anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed). Email confirmation, admin approval when the server has no email, abuse limits per IP and address, an optional captcha, a bundled leaked-password check, terms and risk consent with versions, per-person quotas, password reset by link, data export and account deletion. Viewers can now paper trade (the new `paper` scope). See `docs/signup.md`.
+
 ### Fixed
 
 - App startup on a big Parquet lake took minutes: every lake open bound the `bars` view over all partition files. The view now binds against one file and lists the files only when a query runs. `app.context.started` logs its duration.

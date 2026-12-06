@@ -4,7 +4,7 @@ policy, the full health report and real / shadow P&L."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel
@@ -94,6 +94,9 @@ class HealthCheckView(BaseModel):
     name: str
     ok: bool
     detail: str
+    #: A warning: worth fixing, but it never makes the report unhealthy and
+    #: never opens a halt (open sign-up without email, waiting approvals).
+    warning: bool = False
 
 
 class HealthReportView(BaseModel):
@@ -133,7 +136,7 @@ class OperationsService:
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
             report = read_health(state, lake, universe, p.health)
-        return _health_view(report, p.health)
+        return self._with_warnings(_health_view(report, p.health))
 
     def run_health(
         self, tickers: Sequence[str] | None = None, *, actor: str = HEALTH_ACTOR
@@ -146,7 +149,40 @@ class OperationsService:
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
             report = run_health(state, lake, universe, p.health, actor=actor)
-        return _health_view(report, p.health)
+        return self._with_warnings(_health_view(report, p.health))
+
+    def _with_warnings(self, view: HealthReportView) -> HealthReportView:
+        return view.model_copy(update={"checks": [*view.checks, *self.signup_checks()]})
+
+    def signup_checks(self, *, email_available: bool | None = None) -> list[HealthCheckView]:
+        """``signup_email`` (open sign-up, REQ-ACCT-SIGNUP-13): warns when
+        sign-up is not closed but account emails can't be sent, and when an
+        account has waited more than 48 hours for approval."""
+        from stonks.signup.mailer import mailer_from_env
+
+        mode = self._ctx.settings.accounts.signup.mode
+        works = mailer_from_env().available if email_available is None else email_available
+        problems: list[str] = []
+        if mode != "closed" and not works:
+            problems.append(
+                "sign-up is open but this server can't send email (set STONKS_SMTP_HOST,"
+                " STONKS_SMTP_FROM and STONKS_NOTIFY_PUBLIC_BASE_URL); new accounts wait"
+                " for an admin"
+            )
+        cutoff = (datetime.now(UTC) - timedelta(hours=48)).isoformat(timespec="seconds")
+        with self._ctx.state() as state:
+            waiting = state.sql(
+                "SELECT COUNT(*) AS n FROM users WHERE approval = 'pending'"
+                " AND deleted_at IS NULL AND created_at < ?",
+                [cutoff],
+            )[0]["n"]
+        if waiting:
+            problems.append(f"{waiting} account(s) waited more than 48 hours for approval")
+        if not problems:
+            return [HealthCheckView(name="signup_email", ok=True, detail="ok")]
+        return [
+            HealthCheckView(name="signup_email", ok=False, detail="; ".join(problems), warning=True)
+        ]
 
     # ---- P&L ---------------------------------------------------------------
 

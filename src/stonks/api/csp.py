@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
+from collections.abc import Callable, Sequence
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -48,13 +49,18 @@ _COMMON = (
 )
 
 
-def console_policy() -> str:
-    """The policy of the console and of every API response."""
+def console_policy(captcha_origins: Sequence[str] = ()) -> str:
+    """The policy of the console and of every API response. With a sign-up
+    captcha on (``[accounts.signup] captcha``), its provider's origins may
+    load the widget script and its frame, and nothing else changes."""
     scripts = " ".join(f"'{h}'" for h in CONSOLE_SCRIPT_HASHES)
+    extra = "".join(f" {o}" for o in captcha_origins)
+    frames = (f"frame-src{extra}",) if captcha_origins else ()
     return "; ".join(
         (
             "default-src 'self'",
-            f"script-src 'self' {scripts}",
+            f"script-src 'self' {scripts}{extra}",
+            *frames,
             # Angular adds component styles as <style> elements and binds
             # style attributes, so inline styles stay allowed. Styles cannot
             # run code.
@@ -129,10 +135,26 @@ class SecurityHeadersMiddleware:
     route set itself is kept.
     """
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, captcha: Callable[[], str] | None = None) -> None:
         self.app = app
+        self._captcha = captcha
         self._console = console_policy().encode("ascii")
+        self._by_provider: dict[str, bytes] = {"none": self._console}
         self._docs = docs_policy().encode("ascii")
+
+    def _console_policy(self) -> bytes:
+        if self._captcha is None:
+            return self._console
+        try:
+            provider = self._captcha()
+        except Exception:  # settings unreadable: the strict policy
+            return self._console
+        if provider not in self._by_provider:
+            from stonks.signup.captcha import PROVIDER_ORIGINS
+
+            origins = PROVIDER_ORIGINS.get(provider, ())
+            self._by_provider[provider] = console_policy(origins).encode("ascii")
+        return self._by_provider[provider]
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -140,7 +162,7 @@ class SecurityHeadersMiddleware:
             return
         path = scope.get("path", "")
         is_docs = any(path == p or path.startswith(p + "/") for p in _DOCS_PATHS)
-        policy = self._docs if is_docs else self._console
+        policy = self._docs if is_docs else self._console_policy()
 
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":

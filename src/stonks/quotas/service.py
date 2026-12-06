@@ -286,3 +286,17 @@ class QuotaService:
                 actor, "user.quotas", "user", user_id, details={"overrides": clean}, ip=ip
             )
         return clean
+
+
+def quotas_for(context: Any) -> QuotaService:
+    """A :class:`QuotaService` over an ``AppContext``'s live settings, for
+    the services that enforce a quota (lab, alerts, assistant, ensure)."""
+    return QuotaService(context.state, lambda: context.settings.accounts.quotas)
+
+
+def estimate_credits(interval: str, tickers: int) -> int:
+    """EODHD credits an on-demand fetch of ``tickers`` may spend: 1 a ticker
+    for end-of-day bars, 5 for intraday (the measured costs per request in
+    CLAUDE.md). An upper bound: tickers already in the lake cost nothing."""
+    per = 5 if interval.endswith(("m", "h")) else 1
+    return max(0, int(tickers)) * per

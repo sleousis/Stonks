@@ -9314,6 +9314,11 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "warning": {
+            "default": false,
+            "title": "Warning",
+            "type": "boolean"
           }
         },
         "required": [
@@ -32008,7 +32013,8 @@
               "risk",
               "trading",
               "notifications",
-              "schedule"
+              "schedule",
+              "accounts"
             ],
             "title": "Group",
             "type": "string"
