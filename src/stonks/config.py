@@ -306,6 +306,12 @@ class HealthConfig(BaseModel):
     # Lab worker jobs queued longer than this with no live worker are
     # unhealthy (roadmap 14.9). Never trips the operational halt.
     stuck_lab_queue_minutes: int = Field(default=30, ge=1)
+    # P49: a running lab job with no progress for this long is listed as
+    # degraded on the health report. Never trips the operational halt.
+    stalled_lab_job_minutes: int = Field(default=30, ge=1)
+    # P49: slow state queries (see store/state.py) in this window are listed
+    # as degraded on the health report.
+    slow_query_window_minutes: int = Field(default=15, ge=1)
 
 
 class ProductionConfig(BaseModel):

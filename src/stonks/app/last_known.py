@@ -31,6 +31,8 @@ class Reading[T]:
     refreshing: bool
     #: Why the last read failed, when it did and an older value is served.
     error: str | None = None
+    #: Seconds the running read has taken so far (``None``: none runs).
+    running_seconds: float | None = None
 
 
 class LastKnown[T]:
@@ -48,16 +50,33 @@ class LastKnown[T]:
         self._value: T | None = None
         self._read_at: float | None = None
         self._error: BaseException | None = None
+        #: The last read's failure, kept until a read succeeds (``peek``).
+        self._failed: str | None = None
         self._running: threading.Thread | None = None
+        self._started_at: float | None = None
         self._done = threading.Event()
         self._done.set()
 
-    def get(self, read: Callable[[], T]) -> Reading[T]:
+    def get(self, read: Callable[[], T], *, fresh_for: float = 0.0) -> Reading[T]:
         """Start ``read`` unless one runs, wait up to ``wait_seconds`` for
         it, then return what is known. A failed read raises when nothing
-        is known yet; with an older value it is served with ``error``."""
+        is known yet; with an older value it is served with ``error``.
+        A value read less than ``fresh_for`` seconds ago is served without
+        a new read."""
         with self._lock:
+            if (
+                self._running is None
+                and self._read_at is not None
+                and self._failed is None
+                and self._clock() - self._read_at < fresh_for
+            ):
+                return Reading(
+                    value=self._value,
+                    age_seconds=max(0.0, self._clock() - self._read_at),
+                    refreshing=False,
+                )
             if self._running is None:
+                self._started_at = self._clock()
                 self._done = threading.Event()
                 self._error = None
                 self._running = threading.Thread(
@@ -83,6 +102,26 @@ class LastKnown[T]:
                 error=str(error) if error is not None else None,
             )
 
+    def peek(self) -> Reading[T]:
+        """What is known now, without starting a read. ``refreshing`` is
+        set only once a read has run longer than ``wait_seconds``, that is
+        while callers are being served the last value; ``error`` is the
+        last read's failure until a read succeeds."""
+        with self._lock:
+            now = self._clock()
+            running = (
+                None
+                if self._running is None or self._started_at is None
+                else max(0.0, now - self._started_at)
+            )
+            return Reading(
+                value=self._value,
+                age_seconds=None if self._read_at is None else max(0.0, now - self._read_at),
+                refreshing=running is not None and running > self._wait,
+                error=self._failed,
+                running_seconds=running,
+            )
+
     def wait_idle(self, timeout: float) -> bool:
         """Tests: wait for a running read to end."""
         return self._done.wait(timeout)
@@ -93,13 +132,17 @@ class LastKnown[T]:
         except BaseException as exc:  # handed to the caller, or logged with a stale value
             with self._lock:
                 self._error = exc
+                self._failed = str(exc) or type(exc).__name__
                 self._running = None
+                self._started_at = None
             if self._value is not None:
                 _log.warning("last_known.read_failed", read=self._name, error=str(exc))
         else:
             with self._lock:
                 self._value = value
                 self._read_at = self._clock()
+                self._failed = None
                 self._running = None
+                self._started_at = None
         finally:
             done.set()

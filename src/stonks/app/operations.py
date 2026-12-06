@@ -3,7 +3,7 @@ policy, the full health report and real / shadow P&L."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
+from stonks.app.degraded import DegradedBlockView
 from stonks.app.errors import NotFoundError
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
@@ -102,6 +103,11 @@ class HealthReportView(BaseModel):
     checks: list[HealthCheckView]
     #: The ``[production.health]`` limits the checks were judged against.
     thresholds: HealthConfig
+    #: Some block is degraded (P49): the app serves, slower or with older
+    #: values. Separate from ``healthy``: never opens a halt.
+    degraded: bool = False
+    #: Each degraded block with a plain sentence, empty when none is.
+    degraded_blocks: list[DegradedBlockView] = []
 
 
 def _health_universe(lake: Any, configured: Any, tickers: Sequence[str] | None) -> list[str]:
@@ -115,8 +121,14 @@ def _health_universe(lake: Any, configured: Any, tickers: Sequence[str] | None) 
 
 
 class OperationsService:
-    def __init__(self, context: AppContext) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        *,
+        degraded: Callable[[], list[DegradedBlockView]] | None = None,
+    ) -> None:
         self._ctx = context
+        self._degraded = degraded or list
 
     # ---- risk --------------------------------------------------------------
 
@@ -133,7 +145,7 @@ class OperationsService:
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
             report = read_health(state, lake, universe, p.health)
-        return _health_view(report, p.health)
+        return _health_view(report, p.health, self._degraded())
 
     def run_health(
         self, tickers: Sequence[str] | None = None, *, actor: str = HEALTH_ACTOR
@@ -146,7 +158,7 @@ class OperationsService:
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
             report = run_health(state, lake, universe, p.health, actor=actor)
-        return _health_view(report, p.health)
+        return _health_view(report, p.health, self._degraded())
 
     # ---- P&L ---------------------------------------------------------------
 
@@ -303,12 +315,16 @@ class OperationsService:
         return Page[ShadowDecisionView](items=items, total=total, limit=limit, offset=offset)
 
 
-def _health_view(report: Any, thresholds: HealthConfig) -> HealthReportView:
+def _health_view(
+    report: Any, thresholds: HealthConfig, degraded: list[DegradedBlockView]
+) -> HealthReportView:
     return HealthReportView(
         healthy=report.healthy,
         checked_at=report.checked_at,
         checks=[HealthCheckView(name=c.name, ok=c.ok, detail=c.detail) for c in report.checks],
         thresholds=thresholds.model_copy(),
+        degraded=bool(degraded),
+        degraded_blocks=degraded,
     )
 
 

@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
 from stonks.app.jobs import JobRunner
-from stonks.app.last_known import LastKnown
+from stonks.app.last_known import LastKnown, Reading
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.config import Settings
 from stonks.ingest.sources.base import DataSource
@@ -287,6 +287,11 @@ class BackfillJobService:
         return True
 
     # ---- status ------------------------------------------------------------------------
+
+    def status_reading(self) -> Reading[BackfillStatus]:
+        """The per phase counts as last read, without starting a read: the
+        health report lists a slow or failed refresh as degraded (P49)."""
+        return self._report.peek()
 
     def status(self) -> BackfillStatusView:
         from stonks.ingest.backfill.service import backfill_status

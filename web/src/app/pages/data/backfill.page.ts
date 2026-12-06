@@ -150,7 +150,8 @@ const REFRESH_MS = 15_000;
 
       @if (v.note; as n) {
         <p class="muted note refreshing" role="status">
-          {{ n }}@if (v.summary_age_seconds != null) {
+          {{ n }}
+          @if (v.summary_age_seconds !== null && v.summary_age_seconds !== undefined) {
             ({{ num(v.summary_age_seconds) }} s old)
           }
         </p>

@@ -4959,6 +4959,54 @@
         "title": "DayChangeView",
         "type": "object"
       },
+      "DegradedBlockView": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "block": {
+            "description": "Which part of the app is degraded.",
+            "enum": [
+              "backfill_status",
+              "state_queries",
+              "assistant_model",
+              "lab_job"
+            ],
+            "title": "Block",
+            "type": "string"
+          },
+          "message": {
+            "description": "A plain sentence: what is wrong and what it means.",
+            "title": "Message",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "block",
+          "message"
+        ],
+        "title": "DegradedBlockView",
+        "type": "object"
+      },
       "DemoPointView": {
         "properties": {
           "day": {
@@ -9064,6 +9112,11 @@
       },
       "Health": {
         "properties": {
+          "degraded": {
+            "default": false,
+            "title": "Degraded",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -9119,6 +9172,18 @@
             "title": "Max Bar Age Days",
             "type": "integer"
           },
+          "slow_query_window_minutes": {
+            "default": 15,
+            "minimum": 1.0,
+            "title": "Slow Query Window Minutes",
+            "type": "integer"
+          },
+          "stalled_lab_job_minutes": {
+            "default": 30,
+            "minimum": 1.0,
+            "title": "Stalled Lab Job Minutes",
+            "type": "integer"
+          },
           "stuck_ingest_minutes": {
             "default": 180,
             "minimum": 1.0,
@@ -9153,6 +9218,19 @@
               "$ref": "#/components/schemas/HealthCheckView"
             },
             "title": "Checks",
+            "type": "array"
+          },
+          "degraded": {
+            "default": false,
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "degraded_blocks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DegradedBlockView"
+            },
+            "title": "Degraded Blocks",
             "type": "array"
           },
           "healthy": {
@@ -44046,7 +44124,7 @@
     },
     "/api/health/report": {
       "get": {
-        "description": "Every ``stonks health`` check: bar freshness, stuck ticks and ingest\nruns, recent ingest failures, open halts. Always 200; see ``healthy``.\nRead-only: it never opens or clears the operational halt.",
+        "description": "Every ``stonks health`` check: bar freshness, stuck ticks and ingest\nruns, recent ingest failures, open halts. Always 200; see ``healthy``.\n``degraded_blocks`` lists each slow or offline block with a sentence\n(P49): a stale backfill status, slow state queries, an offline\nassistant model, a lab job with no progress.\nRead-only: it never opens or clears the operational halt.",
         "operationId": "getHealthReport",
         "parameters": [
           {

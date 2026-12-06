@@ -1203,6 +1203,9 @@ export const getReadiness = <ThrowOnError extends boolean = false>(options?: Opt
  *
  * Every ``stonks health`` check: bar freshness, stuck ticks and ingest
  * runs, recent ingest failures, open halts. Always 200; see ``healthy``.
+ * ``degraded_blocks`` lists each slow or offline block with a sentence
+ * (P49): a stale backfill status, slow state queries, an offline
+ * assistant model, a lab job with no progress.
  * Read-only: it never opens or clears the operational halt.
  */
 export const getHealthReport = <ThrowOnError extends boolean = false>(options?: Options<GetHealthReportData, ThrowOnError>): RequestResult<GetHealthReportResponses, GetHealthReportErrors, ThrowOnError> => (options?.client ?? client).get<GetHealthReportResponses, GetHealthReportErrors, ThrowOnError>({

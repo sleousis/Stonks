@@ -576,3 +576,47 @@ def test_run_in_lane_raises_the_functions_error(store):
             runner.run_in_lane("lake_write", boom)
     finally:
         runner.shutdown()
+
+
+# ---- stalled jobs: running with no progress for a while (P49) -----------------
+
+
+def _backdate(store: JobStore, job_id: str, when: str) -> None:
+    with SqliteState(store._path) as s:  # pyright: ignore[reportPrivateUsage]
+        s.execute("UPDATE jobs SET started_at=?, progress_at=? WHERE id=?", [when, when, job_id])
+
+
+def test_stalled_lists_running_jobs_of_the_kinds_with_no_recent_progress(store):
+    from datetime import UTC, datetime, timedelta
+
+    old = (datetime.now(UTC) - timedelta(hours=2)).isoformat(timespec="microseconds")
+    stuck = store.create("lab_run", {})
+    store.claim(stuck.id)
+    moving = store.create("lab_run", {})
+    store.claim(moving.id)
+    other = store.create("ingest", {})
+    store.claim(other.id)
+    queued = store.create("lab_run", {})
+    for job in (stuck, moving, other, queued):
+        _backdate(store, job.id, old)
+    store.set_progress(moving.id, 0.4, "trial 4 of 10")
+
+    cutoff = datetime.now(UTC) - timedelta(minutes=30)
+    found = store.stalled(["lab_run"], since=cutoff)
+    assert [s.job.id for s in found] == [stuck.id]
+    assert found[0].last_progress_at == datetime.fromisoformat(old)
+
+
+def test_the_same_progress_again_is_no_progress(store):
+    from datetime import UTC, datetime, timedelta
+
+    old = (datetime.now(UTC) - timedelta(hours=2)).isoformat(timespec="microseconds")
+    job = store.create("lab_run", {})
+    store.claim(job.id)
+    store.set_progress(job.id, 0.5, "half")
+    _backdate(store, job.id, old)
+    store.set_progress(job.id, 0.5, "half")
+    cutoff = datetime.now(UTC) - timedelta(minutes=30)
+    assert [s.job.id for s in store.stalled(["lab_run"], since=cutoff)] == [job.id]
+    store.set_progress(job.id, 0.6, "more")
+    assert store.stalled(["lab_run"], since=cutoff) == []

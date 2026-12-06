@@ -1,4 +1,4 @@
-import type { HealthCheckView, HealthConfig } from '../../api/models';
+import type { DegradedBlockView, HealthCheckView, HealthConfig } from '../../api/models';
 import { CHECK_WORDS, type CheckOutcome } from '../../core/schedule/run-status';
 import { humanize } from '../../shared/ui/param-form/param-spec';
 import type { CheckState } from '../../shared/check-status';
@@ -486,4 +486,25 @@ export function lastRunAge(
     text: `${formatDay(run.as_of ?? run.started_at)}, ${ago}`,
     late: weekdaysBetween(at, now) > 1,
   };
+}
+
+// ---- degraded blocks (P49) --------------------------------------------------
+
+type DegradedBlock = DegradedBlockView['block'];
+
+const DEGRADED: Readonly<Record<DegradedBlock, { title: string; link: string | null }>> = {
+  backfill_status: { title: 'Backfill status', link: '/data/backfill' },
+  state_queries: { title: 'State database', link: null },
+  assistant_model: { title: 'Assistant model', link: '/assistant' },
+  lab_job: { title: 'Lab job', link: '/lab' },
+};
+
+/** A degraded block's name in plain words. */
+export function degradedTitle(block: DegradedBlock): string {
+  return DEGRADED[block]?.title ?? humanize(block);
+}
+
+/** Where to look at a degraded block, when a page shows it. */
+export function degradedLink(block: DegradedBlock): string | null {
+  return DEGRADED[block]?.link ?? null;
 }

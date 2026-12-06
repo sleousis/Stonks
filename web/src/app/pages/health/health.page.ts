@@ -54,6 +54,8 @@ import {
   checkState,
   checkThreshold,
   checkTitle,
+  degradedLink,
+  degradedTitle,
   plainDetail,
   splitChecks,
   checkGroups,
@@ -182,6 +184,19 @@ export class HealthPage {
   /** Only tickers that need a look: the rest are counted, not listed. */
   protected readonly staleRows = computed(() => this.freshness().filter((r) => r.level !== 'good'));
 
+  /**
+   * Blocks that still serve, slower or with older values (P49): listed under
+   * the verdict, never counted as failed checks.
+   */
+  protected readonly degraded = computed(() =>
+    (this.report.hasValue() ? (this.report.value().degraded_blocks ?? []) : []).map((b) => ({
+      key: `${b.block}:${b.subject ?? ''}`,
+      title: degradedTitle(b.block),
+      message: b.message,
+      link: degradedLink(b.block),
+    })),
+  );
+
   /** The scheduler as a check, once the schedule read settled. */
   protected readonly scheduler = computed(() =>
     this.schedule.isLoading() && !this.schedule.hasValue()
@@ -233,6 +248,7 @@ export class HealthPage {
       case 'warning':
         return 'Something needs a look soon';
       default:
+        if (this.degraded().length) return 'Working, but some parts are slow or offline';
         return allGood(this.tally()) ? 'All good' : 'Nothing failed, but not every check ran';
     }
   });

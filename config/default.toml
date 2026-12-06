@@ -266,6 +266,10 @@ stuck_ingest_minutes = 180
 ingest_failure_lookback_hours = 24
 # Lab worker jobs queued this long with no live worker are unhealthy (14.9).
 stuck_lab_queue_minutes = 30
+# Degraded, not unhealthy (P49): a running lab job with no progress this
+# long, and slow state queries within this window, are listed on the report.
+stalled_lab_job_minutes = 30
+slow_query_window_minutes = 15
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills

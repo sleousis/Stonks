@@ -89,3 +89,63 @@ def test_a_failing_read_keeps_the_last_known_value():
     reading = cache.get(broken)
     assert reading.value == 4 and reading.refreshing is False
     assert reading.error == "locked"
+
+
+# ---- peek and fresh_for: what the health report reads (P49) -------------------
+
+
+def test_peek_starts_no_read_and_reports_nothing_known():
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0)
+    reading = cache.peek()
+    assert reading.value is None and reading.refreshing is False and reading.error is None
+    assert not [t for t in threading.enumerate() if t.name == "stonks-refresh-demo"]
+
+
+def test_peek_flags_a_read_running_past_the_wait():
+    now = [100.0]
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=2.0, clock=lambda: now[0])
+    cache.get(lambda: 1)
+    release = threading.Event()
+    cache_get = threading.Thread(target=cache.get, args=(lambda: release.wait(WAIT) and 2,))
+    cache_get.start()
+    cache_get.join(WAIT)
+    now[0] = 101.0  # the read has run 1 s: still within the wait
+    assert cache.peek().refreshing is False
+    now[0] = 130.0  # 30 s: past the wait, callers get old counts
+    reading = cache.peek()
+    assert reading.refreshing is True
+    assert reading.value == 1 and reading.age_seconds == pytest.approx(30.0)
+    assert reading.running_seconds == pytest.approx(30.0)
+    release.set()
+    assert cache.wait_idle(WAIT)
+    assert cache.peek().refreshing is False
+
+
+def test_peek_keeps_the_last_failure_until_a_read_succeeds():
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0)
+    cache.get(lambda: 4)
+
+    def broken() -> int:
+        raise RuntimeError("locked")
+
+    cache.get(broken)
+    assert cache.peek().error == "locked" and cache.peek().value == 4
+    cache.get(lambda: 5)
+    assert cache.peek().error is None
+
+
+def test_fresh_for_serves_a_recent_value_without_a_read():
+    now = [0.0]
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0, clock=lambda: now[0])
+    calls: list[int] = []
+
+    def read() -> int:
+        calls.append(1)
+        return len(calls)
+
+    assert cache.get(read, fresh_for=60.0).value == 1
+    now[0] = 30.0
+    assert cache.get(read, fresh_for=60.0).value == 1
+    assert len(calls) == 1
+    now[0] = 61.0
+    assert cache.get(read, fresh_for=60.0).value == 2
