@@ -732,3 +732,72 @@ Good to know:
 The app can run the scheduler itself: set `[scheduler] backend = "in_process"` in your local config, and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
 
 A Windows service manager ([WinSW](https://github.com/winsw/winsw) or NSSM) works too, in place of the task, with the repo as working directory.
+
+## Automatic deploys on the home PC
+
+When a pull request merges into `main`, the PC installs the new version by itself once its checks on `main` pass. Nothing running is lost: every restart first lets running work reach a safe point, parks it, and resumes it after. The design is [design/auto-deploy.md](design/auto-deploy.md). Installing the deployer is in [Local PC without Docker](#local-pc-without-docker).
+
+```mermaid
+flowchart LR
+  M[Merge to main] --> C["Checks on main<br/>test, ui, e2e"]
+  C -->|green| D["Deployer on the PC<br/>polls every 30 s"]
+  D --> B[Build and try the new version]
+  B --> R["Drain, back up,<br/>restart on the new version"]
+  R --> H{Healthy?}
+  H -->|yes| OK[Deployed, notice to admins]
+  H -->|no| RB[Back to the previous version]
+```
+
+Only a commit already on `main` with green checks can reach the PC. The deployer pulls; nothing on the internet can push to it.
+
+### Turn it on
+
+The deployer and the app share one folder, the deploy home (for example `%LOCALAPPDATA%\StonksDeploy`). Tell the app where it is, in local config or the environment the launcher sets:
+
+```toml
+[deploy]
+home = "C:/Users/you/AppData/Local/StonksDeploy"   # or STONKS_DEPLOY_HOME
+```
+
+While `home` is empty, automatic deploys are off and the Deploys page says so.
+
+The deployer talks to the app with its own API token. An admin makes it on Profile, API tokens, with only the **Deployer** permission (`deploy_agent`). That token can send update notices and nothing else.
+
+### The Deploys page
+
+System, Schedule, then **Deploys** (or search "Deploys"). Admins only.
+
+| Part | What it shows |
+|---|---|
+| Now | The running version (pull request, title, short commit), since when, what the deployer is doing, and the next version |
+| Waiting | Why an update is put off, for example "lab run 'Momentum' is running" or a trading run due soon |
+| Control | Pause, Resume, Deploy now and Roll back, each with a reason |
+| Last 30 days | Deploys, median time from merge to running, share of failed changes, median time to restore |
+| History | The last 50 updates with their result: Deployed, Rolled back, Failed and stopped, Put off, Skipped, Superseded, Docs only, Aborted |
+
+Every button writes an audit log entry and drops a command the deployer picks up within a minute. Its answer (done or refused, and why) shows under Control.
+
+- **Pause** stops automatic updates until someone resumes, across restarts. The deployer keeps watching `main`.
+- **Deploy now** installs the newest green version without waiting for more merges. It still waits for lab runs and never restarts during a trading run or a submit window.
+- **Roll back** returns to the previous version and asks for a code. It is offered only when the running version made no database change since. Otherwise the page says so: restore the backup taken before the update on the PC with `stonks-deploy rollback --restore <backup id>`.
+
+Deploy now and Roll back are refused while an update is already running, with the step it is on.
+
+### Notices
+
+Admins get a notice when an update starts, is done, is put off or skipped, fails, rolls back, or leaves the app stopped. They are their own category, **Updates**, in Notifications, Alert settings, so you can send them to Telegram only or turn push off for them. The done notice lists what the restart paused and resumed. While the app is down the deployer sends Telegram itself to the admins whose chats are linked.
+
+### Version and health
+
+The version the app runs (for example `Stonks 1.0.0 · abc1234 (#112)`) shows at the foot of every page and on the Dashboard. The Dashboard's checks warn when an update left the app stopped, when no update has installed for 24 hours because each was put off or skipped, or when the deployer has not reported for 15 minutes.
+
+| Setting in `[deploy]` | Default | What it does |
+|---|---|---|
+| `home` | empty | The deploy home; empty turns automatic deploys off |
+| `drain_max_minutes` | 10 | A restart that cannot drain in this time is put off; nothing is stopped |
+| `drain_expiry_minutes` | 15 | A drained app nobody restarts goes back to work by itself |
+| `trading_lead_minutes` | 15 | A trading run due this soon puts a restart off |
+| `long_jobs` | `wait` | `wait` for lab runs, or `checkpoint` them after the current trial |
+| `deployer_stale_minutes` | 3 | The Deploys page says the deployer is down |
+| `health_deployer_minutes` | 15 | Health warns that the deployer is silent |
+| `health_waiting_hours` | 24 | Health warns that updates have waited this long |

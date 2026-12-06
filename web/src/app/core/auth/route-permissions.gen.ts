@@ -8,6 +8,9 @@ export type RoutePermission =
   | 'backups.restore'
   | 'connection.manage'
   | 'data.read'
+  | 'deploy.agent'
+  | 'deploy.manage'
+  | 'deploy.rollback'
   | 'killswitch.resume'
   | 'killswitch.user'
   | 'lab.run'
@@ -65,6 +68,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/backups/restores/{job_id}/result': 'operations.run',
   'GET /api/brokers/gateways': 'data.read',
   'GET /api/decisions': 'data.read',
+  'GET /api/deploy/roster': 'deploy.agent',
+  'GET /api/deploys': 'deploy.manage',
+  'GET /api/deploys/version': 'data.read',
   'GET /api/exports/lab-trials': 'lab.run',
   'GET /api/halts/{halt_id}/resume-checks': 'killswitch.user',
   'GET /api/ingest/backfill/status': 'operations.run',
@@ -128,6 +134,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/connections/keys': 'connection.manage',
   'POST /api/connections/portal': 'connection.manage',
   'POST /api/demo': 'data.read',
+  'POST /api/deploy/notice': 'deploy.agent',
+  'POST /api/deploys/commands': 'deploy.manage',
+  'POST /api/deploys/rollback': 'deploy.rollback',
   'POST /api/factors/check': 'data.read',
   'POST /api/factors/tearsheets': 'lab.run',
   'POST /api/factors/values': 'data.read',

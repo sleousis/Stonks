@@ -64,6 +64,12 @@ const SCOPES: readonly ScopeOption[] = [
     help: 'For a lab worker on another machine, alone. Asks for a code.',
     roles: ADMINS,
   },
+  {
+    value: 'deploy_agent',
+    label: 'Deployer',
+    help: 'For the deployer on the home PC, alone: update notices. Asks for a code.',
+    roles: ADMINS,
+  },
 ];
 
 /** The scopes shown up front; the rest fold under More permissions (F44). */
@@ -262,6 +268,7 @@ export class ProfilePage {
     lab: [false],
     admin: [false],
     lab_worker: [false],
+    deploy_agent: [false],
     expires: ['90'],
   });
   /** MCP tool groups a token can be limited to (roadmap 23.8), read on first open. */

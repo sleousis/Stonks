@@ -23,6 +23,7 @@ from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedService
+from stonks.app.deploys import DeployService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.indices import IndexService
@@ -281,6 +282,9 @@ class Services:
     backfill: BackfillJobService
     #: What is degraded right now, for the health report (P49).
     degraded: DegradedService
+    #: Automatic deploys on the home PC: the Deploys view, its commands and
+    #: the deployer's notices (docs/design/auto-deploy.md section 8).
+    deploys: DeployService
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -325,6 +329,7 @@ class Services:
         degraded = DegradedService(
             context, jobs=runner.store, backfill=backfill, assistant=assistant
         )
+        deploys = DeployService(context)
         services = cls(
             context=context,
             runner=runner,
@@ -350,7 +355,9 @@ class Services:
             lab=lab,
             # Roadmap 14.9: the lab queue over the API for remote workers.
             lab_workers=LabWorkerService(context, runner),
-            operations=OperationsService(context, degraded=degraded.blocks),
+            operations=OperationsService(
+                context, degraded=degraded.blocks, deploy_warnings=deploys.health_warnings
+            ),
             price_checks=PriceCheckService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
@@ -392,6 +399,7 @@ class Services:
             backfill_topup=BackfillTopupService(context, runner),
             backfill=backfill,
             degraded=degraded,
+            deploys=deploys,
         )
         services.schedule.bind(services)
         return services

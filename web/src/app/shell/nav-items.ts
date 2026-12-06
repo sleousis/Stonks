@@ -209,6 +209,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'j',
     workspace: 'System',
     adminOnly: true,
+    // Deploys (automatic updates) sits beside the schedule and backups.
+    also: ['/ops/deploys'],
     keywords: ['backups', 'scheduler'],
   },
   {

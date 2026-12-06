@@ -266,3 +266,11 @@ def test_settings_read_env_and_hide_secrets(monkeypatch):
     assert s.smtp.sender == "stonks@example.com"
     assert "SECRET" not in repr(s)
     assert set(s.secrets()) == {"priv-SECRET", "pw-SECRET"}
+
+
+def test_deploy_notices_have_their_own_category():
+    """REQ-OPS-CD-29: update notices are a category an admin can route."""
+    assert "deploy" in CATEGORIES
+    assert _event(category="deploy").ttl_seconds == 24 * 3600
+    assert _event(category="deploy").urgency == "normal"
+    assert _event(category="deploy", level="error").urgency == "high"

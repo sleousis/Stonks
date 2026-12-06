@@ -36,6 +36,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   order: 'Order',
   risk: 'Risk',
   system: 'System',
+  deploy: 'Update',
 };
 
 /** "Signal", "Order", or the category itself with a capital. */

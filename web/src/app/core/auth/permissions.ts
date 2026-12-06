@@ -26,7 +26,15 @@ interface Rule {
 const ALL: readonly Role[] = ['viewer', 'trader', 'admin'];
 const TRADERS: readonly Role[] = ['trader', 'admin'];
 const ADMINS: readonly Role[] = ['admin'];
-const ALL_SCOPES: readonly ApiScope[] = ['read', 'paper', 'trade', 'lab', 'admin', 'lab_worker'];
+const ALL_SCOPES: readonly ApiScope[] = [
+  'read',
+  'paper',
+  'trade',
+  'lab',
+  'admin',
+  'lab_worker',
+  'deploy_agent',
+];
 
 export const POLICY: Readonly<Record<Permission, Rule>> = {
   'data.read': { roles: ALL, scopes: ['read'] },
@@ -62,6 +70,11 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'account.self': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'account.export': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'account.delete': { roles: ALL, scopes: ['read'], sessionOnly: true },
+  // Automatic deploys on the home PC: the deployer's machine token, and the
+  // admins' Deploys view (roll back also needs a fresh second factor).
+  'deploy.agent': { roles: ADMINS, scopes: ['deploy_agent'] },
+  'deploy.manage': { roles: ADMINS, scopes: ['admin'] },
+  'deploy.rollback': { roles: ADMINS, scopes: ['admin'] },
 };
 
 /** True when `me` holds `permission` (false when nobody is signed in). */

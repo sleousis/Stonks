@@ -1122,6 +1122,33 @@ console = { limited = "machine routes for the lab worker process and its lab_wor
 cli = "python -m stonks.lab.offload worker"
 mcp = { limited = "machine routes for the lab worker process and its lab_worker token" }
 
+[[capability]]
+id = "ops.deploys"
+domain = "ops"
+title = "Automatic deploys on the home PC: the running release, history and DORA figures, pause, resume, deploy now and roll back"
+routes = ["GET /api/deploys", "POST /api/deploys/commands", "POST /api/deploys/rollback"]
+console = ["getDeploys", "sendDeployCommand", "rollbackDeploy"]
+cli = { limited = "the deployer's own CLI on the PC, stonks-deploy (docs/deploy.md)" }
+mcp = { limited = "admin operations that restart the app; done in the console with a reason" }
+
+[[capability]]
+id = "ops.version"
+domain = "ops"
+title = "The version the server runs: package version, commit and pull request"
+routes = ["GET /api/deploys/version"]
+console = "getAppVersion"
+cli = { limited = "the deployer's status shows it on the PC (stonks-deploy status)" }
+mcp = { limited = "shown in the console footer and on the Health page" }
+
+[[capability]]
+id = "ops.deploy_agent"
+domain = "ops"
+title = "The deployer's machine routes: deploy notices to admins and the admin Telegram roster"
+routes = ["POST /api/deploy/notice", "GET /api/deploy/roster"]
+console = { limited = "machine routes for the deployer and its deploy_agent token" }
+cli = { limited = "machine routes for the deployer and its deploy_agent token" }
+mcp = { limited = "machine routes for the deployer and its deploy_agent token" }
+
 # ---- backups ---------------------------------------------------------------------------
 
 [[capability]]

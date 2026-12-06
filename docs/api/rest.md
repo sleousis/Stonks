@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [demo](#demo-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints)
 
 ## account endpoints
 
@@ -160,6 +160,17 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/demo` | Get Demo | sign-in |  | [DemoPortfolioView](#demoportfolioview) |
 | POST | `/api/demo` | Open Demo | `data.read` |  | [DemoPortfolioView](#demoportfolioview) |
 | DELETE | `/api/demo` | Remove Demo | `data.read` |  |  |
+
+## deploys endpoints
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| POST | `/api/deploy/notice` | Post Deploy Notice | `deploy.agent` | [DeployNotice](#deploynotice) | [NoticeResult](#noticeresult) |
+| GET | `/api/deploy/roster` | Get Deploy Roster | `deploy.agent` |  | [Roster](#roster) |
+| GET | `/api/deploys` | Get Deploys | `deploy.manage` |  | [DeploysView](#deploysview) |
+| POST | `/api/deploys/commands` | Send Deploy Command | `deploy.manage` | [DeployCommandBody](#deploycommandbody) | [DeployCommand](#deploycommand) |
+| POST | `/api/deploys/rollback` | Rollback Deploy | `deploy.rollback` | [RollbackBody](#rollbackbody) | [DeployCommand](#deploycommand) |
+| GET | `/api/deploys/version` | Get App Version | `data.read` |  | [VersionView](#versionview) |
 
 ## execution endpoints
 
@@ -874,7 +885,7 @@ A trade's review. Replaces what was there.
 
 What a credential may do. A token never exceeds its user's role.
 
-Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "paper"
+Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "paper" \| "deploy_agent"
 
 ### ArtifactFile
 
@@ -1149,6 +1160,15 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `spec` | string | yes |  |
 | `tracking_error` | number \| null | yes |  |
 | `up_capture` | number \| null | yes |  |
+
+### Blocker
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `hard` | boolean | no |  |
+| `kind` | "paused" \| "lock" \| "memory" \| "disk" \| "tick" \| "trading_due" \| "submit_window" \| "engine" \| "backup" \| "restore" \| "lab_run" \| "job" \| "app_unavailable" \| "github" \| "drain" \| "config" \| "other" | yes |  |
+| `label` | string | yes |  |
+| `since` | date-time \| null | no |  |
 
 ### BorrowCheckSettings
 
@@ -1481,6 +1501,14 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `ibkr_tiered` | [IbkrTieredFees](#ibkrtieredfees) | no |  |
 | `us_regulatory` | [UsRegulatoryFees](#usregulatoryfees) | no |  |
 
+### CommitRef
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `pr` | integer \| null | no |  |
+| `sha` | string | yes |  |
+| `title` | string \| null | no |  |
+
 ### ComparePoint
 
 | Field | Type | Required | Description |
@@ -1742,6 +1770,89 @@ Your demo portfolio. ``exists`` is false until you open one: then the other fiel
 | `value` | number | yes |  |
 | `weight` | number | yes |  |
 
+### DeployCommand
+
+A command in ``control/inbox`` (``pending``) or ``control/done``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | string | yes |  |
+| `actor` | string | yes |  |
+| `at` | date-time | yes |  |
+| `detail` | string \| null | yes |  |
+| `done_at` | date-time \| null | yes |  |
+| `id` | string | yes |  |
+| `outcome` | "pending" \| "done" \| "refused" \| "failed" | yes |  |
+| `reason` | string | yes |  |
+
+### DeployCommandBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "pause" \| "resume" \| "deploy_now" | yes |  |
+| `reason` | string | yes | Why, kept in the audit log and the deploy history. |
+
+### DeployNotice
+
+``POST /api/deploy/notice``: idempotent on ``(deploy_id, kind)``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `critical` | boolean | no |  |
+| `deploy_id` | string | yes |  |
+| `kind` | "started" \| "done" \| "deferred" \| "failed" \| "skipped" \| "rolled_back" \| "failed_down" \| "paused" \| "resumed" \| "deployer_fallback" | yes |  |
+| `pr` | integer \| null | no |  |
+| `reason` | string \| null | no |  |
+| `resume` | [ResumeReport](#resumereport) \| null | no |  |
+| `sha` | string \| null | no |  |
+| `telegram_sent` | boolean | no |  |
+| `text` | string | yes |  |
+| `title` | string \| null | no |  |
+
+### DeployState
+
+``state.json``: written by the deployer after every loop pass.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blockers` | list[[Blocker](#blocker)] | no |  |
+| `checks` | dict[str, string] | no |  |
+| `deploy_id` | string \| null | no |  |
+| `deployer` | [DeployerInfo](#deployerinfo) | no |  |
+| `github_problem` | string \| null | no |  |
+| `installer_update_waiting` | boolean | no |  |
+| `paused` | [PauseInfo](#pauseinfo) \| null | no |  |
+| `phase` | "idle" \| "waiting_checks" \| "quiet" \| "deferred" \| "building" \| "rehearsing" \| "draining" \| "backing_up" \| "swapping" \| "gate" \| "rolling_back" \| "failed_down" | no |  |
+| `running` | [RunningRelease](#runningrelease) \| null | no |  |
+| `target` | [CommitRef](#commitref) \| null | no |  |
+| `updated_at` | date-time | yes |  |
+| `waiting` | list[[CommitRef](#commitref)] | no |  |
+
+### DeployerInfo
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `pid` | integer \| null | no |  |
+| `sha` | string \| null | no |  |
+
+### DeploysView
+
+The Deploys view for admins (REQ-OPS-CD-26). Every field is always present, so the console never guesses.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `commands` | list[[DeployCommand](#deploycommand)] | yes |  |
+| `deployer_age_s` | number \| null | yes |  |
+| `deployer_stale` | boolean | yes | The deployer has not reported for a few minutes. |
+| `dora` | [DoraView](#doraview) | yes |  |
+| `enabled` | boolean | yes | False while [deploy] home is empty or missing. |
+| `history` | list[[HistoryRecord](#historyrecord)] | yes |  |
+| `note` | string \| null | yes | Why automatic deploys are off, in a sentence. |
+| `previous` | [ReleaseRef](#releaseref) \| null | yes |  |
+| `rollback` | [RollbackOption](#rollbackoption) | yes |  |
+| `running` | [ReleaseRef](#releaseref) \| null | yes |  |
+| `state` | [DeployState](#deploystate) \| null | yes |  |
+
 ### DisconnectView
 
 | Field | Type | Required | Description |
@@ -1772,6 +1883,19 @@ Your demo portfolio. ``exists`` is false until you open one: then the other fiel
 | `pay_date` | date \| null | no |  |
 | `record_date` | date \| null | no |  |
 | `ticker` | string | yes |  |
+
+### DoraView
+
+The four DORA figures over the last ``window_days`` (REQ-OPS-CD-38).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `change_failure_rate` | number \| null | yes | Rolled back or failed-down over all real deploys, 0 to 1. |
+| `deploys` | integer | yes |  |
+| `deploys_per_week` | number | yes |  |
+| `lead_time_median_s` | number \| null | yes | Median time from merge to running, when the history has it. |
+| `time_to_restore_median_s` | number \| null | yes | Median time from a failed deploy to the next good one. |
+| `window_days` | integer | yes |  |
 
 ### Draft
 
@@ -2595,6 +2719,30 @@ Scores over ``y_values`` (rows) by ``x_values`` (columns), ``None`` for a cell t
 | `x_values` | list[any] | yes |  |
 | `y` | string | yes |  |
 | `y_values` | list[any] | yes |  |
+
+### HistoryRecord
+
+One line of ``history.jsonl`` per finished deploy attempt (CD-25).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `actor` | string \| null | no |  |
+| `backup_id` | string \| null | no |  |
+| `downtime_s` | number \| null | no |  |
+| `duration_s` | number | no |  |
+| `ended_at` | date-time | yes |  |
+| `from_sha` | string \| null | no |  |
+| `id` | string | yes |  |
+| `kind` | "deploy" \| "restart" \| "rollback" | no |  |
+| `merged_at` | date-time \| null | no |  |
+| `migrations_applied` | boolean | no |  |
+| `pr` | integer \| null | no |  |
+| `reason` | string \| null | no |  |
+| `result` | "deployed" \| "rolled_back" \| "failed_down" \| "deferred" \| "skipped" \| "superseded" \| "no_runtime_change" \| "aborted" | yes |  |
+| `sha` | string | yes |  |
+| `started_at` | date-time | yes |  |
+| `title` | string \| null | no |  |
+| `trigger` | "auto" \| "manual" | no |  |
 
 ### HoldingAgreement
 
@@ -3870,6 +4018,13 @@ Keep a ticker when ``min <= value <= max``. A ticker with no value for the metri
 |-------|------|----------|-------------|
 | `note` | string | yes |  |
 
+### NoticeResult
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `notification_ids` | list[integer] | yes |  |
+| `sent` | boolean | yes |  |
+
 ### ObjectiveInfo
 
 An objective a lab request can name in ``objective``.
@@ -4790,6 +4945,14 @@ A parent order Stonks works as child slices.
 | `max` | integer | yes |  |
 | `min` | integer | yes |  |
 
+### PauseInfo
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time | yes |  |
+| `by` | string | yes |  |
+| `reason` | string | yes |  |
+
 ### PausedBookView
 
 | Field | Type | Required | Description |
@@ -5157,7 +5320,7 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" | yes |  |
+| `category` | "signal" \| "order" \| "risk" \| "system" \| "price_alert" \| "event_alert" \| "screen_alert" \| "deploy" | yes |  |
 | `channel` | string | yes |  |
 | `enabled` | boolean | yes |  |
 | `strategy_id` | string \| null | no |  |
@@ -5627,6 +5790,17 @@ Per-person quota overrides. A kind left out uses the default; null means no limi
 |-------|------|----------|-------------|
 | `recovery_codes` | list[string] | yes |  |
 
+### ReleaseRef
+
+A release as the console shows it: never its folder on the PC.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `pr` | integer \| null | yes |  |
+| `sha` | string | yes |  |
+| `since` | date-time \| null | yes |  |
+| `title` | string \| null | yes |  |
+
 ### ReliabilityBinView
 
 | Field | Type | Required | Description |
@@ -5768,6 +5942,27 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | `checks` | list[[ResumeCheckView](#resumecheckview)] | yes |  |
 | `halt_id` | integer | yes |  |
 | `passed` | boolean | yes |  |
+
+### ResumeItem
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `job_id` | string \| null | no |  |
+| `kind` | string | yes |  |
+| `label` | string | yes |  |
+| `outcome` | "resumed" \| "pending" \| "not_resumed" | yes |  |
+| `paused_as` | "busy" \| "held" \| "parked" \| "quiet" \| "finished" | yes |  |
+| `reason` | string \| null | no |  |
+
+### ResumeReport
+
+``GET /api/ops/drain/resume-report``: after a start, what the last drain paused and what resumed (CD-58).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `complete` | boolean | no |  |
+| `drain_id` | string \| null | no |  |
+| `items` | list[[ResumeItem](#resumeitem)] | no |  |
 
 ### ResumeRequest
 
@@ -5927,6 +6122,36 @@ One book on one day. Figures are fractions of ``value``; a loss is positive. ``s
 
 Type: "viewer" \| "trader" \| "admin"
 
+### RollbackBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log and the deploy history. |
+
+### RollbackOption
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `reason` | string | yes |  |
+| `target` | [ReleaseRef](#releaseref) \| null | yes |  |
+
+### Roster
+
+``GET /api/deploy/roster`` and ``roster.json``: admin Telegram chats.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `admins` | list[[RosterEntry](#rosterentry)] | no |  |
+| `updated_at` | date-time \| null | no |  |
+
+### RosterEntry
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `chat_id` | string | yes |  |
+| `user_id` | string | yes |  |
+
 ### RuleSettings
 
 | Field | Type | Required | Description |
@@ -5988,6 +6213,15 @@ Type: "viewer" \| "trader" \| "admin"
 | `job` | string | yes |  |
 | `run_key` | string | yes |  |
 | `status` | string | no |  |
+
+### RunningRelease
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `pr` | integer \| null | no |  |
+| `sha` | string | yes |  |
+| `since` | date-time \| null | no |  |
+| `title` | string \| null | no |  |
 
 ### SavedScreenCreate
 
@@ -7713,6 +7947,20 @@ One row of the append-only version log.
 | `reason` | string | yes |  |
 | `to_status` | string | yes |  |
 | `version` | integer | yes |  |
+
+### VersionView
+
+What the app runs: the package version and, when known, the commit.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `built_at` | string \| null | no |  |
+| `pr` | integer \| null | no |  |
+| `sha` | string \| null | no |  |
+| `short_sha` | string \| null | no |  |
+| `source` | "release" \| "checkout" \| "unknown" | yes | release: a deployed release folder. checkout: a git checkout. unknown: neither. |
+| `title` | string \| null | no |  |
+| `version` | string | yes |  |
 
 ### WalkForwardConfig
 

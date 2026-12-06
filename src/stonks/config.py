@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
@@ -717,6 +718,9 @@ class Settings(BaseSettings):
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
+    # ``[deploy]``: automatic deploys on the home PC and the restart drain
+    # (docs/deploy.md). Off while ``home`` is empty.
+    deploy: DeploySettings = Field(default_factory=DeploySettings)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -880,6 +884,11 @@ def _overlay_env(data: dict) -> None:
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
         lab.setdefault("offload", {})["executor"] = executor.strip()
+
+    deploy_home = os.environ.get("STONKS_DEPLOY_HOME")
+    if deploy_home is not None and deploy_home.strip():
+        # the deployer's launcher sets it, so the app finds the deploy home
+        data.setdefault("deploy", {})["home"] = deploy_home.strip()
 
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:
