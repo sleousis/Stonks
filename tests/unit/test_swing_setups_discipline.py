@@ -120,10 +120,10 @@ def test_close_location_gate_only_for_breakouts_and_retests():
 
 def test_classic_values_keep_the_close_check():
     p = classic_params()
-    plan = finish(_raw(), _bars([104.0]), _bank(), p)
+    plan = finish(_raw(stop=97.0), _bars([104.0]), _bank(), p)
     assert plan is not None and plan.max_entry == 104.0  # no maximum entry
-    assert plan.targets == (120.0,)
-    assert finish(_raw(measured=110.0), _bars([104.0]), _bank(), p) is None  # 6 / 9 < 2
+    assert plan.targets == (120.0,)  # 16 / 7 >= 2
+    assert finish(_raw(stop=97.0, measured=110.0), _bars([104.0]), _bank(), p) is None  # 6 / 7
 
 
 def test_early_close_is_never_volume_confirmed():

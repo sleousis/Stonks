@@ -98,6 +98,10 @@ class _Frames:
         return np.column_stack([fn(k) for k in range(self.c.shape[1])])
 
 
+def _arr(x: Any) -> np.ndarray:
+    return np.asarray(x, dtype=float)
+
+
 def _arg(name: str) -> int:
     return int(name.split(":", 1)[1])
 
@@ -106,33 +110,33 @@ def _compute(name: str, f: _Frames) -> np.ndarray:
     """The ``(bars, names)`` array of indicator ``name``."""
     head = name.split(":", 1)[0]
     if head == "vmean":
-        return f.df("v").shift(1).rolling(_arg(name)).mean().to_numpy(dtype=float)
+        return _arr(f.df("v").shift(1).rolling(_arg(name)).mean())
     if head == "hh":
-        return f.df("h").shift(1).rolling(_arg(name)).max().to_numpy(dtype=float)
+        return _arr(f.df("h").shift(1).rolling(_arg(name)).max())
     if head == "ll":
-        return f.df("lo").shift(1).rolling(_arg(name)).min().to_numpy(dtype=float)
+        return _arr(f.df("lo").shift(1).rolling(_arg(name)).min())
     if head == "hhi":
-        return f.df("h").rolling(_arg(name)).max().to_numpy(dtype=float)
+        return _arr(f.df("h").rolling(_arg(name)).max())
     if head == "lli":
-        return f.df("lo").rolling(_arg(name)).min().to_numpy(dtype=float)
+        return _arr(f.df("lo").rolling(_arg(name)).min())
     if head == "hci":
-        return f.df("c").rolling(_arg(name)).max().to_numpy(dtype=float)
+        return _arr(f.df("c").rolling(_arg(name)).max())
     if head == "atr":
-        return pd.DataFrame(f.true_range()).rolling(_arg(name)).mean().to_numpy(dtype=float)
+        return _arr(pd.DataFrame(f.true_range()).rolling(_arg(name)).mean())
     if head == "ema":
-        return f.df("c").ewm(span=_arg(name), adjust=False).mean().to_numpy(dtype=float)
+        return _arr(f.df("c").ewm(span=_arg(name), adjust=False).mean())
     if head == "sma":
         n = _arg(name)
-        return f.df("c").rolling(n, min_periods=n).mean().to_numpy(dtype=float)
+        return _arr(f.df("c").rolling(n, min_periods=n).mean())
     if head == "bb_mid":
         n = _arg(name)
-        return f.df("c").rolling(n, min_periods=n).mean().to_numpy(dtype=float)
+        return _arr(f.df("c").rolling(n, min_periods=n).mean())
     if head in ("bb_low", "bb_up"):
         n = _arg(name)
         mid = f.df("c").rolling(n, min_periods=n).mean()
         std = f.df("c").rolling(n, min_periods=n).std(ddof=0)
         band = mid - 2.0 * std if head == "bb_low" else mid + 2.0 * std
-        return band.to_numpy(dtype=float)
+        return _arr(band)
     if head == "kdj_k":
         return f.kdj()[0]
     if head == "kdj_d":

@@ -90,7 +90,7 @@ def _choose(i: int, plan: Plan, gate: EntryGate) -> Plan | None:
 
 def _month(stamp: Any) -> tuple[int, int]:
     ts = pd.Timestamp(stamp)
-    return ts.year, ts.month
+    return int(ts.year), int(ts.month)
 
 
 def _result_r(held: Held, price: float, partial_fraction: float) -> float:

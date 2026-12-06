@@ -225,36 +225,45 @@ def rsi_wilder(close: np.ndarray, n: int = 14) -> np.ndarray:
     return np.concatenate([[np.nan], out]) if len(c) else c
 
 
+def _roll(x: np.ndarray, n: int, how: str) -> np.ndarray:
+    """A full-window rolling ``how`` (max, min, mean, sum or std) of ``x``."""
+    r = pd.Series(_f(x)).rolling(n, min_periods=n)
+    return np.asarray(getattr(r, how)(), dtype=float)
+
+
+def _positive(x: np.ndarray) -> np.ndarray:
+    return np.where(x > 0, x, np.nan)
+
+
 def stochastic(
     high: np.ndarray, low: np.ndarray, close: np.ndarray, n: int = 14, smooth: int = 3
 ) -> tuple[np.ndarray, np.ndarray]:
     """Slow stochastic: %K is the ``smooth`` bar mean of the raw %K over
     ``n`` bars, %D the ``smooth`` bar mean of %K."""
-    hh = pd.Series(_f(high)).rolling(n, min_periods=n).max()
-    ll = pd.Series(_f(low)).rolling(n, min_periods=n).min()
-    span = hh - ll
-    raw = ((pd.Series(_f(close)) - ll) / span.where(span > 0)) * 100.0
-    k = raw.rolling(smooth, min_periods=smooth).mean()
-    d = k.rolling(smooth, min_periods=smooth).mean()
-    return k.to_numpy(dtype=float), d.to_numpy(dtype=float)
+    hh, ll = _roll(high, n, "max"), _roll(low, n, "min")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        raw = (_f(close) - ll) / _positive(hh - ll) * 100.0
+    k = _roll(raw, smooth, "mean")
+    return k, _roll(k, smooth, "mean")
 
 
 def efficiency_ratio(close: np.ndarray, n: int = 10) -> np.ndarray:
     """Kaufman's efficiency ratio: net move over the path, 0 to 1."""
-    c = pd.Series(_f(close))
-    net = (c - c.shift(n)).abs()
-    path = c.diff().abs().rolling(n, min_periods=n).sum()
+    c = _f(close)
+    net = np.full(len(c), np.nan)
+    net[n:] = np.abs(c[n:] - c[:-n]) if n < len(c) else net[n:]
+    step = np.abs(np.diff(c, prepend=np.nan))
+    path = _roll(step, n, "sum")
     with np.errstate(invalid="ignore", divide="ignore"):
-        return (net / path.where(path > 0)).to_numpy(dtype=float)
+        return net / _positive(path)
 
 
 def hv_ratio(close: np.ndarray, short: int = 6, long: int = 100) -> np.ndarray:
     """Historical volatility of ``short`` sessions over that of ``long``
     (log returns, sample deviation; the annualising factor cancels)."""
-    r = pd.Series(np.log(_f(close))).diff()
-    hs = r.rolling(short, min_periods=short).std()
-    hl = r.rolling(long, min_periods=long).std()
-    return (hs / hl.where(hl > 0)).to_numpy(dtype=float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r = np.diff(np.log(_f(close)), prepend=np.nan)
+        return _roll(r, short, "std") / _positive(_roll(r, long, "std"))
 
 
 def ichimoku(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> dict[str, np.ndarray]:
@@ -262,20 +271,25 @@ def ichimoku(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> dict[str, 
     on each bar: the spans are displaced 26 bars forward, so bar ``i``
     reads spans computed on bar ``i - 26`` (causal). ``bull`` is the close
     over the cloud with tenkan over kijun."""
-    h, lo, c = pd.Series(_f(high)), pd.Series(_f(low)), _f(close)
+    c = _f(close)
 
-    def mid(n: int) -> pd.Series:
-        return (h.rolling(n, min_periods=n).max() + lo.rolling(n, min_periods=n).min()) / 2
+    def mid(n: int) -> np.ndarray:
+        return (_roll(high, n, "max") + _roll(low, n, "min")) / 2
+
+    def shift(x: np.ndarray, k: int = 26) -> np.ndarray:
+        out = np.full(len(x), np.nan)
+        out[k:] = x[: len(x) - k] if k < len(x) else out[k:]
+        return out
 
     tenkan, kijun = mid(9), mid(26)
-    span_a = ((tenkan + kijun) / 2).shift(26).to_numpy(dtype=float)
-    span_b = mid(52).shift(26).to_numpy(dtype=float)
+    span_a = shift((tenkan + kijun) / 2)
+    span_b = shift(mid(52))
     top = np.fmax(span_a, span_b)
     with np.errstate(invalid="ignore"):
-        bull = (c > top) & (tenkan.to_numpy() > kijun.to_numpy())
+        bull = (c > top) & (tenkan > kijun)
     return {
-        "tenkan": tenkan.to_numpy(dtype=float),
-        "kijun": kijun.to_numpy(dtype=float),
+        "tenkan": tenkan,
+        "kijun": kijun,
         "span_a": span_a,
         "span_b": span_b,
         "bull": bull,
