@@ -7,7 +7,7 @@ import time
 from stonks.app.status_board.registry import ProbeEnv, ProbeResult, status_probe
 
 
-@status_probe("state_db", name="State database", group="platform", order=70)
+@status_probe("state_db", name="State database", group="platform", order=70, on_error="down")
 def state_db(env: ProbeEnv) -> ProbeResult:
     """A timed ``SELECT 1`` and the slow queries the app logged lately."""
     from stonks.store import state as state_store
@@ -44,7 +44,8 @@ def backups(env: ProbeEnv) -> ProbeResult:
     refs = configured_target(env.settings).list()
     newest = parse_time(refs[0].created_at) if refs else None
     if newest is None:
-        return ProbeResult("down", "No backup has been made yet.")
+        # a fresh install before its first scheduled backup
+        return ProbeResult("degraded", "No backup has been made yet.")
     age = max(0.0, (env.now - newest).total_seconds())
     cfg = env.config
     if age > cfg.backup_down_hours * 3600:

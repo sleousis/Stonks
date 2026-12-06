@@ -108,6 +108,13 @@ $env:STONKS_STATUS_TAILNET_ENABLED = ConvertTo-YamlBool $tailnetEnabled
 $env:STONKS_STATUS_PUBLIC_URL = $publicUrl
 $env:STONKS_STATUS_PUBLIC_ENABLED = ConvertTo-YamlBool $publicEnabled
 $env:STONKS_STATUS_OLLAMA_ENABLED = ConvertTo-YamlBool (Get-Setting 'ollama_enabled' $true)
+# Without the status token every board check would get 401 and the public
+# page would show the whole platform failing. Turn them off and say so.
+$hasToken = [bool][Environment]::GetEnvironmentVariable('STONKS_STATUS_TOKEN', 'Process')
+$env:STONKS_STATUS_BOARD_ENABLED = ConvertTo-YamlBool $hasToken
+if (-not $hasToken) {
+    Write-WrapperLog 'WARNING: STONKS_STATUS_TOKEN is not set; the in-app component checks are off until it is (docs/status-page.md, Install).'
+}
 $env:GATUS_CONFIG_PATH = $ConfigPath
 # WARN keeps the log small: INFO writes a line per check, about 5 MB a day.
 if (-not $env:GATUS_LOG_LEVEL) { $env:GATUS_LOG_LEVEL = 'WARN' }
@@ -121,7 +128,7 @@ while ($true) {
     foreach ($log in @($outLog, $errLog)) {
         if (Test-Path -LiteralPath $log) { Move-Item -LiteralPath $log -Destination "$log.1" -Force }
     }
-    Write-WrapperLog "starting gatus (tailnet route $($env:STONKS_STATUS_TAILNET_ENABLED), public route $($env:STONKS_STATUS_PUBLIC_ENABLED))"
+    Write-WrapperLog "starting gatus (board checks $($env:STONKS_STATUS_BOARD_ENABLED), tailnet route $($env:STONKS_STATUS_TAILNET_ENABLED), public route $($env:STONKS_STATUS_PUBLIC_ENABLED))"
     $started = Get-Date
     $proc = Start-Process -FilePath $Exe -WorkingDirectory $Root -NoNewWindow -PassThru -Wait `
         -RedirectStandardOutput $outLog -RedirectStandardError $errLog

@@ -20,14 +20,16 @@
 
     Then it copies the config and the start script, writes settings.json,
     registers the hidden scheduled task 'Stonks status' (current user,
-    Interactive, Limited, at sign-in, like 'Stonks app'), publishes the page
+    Limited; at startup when Windows allows it without admin rights, else at
+    sign-in like 'Stonks app'), publishes the page
     with tailscale-serve.ps1 (Funnel on 8443, or tailnet only until the owner
     enables Funnel) and starts the task. It is safe to run again: a second
     run skips the build when the pinned version is in place and refreshes
     everything else.
 
     It never touches the Stonks app, its task, its 443 route or its data
-    folder, and never prompts. Secrets stay in the environment or the repo
+    folder, and never prompts. Without STONKS_STATUS_TOKEN the page starts
+    with the in-app checks off (never 18 red rows) until the token is set. Secrets stay in the environment or the repo
     .env, which the start script reads at run time.
 
     Layout (default %LOCALAPPDATA%\StonksStatus):
@@ -118,6 +120,17 @@ if ($ConfigOnly) { Write-Host 'Config refreshed. Gatus picks it up within a few 
 $exe = Join-Path $Bin 'gatus.exe'
 $versionFile = Join-Path $Bin 'gatus.version'
 $installed = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { '' }
+
+# Stop a running page first: Windows locks a running gatus.exe, so a rebuild
+# could not replace it, and the start below would join the old run.
+$existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+if ($existing -and $existing.State -eq 'Running') {
+    Write-Step "Stopping '$TaskName' to update it"
+    Stop-ScheduledTask -TaskName $TaskName
+}
+# Stopping the task ends the wrapper; end its gatus.exe too.
+Get-Process -Name gatus -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path -ieq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
 if ((Test-Path -LiteralPath $exe) -and $installed -eq $GatusVersion) {
     Write-Step "Gatus $GatusVersion is already built; skipping the build"
 } else {
@@ -148,8 +161,7 @@ if ((Test-Path -LiteralPath $exe) -and $installed -eq $GatusVersion) {
     $env:GOBIN = $Bin
     $env:GOTOOLCHAIN = 'local'
     $env:CGO_ENABLED = '0'
-    $env:GOFLAGS = '-mod=mod'
-    foreach ($v in 'GONOSUMDB', 'GONOSUMCHECK', 'GOINSECURE', 'GOPRIVATE', 'GOPROXY') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
+    foreach ($v in 'GONOSUMDB', 'GONOSUMCHECK', 'GOINSECURE', 'GOPRIVATE', 'GOPROXY', 'GOFLAGS') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
     $env:GOSUMDB = 'sum.golang.org'
 
     Write-Step "Downloading Gatus $GatusVersion source and checking its hash"
@@ -222,8 +234,9 @@ $settings | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Config 'settin
 $pwsh = Find-Exe -Name 'pwsh.exe'
 if (-not $pwsh) { $pwsh = (Get-Command powershell.exe).Source }
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
-$user = $env:USERNAME
-$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+# Qualified (PC\user): a bare name is ambiguous when the PC and the user
+# share it, and Task Scheduler then refuses the task.
+$user = if ($env:USERDOMAIN) { "$env:USERDOMAIN\$env:USERNAME" } else { $env:USERNAME }
 $taskSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -Hidden
@@ -233,16 +246,26 @@ $runner = Join-Path $Bin 'run-gatus.ps1'
 $action = New-ScheduledTaskAction -Execute $conhost `
     -Argument "--headless `"$pwsh`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$runner`"" `
     -WorkingDirectory $InstallDir
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
-$existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if ($existing -and $existing.State -eq 'Running') {
-    Stop-ScheduledTask -TaskName $TaskName
-    # Stopping the task ends the wrapper; end its gatus.exe too.
-    Get-Process -Name gatus -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and $_.Path -ieq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
+$description = 'Stonks status page (Gatus) on 127.0.0.1:8090. See docs/status-page.md.'
+# Best: run at startup whether or not anyone is signed in (S4U needs no
+# stored password). Windows lets only admins register that, so a refusal
+# falls back to sign-in, like 'Stonks app' (docs/status-page.md, Limits).
+$startMode = 'startup'
+try {
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
+        -Settings $taskSettings -Description $description -Force -ErrorAction Stop | Out-Null
+} catch {
+    $startMode = 'sign-in'
+    Write-Warning ("Could not register the task to run at startup without a sign-in ($($_.Exception.Message.Trim())). " +
+        'It runs at sign-in instead: after a reboot the page is back once you sign in.')
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
+        -Settings $taskSettings -Description $description -Force | Out-Null
 }
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
-    -Settings $taskSettings -Description 'Stonks status page (Gatus) on 127.0.0.1:8090. See docs/status-page.md.' -Force | Out-Null
+Write-Host "Task '$TaskName' starts at $startMode."
 
 # --- Start and check --------------------------------------------------------
 if (-not $NoStart) {

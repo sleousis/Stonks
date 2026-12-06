@@ -24,7 +24,8 @@
     loudly if anything on port 443 changed or 443 is funneled.
 
     Exit codes: 0 public (Funnel on), 3 tailnet only, 4 nothing changed
-    (Tailscale missing, refused, -PrintOnly), 1 the 443 route changed.
+    (Tailscale missing, refused, the serve config unreadable, -PrintOnly),
+    1 the 443 route changed or could not be read back.
 
 .PARAMETER TailnetOnly
     Serve the page on the tailnet only, without Funnel.
@@ -162,6 +163,11 @@ if ($PrintOnly) {
 }
 
 $beforeCfg = Get-ServeConfig -Exe $ts
+if ($null -eq $beforeCfg) {
+    # Without a "before" there is nothing to compare: change nothing.
+    Write-Warning 'Could not read the current serve config (tailscale serve status --json failed or timed out). Nothing was changed; run this script again.'
+    exit 4
+}
 $before = Get-Port443Snapshot -Cfg $beforeCfg
 
 function Assert-Port443Unchanged {
@@ -173,7 +179,11 @@ function Assert-Port443Unchanged {
             ' and check the app route with tailscale serve status (docs/deploy.md, Phone access with Tailscale).')
         exit 1
     }
-    if ($null -ne $before -and $before -ne $after) {
+    if ($null -eq $cfg) {
+        Write-Error 'Could not read the serve config after the change. Check port 443 with: tailscale serve status'
+        exit 1
+    }
+    if ($before -ne $after) {
         Write-Error ("The 443 route changed. Before: $before After: $after. " +
             'Restore it with the command in docs/deploy.md (Phone access with Tailscale).')
         exit 1
@@ -221,6 +231,11 @@ if (-not $TailnetOnly) {
 }
 
 if ($mode -ne 'public') {
+    if (Test-FunnelOn -Cfg $beforeCfg -Port $HttpsPort) {
+        # An earlier public run left this port funneled: serve alone would
+        # keep the page on the internet.
+        [void](Invoke-Step -Arguments @('funnel', '--yes', "--https=$HttpsPort", 'off'))
+    }
     $r = Invoke-Step -Arguments $ServeCmd
     if ($r.Code -ne 0) {
         Write-Warning "tailscale serve failed (exit $($r.Code)). Run it yourself:"

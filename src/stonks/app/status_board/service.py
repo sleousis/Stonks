@@ -7,8 +7,11 @@ once on its own background thread, the answer waits for them at most
 ``response_budget_seconds`` in total, and a probe still running keeps
 going while its last reading is served with its age and ``refreshing``.
 There is one check per probe at a time, however often the monitor polls,
-and nothing is read until the first request. A probe that fails shows
-``unknown`` with a fixed sentence, never a 500; LastKnown logs its error.
+and nothing is read until the first request. The whole answer is reused
+for ``response_cache_seconds``, so the page's many checks of one poll cost
+one read. While a probe's last check failed it shows its ``on_error`` state
+(``unknown``, or ``down`` for a store) with a fixed sentence, never its
+older good reading and never a 500; LastKnown logs the error.
 
 Thresholds come from the base settings (TOML and env), so the answer never
 waits on a read of the console overrides either.
@@ -16,6 +19,7 @@ waits on a read of the console overrides either.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
@@ -68,6 +72,8 @@ class StatusBoardService:
             p.key: LastKnown(f"status-{p.key}", wait_seconds=0.0) for p in self._probes
         }
         self._memory: dict[str, dict[str, Any]] = {p.key: {} for p in self._probes}
+        self._cache_lock = threading.Lock()
+        self._cached: tuple[float, StatusComponentsView] | None = None
 
     @property
     def probes(self) -> list[Probe]:
@@ -79,6 +85,20 @@ class StatusBoardService:
     def components(self) -> StatusComponentsView:
         settings = self._settings()
         cfg = settings.status_board
+        with self._cache_lock:
+            cached = self._cached
+            if cached is not None and time.monotonic() - cached[0] < cfg.response_cache_seconds:
+                return cached[1]
+        view, settled = self._read(settings)
+        with self._cache_lock:
+            # Only a settled answer is reused: one with a check still
+            # running would hold back its reading for the whole window.
+            self._cached = (time.monotonic(), view) if settled else None
+        return view
+
+    def _read(self, settings: Settings) -> tuple[StatusComponentsView, bool]:
+        """The answer, and whether every check had ended (settled)."""
+        cfg = settings.status_board
         now = self._clock()
         deadline = time.monotonic() + cfg.response_budget_seconds
         for probe in self._probes:
@@ -88,15 +108,17 @@ class StatusBoardService:
             if left <= 0:
                 break
             self._readers[probe.key].wait_idle(left)
+        readings = {p.key: self._readers[p.key].peek() for p in self._probes}
         views = {
-            p.key: self._view(p, self._readers[p.key].peek(), now, cfg.stale_after_seconds)
+            p.key: self._view(p, readings[p.key], now, cfg.stale_after_seconds)
             for p in self._probes
         }
-        return StatusComponentsView(
+        view = StatusComponentsView(
             checked_at=now,
             overall=overall_state([v.state for v in views.values()]),
             components=views,
         )
+        return view, all(r.running_seconds is None for r in readings.values())
 
     def wait_idle(self, timeout: float) -> bool:
         """Tests: wait for every running check to end."""
@@ -121,11 +143,12 @@ class StatusBoardService:
             "group": probe.group,
             "refreshing": reading.running_seconds is not None,
         }
+        if reading.error is not None:
+            # The last check failed (``error`` stays until one succeeds):
+            # an older good reading must not hide it.
+            return StatusComponentView(**base, state=probe.on_error, message=CHECK_FAILED)
         if reading.value is None:
-            failed = reading.error is not None and reading.running_seconds is None
-            return StatusComponentView(
-                **base, state="unknown", message=CHECK_FAILED if failed else FIRST_CHECK
-            )
+            return StatusComponentView(**base, state="unknown", message=FIRST_CHECK)
         result = reading.value
         age = reading.age_seconds or 0.0
         state: ComponentState = result.state

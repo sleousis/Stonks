@@ -68,6 +68,10 @@ class Probe:
     #: The ``[status_board]`` field that says how long a reading is served
     #: before a new check (slow reads such as the lake use a longer one).
     refresh: str = "refresh_seconds"
+    #: The state shown while the probe's last check failed. ``unknown`` by
+    #: default; ``down`` where a failed check means the part is broken (a
+    #: store that cannot be read).
+    on_error: ComponentState = "unknown"
 
 
 _PROBES: dict[str, Probe] = {}
@@ -80,6 +84,7 @@ def status_probe(
     group: ComponentGroup,
     order: int,
     refresh: str = "refresh_seconds",
+    on_error: ComponentState = "unknown",
     registry: MutableMapping[str, Probe] | None = None,
 ) -> Callable[[ProbeFn], ProbeFn]:
     """Register ``fn`` as the probe of component ``key`` (unique)."""
@@ -94,7 +99,15 @@ def status_probe(
             fn.__qualname__,
         ):
             raise ValueError(f"status probe {key!r} is registered twice")
-        target[key] = Probe(key=key, name=name, group=group, order=order, read=fn, refresh=refresh)
+        target[key] = Probe(
+            key=key,
+            name=name,
+            group=group,
+            order=order,
+            read=fn,
+            refresh=refresh,
+            on_error=on_error,
+        )
         return fn
 
     return add

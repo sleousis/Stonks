@@ -19,6 +19,8 @@
 #   STONKS_STATUS_BOARD_PATH         the app's status route
 #   STONKS_STATUS_DB                 the Gatus SQLite file (forward slashes)
 #   STONKS_STATUS_TOKEN              stk_ token, status_probe scope only
+#   STONKS_STATUS_BOARD_ENABLED      false while no token is set, so the
+#                                    public page never shows every part red
 #   STONKS_TELEGRAM_BOT_TOKEN        alerts (from the environment or .env)
 #   STONKS_STATUS_TELEGRAM_CHAT_ID   alerts (from the environment or .env)
 #   STONKS_STATUS_TAILNET_URL        https://<this PC's tailnet name>
@@ -35,8 +37,8 @@
 #   fails, so a contract mismatch shows up.
 # - "All systems normal" fails on anything less than fully operational, so
 #   a degraded part is still visible without painting it red.
-# - Only a few root checks send alerts, so a dead app sends a handful of
-#   Telegram messages, not one per component.
+# - Only a few root checks send alerts: a dead app sends one message (the
+#   API) plus the "No part is down" one, not one per component.
 
 web:
   address: 127.0.0.1
@@ -63,7 +65,7 @@ ui:
   description: "Live health of the Stonks platform"
   header: "Stonks status"
   dashboard-heading: "Stonks platform status"
-  dashboard-subheading: "Live health of every Stonks service, checked every minute. The page runs on the same home server, so if it does not load, the whole server is offline."
+  dashboard-subheading: "Live health of every Stonks service, checked every minute. The page runs on the same server as Stonks, so if it does not load, the whole server is offline."
   default-sort-by: group
   dark-mode: false
   # A "Get updates" button can link to a public Telegram channel later:
@@ -176,6 +178,7 @@ x-public-ui: &public-ui
 # The app's component board (token, loopback, under 1 s, no secrets, P49).
 # Every component check below reuses this block.
 x-status-board: &status-board
+  enabled: ${STONKS_STATUS_BOARD_ENABLED}
   url: "${STONKS_STATUS_APP_URL}${STONKS_STATUS_BOARD_PATH}"
   headers:
     Authorization: "Bearer ${STONKS_STATUS_TOKEN}"
@@ -194,7 +197,9 @@ endpoints:
       - "[BODY].overall == up"
 
   # One alert for every component that pages: a single private message
-  # names the failing condition.
+  # names the failing condition. It waits for five good checks before it
+  # says resolved, so a part that flaps does not send pairs of messages.
+  # Halts are left out: a halt is never down.
   - <<: *status-board
     name: "No part is down"
     group: "Status"
@@ -206,17 +211,18 @@ endpoints:
       - "[BODY].components.ingest.state != down"
       - "[BODY].components.scheduler.state != down"
       - "[BODY].components.tick.state != down"
-      - "[BODY].components.halts.state != down"
       - "[BODY].components.broker.state != down"
       - "[BODY].components.reconcile.state != down"
       - "[BODY].components.state_db.state != down"
       - "[BODY].components.backups.state != down"
     alerts:
       - type: telegram
-        description: "A Stonks component is down"
+        success-threshold: 5
+        description: "A Stonks component is down, or the status token is refused"
 
   # Console and API: probed directly, so they turn red when the app is down
-  # or starting.
+  # or starting. Only the API pages: the console and the board route fail
+  # with it, so they would only repeat its message.
   - name: "Web console"
     group: "Console and API"
     url: "${STONKS_STATUS_APP_URL}/"
@@ -228,10 +234,6 @@ endpoints:
       - "[BODY] == pat(*<app-root*)"
       - "[RESPONSE_TIME] < 5000"
     ui: *public-ui
-    alerts:
-      - type: telegram
-        failure-threshold: 2
-        description: "The web console is not answering"
 
   - name: "API"
     group: "Console and API"
@@ -255,9 +257,6 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
       - "[RESPONSE_TIME] < 2000"
-    alerts:
-      - type: telegram
-        description: "The app's status route does not answer; check the status token"
 
   # The app through its private tailnet route. No alert: when the app is
   # down this fails too, and the API alert already says so.

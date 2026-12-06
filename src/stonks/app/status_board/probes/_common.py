@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from stonks.app.status_board.models import ComponentState
@@ -27,20 +27,53 @@ def parse_time(value: Any) -> datetime | None:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
-def weekday_seconds(start: datetime, end: datetime) -> float:
-    """Seconds from ``start`` to ``end`` leaving out Saturdays and Sundays
-    (UTC): Friday's data is not late on Sunday."""
+def _calendar(name: str) -> Any | None:
+    """The named exchange calendar, or ``None`` when it cannot be built."""
+    from stonks.scheduling.calendar import get_calendar
+
+    try:
+        return get_calendar(name)
+    except Exception:  # an unknown name or a broken library: fall back to weekdays
+        return None
+
+
+def _is_trading_day(cal: Any | None, day: date) -> bool:
+    if cal is not None:
+        try:
+            return bool(cal.is_trading_day(day))
+        except Exception:  # outside the calendar's range: weekdays
+            pass
+    return day.weekday() < 5
+
+
+def trading_seconds(start: datetime, end: datetime, calendar: str) -> float:
+    """Seconds from ``start`` to ``end`` on trading days of ``calendar``
+    only (UTC dates): Friday's data is not late on Sunday, nor on a holiday
+    Monday. Weekdays when the calendar cannot be read."""
     if end <= start:
         return 0.0
+    cal = _calendar(calendar)
     total = 0.0
     cursor = start
     while cursor < end:
         next_day = (cursor + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         step_end = min(next_day, end)
-        if cursor.weekday() < 5:
+        if _is_trading_day(cal, cursor.date()):
             total += (step_end - cursor).total_seconds()
         cursor = step_end
     return total
+
+
+def in_session(now: datetime, calendar: str) -> bool:
+    """True while ``calendar``'s market is open at ``now``. When the
+    calendar cannot be read, True on weekdays, so an outage still shows."""
+    cal = _calendar(calendar)
+    if cal is not None:
+        try:
+            return bool(cal.is_open_at(now))
+        except Exception:  # outside the calendar's range
+            pass
+    return now.weekday() < 5
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ Never a halt reason, a portfolio, a person or an amount.
 
 from __future__ import annotations
 
-from stonks.app.status_board.probes._common import parse_time, weekday_seconds
+from stonks.app.status_board.probes._common import in_session, parse_time, trading_seconds
 from stonks.app.status_board.registry import ProbeEnv, ProbeResult, status_probe
 
 
@@ -17,7 +17,7 @@ def tick(env: ProbeEnv) -> ProbeResult:
             "SELECT status, started_at FROM tick_runs ORDER BY started_at DESC LIMIT 1"
         )
     if not rows:
-        return ProbeResult("unknown", "No daily tick has run yet.")
+        return ProbeResult("off", "No daily tick has run yet.")
     status = str(rows[0]["status"])
     started = parse_time(rows[0]["started_at"])
     since = max(0.0, (env.now - started).total_seconds()) if started else 0.0
@@ -25,7 +25,7 @@ def tick(env: ProbeEnv) -> ProbeResult:
         if since > env.settings.production.health.stuck_tick_minutes * 60:
             return ProbeResult("down", "The daily tick looks stuck.")
         return ProbeResult("up", "The daily tick is running now.")
-    late = weekday_seconds(started, env.now) if started else 0.0
+    late = trading_seconds(started, env.now, env.config.calendar) if started else 0.0
     if late > 2 * env.config.tick_late_hours * 3600:
         return ProbeResult("down", "No daily tick has run for two trading days.")
     if status == "error":
@@ -51,7 +51,8 @@ def halts(env: ProbeEnv) -> ProbeResult:
 
 @status_probe("broker", name="Broker connection", group="trading", order=42)
 def broker(env: ProbeEnv) -> ProbeResult:
-    """The IB Gateways the broker health job checks."""
+    """The IB Gateways the broker health job checks. Down only while the
+    market is open: outside it the broker's own resets are expected."""
     from stonks.production.broker_health import gateway_statuses
 
     with env.services.context.state() as state:
@@ -59,10 +60,13 @@ def broker(env: ProbeEnv) -> ProbeResult:
     if not gateways:
         if env.settings.brokers.kind == "simulated":
             return ProbeResult("off", "Orders go to the simulated broker.")
-        return ProbeResult("unknown", "No broker check has run yet.")
+        return ProbeResult("off", "No broker check has run yet.")
     limit = env.settings.brokers.ibkr.health.alert_after_failures
     if any(g.fault or (not g.connected and g.consecutive_failures >= limit) for g in gateways):
-        return ProbeResult("down", "The broker connection is down.")
+        if in_session(env.now, env.config.calendar):
+            return ProbeResult("down", "The broker connection is down.")
+        # the broker's nightly and weekend resets: no order is due now
+        return ProbeResult("degraded", "The broker does not answer outside market hours.")
     if any(not g.connected for g in gateways):
         return ProbeResult("degraded", "The broker did not answer the last check.")
     return ProbeResult("up", "The broker answers.")
@@ -82,14 +86,20 @@ def reconcile(env: ProbeEnv) -> ProbeResult:
     if not newest:
         return ProbeResult("off", "No live book reconciles with a broker.")
     statuses = {s for s, _ in newest.values()}
-    if statuses & {"drift", "fault"}:
+    if "drift" in statuses:
         return ProbeResult("down", "A live book differs from the broker.")
+    if "fault" in statuses:
+        if in_session(env.now, env.config.calendar):
+            return ProbeResult("down", "The last check with the broker failed.")
+        return ProbeResult(
+            "degraded", "The last check with the broker failed outside market hours."
+        )
     if statuses & {"warn", "outage"}:
         return ProbeResult("degraded", "The last check found small differences or no answer.")
     oldest = min(
         (t for _, at in newest.values() if (t := parse_time(at)) is not None), default=None
     )
-    late = weekday_seconds(oldest, env.now) if oldest else 0.0
+    late = trading_seconds(oldest, env.now, env.config.calendar) if oldest else 0.0
     if late > env.config.reconcile_late_hours * 3600:
         return ProbeResult("degraded", "A live book has not been checked lately.")
     return ProbeResult("up", "Live books match the broker.")

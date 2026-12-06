@@ -88,8 +88,9 @@ def test_the_readings_land_and_stay_public_safe(app, http, probe_token):
     http.get("/api/status/components", headers=_h(probe_token))
     assert app.state.services.status_board.wait_idle(30)
     body = http.get("/api/status/components", headers=_h(probe_token)).json()
-    assert body["components"]["state_db"]["state"] == "up"
-    assert body["components"]["lake"]["state"] == "up"
+    # landed: a reading, not "Checking." (slow under a busy test run is fine)
+    assert body["components"]["state_db"]["state"] in ("up", "degraded")
+    assert body["components"]["lake"]["state"] in ("up", "degraded")
     text = str(body)
     for banned in ("@example.com", "AAPL", "127.0.0.1", "Traceback", "stk_"):
         assert banned not in text

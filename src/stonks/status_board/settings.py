@@ -7,9 +7,12 @@ that route with a ``status_probe`` API token, which never lives in TOML.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-__all__ = ["StatusBoardConfig"]
+__all__ = ["STALE_MARGIN_SECONDS", "StatusBoardConfig"]
+
+#: How much longer than the longest refresh a reading stays trusted.
+STALE_MARGIN_SECONDS = 120.0
 
 
 class StatusBoardConfig(BaseModel):
@@ -29,17 +32,27 @@ class StatusBoardConfig(BaseModel):
     #: The backup list reads the backup folder: at most this often.
     backups_refresh_seconds: float = Field(default=900.0, ge=0, le=86400)
     #: A component with no fresh reading for this long shows ``unknown``.
-    stale_after_seconds: float = Field(default=900.0, gt=0)
+    #: Must outlast every refresh above by ``STALE_MARGIN_SECONDS``, or a
+    #: reading would turn unknown while its normal refresh runs.
+    stale_after_seconds: float = Field(default=1800.0, gt=0)
+    #: The whole answer is reused for this long: the status page polls the
+    #: route once per component each minute, and one read serves them all.
+    response_cache_seconds: float = Field(default=20.0, ge=0, le=300)
+    #: The exchange calendar that says when data and ticks are late (holidays
+    #: and weekends left out) and when the broker must answer.
+    calendar: str = Field(default="XNYS", min_length=1, max_length=20)
 
     # ---- data ------------------------------------------------------------------
+    #: The market data vendor's source id in ``ingest_runs``.
+    vendor_source: str = Field(default="eodhd", min_length=1, max_length=40)
     #: Backfill counts older than this are degraded.
     backfill_stale_minutes: float = Field(default=5.0, gt=0)
     #: The vendor's daily allowance is degraded at or below this share left.
     allowance_low_fraction: float = Field(default=0.1, ge=0, le=1)
     #: A one-row lake read slower than this is degraded.
     lake_slow_seconds: float = Field(default=0.5, gt=0)
-    #: The newest good daily prices ingest older than this, weekends left
-    #: out, is degraded ...
+    #: The newest good scheduled daily prices ingest older than this, in
+    #: trading days of ``calendar``, is degraded ...
     ingest_late_hours: float = Field(default=26.0, gt=0)
     #: ... and older than this is down.
     ingest_down_hours: float = Field(default=50.0, gt=0)
@@ -51,9 +64,9 @@ class StatusBoardConfig(BaseModel):
     queue_down_minutes: float = Field(default=120.0, gt=0)
 
     # ---- trading ---------------------------------------------------------------
-    #: The newest tick older than this, weekends left out, is degraded.
+    #: The newest tick older than this, in trading days, is degraded.
     tick_late_hours: float = Field(default=26.0, gt=0)
-    #: The newest reconcile run older than this, weekends left out, is degraded.
+    #: The newest reconcile run older than this, in trading days, is degraded.
     reconcile_late_hours: float = Field(default=26.0, gt=0)
 
     # ---- notifications ---------------------------------------------------------
@@ -71,7 +84,19 @@ class StatusBoardConfig(BaseModel):
     # ---- platform --------------------------------------------------------------
     #: A ``SELECT 1`` on the state database slower than this is degraded.
     state_slow_seconds: float = Field(default=0.2, gt=0)
-    #: The newest backup older than this is degraded ...
+    #: The newest backup older than this (or none yet) is degraded ...
     backup_late_hours: float = Field(default=26.0, gt=0)
     #: ... and older than this is down.
     backup_down_hours: float = Field(default=72.0, gt=0)
+
+    @model_validator(mode="after")
+    def _stale_outlasts_refreshes(self) -> StatusBoardConfig:
+        longest = max(
+            self.refresh_seconds, self.freshness_refresh_seconds, self.backups_refresh_seconds
+        )
+        if self.stale_after_seconds < longest + STALE_MARGIN_SECONDS:
+            raise ValueError(
+                f"stale_after_seconds ({self.stale_after_seconds:g}) must exceed the longest"
+                f" refresh ({longest:g}) by at least {STALE_MARGIN_SECONDS:g} seconds"
+            )
+        return self

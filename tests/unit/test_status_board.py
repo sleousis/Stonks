@@ -30,7 +30,9 @@ from stonks.app.status_board.probes import _common, assistant, data, notificatio
 from stonks.app.status_board.registry import Probe
 from stonks.config import Settings
 
-NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)  # a Wednesday
+NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)  # a Wednesday, before the New York open
+#: Inside the New York session of NOW's day (14:30 to 21:00 UTC in December).
+IN_SESSION = datetime(2026, 12, 9, 16, 0, tzinfo=UTC)
 
 
 def _settings(**board: Any) -> Settings:
@@ -80,6 +82,7 @@ def test_a_blocked_probe_never_holds_the_answer_and_its_reading_lands_later():
         _probe("slow", slow),
         _probe("quick", lambda env: ProbeResult("up", "Fine.")),
         response_budget_seconds=0.3,
+        response_cache_seconds=0,
     )
     started = time.monotonic()
     view = board.components()
@@ -112,7 +115,12 @@ def test_a_slow_refresh_serves_the_last_reading_with_its_age():
         gate.wait(10)
         return ProbeResult("up", "Fine.")
 
-    board = _board(_probe("p", probe), refresh_seconds=0, response_budget_seconds=0.2)
+    board = _board(
+        _probe("p", probe),
+        refresh_seconds=0,
+        response_budget_seconds=0.2,
+        response_cache_seconds=0,
+    )
     assert board.components().components["p"].state == "up"
     gate.clear()
     started = time.monotonic()
@@ -135,6 +143,89 @@ def test_a_failing_probe_shows_unknown_with_a_fixed_sentence():
     assert view.components["broken"].message == "The check could not run."
     assert view.components["ok"].state == "up"
     assert "secret" not in view.model_dump_json()
+
+
+def test_a_probe_that_fails_after_a_good_reading_never_serves_the_old_state():
+    """The last run failed: its older good reading is not served as the
+    state, so a broken part never shows up for the stale window."""
+    fail = threading.Event()
+
+    def flaky(env: ProbeEnv) -> ProbeResult:
+        if fail.is_set():
+            raise RuntimeError("lake file locked")
+        return ProbeResult("up", "Fine.")
+
+    board = _board(_probe("p", flaky), refresh_seconds=0, response_cache_seconds=0)
+    board.components()
+    assert board.wait_idle(5)
+    assert board.components().components["p"].state == "up"
+    assert board.wait_idle(5)
+    fail.set()
+    board.components()
+    assert board.wait_idle(5)
+    view = board.components().components["p"]
+    assert (view.state, view.message) == ("unknown", "The check could not run.")
+
+
+def test_a_probe_can_say_its_failure_means_down():
+    def broken(env: ProbeEnv) -> ProbeResult:
+        raise RuntimeError("cannot open")
+
+    registry: dict[str, Probe] = {}
+    status_probe(
+        "store", name="Store", group="platform", order=1, on_error="down", registry=registry
+    )(broken)
+    board = _board(registry["store"])
+    board.components()
+    assert board.wait_idle(5)
+    view = board.components()
+    assert view.components["store"].state == "down"
+    assert view.components["store"].message == "The check could not run."
+    assert view.overall == "down"
+
+
+def test_the_stores_are_down_when_their_check_fails():
+    by_key = {p.key: p for p in registered_probes()}
+    assert by_key["lake"].on_error == "down"
+    assert by_key["state_db"].on_error == "down"
+    assert by_key["vendor"].on_error == "unknown"
+
+
+def test_the_answer_is_cached_briefly_so_many_monitors_cost_one_read():
+    calls: list[int] = []
+
+    def probe(env: ProbeEnv) -> ProbeResult:
+        calls.append(1)
+        return ProbeResult("up", "Fine.")
+
+    board = _board(_probe("p", probe), refresh_seconds=0, response_cache_seconds=60)
+    first = board.components()
+    board.wait_idle(5)
+    for _ in range(5):
+        assert board.components().checked_at == first.checked_at
+    assert len(calls) == 1
+
+
+def test_an_answer_with_a_check_still_running_is_not_reused():
+    release = threading.Event()
+
+    def slow(env: ProbeEnv) -> ProbeResult:
+        release.wait(10)
+        return ProbeResult("up", "Fine.")
+
+    board = _board(_probe("slow", slow), response_budget_seconds=0.1, response_cache_seconds=60)
+    assert board.components().components["slow"].message == "Checking."
+    release.set()
+    assert board.wait_idle(5)
+    assert board.components().components["slow"].state == "up"
+
+
+def test_stale_after_must_outlast_every_refresh():
+    from stonks.status_board.settings import StatusBoardConfig
+
+    assert StatusBoardConfig().stale_after_seconds >= 1800
+    with pytest.raises(ValueError, match="stale_after_seconds"):
+        StatusBoardConfig(backups_refresh_seconds=900, stale_after_seconds=900)
 
 
 def test_a_fresh_reading_is_served_without_a_new_check():
@@ -175,6 +266,7 @@ def test_a_reading_older_than_stale_after_is_unknown(monkeypatch):
         _probe("p", lambda env: ProbeResult("up", "Fine.")),
         refresh_seconds=3600,
         stale_after_seconds=0.05,
+        response_cache_seconds=0,
     )
     board.components()
     board.wait_idle(5)
@@ -281,11 +373,30 @@ def test_the_board_sentences_have_no_figures_either():
 # ---- helpers ------------------------------------------------------------------------
 
 
-def test_weekday_seconds_leaves_out_the_weekend():
+def test_trading_seconds_leaves_out_the_weekend():
     friday = datetime(2026, 12, 4, 22, 0, tzinfo=UTC)
     monday = datetime(2026, 12, 7, 2, 0, tzinfo=UTC)
-    assert _common.weekday_seconds(friday, monday) == 4 * 3600
-    assert _common.weekday_seconds(monday, friday) == 0.0
+    assert _common.trading_seconds(friday, monday, "XNYS") == 4 * 3600
+    assert _common.trading_seconds(monday, friday, "XNYS") == 0.0
+
+
+def test_trading_seconds_leaves_out_exchange_holidays():
+    """Christmas 2026 is a Friday: Thursday's data is not late on Monday."""
+    thursday = datetime(2026, 12, 24, 22, 0, tzinfo=UTC)
+    monday = datetime(2026, 12, 28, 2, 0, tzinfo=UTC)
+    assert _common.trading_seconds(thursday, monday, "XNYS") == 4 * 3600
+
+
+def test_trading_seconds_falls_back_to_weekdays_for_an_unknown_calendar():
+    friday = datetime(2026, 12, 4, 22, 0, tzinfo=UTC)
+    monday = datetime(2026, 12, 7, 2, 0, tzinfo=UTC)
+    assert _common.trading_seconds(friday, monday, "NOPE") == 4 * 3600
+
+
+def test_in_session_follows_the_exchange_calendar():
+    assert _common.in_session(IN_SESSION, "XNYS")
+    assert not _common.in_session(NOW, "XNYS")
+    assert not _common.in_session(datetime(2026, 12, 25, 16, 0, tzinfo=UTC), "XNYS")
 
 
 class _State:
@@ -346,8 +457,8 @@ def test_delivery_result(sent, failed, late, state):
 # ---- probes over fakes ---------------------------------------------------------------
 
 
-def _env(services: Any, settings: Settings | None = None) -> ProbeEnv:
-    return ProbeEnv(services=services, settings=settings or Settings(), now=NOW, memory={})
+def _env(services: Any, settings: Settings | None = None, *, now: datetime = NOW) -> ProbeEnv:
+    return ProbeEnv(services=services, settings=settings or Settings(), now=now, memory={})
 
 
 def _ctx(state: _State) -> SimpleNamespace:
@@ -372,9 +483,9 @@ def test_tick_probe(status, hours_ago, state):
     assert trading.tick(_env(services)).state == state
 
 
-def test_tick_probe_before_any_tick():
+def test_tick_probe_before_any_tick_is_off_not_a_warning():
     services = SimpleNamespace(context=_ctx(_State([])))
-    assert trading.tick(_env(services)).state == "unknown"
+    assert trading.tick(_env(services)).state == "off"
 
 
 def test_halts_are_degraded_never_down(monkeypatch):
@@ -397,33 +508,52 @@ def test_broker_is_off_with_the_simulated_broker_and_no_gateway(monkeypatch):
     assert trading.broker(_env(services)).state == "off"
 
 
+def test_broker_before_its_first_check_is_off_not_a_warning(monkeypatch):
+    import stonks.production.broker_health as bh
+
+    monkeypatch.setattr(bh, "gateway_statuses", lambda state: [])
+    settings = Settings()
+    settings.brokers = settings.brokers.model_copy(update={"kind": "ibkr"})
+    services = SimpleNamespace(context=_ctx(_State()))
+    assert trading.broker(_env(services, settings)).state == "off"
+
+
 @pytest.mark.parametrize(
-    ("connected", "failures", "fault", "state"),
+    ("connected", "failures", "fault", "in_session", "out_of_session"),
     [
-        (True, 0, None, "up"),
-        (False, 1, None, "degraded"),
-        (False, 2, None, "down"),
-        (True, 0, "x", "down"),
+        (True, 0, None, "up", "up"),
+        (False, 1, None, "degraded", "degraded"),
+        # the broker's nightly and weekend resets are not an outage
+        (False, 2, None, "down", "degraded"),
+        (True, 0, "x", "down", "degraded"),
     ],
 )
-def test_broker_gateways(monkeypatch, connected, failures, fault, state):
+def test_broker_gateways(monkeypatch, connected, failures, fault, in_session, out_of_session):
     import stonks.production.broker_health as bh
 
     gw = SimpleNamespace(connected=connected, consecutive_failures=failures, fault=fault)
     monkeypatch.setattr(bh, "gateway_statuses", lambda s: [gw])
     services = SimpleNamespace(context=_ctx(_State()))
-    assert trading.broker(_env(services)).state == state
+    assert trading.broker(_env(services, now=IN_SESSION)).state == in_session
+    assert trading.broker(_env(services, now=NOW)).state == out_of_session
 
 
 @pytest.mark.parametrize(
-    ("statuses", "state"),
-    [([], "off"), (["clean"], "up"), (["clean", "warn"], "degraded"), (["drift"], "down")],
+    ("statuses", "in_session", "out_of_session"),
+    [
+        ([], "off", "off"),
+        (["clean"], "up", "up"),
+        (["clean", "warn"], "degraded", "degraded"),
+        (["drift"], "down", "down"),
+        (["fault"], "down", "degraded"),
+    ],
 )
-def test_reconcile(statuses, state):
-    at = (NOW - timedelta(hours=1)).isoformat()
+def test_reconcile(statuses, in_session, out_of_session):
+    at = (IN_SESSION - timedelta(hours=1)).isoformat()
     rows = [{"portfolio_id": f"p{i}", "status": s, "taken_at": at} for i, s in enumerate(statuses)]
     services = SimpleNamespace(context=_ctx(_State(rows)))
-    assert trading.reconcile(_env(services)).state == state
+    assert trading.reconcile(_env(services, now=IN_SESSION)).state == in_session
+    assert trading.reconcile(_env(services, now=NOW)).state == out_of_session
 
 
 def _backfill_view(state: str, **extra: Any) -> SimpleNamespace:
@@ -444,10 +574,14 @@ def _backfill_view(state: str, **extra: Any) -> SimpleNamespace:
         ("off", {}, "off"),
         ("running", {}, "up"),
         ("finished", {}, "up"),
-        ("paused", {}, "degraded"),
+        # pausing and waiting for tomorrow's allowance are normal
+        ("paused", {}, "up"),
+        ("pausing", {}, "up"),
+        ("stopped", {"last_stop": "budget"}, "up"),
+        ("stopped", {"last_stop": "cap"}, "up"),
+        ("stopped", {"last_stop": "stopped"}, "up"),
         ("running", {"summary_age_seconds": 900.0}, "degraded"),
         ("running", {"note": "refreshing"}, "degraded"),
-        ("stopped", {"last_stop": "budget"}, "degraded"),
         ("failed", {}, "down"),
     ],
 )
@@ -471,31 +605,122 @@ class _Lake(_State):
         return _Frame(self.rows)
 
 
-def _vendor_services(runs: list[str], used: int | None, limit: int | None) -> SimpleNamespace:
+OUTAGE = "ConnectionError: HTTPSConnectionPool: Max retries exceeded"
+NO_SYMBOL = "EodhdUnknownSymbolError: 404 no such ticker"
+QUOTA = "EodhdQuotaExceededError: HTTP 402 daily limit"
+
+
+def _vendor_services(
+    runs: list[tuple[str, str | None]], used: int | None, limit: int | None
+) -> SimpleNamespace:
     at = (NOW - timedelta(minutes=5)).isoformat()
-    lake = _Lake([{"status": s, "started_at": at} for s in runs])
+    lake = _Lake([{"status": s, "started_at": at, "error": e} for s, e in runs])
     view = _backfill_view("running", today=SimpleNamespace(vendor_used=used, vendor_limit=limit))
     return SimpleNamespace(
         context=SimpleNamespace(lake=lambda: lake),
         backfill=SimpleNamespace(status=lambda: view),
+        lake=lake,
     )
 
 
 @pytest.mark.parametrize(
     ("runs", "used", "limit", "state"),
     [
-        (["ok"], 10, 100, "up"),
+        ([("ok", None)], 10, 100, "up"),
         ([], None, None, "up"),
-        (["ok"], 100, 100, "degraded"),
-        (["ok"], 95, 100, "degraded"),
-        (["error", "ok", "ok"], 1, 100, "degraded"),
-        (["error", "error", "error"], 1, 100, "down"),
+        ([("ok", None)], 100, 100, "degraded"),
+        # the backfill spends the allowance on purpose every day
+        ([("ok", None)], 95, 100, "up"),
+        ([("error", OUTAGE), ("ok", None), ("ok", None)], 1, 100, "degraded"),
+        ([("error", OUTAGE)] * 3, 1, 100, "down"),
+        # a delisted ticker or a used-up allowance is not the vendor failing
+        ([("error", NO_SYMBOL)] * 3, 1, 100, "up"),
+        ([("error", QUOTA)] * 3, 1, 100, "up"),
+        # once the allowance is used up, that is the state, not an outage
+        ([("error", OUTAGE)] * 3, 100, 100, "degraded"),
     ],
 )
 def test_vendor_probe(runs, used, limit, state):
     result = data.vendor(_env(_vendor_services(runs, used, limit)))
     assert result.state == state
     assert not re.search(r"\d", result.message)
+
+
+def test_vendor_probe_reads_only_the_vendor_runs():
+    services = _vendor_services([], None, None)
+    data.vendor(_env(services))
+    assert "source = ?" in services.lake.queries[0]
+
+
+@pytest.mark.parametrize(
+    ("checks", "state"),
+    [
+        ([], "off"),
+        ([("freshness:A", True), ("freshness:B", True)], "up"),
+        ([("freshness:A", True), ("freshness:B", False)], "degraded"),
+        ([("freshness:A", False)], "down"),
+        # the freshness check itself crashed: not "no universe"
+        ([("freshness", False)], "unknown"),
+    ],
+)
+def test_freshness_probe(checks, state):
+    report = SimpleNamespace(
+        checks=[SimpleNamespace(name=n, ok=ok) for n, ok in checks]
+        + [SimpleNamespace(name="disk", ok=True)]
+    )
+    services = SimpleNamespace(operations=SimpleNamespace(health_report=lambda: report))
+    assert data.freshness(_env(services)).state == state
+
+
+def _schedule(*actions: str) -> SimpleNamespace:
+    jobs = [SimpleNamespace(action=a, off_reason=None) for a in actions]
+    return SimpleNamespace(overview=lambda limit=50: SimpleNamespace(jobs=jobs))
+
+
+def _ingest_services(runs: list[tuple[str, float]], *, scheduled: bool = True) -> SimpleNamespace:
+    rows = [{"status": st, "started_at": (NOW - timedelta(hours=h)).isoformat()} for st, h in runs]
+    state = _State(rows)
+    return SimpleNamespace(
+        context=_ctx(state),
+        schedule=_schedule("ingest_prices") if scheduled else _schedule(),
+        state=state,
+    )
+
+
+@pytest.mark.parametrize(
+    ("runs", "state"),
+    [
+        ([("succeeded", 2)], "up"),
+        ([("running", 0.1), ("succeeded", 20)], "up"),
+        ([("failed", 1), ("succeeded", 20)], "degraded"),
+        ([("succeeded", 30)], "degraded"),
+        ([("succeeded", 60)], "down"),
+        ([("failed", 1)], "down"),
+        ([], "off"),
+    ],
+)
+def test_ingest_probe_reads_the_scheduled_daily_job(runs, state):
+    services = _ingest_services(runs)
+    assert data.ingest(_env(services)).state == state
+    assert "scheduled_runs" in services.state.queries[0]
+    assert "ingest_prices" in services.state.queries[0]
+
+
+def test_ingest_probe_is_off_when_the_daily_job_is_not_scheduled():
+    assert data.ingest(_env(_ingest_services([], scheduled=False))).state == "off"
+
+
+def test_backups_before_the_first_one_are_degraded_not_down(monkeypatch):
+    import stonks.ops.backup as backup_mod
+    from stonks.app.status_board.probes import platform
+
+    target = SimpleNamespace(list=list)
+    monkeypatch.setattr(backup_mod, "configured_target", lambda settings: target)
+    services = SimpleNamespace(schedule=_schedule("backup"))
+    assert platform.backups(_env(services)).state == "degraded"
+    old = SimpleNamespace(created_at=(NOW - timedelta(days=5)).isoformat())
+    target.list = lambda: [old]
+    assert platform.backups(_env(services)).state == "down"
 
 
 @pytest.mark.parametrize(

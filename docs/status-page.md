@@ -36,6 +36,15 @@ The tool is [Gatus](https://github.com/TwiN/gatus) v5.38.0 (Apache-2.0): one pro
 
 A part turns red only when the app reports it **down**. Degraded, unknown and not set up count as working. **All systems normal** turns red on anything less than fully working, so a degraded part is still visible.
 
+Normal work never counts against a part:
+
+- A paused backfill, or one waiting for tomorrow's data allowance, is working.
+- A tick, ingest or broker check that has never run yet shows as not set up.
+- Lateness counts trading days of the New York exchange calendar (`[status_board] calendar`), so weekends and exchange holidays are never late.
+- The broker counts as down only while the market is open. Its nightly and weekend resets show as degraded.
+- The vendor counts only connection, key and server failures. A delisted ticker or a used-up allowance is not an outage.
+- A store that cannot be read (the data lake, the state database) shows down at once, never its last good state.
+
 ## What the page never shows
 
 The page is public, so every check hides its host, URL, port, conditions and errors, in the page and in its JSON API. Names and notices are plain words. The page never shows hostnames, IP addresses, ports, tickers, people, amounts, error text or quota numbers. Gatus talks to Stonks only on 127.0.0.1, and the app's status route needs a token.
@@ -62,14 +71,14 @@ Run in PowerShell 7 as your own user. It needs no admin rights and opens no wind
    STONKS_STATUS_TELEGRAM_CHAT_ID=<your private chat id>
    ```
 
-   `STONKS_TELEGRAM_BOT_TOKEN` is the bot the app already uses. The status route arrives with the app's next normal restart. Until then the in-app parts show down.
+   `STONKS_TELEGRAM_BOT_TOKEN` is the bot the app already uses. The status route arrives with the app's next normal restart. Until then the in-app parts show down. Without a token the in-app checks stay off (the page shows only the console, API and outside checks) and `logsun-gatus.log` says so; restart the **Stonks status** task after you add it.
 2. Run:
 
    ```
    pwsh -NoProfile -File deploy\status\install.ps1
    ```
 
-   It downloads Go (checked against a pinned SHA-256), fetches the pinned Gatus source (checked against the Go checksum database and a pinned hash), builds `gatus.exe`, deletes Go again, registers the hidden task **Stonks status** (at sign-in, current user, Limited) and starts it.
+   It downloads Go (checked against a pinned SHA-256), fetches the pinned Gatus source (checked against the Go checksum database and a pinned hash), builds `gatus.exe`, deletes Go again, registers the hidden task **Stonks status** (current user, Limited) and starts it. The task runs at startup, signed in or not, when Windows lets a normal user register that; otherwise it runs at sign-in and the installer says so.
 3. It then turns on Tailscale Funnel for port 8443. The page is at `https://<this PC>.<tailnet>.ts.net:8443/`.
 
 Options: `-TailnetOnly` (no Funnel), `-SkipTailscale`, `-NoOllama`, `-NoStart`, `-KeepToolchain`, `-BoardPath` (the app's status route).
@@ -87,11 +96,12 @@ To take the page off the internet: `pwsh -File deploy\status\tailscale-serve.ps1
 - **Add an incident.** Add an entry under `announcements` in `gatus.yaml` (`outage`, `warning`, `information` or `operational`), then run `install.ps1 -ConfigOnly`. Gatus reloads it in seconds. Set `archived: true` when it is over and it moves to past incidents.
 - **Plan maintenance.** Add a `maintenance` window (it mutes alerts) and an `information` notice.
 - **Add a check.** Add an entry under `endpoints` with `ui: *public-ui`. A new in-app part is one more `<<: *status-board` entry naming its key.
-- **Alerts.** A few root checks send Telegram messages to your private chat: console, API, health checks, vendor, the public route and "No part is down". Without a bot token or chat id, Gatus keeps checking and sends nothing.
+- **Alerts.** A few root checks send Telegram messages to your private chat: the API, the vendor, the public route and "No part is down" (which also fires when the status token is refused). A dead app sends two messages, not one per part. Without a bot token or chat id, Gatus keeps checking and sends nothing.
 - **Logs.** `%LOCALAPPDATA%\StonksStatus\logs`.
 
 ## Limits
 
 - The page runs on the same PC as the app. If the PC is off, the page is gone too, and the page says so.
+- If Windows refused the startup task, the page starts only once you sign in. After a reboot with nobody signed in, the public address answers with a Tailscale error until then.
 - Gatus has no three-state parts (only working or not) and keeps up to 30 days of uptime, not 90.
 - There is no email subscribe. A "Get updates" button can link to a public Telegram channel later (`ui.buttons`).
