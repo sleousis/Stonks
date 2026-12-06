@@ -4576,6 +4576,85 @@
         "title": "ConsentView",
         "type": "object"
       },
+      "ControlsReviewView": {
+        "description": "One quarter's controls review: what to check and whether it was signed off.",
+        "properties": {
+          "drill_current": {
+            "description": "A kill switch drill passed within about a quarter of the quarter's end.",
+            "title": "Drill Current",
+            "type": "boolean"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "ends": {
+            "format": "date",
+            "title": "Ends",
+            "type": "string"
+          },
+          "last_drill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrillLineView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitLineView"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "quarter": {
+            "description": "e.g. 2026-Q4",
+            "title": "Quarter",
+            "type": "string"
+          },
+          "risk_enabled": {
+            "title": "Risk Enabled",
+            "type": "boolean"
+          },
+          "signed_off": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignOffView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "starts": {
+            "format": "date",
+            "title": "Starts",
+            "type": "string"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/TripLineView"
+            },
+            "title": "Trips",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quarter",
+          "starts",
+          "ends",
+          "risk_enabled",
+          "limits",
+          "trips",
+          "drill_current",
+          "due"
+        ],
+        "title": "ControlsReviewView",
+        "type": "object"
+      },
       "ConversationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -6335,6 +6414,29 @@
           "detail"
         ],
         "title": "DriftItemView",
+        "type": "object"
+      },
+      "DrillLineView": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "ran_by": {
+            "title": "Ran By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ran_at",
+          "ran_by",
+          "passed"
+        ],
+        "title": "DrillLineView",
         "type": "object"
       },
       "DuplicateSource": {
@@ -9306,6 +9408,11 @@
               }
             ],
             "title": "Portfolio Id"
+          },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
           },
           "reason": {
             "title": "Reason",
@@ -13992,6 +14099,65 @@
         "title": "LegalVersionsView",
         "type": "object"
       },
+      "LimitLineView": {
+        "properties": {
+          "default": {
+            "title": "Default"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "default"
+        ],
+        "title": "LimitLineView",
+        "type": "object"
+      },
       "LinkAccountRequest": {
         "additionalProperties": false,
         "properties": {
@@ -14255,6 +14421,24 @@
           }
         },
         "title": "LiveNotionalCapsSettings",
+        "type": "object"
+      },
+      "LivePortfolioRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LivePortfolioRef",
         "type": "object"
       },
       "LivePreviewView": {
@@ -19781,6 +19965,37 @@
           "offset"
         ],
         "title": "Page[StatusChangeView]",
+        "type": "object"
+      },
+      "Page_StrategyStopView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyStopView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[StrategyStopView]",
         "type": "object"
       },
       "Page_StrategySummary_": {
@@ -25728,6 +25943,7 @@
         "additionalProperties": false,
         "properties": {
           "confirmation": {
+            "default": "",
             "maxLength": 64,
             "title": "Confirmation",
             "type": "string"
@@ -25745,7 +25961,6 @@
           }
         },
         "required": [
-          "confirmation",
           "reason"
         ],
         "title": "ResumeRequest",
@@ -26949,6 +27164,30 @@
               }
             ],
             "title": "As Of"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "title": "RunNowRequest",
@@ -27129,6 +27368,13 @@
           "action": {
             "title": "Action",
             "type": "string"
+          },
+          "live_portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/LivePortfolioRef"
+            },
+            "title": "Live Portfolios",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -28653,6 +28899,63 @@
           "opportunity_cost"
         ],
         "title": "ShortfallView",
+        "type": "object"
+      },
+      "SignOffRequest": {
+        "properties": {
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: the current quarter.",
+            "title": "Quarter"
+          }
+        },
+        "title": "SignOffRequest",
+        "type": "object"
+      },
+      "SignOffView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "title": "Quarter",
+            "type": "string"
+          },
+          "signed_off_at": {
+            "title": "Signed Off At",
+            "type": "string"
+          },
+          "signed_off_by": {
+            "title": "Signed Off By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "quarter",
+          "signed_off_by",
+          "signed_off_at",
+          "notes"
+        ],
+        "title": "SignOffView",
         "type": "object"
       },
       "SignalICRequest": {
@@ -30814,6 +31117,130 @@
         "title": "StrategyStatusCounts",
         "type": "object"
       },
+      "StrategyStopRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "strategy_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "reason"
+        ],
+        "title": "StrategyStopRequest",
+        "type": "object"
+      },
+      "StrategyStopView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "clear_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Reason"
+          },
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "cleared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "stopped_at": {
+            "title": "Stopped At",
+            "type": "string"
+          },
+          "stopped_by": {
+            "title": "Stopped By",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "strategy_id",
+          "user_id",
+          "reason",
+          "stopped_by",
+          "stopped_at",
+          "cleared_at",
+          "cleared_by",
+          "clear_reason",
+          "active"
+        ],
+        "title": "StrategyStopView",
+        "type": "object"
+      },
       "StrategySummary": {
         "properties": {
           "applicable_asset_classes": {
@@ -32253,6 +32680,19 @@
       },
       "SystemSettingChange": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the change loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "description": "Why, kept in the audit log.",
             "maxLength": 500,
@@ -32274,6 +32714,19 @@
       },
       "SystemSettingReset": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the reset loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "maxLength": 500,
             "minLength": 3,
@@ -34946,6 +35399,50 @@
           "detail"
         ],
         "title": "TradingModeView",
+        "type": "object"
+      },
+      "TripLineView": {
+        "properties": {
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "tripped_at": {
+            "title": "Tripped At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "target",
+          "tripped_at"
+        ],
+        "title": "TripLineView",
         "type": "object"
       },
       "TunerInfo": {
@@ -45678,6 +46175,193 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/controls-review": {
+      "get": {
+        "description": "The quarter's checklist: every risk limit in force with its value and\nlast change, the halts that tripped in the quarter, the newest kill\nswitch drill, and the sign-off when there is one.",
+        "operationId": "getControlsReview",
+        "parameters": [
+          {
+            "description": "default: this quarter",
+            "in": "query",
+            "name": "quarter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d{4}-Q[1-4]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "default: this quarter",
+              "title": "Quarter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "settings.read"
+      }
+    },
+    "/api/controls-review/sign-off": {
+      "post": {
+        "description": "Record that you reviewed the quarter's controls (audited). The\nchecklist as it reads now is kept with the sign-off.",
+        "operationId": "signOffControlsReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sign Off Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/decisions": {
       "get": {
         "description": "Why a ticker did or did not trade in one of your portfolios, newest\nfirst: the step that kept it out or trimmed it (universe, rank,\nconstructor, buffer, stale price, a named risk rule, a halt).",
@@ -47694,6 +48378,316 @@
         "x-permission": "killswitch.user"
       }
     },
+    "/api/halts/strategy-stops": {
+      "get": {
+        "description": "Your strategy stops, newest first: by default only those in force.",
+        "operationId": "listStrategyStops",
+        "parameters": [
+          {
+            "description": "also resumed stops",
+            "in": "query",
+            "name": "include_cleared",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "also resumed stops",
+              "title": "Include Cleared",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StrategyStopView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Strategy Stops",
+        "tags": [
+          "halts"
+        ]
+      },
+      "post": {
+        "description": "Stop one strategy in one of your portfolios (``portfolio_id``), or in\nevery portfolio of yours that follows it. Its new orders stop there; its\nexits and the positions it holds go on. Stopping a strategy for everyone\nis the admin registry action (retire). Returns the stops, open ones\nincluded as they are.",
+        "operationId": "stopStrategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyStopRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StrategyStopView"
+                  },
+                  "title": "Response Stopstrategy",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
+    "/api/halts/strategy-stops/{stop_id}/resume": {
+      "post": {
+        "description": "Let a stopped strategy open orders again in that portfolio, with a\nreason. On a portfolio that trades real money it needs a second factor\nfrom the last few minutes (step-up), so API tokens get 403.",
+        "operationId": "resumeStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stop_id",
+            "required": true,
+            "schema": {
+              "title": "Stop Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearHaltRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyStopView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
     "/api/halts/{halt_id}": {
       "get": {
         "operationId": "getHalt",
@@ -47783,7 +48777,7 @@
     },
     "/api/halts/{halt_id}/clear": {
       "post": {
-        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called.",
+        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called. On a\nbook that trades real money it needs a second factor from the last few\nminutes (step-up), so API tokens get 403.",
         "operationId": "clearHalt",
         "parameters": [
           {
@@ -47882,7 +48876,7 @@
     },
     "/api/halts/{halt_id}/resume": {
       "post": {
-        "description": "Turn a kill switch off. ``confirmation`` must be exactly\n``RESUME TRADING``; the reason is audited. Needs a second factor from\nthe last few minutes (step-up), so API tokens get 403. A failed resume\ncheck is a 409 unless ``override_checks`` is set (audited).",
+        "description": "Turn a kill switch off; the reason is audited. When it covers a book\nthat trades real money (``real_money`` on the halt), ``confirmation``\nmust be exactly ``RESUME TRADING`` and it needs a second factor from the\nlast few minutes (step-up), so API tokens get 403. A paper-only resume\nneeds the reason only. A failed resume check is a 409 unless\n``override_checks`` is set (audited).",
         "operationId": "resumeKillSwitch",
         "parameters": [
           {
@@ -47976,7 +48970,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "killswitch.resume"
+        "x-permission": "killswitch.user"
       }
     },
     "/api/halts/{halt_id}/resume-checks": {
@@ -67118,7 +68112,7 @@
     },
     "/api/strategies/{strategy_id}/promote": {
       "post": {
-        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter).",
+        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter). Needs a second factor from the\nlast few minutes (step-up), so API tokens get 403.",
         "operationId": "promoteStrategy",
         "parameters": [
           {
@@ -67219,7 +68213,7 @@
         "tags": [
           "strategies"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/strategies/{strategy_id}/retire": {
@@ -68075,7 +69069,7 @@
     },
     "/api/strategies/{strategy_id}/versions/{version}/swap": {
       "post": {
-        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter).",
+        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
         "operationId": "swapModelVersion",
         "parameters": [
           {
@@ -68187,7 +69181,7 @@
         "tags": [
           "model-versions"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/stream/status": {
@@ -69097,7 +70091,7 @@
     },
     "/api/studio/drafts/{draft_id}/enable": {
       "post": {
-        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters).",
+        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters). Needs a fresh second\nfactor (step-up), as a promotion does.",
         "operationId": "enableDraft",
         "parameters": [
           {
@@ -69208,7 +70202,7 @@
         "tags": [
           "studio"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/studio/drafts/{draft_id}/lab-runs": {

@@ -212,7 +212,9 @@ export class StripHaltActions {
     }
   }
 
+  /** The server's answer first (`real_money`), then the portfolios this person sees. */
   private isLive(h: HaltView): boolean {
+    if (h.real_money) return true;
     const options = this.portfolios.options();
     if (h.scope === 'portfolio') {
       return options.some((p) => p.id === h.portfolio_id && p.trading === 'live');

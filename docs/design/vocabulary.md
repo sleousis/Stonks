@@ -140,6 +140,13 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Trading stopped (red rail) | A halt covers the portfolio picked in the rail: that portfolio, all its owner's portfolios, or every portfolio. |
 | 1 other portfolio stopped, 2 other portfolios stopped | A neutral chip for halts on portfolios other than the picked one. The rail stays calm. |
 | N orders waiting for your approval are cancelled and do not come back on resume. | What Stop trading does to suggested orders in its scope. |
+| Resume trading (paper) | Ends a Stop trading that covers paper only. A reason is enough: no typed words, no fresh code. |
+| Resume trading (LIVE) | Ends a Stop trading over real money. The reason, the typed words RESUME TRADING and a fresh code. |
+| Clear the halt (LIVE) | Ends a breaker, drift or runaway halt over real money. The reason and a fresh code. |
+| Stop this strategy | Stops one strategy in your own portfolios. It opens nothing new there; its exits and the positions it holds go on. |
+| Stopped strategies | The list of your strategy stops, each with Resume. |
+| Controls review | The quarterly check of every risk limit, the halts that tripped and the Stop trading drill, signed off by an admin. Nothing blocks while it waits. |
+| Stop trading drill | A Stop trading run on scratch state with a simulated broker, to prove it works. |
 
 ## Error titles
 
@@ -192,6 +199,19 @@ The money pages and alerts use these words. Each has a glossary entry.
 
 - **Kill switch:** "Stop trading". One pattern everywhere: a sheet that defaults to the portfolio on screen, shows a ticket and needs a reason.
 - **Retire a strategy:** "Retire", as a quiet button, never red, never next to the kill switch.
+- **Stop one strategy in your portfolios:** "Stop this strategy", red, on the Halts page. Retire stays the admin's way to stop it for everyone.
+
+## Typed words
+
+What a person types to confirm an action with a big effect. Always in capitals.
+
+| Typed words | Where |
+|---|---|
+| RESUME TRADING | Resuming Stop trading over real money. |
+| RUN LIVE JOB | Run now on a job that sends real-money orders (the trading run, live submit, live stops, algo slices, live options), with a reason. |
+| LOOSEN THE BREAKER | Saving a circuit breaker limit that allows more loss, or a shorter cooldown. Every admin gets an alert. |
+
+The risk limits switch has no typed words in the console: only the config file or the shell turns the limits off. The console can only turn them back on.
 
 ## Where to add a word
 

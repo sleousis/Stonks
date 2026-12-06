@@ -8,6 +8,7 @@ import pytest
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from tests.fixtures.lifecycle import MeanFit
+from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH, _wait_job
 
 LONG_REASON = "owner swap: the refit handles the new regime, see ticket 7"
@@ -32,7 +33,12 @@ def _retrain(client, sid):
     return client.get(f"/api/model-versions/jobs/{job['id']}/result", headers=AUTH).json()
 
 
-def test_retrain_check_and_governed_swap(client, ml_id):
+def test_retrain_check_and_governed_swap(app, client, ml_id):
+    # STRAT3: a swap needs a fresh second factor; a bare token gets 403.
+    token_swap = client.post(f"/api/strategies/{ml_id}/versions/2/swap", headers=AUTH)
+    assert token_swap.status_code == 403
+    assert token_swap.json()["code"] == "step_up_required"
+    allow_step_up(app)
     result = _retrain(client, ml_id)
     assert (result["candidates"], result["outcomes"][0]["version"]) == (1, 2)
 

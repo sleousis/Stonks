@@ -52,9 +52,29 @@ _log = get_logger("stonks.app.schedule")
 RECENT_RUNS_MAX = 200
 
 
+#: What an admin types to run a job that touches real-money orders now
+#: (owner decision OPS8, REQ-OPS-SCHED-21).
+RUN_LIVE_PHRASE = "RUN LIVE JOB"
+
+#: Jobs whose run can send, change or cancel orders of a book that trades
+#: real money: the trading run, ticket submission, protective stops, algo
+#: slices and live options.
+LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
+
+
+class LivePortfolioRef(BaseModel):
+    id: str
+    name: str
+
+
 class RunNowRequest(BaseModel):
     #: The date the run is for; default today (UTC).
     as_of: date | None = None
+    #: Why, kept in the audit log. Needed when the job touches real money.
+    reason: str | None = Field(default=None, max_length=500)
+    #: Exactly ``RUN LIVE JOB`` when the job touches real money
+    #: (``live_portfolios`` on the job is not empty).
+    confirmation: str | None = Field(default=None, max_length=64)
 
 
 class RunNowView(BaseModel):
@@ -96,6 +116,9 @@ class ScheduledJobView(BaseModel):
     next_run_at: datetime | None
     next_as_of: date | None
     off_reason: JobOffReason | None = None
+    #: The portfolios trading real money a run of this job can send orders
+    #: for. Not empty: Run now needs a reason and the typed ``RUN LIVE JOB``.
+    live_portfolios: list[LivePortfolioRef] = Field(default_factory=list)
 
 
 #: Who started a run: a trigger, Run now, or someone outside the scheduler
@@ -345,6 +368,7 @@ class ScheduleService:
         jobs = []
         specs = self._specs()
         facts = self._install_facts({s.action for s in specs})
+        live = self._live_portfolios() if any(s.action in LIVE_ORDER_ACTIONS for s in specs) else []
         for spec in specs:
             fire = spec.trigger.next_fire(now)
             jobs.append(
@@ -356,6 +380,7 @@ class ScheduleService:
                     next_run_at=fire.scheduled_for if fire else None,
                     next_as_of=fire.as_of if fire else None,
                     off_reason=self._off_reason(spec.action, facts),
+                    live_portfolios=live if spec.action in LIVE_ORDER_ACTIONS else [],
                 )
             )
         limit = min(limit, RECENT_RUNS_MAX)
@@ -372,6 +397,25 @@ class ScheduleService:
             recent=recent,
             market=self.market_sessions(now),
         )
+
+    def _live_portfolios(self) -> list[LivePortfolioRef]:
+        """The active portfolios that trade real money. A read that fails
+        counts as one unknown live book, so the typed phrase is never
+        skipped by an error."""
+        from stonks.production.live.real_money import real_money_portfolios
+
+        try:
+            with self._ctx.state() as state:
+                ids = real_money_portfolios(state, self._ctx.settings)
+                if not ids:
+                    return []
+                marks = ", ".join("?" * len(ids))
+                rows = state.sql(f"SELECT id, name FROM portfolios WHERE id IN ({marks})", ids)
+                names = {r["id"]: r["name"] for r in rows}
+                return [LivePortfolioRef(id=i, name=names.get(i) or i) for i in ids]
+        except Exception as exc:
+            _log.warning("schedule.live_portfolios_failed", error_type=type(exc).__name__)
+            return [LivePortfolioRef(id="unknown", name="a portfolio that could not be read")]
 
     def _install_facts(self, actions: set[str]) -> dict[str, bool]:
         """What this install has, read only for the jobs that need it: a
@@ -505,6 +549,17 @@ class ScheduleService:
         spec = next((s for s in self._specs(runnable=True) if s.name == job), None)
         if spec is None:
             raise NotFoundError(f"no scheduled job {job!r}")
+        live = self._live_portfolios() if spec.action in LIVE_ORDER_ACTIONS else []
+        reason = (request.reason or "").strip()
+        if live:
+            names = ", ".join(f"{p.name} ({p.id})" for p in live)
+            if (request.confirmation or "").strip() != RUN_LIVE_PHRASE:
+                raise ValidationError(
+                    f"{job} sends real-money orders for {names}: "
+                    f"type {RUN_LIVE_PHRASE!r} and give a reason"
+                )
+            if not reason:
+                raise ValidationError(f"{job} sends real-money orders for {names}: give a reason")
         now = self._clock()
         as_of = request.as_of or now.date()
         fire = Fire(now, as_of, f"{MANUAL_PREFIX}{now.isoformat()}")
@@ -519,7 +574,12 @@ class ScheduleService:
                     "schedule.run_now",
                     "scheduled_job",
                     job,
-                    details={"as_of": as_of.isoformat(), "run_key": fire.key},
+                    details={
+                        "as_of": as_of.isoformat(),
+                        "run_key": fire.key,
+                        **({"reason": reason} if reason else {}),
+                        **({"live_portfolios": [p.id for p in live]} if live else {}),
+                    },
                 )
             thread = threading.Thread(
                 target=self._run_manual,

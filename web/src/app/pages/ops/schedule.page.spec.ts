@@ -178,6 +178,7 @@ describe('SchedulePage', () => {
   let http: HttpTestingController;
   let el: HTMLElement;
   let confirm: ReturnType<typeof vi.fn>;
+  let confirmWithReason: ReturnType<typeof vi.fn>;
   let track: ReturnType<typeof vi.fn>;
   let stepUp: ReturnType<typeof vi.fn>;
 
@@ -198,6 +199,7 @@ describe('SchedulePage', () => {
     schedule: ScheduleView = SCHEDULE,
   ): Promise<void> {
     confirm = vi.fn().mockResolvedValue(true);
+    confirmWithReason = vi.fn().mockResolvedValue('Missed run after an outage');
     track = vi.fn((id: string) => finished(id));
     stepUp = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
@@ -205,7 +207,7 @@ describe('SchedulePage', () => {
         provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
-        { provide: ConfirmService, useValue: { confirm } },
+        { provide: ConfirmService, useValue: { confirm, confirmWithReason } },
         { provide: JobsService, useValue: { track } },
         { provide: StepUpService, useValue: { ensure: stepUp } },
       ],
@@ -450,6 +452,41 @@ describe('SchedulePage', () => {
 
     it('sends nothing when the ticket is closed', async () => {
       confirm.mockResolvedValue(false);
+      button('Run trading now…')!.click();
+      await settle();
+      expect(http.match('/api/schedule/tick/run-now')).toEqual([]);
+    });
+  });
+
+  describe('a job that sends real-money orders', () => {
+    const LIVE_SCHEDULE: ScheduleView = {
+      ...SCHEDULE,
+      jobs: SCHEDULE.jobs.map((j) =>
+        j.action === 'tick' ? { ...j, live_portfolios: [{ id: 'pf_live', name: 'Live book' }] } : j,
+      ),
+    };
+    beforeEach(() => setup(ADMIN, SIMULATED, LIVE_SCHEDULE));
+
+    it('asks a reason and RUN LIVE JOB, names the portfolios and sends both (OPS8)', async () => {
+      button('Run trading now…')!.click();
+      const post = await nextRequest(http, '/api/schedule/tick/run-now', 'POST');
+      expect(confirm).not.toHaveBeenCalled();
+      const options = confirmWithReason.mock.calls[0][0];
+      expect(options.typedConfirmation).toBe('RUN LIVE JOB');
+      expect(options.tone).toBe('danger');
+      expect(options.reason).toBeDefined();
+      expect(options.message).toContain('Live book');
+      expect(post.request.body).toEqual({
+        reason: 'Missed run after an outage',
+        confirmation: 'RUN LIVE JOB',
+      });
+      post.flush({ job: 'tick', run_key: 'manual:x', as_of: '2026-09-26', status: 'started' });
+      (await nextRequest(http, '/api/schedule')).flush(LIVE_SCHEDULE);
+      await settle();
+    });
+
+    it('sends nothing when the live ticket is closed', async () => {
+      confirmWithReason.mockResolvedValue(null);
       button('Run trading now…')!.click();
       await settle();
       expect(http.match('/api/schedule/tick/run-now')).toEqual([]);

@@ -648,10 +648,11 @@ async def test_status_change_previews_without_confirm(mcp, seeded, tool, target)
     assert preview["new_status"] == target
     assert (await call(mcp, "get_strategy", {"strategy_id": sid}))["status"] == "shadow"
 
-    # Applying goes through the governed service (BL-24): promote needs a
-    # passing go-live check, retire a reason; neither is available here.
+    # Applying goes through the governed service (BL-24): retire needs a
+    # reason; promote needs a fresh second factor (STRAT3), which a token
+    # never has, so the tool refuses and points at the web app.
     err = await call_error(mcp, tool, {"strategy_id": sid, "confirm": True})
-    assert "go-live" in err or "reason" in err
+    assert "step_up_required" in err or "reason" in err
     assert (await call(mcp, "get_strategy", {"strategy_id": sid}))["status"] == "shadow"
 
 
@@ -753,7 +754,8 @@ async def test_guarded_write_without_token_explains(test_client, seeded):
         ).is_error
         # ...but applying needs the token
         result = await c.call_tool(
-            "promote_strategy", {"strategy_id": seeded["shadow_id"], "confirm": True}
+            "retire_strategy",
+            {"strategy_id": seeded["shadow_id"], "reason": "no edge", "confirm": True},
         )
         assert result.is_error
         assert "STONKS_API_TOKEN" in result.content[0].text
