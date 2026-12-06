@@ -48,6 +48,7 @@ from stonks.app.portfolio import PortfolioService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.real_money import RealMoneyService
+from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screener import ScreenerService
 from stonks.app.signals import SignalService
@@ -244,6 +245,7 @@ class Services:
     tickets: TicketService
     execution: ExecutionService
     price_alerts: PriceAlertService
+    retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
     lab: LabService
@@ -353,6 +355,7 @@ class Services:
             tickets=TicketService(context),
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context),
+            retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
             lab=lab,

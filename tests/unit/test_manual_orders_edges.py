@@ -205,8 +205,11 @@ def test_change_needs_something_to_change(state, lake, tick, portfolio_id, owner
 
 
 def test_only_a_limit_order_changes_its_limit(state, lake, tick, portfolio_id, owner):
-    book, _, cid = working(state, lake, tick, portfolio_id, owner, order_type="market",
-                           limit_price=None)  # fmt: skip
+    class MarketOnly(WorkingBroker):
+        market_orders_only = True  # the band leaves its orders market
+
+    book, _, cid = working(state, lake, tick, portfolio_id, owner, broker=MarketOnly(),
+                           order_type="market", limit_price=None)  # fmt: skip
     with pytest.raises(ManualOrderRefused, match="only a limit order has a limit price"):
         change(state, lake, tick, book, cid, limit_price=90.0)
 
