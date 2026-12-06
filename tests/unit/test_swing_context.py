@@ -529,3 +529,23 @@ def test_context_tickers_lists_index_vix_and_sector_etfs():
     assert len(got) == 13
     assert "VIX.INDX" not in context_tickers("SPY.US", "")
     assert context_tickers("", "")[0] == "XLB.US"
+
+
+def test_breadth_ema_is_pandas_ewm_bit_for_bit():
+    """The breadth runs one EMA per name each day; done on all names at
+    once it must give pandas' ``ewm(span, adjust=False)`` last values
+    exactly, gaps, flat stretches and shorter series included."""
+    from stonks.strategies.examples._swing_context import _ema_last
+
+    rng = np.random.default_rng(3)
+    rows, n = 60, 250
+    x = 100 * np.exp(np.cumsum(rng.normal(0, 0.02, (rows, n)), axis=1))
+    x[rng.random((rows, n)) < 0.02] = np.nan
+    x[rng.random((rows, n)) < 0.02] = 100.0
+    lengths = rng.integers(1, n + 1, rows)
+    series = [x[r, n - lengths[r] :] for r in range(rows)]
+    got = _ema_last(series, 50)
+    for r, values in enumerate(series):
+        expected = pd.Series(values).ewm(span=50, adjust=False).mean().iloc[-1]
+        assert np.array_equal([got[r]], [expected], equal_nan=True), r
+    assert len(_ema_last([], 50)) == 0
