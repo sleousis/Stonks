@@ -11401,6 +11401,29 @@
             ],
             "title": "Server Time"
           },
+          "stalled_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stalled Since"
+          },
+          "stalled_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stalled Step"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -11565,6 +11588,31 @@
             ],
             "default": null,
             "title": "Server Time"
+          },
+          "stalled_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stalled Since"
+          },
+          "stalled_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stalled Step"
           },
           "status": {
             "enum": [
