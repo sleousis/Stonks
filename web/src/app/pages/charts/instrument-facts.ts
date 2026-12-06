@@ -41,6 +41,10 @@ export function webLink(url: string | null | undefined): string | null {
         <app-loading-state label="Loading the profile" [rows]="4" />
       } @else {
         @let o = info.value();
+        @let universes = o.universes ?? [];
+        @let screens = o.screens ?? [];
+        @let filings = o.filings ?? [];
+        @let news = o.news ?? [];
         @if (o.profile.name) {
           <p class="name">{{ o.profile.name }}</p>
         }
@@ -90,9 +94,9 @@ export function webLink(url: string | null | undefined): string | null {
         <div class="links">
           <div>
             <h3>Universes</h3>
-            @if (o.universes.length) {
+            @if (universes.length) {
               <ul>
-                @for (u of o.universes; track u.id) {
+                @for (u of universes; track u.id) {
                   <li><a [routerLink]="['/universes', u.id]">{{ u.name || u.id }}</a></li>
                 }
               </ul>
@@ -102,9 +106,9 @@ export function webLink(url: string | null | undefined): string | null {
           </div>
           <div>
             <h3>Your screens</h3>
-            @if (o.screens.length) {
+            @if (screens.length) {
               <ul>
-                @for (s of o.screens; track s.id) {
+                @for (s of screens; track s.id) {
                   <li>
                     <a routerLink="/screener">{{ s.name }}</a>
                     <span class="muted num-text"> since {{ date(s.since) }}</span>
@@ -116,13 +120,13 @@ export function webLink(url: string | null | undefined): string | null {
             }
           </div>
         </div>
-        @if (o.filings.length) {
+        @if (filings.length) {
           <h3>Recent filings</h3>
           <ul class="list">
-            @for (f of o.filings; track f.accepted_at + f.form) {
+            @for (f of filings; track f.accepted_at + f.form) {
               <li>
                 <span class="num-text">{{ date(f.accepted_at) }}</span>
-                {{ f.form }}: {{ f.item_names.join(', ') || f.items.join(', ') }}
+                {{ f.form }}: {{ filingWhat(f) }}
                 @if (link(f.url); as href) {
                   <a [href]="href" target="_blank" rel="noopener noreferrer"
                     >Open on SEC<span class="visually-hidden"> (opens in a new tab)</span></a
@@ -132,10 +136,10 @@ export function webLink(url: string | null | undefined): string | null {
             }
           </ul>
         }
-        @if (o.news.length) {
+        @if (news.length) {
           <h3>News</h3>
           <ul class="list">
-            @for (n of o.news; track n.published_at + n.title) {
+            @for (n of news; track n.published_at + n.title) {
               <li>
                 <span class="num-text">{{ date(n.published_at) }}</span>
                 @if (link(n.url); as href) {
@@ -239,6 +243,10 @@ export class InstrumentFacts {
 
   protected link(url: string | null | undefined): string | null {
     return webLink(url);
+  }
+
+  protected filingWhat(f: { item_names?: string[]; items?: string[] }): string {
+    return (f.item_names ?? []).join(', ') || (f.items ?? []).join(', ');
   }
 
   protected notFound(err: unknown): boolean {

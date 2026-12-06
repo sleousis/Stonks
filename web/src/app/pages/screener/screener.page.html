@@ -394,10 +394,11 @@
             the screen date: your first portfolio's currency unless the screen names another.
           </p>
         }
-        @if (r.fx_missing?.length) {
+        @let fxMissing = r.fx_missing ?? [];
+        @if (fxMissing.length) {
           <p class="callout" role="status">
-            No FX rate for {{ r.fx_missing.length }} ticker(s), so their money values are left out:
-            {{ r.fx_missing.slice(0, 10).join(', ') }}
+            No FX rate for {{ fxMissing.length }} ticker(s), so their money values are left out:
+            {{ fxMissing.slice(0, 10).join(', ') }}
           </p>
         }
       }
