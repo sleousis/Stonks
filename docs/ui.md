@@ -246,6 +246,13 @@ Template: `handle.progress()` (0..1, show as `<progress>` with a label),
 `handle.error()`. Offer Cancel via `JobsApiService.cancel()` where the API
 supports it (queued jobs, lab runs).
 
+The top bar's running-jobs indicator (`shell/running-jobs.ts`) lists every
+job the person may see that runs or waits, from one quiet poll in
+`RunningJobsService`. Its rows link to `/lab?job={id}` for lab jobs and
+`/ops/jobs?job={id}` for the rest: both pages follow or open the job named in
+`?job=`. A new job kind needs no change there; give it words in
+`jobKindLabel()` (`shared/progress-words.ts`).
+
 ### Tables
 
 ```ts

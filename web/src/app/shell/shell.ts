@@ -38,13 +38,15 @@ import { ShortcutHelp } from '../shared/ui/shortcut-help';
 import { ToastOutlet } from '../shared/ui/toast-outlet';
 import { AccountMenu } from './account-menu';
 import { BottomNav } from './bottom-nav';
+import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
 import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
 
 /**
  * App frame: an ink chrome bar across the top (the brand, the workspace
- * switcher, the workspace's page tabs, search, the bell and the account
+ * switcher, the workspace's page tabs, search, the running jobs (hidden
+ * while nothing runs), the bell and the account
  * menu, which holds the theme, F99), the session rail under it, and on
  * phones a bottom nav with a More sheet. Also hosts the confirm dialog, toasts, the command palette
  * (Ctrl+K) and the shortcut cheat sheet (?), forwards key presses to
@@ -74,6 +76,7 @@ import { WorkspaceTabs } from './workspace-tabs';
     // ops
     SessionStrip,
     NotificationBell,
+    RunningJobs,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
