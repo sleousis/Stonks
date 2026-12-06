@@ -438,7 +438,11 @@ def test_code_smoke_check_failures(studio, code_on, source, needle):
         studio.register_draft(draft.id)
 
 
-def test_user_code_is_never_imported_at_startup(settings, seeded, code_on, tmp_path):
+def test_user_code_runs_only_in_the_sandbox_and_never_at_startup(
+    settings, seeded, code_on, tmp_path
+):
+    """REQ-STRAT-CODE-3, -7: the module runs in the sandbox worker, where a
+    write outside its temp directory fails, and nothing loads at start."""
     marker = tmp_path / "imported.txt"
     source = f"open({str(marker)!r}, 'w').write('x')\n" + GOOD_CODE
     ctx = AppContext(settings)
@@ -447,20 +451,32 @@ def test_user_code_is_never_imported_at_startup(settings, seeded, code_on, tmp_p
     try:
         studio = studio_service(first)
         draft = studio.create_draft(DraftCreate(name="side", kind="code", source_code=source))
-        studio.validate_draft(draft.id, ValidateRequest())
-        assert marker.exists()
+        result = studio.validate_draft(draft.id, ValidateRequest())
+        assert not result.valid
+        assert any("PermissionError" in i.message for i in result.issues), result.issues
+        assert not marker.exists()
     finally:
         first.shutdown()
-    marker.unlink()
     for name in [m for m in sys.modules if m.startswith(USER_MODULE_PREFIX)]:
         del sys.modules[name]
     second = Services.create(AppContext(settings))
     second.start()
     try:
         studio_service(second).list_drafts(limit=10, offset=0)
-        assert not marker.exists()
+        assert not [m for m in sys.modules if m.startswith(f"{USER_MODULE_PREFIX}.")]
     finally:
         second.shutdown()
+
+
+def test_a_code_strategy_class_is_a_sandbox_proxy(svc, studio, code_on):
+    from stonks.sandbox.strategy import SandboxedStrategy
+
+    draft = studio.create_draft(DraftCreate(name="Up", kind="code", source_code=GOOD_CODE))
+    assert studio.validate_draft(draft.id, ValidateRequest()).valid
+    module = next(m for n, m in sys.modules.items() if n.startswith(f"{USER_MODULE_PREFIX}."))
+    cls = module.AlwaysUp
+    assert issubclass(cls, SandboxedStrategy)
+    assert "estimate_return" not in vars(module)  # no user code in the server
 
 
 def test_draft_names_are_validated():

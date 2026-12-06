@@ -112,7 +112,9 @@ POLICY: dict[Permission, Rule] = {
     Permission.STRATEGY_PROMOTE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.STRATEGY_GO_LIVE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.STRATEGY_TRIAL: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
-    Permission.CODE_STRATEGIES: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
+    # Code strategies run in the sandbox (REQ-STRAT-CODE-2, -7), so any
+    # trader may write one once the server turns them on.
+    Permission.CODE_STRATEGIES: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
     Permission.OPERATIONS_RUN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.BACKUP_RESTORE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.RISK_GLOBAL: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),

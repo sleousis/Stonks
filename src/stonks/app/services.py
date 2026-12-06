@@ -54,14 +54,14 @@ from stonks.app.signals import SignalService
 from stonks.app.status_board import StatusBoardService
 from stonks.app.strategies import StrategyService
 from stonks.app.stream_tokens import IssuedStreamToken, StreamTokenSigner
-from stonks.app.studio import RuleStrategySource, StudioService, user_strategies_dir
+from stonks.app.studio import RuleStrategySource, StudioService
 from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
 from stonks.app.ticks import TickService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
-from stonks.app.user_strategies import UserStrategyFinder, install, uninstall
+from stonks.app.user_strategies import UserStrategyFinder, install_for, uninstall
 from stonks.auth.passwords import PasswordPolicy
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -417,7 +417,7 @@ class Services:
             recover_interrupted_ticks(state)
         settings = self.context.settings
         if settings.api.allow_code_strategies and self._user_finder is None:
-            self._user_finder = install(user_strategies_dir(settings))
+            self._user_finder = install_for(settings)
 
     def shutdown(self, wait: bool = True) -> None:
         # the backfill stores its batch in flight first, through the lane

@@ -10,54 +10,51 @@ backtested and lab-run as background jobs, registered (landing in
 
 Code strategies — security model
 --------------------------------
-A code draft is **arbitrary Python executed inside the server process with
-the server's privileges** (files, network, credentials in the
-environment). There is no sandbox and no timeout: a smoke check cannot
-interrupt a runaway loop. The feature is therefore off unless
-``[api] allow_code_strategies = true``, which only makes sense for a
-single trusted user on a trusted machine. The guard rails are:
+A code draft is arbitrary Python, so it never runs in the server. It runs
+in a locked-down sandbox worker (:mod:`stonks.sandbox`, REQ-STRAT-CODE-7):
+a separate process with none of the server's secrets, no network, no new
+processes, no reads of the data, state or other people's code, writes only
+in its own temp directory, memory and CPU caps, and a time limit per call.
+Its data handle reaches only read methods of the lake the caller passes.
+The server talks to it through a proxy class and only accepts plain JSON
+back. Any trader may write one once ``[api] allow_code_strategies = true``
+(REQ-STRAT-CODE-2). The guard rails besides the sandbox:
 
 - While disabled, every operation on a code draft raises
   :class:`CodeStrategiesDisabledError` (HTTP 403) *before* any file is
-  written or imported; listing drafts shows code drafts without source.
+  written or loaded; listing drafts shows code drafts without source.
   Queued code jobs re-check the flag when they start.
 - Source is stored in the state DB and only written to disk when it must
   run, as ``<user_strategies_dir>/<draft id>_<sha256 prefix>.py``
   (content-addressed, so a registered strategy keeps pointing at the
   exact code it was registered with even if the draft is edited later).
-- The module is imported from that path only, via
-  ``importlib.util.spec_from_file_location``, under the
-  ``stonks_user_strategies.`` namespace; the directory is never put on
-  ``sys.path`` and nothing is imported at server start.
+- The module is loaded only in the sandbox, as ``stonks_user_strategies.<stem>``;
+  the server's ``sys.modules`` entry of that name holds the proxy class.
+  Nothing is loaded at server start.
 - A module must define exactly one :class:`BaseStrategy` subclass, whose
   ``parameter_spec`` defaults must validate and whose ``estimate_return``
   / ``decide`` must run on synthetic sample data, before it can be
   backtested, lab-run or registered.
 
 Registered code strategies have class paths under
-``stonks_user_strategies``; the directory is not importable, so a fresh
-process resolves them only through the ``sys.meta_path`` hook in
-:mod:`stonks.app.user_strategies`, which ``Services.start`` installs while
-code strategies are enabled. Otherwise the Ranker skips them with a
-warning.
+``stonks_user_strategies``; a fresh process resolves them only through the
+``sys.meta_path`` hook in :mod:`stonks.app.user_strategies`, which
+``Services.start`` installs while code strategies are enabled. Otherwise
+the Ranker skips them with a warning.
 """
 
 from __future__ import annotations
 
 import hashlib
-import importlib.util
-import inspect
 import json
 import math
 import re
-import sys
 import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from types import ModuleType
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -79,13 +76,13 @@ from stonks.app.ownership import check_owner, owner_filter
 from stonks.app.pagination import Page
 from stonks.app.serialize import to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
+from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
-from stonks.config import Settings
 from stonks.core.interval import Interval
 from stonks.core.params import validate_params
 from stonks.core.types import Order, Portfolio
 from stonks.logging import get_logger
-from stonks.strategies.base import BaseStrategy
+from stonks.sandbox import SandboxError
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
@@ -110,12 +107,6 @@ class CodeStrategiesDisabledError(AppError):
     """A code-draft operation while ``api.allow_code_strategies`` is off."""
 
     title = "Code strategies disabled"
-
-
-def user_strategies_dir(settings: Settings) -> Path:
-    """Where code drafts are written: ``user_strategies`` next to the
-    registry's artifacts directory (``data/user_strategies`` by default)."""
-    return Path(settings.registry.artifacts_dir).parent / "user_strategies"
 
 
 class RuleStrategySource:
@@ -534,7 +525,7 @@ class StudioService:
         if not self._ctx.settings.api.allow_code_strategies:
             raise CodeStrategiesDisabledError(
                 "code strategies are disabled; set [api] allow_code_strategies = true to "
-                "allow running user Python code (it runs with the server's privileges)"
+                "allow user Python code (it runs in a locked-down sandbox)"
             )
 
     def _row(self, state: Any, draft_id: str) -> Any:
@@ -706,22 +697,16 @@ class StudioService:
             raise ValidationError("refusing to import a module outside the user strategies dir")
         if not path.is_file():
             raise ValidationError(f"user strategy file {path.name} is missing")
-        module = sys.modules.get(module_name)
-        if module is None:
-            module = _exec_module(module_name, path)
-        classes = [
-            obj
-            for obj in vars(module).values()
-            if inspect.isclass(obj)
-            and issubclass(obj, BaseStrategy)
-            and obj.__module__ == module_name
-        ]
-        if len(classes) != 1:
-            names = ", ".join(c.__name__ for c in classes) or "none"
-            raise ValidationError(
-                f"a code strategy must define exactly one BaseStrategy subclass (found {names})"
+        settings = self._ctx.settings
+        try:
+            return load_user_strategy(
+                module_name,
+                path,
+                code_sandbox(settings),
+                fit_timeout=settings.sandbox.fit_timeout_seconds,
             )
-        return classes[0]
+        except SandboxError as exc:
+            raise ValidationError(str(exc)) from None
 
 
 @dataclass(frozen=True)
@@ -732,30 +717,6 @@ class _LoadedCode:
 
 
 # ---- helpers ----------------------------------------------------------------
-
-_exec_lock = threading.Lock()
-
-
-def _exec_module(module_name: str, path: Path) -> ModuleType:
-    with _exec_lock:
-        existing = sys.modules.get(module_name)
-        if existing is not None:
-            return existing
-        spec = importlib.util.spec_from_file_location(module_name, path)
-        if spec is None or spec.loader is None:
-            raise ValidationError(f"cannot load {path.name}")
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        try:
-            spec.loader.exec_module(module)
-        except BaseException as exc:
-            sys.modules.pop(module_name, None)
-            if isinstance(exc, KeyboardInterrupt | SystemExit):
-                raise ValidationError(f"{type(exc).__name__} raised while importing") from None
-            if isinstance(exc, Exception):
-                raise ValidationError(f"{type(exc).__name__}: {exc}") from None
-            raise
-        return module
 
 
 def _smoke_sample(factory: Callable[[], Any], bars: int = _SAMPLE_EVAL_BARS) -> SmokeCheck:

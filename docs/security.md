@@ -68,7 +68,7 @@ Every route that changes something names one permission. A test walks the route 
 | `lab.run` | trader, admin | lab | backtests, lab runs, signal IC, Studio rule drafts, cancel lab jobs |
 | `strategy.trial` | trader, admin | lab or admin | put your own Studio draft On trial (paper only) |
 | `strategy.promote` | admin | admin | promote, retire, shadow, Studio enable, disable, lab runs that register |
-| `strategy.code` | admin | admin | Studio code drafts |
+| `strategy.code` | trader, admin | lab or admin | Studio code drafts, once `[api] allow_code_strategies` is on. The code runs in the sandbox (see [Code strategies](#code-strategies)) |
 | `operations.run` | admin | admin | ticks, ingests, backups (take, list, verify), scheduled run-now, cancel those jobs |
 | `backups.restore` | admin | admin, step-up | staged restore of a backup (typed `RESTORE <id>`) |
 | `portfolio.totals` | admin | admin | totals across every trader |
@@ -245,6 +245,33 @@ Job errors, API errors and log lines are scrubbed of every configured secret: ea
 ## Audit
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
+
+## Code strategies
+
+A code strategy is Python a person wrote, so it never runs inside Stonks. It runs in a sandbox worker, one process per strategy, started by `stonks.sandbox` (REQ-STRAT-CODE-7). Any trader may write one once an admin sets `[api] allow_code_strategies = true`.
+
+```mermaid
+flowchart LR
+  S[Stonks server] -- "calls (pickle)" --> W[Sandbox worker]
+  W -- "results (JSON only)" --> S
+  W -- "data reads" --> S
+  S -- "get_* reads of the lake" --> W
+```
+
+What the worker cannot do:
+
+| Layer | What it stops |
+|---|---|
+| A separate process with a clean environment | Reading the server's memory, secrets (`STONKS_*`, broker keys, API keys) or the server's files by path |
+| Windows job object, or `RLIMIT_*` on Linux and macOS | More than `memory_mb` of memory, more than `cpu_seconds` of CPU, any child process (Linux: for a non-root user, which the Docker image is) |
+| A fresh network namespace (Linux, when allowed) | Any network at all |
+| An audit hook (PEP 578) | Sockets and DNS, starting processes, `ctypes`, the registry, `gc` object walks, raising the limits, reads outside Python and the code on its path, any read of the data, state, artifacts and user code directories, and any write outside its own temp directory |
+| A time limit per call (`call_timeout_seconds`, `fit_timeout_seconds`) | A runaway loop. The worker is stopped and the call fails; the server stays up |
+| The server checks every reply | Orders are rebuilt and validated, scores must be finite, a saved artifact may only name files in its own folder. Nothing from the worker is unpickled |
+
+Its `lake` is a read-only handle: only `get_*` reads and a few others (`members_as_of`, `fund_holdings`, ...) reach the lake the caller passed, so it sees the same point-in-time data as a built-in strategy. No SQL, no writes, no connection.
+
+`tests/integration/test_sandbox_escapes.py` tries each way out on Windows and Linux. What is left: an audit hook is not a hard boundary on its own, so a bug in CPython or a native library could still reach the OS; on Linux as root, or where user namespaces are off, the process and network limits rest on the audit hook. Run the Docker image (non-root) for the strongest setup. The limits are under `[sandbox]` in `config/default.toml`.
 
 ## Settings
 

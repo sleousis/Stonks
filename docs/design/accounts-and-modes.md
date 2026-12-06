@@ -356,7 +356,7 @@ flowchart TB
 - **Least privilege between processes.** Only the worker (scheduler, sync, tick, delivery) needs to open credentials. Option for step S3: the API seals with a public key and only the worker holds the private key, so an API compromise can't read stored credentials. Containers run as non-root, the data volume is the only writable mount.
 - **Secrets hygiene.** Existing redaction (`notify/store.py`) extends to tokens and credential fields; logs carry user ids, not emails.
 - **Privacy.** Users see only their own portfolios, connections and notifications. Admin support views are audited. `stonks users export <id>` and `delete` (credentials, connections, activities, push subscriptions; orders are kept anonymised only if the owner chooses, default delete).
-- **Code strategies** (Studio `allow_code_strategies`) are admin-only, because they run arbitrary Python in the worker.
+- **Code strategies** (Studio `allow_code_strategies`) are open to every trader, because each runs in a locked-down sandbox worker (docs/security.md#code-strategies, owner decision STRAT7).
 - **Dependencies** added and wrapped: `argon2-cffi`, `pyotp`, `cryptography`, `pywebpush`; aggregator SDK inside its adapter only.
 
 ## 11. Process model on one VM
