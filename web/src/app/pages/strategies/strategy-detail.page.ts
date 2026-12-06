@@ -624,7 +624,7 @@ export class StrategyDetailPage {
 
   protected async run(action: DetailAction): Promise<void> {
     const s = this.detail();
-    if (!s || this.busy() || !this.canPromote()) return;
+    if (!s || this.busy() || !this.canPromote() || action === 'review') return;
     const done =
       action === 'live' || action === 'override'
         ? await this.promote(s.id, action === 'override')

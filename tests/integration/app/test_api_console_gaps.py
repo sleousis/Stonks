@@ -109,6 +109,8 @@ def test_sweep_runs_as_a_job_with_typed_results(client):
         "grid_size": 1,
         "survival_tests": ["oos"],
         "cost_model": "zero",
+        "hypothesis": "These two strategies differ on this basket",  # REQ-LAB-RUN-12
+        "premortem": "Chop",
     }
     assert client.post("/api/lab/sweeps", json=body).status_code == 401
     resp = client.post("/api/lab/sweeps", json=body, headers=AUTH)
@@ -128,7 +130,13 @@ def test_sweep_runs_as_a_job_with_typed_results(client):
 
 
 def test_sweep_rejects_registration_and_unknown_strategies(client):
-    base = {"universe": ["UP.US"], "start": "2025-10-01", "end": "2026-04-01"}
+    base = {
+        "universe": ["UP.US"],
+        "start": "2025-10-01",
+        "end": "2026-04-01",
+        "hypothesis": "Momentum persists in this basket",
+        "premortem": "Chop",
+    }
     bad = client.post("/api/lab/sweeps", json={**base, "register_if_passes": True}, headers=AUTH)
     assert bad.status_code == 422
     unknown = client.post("/api/lab/sweeps", json={**base, "strategies": ["nope"]}, headers=AUTH)

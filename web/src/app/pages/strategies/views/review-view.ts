@@ -78,7 +78,9 @@ export class ReviewView {
   /** Approved: folded below the queue. */
   protected readonly approved = computed(() => this.rows().filter((r) => r.status === 'active'));
   /** Approved strategies past their periodic review open the group (REQ-STRAT-MON-4). */
-  protected readonly reviewsDue = computed(() => this.approved().filter((r) => r.review_due).length);
+  protected readonly reviewsDue = computed(
+    () => this.approved().filter((r) => r.review_due).length,
+  );
 
   protected readonly realMoney = isRealMoneyBroker;
   protected readonly brokerName = brokerName;

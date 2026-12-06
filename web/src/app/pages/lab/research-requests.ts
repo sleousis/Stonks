@@ -70,7 +70,8 @@ export function sweepErrors(f: SweepForm): FormErrors {
   if (f.budget === null || !Number.isInteger(f.budget) || f.budget < 1 || f.budget > 1000)
     e['budget'] = 'Between 1 and 1000.';
   if (f.hypothesis.trim().length < MIN_HYPOTHESIS_CHARS)
-    e['hypothesis'] = `Write at least ${MIN_HYPOTHESIS_CHARS} characters: what the sweep looks for and who pays.`;
+    e['hypothesis'] =
+      `Write at least ${MIN_HYPOTHESIS_CHARS} characters: what the sweep looks for and who pays.`;
   if (f.hypothesis.length > 4000) e['hypothesis'] = 'At most 4000 characters.';
   if (!f.premortem.trim()) e['premortem'] = 'Say how the strategies could fail.';
   if (f.premortem.length > 4000) e['premortem'] = 'At most 4000 characters.';

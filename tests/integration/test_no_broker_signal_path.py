@@ -309,6 +309,8 @@ def _strategies(client: TestClient, owner: dict) -> tuple[str, str]:
             "budget": 1,
             "survival_tests": ["oos"],
             "register_strategy": True,
+            "hypothesis": "Winners keep winning for months",  # REQ-LAB-RUN-12
+            "premortem": "Chop",
         },
     )
     code_id = lab["result"]["registered_strategy_id"]

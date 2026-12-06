@@ -71,6 +71,7 @@ def promoted(settings, seeded):
         budget=2,
         preset="promotion",
         register_strategy=True,
+        premortem="Chop",  # REQ-LAB-RUN-12
         walk_forward={"n_splits": 2, "max_workers": 1},
         test_options={
             "mcpt": {"n_permutations": 3, **SERIAL},

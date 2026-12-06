@@ -4129,7 +4129,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {
@@ -7628,7 +7628,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {
@@ -8394,7 +8394,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {
@@ -8981,7 +8981,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {

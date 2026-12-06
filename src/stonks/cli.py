@@ -2355,13 +2355,13 @@ def lab_sweep(
     benchmark: str | None = _BENCHMARK,
     csv_out: str | None = typer.Option(None, "--csv-out", help="write the summary as CSV"),
     json_out: str | None = typer.Option(None, "--json-out", help="write the summary as JSON"),
-    hypothesis: str = typer.Option(
-        ...,
+    hypothesis: str | None = typer.Option(
+        None,
         "--hypothesis",
         help="what the sweep looks for and who pays for it, at least 20 characters (P1)",
     ),
-    premortem: str = typer.Option(
-        ..., "--premortem", help="how the strategies are expected to fail (P1)"
+    premortem: str | None = typer.Option(
+        None, "--premortem", help="how the strategies are expected to fail (P1)"
     ),
     open_lockbox: str | None = typer.Option(
         None,

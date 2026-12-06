@@ -481,6 +481,8 @@ def test_lab_run_job(services):
         budget=2,
         survival_tests=["oos"],
         register_strategy=True,
+        hypothesis="Winners keep winning for months",  # REQ-LAB-RUN-12
+        premortem="Chop",
     )
     job = services.lab.submit_lab_run(req)
     done = services.jobs.wait(job.id, timeout=120)
