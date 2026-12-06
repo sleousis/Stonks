@@ -56,6 +56,7 @@ class ListSpec(BaseModel):
 
 class ListProvider(UniverseProvider):
     kind = "list"
+    resolves_member_keys = True
     spec_model = ListSpec
 
     def materialize(self, spec: ListSpec, ctx: RefreshContext) -> Materialized:

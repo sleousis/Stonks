@@ -6,6 +6,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { HomeStore } from './home-store';
 import { SetupCard } from './setup-card';
 
 const VIEW = {
@@ -26,14 +27,19 @@ describe('SetupCard', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting(), HomeStore],
     });
     http = TestBed.inject(HttpTestingController);
+  });
+
+  async function signIn(me = TRADER) {
     const session = TestBed.inject(SessionService);
     const loading = session.load();
-    (await nextRequest(http, '/api/auth/me')).flush(TRADER);
+    (await nextRequest(http, '/api/auth/me')).flush(me);
     await loading;
-  });
+  }
+
+  beforeEach(() => signIn());
 
   afterEach(() => http.verify());
 
@@ -96,6 +102,37 @@ describe('SetupCard', () => {
     await tick();
   });
 
+  it('folds to one line once the person has a portfolio and follows a strategy (flow 1)', async () => {
+    const top = TestBed.createComponent(SetupCard);
+    const line = TestBed.createComponent(SetupCard);
+    line.componentRef.setInput('place', 'line');
+    top.detectChanges();
+    line.detectChanges();
+    const steps = VIEW.steps.map((s) =>
+      s.id === 'portfolio' || s.id === 'follow' ? { ...s, state: 'done' } : s,
+    );
+    // One read for both places.
+    (await nextRequest(http, '/api/onboarding')).flush({ ...VIEW, steps });
+    await tick();
+    top.detectChanges();
+    line.detectChanges();
+    expect(top.nativeElement.querySelector('section')).toBeNull();
+    const link: HTMLAnchorElement = line.nativeElement.querySelector('a');
+    expect(link.textContent?.replace(/\s+/g, ' ').trim()).toBe('Get set up: 2 of 3 done');
+    expect(link.getAttribute('href')).toBe('/welcome');
+    expect(line.nativeElement.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('shows the full card at the top, and no line, while setup has just begun', async () => {
+    const line = TestBed.createComponent(SetupCard);
+    line.componentRef.setInput('place', 'line');
+    line.detectChanges();
+    (await nextRequest(http, '/api/onboarding')).flush(VIEW);
+    await tick();
+    line.detectChanges();
+    expect(line.nativeElement.textContent.trim()).toBe('');
+  });
+
   it('stays out of the way when the guide cannot load', async () => {
     const fixture = TestBed.createComponent(SetupCard);
     fixture.detectChanges();
@@ -106,5 +143,30 @@ describe('SetupCard', () => {
     await tick();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('section')).toBeNull();
+  });
+});
+
+describe('SetupCard for a viewer', () => {
+  it('shows no setup card and does not ask for the guide (flow 1)', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting(), HomeStore],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const session = TestBed.inject(SessionService);
+    const loading = session.load();
+    (await nextRequest(http, '/api/auth/me')).flush({
+      ...TRADER,
+      role: 'viewer',
+      scopes: ['read'],
+    });
+    await loading;
+    localStorage.removeItem(`stonks.setupShown.${TRADER.user_id}`);
+    const fixture = TestBed.createComponent(SetupCard);
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent.trim()).toBe('');
+    http.expectNone('/api/onboarding');
+    http.verify();
   });
 });

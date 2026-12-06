@@ -100,7 +100,8 @@ def test_a_trader_approves_a_suggested_order(browse, stack, viewport):
     )
     card = page.locator("app-suggested-orders article.ticket", has_text="e2e draft")
     expect(card).to_contain_text("AAA.US")
-    expect(card).to_contain_text("Suggested by")
+    # Flow 2: a draft the trader made in the console names them, not a suggester.
+    expect(card).to_contain_text("Added by you")
     expect(card).to_contain_text("Waiting for you")
     v.check_page("approvals-suggested")
 

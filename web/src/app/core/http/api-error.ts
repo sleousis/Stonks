@@ -71,17 +71,21 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
   if (status === 0) {
     return new ApiError(
       0,
-      'Network error',
+      'Cannot reach Stonks',
       'Cannot reach the Stonks server. Check your connection and try again. If it keeps failing, tell your admin.',
     );
   }
 
   const problem = isProblem(body) ? (body as ProblemDetails & Record<string, unknown>) : null;
-  const title = problem?.title ?? statusTitle(status);
   const fieldErrors = (problem?.errors ?? []).map(toFieldError);
-  let message = problem?.detail || (typeof body === 'string' && body.trim()) || title;
-
   const code = authCode(problem?.detail) ?? bodyCode(body);
+  // The title comes from the status, whatever the server sent (docs/design/ux-ease.md, Copy rules).
+  const title = statusTitle(status, code);
+  let message = plainMessage(
+    problem?.detail || (typeof body === 'string' && body.trim()) || problem?.title || '',
+    status,
+  );
+
   if (code && code in AUTH_CODE_MESSAGES) {
     return new ApiError(
       status,
@@ -95,10 +99,7 @@ export function toApiError(body: unknown, response?: unknown): ApiError {
   }
 
   if (fieldErrors.length) {
-    message = `${message}: ${fieldErrors.map((e) => `${e.field} ${e.message}`).join('; ')}`;
-  }
-  if (status === 401) {
-    message = `${message}. Sign in again.`;
+    message = fieldErrors.map(fieldSentence).join(' ');
   }
   return new ApiError(status, title, message, fieldErrors, code, null, problem ?? {});
 }
@@ -152,23 +153,110 @@ function toFieldError(raw: Record<string, unknown>): FieldError {
   };
 }
 
-function statusTitle(status: number): string {
+/** The toast title for a status: what happened, in the vocabulary's words (Copy rules). */
+function statusTitle(status: number, code: string | null): string {
   switch (status) {
     case 400:
-      return 'Bad request';
-    case 401:
-      return 'Not authorized';
-    case 403:
-      return 'Forbidden';
-    case 404:
-      return 'Not found';
-    case 409:
-      return 'Conflict';
     case 422:
-      return 'Invalid request';
+      return 'Check what you entered';
+    case 401:
+      return 'Sign in again';
+    case 403:
+      // Seen only when the code prompt was closed: the interceptor asks first.
+      return code === 'step_up_required'
+        ? 'This needs a code from your authenticator app'
+        : 'You do not have access to this';
+    case 404:
+      return 'This no longer exists';
+    case 409:
+      // Refused orders, promotions, auto mode and resumes: never "already done".
+      return 'This was not done';
+    case 429:
+      return 'Too many tries';
     case 503:
-      return 'Service unavailable';
+      return 'Stonks is busy. Try again in a minute';
     default:
-      return status >= 500 ? 'Server error' : `HTTP ${status}`;
+      return status >= 500 ? 'Something went wrong on the server. Try again' : 'This was not done';
   }
+}
+
+/** Server messages that are only an HTTP status name: they say nothing a person can act on. */
+const BARE_STATUS = new Set([
+  'bad request',
+  'unauthorized',
+  'not authorized',
+  'forbidden',
+  'not found',
+  'conflict',
+  'unprocessable entity',
+  'unprocessable content',
+  'invalid request',
+  'validation failed',
+  'too many requests',
+  'internal server error',
+  'server error',
+  'bad gateway',
+  'service unavailable',
+  'gateway timeout',
+]);
+
+/** What to do, for a status whose server message was only its name (or nothing). */
+function statusHint(status: number): string {
+  if (status === 400 || status === 422) return 'Check the form and try again.';
+  if (status === 401) return 'Your session ended.';
+  if (status === 403) return 'Ask an admin if you need it.';
+  if (status === 404) return 'It may have been removed. Reload the page to see what is there now.';
+  if (status === 503) return 'Nothing was changed.';
+  if (status >= 500) return 'Nothing was changed. If it keeps happening, tell your admin.';
+  return 'Nothing was changed. Reload the page and try again.';
+}
+
+/**
+ * Ids a person cannot use: `sub_...`, `pf_...`, `tk_...`, UUIDs and hex
+ * strings of 8 or more characters with a letter and a digit.
+ */
+const ID_PATTERN =
+  /\b(?:sub|pf|tk)_[A-Za-z0-9_-]+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8,}\b/gi;
+
+/** Drop ids from a message, and any bracket that held only ids and their labels. */
+export function stripIds(text: string): string {
+  return text
+    .replace(/\s*\(([^()]*)\)/g, (whole, inner: string) =>
+      new RegExp(ID_PATTERN.source, 'i').test(inner) ? '' : whole,
+    )
+    .replace(ID_PATTERN, '')
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/** The server's message without ids, or what to do when it was only a status name. */
+function plainMessage(raw: string, status: number): string {
+  const text = stripIds(raw);
+  const bare = text.toLowerCase().replace(/[.!]+$/, '');
+  return !text || BARE_STATUS.has(bare) ? statusHint(status) : text;
+}
+
+/** "start_date" and "tickers.0" read "Start date" and "Tickers". */
+export function fieldLabel(field: string): string {
+  const part = field
+    .split('.')
+    .filter((p) => p && !/^\d+$/.test(p))
+    .pop();
+  if (!part || part === 'request') return '';
+  const words = part
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** "Fill in Start date." or "Tickers: string should match pattern." */
+function fieldSentence(e: FieldError): string {
+  const label = fieldLabel(e.field);
+  const msg = stripIds(e.message).replace(/[.\s]+$/, '');
+  if (label && /^field required$/i.test(msg)) return `Fill in ${label}.`;
+  if (!label) return `${msg.charAt(0).toUpperCase()}${msg.slice(1)}.`;
+  return `${label}: ${msg.charAt(0).toLowerCase()}${msg.slice(1)}.`;
 }

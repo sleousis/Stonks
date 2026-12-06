@@ -18,7 +18,7 @@ import { autoRefresh } from '../../shared/auto-refresh';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { RejectSheet } from '../tickets/reject-sheet';
-import { TicketActions, ticketsWhat } from '../tickets/ticket-actions';
+import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from '../tickets/ticket-actions';
 import { HomeStore } from './home-store';
 
 /** Today lists this many tickets; the rest are on Approvals. */
@@ -33,12 +33,38 @@ export function waitingLine(tickets: number, suggested: number): string {
   return `${parts.join(' and ')} ${total === 1 ? 'waits' : 'wait'} for you.`;
 }
 
+/** A run as Today shows it: the whole run, and the rows that fit. */
+interface ShownRun {
+  run: TicketRun;
+  rows: TicketView[];
+}
+
 /**
- * Waiting for you (F1): the orders that wait for the trader's OK, at the top
- * of Today and only while something waits. Each ticket has Approve and Reject
- * one tap away (Approve asks for a fresh code, Reject for a reason), the
- * rest and the assistant's suggested orders are one link away on Approvals.
- * Real money is brass: a live ticket's amount and its Approve button.
+ * Every run Today lists, each with its head (portfolio, PAPER or LIVE,
+ * Approve all), and at most `limit` ticket rows across them, so no run, and
+ * no live run above all, hides below another. The rest of the rows are on
+ * Approvals; the run ticket states each run's count and amount.
+ */
+export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): ShownRun[] {
+  const out: ShownRun[] = [];
+  let left = limit;
+  for (const run of runs) {
+    const rows = run.tickets.slice(0, Math.max(0, left));
+    left -= rows.length;
+    out.push({ run, rows });
+  }
+  return out;
+}
+
+/**
+ * Waiting for you (F1, flow 2): the orders that wait for the trader's OK,
+ * first on Today and only while something waits. Each run of several orders
+ * has Approve all, which opens the same run ticket as Approvals (PAPER or
+ * LIVE, count, amount, send by) and then the code. Each ticket has Approve
+ * and Reject one tap away (Approve asks for a fresh code, Reject for a
+ * reason); the rest and the assistant's suggested orders are one link away
+ * on Approvals. Real money is brass: a live run's Approve all, a live
+ * ticket's amount and its Approve. Viewers see what waits, with no buttons.
  */
 @Component({
   selector: 'app-waiting-block',
@@ -54,42 +80,70 @@ export function waitingLine(tickets: number, suggested: number): string {
           <a class="text-link" routerLink="/orders/approvals">Open Approvals</a>
         </header>
         <p class="line">{{ line() }} Nothing goes to your broker until you approve it.</p>
-        @if (shown().length) {
-          <ul class="tickets">
-            @for (t of shown(); track t.id) {
-              <li class="ticket-row" [class.live]="isLive(t)">
-                <span class="order">
-                  <app-side-tag [side]="t.side" />
-                  <span class="num">{{ qty(t.quantity) }}</span>
-                  <strong class="ticker">{{ t.ticker }}</strong>
-                  <app-mode-stamp size="sm" [live]="isLive(t)" [stage]="stageOf(t)" />
-                </span>
-                <span class="about num" [class.brass]="isLive(t)">
-                  <span class="visually-hidden">About </span>{{ money(t) }}
-                </span>
-                <span class="actions">
-                  <button
-                    type="button"
-                    class="btn btn-compact"
-                    [disabled]="!canReject() || busy() === t.id"
-                    (click)="reject(t)"
-                  >
-                    Reject<span class="visually-hidden"> {{ what(t) }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-compact"
-                    [class.btn-live]="isLive(t)"
-                    [class.btn-primary]="!isLive(t)"
-                    [disabled]="!canApprove() || busy() === t.id"
-                    (click)="approve(t)"
-                  >
-                    Approve<span class="visually-hidden"> {{ what(t) }}</span>
-                  </button>
-                </span>
-              </li>
+        @for (r of runs(); track r.run.key) {
+          <div class="run" [class.live]="r.run.live">
+            <div class="run-head">
+              <span class="run-name">
+                <span class="name">{{ r.run.portfolioName }}</span>
+                <app-mode-stamp size="sm" [live]="r.run.live" [stage]="r.run.stage" />
+              </span>
+              @if (canApprove() && r.run.tickets.length > 1) {
+                <button
+                  type="button"
+                  class="btn btn-compact approve-all"
+                  [class.btn-live]="r.run.live"
+                  [class.btn-primary]="!r.run.live"
+                  [disabled]="!!busy()"
+                  (click)="approveAll(r.run)"
+                >
+                  Approve all {{ r.run.tickets.length
+                  }}<span class="visually-hidden"> orders in {{ r.run.portfolioName }}</span>
+                </button>
+              }
+            </div>
+            @if (r.rows.length) {
+              <ul class="tickets">
+                @for (t of r.rows; track t.id) {
+                  <li class="ticket-row" [class.live]="r.run.live">
+                    <span class="order">
+                      <app-side-tag [side]="t.side" />
+                      <span class="num">{{ qty(t.quantity) }}</span>
+                      <strong class="ticker">{{ t.ticker }}</strong>
+                    </span>
+                    <span class="about num" [class.brass]="r.run.live">
+                      <span class="visually-hidden">About </span>{{ money(t, r.run) }}
+                    </span>
+                    @if (canApprove() || canReject()) {
+                      <span class="actions">
+                        @if (canReject()) {
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="busy() === t.id || busy() === r.run.key"
+                            (click)="reject(t, r.run)"
+                          >
+                            Reject<span class="visually-hidden"> {{ what(t) }}</span>
+                          </button>
+                        }
+                        @if (canApprove()) {
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [class.btn-live]="r.run.live"
+                            [class.btn-primary]="!r.run.live && r.run.tickets.length === 1"
+                            [disabled]="busy() === t.id || busy() === r.run.key"
+                            (click)="approve(t)"
+                          >
+                            Approve<span class="visually-hidden"> {{ what(t) }}</span>
+                          </button>
+                        }
+                      </span>
+                    }
+                  </li>
+                }
+              </ul>
             }
-          </ul>
+          </div>
         }
         @if (more() > 0) {
           <a class="text-link more" routerLink="/orders/approvals"
@@ -127,6 +181,32 @@ export function waitingLine(tickets: number, suggested: number): string {
     .line {
       color: var(--ink-2);
       font-size: var(--text-sm);
+    }
+    .run {
+      display: grid;
+      min-width: 0;
+    }
+    /* A run: its portfolio and stamp, then Approve all on the right. */
+    .run-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2) var(--space-4);
+      min-height: var(--row-h);
+      padding-block: var(--space-2);
+      border-top: 1px solid var(--accent-line);
+    }
+    .run-name {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .run-name .name {
+      font-weight: var(--weight-semibold);
     }
     .tickets {
       display: grid;
@@ -168,6 +248,10 @@ export function waitingLine(tickets: number, suggested: number): string {
       .ticket-row {
         grid-template-columns: minmax(0, 1fr) auto;
       }
+      .approve-all {
+        flex: 1 1 100%;
+        min-height: var(--touch-min);
+      }
       .actions {
         grid-column: 1 / -1;
         display: grid;
@@ -178,6 +262,7 @@ export function waitingLine(tickets: number, suggested: number): string {
       }
     }
     @include bp.coarse {
+      .approve-all,
       .actions .btn {
         min-height: var(--touch-min);
       }
@@ -208,30 +293,37 @@ export class WaitingBlock {
     this.store.suggested.hasValue() ? (this.store.suggested.value() ?? 0) : 0,
   );
   protected readonly count = computed(() => this.waiting().length + this.suggestedCount());
-  protected readonly shown = computed(() => this.waiting().slice(0, WAITING_SHOWN));
-  protected readonly more = computed(() => this.count() - this.shown().length);
+  protected readonly runs = computed(() =>
+    shownRuns(ticketRuns(this.waiting(), this.portfolios.options())),
+  );
+  private readonly rowCount = computed(() => this.runs().reduce((n, r) => n + r.rows.length, 0));
+  protected readonly more = computed(() => this.count() - this.rowCount());
   protected readonly line = computed(() =>
     waitingLine(this.waiting().length, this.suggestedCount()),
   );
   protected readonly canApprove = computed(() => this.session.can('orders.approve'));
   protected readonly canReject = computed(() => this.session.can('portfolio.trade'));
+  /** A ticket id or a run key with a decision in flight. */
   protected readonly busy = signal<string | null>(null);
 
   protected readonly qty = (v: number) => formatNumber(v);
   protected readonly what = (t: TicketView) => ticketsWhat([t], t.portfolio_name);
-  protected money(t: TicketView): string {
-    const currency = this.portfolios.options().find((p) => p.id === t.portfolio_id)?.base_currency;
-    return formatMoney(t.notional, { currency });
+  protected money(t: TicketView, run: TicketRun): string {
+    return formatMoney(t.notional, { currency: run.currency });
   }
 
-  protected isLive(t: TicketView): boolean {
-    const book = this.portfolios.options().find((p) => p.id === t.portfolio_id);
-    // Unknown book: treat as real money, the safe way round.
-    return book ? book.trading === 'live' : true;
-  }
-
-  protected stageOf(t: TicketView): string | null {
-    return this.portfolios.options().find((p) => p.id === t.portfolio_id)?.live_stage ?? null;
+  /** The run ticket, one code, one call; the run leaves the block on the answer. */
+  protected async approveAll(run: TicketRun): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(run.key);
+    try {
+      const done = await this.actions.approveRun(run);
+      if (done === 'declined') return;
+      if (done) this.drop(done.map((t) => t.id));
+      this.decided();
+    } finally {
+      this.busy.set(null);
+    }
   }
 
   protected async approve(t: TicketView): Promise<void> {
@@ -239,16 +331,18 @@ export class WaitingBlock {
     this.busy.set(t.id);
     try {
       const done = await this.actions.approve([t], t.portfolio_name);
-      if (done !== 'declined') this.decided();
+      if (done === 'declined') return;
+      if (done) this.drop(done.map((x) => x.id));
+      this.decided();
     } finally {
       this.busy.set(null);
     }
   }
 
-  protected async reject(t: TicketView): Promise<void> {
+  protected async reject(t: TicketView, run: TicketRun): Promise<void> {
     const sheet = this.rejectSheet();
     if (!sheet || this.busy()) return;
-    const reason = await sheet.open(this.what(t), this.isLive(t));
+    const reason = await sheet.open(this.what(t), run.live);
     if (reason === null) return;
     this.busy.set(t.id);
     try {
@@ -257,6 +351,12 @@ export class WaitingBlock {
     } finally {
       this.busy.set(null);
     }
+  }
+
+  /** Take decided tickets off the block at once, before the next read. */
+  private drop(ids: readonly string[]): void {
+    const gone = new Set(ids);
+    this.store.tickets.update((list) => (list ?? []).filter((t) => !gone.has(t.id)));
   }
 
   /** Read again, and keep the nav badge in step. */

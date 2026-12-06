@@ -30,6 +30,7 @@ describe('HaltStateService', () => {
   const canRead = signal(true);
   const me = signal<MeView | null>(TRADER);
   const options = signal([book({ id: 'pf_default', name: 'Main book', is_default: true })]);
+  const current = signal<ReturnType<typeof options>[number] | null>(options()[0]);
 
   const halts = (x: { url: string }) => x.url.split('?')[0] === '/api/halts';
   /** Fire the poll interval once; only setInterval is faked, so requests still flow. */
@@ -44,7 +45,7 @@ describe('HaltStateService', () => {
         provideHttpClientTesting(),
         { provide: HALT_POLL_MS, useValue: 5 },
         { provide: SessionService, useValue: { canRead, me } },
-        { provide: PortfolioContextService, useValue: { options } },
+        { provide: PortfolioContextService, useValue: { options, current } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -115,6 +116,28 @@ describe('HaltStateService', () => {
     (await nextRequest(http, '/api/halts')).flush(page([KILL]));
     await tick();
     expect(state.kills().length).toBe(1);
+  });
+
+  it('turns red only for halts on the picked portfolio; others are a neutral count (ux-ease)', async () => {
+    const side = book({ id: 'pf_side', name: 'Side book' });
+    options.set([options()[0], side]);
+    current.set(options()[0]);
+    const other = { ...KILL, id: 7, portfolio_id: 'pf_side' } as HaltView;
+    (await nextRequest(http, '/api/halts')).flush(page([other]));
+    await tick();
+    expect(state.active().length).toBe(1);
+    expect(state.killOn()).toBe(false);
+    expect(state.kills()).toEqual([]);
+    expect(state.summary()).toBeNull();
+    expect(state.others().map((h) => h.id)).toEqual([7]);
+    expect(state.othersText()).toBe('1 other portfolio stopped');
+    // Pick the stopped portfolio: now it is this one's halt.
+    current.set(side);
+    expect(state.killOn()).toBe(true);
+    expect(state.summary()!.text).toContain('Portfolio Side book');
+    expect(state.othersText()).toBeNull();
+    options.set([options()[0]]);
+    current.set(options()[0]);
   });
 
   it('names the portfolio in the summary, never its id (UX-17)', async () => {

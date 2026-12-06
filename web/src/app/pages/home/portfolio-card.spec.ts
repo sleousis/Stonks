@@ -5,6 +5,8 @@ import { provideRouter } from '@angular/router';
 import type { PnlSeries, PortfolioView } from '../../api/models';
 import type { PortfolioRef } from '../../api/portfolios.service';
 import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
+import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import type { SubscriptionView } from '../../api/subscriptions.service';
@@ -206,6 +208,21 @@ describe('PortfolioCard', () => {
     expect(links[0].getAttribute('href')).toBe('/welcome?step=portfolio');
     expect(el.textContent).not.toMatch(/admin/i);
     http.expectNone('/api/portfolio');
+  });
+
+  it('offers a viewer no portfolio to open (flow 1)', async () => {
+    const session = TestBed.inject(SessionService);
+    const loading = session.load();
+    (await nextRequest(http, '/api/auth/me')).flush({
+      ...TRADER,
+      role: 'viewer',
+      scopes: ['read'],
+    });
+    await loading;
+    const el = await render([]);
+    expect(el.querySelectorAll('a')).toHaveLength(0);
+    expect(el.textContent).not.toContain('Open a paper portfolio');
+    expect(el.textContent).toContain('No portfolio');
   });
 
   it('lists cash, invested, open orders and the worst drop beside the figure', async () => {

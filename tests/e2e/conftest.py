@@ -209,9 +209,8 @@ class Visit:
             self.page.locator("app-bottom-nav button[data-open-nav]").click()
             sheet = self.page.locator("#more-sheet")
             expect(sheet).to_be_visible()
-            # Only the current workspace's group starts open: open the rest.
-            # Each click opens one group, so the closed list shrinks as we go:
-            # take the first closed one each time instead of a fixed snapshot.
+            # Every group shows open (docs/design/ux-ease.md, Navigation); this
+            # opens any folded group left, so older sheets still work.
             closed = sheet.locator("details:not([open]) > summary")
             for _ in range(closed.count()):
                 closed.first.click()

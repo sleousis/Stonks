@@ -14,6 +14,7 @@ import {
   dayChangePercent,
   sessionPhrase,
 } from '../../core/format/day-change';
+import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { baseCurrencyLine } from '../../shared/base-currency';
@@ -24,7 +25,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { NoBook } from '../../shared/ui/no-book';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
-import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type EquityPoint, EquityArea } from '../../shared/chart/equity-area';
 import { HomeStore } from './home-store';
 
@@ -76,6 +77,7 @@ export { splitMoney } from '../../core/format/format';
     FlapFigure,
     ModeStamp,
     NoBook,
+    EmptyState,
     LoadingState,
     ErrorState,
     Segmented,
@@ -102,9 +104,16 @@ export { splitMoney } from '../../core/format/format';
         } @else if (!store.portfolio.hasValue()) {
           <app-loading-state label="Loading your portfolio" [rows]="4" />
         } @else if (store.portfolio.value() === null) {
-          <app-no-book
-            message="You get signals from the strategies you follow. A paper portfolio lets them trade for you with pretend money."
-          />
+          @if (viewer()) {
+            <app-empty-state
+              title="No portfolio"
+              message="As a viewer you can read every page, but you do not hold a portfolio."
+            />
+          } @else {
+            <app-no-book
+              message="You get signals from the strategies you follow. A paper portfolio lets them trade for you with pretend money."
+            />
+          }
         } @else {
           <p class="headline-figure value" [class.brass]="live()">
             <app-flap-figure
@@ -359,6 +368,9 @@ export { splitMoney } from '../../core/format/format';
 })
 export class PortfolioCard {
   protected readonly store = inject(HomeStore);
+  /** Viewers see everything and change nothing: no portfolio to open (flow 1). */
+  private readonly session = inject(SessionService);
+  protected readonly viewer = computed(() => this.session.role() === 'viewer');
   private readonly portfolioCtx = inject(PortfolioContextService);
 
   constructor() {

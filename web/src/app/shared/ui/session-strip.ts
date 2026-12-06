@@ -161,6 +161,7 @@ function runTime(iso: string, now: number): string {
     <div aria-live="polite">
       @if (
         halt ||
+        othersText() ||
         next() ||
         noRun() ||
         stopped() ||
@@ -174,7 +175,12 @@ function runTime(iso: string, now: number): string {
             @if (portfolios.options().length) {
               <span class="pick"><app-portfolio-picker /></span>
             }
-            @if (day) {
+            @if (halt && narrow()) {
+              <!-- Below 640px the halt folds into the rail: this status line and Resume. -->
+              <p class="halt-line">
+                <strong>{{ halt.title }}</strong> <span>{{ haltShort() }}</span>
+              </p>
+            } @else if (day) {
               <p
                 class="rail-chip phase"
                 [attr.data-phase]="halt ? 'halted' : day.phase"
@@ -203,8 +209,11 @@ function runTime(iso: string, now: number): string {
             } @else {
               <span class="gap"></span>
             }
-            @if (stopped()) {
-              <!-- No scheduler alive: never a countdown the server cannot keep (F5). -->
+            @if (halt && narrow()) {
+              <!-- Folded halt: the next run waits on Today and Stop and resume. -->
+            } @else if (stopped()) {
+              <!-- No scheduler alive: never a countdown the server cannot keep (F5).
+                   Admins only: they can start it; Today tells everyone else (ux-ease). -->
               @if (isAdmin()) {
                 <a
                   class="rail-chip next stopped"
@@ -214,11 +223,6 @@ function runTime(iso: string, now: number): string {
                   <span class="stopped-mark" aria-hidden="true"></span>
                   <span class="job">Scheduler stopped: no run will fire</span>
                 </a>
-              } @else {
-                <p class="rail-chip next stopped" title="An admin needs to start the scheduler">
-                  <span class="stopped-mark" aria-hidden="true"></span>
-                  <span class="job">Scheduler stopped: no run will fire</span>
-                </p>
               }
             } @else if (next(); as n) {
               <a class="rail-chip next" [routerLink]="schedulePath()" [attr.title]="n.trigger">
@@ -242,7 +246,19 @@ function runTime(iso: string, now: number): string {
                 <span class="clock num">0h 00m</span>
               </span>
             }
-            @if (canKill()) {
+            @if (othersText(); as o) {
+              <!-- A halt on another portfolio: neutral, never red (ux-ease, Halt scope). -->
+              <a class="rail-chip others" [routerLink]="haltsPath()">
+                <span class="others-mark" aria-hidden="true"></span>{{ o }}
+              </a>
+            }
+            @if (halt && narrow()) {
+              <span class="rail-resume">
+                @defer (on immediate) {
+                  <app-strip-halt-actions />
+                }
+              </span>
+            } @else if (canKill()) {
               @if (!killOn()) {
                 <button
                   type="button"
@@ -258,7 +274,7 @@ function runTime(iso: string, now: number): string {
               }
             }
           </div>
-          @if (halt) {
+          @if (halt && !narrow()) {
             <div class="halt" role="region" aria-label="Trading halted">
               <svg
                 class="warn"
@@ -411,6 +427,49 @@ function runTime(iso: string, now: number): string {
       }
     }
 
+    /* Halts on other portfolios: a neutral chip, the rail stays calm. */
+    .others {
+      flex: none;
+      color: var(--chrome-ink);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .others:hover {
+      text-decoration: underline;
+    }
+    .others-mark {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border: 1.5px solid currentColor;
+      border-radius: 1px;
+    }
+    /* The folded halt on a narrow phone: one line, the title always shows. */
+    .halt-line {
+      order: 3;
+      flex: 1 1 100%;
+      min-width: 0;
+      min-height: var(--touch-min);
+      margin: 0;
+      overflow: hidden;
+      color: var(--on-halt);
+      font-size: var(--text-md);
+      line-height: var(--touch-min);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .halt-line strong {
+      margin-right: 0.35em;
+      font-weight: var(--weight-bold);
+    }
+    .rail-resume {
+      order: 2;
+      display: inline-flex;
+      flex: none;
+      margin-left: auto;
+      margin-bottom: var(--space-1);
+    }
+
     /* Stop trading: outlined red on the ink, a stop square. Brass ring for real money. */
     .stop {
       display: inline-flex;
@@ -557,6 +616,13 @@ function runTime(iso: string, now: number): string {
       .halt-actions > * {
         width: 100%;
       }
+      .others {
+        order: 5;
+        min-height: var(--touch-min);
+        padding: 0;
+        border: 0;
+        background: none;
+      }
     }
   `,
 })
@@ -573,6 +639,16 @@ export class SessionStrip {
 
   protected readonly halted = this.halts.summary;
   protected readonly killOn = this.halts.killOn;
+  /** "1 other portfolio stopped": halts that do not cover the picked portfolio. */
+  protected readonly othersText = this.halts.othersText;
+  /** The folded halt's line: who it covers, without the long sentence. */
+  protected readonly haltShort = computed(() => {
+    const text = this.halted()?.text ?? '';
+    const cut = text.indexOf('. ');
+    return cut < 0 ? text : text.slice(0, cut + 1);
+  });
+  /** Below 640px a halt folds into the rail: no separate banner (ux-ease, flow 1). */
+  protected readonly narrow = signal(false);
   /**
    * Traders and admins can stop trading; viewers never see the control. A
    * trader sees it once something trades for them (FR-06).
@@ -620,6 +696,9 @@ export class SessionStrip {
   /** Traders and admins can stop trading; admins also reach the Halts and Schedule pages. */
   protected readonly isAdmin = computed(() => this.session.isAdmin());
 
+  /** Admins see every halt; everyone else sees their own on Stop and resume. */
+  protected readonly haltsPath = computed(() => (this.isAdmin() ? '/ops/halts/all' : '/ops/halts'));
+
   /** Admins open the schedule; everyone else opens Today, where the next run leads the day (F11). */
   protected readonly schedulePath = computed(() => (this.isAdmin() ? '/ops/schedule' : '/'));
 
@@ -639,9 +718,14 @@ export class SessionStrip {
         });
       }
     });
+    const narrow = globalThis.matchMedia?.('(max-width: 639.98px)');
+    this.narrow.set(narrow?.matches ?? false);
+    const onNarrow = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
+    narrow?.addEventListener?.('change', onNarrow);
     const clock = setInterval(() => this.now.set(Date.now()), 1000);
     const poll = this.pollMs > 0 ? setInterval(() => void this.load(), this.pollMs) : null;
     inject(DestroyRef).onDestroy(() => {
+      narrow?.removeEventListener?.('change', onNarrow);
       clearInterval(clock);
       if (poll) clearInterval(poll);
     });

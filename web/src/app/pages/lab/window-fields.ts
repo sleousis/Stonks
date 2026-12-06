@@ -58,53 +58,55 @@ export function barUnit(code: string): string {
         (unresolvedChange)="unresolved.emit($event)"
       />
     }
-    <div class="row" [class.two]="!showInterval()">
-      <div class="field">
-        <label [for]="p + '-start'">Start</label>
-        <input
-          class="input num"
-          type="date"
-          [id]="p + '-start'"
-          [value]="value().start"
-          [attr.aria-invalid]="!!errors()['start']"
-          (input)="patch.emit({ start: $any($event.target).value })"
-        />
-        @if (errors()['start']; as e) {
-          <span class="error">{{ e }}</span>
-        }
-      </div>
-      <div class="field">
-        <label [for]="p + '-end'">End</label>
-        <input
-          class="input num"
-          type="date"
-          [id]="p + '-end'"
-          [value]="value().end"
-          [attr.aria-invalid]="!!errors()['end']"
-          [attr.aria-describedby]="errors()['end'] ? p + '-end-error' : null"
-          (input)="patch.emit({ end: $any($event.target).value })"
-        />
-        @if (errors()['end']; as e) {
-          <span class="error" [id]="p + '-end-error'">{{ e }}</span>
-        }
-      </div>
-      @if (showInterval()) {
+    @if (showWindow()) {
+      <div class="row" [class.two]="!showInterval()">
         <div class="field">
-          <label [for]="p + '-interval'">Price bars</label>
-          <select
-            class="input"
-            [id]="p + '-interval'"
-            (change)="patch.emit({ interval: $any($event.target).value })"
-          >
-            @for (i of intervalOptions(); track i.code) {
-              <option [value]="i.code" [selected]="i.code === value().interval">
-                {{ words(i.code) }}
-              </option>
-            }
-          </select>
+          <label [for]="p + '-start'">Start</label>
+          <input
+            class="input num"
+            type="date"
+            [id]="p + '-start'"
+            [value]="value().start"
+            [attr.aria-invalid]="!!errors()['start']"
+            (input)="patch.emit({ start: $any($event.target).value })"
+          />
+          @if (errors()['start']; as e) {
+            <span class="error">{{ e }}</span>
+          }
         </div>
-      }
-    </div>
+        <div class="field">
+          <label [for]="p + '-end'">End</label>
+          <input
+            class="input num"
+            type="date"
+            [id]="p + '-end'"
+            [value]="value().end"
+            [attr.aria-invalid]="!!errors()['end']"
+            [attr.aria-describedby]="errors()['end'] ? p + '-end-error' : null"
+            (input)="patch.emit({ end: $any($event.target).value })"
+          />
+          @if (errors()['end']; as e) {
+            <span class="error" [id]="p + '-end-error'">{{ e }}</span>
+          }
+        </div>
+        @if (showInterval()) {
+          <div class="field">
+            <label [for]="p + '-interval'">Price bars</label>
+            <select
+              class="input"
+              [id]="p + '-interval'"
+              (change)="patch.emit({ interval: $any($event.target).value })"
+            >
+              @for (i of intervalOptions(); track i.code) {
+                <option [value]="i.code" [selected]="i.code === value().interval">
+                  {{ words(i.code) }}
+                </option>
+              }
+            </select>
+          </div>
+        }
+      </div>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -153,6 +155,8 @@ export class WindowFields {
   readonly showTickers = input(true);
   /** Off in the simple test, which always uses daily bars. */
   readonly showInterval = input(true);
+  /** Off in the simple test, which states its window in words instead. */
+  readonly showWindow = input(true);
   /** Offer only the common bar sizes (Sweep, Signal check). */
   readonly commonIntervals = input(false);
   /** The tickers field's label: "Tickers to test" on every lab form. */

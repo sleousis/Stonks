@@ -116,12 +116,26 @@
         }
       </ul>
     } @else {
-      <p class="suite-list">
+      <div class="suite-list">
         <span class="muted">Runs:</span>
         @for (t of suiteTests(); track t.id) {
-          <span class="chip" [title]="t.hint">{{ t.label }}</span>
+          <!-- A tap shows what the test guards against, in place (no hover-only title). -->
+          <button
+            type="button"
+            class="chip"
+            [attr.aria-expanded]="openHint() === t.id"
+            aria-controls="lr-chip-hint"
+            (click)="toggleHint(t.id)"
+          >
+            <span class="chip-face">{{ t.label }}</span>
+          </button>
         }
-      </p>
+      </div>
+      @if (openHintText(); as h) {
+        <p class="chip-hint hint" id="lr-chip-hint">
+          <strong>{{ h.label }}.</strong> {{ h.hint }}
+        </p>
+      }
     }
     @if (errors()['tests']; as e) {
       <span class="error" id="lr-tests-error">{{ e }}</span>
@@ -172,7 +186,7 @@
     </label>
     <span class="check-hint" id="lr-register-hint">
       @if (form().register && !form().registerIfPasses) {
-        Set under Advanced to put it on trial whatever the verdict.
+        Set under Search settings and pass rules to put it on trial whatever the verdict.
       } @else {
         On trial, Stonks tests the fitted strategy on paper at every trading run, with no real
         orders. Turning this on picks the Full suite. You can change it.
@@ -187,7 +201,7 @@
   >
     <summary>
       <span class="disclosure-chev" aria-hidden="true"></span>
-      Advanced
+      Search settings and pass rules
       @if (optionsFilled()) {
         <span class="legend-note">{{ optionsFilled() }} test options changed</span>
       }
@@ -596,7 +610,7 @@
             <span class="muted">Blank fields use the test's defaults.</span>
           </p>
           <div class="field">
-            <label for="lr-mcpt-n">Shuffles</label>
+            <label for="lr-mcpt-n">Number of reshuffles</label>
             <input
               id="lr-mcpt-n"
               class="input num"
@@ -615,7 +629,7 @@
             }
           </div>
           <div class="field">
-            <label for="lr-mcpt-p">Max p-value</label>
+            <label for="lr-mcpt-p">Chance it is luck, at most</label>
             <input
               id="lr-mcpt-p"
               class="input num"
@@ -669,7 +683,7 @@
               <option value="no" [selected]="form().mcptRetune === 'no'">Never</option>
             </select>
             <span class="hint" id="lr-mcpt-retune-hint">
-              Stricter, but costs (shuffles + 1) × settings backtests.
+              Stricter, but costs (reshuffles + 1) × settings backtests.
             </span>
           </div>
         </div>
@@ -679,7 +693,7 @@
         <h3 id="lr-opts-title" class="adv-title">Test pass rules</h3>
         @if (testCatalog.error(); as err) {
           <app-error-state
-            title="Could not load the test options"
+            [title]="'Could not load the test options'"
             [error]="err"
             (retry)="testCatalog.reload()"
           />
@@ -718,7 +732,7 @@
                         (change)="setOption(t.id, f.key, $any($event.target).value)"
                       >
                         <option value="" [selected]="optionValue(t.id, f.key) === ''">
-                          Default ({{ f.defaultText }})
+                          Default: {{ lowerFirst(f.defaultText) }}
                         </option>
                         @for (c of f.choices; track c.value) {
                           <option

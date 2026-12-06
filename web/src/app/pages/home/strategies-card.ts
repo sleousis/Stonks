@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import type { SubscriptionView } from '../../api/subscriptions.service';
 import { formatPercent, toneClass } from '../../core/format/format';
+import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FollowControl } from '../../shared/follow/follow-control';
 import { isGatedMode, lockedModesLine } from '../../shared/follow/follow-rules';
@@ -62,7 +63,9 @@ interface Row {
             <span class="count num">{{ rows().length }}</span>
           }
         </h2>
-        <a routerLink="/strategies" class="text-link">Follow a strategy</a>
+        @if (!viewer()) {
+          <a routerLink="/strategies" class="text-link">Follow a strategy</a>
+        }
       </header>
       @if (store.subs.error(); as err) {
         <div class="section-body">
@@ -75,6 +78,15 @@ interface Row {
       } @else if (!store.subs.hasValue()) {
         <div class="section-body">
           <app-loading-state label="Loading your strategies" [rows]="3" />
+        </div>
+      } @else if (rows().length === 0 && viewer()) {
+        <div class="section-body">
+          <app-empty-state
+            title="No strategies followed"
+            message="As a viewer you can read every strategy, but you do not follow one."
+          >
+            <a routerLink="/strategies" class="btn">See strategies</a>
+          </app-empty-state>
         </div>
       } @else if (rows().length === 0) {
         <div class="section-body">
@@ -276,6 +288,9 @@ interface Row {
 export class StrategiesCard {
   protected readonly store = inject(HomeStore);
   private readonly portfolios = inject(PortfolioContextService);
+  private readonly session = inject(SessionService);
+  /** Viewers see everything and change nothing: nothing to follow (flow 1). */
+  protected readonly viewer = computed(() => this.session.role() === 'viewer');
   /** The follow whose editor is open, by id. */
   protected readonly editing = signal<string | null>(null);
   protected readonly editingRow = computed(

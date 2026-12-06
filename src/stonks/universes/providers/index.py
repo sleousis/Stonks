@@ -47,6 +47,7 @@ class IndexSpec(BaseModel):
 
 class IndexProvider(UniverseProvider):
     kind = "index"
+    resolves_member_keys = True
     spec_model = IndexSpec
 
     def materialize(self, spec: IndexSpec, ctx: RefreshContext) -> Materialized:

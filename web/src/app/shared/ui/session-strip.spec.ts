@@ -149,8 +149,16 @@ describe('SessionStrip', () => {
     select: vi.fn(),
   };
   const names = computed(() => new Map(options().map((p) => [p.id, p.name] as const)));
+  /** Halts on portfolios other than the picked one (the service decides; tested there). */
+  const others = signal<HaltView[]>([]);
   const halts = {
     active,
+    covering: computed(() => active().filter((h) => h.active)),
+    others,
+    othersText: computed(() => {
+      const n = others().length;
+      return n ? `${n} other ${n === 1 ? 'portfolio' : 'portfolios'} stopped` : null;
+    }),
     kills: computed(() => active().filter((h) => h.kind === 'kill' && h.active)),
     killOn: computed(() => active().some((h) => h.kind === 'kill' && h.active)),
     scopeText: computed(() => (h: HaltScope) => haltScopeText(h, names(), me()?.user_id)),
@@ -205,6 +213,7 @@ describe('SessionStrip', () => {
     activeFormat.set({ locale: 'en-US', timeZone: 'UTC', dateStyle: 'iso' });
     overview = vi.fn().mockResolvedValue(schedule());
     active.set([]);
+    others.set([]);
     hideStop.set(false);
     options.set([]);
     me.set(TRADER);
@@ -239,15 +248,14 @@ describe('SessionStrip', () => {
     expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('calm');
   });
 
-  it('shows an orange "Scheduler stopped" chip instead of a countdown when no scheduler is alive (F5)', async () => {
+  it('shows a trader no countdown and no scheduler chip when no scheduler is alive (F5, ux-ease)', async () => {
     overview.mockResolvedValue({ ...schedule(), running: false });
     const el = await renderEl();
     expect(el.querySelector('a.next:not(.stopped)')).toBeNull();
     expect(el.querySelector('.clock')).toBeNull();
-    const chip = el.querySelector('.next.stopped')!;
-    expect(chip.textContent).toContain('Scheduler stopped: no run will fire');
-    // A trader cannot open the schedule: plain text, no link.
-    expect(chip.tagName).toBe('P');
+    // Admins only: Today's next-run sentence tells a trader the run waits for an admin.
+    expect(el.querySelector('.next.stopped')).toBeNull();
+    expect(el.textContent).not.toContain('Scheduler stopped');
     expect(el.textContent).not.toContain('No trading run scheduled');
   });
 
@@ -387,6 +395,67 @@ describe('SessionStrip', () => {
     expect(sheet.textContent).toContain('Portfolio Main book');
     // Paper resumes in one tap: no typed words (PO-07).
     expect(sheet.textContent).not.toContain('RESUME TRADING');
+  });
+
+  it('keeps the rail calm for a halt on another portfolio, with one neutral chip (ux-ease)', async () => {
+    options.set([book({ id: 'pf_main', name: 'Main book', is_default: true })]);
+    others.set([
+      {
+        id: 9,
+        kind: 'kill',
+        scope: 'portfolio',
+        portfolio_id: 'pf_side',
+        active: true,
+      } as HaltView,
+    ]);
+    const el = await renderEl();
+    const strip = el.querySelector('.strip')!;
+    expect(strip.getAttribute('data-tone')).toBe('calm');
+    expect(el.querySelector('.halt')).toBeNull();
+    const chip = el.querySelector<HTMLAnchorElement>('a.others')!;
+    expect(chip.textContent!.trim()).toBe('1 other portfolio stopped');
+    expect(chip.getAttribute('href')).toBe('/ops/halts');
+    // Stop trading stays on the rail: the picked portfolio still trades.
+    expect(el.querySelector('button.stop')).not.toBeNull();
+  });
+
+  it('sends an admin from the other-portfolio chip to every halt', async () => {
+    me.set(ADMIN);
+    others.set([
+      { id: 9, kind: 'kill', scope: 'portfolio', portfolio_id: 'pf_a', active: true } as HaltView,
+      { id: 10, kind: 'kill', scope: 'portfolio', portfolio_id: 'pf_b', active: true } as HaltView,
+    ]);
+    const chip = (await renderEl()).querySelector<HTMLAnchorElement>('a.others')!;
+    expect(chip.textContent!.trim()).toBe('2 other portfolios stopped');
+    expect(chip.getAttribute('href')).toBe('/ops/halts/all');
+  });
+
+  describe('below 640px (ux-ease, flow 1)', () => {
+    const original = globalThis.matchMedia;
+    beforeEach(() => {
+      globalThis.matchMedia = ((query: string) => ({
+        matches: query.includes('max-width: 639'),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })) as unknown as typeof globalThis.matchMedia;
+    });
+    afterEach(() => {
+      globalThis.matchMedia = original;
+    });
+
+    it('folds a halt into the rail: a status line and Resume, no separate banner', async () => {
+      me.set(ADMIN);
+      active.set([{ id: 1, kind: 'kill', scope: 'global', halt: 'all', active: true } as HaltView]);
+      const el = await renderEl();
+      expect(el.querySelector('.strip')!.getAttribute('data-tone')).toBe('kill');
+      expect(el.querySelector('.halt')).toBeNull();
+      const line = el.querySelector('.halt-line')!;
+      expect(line.textContent).toContain('Trading stopped.');
+      expect(line.textContent).toContain('Every portfolio');
+      // Resume sits where Stop sits, on the first line.
+      expect(el.querySelector('.rail button.resume')!.textContent!.trim()).toBe('Resume');
+    });
   });
 
   it('names the portfolio in the banner, never its id (UX-17)', async () => {

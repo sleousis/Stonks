@@ -15,7 +15,7 @@ import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { answerDialog, confirmButton, dialogForm } from '../../../testing/status-dialog';
 import { provideFakeTax } from '../../../testing/fake-tax';
-import { SuggestedOrders, draftSource, draftStatus } from './suggested-orders';
+import { SuggestedOrders, draftSource, draftSourceLine, draftStatus } from './suggested-orders';
 
 function draft(over: Partial<OrderDraftView> = {}): OrderDraftView {
   return {
@@ -114,6 +114,14 @@ describe('SuggestedOrders', () => {
     expect(ticket.textContent).toContain('Suggested by the assistant');
     expect(ticket.textContent).toContain('PAPER');
     expect(ticket.classList).not.toContain('live');
+  });
+
+  it('names an order you added yourself as yours, not as suggested (flow 2)', async () => {
+    setup();
+    const el = await render([draft({ source: 'console' })]);
+    const source = el.querySelector('article.ticket .source')!;
+    expect(source.textContent?.trim()).toBe('Added by you');
+    expect(source.textContent).not.toContain('Suggested');
   });
 
   it('approves with a fresh code and the ticket, then asks for a new read', async () => {
@@ -256,5 +264,8 @@ describe('suggested order words', () => {
   it('names statuses and sources', () => {
     expect(draftStatus('pending').label).toBe('Waiting for you');
     expect(draftSource('mcp')).toBe('an agent tool');
+    expect(draftSourceLine('assistant')).toBe('Suggested by the assistant');
+    expect(draftSourceLine('mcp')).toBe('Suggested by an agent tool');
+    expect(draftSourceLine('console')).toBe('Added by you');
   });
 });

@@ -68,3 +68,43 @@ export function haltSummary(
   const title = halts.length === 1 ? 'Trading halted.' : `${halts.length} halts active.`;
   return { tone: 'halt', title, text: `${scopes}: ${kinds}. ${what} until it is cleared.` };
 }
+
+/** What decides whether a halt covers the portfolio picked in the rail. */
+export interface HaltCoverContext {
+  /** The portfolio picked in the rail (or the default one), or null. */
+  picked: { id: string } | null;
+  /** The ids of the signed-in person's portfolios. */
+  mine: ReadonlySet<string>;
+  meId: string | null;
+  /** False until the portfolio list has loaded: then every halt covers, so no stop hides. */
+  known: boolean;
+}
+
+/**
+ * Does `h` cover the picked portfolio (docs/design/ux-ease.md, Halt scope)?
+ * A global halt, a halt on its owner's portfolios (the picked one is always
+ * the signed-in person's) or a halt on that portfolio does. With nothing
+ * picked, a halt on any of the person's portfolios does.
+ */
+export function haltCovers(h: HaltScope, ctx: HaltCoverContext): boolean {
+  if (!ctx.known || h.scope === 'global') return true;
+  if (h.scope === 'user') return !h.user_id || h.user_id === ctx.meId;
+  if (!h.portfolio_id) return true;
+  return ctx.picked ? h.portfolio_id === ctx.picked.id : ctx.mine.has(h.portfolio_id);
+}
+
+/**
+ * The neutral chip for active halts that do not cover the picked portfolio:
+ * "1 other portfolio stopped", "2 other portfolios stopped". Each portfolio
+ * (or each other trader) counts once. Null when there are none.
+ */
+export function otherHaltsText(others: readonly HaltView[]): string | null {
+  const targets = new Set(
+    others
+      .filter((h) => h.active)
+      .map((h) => (h.scope === 'user' ? `u:${h.user_id}` : `p:${h.portfolio_id}`)),
+  );
+  const n = targets.size;
+  if (!n) return null;
+  return `${n} other ${n === 1 ? 'portfolio' : 'portfolios'} stopped`;
+}

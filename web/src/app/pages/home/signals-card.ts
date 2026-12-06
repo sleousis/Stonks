@@ -41,7 +41,8 @@ import { HomeStore } from './home-store';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FEED_LIMIT = 100;
-const TICKS_LIMIT = 10;
+/** The trading runs the tape reads (Today's store reads as many). */
+export const TICKS_LIMIT = 10;
 /** Today shows the latest signals only; the rest are in Notifications. */
 export const SIGNALS_SHOWN = 8;
 
@@ -511,9 +512,12 @@ export class SignalsCard {
   private readonly store = inject(HomeStore, { optional: true });
 
   protected readonly feed = resource({ loader: () => this.api.feed({ limit: FEED_LIMIT }) });
-  /** Runs are the second half of the story; if they fail, signals still show. */
-  protected readonly ticks = resource({
-    params: () => ({ done: this.ticksApi.finished() }),
+  /**
+   * Runs are the second half of the story; if they fail, signals still show.
+   * On Today the store reads them once for the tape and the standfirst.
+   */
+  private readonly ownTicks = resource({
+    params: () => (this.store ? undefined : { done: this.ticksApi.finished() }),
     loader: async () => {
       try {
         return (await this.ticksApi.list({ limit: TICKS_LIMIT })).items;
@@ -534,8 +538,10 @@ export class SignalsCard {
     },
   });
 
+  protected readonly ticks = this.store?.runs ?? this.ownTicks;
+
   constructor() {
-    this.store?.need('fills', 'waiting');
+    this.store?.need('fills', 'waiting', 'runs');
     // The countdown shows seconds only in its last hour, so the clock ticks
     // every second then and on the next minute before that: no needless redraws.
     let clock: ReturnType<typeof setTimeout> | undefined;

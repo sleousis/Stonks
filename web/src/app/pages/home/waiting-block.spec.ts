@@ -50,16 +50,24 @@ describe('WaitingBlock', () => {
   let fixture: ComponentFixture<WaitingBlock>;
   let http: HttpTestingController;
   let approve: ReturnType<typeof vi.fn>;
+  let approveRun: ReturnType<typeof vi.fn>;
+  let can: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     approve = vi.fn(async () => []);
+    approveRun = vi.fn(async (run: { tickets: TicketView[] }) =>
+      run.tickets.map((t) => ({ ...t, status: 'approved' })),
+    );
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         ...provideApi(),
         provideHttpClientTesting(),
         HomeStore,
-        { provide: TicketActions, useValue: { approve, reject: vi.fn(async () => null) } },
+        {
+          provide: TicketActions,
+          useValue: { approve, approveRun, reject: vi.fn(async () => null) },
+        },
         { provide: TicketCountService, useValue: { refresh: vi.fn(async () => undefined) } },
         {
           provide: PortfolioContextService,
@@ -75,7 +83,7 @@ describe('WaitingBlock', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
-    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
+    can = vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
   });
 
   afterEach(() => http.verify());
@@ -109,8 +117,9 @@ describe('WaitingBlock', () => {
     );
     expect(el.querySelector('.head a')?.getAttribute('href')).toBe('/orders/approvals');
     const [paper, live] = [...el.querySelectorAll('.ticket-row')];
-    // Real money is brass: its amount and its Approve, with the LIVE stamp.
-    expect(live.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+    // Real money is brass: its amount and its Approve, with the LIVE stamp on its run.
+    const liveRun = [...el.querySelectorAll('.run')][1];
+    expect(liveRun.querySelector('.run-head app-mode-stamp')?.textContent).toContain('LIVE');
     expect(live.querySelector('.about')?.classList).toContain('brass');
     expect(live.querySelector('.btn-live')?.textContent).toContain('Approve');
     expect(paper.querySelector('.btn-live')).toBeNull();
@@ -130,6 +139,71 @@ describe('WaitingBlock', () => {
     );
     expect(el.querySelectorAll('.ticket-row')).toHaveLength(3);
     expect(el.querySelector('.more')?.textContent).toContain('See all 5 on Approvals');
+  });
+
+  it('offers Approve all for a run of several orders, through the run ticket (flow 2)', async () => {
+    const run = [
+      ticket(),
+      ticket({ id: 'tk2', ticker: 'BBB.US' }),
+      ticket({ id: 'tk3', ticker: 'CCC.US' }),
+    ];
+    const el = await render(run);
+    const head = el.querySelector('.run-head')!;
+    expect(head.textContent).toContain('Practice');
+    expect(head.querySelector('app-mode-stamp')?.textContent).toContain('PAPER');
+    const all = head.querySelector<HTMLButtonElement>('button')!;
+    expect(all.textContent?.replace(/\s+/g, ' ').trim()).toBe('Approve all 3 orders in Practice');
+    expect(all.classList).toContain('btn-primary');
+    expect(all.classList).not.toContain('btn-live');
+    // One primary per run: the rows' own Approve are plain beside Approve all.
+    expect(el.querySelectorAll('.ticket-row .btn-primary')).toHaveLength(0);
+
+    all.click();
+    await tick();
+    expect(approveRun).toHaveBeenCalledWith(
+      expect.objectContaining({ portfolioName: 'Practice', live: false, tickets: run }),
+    );
+    // The run leaves the block at once, then the block reads again.
+    fixture.detectChanges();
+    expect(el.querySelector('section')).toBeNull();
+    (await nextRequest(http, '/api/tickets')).flush(page([]));
+    (await nextRequest(http, '/api/orders/drafts')).flush(page([], 0));
+  });
+
+  it('keeps brass and LIVE on the Approve all of a real-money run', async () => {
+    const el = await render([
+      ticket({ portfolio_id: 'pf_live', portfolio_name: 'Real' }),
+      ticket({ id: 'tk2', portfolio_id: 'pf_live', portfolio_name: 'Real' }),
+    ]);
+    const head = el.querySelector('.run-head')!;
+    expect(head.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+    expect(head.querySelector('button')?.classList).toContain('btn-live');
+  });
+
+  it('lists the head of every run, even once the rows are used up', async () => {
+    const paper = [0, 1, 2].map((i) => ticket({ id: `p${i}`, ticker: `P${i}.US` }));
+    const live = [0, 1].map((i) =>
+      ticket({ id: `l${i}`, ticker: `L${i}.US`, portfolio_id: 'pf_live', portfolio_name: 'Real' }),
+    );
+    const el = await render([...paper, ...live]);
+    expect(el.querySelectorAll('.ticket-row')).toHaveLength(3);
+    const heads = [...el.querySelectorAll('.run-head')];
+    expect(heads).toHaveLength(2);
+    expect(heads[1].querySelector('button')?.classList).toContain('btn-live');
+    expect(el.querySelector('.more')?.textContent).toContain('See all 5 on Approvals');
+  });
+
+  it('gives a run of one order only its own Approve', async () => {
+    const el = await render([ticket()]);
+    expect(el.querySelector('.run-head button')).toBeNull();
+    expect(el.querySelector('.ticket-row .btn-primary')?.textContent).toContain('Approve');
+  });
+
+  it('shows a viewer what waits with no Approve or Reject (flow 1)', async () => {
+    can.mockReturnValue(false);
+    const el = await render([ticket(), ticket({ id: 'tk2' })]);
+    expect(el.querySelector('section')).not.toBeNull();
+    expect(el.querySelectorAll('button')).toHaveLength(0);
   });
 
   it('words the count', () => {

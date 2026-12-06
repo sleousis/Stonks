@@ -19,7 +19,7 @@ describe('nav items', () => {
     ]);
     const tabs = (ws: string) => NAV_ITEMS.filter((i) => i.workspace === ws).map((i) => i.label);
     expect(tabs('Trade')).toEqual(['Today', 'Orders', 'Journal']);
-    expect(tabs('Markets')).toEqual(['Charts', 'Lists', 'Calendar', 'Screener', 'Options']);
+    expect(tabs('Markets')).toEqual(['Charts', 'Watchlists', 'Calendar', 'Screener', 'Options']);
     expect(tabs('Strategies')).toEqual([
       'Strategies',
       'Build',
@@ -30,13 +30,13 @@ describe('nav items', () => {
     ]);
     expect(tabs('Portfolio')).toEqual(['Overview', 'Portfolios', 'Going live', 'Stop and resume']);
     expect(tabs('System')).toEqual([
-      'Overview',
+      'Dashboard',
       'Schedule',
       'Data',
       'Intraday engine',
       'Halts',
-      'Users',
-      'System settings',
+      'People',
+      'Settings',
     ]);
     expect(tabs('Account')).toEqual(['Profile', 'Notifications', 'Get set up', 'Help']);
   });
@@ -97,20 +97,40 @@ describe('nav items', () => {
   it('keeps "live" for real money only (F13)', () => {
     const labels = NAV_ITEMS.map((i) => i.label);
     for (const old of [
-      'Dashboard',
+      // Renamed by docs/design/ux-ease.md: Lists, Users, System settings.
+      'Lists',
+      'Users',
+      'System settings',
       'Trial results',
       'Strategy review',
       'Leaderboard',
       'Insights',
       'Trade costs',
       'Approvals',
-      'Settings',
       'Research',
     ]) {
       expect(labels).not.toContain(old);
     }
     const live = NAV_ITEMS.filter((i) => /\blive\b/i.test(i.label)).map((i) => i.label);
     expect(live).toEqual(['Going live']);
+  });
+
+  it('uses one name per page and keeps the old word as a palette keyword (ux-ease)', () => {
+    const byPath = (path: string) => NAV_ITEMS.find((i) => i.path === path)!;
+    const cases: [string, string, string][] = [
+      ['/health', 'Dashboard', 'overview'],
+      ['/watchlists', 'Watchlists', 'lists'],
+      ['/admin/users', 'People', 'users'],
+      ['/ops/settings', 'Settings', 'system settings'],
+    ];
+    for (const [path, label, old] of cases) {
+      expect(byPath(path).label, path).toBe(label);
+      expect(byPath(path).keywords, path).toContain(old);
+    }
+    // Portfolio's Overview is the only Overview left.
+    expect(NAV_ITEMS.filter((i) => i.label === 'Overview').map((i) => i.path)).toEqual([
+      '/insights',
+    ]);
   });
 
   it('hides an item whose feature is off', () => {

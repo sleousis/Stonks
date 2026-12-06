@@ -171,11 +171,13 @@ export function ticketWords(n: number): string {
 
 /**
  * Every workspace and its pages: the phone More sheet, the only site map on
- * a phone (F25). Each workspace is a group that opens on tap; the group of
- * the page on screen starts open, the rest start closed. The page on screen
- * carries aria-current. Orders carries a badge with the tickets that wait
- * (F1), and so does the closed Trade group: the number is hidden from
- * screen readers and the label says it in words.
+ * a phone (F25). One scrolling list with every group open and every link
+ * visible, so any page outside the bottom nav is 2 taps (docs/design/
+ * ux-ease.md, Navigation). System comes first for admins, Markets first for
+ * everyone else (Trade's Today and Orders sit in the bottom nav). The page
+ * on screen carries aria-current. Orders carries a badge with the tickets
+ * that wait (F1): the number is hidden from screen readers and the label
+ * says it in words.
  */
 @Component({
   selector: 'app-nav',
@@ -183,29 +185,13 @@ export function ticketWords(n: number): string {
   imports: [RouterLink, WorkspaceIcon],
   template: `
     <nav class="nav" aria-label="All pages">
-      @for (ws of state.workspaces(); track ws.name) {
-        <details class="group" [open]="ws.name === state.current()">
-          <summary [attr.aria-label]="groupSpoken(ws)">
-            <span class="icon"><app-workspace-icon [name]="ws.name" /></span>
-            <span class="words">
-              <span class="name">{{ ws.name }}</span>
-              <span class="blurb">{{ ws.blurb }}</span>
-            </span>
-            @if (groupBadge(ws); as n) {
-              <b class="count-badge" aria-hidden="true">{{ n }}</b>
-            }
-            <svg
-              class="caret"
-              viewBox="0 0 12 12"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              aria-hidden="true"
-            >
-              <path d="m3 4.5 3 3 3-3" />
-            </svg>
-          </summary>
-          <ul [attr.aria-label]="ws.name + ' pages'">
+      @for (ws of groups(); track ws.name) {
+        <section class="group" [attr.aria-labelledby]="'nav-group-' + ws.name">
+          <h3 class="head" [id]="'nav-group-' + ws.name">
+            <span class="icon" aria-hidden="true"><app-workspace-icon [name]="ws.name" /></span>
+            <span class="name">{{ ws.name }}</span>
+          </h3>
+          <ul>
             @for (item of ws.items; track item.path) {
               <li>
                 <a
@@ -223,78 +209,41 @@ export function ticketWords(n: number): string {
               </li>
             }
           </ul>
-        </details>
+        </section>
       }
     </nav>
   `,
   styles: `
     .nav {
       display: grid;
+      gap: var(--space-5);
     }
-    .group {
-      border-bottom: 1px solid var(--rule);
-    }
-    .group:first-child {
-      border-top: 2px solid var(--rule-strong);
-    }
-    summary {
+    .head {
       display: flex;
       align-items: center;
-      gap: var(--space-3);
-      min-height: 56px;
-      padding: var(--space-2) 0;
+      gap: var(--space-2);
+      margin: 0;
+      padding: 0 0 var(--space-2);
+      border-bottom: 2px solid var(--rule-strong);
       color: var(--ink);
-      cursor: pointer;
-      list-style: none;
-    }
-    summary::-webkit-details-marker {
-      display: none;
+      font-size: var(--text-lead);
+      font-weight: var(--weight-semibold);
     }
     .icon {
       display: grid;
       place-items: center;
       flex: none;
-      width: 32px;
-      height: 32px;
-      padding: 7px;
+      width: 28px;
+      height: 28px;
+      padding: 6px;
       border-radius: var(--r-ctl);
       background: var(--sunk);
       color: var(--accent);
     }
-    .words {
-      display: grid;
-      flex: 1;
-      min-width: 0;
-      gap: 2px;
-    }
-    .name {
-      font-size: var(--text-lead);
-      font-weight: var(--weight-semibold);
-    }
-    .blurb {
-      overflow: hidden;
-      color: var(--muted);
-      font-size: var(--text-sm);
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .caret {
-      flex: none;
-      width: 16px;
-      height: 16px;
-      color: var(--muted);
-      transition: transform var(--dur-menu) var(--ease-out);
-    }
-    .group[open] .caret {
-      transform: rotate(180deg);
-    }
-    .group[open] > summary .count-badge {
-      display: none;
-    }
     ul {
       display: grid;
-      margin: 0 0 var(--space-2);
-      padding: 0 0 0 44px;
+      margin: 0;
+      padding: 0 0 0 36px;
       list-style: none;
     }
     li + li {
@@ -324,14 +273,10 @@ export class Nav {
   readonly navigate = output<void>();
   protected readonly state = inject(NavState);
 
-  /** The tickets that wait inside a group, shown on its summary while it is closed. */
-  protected groupBadge(ws: WorkspaceView): number {
-    return ws.items.reduce((n, item) => n + this.state.badge(item), 0);
-  }
-
-  /** The summary's accessible name when the group carries a badge, else null (its text). */
-  protected groupSpoken(ws: WorkspaceView): string | null {
-    const n = this.groupBadge(ws);
-    return n > 0 ? `${ws.name}, ${ticketWords(n)}` : null;
-  }
+  /** The groups in sheet order: System first for admins, Markets first for everyone else. */
+  protected readonly groups = computed<WorkspaceView[]>(() => {
+    const list = this.state.workspaces();
+    const lead: TabWorkspace = list.some((w) => w.name === 'System') ? 'System' : 'Markets';
+    return [...list.filter((w) => w.name === lead), ...list.filter((w) => w.name !== lead)];
+  });
 }

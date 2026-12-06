@@ -5,13 +5,13 @@ import { provideRouter } from '@angular/router';
 import type { PnlSeries, PortfolioView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { formatLongDay } from '../../core/format/format';
+import { activeFormat, formatLongDay } from '../../core/format/format';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { HomePage, standfirst } from './home.page';
+import { HomePage, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
   taken_at: '2026-09-25T21:00:00Z',
@@ -154,7 +154,7 @@ describe('HomePage', () => {
     // The page is called Today, and so is its title (F110); the long date leads the standfirst.
     expect(el.querySelector('h1')?.textContent).toBe('Today');
     expect(el.querySelector('.standfirst')?.textContent).toContain(
-      `${formatLongDay(new Date())}. Your paper portfolio fell 1.60% last session.`,
+      `${formatLongDay(new Date())}. On ${sessionDayName('2026-09-25')} your paper portfolio fell 1.60%.`,
     );
     // The day is one tape in time order, after the headline figure (F21, F38).
     const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent?.trim());
@@ -207,6 +207,71 @@ describe('HomePage', () => {
     ]);
     expect(el.textContent).toContain('$76,750.00');
     expect(el.textContent).toContain('$250,000.00');
+  });
+
+  it('puts Waiting for you first, under the header, when orders wait (flow 1)', async () => {
+    await signIn(TRADER);
+    const fixture = TestBed.createComponent(HomePage);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/portfolios')).flush(
+      page([book({ id: 'pf_1', name: 'Main' })]),
+    );
+    (await nextRequest(controller, '/api/portfolio')).flush(PORTFOLIO);
+    (await nextRequest(controller, '/api/pnl')).flush(PNL);
+    (await nextRequest(controller, '/api/notifications')).flush({ items: [], unread_count: 0 });
+    (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
+    (await nextRequest(controller, '/api/ticks')).flush(
+      page([
+        {
+          id: 'tick_2',
+          started_at: '2026-09-25T20:15:00Z',
+          finished_at: '2026-09-25T20:16:00Z',
+          status: 'ok',
+          summary: null,
+        },
+        {
+          id: 'tick_1',
+          started_at: '2026-09-24T20:15:00Z',
+          finished_at: '2026-09-24T20:16:00Z',
+          status: 'error',
+          summary: null,
+        },
+      ]),
+    );
+    (await nextRequest(controller, '/api/tickets')).flush(
+      page([
+        {
+          id: 'tk1',
+          portfolio_id: 'pf_1',
+          portfolio_name: 'Main',
+          as_of: '2026-09-25',
+          expires_at: '2026-09-28T13:00:00Z',
+          created_at: '2026-09-25T20:16:00Z',
+          side: 'buy',
+          ticker: 'AAA.US',
+          quantity: 5,
+          notional: 100,
+          status: 'awaiting_approval',
+          reason: {},
+          rules: [],
+        },
+      ]),
+    );
+    (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
+    (await nextRequest(controller, '/api/health/price-check')).flush(null);
+    (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
+    await flushPersonal();
+    await flushTape();
+    await tick();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent?.trim());
+    expect(headings[0]).toBe('Waiting for you 1');
+    expect(headings[1]).toBe('My portfolio');
+    // The newest run, its time and its word.
+    expect(el.querySelector('.standfirst')?.textContent).toMatch(
+      /Last trading run Fri \d\d:15: Done\./,
+    );
   });
 
   it('asks an anonymous dev visitor to sign in', async () => {
@@ -349,13 +414,48 @@ describe('HomePage', () => {
 });
 
 describe('standfirst', () => {
-  it('says no run will fire while the scheduler is stopped, never a time (F5)', () => {
-    const base = { mode: 'paper' as const, dayReturn: null, dayPhrase: 'today' };
+  const base = { mode: 'paper' as const, dayReturn: null, sessionDay: null, lastRun: null };
+
+  it('names the last session by its day, never "Friday" one day and "today" the next (flow 1)', () => {
+    expect(
+      standfirst({
+        ...base,
+        dayReturn: 0.0004,
+        sessionDay: 'Friday 4 Dec',
+        lastRun: { at: 'Fri 22:15', word: 'Done' },
+        nextRun: 'Mon 22:15',
+      }),
+    ).toBe(
+      'On Friday 4 Dec your paper portfolio rose 0.04%. Last trading run Fri 22:15: Done. Next trading run Mon 22:15.',
+    );
+    expect(standfirst({ ...base, mode: 'live', dayReturn: -0.01, nextRun: null })).toBe(
+      'Your live portfolio fell 1.00% today.',
+    );
+    expect(standfirst({ ...base, dayReturn: 0, sessionDay: 'Friday 4 Dec', nextRun: null })).toBe(
+      'On Friday 4 Dec your paper portfolio was flat.',
+    );
+  });
+
+  it('says the next run does not start while the scheduler is stopped, for everyone (F5)', () => {
     expect(standfirst({ ...base, nextRun: 'Mon 22:45' })).toBe(
-      'Your paper portfolio has not moved yet. The next run is at Mon 22:45.',
+      'Your paper portfolio has not moved yet. Next trading run Mon 22:45.',
     );
     expect(standfirst({ ...base, nextRun: 'Mon 22:45', stopped: true })).toBe(
-      'Your paper portfolio has not moved yet. No trading run will fire while the scheduler is stopped.',
+      'Your paper portfolio has not moved yet. Next trading run Mon 22:45 does not start until an admin restarts the scheduler.',
     );
+    expect(standfirst({ ...base, mode: null, nextRun: null, stopped: true })).toBe(
+      'What your strategies signalled, and what runs next. No trading run starts until an admin restarts the scheduler.',
+    );
+  });
+});
+
+describe('sessionDayName', () => {
+  beforeEach(() => activeFormat.set({ locale: 'en-GB', timeZone: 'UTC', dateStyle: 'iso' }));
+
+  it('is null for today and the weekday with its date for any other day', () => {
+    const now = new Date('2026-12-06T09:00:00Z');
+    expect(sessionDayName('2026-12-06', now)).toBeNull();
+    expect(sessionDayName('2026-12-04', now)).toBe('Friday 4 Dec');
+    expect(sessionDayName(null, now)).toBeNull();
   });
 });

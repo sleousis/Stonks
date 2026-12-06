@@ -46,6 +46,7 @@ describe('StripHaltActions', () => {
           useValue: {
             kills: halts,
             active: halts,
+            covering: halts,
             scopeText: signal(() => 'Paper portfolio'),
             refresh,
           },
@@ -160,6 +161,7 @@ describe('StripHaltActions clearing a breaker', () => {
           useValue: {
             kills: signal([]),
             active: halts,
+            covering: halts,
             scopeText: signal(() => 'Live portfolio'),
             refresh: vi.fn().mockResolvedValue(undefined),
           },
