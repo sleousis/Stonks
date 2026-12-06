@@ -21,6 +21,7 @@ from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit, serve_stack
 from tests.e2e.stack import ACTIVE_IDS, SHADOW_IDS, Stack
+from tests.e2e.step_up import post_with_fresh_code
 
 pytestmark = pytest.mark.e2e
 
@@ -263,11 +264,8 @@ def test_the_approval_check_refuses_then_an_admin_overrides(browse, stack, viewp
     if typed.count():
         typed.fill("override")
     expect(override).to_be_enabled()
-    with page.expect_response(
-        lambda r: r.request.method == "POST" and re.search(promote_url, r.url) is not None
-    ) as promoted:
-        override.click()
-    assert promoted.value.ok, promoted.value.status
+    # STRAT3: approving needs a fresh second factor; a stale one asks for it.
+    post_with_fresh_code(admin, stack.admin, override.click, promote_url)
     assert admin.api("GET", f"/api/strategies/{sid}").json()["status"] == "active"
     # The stage bar says it was approved by an override (F10).
     expect(page.locator("app-stage-bar")).to_contain_text("override")

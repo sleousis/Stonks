@@ -117,7 +117,7 @@ Rerun only after the cause is fixed. Use the same `as_of` as the failed tick.
 ## Resume safely
 
 - The operational halt clears on the next passing `stonks health` (or the 4-hourly `health` job). Do not clear it by hand while the cause is still there.
-- Other halts (`broker_drift`, `runaway`, breaker trips) stay until a person clears them: `uv run stonks halts clear <id> --reason "..."`. A kill switch needs `uv run stonks halts resume <id> --reason "..."` and the typed `RESUME TRADING`.
+- Other halts (`broker_drift`, `runaway`, breaker trips) stay until a person clears them: `uv run stonks halts clear <id> --reason "..."`. A kill switch needs `uv run stonks halts resume <id> --reason "..."` and, over real money, the typed `RESUME TRADING`.
 - Auto books that paused on a broker fault stay paused until a person resumes them. Resume only after a clean reconcile.
 
 ## What not to do

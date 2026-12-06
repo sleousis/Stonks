@@ -52,6 +52,18 @@ TICK = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
 )
 
+
+def step_up_refusal(action: str) -> ToolError:
+    """The error for a confirmed action whose route needs a fresh second
+    factor (promote, enable a draft, swap a model version: owner decision
+    STRAT3). An MCP token never has one, so the tool previews and then
+    refuses here instead of sending a request the server would refuse."""
+    return ToolError(
+        f"{action} needs a fresh second factor (step_up_required), which an MCP token can "
+        "never give: do it in the web app while signed in. The preview (confirm=false) works here."
+    )
+
+
 # --- shared parameter types ------------------------------------------------------
 
 Limit = Annotated[int, Field(ge=1, le=500, description="page size")]

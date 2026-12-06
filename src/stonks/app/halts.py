@@ -17,12 +17,21 @@ portfolio still has working at an external broker (all of them, or only
 buys with ``buys_only``) through the broker interface (``execution.cancel``); a
 failed cancel is logged and never undoes the halt. Engaging, resuming and clearing each write an ``audit_log``
 row; resuming and clearing also write the ``risk_reset`` row in
-``status_changes``. Resuming the kill switch needs the typed confirmation
-:data:`RESUME_PHRASE` and a reason, and runs the resume checks of roadmap
-23.15 first (``production.resume_checks``): a failed check refuses the
-resume unless ``override_checks`` is set, and the audit row keeps them.
-Other halts (the circuit breaker, the operational halt) are cleared with a
-reason by the portfolio owner, or an admin for global ones.
+``status_changes``. Resuming the kill switch needs a reason, and runs the
+resume checks of roadmap 23.15 first (``production.resume_checks``): a
+failed check refuses the resume unless ``override_checks`` is set, and the
+audit row keeps them. When the switch covers a book that trades real money
+(``production.live.real_money``) the resume also needs the typed
+confirmation :data:`RESUME_PHRASE` and a fresh second factor; a paper-only
+resume needs neither (owner decision PORT3, REQ-PORT-HALT-10). Other halts
+(the circuit breaker, the operational halt) are cleared with a reason by
+the portfolio owner, or an admin for global ones; on a real-money book that
+also needs a fresh second factor (PORT4, REQ-PORT-HALT-19).
+
+A trader can also stop one strategy in their own portfolios
+(``production.strategy_stops``, PORT5): its new orders stop there and its
+exits go on. Stopping a strategy for everyone stays the admin registry
+action.
 
 Other users' portfolios and halts read as missing (404), never forbidden.
 """
@@ -54,6 +63,15 @@ from stonks.production.halts import (
     list_halts,
     notify_trip,
     trip_halt,
+)
+from stonks.production.live.real_money import any_real_money, portfolio_trades_real_money
+from stonks.production.strategy_stops import (
+    StrategyStop,
+    StrategyStopError,
+    get_stop,
+    list_stops,
+    resume_strategy,
+    stop_strategy,
 )
 from stonks.store.state import SqliteState
 
@@ -96,8 +114,9 @@ class KillSwitchRequest(BaseModel):
 class ResumeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    #: Must be exactly ``RESUME TRADING``.
-    confirmation: str = Field(max_length=64)
+    #: Must be exactly ``RESUME TRADING`` when the switch covers a book that
+    #: trades real money; ignored on paper.
+    confirmation: str = Field(default="", max_length=64)
     reason: str = Field(min_length=1, max_length=500)
     #: Resume although a resume check failed. Audited with the checks.
     override_checks: bool = False
@@ -146,9 +165,13 @@ class HaltView(BaseModel):
     clear_reason: str | None
     #: In force today.
     active: bool
+    #: In force and covering a portfolio that trades real money: a resume
+    #: needs the typed words and a fresh second factor, a clear needs a fresh
+    #: second factor. False once the halt no longer applies.
+    real_money: bool = False
 
     @classmethod
-    def of(cls, h: Halt, today: date) -> HaltView:
+    def of(cls, h: Halt, today: date, *, real_money: bool = False) -> HaltView:
         return cls(
             id=h.id,
             kind=h.kind,
@@ -164,6 +187,50 @@ class HaltView(BaseModel):
             cleared_by=h.cleared_by,
             clear_reason=h.clear_reason,
             active=h.active_on(today),
+            real_money=real_money,
+        )
+
+
+class StrategyStopRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    strategy_id: str = Field(min_length=1, max_length=200)
+    #: One portfolio you own; empty: every portfolio of yours that follows it.
+    portfolio_id: str | None = Field(default=None, max_length=64)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class StrategyStopView(BaseModel):
+    id: int
+    portfolio_id: str
+    strategy_id: str
+    user_id: str
+    reason: str
+    stopped_by: str
+    stopped_at: str
+    cleared_at: str | None
+    cleared_by: str | None
+    clear_reason: str | None
+    #: Still stopped.
+    active: bool
+    #: The portfolio trades real money: a resume needs a fresh second factor.
+    real_money: bool = False
+
+    @classmethod
+    def of(cls, s: StrategyStop, *, real_money: bool = False) -> StrategyStopView:
+        return cls(
+            id=s.id,
+            portfolio_id=s.portfolio_id,
+            strategy_id=s.strategy_id,
+            user_id=s.user_id,
+            reason=s.reason,
+            stopped_by=s.stopped_by,
+            stopped_at=s.stopped_at,
+            cleared_at=s.cleared_at,
+            cleared_by=s.cleared_by,
+            clear_reason=s.clear_reason,
+            active=s.active,
+            real_money=real_money,
         )
 
 
@@ -236,12 +303,12 @@ class HaltService:
         today = _today()
         with self._state() as state:
             halts = list_halts(state, include_cleared=include_cleared, on=today)
-            return [HaltView.of(h, today) for h in halts if self._visible(state, scope, h)]
+            return [self._view(state, h, today) for h in halts if self._visible(state, scope, h)]
 
     def get(self, who: Who, halt_id: int) -> HaltView:
         scope = _scope(who)
         with self._state() as state:
-            return HaltView.of(self._load(state, scope, halt_id), _today())
+            return self._view(state, self._load(state, scope, halt_id), _today())
 
     # ---- the kill switch ---------------------------------------------------------------
 
@@ -322,25 +389,38 @@ class HaltService:
             )
             self._cancel_working(state, scope, halt, ip)
             _cancel_drafts(state, halt)
-            return HaltView.of(halt, _today())
+            return self._view(state, halt, _today())
 
     def resume_kill(
         self, who: Who, halt_id: int, request: ResumeRequest, *, ip: str | None = None
     ) -> HaltView:
-        """Turn a kill switch off. Needs :data:`RESUME_PHRASE` typed exactly.
+        """Turn a kill switch off with a reason.
 
-        A person needs a second factor checked in the last few minutes
-        (step-up), so API tokens are refused (``StepUpRequired``). A bare
-        :class:`Scope` is the CLI, where shell access already implies admin."""
-        if isinstance(who, Principal):
-            require(who, Permission.KILLSWITCH_RESUME)
+        When it covers a book that trades real money it also needs
+        :data:`RESUME_PHRASE` typed exactly and, for a person, a second
+        factor checked in the last few minutes (step-up), so API tokens are
+        refused (``StepUpRequired``). A paper-only resume needs neither
+        (PORT3). A bare :class:`Scope` is the CLI, where shell access already
+        implies admin; it still types the phrase for real money."""
         scope = _scope(who)
-        if request.confirmation.strip() != RESUME_PHRASE:
-            raise ValidationError(f"type {RESUME_PHRASE!r} to resume trading")
+        _check(
+            who,
+            Permission.KILLSWITCH_USER,
+            scope.is_service or Role(scope.role).can_trade,
+            "resuming needs a role that can trade",
+        )
         with self._state() as state:
             halt = self._load(state, scope, halt_id)
             if halt.kind != "kill":
                 raise ValidationError(f"halt {halt_id} is a {halt.kind} halt; clear it instead")
+            live = self._real_money(state, halt)
+            if live:
+                if isinstance(who, Principal):
+                    require(who, Permission.KILLSWITCH_RESUME)
+                if request.confirmation.strip() != RESUME_PHRASE:
+                    raise ValidationError(
+                        f"this covers real money: type {RESUME_PHRASE!r} to resume trading"
+                    )
             checks = self._resume_checks(state, halt)
             failed = [c for c in checks if c.passed is False]
             if failed and not request.override_checks:
@@ -353,6 +433,7 @@ class HaltService:
             extra = {
                 "checks": [c.model_dump() for c in checks],
                 "override_checks": bool(failed and request.override_checks),
+                "real_money": live,
             }
             return self._clear(
                 state, who, halt, request.reason, "kill_switch.resume", ip, extra=extra
@@ -402,13 +483,123 @@ class HaltService:
     def clear(
         self, who: Who, halt_id: int, request: ClearHaltRequest, *, ip: str | None = None
     ) -> HaltView:
-        """The logged reset of a circuit-breaker or operational halt."""
+        """The logged reset of a circuit-breaker or operational halt. On a
+        book that trades real money a person needs a fresh second factor
+        (PORT4): clearing reopens buys with real money."""
         scope = _scope(who)
         with self._state() as state:
             halt = self._load(state, scope, halt_id)
             if halt.kind == "kill":
                 raise ValidationError("Stop trading is lifted with resume")
-            return self._clear(state, who, halt, request.reason, "risk_halt.clear", ip)
+            live = self._real_money(state, halt)
+            if live and isinstance(who, Principal):
+                require(who, Permission.RISK_RESET_LIVE)
+            return self._clear(
+                state, who, halt, request.reason, "risk_halt.clear", ip,
+                extra={"real_money": live},
+            )  # fmt: skip
+
+    # ---- stop one strategy (PORT5) ----------------------------------------------------
+
+    def stop_strategy(
+        self, who: Who, request: StrategyStopRequest, *, ip: str | None = None
+    ) -> list[StrategyStopView]:
+        """Stop ``request.strategy_id`` in one portfolio of the caller's, or
+        in every portfolio of theirs that follows it. Its new orders stop
+        there; its exits and the positions it holds go on. Idempotent."""
+        scope = _scope(who)
+        _check(
+            who,
+            Permission.KILLSWITCH_USER,
+            not scope.is_service and Role(scope.role).can_trade,
+            "stopping a strategy needs a role that can trade",
+        )
+        if scope.is_service:
+            raise ValidationError("a service has no portfolios of its own")
+        with self._state() as state:
+            if request.portfolio_id:
+                targets = [self._owned(state, scope, request.portfolio_id)]
+            else:
+                targets = _followed_in(state, scope.user_id or "", request.strategy_id)
+                if not targets:
+                    raise ValidationError(f"none of your portfolios follows {request.strategy_id}")
+            out: list[StrategyStopView] = []
+            for portfolio_id in targets:
+                try:
+                    stop, created = stop_strategy(
+                        state,
+                        portfolio_id=portfolio_id,
+                        strategy_id=request.strategy_id,
+                        user_id=scope.user_id or "",
+                        actor=scope.actor,
+                        reason=request.reason,
+                    )
+                except StrategyStopError as exc:
+                    raise ValidationError(str(exc)) from exc
+                if created:
+                    AuditLog(state).record(
+                        scope.actor,
+                        "strategy_stop.engage",
+                        "strategy_stop",
+                        str(stop.id),
+                        portfolio_id=portfolio_id,
+                        details={"strategy_id": request.strategy_id, "reason": request.reason},
+                        ip=ip,
+                    )
+                out.append(self._stop_view(state, stop))
+            return out
+
+    def strategy_stops(self, who: Who, *, include_cleared: bool = False) -> list[StrategyStopView]:
+        """The caller's strategy stops, newest first (a service sees all)."""
+        scope = _scope(who)
+        with self._state() as state:
+            user = None if scope.is_service else scope.user_id
+            return [
+                self._stop_view(state, s)
+                for s in list_stops(state, include_cleared=include_cleared, user_id=user)
+            ]
+
+    def resume_strategy(
+        self, who: Who, stop_id: int, request: ClearHaltRequest, *, ip: str | None = None
+    ) -> StrategyStopView:
+        """Let a stopped strategy open orders again in that portfolio. On a
+        book that trades real money a person needs a fresh second factor."""
+        scope = _scope(who)
+        with self._state() as state:
+            try:
+                stop = get_stop(state, stop_id)
+            except StrategyStopError:
+                stop = None
+            if stop is None or not (scope.is_service or stop.user_id == scope.user_id):
+                raise NotFoundError(f"strategy stop {stop_id} not found")
+            live = portfolio_trades_real_money(state, self._context.settings, stop.portfolio_id)
+            if isinstance(who, Principal):
+                require(who, Permission.RISK_RESET_LIVE if live else Permission.KILLSWITCH_USER)
+            try:
+                with state.transaction():
+                    resumed = resume_strategy(
+                        state, stop_id, actor=scope.actor, reason=request.reason
+                    )
+                    AuditLog(state).record(
+                        scope.actor,
+                        "strategy_stop.resume",
+                        "strategy_stop",
+                        str(stop_id),
+                        portfolio_id=stop.portfolio_id,
+                        details={
+                            "strategy_id": stop.strategy_id,
+                            "reason": request.reason,
+                            "real_money": live,
+                        },
+                        ip=ip,
+                    )
+            except StrategyStopError as exc:
+                raise ValidationError(str(exc)) from exc
+            return self._stop_view(state, resumed)
+
+    def _stop_view(self, state: SqliteState, stop: StrategyStop) -> StrategyStopView:
+        live = portfolio_trades_real_money(state, self._context.settings, stop.portfolio_id)
+        return StrategyStopView.of(stop, real_money=live)
 
     # ---- helpers -----------------------------------------------------------------------
 
@@ -491,7 +682,15 @@ class HaltService:
                 )
         except HaltError as exc:
             raise ValidationError(str(exc)) from exc
-        return HaltView.of(cleared, _today())
+        return self._view(state, cleared, _today())
+
+    def _real_money(self, state: SqliteState, halt: Halt) -> bool:
+        """The halt covers a portfolio that trades real money."""
+        return any_real_money(state, self._context.settings, _covered_portfolios(state, halt))
+
+    def _view(self, state: SqliteState, halt: Halt, today: date) -> HaltView:
+        live = halt.active_on(today) and self._real_money(state, halt)
+        return HaltView.of(halt, today, real_money=live)
 
     def _owned(self, state: SqliteState, scope: Scope, portfolio_id: str) -> str:
         try:
@@ -532,6 +731,18 @@ def _may_cancel_all(halt: Halt, covered: list[str], broker: object) -> bool:
         return True
     served = tuple(getattr(broker, "portfolios", ()) or ())
     return bool(served) and set(served) <= set(covered)
+
+
+def _followed_in(state: SqliteState, user_id: str, strategy_id: str) -> list[str]:
+    """The ids of ``user_id``'s open portfolios with an enabled follow of
+    ``strategy_id`` that places orders (paper, approve, automatic)."""
+    rows = state.sql(
+        "SELECT DISTINCT p.id FROM portfolios p JOIN subscriptions s ON s.portfolio_id = p.id"
+        " WHERE p.owner_id = ? AND p.status != 'archived' AND s.strategy_id = ?"
+        " AND s.enabled = 1 AND s.mode != 'notify' ORDER BY p.id",
+        [user_id, strategy_id],
+    )
+    return [r["id"] for r in rows]
 
 
 def _covered_portfolios(state: SqliteState, halt: Halt) -> list[str]:

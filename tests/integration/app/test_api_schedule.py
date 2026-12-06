@@ -434,3 +434,75 @@ def test_a_broker_portfolio_turns_the_live_jobs_on(settings, seeded, fake_source
     with TestClient(create_app(settings, services=services), client=LOOPBACK) as c:
         jobs = {j["name"]: j["off_reason"] for j in c.get("/api/schedule").json()["jobs"]}
     assert jobs["live_submit"] is None
+
+
+# ---- Run now on a job that touches real money (owner decision OPS8) ----------------
+
+
+def _live_submit_config(tmp_path) -> SchedulerConfig:
+    config = _config(tmp_path)
+    config.jobs.append(
+        JobConfig(
+            name="live_submit",
+            action="live_submit",
+            trigger=IntervalTriggerConfig(every_minutes=10_000),
+        )
+    )
+    return config
+
+
+def _real_money_book(settings) -> str:
+    from stonks.accounts import PortfolioRepository, Role, Scope
+    from stonks.production.live.stages import change_stage
+
+    with SqliteState(settings.state.path) as state:
+        owner = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
+        pid = PortfolioRepository(state).create(owner, name="Real", kind="broker").id
+        for stage in ("broker_paper", "live_small"):
+            change_stage(
+                state,
+                pid,
+                stage,
+                actor="t",
+                reason="setup",
+                gate_report={"target": stage, "passed": True},
+            )
+    return pid
+
+
+def test_run_now_on_a_live_job_needs_a_reason_and_run_live_job(
+    settings, seeded, fake_source, tmp_path
+):
+    """REQ-OPS-SCHED-21."""
+    services = _services(settings, fake_source, _live_submit_config(tmp_path))
+    pid = _real_money_book(settings)
+    with TestClient(create_app(settings, services=services), client=LOOPBACK) as client:
+        jobs = {j["name"]: j for j in client.get("/api/schedule", headers=AUTH).json()["jobs"]}
+        assert jobs["live_submit"]["live_portfolios"] == [{"id": pid, "name": "Real"}]
+        assert jobs["health"]["live_portfolios"] == []
+        url = "/api/schedule/live_submit/run-now"
+        bare = client.post(url, json={}, headers=AUTH)
+        assert bare.status_code == 422 and "RUN LIVE JOB" in bare.json()["detail"]
+        assert "Real" in bare.json()["detail"]
+        no_reason = client.post(url, json={"confirmation": "RUN LIVE JOB"}, headers=AUTH)
+        assert no_reason.status_code == 422
+        ok = client.post(
+            url, json={"confirmation": "RUN LIVE JOB", "reason": "missed the open"}, headers=AUTH
+        )
+        assert ok.status_code == 202, ok.text
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql(
+            "SELECT details_json FROM audit_log WHERE action = 'schedule.run_now'"
+            " AND target_id = 'live_submit'"
+        )
+    details = json.loads(row["details_json"])
+    assert details["live_portfolios"] == [pid] and details["reason"] == "missed the open"
+
+
+def test_run_now_on_a_live_job_needs_no_phrase_without_real_money(
+    settings, seeded, fake_source, tmp_path
+):
+    services = _services(settings, fake_source, _live_submit_config(tmp_path))
+    with TestClient(create_app(settings, services=services), client=LOOPBACK) as client:
+        resp = client.post("/api/schedule/live_submit/run-now", json={}, headers=AUTH)
+        assert resp.status_code == 202, resp.text

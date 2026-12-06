@@ -12,9 +12,10 @@ export interface KillResumeAnswer {
 
 /**
  * The one way to lift kill switches, for the Halts page and the session
- * strip alike. The server wants a fresh code for every resume, paper or
- * real money, so the code comes first (only when the last one is too old)
- * and each switch then takes a single request.
+ * strip alike. A switch over real money (`real_money` on the halt) needs the
+ * typed words and a fresh code, so the code comes first (only when the last
+ * one is too old); a paper-only switch needs neither (PORT3). Each switch
+ * then takes a single request.
  */
 @Injectable({ providedIn: 'root' })
 export class KillResumeService {
@@ -24,10 +25,11 @@ export class KillResumeService {
   /** True once every switch is resumed, false when the code is cancelled. API errors throw. */
   async resume(halts: readonly HaltView[], answer: KillResumeAnswer): Promise<boolean> {
     if (!halts.length) return false;
-    if (!(await this.stepUp.ensure('Resume trading'))) return false;
+    const live = halts.some((h) => h.real_money);
+    if (live && !(await this.stepUp.ensure('Resume trading'))) return false;
     for (const h of halts) {
       await this.api.resume(h.id, {
-        confirmation: RESUME_CONFIRMATION,
+        ...(h.real_money ? { confirmation: RESUME_CONFIRMATION } : {}),
         reason: answer.reason,
         ...(answer.overrideChecks ? { override_checks: true } : {}),
       });

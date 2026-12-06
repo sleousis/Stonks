@@ -24,6 +24,7 @@ from stonks.mcp.tools.common import (
     iso,
     items,
     seg,
+    step_up_refusal,
 )
 
 Version = Annotated[int, Field(ge=1, description="the model version number")]
@@ -36,8 +37,7 @@ SwapOverride = Annotated[
 
 #: Explanations for the governed version routes' refusals.
 SWAP_HINTS: dict[int, str] = {
-    409: "Swap refused by the swap check; wait for more model book days, or pass "
-    "override=true with a reason of at least 20 characters",
+    409: "Refused: the version is not a candidate or the check fails",
     422: "The change needs a reason (and an override reason of at least 20 characters)",
 }
 
@@ -132,23 +132,23 @@ def register(t: ToolContext) -> None:
         """Make a candidate version live, so the next tick trades it. Needs a
         passing swap check, or override=true with a reason of at least 20
         characters, and the change is audited. Without confirm=true returns
-        the swap check as a preview and changes nothing."""
+        the swap check as a preview and changes nothing. The swap itself
+        needs a fresh second factor (STRAT3), which an MCP token never has:
+        with confirm=true this tool refuses and points at the web app."""
         base = f"/api/strategies/{seg(strategy_id)}/versions/{int(version)}"
-        if not confirm:
-            check = await t.get(f"{base}/check")
-            warnings = [] if check.get("passed") or override else ["the swap check fails"]
-            return {
-                "preview": True,
-                "applied": False,
-                "swap_check": check,
-                "reason": reason,
-                "override": override,
-                "warnings": warnings,
-                "next_step": CONFIRM_HINT,
-            }
-        body = drop_none({"reason": reason, "override": override or None})
-        swapped = await t.post(f"{base}/swap", body, hints=SWAP_HINTS)
-        return {"preview": False, "applied": True, "version": swapped}
+        check = await t.get(f"{base}/check")
+        if confirm:
+            raise step_up_refusal("Swapping in a model version")
+        warnings = [] if check.get("passed") or override else ["the swap check fails"]
+        return {
+            "preview": True,
+            "applied": False,
+            "swap_check": check,
+            "reason": reason,
+            "override": override,
+            "warnings": warnings,
+            "next_step": "swap in the web app (it needs a fresh second factor)",
+        }
 
     @server.tool(annotations=STATUS_CHANGE)
     async def reject_model_version(
