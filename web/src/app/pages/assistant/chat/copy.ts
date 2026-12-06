@@ -98,7 +98,8 @@ export const COPY = {
   'C-TOOL-7': 'Data store busy, try again',
   'C-TOOL-10': (n: number) =>
     `${plural(n, 'change', 'changes')} from the earlier version still stand.`,
-  'C-TOOL-11': (thing: string, subject: string) => `No ${thing} for ${subject}.`,
+  'C-TOOL-11': (thing: string, subject: string) =>
+    subject ? `No ${thing} for ${subject}.` : `No ${thing}.`,
   'C-TOOL-12': (n: number) =>
     `Trimmed: the model saw the first ${n.toLocaleString('en-GB')} characters.`,
   'C-TOOL-13': (shown: number, n: number) => `Showing ${shown} of ${n.toLocaleString('en-GB')}`,

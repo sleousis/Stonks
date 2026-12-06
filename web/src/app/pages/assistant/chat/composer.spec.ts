@@ -11,9 +11,14 @@ import { COPY } from './copy';
 import { UserMessage } from './user-message';
 import { fakeAttachments, fakeSession, fakeStatus } from './testing';
 
-function setup(opts: { confirm?: boolean } = {}) {
+function setup(opts: { confirm?: boolean; liveClock?: boolean } = {}) {
   localStorage.clear();
   const session = fakeSession();
+  if (opts.liveClock) {
+    // Like ChatSession.now(): server time read from the session state.
+    const fixed = session.now();
+    (session as { now: () => number }).now = () => fixed + session.state().offsetMs;
+  }
   const attachments = fakeAttachments();
   const said: string[] = [];
   const confirm = vi.fn(async () => opts.confirm ?? true);
@@ -69,6 +74,29 @@ describe('Composer', () => {
     session.state.update((s) => ({ ...s, run: null }));
     f.detectChanges();
     expect(send.dataset['mode']).toBe('send');
+  });
+
+  it('CHAT-CONV-3, CHAT-QUEUE-4: streamed events never restart the Stop guard, so Stop works mid-answer', async () => {
+    const { f, send, session } = setup({ liveClock: true });
+    session.state.update((s) => ({
+      ...s,
+      run: {
+        runId: 'run_1',
+        kind: 'message',
+        startedAt: 0,
+        userMessageId: 1,
+        answerKey: 'r:run_1',
+      },
+    }));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, STOP_GUARD_MS + 10));
+    // A streamed delta changes the session state while the mode stays Stop.
+    session.state.update((s) => ({ ...s, offsetMs: s.offsetMs + 1 }));
+    f.detectChanges();
+    expect(send.classList).not.toContain('guard');
+    send.click();
+    await Promise.resolve();
+    expect(session.stop).toHaveBeenCalledWith('composer');
   });
 
   it('CHAT-CONV-3: Stop ignores a tap in its first 400 ms (no stop from a double tap on Send)', async () => {
@@ -127,6 +155,38 @@ describe('Composer', () => {
     f.detectChanges();
     expect(paste.defaultPrevented).toBe(true);
     expect(attachments.texts[0].text.length).toBe(PASTE_TO_FILE_CHARS + 1);
+  });
+
+  it('CHAT-CONV-5, CHAT-PHONE-9: a pasted screenshot becomes a chip, and text pastes as text', () => {
+    const { box, attachments } = setup();
+    const shot = new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' });
+    const paste = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [shot], getData: () => '' },
+    });
+    box.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    expect(attachments.files).toEqual([shot]);
+    const plain = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(plain, 'clipboardData', { value: { files: [], getData: () => 'hi' } });
+    box.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(false);
+    expect(attachments.files).toHaveLength(1);
+  });
+
+  it('CHAT-CONV-5: files dropped on the composer become chips', () => {
+    const { el, attachments } = setup();
+    const doc = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+    const target = el.querySelector('.box') as HTMLElement;
+    const over = new Event('dragover', { cancelable: true }) as DragEvent;
+    Object.defineProperty(over, 'dataTransfer', { value: { types: ['Files'], files: [] } });
+    target.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(true);
+    const drop = new Event('drop', { cancelable: true }) as DragEvent;
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [doc] } });
+    target.dispatchEvent(drop);
+    expect(drop.defaultPrevented).toBe(true);
+    expect(attachments.files).toEqual([doc]);
   });
 
   it('CHAT-FAIL-27: sending while an upload runs is allowed with a note, and the held message has Cancel', async () => {

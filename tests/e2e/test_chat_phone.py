@@ -6,6 +6,8 @@ the bottom nav stepping aside while you type.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -45,7 +47,7 @@ def test_list_is_its_own_screen(browse, stack, viewport, phone_only):
     expect(page.get_by_role("heading", name="Chats")).to_be_hidden()
     page.get_by_role("button", name="Your chats", exact=True).click()
     expect(page.get_by_role("heading", name="Chats")).to_be_visible()
-    page.get_by_role("button", name="Phone chat").click()
+    page.get_by_role("button", name=re.compile("^Phone chat")).click()
     expect(page.get_by_role("heading", name="Chats")).to_be_hidden()
     expect(page.locator("#chat-title")).to_have_text("Phone chat")
 

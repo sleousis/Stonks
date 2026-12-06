@@ -14,10 +14,21 @@ Text streams word by word, like a real endpoint.
 
 from __future__ import annotations
 
+import asyncio
 import itertools
+import re
 from collections.abc import AsyncIterator, Sequence
 
-from stonks.assistant.model import ChatMessage, ChatModel, ModelChunk, ModelTurn, ToolCall, ToolSpec
+from stonks.assistant.model import (
+    ChatMessage,
+    ChatModel,
+    ModelChunk,
+    ModelError,
+    ModelTurn,
+    ReasoningDelta,
+    ToolCall,
+    ToolSpec,
+)
 
 #: Scripted behaviours for the agentic chat e2e tests (design section 13.2):
 #: a user message containing ``[[scenario:NAME]]`` makes the fake model follow
@@ -48,7 +59,19 @@ SCENARIOS: dict[str, str] = {
     "unverified": "figures that match nothing",
     "claim": "says 'I created an alert' with no tool call",
     "long_answer_500": "builds a conversation of 500 messages",
+    "long": "about 12 s of markdown, for queue, stop and scroll journeys",
+    "down": "the model server refuses the call (a plain error, the page stays usable)",
 }
+
+#: The scenarios :class:`KeywordChatModel` plays today; the others fall back
+#: to the keyword answers.
+PLAYED = frozenset(
+    {"plain", "long", "thinking", "tool_read", "suggest_order", "down", "kitchen_sink"}
+)
+_SCENARIO = re.compile(r"\[\[scenario:([a-z_0-9]+)\]\]")
+#: Seconds between streamed pieces.
+CHUNK_PAUSE = 0.04
+TITLE = "E2E chat"
 
 GREETING = "Hello. Ask me about your portfolio."
 READ_ANSWER = "I read your portfolio: it holds only cash for now."
@@ -64,6 +87,53 @@ class KeywordChatModel(ChatModel):
 
     def _call(self, name: str, arguments: dict[str, object]) -> ToolCall:
         return ToolCall(id=f"call_{name}_{next(self._ids)}", name=name, arguments=dict(arguments))
+
+    @staticmethod
+    def _scenario(messages: Sequence[ChatMessage]) -> tuple[str | None, int]:
+        """The scenario named by the last user message, and how many tool
+        results came after it (the step of a scripted multi-step turn)."""
+        steps = 0
+        for m in reversed(messages):
+            if m.role == "tool":
+                steps += 1
+            if m.role == "user":
+                found = _SCENARIO.search(m.content)
+                name = found.group(1) if found else None
+                return (name if name in PLAYED else None), steps
+        return None, steps
+
+    def _script(self, name: str, step: int) -> ModelTurn:
+        if name == "tool_read":
+            if step == 0:
+                return ModelTurn(text="Let me look.", tool_calls=(self._call("get_portfolio", {}),))
+            return ModelTurn(text=READ_ANSWER + "\n\n" + long_text(40))
+        if name == "suggest_order":
+            if step == 0:
+                return ModelTurn(
+                    text="Let me find the listing.",
+                    tool_calls=(self._call("search_instruments", {"q": "AAA.US"}),),
+                )
+            if step == 1:
+                return ModelTurn(
+                    text="Here is a draft for you to review.",
+                    tool_calls=(
+                        self._call(
+                            "draft_order",
+                            {
+                                "ticker": "AAA.US",
+                                "side": "buy",
+                                "quantity": 1,
+                                "reason": "Asked in the chat",
+                                "retry_key": f"e2e-{next(self._ids)}",
+                            },
+                        ),
+                    ),
+                )
+            return ModelTurn(text="The draft waits for you in Approvals.")
+        if name == "kitchen_sink":
+            return ModelTurn(text=KITCHEN_SINK)
+        seconds = {"plain": 4.0, "long": 18.0, "thinking": 3.0}.get(name, 4.0)
+        return ModelTurn(text=long_text(int(seconds / CHUNK_PAUSE)))
 
     def _reply(self, messages: Sequence[ChatMessage]) -> ModelTurn:
         last = messages[-1] if messages else None
@@ -100,7 +170,61 @@ class KeywordChatModel(ChatModel):
         temperature: float,
         think: bool = False,
     ) -> AsyncIterator[ModelChunk]:
-        turn = self._reply(messages)
-        for i, word in enumerate(turn.text.split(" ")):
-            yield word if i == 0 else f" {word}"
+        if max_tokens <= 32 and not tools:  # the automatic title call
+            yield TITLE
+            yield ModelTurn(text=TITLE, finish_reason="stop")
+            return
+        name, step = self._scenario(messages)
+        if name == "down":
+            raise ModelError("connection refused")
+        if name is None:
+            turn = self._reply(messages)
+            for i, word in enumerate(turn.text.split(" ")):
+                yield word if i == 0 else f" {word}"
+            yield ModelTurn(text=turn.text, tool_calls=turn.tool_calls, finish_reason="stop")
+            return
+        turn = self._script(name, step)
+        if name == "thinking":
+            for i in range(20):
+                await asyncio.sleep(CHUNK_PAUSE)
+                yield ReasoningDelta(f"Weighing point {i + 1}. ")
+        pieces = _pieces(turn.text)
+        for piece in pieces:
+            await asyncio.sleep(CHUNK_PAUSE if len(pieces) > 12 else 0.1)
+            yield piece
         yield ModelTurn(text=turn.text, tool_calls=turn.tool_calls, finish_reason="stop")
+
+
+def _pieces(text: str) -> list[str]:
+    words = text.split(" ")
+    return [w if i == 0 else f" {w}" for i, w in enumerate(words)]
+
+
+def long_text(words: int) -> str:
+    """Markdown of about ``words`` words, each paragraph different (the
+    repetition guard stops a stream that repeats itself)."""
+    out: list[str] = []
+    count = 0
+    n = 0
+    while count < words:
+        n += 1
+        para = (
+            f"Paragraph {n} looks at Alpha Arcs from angle {n * 7}: the close moved "
+            f"{n % 9}.{n % 10} percent over {n + 2} sessions, and volume ran near "
+            f"{n * 13} thousand shares."
+        )
+        out.append(para)
+        count += len(para.split(" "))
+    return "\n\n".join(out)
+
+
+KITCHEN_SINK = (
+    "## Summary\n\nA list:\n\n- one\n- two with `inline code`\n\n"
+    "| Ticker | Close | Change | Volume | Notes about the move |\n"
+    "|---|---|---|---|---|\n"
+    "| AAA.US | 101.20 | 1.2% | 120000 | a very long note that should scroll inside the table "
+    "rather than widen the page on a phone |\n\n"
+    "```python\nprint('a long line of code that must scroll inside its own block and never "
+    "widen the page')\n```\n\n"
+    "See [the docs](https://example.com/a/very/long/path/that/should/wrap/nicely)."
+)

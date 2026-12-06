@@ -37,7 +37,14 @@ export const STOP_GUARD_MS = 400;
   selector: 'app-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="box" [class.over]="view().over" [class.focus]="focused()">
+    <!-- Files dropped anywhere on the box become chips (CHAT-CONV-5); the attach menu is the keyboard path. -->
+    <div
+      class="box"
+      [class.over]="view().over"
+      [class.focus]="focused()"
+      (dragover)="onDragOver($event)"
+      (drop)="onDrop($event)"
+    >
       <ng-content select="[stkComposerTray]" />
       <label class="visually-hidden" [for]="id">Message</label>
       <textarea
@@ -316,6 +323,8 @@ export class Composer {
       locale: this.status.prefs().locale,
     }),
   );
+  /** The button's mode alone, so effects on it run only when it changes. */
+  private readonly mode = computed(() => this.view().mode);
   protected readonly whyText = computed(() => {
     if (this.editBlocked() && this.session.isRunning()) return COPY['C-EDIT-3'];
     return this.view().reason ?? this.view().note ?? '';
@@ -359,9 +368,11 @@ export class Composer {
     });
     // Stop ignores taps for a moment after it appears (no accidental stop on a double tap),
     // and is drawn inactive for that moment.
+    // Tracks the mode alone: view() changes with every streamed event (it reads the
+    // session clock), and re-running here then would restart the guard and swallow Stop.
     let guardTimer: ReturnType<typeof setTimeout> | null = null;
     effect(() => {
-      const stop = this.view().mode === 'stop';
+      const stop = this.mode() === 'stop';
       untracked(() => {
         if (guardTimer) clearTimeout(guardTimer);
         guardTimer = null;
@@ -494,10 +505,29 @@ export class Composer {
   }
 
   protected onPaste(e: ClipboardEvent): void {
+    // A pasted screenshot or copied file becomes a chip (CHAT-CONV-5, CHAT-PHONE-9).
+    const files = [...(e.clipboardData?.files ?? [])];
+    if (files.length) {
+      e.preventDefault();
+      this.attachments.addFiles(this.draftKey(), files);
+      return;
+    }
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (text.length <= PASTE_TO_FILE_CHARS) return;
     e.preventDefault();
     this.attachments.addText(this.draftKey(), 'Pasted text.txt', text);
+  }
+
+  protected onDragOver(e: DragEvent): void {
+    if (!e.dataTransfer || ![...(e.dataTransfer.types ?? [])].includes('Files')) return;
+    e.preventDefault();
+  }
+
+  protected onDrop(e: DragEvent): void {
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    e.preventDefault();
+    this.attachments.addFiles(this.draftKey(), files);
   }
 
   protected toggleThinking(): void {

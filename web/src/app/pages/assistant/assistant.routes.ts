@@ -15,6 +15,8 @@ export default [
     // only carry the chat id; ?m=<message id> opens at that message.
     path: '',
     title: 'Assistant',
+    // Stays open offline: chats read from memory, sends wait (CHAT-CONV-24, CHAT-PHONE-17).
+    data: { worksOffline: true },
     loadComponent: () => import('./assistant.page').then((m) => m.AssistantPage),
     children: [
       { path: '', children: [] },

@@ -1839,6 +1839,8 @@ routes = [
   "GET /api/assistant/turns/{turn_id}/trace",
   "PATCH /api/assistant/conversations/{conversation_id}/queue/{item_id}",
   "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}",
+  "POST /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold",
+  "DELETE /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold",
   "POST /api/assistant/conversations/{conversation_id}/queue/return",
   "POST /api/assistant/conversations/{conversation_id}/queue/release",
   "POST /api/assistant/conversations/{conversation_id}/summarize",

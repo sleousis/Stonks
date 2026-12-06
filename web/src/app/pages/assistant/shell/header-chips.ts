@@ -84,15 +84,12 @@ export function envelopeText(
         }
         @if (status()?.model; as model) {
           <li class="wide-only">
-            <button
-              type="button"
-              class="chip"
-              [attr.aria-label]="'Model: ' + model + badgesLabel()"
-              (click)="opened.emit('model')"
-            >
+            <button type="button" class="chip" (click)="opened.emit('model')">
+              <!-- The name is the visible text (label in name, WCAG 2.5.3). -->
+              <span class="visually-hidden">Model: </span>
               <span class="text num">{{ model }}</span>
               @for (b of badges(); track b) {
-                <span class="badge">{{ b }}</span>
+                <span class="badge"> {{ b }}</span>
               }
             </button>
           </li>
@@ -200,6 +197,10 @@ export function envelopeText(
       .chip {
         min-height: var(--touch-min);
       }
+      .more {
+        min-width: var(--touch-min);
+        justify-content: center;
+      }
     }
     @include bp.phone {
       .chips {
@@ -210,6 +211,10 @@ export function envelopeText(
       .chip {
         min-height: var(--touch-min);
         max-width: 14rem;
+      }
+      .more {
+        min-width: var(--touch-min);
+        justify-content: center;
       }
       .wide-only {
         display: none;
@@ -247,9 +252,6 @@ export class HeaderChips {
     if (caps?.thinking) out.push('Thinking');
     return out;
   });
-  protected readonly badgesLabel = computed(() =>
-    this.badges().length ? `, can use ${this.badges().join(', ')}` : '',
-  );
   protected readonly summary = computed(() => {
     const parts = [this.envText(), this.skillText()];
     const name = this.chat()?.portfolioName;

@@ -99,6 +99,12 @@ export class Shell {
 
   /** Pages with `data: { bare: true }` (sign-in) render without the app frame. */
   protected readonly bare = signal(false);
+  /**
+   * Pages with `data: { worksOffline: true }` (the assistant) stay mounted
+   * offline and show their own offline state; every other page swaps for the
+   * offline notice, since its reads would only fail.
+   */
+  protected readonly worksOffline = signal(false);
   protected readonly modKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
     ? '⌘'
     : 'Ctrl';
@@ -114,7 +120,11 @@ export class Shell {
         filter((e) => e instanceof ActivationEnd && !e.snapshot.firstChild),
         takeUntilDestroyed(),
       )
-      .subscribe((e) => this.bare.set(isBare((e as ActivationEnd).snapshot)));
+      .subscribe((e) => {
+        const snapshot = (e as ActivationEnd).snapshot;
+        this.bare.set(isBare(snapshot));
+        this.worksOffline.set(snapshot.pathFromRoot.some((r) => r.data['worksOffline'] === true));
+      });
     this.router.events
       .pipe(
         filter((e) => e instanceof NavigationEnd),

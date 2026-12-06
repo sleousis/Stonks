@@ -76,6 +76,37 @@ describe('ChatSession', () => {
     vi.useRealTimers();
   });
 
+  it('CHAT-FAIL-4, CHAT-STREAM-4, CHAT-CONV-3: a chat opened mid-turn shows the turn running (status, Stop) and later text lands in its answer', async () => {
+    // The page opens the chat after RUN_STARTED was already sent (a new chat
+    // gets its id on first send): the detail names the running turn.
+    api['detail'].mockResolvedValue(
+      detail({
+        lastSeq: 5,
+        runningTurn: { id: 'trn_9', startedAt: '2026-12-05T10:00:00Z', kind: 'message' },
+        messages: [
+          {
+            id: 39,
+            role: 'user',
+            content: 'Hi',
+            createdAt: '2026-12-05T10:00:00Z',
+            clientMessageId: 'c1',
+            turnId: 'trn_9',
+          },
+        ],
+      }),
+    );
+    await session.open('cnv_1', 'cnv_1');
+    expect(session.isRunning()).toBe(true);
+    expect(session.state().status).not.toBeNull();
+    stream.emit(
+      ev({ type: 'TEXT_MESSAGE_START', messageId: 40, runId: 'trn_9', role: 'assistant', seq: 6 }),
+      ev({ type: 'TEXT_MESSAGE_CONTENT', messageId: 40, runId: 'trn_9', delta: 'Hello', seq: 7 }),
+    );
+    session.flush();
+    const answer = session.state().messages.find((m) => m.role === 'assistant');
+    expect(answer && answerText(answer)).toBe('Hello');
+  });
+
   it('opens the stream after the detail at its lastSeq', async () => {
     api['detail'].mockResolvedValue(detail({ lastSeq: 17 }));
     await session.open('cnv_1', 'cnv_1');
@@ -157,6 +188,44 @@ describe('ChatSession', () => {
     await p;
     expect(session.queue().items.map((q) => q.id)).toEqual(['q1']);
     expect(said).toContain(COPY['C-A11Y-9']);
+  });
+
+  it('CHAT-QUEUE-3, CHAT-QUEUE-11: Escape on a queued send still in flight hands it back once, through the server', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    const row = {
+      id: 'q1',
+      clientMessageId: 'cm-q',
+      text: 'Next',
+      attachmentIds: [],
+      contextRefs: [],
+      state: 'queued' as const,
+      createdAt: T0,
+    };
+    let answer!: (v: unknown) => void;
+    api['send'].mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const sending = session.send({ text: 'Next', attachmentIds: [], contextRefs: [] }, 'cm-q');
+    expect(session.queue().items.map((q) => q.text)).toEqual(['Next']);
+    api['returnQueue'].mockResolvedValue([row]);
+    const returning = session.returnQueue();
+    // Hidden at once, so a second Escape stops the turn instead.
+    expect(session.queue().items).toEqual([]);
+    answer({ message: null, queueItem: row });
+    await sending;
+    await returning;
+    expect(api['returnQueue']).toHaveBeenCalledTimes(1);
+    expect(session.returned()?.text).toBe('Next');
+    expect(session.queue().items).toEqual([]);
+    // A second return finds nothing: the text never comes back twice.
+    expect(await session.returnQueue()).toBe(false);
+    expect(session.returned()?.text).toBe('Next');
   });
 
   it('CHAT-QUEUE-3: returning the queue gives every row back in order and announces it', async () => {

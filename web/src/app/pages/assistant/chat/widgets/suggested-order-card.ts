@@ -163,6 +163,9 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
       border-radius: var(--r-sheet);
       background: var(--sunk);
       min-width: 0;
+      /* The global .ticket is a grid: one column that may shrink, so long
+         lines wrap inside the card on a phone instead of running past it. */
+      grid-template-columns: minmax(0, 1fr);
     }
     .ticket.live {
       border: 2px solid var(--brass-fill);
@@ -221,6 +224,8 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
       margin: 0;
       text-align: right;
       overflow-wrap: anywhere;
+      /* Wraps on a phone, though .num keeps figures on one line elsewhere. */
+      white-space: normal;
     }
     .age {
       color: var(--muted);

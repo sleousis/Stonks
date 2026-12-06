@@ -58,9 +58,13 @@ def composer(page: Page):
 
 
 def send(page: Page, text: str) -> None:
+    """Enter sends with a keyboard; on a touch screen Enter is a new line, so tap Send."""
     box = composer(page)
     box.fill(text)
-    box.press("Enter")
+    if page.evaluate("matchMedia('(pointer: coarse)').matches"):
+        page.locator("app-composer button.send").click()
+    else:
+        box.press("Enter")
 
 
 @pytest.mark.e2e
@@ -106,15 +110,21 @@ def test_edit_makes_a_branch(browse, stack, viewport):
     visit = browse(chat_person(stack, viewport, "core-edit"))
     page = chat_view(visit)
     send(page, "What is in my portfolio?")
+    expect(page.locator("app-message-answer")).to_have_count(1, timeout=15_000)
+    expect(page.locator("app-message-answer [aria-busy='true']")).to_have_count(0, timeout=15_000)
     expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible(timeout=15_000)
-    composer(page).press("ArrowUp")
+    if visit.phone:
+        # No arrow keys on a touch keyboard: tap the message to edit it.
+        page.get_by_role("button", name="Edit message").last.click()
+    else:
+        composer(page).press("ArrowUp")
     box = page.get_by_label("Edit your message")
     box.fill("What is in my portfolio today?")
     page.get_by_role("button", name="Send edit").click()
-    nav = page.get_by_role("navigation", name="Version 2 of 2")
+    nav = page.get_by_role("group", name="Version 2 of 2")
     expect(nav).to_be_visible(timeout=15_000)
     nav.get_by_role("button", name="Previous version").click()
-    expect(page.get_by_role("navigation", name="Version 1 of 2")).to_be_visible()
+    expect(page.get_by_role("group", name="Version 1 of 2")).to_be_visible()
 
 
 @pytest.mark.e2e
@@ -123,15 +133,21 @@ def test_streaming_layout_is_stable(browse, stack, viewport):
     under 0.1 (text is written once per frame into a reserved column)."""
     visit = browse(chat_person(stack, viewport, "core-cls"))
     page = chat_view(visit)
+    # Measure the stream only: let the page finish loading first (no buffered entries).
+    expect(page.locator("app-composer textarea")).to_be_editable()
+    page.wait_for_timeout(1_000)
     page.evaluate(
         """() => {
           window.__cls = 0;
           new PerformanceObserver((list) => {
             for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
-          }).observe({ type: 'layout-shift', buffered: true });
+          }).observe({ type: 'layout-shift', buffered: false });
         }"""
     )
     send(page, "Stream please [[scenario:plain]]")
+    answer = page.locator("app-message-answer")
+    expect(answer).to_have_count(1, timeout=20_000)
+    expect(answer.locator("[aria-busy='true']")).to_have_count(0, timeout=30_000)
     expect(page.locator("app-composer .send[data-mode='send']")).to_be_visible(timeout=20_000)
     assert page.evaluate("window.__cls") < 0.1
 

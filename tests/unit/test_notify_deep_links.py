@@ -211,7 +211,8 @@ def _routes(text: str, start: int, base: Path) -> list[Route]:
             route.leaf = False
         elif "children:" in own:
             route.children = _routes(obj, obj.index("[", obj.index("children:")), base)
-            route.leaf = False
+            # ``children: []`` only names a path the parent's page renders (the assistant's chat ids)
+            route.leaf = not route.children
         routes.append(route)
     return routes
 

@@ -210,4 +210,7 @@ def test_assistant_names_and_forced_colors(browse, stack, viewport):
     )
     assert not outline.startswith("none"), f"focus ring lost in forced colours: {outline}"
     violations = new_axe_violations(page, record_axe(page, "assistant forced colours", viewport))
+    # In forced colours the user's own palette sets contrast and axe still reads the
+    # author colours; contrast is checked in light and dark above.
+    violations = [v for v in violations if v["id"] != "color-contrast"]
     assert not violations, [f"{v['id']} ({v['impact']})" for v in violations]

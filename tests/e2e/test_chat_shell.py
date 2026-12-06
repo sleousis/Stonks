@@ -74,7 +74,8 @@ def patch_status(page: Page, change: Callable[[dict[str, Any]], None]) -> None:
 
 def open_assistant(visit: Visit, path: str = "/assistant") -> Page:
     page = visit.go(path)
-    expect(page.get_by_role("heading", name="Chats")).to_be_attached()
+    # On a phone the list is its own screen, hidden until the list button (CHAT-PHONE-1).
+    expect(page.get_by_role("heading", name="Chats", include_hidden=True)).to_be_attached()
     return page
 
 
@@ -103,8 +104,8 @@ def test_list_search_rename_pin(browse, stack, viewport):
     expect(page.get_by_role("heading", name="Today", level=3)).to_be_visible()
 
     page.get_by_label("Search chats").fill("drawdown")
-    expect(page.get_by_role("button", name="Drawdown in Main")).to_be_visible()
-    expect(page.get_by_role("button", name="AAPL notes")).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("^Drawdown in Main"))).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("^AAPL notes"))).to_have_count(0)
     page.get_by_label("Search chats").fill("")
 
     row_more(page, "AAPL notes")

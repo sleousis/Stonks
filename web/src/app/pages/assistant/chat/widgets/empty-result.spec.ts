@@ -22,4 +22,25 @@ describe('EmptyResult', () => {
     expect(el.querySelector('a')?.textContent).toContain('Fetch prices in Data');
     expect(el.textContent?.trim()).not.toBe('0');
   });
+
+  it('CHAT-STATE-6: with no subject the line reads "No positions." with no dangling "for"', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const f = TestBed.createComponent(EmptyResult);
+    f.componentRef.setInput(
+      'widget',
+      widget({
+        kind: 'empty',
+        data: {
+          thing: 'positions',
+          subject: '',
+          nextStep: 'Positions appear after the first fill.',
+          link: '/portfolio',
+        },
+      }),
+    );
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('No positions.');
+    expect(el.textContent).not.toContain(' for .');
+  });
 });

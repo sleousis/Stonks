@@ -47,7 +47,10 @@
   grid-template-rows: auto 1fr;
   gap: var(--space-3);
   min-width: 0;
-  min-height: calc(100dvh - 160px);
+  // A fixed height, so the transcript scrolls inside the chat view (follow and
+  // the Jump to latest pill, CHAT-STREAM-2 and -3) instead of growing the page.
+  // The floor keeps a usable chat on short screens (320x568).
+  height: max(360px, calc(100dvh - 160px));
 }
 
 .chat-head {
@@ -185,7 +188,7 @@
   }
 
   .chat-col {
-    min-height: calc(100dvh - 140px - var(--kb-inset));
+    height: max(320px, calc(100dvh - 140px - var(--kb-inset)));
     padding-bottom: var(--kb-inset);
   }
 

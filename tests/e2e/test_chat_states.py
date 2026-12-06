@@ -57,7 +57,8 @@ def test_model_offline_keeps_the_list(browse, stack, viewport):
 
     patch_status(visit.page, offline)
     page = open_assistant(visit)
-    expect(page.get_by_text("The model is offline. Trying again in")).to_be_visible()
+    # Said beside the starters and beside Send (CHAT-CONV-22).
+    expect(page.get_by_text("The model is offline. Trying again in").first).to_be_visible()
     starter = page.locator(".starter").first
     if starter.count():
         expect(starter).to_be_disabled()
@@ -102,7 +103,7 @@ def test_halt_line(browse, stack, viewport):
 
     patch_status(visit.page, halted)
     page = open_assistant(visit)
-    expect(page.get_by_text("Trading stopped for your portfolios.")).to_be_visible()
+    expect(page.locator(".halt-line")).to_contain_text("Trading stopped for your portfolios.")
     expect(
         page.get_by_role("button", name="What the assistant can do: Research only")
     ).to_be_visible()

@@ -76,6 +76,21 @@ describe('HeaderChips', () => {
   it('CHAT-A11Y-2: every chip has a name', () => {
     const { el } = render({ status: status(), chat: chat('a', '2026-12-06T08:00:00Z') });
     for (const b of el.querySelectorAll('button'))
-      expect(b.getAttribute('aria-label')).toBeTruthy();
+      expect((b.getAttribute('aria-label') ?? b.textContent ?? '').trim()).toBeTruthy();
+  });
+
+  it('CHAT-A11Y-24: the model chip name contains its visible text (label in name)', () => {
+    const { el } = render({ status: status(), chat: chat('a', '2026-12-06T08:00:00Z') });
+    const chip = [...el.querySelectorAll('button')].find((b) =>
+      b.textContent!.includes('qwen3.5'),
+    )!;
+    const squash = (t: string) => t.replace(/\s+/g, ' ').trim();
+    const visible = squash(
+      [...chip.querySelectorAll('span:not(.visually-hidden)')].map((x) => x.textContent).join(' '),
+    );
+    const name = squash(chip.getAttribute('aria-label') ?? chip.textContent!);
+    expect(visible).toBe('qwen3.5:9b-q4_K_M Tools Images Thinking');
+    expect(name).toContain(visible);
+    expect(name.startsWith('Model')).toBe(true);
   });
 });

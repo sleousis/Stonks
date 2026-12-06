@@ -185,7 +185,7 @@ export function recallScroll(key: string): number | null {
       position: absolute;
       top: calc(-1 * var(--space-10));
       left: 50%;
-      min-height: 32px;
+      min-height: var(--touch-min);
       padding: 0 var(--space-4);
       border: 1px solid var(--rule-control);
       border-radius: var(--r-pill);
@@ -424,7 +424,11 @@ export class ChatView {
       window.addEventListener('online', on);
       window.addEventListener('offline', off);
     }
-    afterNextRender(() => this.composer()?.focus());
+    // Focus the composer when a chat opens (CHAT-A11Y-4), but not on a touch screen:
+    // there it would pop the keyboard over half the chat and hide the bottom nav (spec 9.8).
+    afterNextRender(() => {
+      if (!globalThis.matchMedia?.('(pointer: coarse)').matches) this.composer()?.focus();
+    });
     destroyRef.onDestroy(() => {
       clearInterval(tick);
       if (openedKey && this.scroller())

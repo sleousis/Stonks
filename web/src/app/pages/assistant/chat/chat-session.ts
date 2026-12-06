@@ -240,12 +240,35 @@ export class ChatSession {
     });
     this.hasMore.set(!!detail.hasMore);
     this.title.set(detail.title ?? null);
-    if (detail.runningTurn) {
-      // A running turn is replayed from the event log once the stream opens.
-      this._state.update((s) => ({
-        ...s,
-        lastSeq: Math.min(s.lastSeq, detail.lastSeq ?? s.lastSeq),
-      }));
+    const turn = detail.runningTurn;
+    if (turn) {
+      // The chat opened after RUN_STARTED went out (a new chat gets its id on
+      // first send, a reload, a second tab): the stream resumes after lastSeq,
+      // so the running turn comes from the detail. Without it the page showed
+      // no status and no Stop, and text for a turn with no stored answer row
+      // was dropped (CHAT-FAIL-4, CHAT-STREAM-4).
+      this._state.update((s) => {
+        if (s.run) return s;
+        const users = s.messages.filter((m) => m.role === 'user' && m.id !== null);
+        const askedId = (detail.messages as { id: number; role: string; turnId?: string | null }[])
+          .filter((m) => m.role === 'user' && m.turnId === turn.id)
+          .map((m) => m.id)[0];
+        const asker = users.find((m) => m.id === askedId) ?? users[users.length - 1];
+        if (!asker || asker.id === null) return s;
+        const existing = s.messages.find((m) => m.role === 'assistant' && m.runId === turn.id);
+        const startedAt = Date.parse(String(turn.startedAt)) || Date.now();
+        return {
+          ...s,
+          run: {
+            runId: turn.id,
+            kind: turn.kind,
+            startedAt,
+            userMessageId: asker.id,
+            answerKey: existing?.key ?? `r:${turn.id}`,
+          },
+          status: s.status ?? { phase: 'queued', startedAt },
+        };
+      });
     }
   }
 
@@ -505,8 +528,22 @@ export class ChatSession {
     return created.id;
   }
 
-  private async post(clientMessageId: string, out: Outgoing): Promise<void> {
+  /** Queued sends whose POST has not answered yet, by client message id. */
+  private readonly inflight = new Map<string, Promise<void>>();
+  /** Rows being handed back by queue Escape: the server's echo must not show them again. */
+  private readonly returning = new Set<string>();
+
+  private post(clientMessageId: string, out: Outgoing): Promise<void> {
     const queued = this.isRunning() && out.editOf == null;
+    const done = this.postNow(clientMessageId, out, queued);
+    if (queued) {
+      this.inflight.set(clientMessageId, done);
+      void done.finally(() => this.inflight.delete(clientMessageId));
+    }
+    return done;
+  }
+
+  private async postNow(clientMessageId: string, out: Outgoing, queued: boolean): Promise<void> {
     if (queued) {
       this._state.update((s) =>
         addLocalQueueItem(s, {
@@ -549,12 +586,16 @@ export class ChatSession {
       );
       if (result.queueItem) {
         // Another turn of yours runs (here or in another chat): it waits in the queue.
+        const back = this.returning.has(clientMessageId);
         this._state.update((s) => {
           const without = removeLocal(s, clientMessageId);
           const items = without.queue.items.filter((q) => q.clientMessageId !== clientMessageId);
           return {
             ...without,
-            queue: { ...without.queue, items: [...items, result.queueItem as QueueItem] },
+            queue: {
+              ...without.queue,
+              items: back ? items : [...items, result.queueItem as QueueItem],
+            },
           };
         });
       } else {
@@ -676,24 +717,41 @@ export class ChatSession {
     const id = this.conversationId;
     const items = this._state().queue.items;
     if (!items.length) return false;
+    // A row still marked local has its POST in flight: the server may already hold it.
+    // Wait for those sends (each is time bounded), then hand back only what the server
+    // confirms, so a queued message never comes back twice or runs after Escape.
     const locals = items.filter((q) => q.id.startsWith('local:'));
-    const remote = items.filter((q) => !q.id.startsWith('local:'));
+    for (const q of items) this.returning.add(q.clientMessageId);
     this._state.update((s) => ({ ...s, queue: { ...s.queue, items: [] } }));
     let confirmed: QueueItem[] = [];
-    if (id && remote.length) {
-      try {
-        confirmed = (await withTimeout(this.api.returnQueue(id))) as unknown as QueueItem[];
-      } catch {
-        this._state.update((s) => ({
-          ...s,
-          queue: { ...s.queue, items: s.queue.items.length ? s.queue.items : remote },
-        }));
-        this.announcer.announce(COPY['C-QUEUE-return-failed']);
-        void this.refetch();
-        return true;
+    try {
+      await Promise.allSettled(
+        locals.map((q) => this.inflight.get(q.clientMessageId)).filter((x) => !!x),
+      );
+      if (id) {
+        try {
+          confirmed = (await withTimeout(this.api.returnQueue(id))) as unknown as QueueItem[];
+        } catch {
+          const remote = items.filter((q) => !q.id.startsWith('local:'));
+          this._state.update((s) => ({
+            ...s,
+            queue: { ...s.queue, items: s.queue.items.length ? s.queue.items : remote },
+          }));
+          this.announcer.announce(COPY['C-QUEUE-return-failed']);
+          void this.refetch();
+          return true;
+        }
       }
+    } finally {
+      for (const q of items) this.returning.delete(q.clientMessageId);
     }
-    const returned = [...confirmed, ...locals];
+    // A server snapshot sent before the return can show the rows again: drop them.
+    const gone = new Set(confirmed.map((q) => q.clientMessageId));
+    this._state.update((s) => ({
+      ...s,
+      queue: { ...s.queue, items: s.queue.items.filter((q) => !gone.has(q.clientMessageId)) },
+    }));
+    const returned = confirmed;
     if (!returned.length) return true;
     this.giveBack({
       text: returned

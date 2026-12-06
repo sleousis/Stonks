@@ -52,6 +52,31 @@ function setup() {
 }
 
 describe('stk-chat-view', () => {
+  it('CHAT-A11Y-4: opening a chat puts focus in the composer', async () => {
+    const { el, f } = setup();
+    await f.whenStable();
+    expect(document.activeElement).toBe(el.querySelector('app-composer textarea'));
+  });
+
+  it('spec 9.8: on a touch screen opening a chat leaves the keyboard closed and the bottom nav in place', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) =>
+      ({
+        matches: q.includes('coarse'),
+        media: q,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      (document.activeElement as HTMLElement | null)?.blur();
+      const { el, f } = setup();
+      await f.whenStable();
+      expect(document.activeElement).not.toBe(el.querySelector('app-composer textarea'));
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it('CHAT-CONV-19: opens the chat, shows the empty state slot and the check-figures line', async () => {
     const { el, session } = setup();
     expect(session.open).toHaveBeenCalledWith('cnv_1', 'cnv_1', null);
