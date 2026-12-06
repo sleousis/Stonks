@@ -178,13 +178,28 @@ export const MONEY_KEYS = [
 ] as const;
 
 export type MoneyKey = (typeof MONEY_KEYS)[number];
-export type GlossaryKey = MetricKey | TradingKey | ProductKey | MoneyKey | ResearchKey;
+
+/** The assistant's words (spec section 10, docs/design/vocabulary.md). */
+export const ASSISTANT_KEYS = [
+  'skill',
+  'builtin_skill',
+  'thinking',
+  'queued',
+  'answer_version',
+  'research_only',
+  'context',
+  'not_run',
+] as const;
+
+export type AssistantKey = (typeof ASSISTANT_KEYS)[number];
+export type GlossaryKey = MetricKey | TradingKey | ProductKey | MoneyKey | ResearchKey | AssistantKey;
 
 /** Every key: product words, trading words, money words, figures, then research words. */
 export const GLOSSARY_KEYS: readonly GlossaryKey[] = [
   ...PRODUCT_KEYS,
   ...TRADING_KEYS,
   ...MONEY_KEYS,
+  ...ASSISTANT_KEYS,
   ...METRIC_KEYS,
   ...RESEARCH_KEYS,
 ];
@@ -194,6 +209,7 @@ export const GLOSSARY_GROUPS: readonly { title: string; keys: readonly GlossaryK
   { title: 'How Stonks works', keys: PRODUCT_KEYS },
   { title: 'Trading words', keys: TRADING_KEYS },
   { title: 'Your money and alerts', keys: MONEY_KEYS },
+  { title: 'The assistant', keys: ASSISTANT_KEYS },
   { title: 'Figures', keys: METRIC_KEYS },
   { title: 'Research words', keys: RESEARCH_KEYS },
 ];
@@ -210,6 +226,43 @@ export interface GlossaryEntry {
 }
 
 export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
+  // The assistant ------------------------------------------------------------
+  skill: {
+    term: 'Skill',
+    short: 'Saved instructions the assistant follows in a chat, picked with / or the Skill chip. It can limit which tools it uses.',
+    aliases: ['My skills', 'Skills'],
+  },
+  builtin_skill: {
+    term: 'Built-in skill',
+    short: 'A skill that comes with Stonks. You cannot edit it, but you can copy it to your skills and change the copy.',
+    aliases: ['Built-in'],
+  },
+  thinking: {
+    term: 'Thinking',
+    short: 'The model works through a question before it answers. Slower, often better on hard questions. You can read its notes.',
+  },
+  queued: {
+    term: 'Queued',
+    short: 'A message you sent while an answer was still running. It goes when that answer ends; Esc moves it back to the box.',
+  },
+  answer_version: {
+    term: 'Version',
+    short: 'Each time you edit a message or ask again, the chat keeps the old answer as an earlier version you can go back to.',
+    aliases: ['Answer version', 'Earlier version'],
+  },
+  research_only: {
+    term: 'Research only',
+    short: 'The assistant can read and research but cannot suggest orders, because of your role, a halt or a pause.',
+  },
+  context: {
+    term: 'Context',
+    short: "How much of the model's memory this chat fills. Near the limit, Summarize and continue keeps it going.",
+    aliases: ['Context used'],
+  },
+  not_run: {
+    term: 'Not run',
+    short: 'A tool the assistant planned but did not run, because you stopped it, said no, or a check refused it.',
+  },
   // Trading words ------------------------------------------------------------
   paper_trading: {
     term: 'Paper',

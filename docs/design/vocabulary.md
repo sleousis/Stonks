@@ -164,6 +164,24 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Alert settings | The one page for what reaches you, where and when. |
 | Quiet hours | Hours when alerts wait for a morning summary. |
 
+## Assistant words
+
+The assistant chat uses these words. Each has a glossary entry under "The assistant".
+
+| Words people see | Meaning |
+|---|---|
+| Skill | Saved instructions the assistant follows in one chat. Picked with / or the Skill chip. |
+| Built-in skill | A skill that ships with Stonks. Read only; Copy to my skills makes an editable copy. |
+| Thinking | The model works through a question before it answers. A per-chat switch when the model can. |
+| Queued | A message sent while an answer runs. It goes when that answer ends. Only in the chat; research jobs say Waiting. |
+| Version | An earlier answer kept when you edit a message or ask again ("Version 2 of 3"). |
+| Research only | The assistant can read and research but cannot suggest orders now. |
+| Context | How much of the model's memory a chat fills, shown as "Context 62%". |
+| Not run | A step the assistant planned but did not run. |
+| Suggested order | An order the assistant proposed. It waits in Approvals; only you approve it, with your code. Never "placed by the assistant". |
+
+The assistant never "trades", "buys" or "places". It suggests, and you approve.
+
 ## Stop buttons
 
 - **Kill switch:** "Stop trading". One pattern everywhere: a sheet that defaults to the portfolio on screen, shows a ticket and needs a reason.
