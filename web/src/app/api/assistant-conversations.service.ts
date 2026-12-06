@@ -51,7 +51,8 @@ export interface ChatPatch {
   portfolioId?: string | null;
   thinking?: boolean;
   askBeforeChange?: boolean;
-  toolCategories?: readonly string[];
+  /** null: every category the role allows (the default). */
+  toolCategories?: readonly string[] | null;
 }
 
 /**
@@ -93,7 +94,7 @@ export class AssistantConversationsService {
     }
     if (patch.thinking !== undefined) body.thinking = patch.thinking;
     if (patch.askBeforeChange !== undefined) body.askBeforeChange = patch.askBeforeChange;
-    if (patch.toolCategories !== undefined) body.toolCategories = [...patch.toolCategories];
+    if (patch.toolCategories !== undefined) body.toolCategories = patch.toolCategories === null ? null : [...patch.toolCategories];
     return toSummary(await unwrap(updateAssistantConversation({ path: { conversation_id: id }, body })));
   }
 

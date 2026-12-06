@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { ToastService } from '../../../core/notify/toast.service';
-import { ChatListStore } from './chat-list-store';
+import { CHAT_TABS, ChatListStore } from './chat-list-store';
 import { COPY } from './copy';
 import { chat } from './testing';
 
@@ -14,6 +14,7 @@ describe('ChatListStore', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let toasts: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let store: ChatListStore;
+  let tabs: EventTarget & { postMessage: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     api = {
@@ -27,11 +28,13 @@ describe('ChatListStore', () => {
       search: vi.fn(async () => [{ conversationId: 'b', messageId: 4, title: 'B', snippet: 'x sharpe y', matchStart: 2, matchEnd: 8 }]),
     };
     toasts = { success: vi.fn(() => 1), error: vi.fn() };
+    tabs = Object.assign(new EventTarget(), { postMessage: vi.fn() });
     TestBed.configureTestingModule({
       providers: [
         ChatListStore,
         { provide: AssistantConversationsService, useValue: api },
         { provide: ToastService, useValue: toasts },
+        { provide: CHAT_TABS, useValue: tabs },
       ],
     });
     store = TestBed.inject(ChatListStore);
@@ -143,5 +146,16 @@ describe('ChatListStore', () => {
     api['page'].mockResolvedValueOnce({ items: [chat('a', '2026-12-06T08:00:00Z', { running: true, pendingOrders: 1 })], nextCursor: null });
     await store.load();
     expect(store.chats()[0]).toMatchObject({ running: true, pendingOrders: 1 });
+  });
+
+  it('CHAT-FAIL-30: a delete tells other tabs; a chat deleted in another tab is marked gone', async () => {
+    await store.load();
+    await store.remove(store.chats()[0]);
+    expect(tabs.postMessage).toHaveBeenCalledWith({ kind: 'deleted', id: 'a' });
+    tabs.dispatchEvent(new MessageEvent('message', { data: { kind: 'deleted', id: 'b' } }));
+    expect(store.goneElsewhere()).toBe('b');
+    expect(store.chats()).toEqual([]);
+    await store.restore('b');
+    expect(store.goneElsewhere()).toBeNull();
   });
 });

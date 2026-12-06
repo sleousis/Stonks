@@ -1,10 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import type { TurnView } from '../../api/models';
-import { formatDateTime } from '../../core/format/format';
-import { Sheet } from '../../shared/ui/sheet';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { argLabel, argValue, resultText, toolLabel } from './tool-labels';
+import type { TurnView } from '../../../api/models';
+import { formatDateTime } from '../../../core/format/format';
+import { Sheet } from '../../../shared/ui/sheet';
+import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+
+/** A tool's name in words: the catalog label when known, else its name spelled out. */
+export function toolWords(name: string, labels: ReadonlyMap<string, string> = new Map()): string {
+  const known = labels.get(name);
+  if (known) return known;
+  const words = name.replace(/[_-]+/g, ' ').trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Use a tool';
+}
 
 /** A turn's outcome in words. */
 export function turnStatusText(status: string): string {
@@ -39,40 +46,25 @@ export function turnMeta(t: TurnView): string {
 
 export interface TraceRow {
   tool: string;
-  args: { name: string; value: string }[];
   outcome: string;
-  detail: string;
 }
 
-/** One trace entry of a turn in words. */
-export function traceRow(entry: Record<string, unknown>): TraceRow {
+/**
+ * One trace entry of a turn: which tool and how it ended. Metadata only
+ * (CHAT-OBS-2): no arguments and no results, which can hold your data.
+ */
+export function traceRow(entry: Record<string, unknown>, labels?: ReadonlyMap<string, string>): TraceRow {
   const tool = typeof entry['tool'] === 'string' ? entry['tool'] : 'tool';
-  const raw = entry['arguments'];
-  const args =
-    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-      ? Object.entries(raw as Record<string, unknown>).map(([name, value]) => ({
-          name: argLabel(name),
-          value: argValue(value, 80),
-        }))
-      : [];
   let outcome: string;
-  let detail = '';
-  if (typeof entry['pending_action'] === 'string') {
-    outcome = 'Asked for your yes';
-  } else if (entry['ok'] === true) {
-    outcome = entry['confirmed'] === true ? 'Ran after your yes' : 'Ran';
-    detail = resultText(entry['result'], 1500);
-  } else {
-    outcome = 'Failed';
-    detail = typeof entry['error'] === 'string' ? entry['error'] : '';
-  }
-  return { tool: toolLabel(tool), args, outcome, detail };
+  if (typeof entry['pending_action'] === 'string') outcome = 'Asked for your yes';
+  else if (entry['ok'] === true) outcome = entry['confirmed'] === true ? 'Ran after your yes' : 'Ran';
+  else outcome = 'Failed';
+  return { tool: toolWords(tool, labels), outcome };
 }
 
 /**
  * The trace of a conversation: for each turn, the model and prompt version
- * it used, how it ended, and every tool it called with the inputs and what
- * came back. Opened from the conversation header.
+ * it used, how it ended, and every tool it called and how that call ended. Opened from the conversation header.
  */
 @Component({
   selector: 'app-trace-sheet',
@@ -107,21 +99,6 @@ export function traceRow(entry: Record<string, unknown>): TraceRow {
                     @for (c of t.calls; track $index) {
                       <li>
                         <strong>{{ c.tool }}</strong> <span class="muted">{{ c.outcome }}</span>
-                        @if (c.args.length) {
-                          <dl class="args">
-                            @for (a of c.args; track a.name) {
-                              <div>
-                                <dt>{{ a.name }}</dt>
-                                <dd class="num">{{ a.value }}</dd>
-                              </div>
-                            }
-                          </dl>
-                        }
-                        @if (c.detail) {
-                          <pre class="num" tabindex="0" [attr.aria-label]="c.tool + ' answer'">{{
-                            c.detail
-                          }}</pre>
-                        }
                       </li>
                     }
                   </ol>
@@ -171,36 +148,6 @@ export function traceRow(entry: Record<string, unknown>): TraceRow {
       font-size: var(--text-sm);
       min-width: 0;
     }
-    .args {
-      display: grid;
-      gap: 2px;
-      margin: var(--space-1) 0;
-    }
-    .args div {
-      display: grid;
-      grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
-      gap: var(--space-2);
-    }
-    .args dt {
-      color: var(--muted);
-      font-size: var(--text-xs);
-    }
-    .args dd {
-      margin: 0;
-      overflow-wrap: anywhere;
-    }
-    pre {
-      max-height: 10rem;
-      overflow: auto;
-      margin: var(--space-1) 0 0;
-      padding: var(--space-2);
-      border: 1px solid var(--rule);
-      border-radius: var(--r-tag);
-      background: var(--raise);
-      font-size: var(--text-xs);
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
   `,
 })
 export class TraceSheet {
@@ -208,6 +155,8 @@ export class TraceSheet {
   /** null while loading. */
   readonly turns = input<readonly TurnView[] | null>(null);
   readonly error = input<unknown>(null);
+  /** Tool labels from the catalog, by tool name. */
+  readonly labels = input<ReadonlyMap<string, string>>(new Map());
   readonly closed = output<void>();
   readonly retry = output<void>();
 
@@ -217,7 +166,7 @@ export class TraceSheet {
       started: formatDateTime(t.started_at),
       status: turnStatusText(t.status),
       meta: turnMeta(t),
-      calls: t.trace.map(traceRow),
+      calls: t.trace.map((e) => traceRow(e, this.labels())),
     })),
   );
 }

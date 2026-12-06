@@ -1,285 +1,176 @@
-<app-page-header title="Assistant" [description]="standfirst()">
-  <!-- Only with a conversation open: an empty chat is already a new one (F47). -->
-  @if (status.value()?.enabled && currentId()) {
-    <button actions type="button" class="btn" (click)="newConversation()">New conversation</button>
-  }
-</app-page-header>
+<h1 class="page-h1">Assistant</h1>
 
-@if (status.error(); as err) {
-  <app-error-state title="Could not check the assistant" [error]="err" (retry)="status.reload()" />
-} @else if (!status.hasValue()) {
-  <app-loading-state label="Checking the assistant" [rows]="3" />
-} @else if (!status.value().enabled) {
-  <section class="off" aria-labelledby="off-title">
-    <div class="off-body">
-      <span class="off-mark" aria-hidden="true">
-        <svg viewBox="0 0 20 20" fill="none">
-          <path
-            d="M4 5.5A2.5 2.5 0 0 1 6.5 3h7A2.5 2.5 0 0 1 16 5.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-3.5 3v-3A1.5 1.5 0 0 1 4 11.5v-6Z"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </span>
-      <h2 id="off-title" class="off-title">The assistant is not set up on this server</h2>
-      <p>
-        Nothing is wrong, and the rest of Stonks works without it. The assistant needs a model
-        server that your admin runs on your own hardware, such as Ollama, so nothing you type ever
-        leaves your server.
-      </p>
-      @if (isAdmin()) {
-        <p class="muted">
-          For admins: start a model server, put its address in the server settings and restart the
-          server. The operations guide has the steps. This page and its menu item appear for
-          everyone once it answers.
-        </p>
-      } @else {
-        <p class="muted">If you would like to use it, ask your admin to set it up.</p>
-      }
-      <a class="btn" routerLink="/">Back to Today</a>
-    </div>
-  </section>
-} @else {
-  @let st = status.value();
-  @if (frozen()) {
-    <div class="banner warn callout" data-tone="warn" role="alert">
-      <p>
-        <strong>The assistant is frozen until {{ frozenText() }}.</strong>
-        It made many changes in a short time, so it only reads until then.
-        @if (st.reason) {
-          <span class="muted">{{ st.reason }}</span>
-        }
-      </p>
-      <span class="banner-actions">
-        <button
-          type="button"
-          class="btn"
-          [disabled]="!canUnfreeze() || unfreezing()"
-          [attr.aria-busy]="unfreezing()"
-          (click)="unfreeze()"
-        >
-          Unfreeze now
-        </button>
-        <app-permission-note permission="killswitch.resume" />
-      </span>
-    </div>
-  } @else if (st.reason) {
-    <p class="banner callout" data-tone="neutral" role="status">{{ st.reason }}</p>
-  }
-
-  <div class="layout" [class.has-open]="!!currentId()">
-    <nav class="convos" aria-labelledby="convos-title">
-      <div class="section-head">
-        <h2 id="convos-title">
-          Conversations
-          @if (list.hasValue()) {
-            <span class="count num">{{ list.value().length }}</span>
-          }
-        </h2>
-      </div>
-      <div class="convos-body">
-        @if (list.error(); as err) {
-          <app-error-state
-            title="Could not load your conversations"
-            [error]="err"
-            (retry)="list.reload()"
-          />
-        } @else if (!list.hasValue()) {
-          <app-loading-state label="Loading your conversations" [rows]="3" />
-        } @else if (list.value().length === 0) {
-          <p class="muted">Your conversations show here. Start one with a question.</p>
-        } @else {
-          <ul class="convo-list">
-            @for (conv of list.value(); track conv.id) {
-              <li [class.active]="conv.id === currentId()">
-                <a
-                  class="convo-link"
-                  [routerLink]="['/assistant']"
-                  [queryParams]="{ c: conv.id }"
-                  [attr.aria-current]="conv.id === currentId() ? 'page' : null"
-                >
-                  <span class="convo-title">{{ conv.title || 'Untitled conversation' }}</span>
-                  <span class="convo-meta">
-                    <span class="num">{{ when(conv) }}</span>
-                    @if (conv.research_only) {
-                      <span class="tag">Research only</span>
-                    }
-                  </span>
-                </a>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-icon"
-                  [attr.aria-label]="'Delete ' + (conv.title || 'Untitled conversation')"
-                  (click)="remove(conv)"
-                >
-                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path d="m4.5 4.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.6" />
-                  </svg>
-                </button>
-              </li>
-            }
-          </ul>
-        }
-      </div>
-    </nav>
-
-    <section class="chat" aria-labelledby="chat-title">
-      <div class="chat-head">
-        @if (currentId()) {
-          <a class="back" routerLink="/assistant">All conversations</a>
-        }
-        <h2 id="chat-title">{{ title() }}</h2>
-        @if (current()?.research_only) {
-          <span class="tag">Research only</span>
-        }
-        @if (currentId()) {
-          <button type="button" class="btn btn-ghost" (click)="openTrace()">Trace</button>
-        }
-      </div>
-
-      <div class="chat-body">
-        @if (historyState() === 'failed') {
-          <app-error-state
-            title="Could not load this conversation"
-            [error]="historyError()"
-            (retry)="loadHistory()"
-          />
-        } @else if (historyState() === 'loading') {
-          <app-loading-state label="Loading the conversation" [rows]="4" />
-        } @else if (items().length === 0) {
-          <div class="intro">
-            <p class="intro-title">Try one of these</p>
-            <ul class="prompts">
-              @for (q of prompts; track q) {
-                <li>
-                  <button type="button" class="prompt" (click)="draft.set(q)">{{ q }}</button>
-                </li>
-              }
-            </ul>
-            <!-- What it can do, in positive words; the set-up details are for admins (F46). -->
-            <p class="muted">
-              @if (st.order_tools) {
-                It can also draft orders, which you approve before anything is sent.
-              } @else {
-                It answers from your own data and can set price alerts for you.
-              }
-            </p>
-            @if (isAdmin()) {
-              <p class="muted admin-note">
-                For admins: model {{ st.model }}, up to {{ st.max_steps }} steps per answer.
-              </p>
-            }
-          </div>
-        } @else {
-          <ol class="transcript" aria-label="Messages">
-            @for (item of items(); track item.key) {
-              @switch (item.type) {
-                @case ('user') {
-                  <li class="msg user">
-                    <span class="who">You</span>
-                    <p class="text">{{ item.text }}</p>
-                  </li>
-                }
-                @case ('answer') {
-                  <li class="msg answer" [attr.aria-busy]="item.streaming">
-                    <span class="who">Assistant</span>
-                    <p class="text">
-                      {{ item.text }}
-                      @if (item.streaming) {
-                        <span class="caret" aria-hidden="true"></span>
-                      }
-                    </p>
-                  </li>
-                }
-                @case ('step') {
-                  <li class="msg step"><app-chat-step [step]="item" /></li>
-                }
-                @case ('confirm') {
-                  <li class="msg confirm">
-                    <app-confirm-step
-                      [item]="item"
-                      [busy]="deciding() || streaming()"
-                      (decide)="decide(item.actionId, $event)"
-                    />
-                  </li>
-                }
-                @case ('error') {
-                  <li class="msg error callout" data-tone="loss" role="alert">
-                    <span class="who">Stopped</span>
-                    <p class="text">{{ item.message }}</p>
-                  </li>
-                }
-              }
-            }
-          </ol>
-        }
-        <p class="visually-hidden" role="status">{{ announce() }}</p>
-      </div>
-
-      <form
-        class="composer sheet-box"
-        [class.pinned]="items().length > 0"
-        (submit)="$event.preventDefault(); send()"
-        novalidate
-      >
-        <div class="field">
-          <label for="assistant-message">Message</label>
-          <textarea
-            id="assistant-message"
-            class="input"
-            rows="3"
-            [attr.maxlength]="messageMax"
-            [disabled]="historyState() === 'loading'"
-            [attr.aria-describedby]="'assistant-message-hint'"
-            [value]="draft()"
-            (input)="draft.set($any($event.target).value)"
-            (keydown)="onKeydown($event)"
-          ></textarea>
-          <span id="assistant-message-hint" class="hint">
-            @if (pending()) {
-              Approve or reject the step above first, or send a new message to skip it.
-            } @else {
-              <span class="keys-hint">Ctrl+Enter sends.</span>
-            }
-          </span>
-        </div>
-        <div class="composer-actions">
-          @if (!currentId()) {
-            <label class="check research">
-              <input
-                type="checkbox"
-                [checked]="researchOnly()"
-                (change)="researchOnly.set($any($event.target).checked)"
-                aria-describedby="research-only-hint"
-              />
-              Research only
-            </label>
-            <span id="research-only-hint" class="hint research-hint"
-              >It reads and researches but cannot change anything, not even a price alert.</span
-            >
-          }
-          @if (streaming()) {
-            <button type="button" class="btn" (click)="stop()">Stop</button>
-          }
-          <button
-            type="submit"
-            class="btn btn-primary"
-            [disabled]="!canSend()"
-            [attr.aria-busy]="streaming()"
-          >
-            {{ streaming() ? 'Answering…' : 'Send' }}
-          </button>
-        </div>
-      </form>
-    </section>
-  </div>
-
-  <app-trace-sheet
-    [open]="traceOpen()"
-    [turns]="traceTurns()"
-    [error]="traceError()"
-    (closed)="traceOpen.set(false)"
-    (retry)="openTrace()"
-  />
+@if (!connectivity.online()) {
+  <p class="callout banner" data-tone="warn" role="status" data-copy="C-OFF-1">{{ offlineText }}</p>
 }
+
+@switch (phase()) {
+  @case ('checking') {
+    <app-loading-state label="Checking the assistant" [rows]="3" />
+  }
+  @case ('error') {
+    <app-error-state title="Could not check the assistant" [error]="'The server did not answer. Your chats are safe.'" (retry)="status.checkNow()" />
+  }
+  @case ('off') {
+    <app-not-set-up [isAdmin]="status.isAdmin()" />
+  }
+  @default {
+    @if (remoteHost(); as host) {
+      <div class="callout banner remote" data-tone="warn" role="alert" data-copy="C-STATE-3">
+        <p>{{ remoteText(host) }}</p>
+        @if (status.isAdmin()) {
+          <button type="button" class="btn btn-compact" (click)="acceptRemote(host)">Accept</button>
+        }
+      </div>
+    }
+
+    <div class="layout">
+      <aside class="list-col" data-region="list" aria-label="Your chats">
+        <app-chat-list
+          [currentId]="id()"
+          [timeZone]="timeZone()"
+          (newChat)="newChat()"
+          (openChat)="openChat($event)"
+          (openHit)="openHit($event)"
+        />
+      </aside>
+
+      <section class="chat-col" aria-labelledby="chat-title">
+        <header class="chat-head" data-region="header">
+          <div class="head-row">
+            <button type="button" class="btn btn-ghost list-btn" aria-label="Your chats" (click)="showList()">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+            </button>
+            <h2 id="chat-title" class="chat-title">{{ title() }}</h2>
+            <button type="button" class="btn new-btn" (click)="newChat()">New chat</button>
+          </div>
+          <app-header-chips
+            [status]="status.status()"
+            [chat]="headerChat()"
+            [researchOnly]="status.envelopeResearchOnly()"
+            [contextPct]="chat()?.contextPct ?? null"
+            [timeZone]="timeZone()"
+            [compact]="keyboardOpen()"
+            [summarizing]="summarizing()"
+            (opened)="openSheet($event)"
+            (summarize)="summarize()"
+          />
+        </header>
+
+        @if (goneHere()) {
+          <div class="callout gone" data-tone="warn" role="alert" data-copy="C-LIST-8">
+            <p>{{ goneText }}</p>
+            <div class="acts">
+              <button type="button" class="btn btn-compact" (click)="undoGone()">Undo</button>
+              <button type="button" class="btn btn-compact" (click)="newChat()">New chat</button>
+            </div>
+          </div>
+        } @else if (openError(); as err) {
+          <app-error-state title="Could not open this chat" [error]="err" (retry)="id() && fetchOpenAgain()" />
+        } @else {
+          <app-chat-view-slot
+            class="chat"
+            data-region="transcript"
+            [conversationId]="id()"
+            [draftKey]="draftKey()"
+            [focusMessageId]="focusMessageId()"
+            (conversationCreated)="onCreated($event)"
+            (titleChanged)="onTitle($event)"
+          >
+            <app-empty-chat
+              stkEmptyState
+              [starters]="starters()"
+              [firstVisit]="firstVisit()"
+              [disabledReason]="starterBlock()"
+              (pick)="sendStarter($event)"
+              (dismissFirst)="dismissFirstVisit()"
+            />
+            <div stkComposerTray class="tray-slot">
+              @if (haltLine(); as h) {
+                <p class="halt-line" role="status">{{ h }}</p>
+              }
+              <app-attachment-tray [composerKey]="draftKey()" [visionModel]="visionModel()" />
+            </div>
+            <app-attach-menu stkComposerTools [composerKey]="draftKey()" (tools)="openSheet('tools')" />
+          </app-chat-view-slot>
+        }
+      </section>
+    </div>
+
+    <app-envelope-sheet
+      [open]="sheet() === 'envelope'"
+      [status]="status.status()"
+      [researchOnly]="status.envelopeResearchOnly()"
+      [timeZone]="timeZone()"
+      [canStop]="canStop()"
+      (dismiss)="closeSheet()"
+    />
+    <app-tools-sheet
+      [open]="sheet() === 'tools'"
+      [conversationId]="id()"
+      [enabled]="chat()?.toolCategories ?? null"
+      [askBeforeChange]="chat()?.askBeforeChange ?? false"
+      [thinking]="chat()?.thinking ?? false"
+      [thinkingAvailable]="status.thinkingAvailable()"
+      (changed)="changeTools($event)"
+      (dismiss)="closeSheet()"
+    />
+    <app-settings-sheet [open]="sheet() === 'settings'" (saved)="applyPrefs($event)" (dismiss)="closeSheet()" />
+    <app-shortcut-sheet [open]="sheet() === 'shortcuts'" [mac]="mac" [singleKeys]="singleKeys()" (dismiss)="closeSheet()" />
+
+    <app-panel-sheet [open]="sheet() === 'portfolio'" title="Portfolio for this chat" (dismiss)="closeSheet()">
+      <ul class="sheet-rows">
+        <li>
+          <button type="button" class="sheet-row" [attr.aria-current]="!chat()?.portfolioId ? 'true' : null" (click)="setPortfolio(null)">No portfolio</button>
+        </li>
+        @for (p of portfolioOptions(); track p.id) {
+          <li>
+            <button type="button" class="sheet-row" [attr.aria-current]="chat()?.portfolioId === p.id ? 'true' : null" (click)="setPortfolio(p.id)">
+              <span>{{ p.name }}</span>
+              <app-mode-stamp [live]="p.trading === 'live'" />
+            </button>
+          </li>
+        }
+      </ul>
+    </app-panel-sheet>
+
+    <app-panel-sheet [open]="sheet() === 'more' || sheet() === 'model'" title="This chat" (dismiss)="closeSheet()">
+      @if (status.status(); as s) {
+        <p class="more-line">Model <span class="num">{{ s.model }}</span>. It runs on your server.</p>
+      }
+      @if (chat()?.contextPct !== null && chat()?.contextPct !== undefined) {
+        <p class="more-line"><app-context-meter [percent]="chat()!.contextPct!" [summarizing]="summarizing()" (summarize)="summarize()" /></p>
+      }
+      <ul class="sheet-rows">
+        <li><button type="button" class="sheet-row" (click)="sheet.set('tools')">Tools</button></li>
+        <li><button type="button" class="sheet-row" (click)="sheet.set('portfolio')">Portfolio</button></li>
+        @if (chat()) {
+          <li><button type="button" class="sheet-row" (click)="closeSheet(); exportChat()">Export this chat</button></li>
+          <li><button type="button" class="sheet-row" (click)="openTrace()">How the assistant got there</button></li>
+        }
+        <li><button type="button" class="sheet-row" (click)="sheet.set('settings')">Assistant settings</button></li>
+        <li><button type="button" class="sheet-row" (click)="sheet.set('shortcuts')">Keyboard shortcuts</button></li>
+      </ul>
+    </app-panel-sheet>
+
+    <app-skill-menu
+      [open]="skillMenu.open()"
+      [initialQuery]="skillMenu.query()"
+      [current]="headerChat()?.skillId ? { id: headerChat()!.skillId!, name: headerChat()!.skillName ?? '' } : null"
+      (picked)="pickSkill($event)"
+      (removed)="removeSkill()"
+      (edit)="editSkill($event.id)"
+      (create)="editSkill(null)"
+      (dismiss)="skillMenu.close()"
+    />
+    <app-skill-editor
+      [open]="editor().open"
+      [skillId]="editor().skillId"
+      [conversationId]="id()"
+      (dismiss)="editor.set({ open: false, skillId: null })"
+    />
+  }
+}
+
+<app-trace-sheet [open]="traceOpen()" [turns]="turns()" [error]="traceError()" (closed)="traceOpen.set(false)" (retry)="openTrace()" />
+<app-session-sheet />

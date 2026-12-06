@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { ToastService } from '../../../core/notify/toast.service';
-import { ChatListStore } from './chat-list-store';
+import { CHAT_TABS, ChatListStore } from './chat-list-store';
 import { COPY } from './copy';
 import { chat } from './testing';
 
@@ -23,6 +23,7 @@ describe('Undo toast after delete', () => {
     TestBed.configureTestingModule({
       providers: [
         ChatListStore,
+        { provide: CHAT_TABS, useValue: null },
         {
           provide: AssistantConversationsService,
           useValue: {

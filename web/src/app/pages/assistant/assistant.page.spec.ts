@@ -1,334 +1,248 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 
-import { type AssistantEvent, AssistantService } from '../../api/assistant.service';
-import type {
-  AssistantStatusView,
-  ConversationDetailView,
-  ConversationView,
-} from '../../api/models';
+import { AssistantConversationsService } from '../../api/assistant-conversations.service';
+import { AssistantPrefsService } from '../../api/assistant-prefs.service';
+import { AssistantService } from '../../api/assistant.service';
+import { AssistantSkillsService } from '../../api/assistant-skills.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
-import { ToastService } from '../../core/notify/toast.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { ConnectivityService } from '../../core/pwa/connectivity.service';
 import { tick } from '../../../testing/http';
-import { AssistantPage, frozenUntil } from './assistant.page';
+import { AssistantPage, WARM_EVERY_MS } from './assistant.page';
+import { CHAT_TABS } from './shell/chat-list-store';
+import { COPY, copy } from './shell/copy';
+import type { AssistantStatus } from './shell/models';
+import { chat, status } from './shell/testing';
+import { TYPING_ATTR } from './shell/keyboard-viewport';
 
-const ON: AssistantStatusView = {
-  enabled: true,
-  model: 'llama3.1',
-  max_steps: 8,
-  max_tokens: 1024,
-  timeout_seconds: 120,
-  prompt_version: 'v1',
-  order_tools: false,
-  research_only: true,
-  frozen_until: null,
-  reason: null,
-};
-
-const CONV: ConversationView = {
-  id: 'c1',
-  title: 'How am I doing?',
-  research_only: false,
-  created_at: '2026-09-20T10:00:00Z',
-  updated_at: '2026-09-20T10:05:00Z',
-};
-
-const DETAIL: ConversationDetailView = {
-  ...CONV,
-  messages: [
-    { id: 1, role: 'user', content: 'How am I doing?', created_at: '' },
-    { id: 2, role: 'assistant', content: 'Up 2% this month.', created_at: '' },
-  ],
-  pending_actions: [],
-};
-
-async function* stream(events: AssistantEvent[]): AsyncGenerator<AssistantEvent> {
-  for (const e of events) {
-    await tick();
-    yield e;
-  }
-}
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+});
 
 describe('AssistantPage', () => {
   let fixture: ComponentFixture<AssistantPage>;
   let el: HTMLElement;
-  let status: AssistantStatusView;
-  let api: {
-    status: ReturnType<typeof vi.fn>;
-    conversations: ReturnType<typeof vi.fn>;
-    conversation: ReturnType<typeof vi.fn>;
-    create: ReturnType<typeof vi.fn>;
-    send: ReturnType<typeof vi.fn>;
-    decide: ReturnType<typeof vi.fn>;
-    turns: ReturnType<typeof vi.fn>;
-    delete: ReturnType<typeof vi.fn>;
-    clearFreeze: ReturnType<typeof vi.fn>;
-  };
-  let confirm: ReturnType<typeof vi.fn>;
-  let allowed: boolean;
-  let admin: boolean;
+  let page: AssistantPage;
+  let assistant: Record<string, ReturnType<typeof vi.fn>>;
+  let conversations: Record<string, ReturnType<typeof vi.fn>>;
+  let online: ReturnType<typeof signal<boolean>>;
+  let shell: AssistantStatus;
 
-  beforeEach(() => {
-    status = ON;
-    allowed = true;
-    admin = false;
-    confirm = vi.fn().mockResolvedValue(true);
-    api = {
-      status: vi.fn(async () => status),
-      conversations: vi.fn(async () => [CONV]),
-      conversation: vi.fn(async () => DETAIL),
-      create: vi.fn(async (_t: string | undefined, research: boolean) => ({
-        ...CONV,
-        id: 'c2',
-        title: '',
-        research_only: research,
-      })),
-      send: vi.fn(),
-      decide: vi.fn(),
-      turns: vi.fn(async () => []),
-      delete: vi.fn(async () => undefined),
-      clearFreeze: vi.fn(async () => undefined),
-    };
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([{ path: 'assistant', children: [] }]),
-        { provide: AssistantService, useValue: api },
-        { provide: ConfirmService, useValue: { confirm } },
-        {
-          provide: SessionService,
-          useValue: { can: () => allowed, whyNot: () => null, isAdmin: () => admin },
-        },
-      ],
-    });
-  });
-
-  async function render(c?: string): Promise<void> {
-    fixture = TestBed.createComponent(AssistantPage);
-    if (c) fixture.componentRef.setInput('c', c);
-    el = fixture.nativeElement;
-    fixture.detectChanges();
-    await settle();
-  }
-
-  async function settle(times = 4): Promise<void> {
-    for (let i = 0; i < times; i++) {
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 5; i++) {
       await tick();
       fixture.detectChanges();
     }
   }
 
-  function type(text: string): void {
-    const area = el.querySelector<HTMLTextAreaElement>('#assistant-message')!;
-    area.value = text;
-    area.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-  }
-
-  function submit(): void {
-    el.querySelector<HTMLFormElement>('form.composer')!.dispatchEvent(new Event('submit'));
-  }
-
-  function button(text: string): HTMLButtonElement {
-    return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
-  }
-
-  it('says clearly when the assistant is off, with no chat', async () => {
-    status = { ...ON, enabled: false, model: null };
-    await render();
-    // A calm state, not an error: what it needs, who sets it up, and a way on.
-    expect(el.querySelector('h2')?.textContent).toContain('not set up on this server');
-    expect(el.textContent).toContain('Nothing is wrong');
-    expect(el.querySelector('app-error-state')).toBeNull();
-    expect(el.querySelector('a[href="/"]')?.textContent?.trim()).toBe('Back to Today');
-    expect(button('New conversation')).toBeUndefined();
-    expect(el.querySelector('#assistant-message')).toBeNull();
-    expect(api.conversations).not.toHaveBeenCalled();
-  });
-
-  it('keeps the model to admins and offers no second New conversation on an empty chat (F46, F47)', async () => {
-    await render();
-    // The empty chat is the new conversation: no header button to start another.
-    expect(button('New conversation')).toBeUndefined();
-    expect(el.querySelector('#chat-title')?.textContent?.trim()).toBe('New conversation');
-    expect(el.textContent).not.toContain('steps per answer');
-    expect(el.textContent).not.toContain('cannot draft orders');
-  });
-
-  it('lists your conversations and opens one from the address', async () => {
-    await render('c1');
-    expect(el.querySelector('.convo-list')?.textContent).toContain('How am I doing?');
-    expect(api.conversation).toHaveBeenCalledWith('c1');
-    expect(el.querySelector('#chat-title')?.textContent).toContain('How am I doing?');
-    expect(el.querySelector('.transcript')?.textContent).toContain('Up 2% this month.');
-  });
-
-  it('starts a research-only conversation and streams the answer with its steps', async () => {
-    api.send.mockImplementation(() =>
-      stream([
-        { kind: 'tool_call', data: { id: 't1', name: 'get_portfolio', arguments: {} } },
-        { kind: 'tool_result', data: { id: 't1', name: 'get_portfolio', ok: true, result: {} } },
-        { kind: 'text', data: { delta: 'You hold' } },
-        { kind: 'text', data: { delta: ' cash only.' } },
-        { kind: 'done', data: { steps: 2, pending_action_id: null } },
-      ]),
-    );
-    await render();
-    const router = TestBed.inject(Router);
-    const navigate = vi.spyOn(router, 'navigate');
-    const box = el.querySelector<HTMLInputElement>('.research input')!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
-    type('What do I hold?');
-    submit();
-    await settle(12);
-
-    expect(api.create).toHaveBeenCalledWith(undefined, true);
-    expect(api.send).toHaveBeenCalledWith('c2', 'What do I hold?', expect.any(AbortSignal));
-    expect(navigate).toHaveBeenCalledWith(['/assistant'], { queryParams: { c: 'c2' } });
-    const transcript = el.querySelector('.transcript')!.textContent!;
-    expect(transcript).toContain('What do I hold?');
-    expect(transcript).toContain('Read your portfolio');
-    expect(transcript).toContain('You hold cash only.');
-    expect(el.querySelector('[role="status"].visually-hidden')?.textContent).toContain(
-      'The answer is complete.',
-    );
-    expect(el.querySelector<HTMLTextAreaElement>('#assistant-message')!.value).toBe('');
-  });
-
-  it('waits for your yes on a write action and follows the rest of the turn', async () => {
-    api.send.mockImplementation(() =>
-      stream([
-        { kind: 'tool_call', data: { id: 't1', name: 'engage_kill_switch', arguments: {} } },
-        {
-          kind: 'confirm_required',
-          data: {
-            action_id: 'a1',
-            tool: 'engage_kill_switch',
-            description: 'Stop new orders',
-            arguments: { scope: 'user' },
-            preview: { warnings: ['Stops every new order'] },
-          },
-        },
-        { kind: 'done', data: { steps: 1, pending_action_id: 'a1' } },
-      ]),
-    );
-    api.decide.mockImplementation(() =>
-      stream([
-        { kind: 'tool_result', data: { id: 't1', name: 'engage_kill_switch', ok: true } },
-        { kind: 'text', data: { delta: 'Trading is stopped.' } },
-        { kind: 'done', data: { steps: 1, pending_action_id: null } },
-      ]),
-    );
-    await render('c1');
-    type('Stop trading');
-    submit();
-    await settle(10);
-    expect(el.textContent).toContain('Needs your yes');
-    expect(el.querySelector('#assistant-message-hint')?.textContent).toContain('Approve or reject');
-
-    button('Approve and run').click();
-    await settle(10);
-    expect(api.decide).toHaveBeenCalledWith('c1', 'a1', true, expect.any(AbortSignal));
-    expect(el.textContent).toContain('Approved');
-    expect(el.textContent).toContain('Trading is stopped.');
-    expect(el.querySelector('#assistant-message-hint')?.textContent).toContain('Ctrl+Enter');
-  });
-
-  it('closes a waiting action when you send a new message instead', async () => {
-    api.send.mockImplementationOnce(() =>
-      stream([
-        { kind: 'tool_call', data: { id: 't1', name: 'engage_kill_switch', arguments: {} } },
-        {
-          kind: 'confirm_required',
-          data: {
-            action_id: 'a1',
-            tool: 'engage_kill_switch',
-            description: 'Stop new orders',
-            arguments: { scope: 'user' },
-            preview: {},
-          },
-        },
-        { kind: 'done', data: { steps: 1, pending_action_id: 'a1' } },
-      ]),
-    );
-    api.send.mockImplementationOnce(() =>
-      stream([
-        { kind: 'text', data: { delta: 'Fine, not stopping.' } },
-        { kind: 'done', data: { steps: 1, pending_action_id: null } },
-      ]),
-    );
-    await render('c1');
-    type('Stop trading');
-    submit();
-    await settle(10);
-    expect(button('Approve and run')).toBeTruthy();
-    // The server rejects the waiting action when a new message comes in.
-    type('Never mind');
-    submit();
-    await settle(10);
-    expect(el.textContent).toContain('Fine, not stopping.');
-    expect(button('Approve and run')).toBeUndefined();
-  });
-
-  it('shows a refused turn as an error in the chat', async () => {
-    api.send.mockImplementation(async function* () {
-      await tick();
-      throw new Error('the assistant is off');
-      yield* [];
+  async function mount(url = '/assistant'): Promise<void> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'assistant', component: AssistantPage, children: [{ path: '', children: [] }, { path: ':id', children: [] }] },
+        ]),
+        { provide: AssistantService, useValue: assistant },
+        { provide: AssistantConversationsService, useValue: conversations },
+        { provide: AssistantPrefsService, useValue: { get: vi.fn(async () => ({ customInstructions: '', customInstructionsVersion: 0, firstVisitDone: false, singleKeyShortcuts: true, notifyOnReady: false, retentionDays: null })), update: vi.fn(async () => ({})) } },
+        { provide: AssistantSkillsService, useValue: { list: vi.fn(async () => []) } },
+        { provide: SessionService, useValue: { canTrade: signal(true), me: signal(null), isAdmin: signal(false) } },
+        { provide: PortfolioContextService, useValue: { options: signal([]), load: vi.fn(async () => undefined) } },
+        { provide: ConnectivityService, useValue: { online } },
+        { provide: CHAT_TABS, useValue: null },
+      ],
     });
-    await render('c1');
-    type('hello');
-    submit();
-    await settle(8);
-    expect(el.querySelector('.msg.error')?.textContent).toContain('the assistant is off');
-  });
-
-  it('shows the trace of a conversation', async () => {
-    api.turns.mockResolvedValue([
-      {
-        id: 't1',
-        model: 'llama3.1',
-        prompt_version: 'v1',
-        status: 'done',
-        steps: 1,
-        trace: [],
-        draft_ids: [],
-        started_at: '2026-09-20T10:00:00Z',
-        finished_at: null,
-      },
-    ]);
-    await render('c1');
-    button('Trace').click();
+    await TestBed.inject(Router).navigateByUrl(url);
+    fixture = TestBed.createComponent(AssistantPage);
+    el = fixture.nativeElement;
+    page = fixture.componentInstance;
+    fixture.detectChanges();
     await settle();
-    expect(api.turns).toHaveBeenCalledWith('c1');
-    expect(el.textContent).toContain('Model llama3.1');
+  }
+
+  beforeEach(() => {
+    shell = status();
+    online = signal(true);
+    assistant = {
+      shellStatus: vi.fn(async () => shell),
+      warm: vi.fn(async () => undefined),
+      starters: vi.fn(async () => [
+        { id: 's1', text: 'What does a Sharpe ratio tell me?' },
+        { id: 's2', text: 'How do approvals work?' },
+      ]),
+      tools: vi.fn(async () => ({ categories: [], researchWrites: [], catalogVersion: '1' })),
+      acceptRemoteModel: vi.fn(async () => undefined),
+      turns: vi.fn(async () => []),
+    };
+    conversations = {
+      page: vi.fn(async () => ({ items: [chat('c1', new Date().toISOString(), { title: 'Main drawdown' })], nextCursor: null })),
+      get: vi.fn(async (id: string) => chat(id, new Date().toISOString())),
+      update: vi.fn(async (id: string, p: object) => ({ ...chat(id, new Date().toISOString()), ...p })),
+      search: vi.fn(async () => []),
+    };
   });
 
-  it('shows the freeze and unfreezes after asking', async () => {
-    status = { ...ON, frozen_until: '2999-01-01T00:00:00Z', reason: 'too many writes' };
-    const success = vi.spyOn(TestBed.inject(ToastService), 'success');
-    await render();
-    expect(el.querySelector('.banner.warn')?.textContent).toContain('frozen until');
-    status = ON;
-    button('Unfreeze now').click();
+  afterEach(() => fixture?.destroy());
+
+  it('CHAT-STATE-1: with no model set up it shows the brand mark and no composer', async () => {
+    shell = status({ configured: false });
+    await mount();
+    expect(el.querySelector('app-not-set-up')).not.toBeNull();
+    expect(el.querySelector('textarea')).toBeNull();
+    expect(el.textContent).toContain(COPY['C-STATE-2']);
+  });
+
+  it('CHAT-STATE-8: checking, ready and the empty chat each have their state', async () => {
+    let release!: (s: AssistantStatus) => void;
+    assistant['shellStatus'].mockImplementationOnce(() => new Promise((r) => (release = r)));
+    await mount();
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    release(shell);
     await settle();
-    expect(confirm).toHaveBeenCalled();
-    expect(api.clearFreeze).toHaveBeenCalled();
-    expect(success).toHaveBeenCalledWith('Unfroze the assistant.');
+    expect(el.querySelector('app-chat-list')).not.toBeNull();
+    expect(el.querySelector('app-empty-chat')).not.toBeNull();
   });
 
-  it('deletes a conversation after asking', async () => {
-    await render('c1');
-    el.querySelector<HTMLButtonElement>('[aria-label="Delete How am I doing?"]')!.click();
+  it('CHAT-CONV-7 and CHAT-STATE-3: an empty chat on the first visit shows the card with the notice once', async () => {
+    await mount();
+    expect(el.querySelector('#first-title')?.textContent).toBe(COPY['C-FIRST-1-TITLE']);
+    expect(el.textContent!.split(COPY['C-NOTICE-1']).length - 1).toBe(1);
+  });
+
+  it('CHAT-FAIL-2: with the model offline the starters say why, and the list still works', async () => {
+    shell = status({ reachable: false, retryInS: 12 });
+    await mount();
+    const starter = el.querySelector<HTMLButtonElement>('.starter')!;
+    expect(starter.disabled).toBe(true);
+    expect(el.querySelector('#starter-reason')?.textContent).toContain('The model is offline.');
+    expect(el.textContent).toContain('Main drawdown');
+  });
+
+  it('CHAT-PHONE-17: offline shows C-OFF-1', async () => {
+    online.set(false);
+    await mount();
+    expect(el.querySelector('[data-copy="C-OFF-1"]')?.textContent).toBe(COPY['C-OFF-1']);
+  });
+
+  it('CHAT-PRIV-1: a remote model shows C-STATE-3; an admin gets Accept', async () => {
+    shell = status({ remoteModel: 'gpu.example.net', isAdmin: true, role: 'admin' });
+    await mount();
+    expect(el.querySelector('[data-copy="C-STATE-3"]')?.textContent).toContain(copy.remoteModel('gpu.example.net'));
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Accept')!.click();
     await settle();
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ tone: 'danger' }));
-    expect(api.delete).toHaveBeenCalledWith('c1');
+    expect(assistant['acceptRemoteModel']).toHaveBeenCalledWith('gpu.example.net');
   });
 
-  it('knows when a freeze is over', () => {
-    expect(frozenUntil(null)).toBeNull();
-    expect(frozenUntil('2020-01-01T00:00:00Z')).toBeNull();
-    expect(frozenUntil('2999-01-01T00:00:00Z')).toBe('2999-01-01T00:00:00Z');
+  it('CHAT-SAFE-7: a halt shows C-ENV-6 in the composer hint slot', async () => {
+    shell = status({ halts: [{ scope: 'user', reason: 'loss limit', since: null }] });
+    await mount();
+    expect(el.querySelector('.halt-line')?.textContent).toBe(copy.envHalt('your portfolios'));
+  });
+
+  it('CHAT-SAFE-7: halted and offline is one combined line (C-OFF-2)', async () => {
+    shell = status({ halts: [{ scope: 'user', reason: 'loss limit', since: null }] });
+    online.set(false);
+    await mount();
+    expect(el.querySelector('.halt-line')?.textContent).toBe(copy.offlineHalt('your portfolios'));
+  });
+
+  it('CHAT-LIST-6: opening a chat from the URL reads its id and message', async () => {
+    await mount('/assistant/c1?m=42');
+    expect(page.id()).toBe('c1');
+    expect(page.focusMessageId()).toBe(42);
+    expect(el.querySelector('#chat-title')?.textContent).toBe('Main drawdown');
+  });
+
+  it('CHAT-PERF-6: warms the model on open and at most once a minute', async () => {
+    await mount();
+    expect(assistant['warm']).toHaveBeenCalledTimes(1);
+    page.warm(Date.now() + 1000);
+    expect(assistant['warm']).toHaveBeenCalledTimes(1);
+    page.warm(Date.now() + WARM_EVERY_MS + 1000);
+    expect(assistant['warm']).toHaveBeenCalledTimes(2);
+  });
+
+  it('CHAT-KEY-5: Ctrl+K focuses chat search and wins over the console palette', async () => {
+    await mount();
+    const later = vi.fn();
+    document.addEventListener('keydown', later);
+    const e = new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(e);
+    await tick();
+    expect(e.defaultPrevented).toBe(true);
+    expect(later).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', later);
+  });
+
+  it('CHAT-KEY-1: "/" outside a field goes to the message box; inside a field it types', async () => {
+    await mount();
+    document.body.appendChild(el);
+    const e = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('composer-input');
+    const typed = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    document.activeElement!.dispatchEvent(typed);
+    expect(typed.defaultPrevented).toBe(false);
+  });
+
+  it('CHAT-KEY-3: with single keys off, "/" outside a field does nothing', async () => {
+    await mount();
+    page['status'].prefs.update((p) => ({ ...p, singleKeyShortcuts: false }));
+    const e = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('CHAT-KEY-6: Ctrl+/ opens the list of shortcuts', async () => {
+    await mount();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(page.sheet()).toBe('shortcuts');
+    expect(el.textContent).toContain('Keyboard shortcuts');
+  });
+
+  it('CHAT-KEY-7: Alt+N starts a new chat', async () => {
+    await mount('/assistant/c1');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true, cancelable: true }));
+    await settle();
+    expect(page.id()).toBeNull();
+  });
+
+  it('CHAT-PHONE-1: the list button switches a phone to the list screen', async () => {
+    await mount('/assistant/c1');
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('chat');
+    el.querySelector<HTMLButtonElement>('.list-btn')!.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('list');
+  });
+
+  it('CHAT-SKILL-8: a skill picked before the first message shows in the header and is pinned on create', async () => {
+    await mount();
+    await page['pickSkill']({ id: 'sk1', name: 'review' });
+    fixture.detectChanges();
+    expect(el.textContent).toContain('review');
+    await page['onCreated']('c9');
+    expect(conversations['update']).toHaveBeenCalledWith('c9', { skillId: 'sk1' });
+  });
+
+  it('CHAT-FAIL-30: a chat deleted in another tab shows C-LIST-8 with Undo', async () => {
+    await mount('/assistant/c1');
+    page['list'].goneElsewhere.set('c1');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-copy="C-LIST-8"]')?.textContent).toContain(COPY['C-LIST-8']);
+  });
+
+  it('spec 9.8: leaving the page clears the typing mark so the bottom nav comes back', async () => {
+    await mount();
+    document.documentElement.setAttribute(TYPING_ATTR, '');
+    fixture.destroy();
+    expect(document.documentElement.hasAttribute(TYPING_ATTR)).toBe(false);
   });
 });

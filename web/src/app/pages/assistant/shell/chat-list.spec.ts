@@ -4,7 +4,7 @@ import { AssistantConversationsService } from '../../../api/assistant-conversati
 import { ToastService } from '../../../core/notify/toast.service';
 import { tick } from '../../../../testing/http';
 import { ChatList, splitHit } from './chat-list';
-import { ChatListStore } from './chat-list-store';
+import { CHAT_TABS, ChatListStore } from './chat-list-store';
 import { COPY } from './copy';
 import { chat } from './testing';
 
@@ -33,6 +33,7 @@ describe('ChatList', () => {
       imports: [ChatList],
       providers: [
         ChatListStore,
+        { provide: CHAT_TABS, useValue: null },
         { provide: AssistantConversationsService, useValue: api },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
@@ -134,6 +135,7 @@ describe('ChatList', () => {
       imports: [ChatList],
       providers: [
         ChatListStore,
+        { provide: CHAT_TABS, useValue: null },
         { provide: AssistantConversationsService, useValue: api },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],

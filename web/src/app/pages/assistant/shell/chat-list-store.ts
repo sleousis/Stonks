@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 
 import {
   AssistantConversationsService,
@@ -10,6 +10,16 @@ import { COPY } from './copy';
 import type { ChatSummary, SearchHit } from './models';
 
 export type DeleteAnswer = 'discard' | 'keep' | 'cancel';
+
+/** Other tabs of this browser hear about a delete or restore (CHAT-FAIL-30). */
+export const CHAT_TABS = new InjectionToken<BroadcastChannel | null>('CHAT_TABS', {
+  factory: () => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('stonks.assistant.chats')),
+});
+
+interface TabMessage {
+  kind: 'deleted' | 'restored';
+  id: string;
+}
 
 /**
  * The conversation list (spec 9.10): pages of 50, title filter on the
@@ -42,6 +52,33 @@ export class ChatListStore {
 
   /** The C-DEL-1 question while it is open. */
   readonly askDelete = signal<{ chat: ChatSummary; answer: (a: DeleteAnswer) => void } | null>(null);
+
+  /** A chat another tab deleted; the page shows C-LIST-8 with Undo when it is open here. */
+  readonly goneElsewhere = signal<string | null>(null);
+  private readonly tabs = inject(CHAT_TABS);
+
+  constructor() {
+    const hear = (e: MessageEvent<TabMessage>) => {
+      const m = e.data;
+      if (m?.kind === 'deleted') {
+        this.rows.update((rows) => rows.filter((r) => r.id !== m.id));
+        this.goneElsewhere.set(m.id);
+      } else if (m?.kind === 'restored' && this.goneElsewhere() === m.id) {
+        this.goneElsewhere.set(null);
+        void this.load();
+      }
+    };
+    this.tabs?.addEventListener('message', hear);
+    inject(DestroyRef, { optional: true })?.onDestroy(() => this.tabs?.removeEventListener('message', hear));
+  }
+
+  private tell(kind: TabMessage['kind'], id: string): void {
+    try {
+      this.tabs?.postMessage({ kind, id } satisfies TabMessage);
+    } catch {
+      // A closed channel only loses the hint to other tabs.
+    }
+  }
 
   readonly count = computed(() => this.rows().filter((c) => !c.archived).length);
 
@@ -81,6 +118,11 @@ export class ChatListStore {
   /** Put a chat the page learned about (created, branched, restored) at the top. */
   upsert(c: ChatSummary): void {
     this.rows.update((rows) => [c, ...rows.filter((r) => r.id !== c.id)]);
+  }
+
+  /** A change the server already made (a new title from the stream). */
+  touch(id: string, change: Partial<ChatSummary>): void {
+    this.rows.update((rows) => rows.map((c) => (c.id === id ? { ...c, ...change } : c)));
   }
 
   find(id: string | null): ChatSummary | null {
@@ -147,6 +189,7 @@ export class ChatListStore {
       this.toasts.error(errorMessage(err), 'Could not delete the chat');
       return false;
     }
+    this.tell('deleted', c.id);
     const text = c.sharedCase ? `${COPY['C-LIST-6']} ${COPY['C-DEL-2']}` : COPY['C-LIST-6'];
     this.toasts.success(text, undefined, { label: 'Undo', run: () => this.restore(c.id) });
     return true;
@@ -159,6 +202,8 @@ export class ChatListStore {
   async restore(id: string): Promise<ChatSummary | null> {
     try {
       const back = await this.api.restore(id);
+      this.tell('restored', id);
+      if (this.goneElsewhere() === id) this.goneElsewhere.set(null);
       this.deleted.update((list) => list.filter((c) => c.id !== id));
       this.upsert(back);
       return back;
