@@ -75,8 +75,13 @@ describe('live stage words', () => {
   it('names the stages and what moving down may reach', () => {
     expect(stageWords('live_small')).toMatchObject({ label: 'Real money, small', live: true });
     expect(stageWords('broker_paper').live).toBe(false);
-    expect(lowerStages('live_small')).toEqual(['sim_paper', 'broker_paper']);
+    expect(lowerStages('live_small')).toEqual(['sim_paper', 'gateway_readonly', 'broker_paper']);
     expect(lowerStages('sim_paper')).toEqual([]);
+    // REQ-EXEC-STAGE-14: the read-only gateway stage sits before broker paper
+    expect(stageWords('gateway_readonly')).toMatchObject({
+      label: 'Broker read-only',
+      live: false,
+    });
   });
 
   it('reads a check as met, not met or no data yet', () => {
@@ -90,6 +95,8 @@ describe('live stage words', () => {
   it('names every gate check in plain words, the replay check too', () => {
     expect(checkLabel('recent_replay')).toBe('Recent sessions replay cleanly');
     expect(checkLabel('kill_switch_drill')).toBe('Stop trading tested');
+    expect(checkLabel('read_only_kept')).toBe('No order sent while read-only');
+    expect(checkLabel('opening_auction')).toBe('Orders went in at the opening auction');
   });
 
   it('says why a session was not clean', () => {
@@ -149,7 +156,7 @@ describe('LiveStageCard', () => {
     const el = await render();
     const here = el.querySelector('.step[aria-current="step"]');
     expect(here?.textContent).toContain('Broker paper');
-    expect(el.querySelectorAll('.step.done').length).toBe(1);
+    expect(el.querySelectorAll('.step.done').length).toBe(2);
     expect(el.textContent).toContain('To move up to Real money, small');
     const checks = [...el.querySelectorAll('.checks li')].map((li) => li.textContent ?? '');
     expect(checks.find((t) => t.includes('Stop trading tested'))).toContain('Not enough data yet');
@@ -222,9 +229,9 @@ describe('LiveStageCard', () => {
     fixture.detectChanges();
     button(el, 'Move down').click();
     const post = await nextRequest(http, '/api/portfolios/pf_live/live/stage/demote', 'POST');
-    expect(post.request.body).toEqual({ to_stage: 'sim_paper', reason: 'bad week' });
+    expect(post.request.body).toEqual({ to_stage: 'gateway_readonly', reason: 'bad week' });
     expect(ensure).not.toHaveBeenCalled();
-    post.flush({ ...STAGE, stage: 'sim_paper', next_stage: 'broker_paper' });
+    post.flush({ ...STAGE, stage: 'gateway_readonly', next_stage: 'broker_paper' });
     (await nextRequest(http, '/api/portfolios/pf_live/live/gate-report')).flush(report(false));
     await tick();
   });

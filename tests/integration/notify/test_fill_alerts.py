@@ -23,7 +23,7 @@ FILLED_AT = datetime(2026, 1, 5, 15, 0, tzinfo=UTC)
 
 
 def _go_live(state, portfolio_id: str) -> None:
-    for to in ("broker_paper", "live_small"):
+    for to in ("gateway_readonly", "broker_paper", "live_small"):
         change_stage(
             state,
             portfolio_id,

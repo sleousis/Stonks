@@ -2619,7 +2619,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "A portfolio's live stage (sim_paper, broker_paper, live_small,\nlive_scale), its stage changes, and the last sessions' gate metrics:\norders sent, rejected and stuck, fills with no commission, the TCA\ngap, the book's and the model book's returns, and drift.",
+      "description": "A portfolio's live stage (sim_paper, gateway_readonly, broker_paper, live_small,\nlive_scale), its stage changes, and the last sessions' gate metrics:\norders sent, rejected and stuck, fills with no commission, the TCA\ngap, the book's and the model book's returns, and drift.",
       "input_schema": {
         "properties": {
           "days": {
