@@ -16,12 +16,12 @@
 
 DROP TRIGGER IF EXISTS portfolios_live_stage_audited;
 
-ALTER TABLE portfolios ADD COLUMN live_stage_070 TEXT NOT NULL DEFAULT 'sim_paper'
-    CHECK (live_stage_070 IN ('sim_paper', 'gateway_readonly', 'broker_paper', 'live_small',
+ALTER TABLE portfolios ADD COLUMN live_stage_072 TEXT NOT NULL DEFAULT 'sim_paper'
+    CHECK (live_stage_072 IN ('sim_paper', 'gateway_readonly', 'broker_paper', 'live_small',
                               'live_scale'));
-UPDATE portfolios SET live_stage_070 = live_stage;
+UPDATE portfolios SET live_stage_072 = live_stage;
 ALTER TABLE portfolios DROP COLUMN live_stage;
-ALTER TABLE portfolios RENAME COLUMN live_stage_070 TO live_stage;
+ALTER TABLE portfolios RENAME COLUMN live_stage_072 TO live_stage;
 
 -- ---- live_stage_changes --------------------------------------------------------------
 
@@ -29,7 +29,7 @@ DROP TRIGGER IF EXISTS live_stage_changes_no_update;
 DROP TRIGGER IF EXISTS live_stage_changes_no_delete;
 DROP INDEX IF EXISTS idx_live_stage_changes_portfolio;
 
-CREATE TABLE live_stage_changes_070 (
+CREATE TABLE live_stage_changes_072 (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     portfolio_id     TEXT NOT NULL REFERENCES portfolios(id),
     from_stage       TEXT NOT NULL
@@ -47,14 +47,14 @@ CREATE TABLE live_stage_changes_070 (
     CHECK (direction = 'demote' OR gate_report_json IS NOT NULL)
 );
 
-INSERT INTO live_stage_changes_070 (id, portfolio_id, from_stage, to_stage, direction, actor,
+INSERT INTO live_stage_changes_072 (id, portfolio_id, from_stage, to_stage, direction, actor,
                                     reason, gate_report_json, created_at)
 SELECT id, portfolio_id, from_stage, to_stage, direction, actor, reason, gate_report_json,
        created_at
 FROM live_stage_changes;
 
 DROP TABLE live_stage_changes;
-ALTER TABLE live_stage_changes_070 RENAME TO live_stage_changes;
+ALTER TABLE live_stage_changes_072 RENAME TO live_stage_changes;
 
 CREATE INDEX IF NOT EXISTS idx_live_stage_changes_portfolio
     ON live_stage_changes(portfolio_id, id);
@@ -85,7 +85,7 @@ END;
 
 -- ---- live_gate_days ------------------------------------------------------------------
 
-CREATE TABLE live_gate_days_070 (
+CREATE TABLE live_gate_days_072 (
     portfolio_id             TEXT NOT NULL REFERENCES portfolios(id),
     session_date             TEXT NOT NULL,
     stage                    TEXT NOT NULL
@@ -108,14 +108,14 @@ CREATE TABLE live_gate_days_070 (
     PRIMARY KEY (portfolio_id, session_date)
 );
 
-INSERT INTO live_gate_days_070 SELECT
+INSERT INTO live_gate_days_072 SELECT
     portfolio_id, session_date, stage, orders_sent, orders_filled, orders_rejected,
     orders_refused, stuck_orders, fills, fills_missing_commission, tca_orders, tca_gap_bps,
     live_return, model_return, drift_items, clean, computed_at
 FROM live_gate_days;
 
 DROP TABLE live_gate_days;
-ALTER TABLE live_gate_days_070 RENAME TO live_gate_days;
+ALTER TABLE live_gate_days_072 RENAME TO live_gate_days;
 
 -- ---- execution history is never pruned (REQ-EXEC-ORD-11) ---------------------------
 

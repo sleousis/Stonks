@@ -10,6 +10,7 @@ from stonks.core.types import Order
 from stonks.execution.brokers.base import (
     AccountReader,
     BrokerUnavailableError,
+    MarketOrdersOnly,
     OpenOrderSource,
     OrderCanceller,
     OrderOutcomeUnknownError,
@@ -45,6 +46,8 @@ def test_capabilities_and_real_money_flag():
     real = broker(FakeEtoro(env="real"))
     for proto in (OrderStateSource, OrderCanceller, AccountReader, OpenOrderSource):
         assert isinstance(demo, proto)
+    # REQ-PORT-PRE-4: the price band keeps its orders market
+    assert isinstance(demo, MarketOrdersOnly) and demo.market_orders_only is True
     assert demo.real_money is False
     assert real.real_money is True
 

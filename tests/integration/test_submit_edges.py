@@ -17,7 +17,7 @@ from stonks.production.halts import trip_halt
 from stonks.production.submit import submit_tickets
 from stonks.production.tick import _record_order
 from stonks.production.tickets import list_tickets
-from tests.integration.test_submit_gate import BAND, WINDOWED, _decision, _Quoting
+from tests.integration.test_submit_gate import BAND, NO_BAND, WINDOWED, _decision, _Quoting
 from tests.integration.test_tick_tickets import DAY1, IN_WINDOW, _tick
 
 
@@ -44,6 +44,8 @@ def trader(world):
 
 
 def submit(world, wrap=lambda t: t, **kw):
+    # The band ships on (REQ-PORT-PRE-4); these edges are about the send.
+    kw.setdefault("risk", NO_BAND)
     return submit_tickets(world.state, lambda _pid: wrap(trader(world)),
                           clock=FakeClock(IN_WINDOW), **kw)  # fmt: skip
 

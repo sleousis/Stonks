@@ -109,8 +109,9 @@ def test_live_rules_show_what_is_on_and_what_applies(app, client, settings, peop
     on = {r["name"]: r["on"] for r in view["safeguards"]}
     assert on == {
         "capital_ramp": True,
-        "live_notional_caps": False,
-        "price_band": False,
+        # REQ-PORT-PRE-4: the live caps ship finite, so they are on.
+        "live_notional_caps": True,
+        "price_band": True,
         "account_rules": True,
         "max_orders_per_run": False,
         "stop_cooldown": False,

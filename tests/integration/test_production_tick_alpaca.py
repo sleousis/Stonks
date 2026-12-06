@@ -478,28 +478,28 @@ def test_the_second_risk_pass_never_places_a_forced_sell_twice(env):
     assert [r["client_id"] for r in rows] == ["2026-03-20:risk.max_holding:UP.US:sell"]
 
 
-def test_be10_after_the_upgrade_the_live_default_book_still_orders(env):
-    """Migration 022 subscribed ``pf_default`` in paper (010 made it a
-    simulated portfolio). On an external-broker install the tick turns
-    those system rows to auto, so the live account keeps trading."""
-    from stonks.accounts import DEFAULT_PORTFOLIO_ID, Mode
+def test_gate18_the_system_paper_row_stays_paper_at_an_external_broker(env):
+    """REQ-STRAT-GATE-18: the system never turns a paper follow to auto, even
+    on an external-broker install (the old BE-10 switch is gone). Paper
+    trades on the simulated paper account, so nothing reaches the broker."""
+    from stonks.accounts import DEFAULT_PORTFOLIO_ID
     from stonks.accounts.default_book import ensure_default_subscription
     from stonks.production.tick import load_tick_plan
 
     lake, state, registry, sid, client, factory, _ = env
-    sub_id = ensure_default_subscription(state, sid, Mode.PAPER)  # what 022 wrote
+    sub_id = ensure_default_subscription(state, sid)
     plan = load_tick_plan(state, SETTINGS)
-    [book] = [b for b in plan.books if b.portfolio_id == DEFAULT_PORTFOLIO_ID]
-    assert book.mode == "auto"
+    assert not [
+        b for b in plan.books if b.portfolio_id == DEFAULT_PORTFOLIO_ID and b.mode == "auto"
+    ]
     [row] = state.sql("SELECT mode FROM subscriptions WHERE id = ?", [sub_id])
-    assert row["mode"] == "auto"
-    [audit] = state.sql(
-        "SELECT * FROM audit_log WHERE action = 'subscription.mode' AND target_id = ?", [sub_id]
+    assert row["mode"] == "paper"
+    assert not state.sql(
+        "SELECT 1 FROM audit_log WHERE action = 'subscription.mode' AND target_id = ?", [sub_id]
     )
-    assert audit["actor"] == "service:system"
 
     run_tick(state, lake, registry, SETTINGS, as_of=AS_OF, broker_factory=factory, plan=plan)
-    assert len(client.submitted) == 1
+    assert client.submitted == []
 
 
 def test_be10_an_owner_chosen_paper_row_stays_paper_and_a_dry_run_writes_nothing(env):
@@ -509,7 +509,7 @@ def test_be10_an_owner_chosen_paper_row_stays_paper_and_a_dry_run_writes_nothing
     from stonks.production.tick import load_tick_plan
 
     _, state, _, sid, _, _, _ = env
-    sub_id = ensure_default_subscription(state, sid, Mode.PAPER)
+    sub_id = ensure_default_subscription(state, sid)
     load_tick_plan(state, SETTINGS, dry_run=True)
     assert state.sql("SELECT mode FROM subscriptions WHERE id = ?", [sub_id])[0][0] == "paper"
     assert not state.sql("SELECT 1 FROM portfolios WHERE paper_of IS NOT NULL")
