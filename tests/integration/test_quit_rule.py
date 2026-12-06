@@ -196,3 +196,64 @@ def test_be24_a_failed_demotion_reports_not_demoted_and_changes_nothing(env, reg
     assert state.sql("SELECT status FROM strategies WHERE id = 'bh'")[0][0] == "active"
     # the alert still went out
     assert state.sql("SELECT COUNT(*) FROM notification_outbox")[0][0] == 1
+
+
+# ---- REQ-STRAT-MON-7: auto-demote follows real money by default ------------------
+
+
+def _follow(state, *, kind: str, mode: str, pf: str = "pf_live") -> None:
+    state.execute(
+        "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
+        " VALUES (?, 'usr_owner', ?, ?, 'EUR', 'x')",
+        [pf, pf, kind],
+    )
+    state.execute(
+        "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
+        " risk_overrides_json, created_at, updated_at)"
+        " VALUES (?, 'usr_owner', 'bh', ?, ?, 1.0, '{}', 'x', 'x')",
+        [f"sub_{pf}", pf, mode],
+    )
+
+
+def test_mon7_by_default_a_strategy_followed_in_auto_with_real_money_is_demoted(env):
+    """REQ-STRAT-MON-7: auto_demote is on by default for a strategy followed
+    in auto at a real-money (broker) portfolio."""
+    state, registry = env
+    assert QuitRuleSettings().auto_demote is None
+    _follow(state, kind="broker", mode="auto")
+    [check] = apply_quit_rule(
+        state,
+        _loader([100.0, 80.0]),
+        START + timedelta(days=1),
+        QuitRuleSettings(),
+        registry=registry,
+    )
+    assert check.demoted
+    assert state.sql("SELECT status FROM strategies WHERE id = 'bh'")[0][0] == "shadow"
+
+
+@pytest.mark.parametrize(("kind", "mode"), [("simulated", "auto"), ("broker", "paper")])
+def test_mon7_paper_only_strategies_only_alert_by_default(env, kind, mode):
+    state, registry = env
+    _follow(state, kind=kind, mode=mode)
+    [check] = apply_quit_rule(
+        state,
+        _loader([100.0, 80.0]),
+        START + timedelta(days=1),
+        QuitRuleSettings(),
+        registry=registry,
+    )
+    assert check.breached and not check.demoted
+
+
+def test_mon7_an_explicit_false_never_demotes(env):
+    state, registry = env
+    _follow(state, kind="broker", mode="auto")
+    [check] = apply_quit_rule(
+        state,
+        _loader([100.0, 80.0]),
+        START + timedelta(days=1),
+        QuitRuleSettings(auto_demote=False),
+        registry=registry,
+    )
+    assert not check.demoted

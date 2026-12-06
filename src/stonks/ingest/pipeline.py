@@ -10,6 +10,8 @@ succeeded, ``"error"`` when all failed, and always ``"ok"`` for an empty batch
 from __future__ import annotations
 
 import json
+import time
+import traceback
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -34,7 +36,7 @@ from stonks.ingest.quality import (
     record_run_quality,
     splits_frame,
 )
-from stonks.ingest.redact import format_exception
+from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.ingest.reference_schemas import TreasuryCurve
 from stonks.ingest.schemas import (
     DefiTvlRow,
@@ -47,18 +49,28 @@ from stonks.ingest.sessions import SessionCloses, default_sessions, drop_open_se
 from stonks.ingest.sources.base import DataSource, DataSourceError
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
+from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
 from stonks.store.lake import DuckDBLake
 
 # Narrow per-ticker soft-fail surface (I1): vendor-class errors and
 # parse/transport-class errors are expected and soft-fail; programmer bugs
 # (KeyError, AttributeError, TypeError, NameError…) propagate so tests
 # catch them instead of having them masked as "this ticker had no data."
+# A stored bar file that cannot be read and a ticker that differs only by
+# case from its stored series are one ticker's problem too (2026-12-06:
+# either one used to abort the whole run).
 _SOFT_FAIL_EXCEPTIONS = (
     DataSourceError,
     requests.RequestException,
     json.JSONDecodeError,
     pydantic.ValidationError,
+    BarPartitionUnreadable,
+    TickerCaseClashError,
 )
+
+#: A running update moves its ``ingest_runs.heartbeat_at`` at most this
+#: often (seconds), so the stuck check sees a hang, not a long run.
+HEARTBEAT_SECONDS = 60.0
 
 DateRanges = Mapping[str, Sequence[tuple[date, date]]]
 
@@ -921,10 +933,14 @@ class IngestPipeline:
         failed = 0
         failed_units: list[str] = []
         last_error: str | None = None
+        beat = time.monotonic()
         try:
             unit = _UNIT_WORDS.get(event, event)
             with step("fetch", "Fetching", total=len(units), unit=unit) as fetching:
                 for context, work in units:
+                    if time.monotonic() - beat >= HEARTBEAT_SECONDS:
+                        self._lake.touch_ingest_run(run_id)
+                        beat = time.monotonic()
                     fetching.detail(_unit_detail(context, failed))
                     try:
                         fields = work()
@@ -950,6 +966,7 @@ class IngestPipeline:
                 tickers_failed=failed,
                 status="error",
                 error=last_error,
+                error_detail=_traceback_text(exc),
             )
             log.error("run.aborted", status="error", error=last_error)
             raise
@@ -970,6 +987,13 @@ class IngestPipeline:
             tickers_failed=failed,
             failed=tuple(failed_units),
         )
+
+
+def _traceback_text(exc: BaseException) -> str:
+    """The full traceback of an aborted run, credential-scrubbed, for
+    ``ingest_runs.error_detail`` (admins only)."""
+    text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    return redact_secrets(text)
 
 
 #: Progress unit names for ``_run_units`` events that are not plain nouns.

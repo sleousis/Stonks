@@ -156,6 +156,7 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Trading stopped (red rail) | A halt covers the portfolio picked in the rail: that portfolio, all its owner's portfolios, or every portfolio. |
 | 1 other portfolio stopped, 2 other portfolios stopped | A neutral chip for halts on portfolios other than the picked one. The rail stays calm. |
 | N orders waiting for your approval are cancelled and do not come back on resume. | What Stop trading does to suggested orders in its scope. |
+| Daily loss limit (halt kind `day_loss`) | A portfolio lost more than 3% since the last run: no new buys for the rest of that day. |
 | Resume trading (paper) | Ends a Stop trading that covers paper only. A reason is enough: no typed words, no fresh code. |
 | Resume trading (LIVE) | Ends a Stop trading over real money. The reason, the typed words RESUME TRADING and a fresh code. |
 | Clear the halt (LIVE) | Ends a breaker, drift or runaway halt over real money. The reason and a fresh code. |
@@ -210,6 +211,11 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Price alert | A rule on a ticker's daily close. |
 | Alert settings | The one page for what reaches you, where and when. |
 | Quiet hours | Hours when alerts wait for a morning summary. |
+| Live caps | The real-money limits: 5,000 per order, 25,000 a day and a price within 5% (the price band), in the portfolio currency. |
+| Large order check | An order above 10% of the portfolio or 5 times your usual order: you type its amount to place it (was "fat-finger check"). |
+| Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |
+| Auto-demote | Passing the stop point moves the strategy back to On trial by itself. |
+| A strategy you follow stopped | The question a retired strategy leaves its followers. The answers are "Sell at the next run" and "Keep them". Nothing is sold before an answer. |
 
 ## Stop buttons
 

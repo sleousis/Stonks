@@ -19,6 +19,7 @@ const RUN_WORDS: Readonly<Record<string, string>> = {
   queued: 'Waiting',
   pending: 'Waiting',
   skipped: 'Skipped',
+  interrupted: 'Interrupted',
   cancelled: 'Cancelled',
   canceled: 'Cancelled',
 };
