@@ -40,6 +40,18 @@
         "title": "AboveAverage",
         "type": "object"
       },
+      "AcceptedView": {
+        "properties": {
+          "accepted": {
+            "const": true,
+            "default": true,
+            "title": "Accepted",
+            "type": "boolean"
+          }
+        },
+        "title": "AcceptedView",
+        "type": "object"
+      },
       "AccountProfileBody": {
         "additionalProperties": false,
         "properties": {
@@ -928,7 +940,9 @@
           "trade",
           "lab",
           "admin",
-          "lab_worker"
+          "lab_worker",
+          "status_probe",
+          "paper"
         ],
         "title": "ApiScope",
         "type": "string"
@@ -1554,6 +1568,17 @@
             ],
             "title": "Last Stop"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "paused": {
             "title": "Paused",
             "type": "boolean"
@@ -1630,6 +1655,17 @@
               }
             ],
             "title": "Stopped At"
+          },
+          "summary_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Age Seconds"
           },
           "today": {
             "$ref": "#/components/schemas/BackfillDayView"
@@ -3706,6 +3742,29 @@
         "title": "CapsView",
         "type": "object"
       },
+      "CaptchaConfigView": {
+        "properties": {
+          "provider": {
+            "enum": [
+              "none",
+              "turnstile",
+              "hcaptcha"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "site_key": {
+            "title": "Site Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "site_key"
+        ],
+        "title": "CaptchaConfigView",
+        "type": "object"
+      },
       "CaseView": {
         "properties": {
           "createdAt": {
@@ -4873,6 +4932,81 @@
         "title": "ConnectionView",
         "type": "object"
       },
+      "ConsentAcceptRequest": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "enum": [
+                "terms",
+                "privacy",
+                "risk"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Kinds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kinds"
+        ],
+        "title": "ConsentAcceptRequest",
+        "type": "object"
+      },
+      "ConsentView": {
+        "properties": {
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "accepted_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Version"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "terms",
+              "privacy",
+              "risk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "accepted_version",
+          "accepted_at",
+          "due"
+        ],
+        "title": "ConsentView",
+        "type": "object"
+      },
       "ContextRef": {
         "additionalProperties": false,
         "properties": {
@@ -4921,6 +5055,85 @@
           "label"
         ],
         "title": "ContextRefView",
+        "type": "object"
+      },
+      "ControlsReviewView": {
+        "description": "One quarter's controls review: what to check and whether it was signed off.",
+        "properties": {
+          "drill_current": {
+            "description": "A kill switch drill passed within about a quarter of the quarter's end.",
+            "title": "Drill Current",
+            "type": "boolean"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "ends": {
+            "format": "date",
+            "title": "Ends",
+            "type": "string"
+          },
+          "last_drill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrillLineView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitLineView"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "quarter": {
+            "description": "e.g. 2026-Q4",
+            "title": "Quarter",
+            "type": "string"
+          },
+          "risk_enabled": {
+            "title": "Risk Enabled",
+            "type": "boolean"
+          },
+          "signed_off": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignOffView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "starts": {
+            "format": "date",
+            "title": "Starts",
+            "type": "string"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/TripLineView"
+            },
+            "title": "Trips",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quarter",
+          "starts",
+          "ends",
+          "risk_enabled",
+          "limits",
+          "trips",
+          "drill_current",
+          "due"
+        ],
+        "title": "ControlsReviewView",
         "type": "object"
       },
       "ConversationCreate": {
@@ -5886,6 +6099,91 @@
           "model"
         ],
         "title": "DefaultModelSet",
+        "type": "object"
+      },
+      "DegradedBlockView": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "block": {
+            "description": "Which part of the app is degraded.",
+            "enum": [
+              "backfill_status",
+              "state_queries",
+              "assistant_model",
+              "lab_job"
+            ],
+            "title": "Block",
+            "type": "string"
+          },
+          "message": {
+            "description": "A plain sentence: what is wrong and what it means.",
+            "title": "Message",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "block",
+          "message"
+        ],
+        "title": "DegradedBlockView",
+        "type": "object"
+      },
+      "DeleteAccountRequest": {
+        "properties": {
+          "confirm": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "DeleteAccountRequest",
+        "type": "object"
+      },
+      "DeletionCheckView": {
+        "description": "What stops the account being deleted now. Empty and false: nothing.",
+        "properties": {
+          "last_admin": {
+            "title": "Last Admin",
+            "type": "boolean"
+          },
+          "portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioBlockerView"
+            },
+            "title": "Portfolios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolios",
+          "last_admin"
+        ],
+        "title": "DeletionCheckView",
         "type": "object"
       },
       "DemoPointView": {
@@ -7087,6 +7385,29 @@
         "title": "DriftItemView",
         "type": "object"
       },
+      "DrillLineView": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "ran_by": {
+            "title": "Ran By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ran_at",
+          "ran_by",
+          "passed"
+        ],
+        "title": "DrillLineView",
+        "type": "object"
+      },
       "DuplicateSource": {
         "description": "Where rows a preview calls duplicates were imported before.",
         "properties": {
@@ -7507,6 +7828,21 @@
         "title": "EconomicEvent",
         "type": "object"
       },
+      "EmailRequest": {
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailRequest",
+        "type": "object"
+      },
       "EngineView": {
         "properties": {
           "bar_closes": {
@@ -7744,6 +8080,11 @@
             "format": "date",
             "title": "End",
             "type": "string"
+          },
+          "estimated_calls": {
+            "default": 0,
+            "title": "Estimated Calls",
+            "type": "integer"
           },
           "failed": {
             "items": {
@@ -8098,6 +8439,76 @@
           "name"
         ],
         "title": "ExecAlgoAssumption",
+        "type": "object"
+      },
+      "ExportView": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "downloaded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloaded At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "ready",
+              "failed",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "expires_at",
+          "downloaded_at",
+          "job_id",
+          "error"
+        ],
+        "title": "ExportView",
         "type": "object"
       },
       "Exposure": {
@@ -10103,6 +10514,11 @@
             ],
             "title": "Portfolio Id"
           },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -10157,6 +10573,11 @@
       },
       "Health": {
         "properties": {
+          "degraded": {
+            "default": false,
+            "title": "Degraded",
+            "type": "boolean"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -10186,6 +10607,11 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "warning": {
+            "default": false,
+            "title": "Warning",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10210,6 +10636,18 @@
             "default": 4,
             "minimum": 0.0,
             "title": "Max Bar Age Days",
+            "type": "integer"
+          },
+          "slow_query_window_minutes": {
+            "default": 15,
+            "minimum": 1.0,
+            "title": "Slow Query Window Minutes",
+            "type": "integer"
+          },
+          "stalled_lab_job_minutes": {
+            "default": 30,
+            "minimum": 1.0,
+            "title": "Stalled Lab Job Minutes",
             "type": "integer"
           },
           "stuck_ingest_minutes": {
@@ -10246,6 +10684,19 @@
               "$ref": "#/components/schemas/HealthCheckView"
             },
             "title": "Checks",
+            "type": "array"
+          },
+          "degraded": {
+            "default": false,
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "degraded_blocks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DegradedBlockView"
+            },
+            "title": "Degraded Blocks",
             "type": "array"
           },
           "healthy": {
@@ -14751,6 +15202,116 @@
         "title": "LedgerTrialView",
         "type": "object"
       },
+      "LegalDocumentView": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "terms",
+              "privacy",
+              "risk"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "text"
+        ],
+        "title": "LegalDocumentView",
+        "type": "object"
+      },
+      "LegalVersionsView": {
+        "properties": {
+          "privacy": {
+            "title": "Privacy",
+            "type": "integer"
+          },
+          "risk": {
+            "title": "Risk",
+            "type": "integer"
+          },
+          "terms": {
+            "title": "Terms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "terms",
+          "privacy",
+          "risk"
+        ],
+        "title": "LegalVersionsView",
+        "type": "object"
+      },
+      "LimitLineView": {
+        "properties": {
+          "default": {
+            "title": "Default"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "default"
+        ],
+        "title": "LimitLineView",
+        "type": "object"
+      },
       "LimitsView": {
         "properties": {
           "maxFileBytes": {
@@ -15057,6 +15618,24 @@
           }
         },
         "title": "LiveNotionalCapsSettings",
+        "type": "object"
+      },
+      "LivePortfolioRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LivePortfolioRef",
         "type": "object"
       },
       "LivePreviewView": {
@@ -19917,6 +20496,37 @@
         "title": "Page[ExchangeView]",
         "type": "object"
       },
+      "Page_ExportView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExportView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ExportView]",
+        "type": "object"
+      },
       "Page_FillView_": {
         "properties": {
           "items": {
@@ -20909,6 +21519,37 @@
         "title": "Page[StatusChangeView]",
         "type": "object"
       },
+      "Page_StrategyStopView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyStopView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[StrategyStopView]",
+        "type": "object"
+      },
       "Page_StrategySummary_": {
         "properties": {
           "items": {
@@ -21595,6 +22236,28 @@
         "title": "PasswordChangeRequest",
         "type": "object"
       },
+      "PasswordResetByLinkRequest": {
+        "properties": {
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ],
+        "title": "PasswordResetByLinkRequest",
+        "type": "object"
+      },
       "PasswordResetRequest": {
         "properties": {
           "new_password": {
@@ -21608,6 +22271,24 @@
           "new_password"
         ],
         "title": "PasswordResetRequest",
+        "type": "object"
+      },
+      "PasswordRulesView": {
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "PasswordRulesView",
         "type": "object"
       },
       "PausedBookView": {
@@ -22812,6 +23493,29 @@
           "expires_at"
         ],
         "title": "PortalLinkView",
+        "type": "object"
+      },
+      "PortfolioBlockerView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "stage"
+        ],
+        "title": "PortfolioBlockerView",
         "type": "object"
       },
       "PortfolioCreate": {
@@ -25856,6 +26560,145 @@
         "title": "QuietHoursUpdate",
         "type": "object"
       },
+      "QuotaOverridesView": {
+        "description": "Per-person quota overrides. A kind left out uses the default; null\nmeans no limit; 0 allows none.",
+        "properties": {
+          "overrides": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Overrides",
+            "type": "object"
+          }
+        },
+        "required": [
+          "overrides"
+        ],
+        "title": "QuotaOverridesView",
+        "type": "object"
+      },
+      "QuotaUseView": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "resets_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resets At"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "used",
+          "limit",
+          "resets_at"
+        ],
+        "title": "QuotaUseView",
+        "type": "object"
+      },
+      "RealMoneyGrantRequest": {
+        "properties": {
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granted",
+          "reason"
+        ],
+        "title": "RealMoneyGrantRequest",
+        "type": "object"
+      },
+      "RealMoneyView": {
+        "description": "Where one person stands on the way to real money.",
+        "properties": {
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "granted": {
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "granted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted At"
+          },
+          "granted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted By"
+          },
+          "unlocked": {
+            "title": "Unlocked",
+            "type": "boolean"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "granted",
+          "unlocked"
+        ],
+        "title": "RealMoneyView",
+        "type": "object"
+      },
       "RebalancePlanView": {
         "properties": {
           "algo": {
@@ -26985,6 +27828,7 @@
         "additionalProperties": false,
         "properties": {
           "confirmation": {
+            "default": "",
             "maxLength": 64,
             "title": "Confirmation",
             "type": "string"
@@ -27002,7 +27846,6 @@
           }
         },
         "required": [
-          "confirmation",
           "reason"
         ],
         "title": "ResumeRequest",
@@ -28222,6 +29065,30 @@
               }
             ],
             "title": "As Of"
+          },
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "title": "RunNowRequest",
@@ -28419,6 +29286,13 @@
           "action": {
             "title": "Action",
             "type": "string"
+          },
+          "live_portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/LivePortfolioRef"
+            },
+            "title": "Live Portfolios",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -30062,6 +30936,63 @@
         "title": "ShortfallView",
         "type": "object"
       },
+      "SignOffRequest": {
+        "properties": {
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: the current quarter.",
+            "title": "Quarter"
+          }
+        },
+        "title": "SignOffRequest",
+        "type": "object"
+      },
+      "SignOffView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "quarter": {
+            "title": "Quarter",
+            "type": "string"
+          },
+          "signed_off_at": {
+            "title": "Signed Off At",
+            "type": "string"
+          },
+          "signed_off_by": {
+            "title": "Signed Off By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "quarter",
+          "signed_off_by",
+          "signed_off_at",
+          "notes"
+        ],
+        "title": "SignOffView",
+        "type": "object"
+      },
       "SignalICRequest": {
         "properties": {
           "end": {
@@ -30244,6 +31175,136 @@
           "status"
         ],
         "title": "SignalICView",
+        "type": "object"
+      },
+      "SignupAcceptedView": {
+        "description": "``check_email``: we sent a link (when the address is new).\n``awaiting_approval``: an admin reviews the account first.",
+        "properties": {
+          "status": {
+            "enum": [
+              "check_email",
+              "awaiting_approval"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "SignupAcceptedView",
+        "type": "object"
+      },
+      "SignupConfigView": {
+        "description": "What the sign-up page needs before the person types anything.",
+        "properties": {
+          "captcha": {
+            "$ref": "#/components/schemas/CaptchaConfigView"
+          },
+          "email_available": {
+            "title": "Email Available",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "open",
+              "approval",
+              "closed"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "password": {
+            "$ref": "#/components/schemas/PasswordRulesView"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/LegalVersionsView"
+          }
+        },
+        "required": [
+          "mode",
+          "email_available",
+          "captcha",
+          "versions",
+          "password"
+        ],
+        "title": "SignupConfigView",
+        "type": "object"
+      },
+      "SignupRequest": {
+        "properties": {
+          "accept_risk": {
+            "default": false,
+            "title": "Accept Risk",
+            "type": "boolean"
+          },
+          "accept_terms": {
+            "default": false,
+            "title": "Accept Terms",
+            "type": "boolean"
+          },
+          "captcha_token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captcha Token"
+          },
+          "display_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "password"
+        ],
+        "title": "SignupRequest",
+        "type": "object"
+      },
+      "SignupsPendingView": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "SignupsPendingView",
         "type": "object"
       },
       "SkillImport": {
@@ -31774,6 +32835,129 @@
         "title": "StatusChangeView",
         "type": "object"
       },
+      "StatusComponentView": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "group": {
+            "enum": [
+              "data",
+              "research",
+              "trading",
+              "notifications",
+              "assistant",
+              "platform"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "measured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured At"
+          },
+          "message": {
+            "description": "A plain sentence on what the state means. No figures.",
+            "title": "Message",
+            "type": "string"
+          },
+          "name": {
+            "description": "The component's name for people.",
+            "title": "Name",
+            "type": "string"
+          },
+          "refreshing": {
+            "default": false,
+            "title": "Refreshing",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "up",
+              "degraded",
+              "down",
+              "off",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "group",
+          "state",
+          "message"
+        ],
+        "title": "StatusComponentView",
+        "type": "object"
+      },
+      "StatusComponentsView": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "components": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StatusComponentView"
+            },
+            "title": "Components",
+            "type": "object"
+          },
+          "overall": {
+            "enum": [
+              "up",
+              "degraded",
+              "down"
+            ],
+            "title": "Overall",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checked_at",
+          "overall",
+          "components"
+        ],
+        "title": "StatusComponentsView",
+        "type": "object"
+      },
+      "StatusPageView": {
+        "description": "Where the public status page lives (``[status_board] page_url``),\nfor the console's link. ``None`` when not set.",
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "StatusPageView",
+        "type": "object"
+      },
       "StatusWarningView": {
         "properties": {
           "adminFix": {
@@ -32165,6 +33349,130 @@
           "total"
         ],
         "title": "StrategyStatusCounts",
+        "type": "object"
+      },
+      "StrategyStopRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Id"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "strategy_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "reason"
+        ],
+        "title": "StrategyStopRequest",
+        "type": "object"
+      },
+      "StrategyStopView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "clear_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Reason"
+          },
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "cleared_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "real_money": {
+            "default": false,
+            "title": "Real Money",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "stopped_at": {
+            "title": "Stopped At",
+            "type": "string"
+          },
+          "stopped_by": {
+            "title": "Stopped By",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "strategy_id",
+          "user_id",
+          "reason",
+          "stopped_by",
+          "stopped_at",
+          "cleared_at",
+          "cleared_by",
+          "clear_reason",
+          "active"
+        ],
+        "title": "StrategyStopView",
         "type": "object"
       },
       "StrategySummary": {
@@ -33606,6 +34914,19 @@
       },
       "SystemSettingChange": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the change loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "description": "Why, kept in the audit log.",
             "maxLength": 500,
@@ -33627,6 +34948,19 @@
       },
       "SystemSettingReset": {
         "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly 'LOOSEN THE BREAKER' when the reset loosens a circuit breaker.",
+            "title": "Confirmation"
+          },
           "reason": {
             "maxLength": 500,
             "minLength": 3,
@@ -33675,7 +35009,8 @@
               "risk",
               "trading",
               "notifications",
-              "schedule"
+              "schedule",
+              "accounts"
             ],
             "title": "Group",
             "type": "string"
@@ -35569,6 +36904,21 @@
         "title": "TokenCreatedView",
         "type": "object"
       },
+      "TokenRequest": {
+        "properties": {
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TokenRequest",
+        "type": "object"
+      },
       "TokenView": {
         "properties": {
           "created_at": {
@@ -36496,6 +37846,50 @@
         "title": "TradingModeView",
         "type": "object"
       },
+      "TripLineView": {
+        "properties": {
+          "cleared_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "tripped_at": {
+            "title": "Tripped At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "target",
+          "tripped_at"
+        ],
+        "title": "TripLineView",
+        "type": "object"
+      },
       "TunerInfo": {
         "description": "A tuner a lab request can name in ``tuner``, with the JSON Schema of\nwhat ``tuner_options`` may set for it.",
         "properties": {
@@ -37222,6 +38616,24 @@
         "title": "UserCreateRequest",
         "type": "object"
       },
+      "UserDeletedView": {
+        "description": "``purged``: an account that never signed in was removed. ``erased``:\nits personal data was deleted and the row kept without it.",
+        "properties": {
+          "result": {
+            "enum": [
+              "purged",
+              "erased"
+            ],
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "UserDeletedView",
+        "type": "object"
+      },
       "UserUpdateRequest": {
         "properties": {
           "role": {
@@ -37256,9 +38668,35 @@
       "UserView": {
         "description": "Identity and status only. Admins never see holdings here.",
         "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "approved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
           },
           "display_name": {
             "title": "Display Name",
@@ -37274,6 +38712,17 @@
               }
             ],
             "title": "Email"
+          },
+          "email_verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Verified At"
           },
           "id": {
             "title": "Id",
@@ -37292,6 +38741,20 @@
           },
           "mfa_enrolled": {
             "title": "Mfa Enrolled",
+            "type": "boolean"
+          },
+          "origin": {
+            "default": "admin",
+            "enum": [
+              "admin",
+              "self"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "real_money_granted": {
+            "default": false,
+            "title": "Real Money Granted",
             "type": "boolean"
           },
           "role": {
@@ -37611,32 +39074,6 @@
           "reports"
         ],
         "title": "VerifyResultView",
-        "type": "object"
-      },
-      "VerifyView": {
-        "properties": {
-          "backup_id": {
-            "title": "Backup Id",
-            "type": "string"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "problems": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Problems",
-            "type": "array"
-          }
-        },
-        "required": [
-          "backup_id",
-          "ok",
-          "problems"
-        ],
-        "title": "VerifyView",
         "type": "object"
       },
       "VersionChangeRequest": {
@@ -38367,6 +39804,23 @@
         "title": "WriteRefView",
         "type": "object"
       },
+      "stonks__api__routers__auth__VerifyView": {
+        "properties": {
+          "status": {
+            "enum": [
+              "verified",
+              "awaiting_approval"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "VerifyView",
+        "type": "object"
+      },
       "stonks__app__assistant_views__StarterView": {
         "properties": {
           "id": {
@@ -38389,6 +39843,32 @@
           "kind"
         ],
         "title": "StarterView",
+        "type": "object"
+      },
+      "stonks__app__backups__VerifyView": {
+        "properties": {
+          "backup_id": {
+            "title": "Backup Id",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "backup_id",
+          "ok",
+          "problems"
+        ],
+        "title": "VerifyView",
         "type": "object"
       },
       "stonks__app__brokers__BrokerAccountView": {
@@ -38550,6 +40030,643 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/account": {
+      "delete": {
+        "description": "Delete your account (type ``DELETE``; fresh second factor needed).\nYour personal data is erased and you are signed out. 409\n``last_admin`` or ``live_portfolio`` when something blocks it.",
+        "operationId": "deleteMyAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete My Account",
+        "tags": [
+          "account"
+        ],
+        "x-permission": "account.delete"
+      }
+    },
+    "/api/account/deletion": {
+      "get": {
+        "description": "What must change before you can delete your account: live\nportfolios to close, or being the only admin.",
+        "operationId": "checkAccountDeletion",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionCheckView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deletion Check",
+        "tags": [
+          "account"
+        ],
+        "x-permission": "account.self"
+      }
+    },
+    "/api/account/exports": {
+      "get": {
+        "description": "Your exports, newest first.",
+        "operationId": "listDataExports",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ExportView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Exports",
+        "tags": [
+          "account"
+        ],
+        "x-permission": "account.export"
+      },
+      "post": {
+        "description": "Start an export of your data (fresh second factor needed, 403\n``step_up_required`` otherwise). At most ``data_exports_per_day`` a\nday (429 ``quota_exceeded``). The file is ready when its job ends.",
+        "operationId": "requestDataExport",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Export",
+        "tags": [
+          "account"
+        ],
+        "x-permission": "account.export"
+      }
+    },
+    "/api/account/exports/{export_id}/download": {
+      "get": {
+        "description": "The zip of a ready export (409 when it is not ready or expired).",
+        "operationId": "downloadDataExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "title": "Export Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The zip file"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Export",
+        "tags": [
+          "account"
+        ],
+        "x-permission": "account.export"
+      }
+    },
+    "/api/account/quotas": {
+      "get": {
+        "description": "Your use today against your limits (\"Lab runs today 3 of 20\").",
+        "operationId": "getMyQuotas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QuotaUseView"
+                  },
+                  "title": "Response Getmyquotas",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "My Quotas",
+        "tags": [
+          "account"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/alerts": {
       "get": {
         "description": "Your notifications, newest first. Admins also see the admin audience\n(operational alerts with no single recipient). ``category`` keeps only\nthose categories (repeat it for more). ``system`` also keeps the\noperator alerts, which carry no category.",
@@ -45141,6 +47258,326 @@
         ]
       }
     },
+    "/api/auth/consents": {
+      "get": {
+        "description": "The Terms, Privacy notice and risk notice: the current version, the\none you accepted, and whether you still need to accept it.",
+        "operationId": "listConsents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentView"
+                  },
+                  "title": "Response Listconsents",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Consents",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      },
+      "post": {
+        "description": "Accept the current version of the named documents. Allowed while\nconsent is due (every other change answers 403 ``consent_required``).",
+        "operationId": "acceptConsents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentAcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentView"
+                  },
+                  "title": "Response Acceptconsents",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Accept Consents",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      }
+    },
+    "/api/auth/legal/{kind}": {
+      "get": {
+        "description": "The current text and version of the Terms, the Privacy notice or the\nrisk notice.",
+        "operationId": "getLegalDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "terms",
+                "privacy",
+                "risk"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalDocumentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Legal Document",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "description": "Check email and password and open a pending session. The second\nfactor is always required next (``next_step``). Five failures per 15\nminutes per account or per IP lock further attempts (429).",
@@ -45420,6 +47857,103 @@
           }
         ],
         "summary": "Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/me/real-money": {
+      "get": {
+        "description": "Where you stand on the way to real money: every item still missing,\nthe admin grant last (REQ-ACCT-REG-5, REQ-ACCT-REG-20).",
+        "operationId": "getMyRealMoney",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get My Real Money",
         "tags": [
           "auth"
         ]
@@ -45822,6 +48356,203 @@
         "x-permission": "password.change"
       }
     },
+    "/api/auth/password/forgot": {
+      "post": {
+        "description": "Email a reset link when the address has an account. Always 202; 409\n``email_unavailable`` when this server can't send email (that says\nnothing about the address).",
+        "operationId": "forgotPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Forgot Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/password/reset": {
+      "post": {
+        "description": "Set a new password with a reset link's token. Signs out every\nsession and revokes every API token. The second factor stays. 400\n``link_used`` or ``link_invalid``; 422 password errors.",
+        "operationId": "resetPasswordByLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetByLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Reset Password By Link",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/recovery-codes": {
       "post": {
         "description": "Ten new recovery codes; the old ones stop working. Needs a fresh\nsecond factor.",
@@ -45918,6 +48649,500 @@
           "auth"
         ],
         "x-permission": "mfa.recovery_codes"
+      }
+    },
+    "/api/auth/signup": {
+      "get": {
+        "description": "Whether sign-up is open, whether this server can send email, the\ncaptcha to show, the current legal versions and the password length.",
+        "operationId": "getSignupConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupConfigView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Signup Config",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "description": "Create an account. The answer is the same whether or not the email\nalready has an account (that address gets an email instead). Field\nerrors are 422 with ``errors[].code``: ``email_invalid``,\n``email_domain_blocked``, ``name_invalid``, ``password_too_short``,\n``password_too_long``, ``password_common``, ``consent_missing``. 403\n``signup_closed`` or ``captcha_failed``; 429 ``rate_limited``.",
+        "operationId": "signUp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupAcceptedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Sign Up",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/signup/resend": {
+      "post": {
+        "description": "Send a new confirmation link when that address has an unconfirmed\naccount. Always 202 (429 ``rate_limited`` when asked too often).",
+        "operationId": "resendSignupLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Resend Link",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/signup/verify": {
+      "post": {
+        "description": "Spend the confirmation link's token (from the URL fragment). Never\nsigns in. 400 ``link_used`` or ``link_invalid``.",
+        "operationId": "confirmEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/stonks__api__routers__auth__VerifyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Confirm Email",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/signups/pending": {
+      "get": {
+        "description": "How many accounts wait for approval (the People nav badge).",
+        "operationId": "countPendingSignups",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupsPendingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Count Pending Signups",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.read"
       }
     },
     "/api/auth/tokens": {
@@ -46388,9 +49613,53 @@
     },
     "/api/auth/users": {
       "get": {
-        "description": "Every person with an account: identity, role, status. No holdings.",
+        "description": "Every person with an account: identity, role, status. No holdings.\nWith ``origin=self``: self-service accounts, pending approvals first,\nthen newest.",
         "operationId": "listUsers",
         "parameters": [
+          {
+            "description": "``self``: only accounts made by sign-up (New sign-ups).",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "admin",
+                    "self"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "``self``: only accounts made by sign-up (New sign-ups).",
+              "title": "Origin"
+            }
+          },
+          {
+            "description": "``pending``: only accounts waiting for approval.",
+            "in": "query",
+            "name": "approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "approved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "``pending``: only accounts waiting for approval.",
+              "title": "Approval"
+            }
+          },
           {
             "description": "page size",
             "in": "query",
@@ -46623,6 +49892,113 @@
       }
     },
     "/api/auth/users/{user_id}": {
+      "delete": {
+        "description": "Delete an account (fresh second factor needed). One that never\nsigned in and still waits is removed; any other has its personal data\nerased (409 for the last admin or a live portfolio).",
+        "operationId": "deleteUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDeletedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete User",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      },
       "patch": {
         "description": "Change role or status. Disabling signs the person out everywhere and\nrevokes their tokens. The last active admin stays an admin.",
         "operationId": "updateUser",
@@ -46735,6 +50111,115 @@
           }
         ],
         "summary": "Update User",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/auth/users/{user_id}/approve": {
+      "post": {
+        "description": "Approve an account that waits (fresh second factor needed). The\nperson gets an email when this server can send one. 404 when it no\nlonger exists, 409 when it isn't waiting.",
+        "operationId": "approveUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve User",
         "tags": [
           "auth"
         ],
@@ -46949,6 +50434,458 @@
           }
         ],
         "summary": "Reset User Password",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/auth/users/{user_id}/quotas": {
+      "get": {
+        "description": "One person's quota overrides (defaults are in System settings).",
+        "operationId": "getUserQuotas",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaOverridesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get User Quotas",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.read"
+      },
+      "patch": {
+        "description": "Replace one person's quota overrides (fresh second factor needed).",
+        "operationId": "setUserQuotas",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaOverridesView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaOverridesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set User Quotas",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/api/auth/users/{user_id}/real-money": {
+      "get": {
+        "description": "One person's real-money grant and what they still miss.",
+        "operationId": "getUserRealMoney",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get User Real Money",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "users.read"
+      },
+      "put": {
+        "description": "Allow or take back real money for one person, with a reason (fresh\nsecond factor needed, audited). Taking it back pauses their approve and\nauto follows.",
+        "operationId": "setUserRealMoney",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RealMoneyGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set User Real Money",
         "tags": [
           "auth"
         ],
@@ -47440,7 +51377,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VerifyView"
+                  "$ref": "#/components/schemas/stonks__app__backups__VerifyView"
                 }
               }
             },
@@ -50012,6 +53949,193 @@
         "x-permission": "portfolio.manage"
       }
     },
+    "/api/controls-review": {
+      "get": {
+        "description": "The quarter's checklist: every risk limit in force with its value and\nlast change, the halts that tripped in the quarter, the newest kill\nswitch drill, and the sign-off when there is one.",
+        "operationId": "getControlsReview",
+        "parameters": [
+          {
+            "description": "default: this quarter",
+            "in": "query",
+            "name": "quarter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^\\d{4}-Q[1-4]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "default: this quarter",
+              "title": "Quarter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "settings.read"
+      }
+    },
+    "/api/controls-review/sign-off": {
+      "post": {
+        "description": "Record that you reviewed the quarter's controls (audited). The\nchecklist as it reads now is kept with the sign-off.",
+        "operationId": "signOffControlsReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sign Off Controls Review",
+        "tags": [
+          "controls review"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/decisions": {
       "get": {
         "description": "Why a ticker did or did not trade in one of your portfolios, newest\nfirst: the step that kept it out or trimmed it (universe, rank,\nconstructor, buffer, stale price, a named risk rule, a halt).",
@@ -52028,6 +56152,316 @@
         "x-permission": "killswitch.user"
       }
     },
+    "/api/halts/strategy-stops": {
+      "get": {
+        "description": "Your strategy stops, newest first: by default only those in force.",
+        "operationId": "listStrategyStops",
+        "parameters": [
+          {
+            "description": "also resumed stops",
+            "in": "query",
+            "name": "include_cleared",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "also resumed stops",
+              "title": "Include Cleared",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StrategyStopView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Strategy Stops",
+        "tags": [
+          "halts"
+        ]
+      },
+      "post": {
+        "description": "Stop one strategy in one of your portfolios (``portfolio_id``), or in\nevery portfolio of yours that follows it. Its new orders stop there; its\nexits and the positions it holds go on. Stopping a strategy for everyone\nis the admin registry action (retire). Returns the stops, open ones\nincluded as they are.",
+        "operationId": "stopStrategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyStopRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StrategyStopView"
+                  },
+                  "title": "Response Stopstrategy",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
+    "/api/halts/strategy-stops/{stop_id}/resume": {
+      "post": {
+        "description": "Let a stopped strategy open orders again in that portfolio, with a\nreason. On a portfolio that trades real money it needs a second factor\nfrom the last few minutes (step-up), so API tokens get 403.",
+        "operationId": "resumeStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stop_id",
+            "required": true,
+            "schema": {
+              "title": "Stop Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearHaltRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyStopView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume Strategy",
+        "tags": [
+          "halts"
+        ],
+        "x-permission": "killswitch.user"
+      }
+    },
     "/api/halts/{halt_id}": {
       "get": {
         "operationId": "getHalt",
@@ -52117,7 +56551,7 @@
     },
     "/api/halts/{halt_id}/clear": {
       "post": {
-        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called.",
+        "description": "The logged reset of a circuit-breaker or operational halt (not the\nkill switch). A latched drawdown halt stays until this is called. On a\nbook that trades real money it needs a second factor from the last few\nminutes (step-up), so API tokens get 403.",
         "operationId": "clearHalt",
         "parameters": [
           {
@@ -52216,7 +56650,7 @@
     },
     "/api/halts/{halt_id}/resume": {
       "post": {
-        "description": "Turn a kill switch off. ``confirmation`` must be exactly\n``RESUME TRADING``; the reason is audited. Needs a second factor from\nthe last few minutes (step-up), so API tokens get 403. A failed resume\ncheck is a 409 unless ``override_checks`` is set (audited).",
+        "description": "Turn a kill switch off; the reason is audited. When it covers a book\nthat trades real money (``real_money`` on the halt), ``confirmation``\nmust be exactly ``RESUME TRADING`` and it needs a second factor from the\nlast few minutes (step-up), so API tokens get 403. A paper-only resume\nneeds the reason only. A failed resume check is a 409 unless\n``override_checks`` is set (audited).",
         "operationId": "resumeKillSwitch",
         "parameters": [
           {
@@ -52310,7 +56744,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "killswitch.resume"
+        "x-permission": "killswitch.user"
       }
     },
     "/api/halts/{halt_id}/resume-checks": {
@@ -52660,7 +57094,7 @@
     },
     "/api/health/report": {
       "get": {
-        "description": "Every ``stonks health`` check: bar freshness, stuck ticks and ingest\nruns, recent ingest failures, open halts. Always 200; see ``healthy``.\nRead-only: it never opens or clears the operational halt.",
+        "description": "Every ``stonks health`` check: bar freshness, stuck ticks and ingest\nruns, recent ingest failures, open halts. Always 200; see ``healthy``.\n``degraded_blocks`` lists each slow or offline block with a sentence\n(P49): a stale backfill status, slow state queries, an offline\nassistant model, a lab job with no progress.\nRead-only: it never opens or clears the operational halt.",
         "operationId": "getHealthReport",
         "parameters": [
           {
@@ -63235,7 +67669,7 @@
         "tags": [
           "portfolio"
         ],
-        "x-permission": "portfolio.manage"
+        "x-permission": "paper.manage"
       }
     },
     "/api/portfolios/trading-modes": {
@@ -63350,7 +67784,7 @@
     },
     "/api/portfolios/{portfolio_id}": {
       "patch": {
-        "description": "Rename one of your portfolios (404 when it isn't yours).",
+        "description": "Rename one of your portfolios (404 when it isn't yours). A broker\nportfolio needs the trader role.",
         "operationId": "renamePortfolio",
         "parameters": [
           {
@@ -63445,7 +67879,7 @@
         "tags": [
           "portfolio"
         ],
-        "x-permission": "portfolio.manage"
+        "x-permission": "paper.manage"
       }
     },
     "/api/portfolios/{portfolio_id}/algo-parents": {
@@ -70651,6 +75085,161 @@
         ]
       }
     },
+    "/api/status/components": {
+      "get": {
+        "description": "Each component's state (``up``, ``degraded``, ``down``, ``off`` or\n``unknown``), a plain sentence, when it was measured and its age, plus\nthe overall state. Always 200 while the app serves: a slow check is\nserved from its last reading with ``refreshing`` set, a failed one\nshows ``unknown``.",
+        "operationId": "getStatusComponents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusComponentsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Every component's coarse health, for the status page",
+        "tags": [
+          "status"
+        ],
+        "x-permission": "status.read"
+      }
+    },
+    "/api/status/page": {
+      "get": {
+        "description": "``[status_board] page_url``, for the console's Status link (null when\nnot set).",
+        "operationId": "getStatusPage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusPageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Where the public status page is",
+        "tags": [
+          "status"
+        ]
+      }
+    },
     "/api/strategies": {
       "get": {
         "operationId": "listStrategies",
@@ -71297,7 +75886,7 @@
     },
     "/api/strategies/{strategy_id}/promote": {
       "post": {
-        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter).",
+        "description": "Move to ``active``. Needs a passing go-live check (409 with the\nfailing checks otherwise), or ``override`` with a ``reason`` of at\nleast 20 characters (422 when shorter). Needs a second factor from the\nlast few minutes (step-up), so API tokens get 403.",
         "operationId": "promoteStrategy",
         "parameters": [
           {
@@ -71398,7 +75987,7 @@
         "tags": [
           "strategies"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/strategies/{strategy_id}/retire": {
@@ -72254,7 +76843,7 @@
     },
     "/api/strategies/{strategy_id}/versions/{version}/swap": {
       "post": {
-        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter).",
+        "description": "Make the candidate live: the next tick trades it. Needs a passing\nswap check (409 with the failing checks otherwise), or ``override``\nwith a ``reason`` of at least 20 characters (422 when shorter). Needs\na second factor from the last few minutes (step-up), so API tokens get\n403.",
         "operationId": "swapModelVersion",
         "parameters": [
           {
@@ -72366,7 +76955,7 @@
         "tags": [
           "model-versions"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/stream/status": {
@@ -73276,7 +77865,7 @@
     },
     "/api/studio/drafts/{draft_id}/enable": {
       "post": {
-        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters).",
+        "description": "Promote the registered strategy to ``active``: the same go-live gate\nas ``POST /api/strategies/{id}/promote`` (409 when refused; ``override``\nneeds a ``reason`` of at least 20 characters). Needs a fresh second\nfactor (step-up), as a promotion does.",
         "operationId": "enableDraft",
         "parameters": [
           {
@@ -73387,7 +77976,7 @@
         "tags": [
           "studio"
         ],
-        "x-permission": "strategy.promote"
+        "x-permission": "strategy.go_live"
       }
     },
     "/api/studio/drafts/{draft_id}/lab-runs": {
@@ -74102,7 +78691,7 @@
         "x-permission": "data.read"
       },
       "post": {
-        "description": "Follow a strategy: ``notify`` (signals only) or ``paper`` on one of\nyour portfolios. ``auto`` is never the starting mode (409).",
+        "description": "Follow a strategy: ``notify`` (signals only) or ``paper`` on one of\nyour portfolios. ``auto`` is never the starting mode (409). Every role\nmay follow in notify or paper mode on a simulated portfolio; a broker\nportfolio or ``approve`` needs the trader role.",
         "operationId": "subscribe",
         "requestBody": {
           "content": {
@@ -74185,7 +78774,7 @@
         "tags": [
           "subscriptions"
         ],
-        "x-permission": "portfolio.trade"
+        "x-permission": "paper.manage"
       }
     },
     "/api/subscriptions/{subscription_id}": {
@@ -74285,7 +78874,7 @@
         "tags": [
           "subscriptions"
         ],
-        "x-permission": "portfolio.trade"
+        "x-permission": "paper.manage"
       }
     },
     "/api/tax/exports/dividends": {

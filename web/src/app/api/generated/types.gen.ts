@@ -35,6 +35,16 @@ export type AboveAverage = {
 };
 
 /**
+ * AcceptedView
+ */
+export type AcceptedView = {
+    /**
+     * Accepted
+     */
+    accepted?: true;
+};
+
+/**
  * AccountProfileBody
  */
 export type AccountProfileBody = {
@@ -575,7 +585,7 @@ export type AnnotationView = {
  *
  * What a credential may do. A token never exceeds its user's role.
  */
-export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker';
+export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper';
 
 /**
  * ArtifactFile
@@ -954,6 +964,10 @@ export type BackfillStatusView = {
      */
     last_stop?: string | null;
     /**
+     * Note
+     */
+    note?: string | null;
+    /**
      * Paused
      */
     paused: boolean;
@@ -983,6 +997,10 @@ export type BackfillStatusView = {
      * Stopped At
      */
     stopped_at?: string | null;
+    /**
+     * Summary Age Seconds
+     */
+    summary_age_seconds?: number | null;
     today: BackfillDayView;
     /**
      * Units Done
@@ -2071,6 +2089,20 @@ export type CapsView = {
 };
 
 /**
+ * CaptchaConfigView
+ */
+export type CaptchaConfigView = {
+    /**
+     * Provider
+     */
+    provider: 'none' | 'turnstile' | 'hcaptcha';
+    /**
+     * Site Key
+     */
+    site_key: string;
+};
+
+/**
  * CaseView
  */
 export type CaseView = {
@@ -2636,6 +2668,42 @@ export type ConnectionView = {
 };
 
 /**
+ * ConsentAcceptRequest
+ */
+export type ConsentAcceptRequest = {
+    /**
+     * Kinds
+     */
+    kinds: Array<'terms' | 'privacy' | 'risk'>;
+};
+
+/**
+ * ConsentView
+ */
+export type ConsentView = {
+    /**
+     * Accepted At
+     */
+    accepted_at: string | null;
+    /**
+     * Accepted Version
+     */
+    accepted_version: number | null;
+    /**
+     * Due
+     */
+    due: boolean;
+    /**
+     * Kind
+     */
+    kind: 'terms' | 'privacy' | 'risk';
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
  * ContextRef
  */
 export type ContextRef = {
@@ -2671,6 +2739,52 @@ export type ContextRefView = {
      * Label
      */
     label: string;
+};
+
+/**
+ * ControlsReviewView
+ *
+ * One quarter's controls review: what to check and whether it was signed off.
+ */
+export type ControlsReviewView = {
+    /**
+     * Drill Current
+     *
+     * A kill switch drill passed within about a quarter of the quarter's end.
+     */
+    drill_current: boolean;
+    /**
+     * Due
+     */
+    due: boolean;
+    /**
+     * Ends
+     */
+    ends: string;
+    last_drill?: DrillLineView | null;
+    /**
+     * Limits
+     */
+    limits: Array<LimitLineView>;
+    /**
+     * Quarter
+     *
+     * e.g. 2026-Q4
+     */
+    quarter: string;
+    /**
+     * Risk Enabled
+     */
+    risk_enabled: boolean;
+    signed_off?: SignOffView | null;
+    /**
+     * Starts
+     */
+    starts: string;
+    /**
+     * Trips
+     */
+    trips: Array<TripLineView>;
 };
 
 /**
@@ -3173,6 +3287,58 @@ export type DefaultModelSet = {
      * Model
      */
     model: string;
+};
+
+/**
+ * DegradedBlockView
+ */
+export type DegradedBlockView = {
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number | null;
+    /**
+     * Block
+     *
+     * Which part of the app is degraded.
+     */
+    block: 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab_job';
+    /**
+     * Message
+     *
+     * A plain sentence: what is wrong and what it means.
+     */
+    message: string;
+    /**
+     * Subject
+     */
+    subject?: string | null;
+};
+
+/**
+ * DeleteAccountRequest
+ */
+export type DeleteAccountRequest = {
+    /**
+     * Confirm
+     */
+    confirm: string;
+};
+
+/**
+ * DeletionCheckView
+ *
+ * What stops the account being deleted now. Empty and false: nothing.
+ */
+export type DeletionCheckView = {
+    /**
+     * Last Admin
+     */
+    last_admin: boolean;
+    /**
+     * Portfolios
+     */
+    portfolios: Array<PortfolioBlockerView>;
 };
 
 /**
@@ -3749,6 +3915,24 @@ export type DriftItemView = {
 };
 
 /**
+ * DrillLineView
+ */
+export type DrillLineView = {
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Ran By
+     */
+    ran_by: string;
+};
+
+/**
  * DuplicateSource
  *
  * Where rows a preview calls duplicates were imported before.
@@ -3958,6 +4142,16 @@ export type EconomicEvent = {
 };
 
 /**
+ * EmailRequest
+ */
+export type EmailRequest = {
+    /**
+     * Email
+     */
+    email: string;
+};
+
+/**
  * EngineView
  */
 export type EngineView = {
@@ -4094,6 +4288,10 @@ export type EnsureReport = {
      * End
      */
     end: string;
+    /**
+     * Estimated Calls
+     */
+    estimated_calls?: number;
     /**
      * Failed
      */
@@ -4332,6 +4530,40 @@ export type ExecAlgoAssumption = {
     params?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * ExportView
+ */
+export type ExportView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Downloaded At
+     */
+    downloaded_at: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Job Id
+     */
+    job_id: string | null;
+    /**
+     * Status
+     */
+    status: 'queued' | 'ready' | 'failed' | 'expired';
 };
 
 /**
@@ -5451,6 +5683,10 @@ export type HaltView = {
      */
     portfolio_id: string | null;
     /**
+     * Real Money
+     */
+    real_money?: boolean;
+    /**
      * Reason
      */
     reason: string;
@@ -5477,6 +5713,10 @@ export type HaltView = {
  */
 export type Health = {
     /**
+     * Degraded
+     */
+    degraded?: boolean;
+    /**
      * Status
      */
     status: string;
@@ -5502,6 +5742,10 @@ export type HealthCheckView = {
      * Ok
      */
     ok: boolean;
+    /**
+     * Warning
+     */
+    warning?: boolean;
 };
 
 /**
@@ -5518,6 +5762,14 @@ export type HealthConfig = {
      * Max Bar Age Days
      */
     max_bar_age_days?: number;
+    /**
+     * Slow Query Window Minutes
+     */
+    slow_query_window_minutes?: number;
+    /**
+     * Stalled Lab Job Minutes
+     */
+    stalled_lab_job_minutes?: number;
     /**
      * Stuck Ingest Minutes
      */
@@ -5544,6 +5796,14 @@ export type HealthReportView = {
      * Checks
      */
     checks: Array<HealthCheckView>;
+    /**
+     * Degraded
+     */
+    degraded?: boolean;
+    /**
+     * Degraded Blocks
+     */
+    degraded_blocks?: Array<DegradedBlockView>;
     /**
      * Healthy
      */
@@ -7808,6 +8068,76 @@ export type LedgerTrialView = {
 };
 
 /**
+ * LegalDocumentView
+ */
+export type LegalDocumentView = {
+    /**
+     * Kind
+     */
+    kind: 'terms' | 'privacy' | 'risk';
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * LegalVersionsView
+ */
+export type LegalVersionsView = {
+    /**
+     * Privacy
+     */
+    privacy: number;
+    /**
+     * Risk
+     */
+    risk: number;
+    /**
+     * Terms
+     */
+    terms: number;
+};
+
+/**
+ * LimitLineView
+ */
+export type LimitLineView = {
+    /**
+     * Default
+     */
+    default: unknown;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at?: string | null;
+    /**
+     * Updated By
+     */
+    updated_by?: string | null;
+    /**
+     * Value
+     */
+    value: unknown;
+};
+
+/**
  * LimitsView
  */
 export type LimitsView = {
@@ -7963,6 +8293,20 @@ export type LiveNotionalCapsSettings = {
      * Max User Day Notional
      */
     max_user_day_notional?: number | null;
+};
+
+/**
+ * LivePortfolioRef
+ */
+export type LivePortfolioRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -10664,6 +11008,28 @@ export type PageExchangeView = {
 };
 
 /**
+ * Page[ExportView]
+ */
+export type PageExportView = {
+    /**
+     * Items
+     */
+    items: Array<ExportView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[FillView]
  */
 export type PageFillView = {
@@ -11368,6 +11734,28 @@ export type PageStatusChangeView = {
 };
 
 /**
+ * Page[StrategyStopView]
+ */
+export type PageStrategyStopView = {
+    /**
+     * Items
+     */
+    items: Array<StrategyStopView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[StrategySummary]
  */
 export type PageStrategySummary = {
@@ -11812,6 +12200,20 @@ export type PasswordChangeRequest = {
 };
 
 /**
+ * PasswordResetByLinkRequest
+ */
+export type PasswordResetByLinkRequest = {
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * PasswordResetRequest
  */
 export type PasswordResetRequest = {
@@ -11819,6 +12221,20 @@ export type PasswordResetRequest = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * PasswordRulesView
+ */
+export type PasswordRulesView = {
+    /**
+     * Max
+     */
+    max: number;
+    /**
+     * Min
+     */
+    min: number;
 };
 
 /**
@@ -12457,6 +12873,24 @@ export type PortalLinkView = {
      * Url
      */
     url: string;
+};
+
+/**
+ * PortfolioBlockerView
+ */
+export type PortfolioBlockerView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Stage
+     */
+    stage: string;
 };
 
 /**
@@ -14106,6 +14540,89 @@ export type QuietHoursUpdate = {
 };
 
 /**
+ * QuotaOverridesView
+ *
+ * Per-person quota overrides. A kind left out uses the default; null
+ * means no limit; 0 allows none.
+ */
+export type QuotaOverridesView = {
+    /**
+     * Overrides
+     */
+    overrides: {
+        [key: string]: number | null;
+    };
+};
+
+/**
+ * QuotaUseView
+ */
+export type QuotaUseView = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Limit
+     */
+    limit: number | null;
+    /**
+     * Resets At
+     */
+    resets_at: string | null;
+    /**
+     * Used
+     */
+    used: number;
+};
+
+/**
+ * RealMoneyGrantRequest
+ */
+export type RealMoneyGrantRequest = {
+    /**
+     * Granted
+     */
+    granted: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * RealMoneyView
+ *
+ * Where one person stands on the way to real money.
+ */
+export type RealMoneyView = {
+    /**
+     * Blockers
+     */
+    blockers?: Array<string>;
+    /**
+     * Granted
+     */
+    granted: boolean;
+    /**
+     * Granted At
+     */
+    granted_at?: string | null;
+    /**
+     * Granted By
+     */
+    granted_by?: string | null;
+    /**
+     * Unlocked
+     */
+    unlocked: boolean;
+    /**
+     * User Id
+     */
+    user_id: string;
+};
+
+/**
  * RebalancePlanView
  */
 export type RebalancePlanView = {
@@ -14740,7 +15257,7 @@ export type ResumeRequest = {
     /**
      * Confirmation
      */
-    confirmation: string;
+    confirmation?: string;
     /**
      * Override Checks
      */
@@ -15249,6 +15766,14 @@ export type RunNowRequest = {
      * As Of
      */
     as_of?: string | null;
+    /**
+     * Confirmation
+     */
+    confirmation?: string | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 /**
@@ -15373,6 +15898,10 @@ export type ScheduledJobView = {
      * Action
      */
     action: string;
+    /**
+     * Live Portfolios
+     */
+    live_portfolios?: Array<LivePortfolioRef>;
     /**
      * Name
      */
@@ -16216,6 +16745,48 @@ export type ShortfallView = {
 };
 
 /**
+ * SignOffRequest
+ */
+export type SignOffRequest = {
+    /**
+     * Notes
+     */
+    notes?: string;
+    /**
+     * Quarter
+     *
+     * Default: the current quarter.
+     */
+    quarter?: string | null;
+};
+
+/**
+ * SignOffView
+ */
+export type SignOffView = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Notes
+     */
+    notes: string;
+    /**
+     * Quarter
+     */
+    quarter: string;
+    /**
+     * Signed Off At
+     */
+    signed_off_at: string;
+    /**
+     * Signed Off By
+     */
+    signed_off_by: string;
+};
+
+/**
  * SignalICRequest
  */
 export type SignalIcRequest = {
@@ -16315,6 +16886,82 @@ export type SignalIcView = {
         string,
         string
     ];
+};
+
+/**
+ * SignupAcceptedView
+ *
+ * ``check_email``: we sent a link (when the address is new).
+ * ``awaiting_approval``: an admin reviews the account first.
+ */
+export type SignupAcceptedView = {
+    /**
+     * Status
+     */
+    status: 'check_email' | 'awaiting_approval';
+};
+
+/**
+ * SignupConfigView
+ *
+ * What the sign-up page needs before the person types anything.
+ */
+export type SignupConfigView = {
+    captcha: CaptchaConfigView;
+    /**
+     * Email Available
+     */
+    email_available: boolean;
+    /**
+     * Mode
+     */
+    mode: 'open' | 'approval' | 'closed';
+    password: PasswordRulesView;
+    versions: LegalVersionsView;
+};
+
+/**
+ * SignupRequest
+ */
+export type SignupRequest = {
+    /**
+     * Accept Risk
+     */
+    accept_risk?: boolean;
+    /**
+     * Accept Terms
+     */
+    accept_terms?: boolean;
+    /**
+     * Captcha Token
+     */
+    captcha_token?: string | null;
+    /**
+     * Display Name
+     */
+    display_name: string;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Website
+     */
+    website?: string | null;
+};
+
+/**
+ * SignupsPendingView
+ */
+export type SignupsPendingView = {
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -17141,6 +17788,77 @@ export type StatusChangeView = {
 };
 
 /**
+ * StatusComponentView
+ */
+export type StatusComponentView = {
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number | null;
+    /**
+     * Group
+     */
+    group: 'data' | 'research' | 'trading' | 'notifications' | 'assistant' | 'platform';
+    /**
+     * Measured At
+     */
+    measured_at?: string | null;
+    /**
+     * Message
+     *
+     * A plain sentence on what the state means. No figures.
+     */
+    message: string;
+    /**
+     * Name
+     *
+     * The component's name for people.
+     */
+    name: string;
+    /**
+     * Refreshing
+     */
+    refreshing?: boolean;
+    /**
+     * State
+     */
+    state: 'up' | 'degraded' | 'down' | 'off' | 'unknown';
+};
+
+/**
+ * StatusComponentsView
+ */
+export type StatusComponentsView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Components
+     */
+    components: {
+        [key: string]: StatusComponentView;
+    };
+    /**
+     * Overall
+     */
+    overall: 'up' | 'degraded' | 'down';
+};
+
+/**
+ * StatusPageView
+ *
+ * Where the public status page lives (``[status_board] page_url``),
+ * for the console's link. ``None`` when not set.
+ */
+export type StatusPageView = {
+    /**
+     * Url
+     */
+    url?: string | null;
+};
+
+/**
  * StatusWarningView
  */
 export type StatusWarningView = {
@@ -17383,6 +18101,78 @@ export type StrategyStatusCounts = {
      * Total
      */
     total: number;
+};
+
+/**
+ * StrategyStopRequest
+ */
+export type StrategyStopRequest = {
+    /**
+     * Portfolio Id
+     */
+    portfolio_id?: string | null;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+};
+
+/**
+ * StrategyStopView
+ */
+export type StrategyStopView = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Clear Reason
+     */
+    clear_reason: string | null;
+    /**
+     * Cleared At
+     */
+    cleared_at: string | null;
+    /**
+     * Cleared By
+     */
+    cleared_by: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Real Money
+     */
+    real_money?: boolean;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Stopped At
+     */
+    stopped_at: string;
+    /**
+     * Stopped By
+     */
+    stopped_by: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * User Id
+     */
+    user_id: string;
 };
 
 /**
@@ -18135,6 +18925,12 @@ export type SystemChecklistView = {
  */
 export type SystemSettingChange = {
     /**
+     * Confirmation
+     *
+     * Exactly 'LOOSEN THE BREAKER' when the change loosens a circuit breaker.
+     */
+    confirmation?: string | null;
+    /**
      * Reason
      *
      * Why, kept in the audit log.
@@ -18152,6 +18948,12 @@ export type SystemSettingChange = {
  * SystemSettingReset
  */
 export type SystemSettingReset = {
+    /**
+     * Confirmation
+     *
+     * Exactly 'LOOSEN THE BREAKER' when the reset loosens a circuit breaker.
+     */
+    confirmation?: string | null;
     /**
      * Reason
      */
@@ -18183,7 +18985,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts';
     /**
      * Help
      */
@@ -19184,6 +19986,16 @@ export type TokenCreatedView = {
 };
 
 /**
+ * TokenRequest
+ */
+export type TokenRequest = {
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * TokenView
  */
 export type TokenView = {
@@ -19746,6 +20558,36 @@ export type TradingModeView = {
 };
 
 /**
+ * TripLineView
+ */
+export type TripLineView = {
+    /**
+     * Cleared At
+     */
+    cleared_at?: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Scope
+     */
+    scope: string;
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Tripped At
+     */
+    tripped_at: string;
+};
+
+/**
  * TunerInfo
  *
  * A tuner a lab request can name in ``tuner``, with the JSON Schema of
@@ -20150,6 +20992,19 @@ export type UserCreateRequest = {
 };
 
 /**
+ * UserDeletedView
+ *
+ * ``purged``: an account that never signed in was removed. ``erased``:
+ * its personal data was deleted and the row kept without it.
+ */
+export type UserDeletedView = {
+    /**
+     * Result
+     */
+    result: 'purged' | 'erased';
+};
+
+/**
  * UserUpdateRequest
  */
 export type UserUpdateRequest = {
@@ -20167,9 +21022,17 @@ export type UserUpdateRequest = {
  */
 export type UserView = {
     /**
+     * Approval
+     */
+    approval?: 'pending' | 'approved' | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Deleted At
+     */
+    deleted_at?: string | null;
     /**
      * Display Name
      */
@@ -20178,6 +21041,10 @@ export type UserView = {
      * Email
      */
     email: string | null;
+    /**
+     * Email Verified At
+     */
+    email_verified_at?: string | null;
     /**
      * Id
      */
@@ -20190,6 +21057,14 @@ export type UserView = {
      * Mfa Enrolled
      */
     mfa_enrolled: boolean;
+    /**
+     * Origin
+     */
+    origin?: 'admin' | 'self';
+    /**
+     * Real Money Granted
+     */
+    real_money_granted?: boolean;
     role: Role;
     /**
      * Status
@@ -20350,24 +21225,6 @@ export type VerifyResultView = {
      * Reports
      */
     reports: Array<VerifyReportView>;
-};
-
-/**
- * VerifyView
- */
-export type VerifyView = {
-    /**
-     * Backup Id
-     */
-    backup_id: string;
-    /**
-     * Ok
-     */
-    ok: boolean;
-    /**
-     * Problems
-     */
-    problems: Array<string>;
 };
 
 /**
@@ -20807,6 +21664,16 @@ export type WriteRefView = {
 };
 
 /**
+ * VerifyView
+ */
+export type StonksApiRoutersAuthVerifyView = {
+    /**
+     * Status
+     */
+    status: 'verified' | 'awaiting_approval';
+};
+
+/**
  * StarterView
  */
 export type StonksAppAssistantViewsStarterView = {
@@ -20824,6 +21691,24 @@ export type StonksAppAssistantViewsStarterView = {
      * Text
      */
     text: string;
+};
+
+/**
+ * VerifyView
+ */
+export type StonksAppBackupsVerifyView = {
+    /**
+     * Backup Id
+     */
+    backup_id: string;
+    /**
+     * Ok
+     */
+    ok: boolean;
+    /**
+     * Problems
+     */
+    problems: Array<string>;
 };
 
 /**
@@ -20956,6 +21841,318 @@ export type WebhookUpdateWritable = {
      */
     url?: string | null;
 };
+
+export type DeleteMyAccountData = {
+    body: DeleteAccountRequest;
+    path?: never;
+    query?: never;
+    url: '/api/account';
+};
+
+export type DeleteMyAccountErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteMyAccountError = DeleteMyAccountErrors[keyof DeleteMyAccountErrors];
+
+export type DeleteMyAccountResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteMyAccountResponse = DeleteMyAccountResponses[keyof DeleteMyAccountResponses];
+
+export type CheckAccountDeletionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/deletion';
+};
+
+export type CheckAccountDeletionErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckAccountDeletionError = CheckAccountDeletionErrors[keyof CheckAccountDeletionErrors];
+
+export type CheckAccountDeletionResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeletionCheckView;
+};
+
+export type CheckAccountDeletionResponse = CheckAccountDeletionResponses[keyof CheckAccountDeletionResponses];
+
+export type ListDataExportsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/account/exports';
+};
+
+export type ListDataExportsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDataExportsError = ListDataExportsErrors[keyof ListDataExportsErrors];
+
+export type ListDataExportsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageExportView;
+};
+
+export type ListDataExportsResponse = ListDataExportsResponses[keyof ListDataExportsResponses];
+
+export type RequestDataExportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/exports';
+};
+
+export type RequestDataExportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestDataExportError = RequestDataExportErrors[keyof RequestDataExportErrors];
+
+export type RequestDataExportResponses = {
+    /**
+     * Successful Response
+     */
+    202: ExportView;
+};
+
+export type RequestDataExportResponse = RequestDataExportResponses[keyof RequestDataExportResponses];
+
+export type DownloadDataExportData = {
+    body?: never;
+    path: {
+        /**
+         * Export Id
+         */
+        export_id: string;
+    };
+    query?: never;
+    url: '/api/account/exports/{export_id}/download';
+};
+
+export type DownloadDataExportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DownloadDataExportError = DownloadDataExportErrors[keyof DownloadDataExportErrors];
+
+export type DownloadDataExportResponses = {
+    /**
+     * The zip file
+     */
+    200: Blob | File;
+};
+
+export type DownloadDataExportResponse = DownloadDataExportResponses[keyof DownloadDataExportResponses];
+
+export type GetMyQuotasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/account/quotas';
+};
+
+export type GetMyQuotasErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMyQuotasError = GetMyQuotasErrors[keyof GetMyQuotasErrors];
+
+export type GetMyQuotasResponses = {
+    /**
+     * Response Getmyquotas
+     *
+     * Successful Response
+     */
+    200: Array<QuotaUseView>;
+};
+
+export type GetMyQuotasResponse = GetMyQuotasResponses[keyof GetMyQuotasResponses];
 
 export type ListAlertsData = {
     body?: never;
@@ -24207,6 +25404,162 @@ export type CheckAuthResponses = {
 
 export type CheckAuthResponse = CheckAuthResponses[keyof CheckAuthResponses];
 
+export type ListConsentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/consents';
+};
+
+export type ListConsentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListConsentsError = ListConsentsErrors[keyof ListConsentsErrors];
+
+export type ListConsentsResponses = {
+    /**
+     * Response Listconsents
+     *
+     * Successful Response
+     */
+    200: Array<ConsentView>;
+};
+
+export type ListConsentsResponse = ListConsentsResponses[keyof ListConsentsResponses];
+
+export type AcceptConsentsData = {
+    body: ConsentAcceptRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/consents';
+};
+
+export type AcceptConsentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AcceptConsentsError = AcceptConsentsErrors[keyof AcceptConsentsErrors];
+
+export type AcceptConsentsResponses = {
+    /**
+     * Response Acceptconsents
+     *
+     * Successful Response
+     */
+    200: Array<ConsentView>;
+};
+
+export type AcceptConsentsResponse = AcceptConsentsResponses[keyof AcceptConsentsResponses];
+
+export type GetLegalDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Kind
+         */
+        kind: 'terms' | 'privacy' | 'risk';
+    };
+    query?: never;
+    url: '/api/auth/legal/{kind}';
+};
+
+export type GetLegalDocumentErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLegalDocumentError = GetLegalDocumentErrors[keyof GetLegalDocumentErrors];
+
+export type GetLegalDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: LegalDocumentView;
+};
+
+export type GetLegalDocumentResponse = GetLegalDocumentResponses[keyof GetLegalDocumentResponses];
+
 export type LoginData = {
     body: LoginRequest;
     path?: never;
@@ -24353,6 +25706,55 @@ export type GetMeResponses = {
 };
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type GetMyRealMoneyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/real-money';
+};
+
+export type GetMyRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMyRealMoneyError = GetMyRealMoneyErrors[keyof GetMyRealMoneyErrors];
+
+export type GetMyRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type GetMyRealMoneyResponse = GetMyRealMoneyResponses[keyof GetMyRealMoneyResponses];
 
 export type StartMfaEnrolmentData = {
     body?: never;
@@ -24550,6 +25952,104 @@ export type ChangePasswordResponses = {
 
 export type ChangePasswordResponse = ChangePasswordResponses[keyof ChangePasswordResponses];
 
+export type ForgotPasswordData = {
+    body: EmailRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password/forgot';
+};
+
+export type ForgotPasswordErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ForgotPasswordError = ForgotPasswordErrors[keyof ForgotPasswordErrors];
+
+export type ForgotPasswordResponses = {
+    /**
+     * Successful Response
+     */
+    202: AcceptedView;
+};
+
+export type ForgotPasswordResponse = ForgotPasswordResponses[keyof ForgotPasswordResponses];
+
+export type ResetPasswordByLinkData = {
+    body: PasswordResetByLinkRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/password/reset';
+};
+
+export type ResetPasswordByLinkErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResetPasswordByLinkError = ResetPasswordByLinkErrors[keyof ResetPasswordByLinkErrors];
+
+export type ResetPasswordByLinkResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ResetPasswordByLinkResponse = ResetPasswordByLinkResponses[keyof ResetPasswordByLinkResponses];
+
 export type RegenerateRecoveryCodesData = {
     body?: never;
     path?: never;
@@ -24598,6 +26098,251 @@ export type RegenerateRecoveryCodesResponses = {
 };
 
 export type RegenerateRecoveryCodesResponse = RegenerateRecoveryCodesResponses[keyof RegenerateRecoveryCodesResponses];
+
+export type GetSignupConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/signup';
+};
+
+export type GetSignupConfigErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetSignupConfigError = GetSignupConfigErrors[keyof GetSignupConfigErrors];
+
+export type GetSignupConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: SignupConfigView;
+};
+
+export type GetSignupConfigResponse = GetSignupConfigResponses[keyof GetSignupConfigResponses];
+
+export type SignUpData = {
+    body: SignupRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/signup';
+};
+
+export type SignUpErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignUpError = SignUpErrors[keyof SignUpErrors];
+
+export type SignUpResponses = {
+    /**
+     * Successful Response
+     */
+    202: SignupAcceptedView;
+};
+
+export type SignUpResponse = SignUpResponses[keyof SignUpResponses];
+
+export type ResendSignupLinkData = {
+    body: EmailRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/signup/resend';
+};
+
+export type ResendSignupLinkErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResendSignupLinkError = ResendSignupLinkErrors[keyof ResendSignupLinkErrors];
+
+export type ResendSignupLinkResponses = {
+    /**
+     * Successful Response
+     */
+    202: AcceptedView;
+};
+
+export type ResendSignupLinkResponse = ResendSignupLinkResponses[keyof ResendSignupLinkResponses];
+
+export type ConfirmEmailData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/signup/verify';
+};
+
+export type ConfirmEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmEmailError = ConfirmEmailErrors[keyof ConfirmEmailErrors];
+
+export type ConfirmEmailResponses = {
+    /**
+     * Successful Response
+     */
+    200: StonksApiRoutersAuthVerifyView;
+};
+
+export type ConfirmEmailResponse = ConfirmEmailResponses[keyof ConfirmEmailResponses];
+
+export type CountPendingSignupsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/signups/pending';
+};
+
+export type CountPendingSignupsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CountPendingSignupsError = CountPendingSignupsErrors[keyof CountPendingSignupsErrors];
+
+export type CountPendingSignupsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SignupsPendingView;
+};
+
+export type CountPendingSignupsResponse = CountPendingSignupsResponses[keyof CountPendingSignupsResponses];
 
 export type ListApiTokensData = {
     body?: never;
@@ -24827,6 +26572,18 @@ export type ListUsersData = {
     path?: never;
     query?: {
         /**
+         * Origin
+         *
+         * ``self``: only accounts made by sign-up (New sign-ups).
+         */
+        origin?: 'admin' | 'self' | null;
+        /**
+         * Approval
+         *
+         * ``pending``: only accounts waiting for approval.
+         */
+        approval?: 'pending' | 'approved' | null;
+        /**
          * Limit
          *
          * page size
@@ -24931,6 +26688,60 @@ export type CreateUserResponses = {
 
 export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
 
+export type DeleteUserData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}';
+};
+
+export type DeleteUserErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteUserError = DeleteUserErrors[keyof DeleteUserErrors];
+
+export type DeleteUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserDeletedView;
+};
+
+export type DeleteUserResponse = DeleteUserResponses[keyof DeleteUserResponses];
+
 export type UpdateUserData = {
     body: UserUpdateRequest;
     path: {
@@ -24984,6 +26795,60 @@ export type UpdateUserResponses = {
 };
 
 export type UpdateUserResponse = UpdateUserResponses[keyof UpdateUserResponses];
+
+export type ApproveUserData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/approve';
+};
+
+export type ApproveUserErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ApproveUserError = ApproveUserErrors[keyof ApproveUserErrors];
+
+export type ApproveUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserView;
+};
+
+export type ApproveUserResponse = ApproveUserResponses[keyof ApproveUserResponses];
 
 export type ResetUserMfaData = {
     body?: never;
@@ -25092,6 +26957,222 @@ export type ResetUserPasswordResponses = {
 };
 
 export type ResetUserPasswordResponse = ResetUserPasswordResponses[keyof ResetUserPasswordResponses];
+
+export type GetUserQuotasData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/quotas';
+};
+
+export type GetUserQuotasErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetUserQuotasError = GetUserQuotasErrors[keyof GetUserQuotasErrors];
+
+export type GetUserQuotasResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotaOverridesView;
+};
+
+export type GetUserQuotasResponse = GetUserQuotasResponses[keyof GetUserQuotasResponses];
+
+export type SetUserQuotasData = {
+    body: QuotaOverridesView;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/quotas';
+};
+
+export type SetUserQuotasErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetUserQuotasError = SetUserQuotasErrors[keyof SetUserQuotasErrors];
+
+export type SetUserQuotasResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuotaOverridesView;
+};
+
+export type SetUserQuotasResponse = SetUserQuotasResponses[keyof SetUserQuotasResponses];
+
+export type GetUserRealMoneyData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/real-money';
+};
+
+export type GetUserRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetUserRealMoneyError = GetUserRealMoneyErrors[keyof GetUserRealMoneyErrors];
+
+export type GetUserRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type GetUserRealMoneyResponse = GetUserRealMoneyResponses[keyof GetUserRealMoneyResponses];
+
+export type SetUserRealMoneyData = {
+    body: RealMoneyGrantRequest;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/auth/users/{user_id}/real-money';
+};
+
+export type SetUserRealMoneyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetUserRealMoneyError = SetUserRealMoneyErrors[keyof SetUserRealMoneyErrors];
+
+export type SetUserRealMoneyResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyView;
+};
+
+export type SetUserRealMoneyResponse = SetUserRealMoneyResponses[keyof SetUserRealMoneyResponses];
 
 export type ListBackupsData = {
     body?: never;
@@ -25365,7 +27446,7 @@ export type VerifyBackupResponses = {
     /**
      * Successful Response
      */
-    200: VerifyView;
+    200: StonksAppBackupsVerifyView;
 };
 
 export type VerifyBackupResponse = VerifyBackupResponses[keyof VerifyBackupResponses];
@@ -26567,6 +28648,95 @@ export type SyncConnectionResponses = {
 
 export type SyncConnectionResponse = SyncConnectionResponses[keyof SyncConnectionResponses];
 
+export type GetControlsReviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Quarter
+         *
+         * default: this quarter
+         */
+        quarter?: string | null;
+    };
+    url: '/api/controls-review';
+};
+
+export type GetControlsReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetControlsReviewError = GetControlsReviewErrors[keyof GetControlsReviewErrors];
+
+export type GetControlsReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ControlsReviewView;
+};
+
+export type GetControlsReviewResponse = GetControlsReviewResponses[keyof GetControlsReviewResponses];
+
+export type SignOffControlsReviewData = {
+    body: SignOffRequest;
+    path?: never;
+    query?: never;
+    url: '/api/controls-review/sign-off';
+};
+
+export type SignOffControlsReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SignOffControlsReviewError = SignOffControlsReviewErrors[keyof SignOffControlsReviewErrors];
+
+export type SignOffControlsReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ControlsReviewView;
+};
+
+export type SignOffControlsReviewResponse = SignOffControlsReviewResponses[keyof SignOffControlsReviewResponses];
+
 export type ListTradeDecisionsData = {
     body?: never;
     path?: never;
@@ -27526,6 +29696,153 @@ export type EngageKillSwitchResponses = {
 };
 
 export type EngageKillSwitchResponse = EngageKillSwitchResponses[keyof EngageKillSwitchResponses];
+
+export type ListStrategyStopsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Include Cleared
+         *
+         * also resumed stops
+         */
+        include_cleared?: boolean;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/halts/strategy-stops';
+};
+
+export type ListStrategyStopsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListStrategyStopsError = ListStrategyStopsErrors[keyof ListStrategyStopsErrors];
+
+export type ListStrategyStopsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageStrategyStopView;
+};
+
+export type ListStrategyStopsResponse = ListStrategyStopsResponses[keyof ListStrategyStopsResponses];
+
+export type StopStrategyData = {
+    body: StrategyStopRequest;
+    path?: never;
+    query?: never;
+    url: '/api/halts/strategy-stops';
+};
+
+export type StopStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopStrategyError = StopStrategyErrors[keyof StopStrategyErrors];
+
+export type StopStrategyResponses = {
+    /**
+     * Response Stopstrategy
+     *
+     * Successful Response
+     */
+    201: Array<StrategyStopView>;
+};
+
+export type StopStrategyResponse = StopStrategyResponses[keyof StopStrategyResponses];
+
+export type ResumeStrategyData = {
+    body: ClearHaltRequest;
+    path: {
+        /**
+         * Stop Id
+         */
+        stop_id: number;
+    };
+    query?: never;
+    url: '/api/halts/strategy-stops/{stop_id}/resume';
+};
+
+export type ResumeStrategyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ResumeStrategyError = ResumeStrategyErrors[keyof ResumeStrategyErrors];
+
+export type ResumeStrategyResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyStopView;
+};
+
+export type ResumeStrategyResponse = ResumeStrategyResponses[keyof ResumeStrategyResponses];
 
 export type GetHaltData = {
     body?: never;
@@ -36415,6 +38732,88 @@ export type ListStatementFlagsResponses = {
 };
 
 export type ListStatementFlagsResponse = ListStatementFlagsResponses[keyof ListStatementFlagsResponses];
+
+export type GetStatusComponentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/components';
+};
+
+export type GetStatusComponentsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusComponentsError = GetStatusComponentsErrors[keyof GetStatusComponentsErrors];
+
+export type GetStatusComponentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatusComponentsView;
+};
+
+export type GetStatusComponentsResponse = GetStatusComponentsResponses[keyof GetStatusComponentsResponses];
+
+export type GetStatusPageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/status/page';
+};
+
+export type GetStatusPageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStatusPageError = GetStatusPageErrors[keyof GetStatusPageErrors];
+
+export type GetStatusPageResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatusPageView;
+};
+
+export type GetStatusPageResponse = GetStatusPageResponses[keyof GetStatusPageResponses];
 
 export type ListStrategiesData = {
     body?: never;
