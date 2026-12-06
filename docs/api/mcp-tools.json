@@ -2729,7 +2729,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Your use today against your limits: lab runs, data credits,\nalerts, assistant messages and data exports. A null limit means\nnone.",
+      "description": "Your use today against your limits: lab runs, data credits,\nalerts, assistant messages, data exports, portfolios and strategy\nfollows. A null limit means\nnone.",
       "input_schema": {
         "properties": {},
         "title": "get_my_quotasArguments",

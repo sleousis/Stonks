@@ -9,14 +9,23 @@ ApiClient with one person's token -> the FastAPI app.
 - Step-up: no tool reaches a step-up route; those are done in the web app.
 - Tenant isolation: Alice's MCP server, handed Bob's ids, never shows Bob's
   rows.
+
+Parity and isolation run as one case per tool, so xdist spreads them. The
+seeded workspace (lake, state, people, their rows) is built once per module
+and copied into every case, so each case starts from the same files and no
+case sees another's writes. The MCP servers are built once per module too:
+registering every tool costs about a third of a second, and a server keeps
+no state between calls (each call opens its own client session).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+import shutil
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import anyio
@@ -25,6 +34,7 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from mcp import Client
+from mcp.server import MCPServer
 
 from stonks.accounts import PortfolioRepository, Role
 from stonks.accounts.scope import Scope
@@ -36,12 +46,15 @@ from stonks.app.services import Services
 from stonks.app.universes import UniverseCreate
 from stonks.auth import AuthService, Permission, Principal
 from stonks.auth.policy import POLICY, allowed
+from stonks.config import Settings
 from stonks.connections.providers import fake
 from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.settings import ConnectionsConfig
 from stonks.mcp.client import ApiClient
 from stonks.mcp.server import build_server
+from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
+from tests.integration.app.conftest import make_fake_source, make_settings, seed_workspace
 from tests.integration.app.test_api import REMOTE
 from tests.integration.app.test_mcp_server import (
     EDIT_TOOLS,
@@ -49,11 +62,16 @@ from tests.integration.app.test_mcp_server import (
     JOB_TOOLS,
     READ_TOOLS,
 )
-from tests.integration.auth.helpers import add_user, session_principal
+from tests.integration.auth.helpers import add_user, make_service, session_principal
 
 BASE = "http://127.0.0.1:8000"
 _HOP = {"content-length", "content-encoding", "transfer-encoding"}
 PUBLIC_PATHS = {"/api/health"}
+
+#: Every MCP tool the server registers, as named by test_mcp_server's tables.
+#: The parametrized tests below run once per name here; a test checks the
+#: list against the tools a built server really registers.
+TOOLS = sorted(READ_TOOLS | JOB_TOOLS | EDIT_TOOLS | GUARDED_TOOLS)
 
 
 @pytest.fixture
@@ -70,23 +88,19 @@ def _clean_fakes():
     reset_limiters()
 
 
-@pytest.fixture
-def app(settings, seeded, fake_source, auth, box):
-    settings.api.allowed_hosts = ["testserver"]
-    ctx = AppContext(settings, source_factory=lambda: fake_source)
+def _services(settings: Settings, box: SecretBox) -> Services:
+    ctx = AppContext(settings, source_factory=make_fake_source)
     svc = Services.create(ctx)
     svc.connections = ConnectionsAppService(
         ctx, config=ConnectionsConfig(enabled_providers=("fake",)), box=box
     )
-    application = create_app(settings, services=svc)
-    application.state.auth = auth
-    return application
+    return svc
 
 
-@pytest.fixture
-def tc(app):
-    with TestClient(app, client=REMOTE, base_url="https://testserver") as c:
-        yield c
+def _auth(settings: Settings, box: SecretBox) -> AuthService:
+    return make_service(
+        settings.state.path, legacy="test-token-123", box=box, clock=lambda: datetime.now(UTC)
+    )
 
 
 # ---- recording bridge ----------------------------------------------------------
@@ -100,15 +114,22 @@ class Seen:
 
 
 @dataclass
-class Recorder:
+class Bridge:
+    """Forwards the MCP client's HTTP to the current case's ``TestClient``
+    and records each request with the status the app answered."""
+
+    tc: TestClient | None = None
     requests: list[Seen] = field(default_factory=list)
 
-    def transport(self, tc: TestClient) -> httpx2.MockTransport:
+    def transport(self) -> httpx2.MockTransport:
         async def handler(request: httpx2.Request) -> httpx2.Response:
             def forward() -> httpx2.Response:
+                assert self.tc is not None, "no app for this case"
                 headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP}
                 target = request.url.raw_path.decode()
-                resp = tc.request(request.method, target, headers=headers, content=request.content)
+                resp = self.tc.request(
+                    request.method, target, headers=headers, content=request.content
+                )
                 self.requests.append(Seen(request.method, request.url.path, resp.status_code))
                 out = [(k, v) for k, v in resp.headers.items() if k.lower() not in _HOP]
                 return httpx2.Response(resp.status_code, headers=out, content=resp.content)
@@ -178,8 +199,7 @@ class Person:
         )
 
 
-def _seed_own_rows(app, path, user_id: str, role: Role, tag: str) -> dict[str, str]:
-    services = app.state.services
+def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str) -> dict[str, str]:
     with SqliteState(path) as state:
         pid = (
             PortfolioRepository(state)
@@ -223,12 +243,9 @@ def _seed_own_rows(app, path, user_id: str, role: Role, tag: str) -> dict[str, s
     }
 
 
-@pytest.fixture
-def people(app, settings, auth: AuthService) -> dict[str, Person]:
+def _make_people(services: Services, settings: Settings, auth: AuthService) -> dict[str, Person]:
     path = settings.state.path
-    app.state.services.universes.create(
-        UniverseCreate(id="u_perm", kind="list", spec={"tickers": ["UP.US"]})
-    )
+    services.universes.create(UniverseCreate(id="u_perm", kind="list", spec={"tickers": ["UP.US"]}))
     out: dict[str, Person] = {}
     users: dict[str, str] = {}
     for name, role, scopes, owner in [
@@ -245,11 +262,93 @@ def people(app, settings, auth: AuthService) -> dict[str, Person]:
         _, token = auth.create_token(session_principal(uid, role), name=name, scopes=scopes)
         out[name] = Person(name, uid, role, scopes, token, {})
     for owner, uid in users.items():
-        ids = _seed_own_rows(app, path, uid, out[owner].role, owner.upper())
+        ids = _seed_own_rows(services, path, uid, out[owner].role, owner.upper())
         for p in out.values():
             if p.user_id == uid:
                 p.ids = ids
     return out
+
+
+# ---- the shared workspace and one app per case -----------------------------------
+
+
+@dataclass
+class Workspace:
+    root: Path
+    box: SecretBox
+    seeded: dict
+    people: dict[str, Person]
+
+
+@pytest.fixture(scope="module")
+def workspace(tmp_path_factory: pytest.TempPathFactory) -> Workspace:
+    """Seeds the lake and state, the people, their tokens and their own rows
+    once. Cases copy these files, so the seeding cost is paid once per worker."""
+    root = tmp_path_factory.mktemp("mcp_permissions")
+    box = SecretBox(KeyRing.parse(f"k1:{generate_key()}"))
+    settings = make_settings(root)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("STONKS_API_TOKEN", "test-token-123")
+        seeded = seed_workspace(settings)
+        fake.FAKE_BOOKS.clear()
+        reset_limiters()
+        services = _services(settings, box)
+        services.start()
+        try:
+            people = _make_people(services, settings, _auth(settings, box))
+        finally:
+            services.shutdown()
+            services.context.close()
+        fake.FAKE_BOOKS.clear()
+        reset_limiters()
+    return Workspace(root, box, seeded, people)
+
+
+@pytest.fixture
+def seeded(workspace: Workspace) -> dict:
+    return workspace.seeded
+
+
+@pytest.fixture
+def people(workspace: Workspace) -> dict[str, Person]:
+    return workspace.people
+
+
+@pytest.fixture
+def app(settings, workspace: Workspace):
+    """A fresh app over this case's own copy of the seeded workspace."""
+    shutil.copytree(workspace.root, settings.state.path.parent, dirs_exist_ok=True)
+    settings.api.allowed_hosts = ["testserver"]
+    application = create_app(settings, services=_services(settings, workspace.box))
+    application.state.auth = _auth(settings, workspace.box)
+    return application
+
+
+@pytest.fixture(scope="module")
+def bridge() -> Bridge:
+    return Bridge()
+
+
+@pytest.fixture
+def tc(app, bridge: Bridge) -> Iterator[TestClient]:
+    with TestClient(app, client=REMOTE, base_url="https://testserver") as c:
+        bridge.tc = c
+        try:
+            yield c
+        finally:
+            bridge.tc = None
+
+
+@pytest.fixture(scope="module")
+def servers(workspace: Workspace, bridge: Bridge) -> dict[str, MCPServer]:
+    """One MCP server per person, as its token's owner would run it."""
+    return {
+        name: build_server(
+            ApiClient(BASE, token=person.token, transport=bridge.transport()),
+            max_wait_seconds=5,
+        )
+        for name, person in workspace.people.items()
+    }
 
 
 # ---- the tool table ------------------------------------------------------------
@@ -444,6 +543,8 @@ CASES: dict[str, Case] = {
         "GET", "/api/watchlists/{watchlist_id}", lambda i: {"watchlist_id": i["watchlist"]}
     ),
     "get_my_risk_limits": _c("GET", "/api/risk/limits"),
+    "get_my_quotas": _c("GET", "/api/account/quotas"),
+    "list_signups": _c("GET", "/api/auth/users"),
     "get_calendar": _c("GET", "/api/calendars", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_news": _c("GET", "/api/calendars/news", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_earnings_warnings": _c(
@@ -869,73 +970,84 @@ _PREVIEW_READ_404 = {"delete_universe", "promote_strategy", "retire_strategy", "
 
 
 def test_every_tool_has_a_case():
-    assert set(CASES) == READ_TOOLS | JOB_TOOLS | EDIT_TOOLS | GUARDED_TOOLS
+    assert set(CASES) == set(TOOLS)
+
+
+@pytest.mark.anyio
+async def test_parametrized_tools_are_every_registered_tool(servers):
+    """No tool is silently skipped: the per-tool cases cover exactly the
+    tools a built server registers."""
+    async with Client(servers["ada"]) as client:
+        registered = {t.name for t in (await client.list_tools()).tools}
+    assert sorted(registered) == TOOLS
+    assert len(TOOLS) == len(set(TOOLS))
 
 
 async def _call(
-    app, tc: TestClient, token: str, name: str, args: dict[str, Any]
+    servers: dict[str, MCPServer], bridge: Bridge, who: str, name: str, args: dict[str, Any]
 ) -> tuple[Any, list[Seen]]:
-    recorder = Recorder()
-    api = ApiClient(BASE, token=token, transport=recorder.transport(tc))
-    async with Client(build_server(api, max_wait_seconds=5)) as client:
+    bridge.requests = []
+    async with Client(servers[who]) as client:
         result = await client.call_tool(name, args)
-    return result, recorder.requests
+    seen, bridge.requests = bridge.requests, []
+    return result, seen
 
 
 PARITY_PEOPLE = ["vic", "alice", "alice_read", "ada_nonadmin", "ada"]
 
 
 @pytest.mark.anyio
-async def test_every_tool_enforces_its_routes_permission(app, tc, people, seeded):
+@pytest.mark.parametrize("name", TOOLS)
+async def test_every_tool_enforces_its_routes_permission(
+    name, app, tc, bridge, servers, people, seeded
+):
+    case = CASES[name]
     routes = Routes(app)
     step_up = routes.step_up_routes()
-    reached: dict[str, set[str]] = {}
+    reached: set[str] = set()
     failures: list[str] = []
-    denials = 0
-    for name, case in CASES.items():
-        for who in PARITY_PEOPLE:
-            person = people[who]
-            ids = person.ids | {"tick": seeded["tick_id"]}
-            result, seen = await _call(app, tc, person.token, name, case.args(ids))
-            principal = person.principal
-            denied = False
-            for req in seen:
-                template = routes.template(req.method, req.path)
-                assert (req.method, template) not in step_up, (name, template)
-                if template == case.route[1] and req.method == case.route[0]:
-                    reached.setdefault(name, set()).add(who)
-                perm = routes.permission(req.method, template)
-                ok = perm is None or allowed(principal, perm)
-                if ok and req.status in (401, 403):
-                    failures.append(f"{name} as {who}: {req.method} {template} got {req.status}")
-                if not ok:
-                    denied = True
-                    if req.status != 403:
-                        failures.append(
-                            f"{name} as {who}: {req.method} {template} needs {perm} "
-                            f"but got {req.status}"
-                        )
-            if denied:
-                denials += 1
-                text = result.content[0].text if result.content else ""
-                if not result.is_error or "role or scopes" not in text:
-                    failures.append(f"{name} as {who}: denied without a clear error: {text!r}")
+    for who in PARITY_PEOPLE:
+        person = people[who]
+        ids = person.ids | {"tick": seeded["tick_id"]}
+        result, seen = await _call(servers, bridge, who, name, case.args(ids))
+        principal = person.principal
+        denied = False
+        for req in seen:
+            template = routes.template(req.method, req.path)
+            assert (req.method, template) not in step_up, (name, template)
+            if template == case.route[1] and req.method == case.route[0]:
+                reached.add(who)
+            perm = routes.permission(req.method, template)
+            ok = perm is None or allowed(principal, perm)
+            if ok and req.status in (401, 403):
+                failures.append(f"{name} as {who}: {req.method} {template} got {req.status}")
+            if not ok:
+                denied = True
+                if req.status != 403:
+                    failures.append(
+                        f"{name} as {who}: {req.method} {template} needs {perm} "
+                        f"but got {req.status}"
+                    )
+        if denied:
+            text = result.content[0].text if result.content else ""
+            if not result.is_error or "role or scopes" not in text:
+                failures.append(f"{name} as {who}: denied without a clear error: {text!r}")
     assert not failures, "\n".join(failures)
-    for name, case in CASES.items():
-        if name in _PREVIEW_READ_404:
-            continue
+    if name not in _PREVIEW_READ_404:
         # Every principal's call reached the tool's own route, so parity
         # was checked for each of them, not only the first reads.
-        assert reached.get(name) == set(PARITY_PEOPLE), (name, case.route, reached.get(name))
+        assert reached == set(PARITY_PEOPLE), (name, case.route, reached)
 
 
 @pytest.mark.anyio
-async def test_step_up_actions_are_refused_with_a_pointer_to_the_web_app(app, tc, people):
+async def test_step_up_actions_are_refused_with_a_pointer_to_the_web_app(
+    tc, bridge, servers, people
+):
     person = people["alice"]
     result, seen = await _call(
-        app,
-        tc,
-        person.token,
+        servers,
+        bridge,
+        "alice",
         "update_subscription",
         {"subscription_id": person.ids["subscription"], "mode": "auto", "confirm": True},
     )
@@ -943,7 +1055,7 @@ async def test_step_up_actions_are_refused_with_a_pointer_to_the_web_app(app, tc
     assert seen == []  # refused before any request
     # The same route answers step_up_required for any token, and the client
     # turns it into the web-app message.
-    api = ApiClient(BASE, token=person.token, transport=Recorder().transport(tc))
+    api = ApiClient(BASE, token=person.token, transport=bridge.transport())
     with pytest.raises(Exception) as exc:
         await api.post("/api/connections/keys", {"provider": "fake", "fields": {"token": "x"}})
     assert getattr(exc.value, "code", None) == "step_up_required"
@@ -951,32 +1063,38 @@ async def test_step_up_actions_are_refused_with_a_pointer_to_the_web_app(app, tc
 
 
 @pytest.mark.anyio
-async def test_mcp_tools_never_show_another_users_rows(app, tc, people, seeded):
+@pytest.mark.parametrize("name", TOOLS)
+async def test_mcp_tools_never_show_another_users_rows(name, tc, bridge, servers, people, seeded):
     """Alice's MCP server, given Bob's ids everywhere, shows none of Bob's rows."""
-    alice, bob = people["alice"], people["bob"]
+    case = CASES[name]
+    bob = people["bob"]
     bob_ids = bob.ids | {"tick": seeded["tick_id"]}
     markers = ["BOBBOOK", "BOBDRAFT", "BOBJOB", "BOB-secret", *bob_ids.values()]
     markers.remove(seeded["tick_id"])  # ticks are global
-    for name, case in CASES.items():
-        args = case.args(bob_ids)
-        result, _ = await _call(app, tc, alice.token, name, args)
-        text = " ".join(c.text for c in result.content if hasattr(c, "text"))
-        sent = " ".join(str(v) for v in args.values())
-        for marker in markers:
-            if marker in sent:
-                continue  # an error may echo the id Alice sent herself
-            assert marker not in text, (name, marker)
-        if any(v in sent for v in bob.ids.values()) and case.route[0] == "GET":
-            assert result.is_error and "not found" in text.lower(), (name, text)
+    args = case.args(bob_ids)
+    result, _ = await _call(servers, bridge, "alice", name, args)
+    text = " ".join(c.text for c in result.content if hasattr(c, "text"))
+    sent = " ".join(str(v) for v in args.values())
+    for marker in markers:
+        if marker in sent:
+            continue  # an error may echo the id Alice sent herself
+        assert marker not in text, (name, marker)
+    if any(v in sent for v in bob.ids.values()) and case.route[0] == "GET":
+        assert result.is_error and "not found" in text.lower(), (name, text)
     # Bob's rows are untouched and still his.
-    result, _ = await _call(app, tc, bob.token, "get_draft", {"draft_id": bob.ids["draft"]})
+    result, _ = await _call(servers, bridge, "bob", "get_draft", {"draft_id": bob.ids["draft"]})
     assert not result.is_error
+
+
+@pytest.mark.anyio
+async def test_tokens_act_as_their_owner(tc, bridge, servers, people):
+    alice, bob = people["alice"], people["bob"]
     for who in ("alice", "ada"):
         result, _ = await _call(
-            app, tc, people[who].token, "get_insights", {"portfolio_id": bob.ids["portfolio"]}
+            servers, bridge, who, "get_insights", {"portfolio_id": bob.ids["portfolio"]}
         )
         assert result.is_error and "not found" in result.content[0].text.lower()
     # Tokens act as their owner: whoami names the right person.
-    result, _ = await _call(app, tc, alice.token, "whoami", {})
+    result, _ = await _call(servers, bridge, "alice", "whoami", {})
     assert result.structured_content["user_id"] == alice.user_id
     assert re.fullmatch(r"usr_\w+", alice.user_id)

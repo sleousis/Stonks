@@ -1,5 +1,6 @@
-import type { HealthCheckView } from '../../api/models';
+import type { DegradedBlockView, HealthCheckView } from '../../api/models';
 import {
+  degradedTitle,
   checkGroups,
   checkGroupsText,
   checkLevel,
@@ -354,5 +355,22 @@ describe('lastRunAge (F39)', () => {
     expect(
       weekdaysBetween(new Date('2026-12-04T00:00:00Z'), new Date('2026-12-07T00:00:00Z')),
     ).toBe(1);
+  });
+});
+
+describe('degradedTitle', () => {
+  it('names each degraded block in plain words', () => {
+    const blocks: DegradedBlockView['block'][] = [
+      'backfill_status',
+      'state_queries',
+      'assistant_model',
+      'lab_job',
+    ];
+    expect(blocks.map(degradedTitle)).toEqual([
+      'Backfill status',
+      'State database',
+      'Assistant model',
+      'Lab job',
+    ]);
   });
 });

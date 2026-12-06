@@ -50,7 +50,9 @@ Confirmation and password reset links go by email. Set:
 - `STONKS_NOTIFY_PUBLIC_BASE_URL`, the console's public address. Links are built from it, never from a request's host.
 - `STONKS_SECRET_KEYS`: queued emails are sealed because they hold a link.
 
-Without email, sign-up still works, but every new account waits for an admin, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`).
+Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`), and also when sign-up is open with no captcha.
+
+A reset link also confirms the email, but never skips approval mode. Changing a password or disabling an account revokes its open links.
 
 Links work once. A confirm link lasts `verify_link_hours` (24), a reset link `reset_link_minutes` (30). A new link replaces the old one.
 
@@ -59,8 +61,10 @@ Links work once. A confirm link lasts `verify_link_hours` (24), a reset link `re
 The family install is reachable only over Tailscale, so the sign-up limits, the bot challenge and the disposable-email block are off by default (decision S7). Each stays a setting an admin can turn on.
 
 - The sign-up answer is the same whether or not the email has an account. An existing address gets an email that says so instead.
-- Limits per IP (`per_ip_per_hour`, `per_ip_per_day`) and per address (`emails_per_address_per_hour`, `..._per_day`): off (empty) by default. When set, over the limit is 429 with `Retry-After`.
-- `max_new_accounts_per_day`: off by default. When set, past it new accounts wait for an admin, and admins get one alert that day.
+- Limits per IP (`per_ip_per_hour`, `per_ip_per_day`): off (empty) by default. When set, over the limit is 429 with `Retry-After`. An IPv6 client counts as its whole /64 network. Behind a reverse proxy, list the proxy in `api.trusted_proxies`, or every client shares the proxy's limit; health warns when sign-up traffic seems to come from an untrusted private address.
+- Limits per address (`emails_per_address_per_hour`, `..._per_day`): off by default. When set, past them the answer is the same but no email goes out, so nobody can block someone else's reset with a 429.
+- `max_new_accounts_per_day`: off by default. When set, past it new accounts still get a confirmation link and also wait for an admin; admins get one alert that day. The answer is the same as below the cap.
+- A second sign-up on an address that was never confirmed takes over that account's name and password and sends a new link (nobody proved the mailbox yet, so the newest sign-up wins).
 - Disposable email domains: allowed by default (`disposable_email = "allow"`); `"block"` refuses them. `blocked_domains` and `allowed_domains` add your own rules.
 - Passwords: 12 to 256 characters, any characters, checked against a bundled list of 100,000 leaked passwords, and refused when they are just your name, email or "stonks". `password_screen_online = true` (config file only) also asks Have I Been Pwned (only the first 5 characters of a hash leave the server).
 - An optional captcha (off by default): `captcha = "turnstile"` or `"hcaptcha"`, `captcha_site_key`, and the secret in `STONKS_CAPTCHA_SECRET`. Without the secret, sign-up is refused rather than unprotected.

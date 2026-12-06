@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Anyone who reaches the console can create an account. A new account starts as a viewer with paper money; live trading needs the trader role, which an admin grants. An admin can also require approval for each new account, close sign-up, or add people directly. There is no billing. Roles are viewer, trader and admin, and every sign-in needs two-factor authentication. People use the console on desktop and often on a phone, to check the day, approve tickets or stop trading.
+Anyone who reaches the platform can create an account. A new account starts as a viewer with paper money (the least privilege, see REQ-ACCT-REG-4 in [the requirements](docs/requirements/README.md)); live trading needs the trader role, which an admin grants. An admin can also require approval for each new account, close sign-up, or add people directly. There is no billing. Roles are viewer, trader and admin, and every sign-in needs two-factor authentication. People use the console on desktop and often on a phone, to check the day, approve tickets or stop trading.
 
 ## Product Purpose
 

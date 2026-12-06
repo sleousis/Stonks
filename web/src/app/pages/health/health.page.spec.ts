@@ -328,6 +328,47 @@ describe('HealthPage', () => {
     expect(el.querySelector('.overall-meta')?.textContent).toContain('All 2 checks passed');
   });
 
+  it('lists each degraded block with its sentence, and is not "All good" (P49)', async () => {
+    await flushAll({
+      ...REPORT,
+      healthy: true,
+      checks: [{ name: 'stuck_ticks', ok: true, detail: 'none' }],
+      degraded: true,
+      degraded_blocks: [
+        {
+          block: 'backfill_status',
+          message:
+            'The backfill status is slow to refresh: a read has run for 1 min, so the counts shown are 5 min old.',
+          age_seconds: 312,
+        },
+        {
+          block: 'lab_job',
+          subject: 'job-1',
+          message: 'The lab run job job-1 has made no progress for 1.6 h (40% done).',
+          age_seconds: 5700,
+        },
+      ],
+    });
+    const overall = el.querySelector('.overall')!;
+    expect(overall.getAttribute('data-level')).toBe('good');
+    expect(overall.querySelector('h2')?.textContent).toContain(
+      'Working, but some parts are slow or offline',
+    );
+    const section = el.querySelector('.degraded-section')!;
+    expect(section.querySelector('h2')?.textContent).toContain('Slow or offline');
+    const items = section.querySelectorAll('li');
+    expect(items.length).toBe(2);
+    expect(items[0].textContent).toContain('Backfill status');
+    expect(items[0].textContent).toContain('the counts shown are 5 min old');
+    expect(items[1].textContent).toContain('Lab job');
+    expect(items[1].querySelector('a')?.getAttribute('href')).toBe('/lab');
+  });
+
+  it('shows no degraded section when nothing is degraded', async () => {
+    await flushAll({ ...REPORT, degraded: false, degraded_blocks: [] });
+    expect(el.querySelector('.degraded-section')).toBeNull();
+  });
+
   it('shows the recent system alerts panel (UI-07)', async () => {
     await flushAll();
     expect(el.querySelector('app-alerts-panel')).not.toBeNull();

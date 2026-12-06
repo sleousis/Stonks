@@ -220,6 +220,43 @@ def test_the_cleanup_job_prunes_old_rows(db, tmp_path):
     assert out["attempts_pruned"] == 1 and out["purged_unverified"] == 1
 
 
+def test_books_and_follows_count_what_is_on(db, factory):
+    """Security review M5: archived books and switched-off follows are free."""
+    uid = add_user(db, "t@example.com", Role.VIEWER)
+    svc = QuotaService(
+        factory,
+        lambda: QuotaSettings(portfolios_active=1, subscriptions_active=1),
+        clock=lambda: NOW,
+    )
+    svc.check(uid, "portfolios_active")
+    svc.check(uid, "subscriptions_active")
+    with SqliteState(db) as state:
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
+            " VALUES ('pf_a', ?, 'A', 'simulated', 'USD', ?)",
+            [uid, NOW.isoformat()],
+        )
+        state.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+            " VALUES ('s1', 'x.Y', '{}', 'active', ?, ?)",
+            [NOW.isoformat(), NOW.isoformat()],
+        )
+        state.execute(
+            "INSERT INTO subscriptions (id, user_id, strategy_id, mode, created_at, updated_at)"
+            " VALUES ('sub_1', ?, 's1', 'notify', ?, ?)",
+            [uid, NOW.isoformat(), NOW.isoformat()],
+        )
+    with pytest.raises(QuotaExceeded):
+        svc.check(uid, "portfolios_active")
+    with pytest.raises(QuotaExceeded):
+        svc.check(uid, "subscriptions_active")
+    with SqliteState(db) as state:
+        state.execute("UPDATE portfolios SET status = 'archived' WHERE id = 'pf_a'")
+        state.execute("UPDATE subscriptions SET enabled = 0 WHERE id = 'sub_1'")
+    svc.check(uid, "portfolios_active")
+    svc.check(uid, "subscriptions_active")
+
+
 def test_erasure_keeps_orders_fills_and_the_feed_anonymised(db, tmp_path):
     """REQ-ACCT-ID-12, REQ-NOTIF-SEC-5 (Owner ACCT5, NOTIF9): orders, fills,
     the feed and audit rows stay under the pseudonymous id; personal data

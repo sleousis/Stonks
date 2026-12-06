@@ -707,7 +707,8 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 ### `get_my_quotas`
 
 Your use today against your limits: lab runs, data credits,
-alerts, assistant messages and data exports. A null limit means
+alerts, assistant messages, data exports, portfolios and strategy
+follows. A null limit means
 none.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.

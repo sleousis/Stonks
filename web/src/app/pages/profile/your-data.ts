@@ -31,6 +31,8 @@ export const QUOTA_LABELS: Readonly<Record<string, string>> = {
   screen_alerts_active: 'Screen alerts',
   assistant_messages_per_day: 'Assistant messages today',
   data_exports_per_day: 'Data exports today',
+  portfolios_active: 'Portfolios',
+  subscriptions_active: 'Strategy follows on',
 };
 
 /** "3 of 20", "3, no limit", "Not allowed". */

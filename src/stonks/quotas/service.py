@@ -49,6 +49,8 @@ LABELS: dict[str, str] = {
     "screen_alerts_active": "screen alerts",
     "assistant_messages_per_day": "assistant messages",
     "data_exports_per_day": "data exports",
+    "portfolios_active": "portfolios",
+    "subscriptions_active": "strategy follows",
 }
 
 
@@ -157,6 +159,12 @@ class QuotaService:
             params = [user_id]
         elif kind == "screen_alerts_active":
             sql = "SELECT COUNT(*) AS n FROM screen_alerts WHERE owner_id = ? AND enabled = 1"
+            params = [user_id]
+        elif kind == "portfolios_active":
+            sql = "SELECT COUNT(*) AS n FROM portfolios WHERE owner_id = ? AND status != 'archived'"
+            params = [user_id]
+        elif kind == "subscriptions_active":
+            sql = "SELECT COUNT(*) AS n FROM subscriptions WHERE user_id = ? AND enabled = 1"
             params = [user_id]
         elif kind == "data_exports_per_day":
             sql = "SELECT COUNT(*) AS n FROM account_exports WHERE user_id = ? AND created_at >= ?"

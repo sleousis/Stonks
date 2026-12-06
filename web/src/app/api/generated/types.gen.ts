@@ -834,6 +834,10 @@ export type BackfillStatusView = {
      */
     last_stop?: string | null;
     /**
+     * Note
+     */
+    note?: string | null;
+    /**
      * Paused
      */
     paused: boolean;
@@ -863,6 +867,10 @@ export type BackfillStatusView = {
      * Stopped At
      */
     stopped_at?: string | null;
+    /**
+     * Summary Age Seconds
+     */
+    summary_age_seconds?: number | null;
     today: BackfillDayView;
     /**
      * Units Done
@@ -2741,6 +2749,32 @@ export type DayChangeView = {
      * The book's value at the latest snapshot.
      */
     value: number;
+};
+
+/**
+ * DegradedBlockView
+ */
+export type DegradedBlockView = {
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number | null;
+    /**
+     * Block
+     *
+     * Which part of the app is degraded.
+     */
+    block: 'backfill_status' | 'state_queries' | 'assistant_model' | 'lab_job';
+    /**
+     * Message
+     *
+     * A plain sentence: what is wrong and what it means.
+     */
+    message: string;
+    /**
+     * Subject
+     */
+    subject?: string | null;
 };
 
 /**
@@ -5031,6 +5065,10 @@ export type HaltView = {
  */
 export type Health = {
     /**
+     * Degraded
+     */
+    degraded?: boolean;
+    /**
      * Status
      */
     status: string;
@@ -5077,6 +5115,14 @@ export type HealthConfig = {
      */
     max_bar_age_days?: number;
     /**
+     * Slow Query Window Minutes
+     */
+    slow_query_window_minutes?: number;
+    /**
+     * Stalled Lab Job Minutes
+     */
+    stalled_lab_job_minutes?: number;
+    /**
      * Stuck Ingest Minutes
      */
     stuck_ingest_minutes?: number;
@@ -5102,6 +5148,14 @@ export type HealthReportView = {
      * Checks
      */
     checks: Array<HealthCheckView>;
+    /**
+     * Degraded
+     */
+    degraded?: boolean;
+    /**
+     * Degraded Blocks
+     */
+    degraded_blocks?: Array<DegradedBlockView>;
     /**
      * Healthy
      */

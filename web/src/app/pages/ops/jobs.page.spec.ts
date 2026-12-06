@@ -137,6 +137,18 @@ describe('JobsPage', () => {
     expect(rows('active')[0].querySelector('app-live-progress')).toBeNull();
   });
 
+  it('opens the row a link names (?job=), as the top bar opens it', async () => {
+    fixture.componentRef.setInput('job', 'in-1');
+    await settle();
+    const open = rows('active').find((r) => r.textContent!.includes('Data update'))!;
+    expect(open.querySelector('.row-toggle')!.getAttribute('aria-expanded')).toBe('true');
+    expect(open.querySelector('app-live-progress')).not.toBeNull();
+    // Opened once: closing it by hand keeps it closed on the next read.
+    open.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+    await settle();
+    expect(open.querySelector('.row-toggle')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('reads again every 2 s while anything runs, and stops when nothing does', async () => {
     await settle();
     const first = lists;

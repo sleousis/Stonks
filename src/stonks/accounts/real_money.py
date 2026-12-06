@@ -14,7 +14,7 @@ An account an admin creates gets the grant from that admin
 it): the admin vouched for the person, and every sign-in already needs an
 authenticator. Admins hold the grant by their role. Accounts an admin
 created before the grant existed were granted by migration
-``066_real_money_grant.sql``, so an upgrade changes nothing for people
+``068_real_money_grant.sql``, so an upgrade changes nothing for people
 already trading. Any grant can be revoked.
 
 :func:`real_money_blockers` lists every missing item at once (as the auto

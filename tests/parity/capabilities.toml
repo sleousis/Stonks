@@ -1419,6 +1419,69 @@ cli = ["stonks users reset-password", "python -m stonks.auth reset-password"]
 mcp = { limited = "step-up: user admin is refused over MCP" }
 
 [[capability]]
+id = "signup.public"
+domain = "accounts"
+title = "Open sign-up: read the sign-up settings and notices, create an account, confirm the email, resend the link"
+routes = ["GET /api/auth/signup", "GET /api/auth/legal/{kind}", "POST /api/auth/signup", "POST /api/auth/signup/verify", "POST /api/auth/signup/resend"]
+console = ["getSignupConfig", "getLegalDocument", "signUp", "confirmEmail", "resendSignupLink"]
+cli = { limited = "a stranger signs up in the console; admins add people with stonks users create" }
+mcp = { limited = "public pages for people without an account; MCP always has one" }
+
+[[capability]]
+id = "signup.password_reset"
+domain = "accounts"
+title = "Forgot password: email a reset link and set a new password with it"
+routes = ["POST /api/auth/password/forgot", "POST /api/auth/password/reset"]
+console = ["forgotPassword", "resetPasswordByLink"]
+cli = { limited = "the shell resets passwords directly with stonks users reset-password" }
+mcp = { limited = "public pages for people who cannot sign in" }
+
+[[capability]]
+id = "signup.consents"
+domain = "accounts"
+title = "Read and accept the current terms, privacy and risk notices"
+routes = ["GET /api/auth/consents", "POST /api/auth/consents"]
+console = ["listConsents", "acceptConsents"]
+cli = { limited = "a person accepts the notices themselves at sign-in" }
+mcp = { limited = "a person accepts the notices themselves at sign-in" }
+
+[[capability]]
+id = "signup.review"
+domain = "accounts"
+title = "Review new sign-ups: list and count them, approve or delete an account"
+routes = ["GET /api/auth/signups/pending", "POST /api/auth/users/{user_id}/approve", "DELETE /api/auth/users/{user_id}"]
+console = ["countPendingSignups", "approveUser", "deleteUser"]
+cli = ["stonks users signups", "stonks users approve", "stonks users delete"]
+mcp = "list_signups"
+
+[[capability]]
+id = "account.quotas"
+domain = "accounts"
+title = "See your own usage against your limits"
+routes = ["GET /api/account/quotas"]
+console = "getMyQuotas"
+cli = { limited = "a per-person view; the shell is admin and has no limits" }
+mcp = "get_my_quotas"
+
+[[capability]]
+id = "users.quotas"
+domain = "accounts"
+title = "Raise or remove one person's limits (admin)"
+routes = ["GET /api/auth/users/{user_id}/quotas", "PATCH /api/auth/users/{user_id}/quotas"]
+console = { limited = "System settings sets the defaults for everyone; a one-person override is a rare API call" }
+cli = { limited = "System settings sets the defaults for everyone; a one-person override is a rare API call" }
+mcp = { limited = "user admin is refused over MCP" }
+
+[[capability]]
+id = "account.self_service"
+domain = "accounts"
+title = "Your data: request, list and download an export of your data, check what blocks deletion, delete your account"
+routes = ["POST /api/account/exports", "GET /api/account/exports", "GET /api/account/exports/{export_id}/download", "GET /api/account/deletion", "DELETE /api/account"]
+console = ["requestDataExport", "listDataExports", "checkAccountDeletion", "deleteMyAccount"]
+cli = { limited = "a person's own data rights, used from their profile" }
+mcp = { limited = "step-up: exporting and deleting an account need a fresh second factor" }
+
+[[capability]]
 id = "users.bootstrap"
 domain = "accounts"
 title = "Bootstrap admin, master key"

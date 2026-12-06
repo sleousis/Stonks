@@ -22,6 +22,7 @@ from stonks.app.calendars import CalendarService
 from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
+from stonks.app.degraded import DegradedService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.indices import IndexService
@@ -281,6 +282,8 @@ class Services:
     #: The full backfill as a long-running job of the app (``[ingest.backfill]
     #: run_in_app``), writing through the lake-writer lane batch by batch.
     backfill: BackfillJobService
+    #: What is degraded right now, for the health report (P49).
+    degraded: DegradedService
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -321,6 +324,10 @@ class Services:
         universes = UniverseService(context, runner)
         auth = _auth_service(context)
         quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
+        backfill = BackfillJobService(context, runner)
+        degraded = DegradedService(
+            context, jobs=runner.store, backfill=backfill, assistant=assistant
+        )
         services = cls(
             context=context,
             runner=runner,
@@ -346,7 +353,7 @@ class Services:
             lab=lab,
             # Roadmap 14.9: the lab queue over the API for remote workers.
             lab_workers=LabWorkerService(context, runner),
-            operations=OperationsService(context),
+            operations=OperationsService(context, degraded=degraded.blocks),
             price_checks=PriceCheckService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
@@ -387,7 +394,8 @@ class Services:
             calendars=CalendarService(context, runner),
             screener=ScreenerService(context, universes, runner),
             backfill_topup=BackfillTopupService(context, runner),
-            backfill=BackfillJobService(context, runner),
+            backfill=backfill,
+            degraded=degraded,
         )
         services.schedule.bind(services)
         return services

@@ -97,6 +97,21 @@ describe('SignupPage (5.3, REQ-ACCT-SIGNUP-3/4)', () => {
     expect(el.querySelector('#su-password-error')).toBeNull();
   });
 
+  it('shows a notice error like a field error, right under its checkbox', async () => {
+    const el = await render();
+    submit(el);
+    await settle();
+    for (const name of ['accept_terms', 'accept_risk']) {
+      const box = el.querySelector<HTMLInputElement>(`input[formcontrolname="${name}"]`)!;
+      const row = box.closest('.accept-row')!;
+      // Inside a .field, so it gets the red text and the mark the other errors have.
+      expect(row.classList.contains('field')).toBe(true);
+      const error = row.querySelector('.error')!;
+      expect(error.textContent?.trim()).toBe('Accept this to create an account.');
+      expect(box.closest('label')!.nextElementSibling).toBe(error);
+    }
+  });
+
   it('creates the account and goes where the server says: check your email', async () => {
     const el = await render();
     fill(el);

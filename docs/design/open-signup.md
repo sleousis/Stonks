@@ -1,6 +1,6 @@
 # Open sign-up
 
-Status: backend built (migration 065, `signup/`, `quotas/`, account routes, CLI, MCP read tools, cleanup job); console in progress. Owner decision 2026-12-06: Stonks is not invite only. Anyone who reaches the platform can create an account. Admins can still create accounts.
+Status: backend and console built (migration 067, `signup/`, `quotas/`, account routes, CLI, MCP read tools, cleanup job). Owner decision 2026-12-06: Stonks is not invite only. Anyone who reaches the platform can create an account. Admins can still create accounts.
 
 Read with: [accounts-and-modes.md](accounts-and-modes.md) (users, roles, sessions, 2FA, audit), [live-trading.md](live-trading.md) (live stages and gates), [../security.md](../security.md), [../principles.md](../principles.md), `PRODUCT.md`.
 
@@ -187,6 +187,8 @@ Owned by a new block, `src/stonks/signup/settings.py` (`[accounts.signup]`) and 
 | `accounts.quotas.screen_alerts_active` | unset (no limit, Owner S6) | |
 | `accounts.quotas.assistant_messages_per_day` | unset (no limit, Owner S6) | |
 | `accounts.quotas.data_exports_per_day` | unset (no limit, Owner S6) | |
+| `accounts.quotas.portfolios_active` | unset (no limit, Owner S6) | Books not archived. |
+| `accounts.quotas.subscriptions_active` | unset (no limit, Owner S6) | Strategy follows that are on. |
 
 Quota values: an integer limit, `0` means none allowed, empty means no limit. Days are UTC (the EODHD counter resets at midnight UTC). Admins are exempt. `users.quota_overrides_json` overrides single keys for one user.
 

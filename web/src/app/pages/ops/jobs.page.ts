@@ -3,9 +3,12 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
+  input,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { JobsApiService } from '../../api/jobs-api.service';
@@ -313,6 +316,19 @@ export class JobsPage {
   protected readonly canCancel = computed(
     () => this.session.isAdmin() || this.session.can('lab.run'),
   );
+
+  /** `?job=<id>`: open that row once it is listed, as the top bar's running jobs link it. */
+  readonly job = input<string | undefined>();
+  private linkedOpened: string | null = null;
+  private readonly openLinked = effect(() => {
+    const id = this.job();
+    const row = id ? this.rows().find((r) => r.job.id === id) : undefined;
+    if (!id || !row || this.linkedOpened === id) return;
+    this.linkedOpened = id;
+    untracked(() => {
+      if (this.openId() !== id) this.toggle(row.job);
+    });
+  });
 
   protected toggle(job: Job): void {
     this.handle()?.stop();

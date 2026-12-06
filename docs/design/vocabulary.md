@@ -90,6 +90,18 @@ One word per state, on every page.
 | A job that was stopped | Cancelled |
 | A job that had nothing to do | Skipped |
 
+## Job words
+
+A job is work Stonks does in the background: a lab run, a backtest, a data update, a backup, a trading run. See `docs/design/live-progress.md`.
+
+| Words people see | Meaning |
+|---|---|
+| Jobs: 2 running (top bar) | The jobs you may see that run or wait now. Hidden when nothing runs. Opens a short list. |
+| Running jobs | The heading of that list. Each row names the job, what it does now, the percent and the time left. |
+| Waiting for a worker | A job that has not started yet. |
+| All jobs | Opens the Jobs page. |
+| Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
+
 ## Roles
 
 The Add person form shows one line per role. Trader is chosen first.

@@ -7,6 +7,10 @@
 --   origin               'admin' (an admin or the shell made it) or 'self'
 --   email_verified_at    when the person confirmed the email link
 --   approval             NULL (none needed), 'pending' or 'approved'
+--   approval_reason      why it waits: 'mode' (approval mode, after the
+--                        email), 'cap' (the daily cap; the email must still
+--                        be confirmed) or 'no_email' (the server couldn't
+--                        send one, so the admin's approval stands in for it)
 --   approved_by/at       the admin and the time
 --   deleted_at           set by erasure; the row then has no email or secrets
 --   quota_overrides_json per-user quota overrides an admin set
@@ -16,6 +20,8 @@ ALTER TABLE users ADD COLUMN origin TEXT NOT NULL DEFAULT 'admin'
 ALTER TABLE users ADD COLUMN email_verified_at TEXT;
 ALTER TABLE users ADD COLUMN approval TEXT
     CHECK (approval IS NULL OR approval IN ('pending', 'approved'));
+ALTER TABLE users ADD COLUMN approval_reason TEXT
+    CHECK (approval_reason IS NULL OR approval_reason IN ('mode', 'cap', 'no_email'));
 ALTER TABLE users ADD COLUMN approved_by TEXT;
 ALTER TABLE users ADD COLUMN approved_at TEXT;
 ALTER TABLE users ADD COLUMN deleted_at TEXT;

@@ -1285,6 +1285,13 @@ class LabService:
             from stonks.quotas.service import estimate_credits, quotas_for
 
             tickers = len(getattr(request, "universe", None) or [])
+            if request.universe_id is not None:
+                # A stored universe's members cost credits too (review M6),
+                # counted as ``submit_ensure`` counts them.
+                with self._ctx.lake() as lake:
+                    tickers = len(
+                        lake.members_between(request.universe_id, request.start, request.end)
+                    )
             quotas_for(self._ctx).charge(
                 owner_id, "vendor_credits_per_day", estimate_credits(request.interval, tickers)
             )

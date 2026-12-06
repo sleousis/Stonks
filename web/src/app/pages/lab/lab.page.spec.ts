@@ -782,6 +782,44 @@ describe('LabPage', () => {
     expect(el.querySelector('app-lab-run-result')).not.toBeNull();
   });
 
+  it('keeps the full step tree closed on a followed lab run (owner, PR 98)', async () => {
+    jobStatus['lr-1'] = tuning(3);
+    await settle();
+    const rows = [...el.querySelectorAll('app-data-table tbody tr')];
+    [...rows[0].querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent!.includes('Follow'))!
+      .click();
+    await settle();
+    const live = el.querySelector('.result-panel app-live-progress')!;
+    const toggle = [...live.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent!.includes('Show all steps'),
+    )!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(live.querySelector('.tree')).toBeNull();
+    // Only the active path shows: the pending step is not listed.
+    expect(live.textContent).not.toContain('Robustness tests');
+    jobStatus['lr-1'] = job({ id: 'lr-1', kind: 'lab_run', status: 'succeeded' });
+    await settle();
+  });
+
+  it('follows the job from a link (?job=), as the top bar opens it', async () => {
+    jobStatus['lr-1'] = tuning(4);
+    await create(TRADER, { job: 'lr-1' });
+    await settle();
+    const live = el.querySelector('.result-panel app-live-progress')!;
+    expect(live).not.toBeNull();
+    expect(live.textContent).toContain('Tuning: 4 of 20 trials');
+    jobStatus['lr-1'] = job({ id: 'lr-1', kind: 'lab_run', status: 'succeeded' });
+    await settle();
+  });
+
+  it('ignores a linked job the lab page cannot show', async () => {
+    jobStatus['in-1'] = job({ id: 'in-1', kind: 'ingest', status: 'running', progress: 0.2 });
+    await create(TRADER, { job: 'in-1' });
+    await settle();
+    expect(el.querySelector('.result-panel app-live-progress')).toBeNull();
+  });
+
   it('opens a sweep from history and shows its rows best first', async () => {
     await settle();
     const row = [...el.querySelectorAll('app-data-table tbody tr')].find((r) =>

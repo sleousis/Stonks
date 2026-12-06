@@ -138,6 +138,9 @@ class SubscriptionService:
 
     def subscribe(self, principal: Principal, request: SubscribeRequest) -> SubscriptionView:
         require(principal, Permission.PAPER_MANAGE)
+        from stonks.quotas.service import quotas_for
+
+        quotas_for(self._ctx).check(principal.user_id, "subscriptions_active")
         with self._ctx.state() as state, _errors():
             if Mode(request.mode).trades_live or _broker_book(
                 state, principal, request.portfolio_id
@@ -163,6 +166,10 @@ class SubscriptionService:
         with self._ctx.state() as state, _errors():
             repo = SubscriptionRepository(state)
             sub = repo.get(scope, subscription_id)
+            if request.enabled is True and not sub.enabled:
+                from stonks.quotas.service import quotas_for
+
+                quotas_for(self._ctx).check(principal.user_id, "subscriptions_active")
             wants_live = request.mode is not None and Mode(request.mode).trades_live
             if (
                 sub.mode.trades_live

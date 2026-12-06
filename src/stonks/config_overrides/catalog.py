@@ -296,6 +296,18 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
         "Per person. Empty means no limit.",
     ),
     EditableSetting(
+        f"{_QUOTAS}.portfolios_active",
+        "accounts",
+        "Portfolios",
+        "Per person, not counting archived ones. Empty means no limit.",
+    ),
+    EditableSetting(
+        f"{_QUOTAS}.subscriptions_active",
+        "accounts",
+        "Strategy follows on",
+        "Per person, across all portfolios. Empty means no limit.",
+    ),
+    EditableSetting(
         f"{_QUOTAS}.data_exports_per_day",
         "accounts",
         "Data exports a day",

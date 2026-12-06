@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  afterNextRender,
+  computed,
+  inject,
+  resource,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../api/auth.service';
@@ -42,4 +50,10 @@ export class SignupWaitingPage {
     return (this.config.hasValue() ? this.config.value() : null)?.email_available ?? false;
   });
   protected readonly copy = COPY;
+  private readonly sheet = viewChild.required(PublicSheet);
+
+  constructor() {
+    // Arrived from Create account or a refused sign-in: start at the heading.
+    afterNextRender(() => this.sheet().focusHeading());
+  }
 }

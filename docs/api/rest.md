@@ -973,6 +973,7 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `error` | string \| null | no |  |
 | `eta_days` | number \| null | yes |  |
 | `last_stop` | string \| null | no |  |
+| `note` | string \| null | no |  |
 | `paused` | boolean | yes |  |
 | `phases` | list[[BackfillPhaseView](#backfillphaseview)] | yes |  |
 | `progress` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
@@ -982,6 +983,7 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `started_at` | date-time \| null | no |  |
 | `state` | "off" \| "idle" \| "running" \| "pausing" \| "paused" \| "finished" \| "stopped" \| "failed" | yes |  |
 | `stopped_at` | date-time \| null | no |  |
+| `summary_age_seconds` | number \| null | no |  |
 | `today` | [BackfillDayView](#backfilldayview) | yes |  |
 | `units_done` | integer | no |  |
 | `units_failed` | integer | no |  |
@@ -1676,6 +1678,15 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 | `day` | date | yes | The trading day of the latest snapshot. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
 | `value` | number | yes | The book's value at the latest snapshot. |
+
+### DegradedBlockView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `age_seconds` | number \| null | no |  |
+| `block` | "backfill_status" \| "state_queries" \| "assistant_model" \| "lab_job" | yes | Which part of the app is degraded. |
+| `message` | string | yes | A plain sentence: what is wrong and what it means. |
+| `subject` | string \| null | no |  |
 
 ### DeleteAccountRequest
 
@@ -2510,6 +2521,7 @@ Results of one group of closed legs, money in the base currency.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `degraded` | boolean | no |  |
 | `status` | string | yes |  |
 | `version` | string | yes |  |
 
@@ -2530,6 +2542,8 @@ Thresholds for ``stonks health`` (``[production.health]``).
 |-------|------|----------|-------------|
 | `ingest_failure_lookback_hours` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `slow_query_window_minutes` | integer | no |  |
+| `stalled_lab_job_minutes` | integer | no |  |
 | `stuck_ingest_minutes` | integer | no |  |
 | `stuck_lab_queue_minutes` | integer | no |  |
 | `stuck_tick_minutes` | integer | no |  |
@@ -2540,6 +2554,8 @@ Thresholds for ``stonks health`` (``[production.health]``).
 |-------|------|----------|-------------|
 | `checked_at` | date-time | yes |  |
 | `checks` | list[[HealthCheckView](#healthcheckview)] | yes |  |
+| `degraded` | boolean | no |  |
+| `degraded_blocks` | list[[DegradedBlockView](#degradedblockview)] | no |  |
 | `healthy` | boolean | yes |  |
 | `thresholds` | [HealthConfig](#healthconfig) | yes |  |
 
