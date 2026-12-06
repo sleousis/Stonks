@@ -9,6 +9,7 @@ Each release section is written by hand from the merge commits and pull request 
 ### Accounts
 
 - Open sign-up: anyone who reaches Stonks can create an account (`[accounts.signup] mode`: open, approval or closed). Email confirmation, admin approval when the server has no email, abuse limits per IP and address, an optional captcha, a bundled leaked-password check, terms and risk consent with versions, per-person quotas, password reset by link, data export and account deletion. Viewers can now paper trade (the new `paper` scope). See `docs/signup.md`.
+- Upgrading: sign-up is open by default and has no captcha until you set `accounts.signup.captcha`; health warns about it. Set `mode = "closed"` to keep the old admin-only behaviour. New quotas limit paper portfolios (5) and strategy follows (20) per person.
 
 ### Fixed
 

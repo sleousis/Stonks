@@ -37,10 +37,18 @@
     width: 100%;
     color: var(--ink);
     font-size: var(--text-md);
+    // The row is a .field for its error styling; the label keeps body weight.
+    font-weight: inherit;
   }
 
   .error {
     margin-left: calc(18px + var(--space-2));
+  }
+
+  // The unticked box carries the error border, as an invalid input does.
+  input[type='checkbox'][aria-invalid='true'] {
+    outline: 2px solid var(--down);
+    outline-offset: 2px;
   }
 }
 

@@ -358,6 +358,10 @@ class PortfolioService:
         """Open a new paper portfolio owned by the caller. Any role may:
         a simulated book moves no money (open sign-up, viewers paper trade)."""
         require(principal, Permission.PAPER_MANAGE)
+        from stonks.quotas.service import quotas_for
+
+        # Every book runs in the daily tick (security review M5).
+        quotas_for(self._ctx).check(principal.user_id, "portfolios_active")
         with self._ctx.state() as state:
             try:
                 made = PortfolioRepository(state).create(

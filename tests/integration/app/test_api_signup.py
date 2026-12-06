@@ -262,3 +262,19 @@ def test_a_quota_answers_429_with_its_use(client, settings):
     (err,) = resp.json()["errors"]
     assert (err["field"], err["used"], err["limit"]) == ("price_alerts_active", 0, 0)
     assert "Retry-After" not in resp.headers  # a standing limit, no reset time
+
+
+def test_paper_portfolios_have_a_quota(client, settings):
+    """Security review M5: every book runs in the production tick, so one
+    person can't open them without end."""
+    settings.accounts.quotas.portfolios_active = 1
+    add_user(settings.state.path, "pf@example.com", Role.VIEWER)
+    csrf = _sign_in(client, "pf@example.com")
+    first = client.post("/api/portfolios", json={"name": "One"}, headers=csrf)
+    assert first.status_code in (200, 201), first.text
+    second = client.post("/api/portfolios", json={"name": "Two"}, headers=csrf)
+    assert second.status_code == 429 and second.json()["code"] == "quota_exceeded"
+    (err,) = second.json()["errors"]
+    assert (err["field"], err["used"], err["limit"]) == ("portfolios_active", 1, 1)
+    kinds = {q["kind"] for q in client.get("/api/account/quotas").json()}
+    assert {"portfolios_active", "subscriptions_active"} <= kinds

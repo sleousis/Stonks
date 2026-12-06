@@ -178,6 +178,8 @@ READ_TOOLS = {
     "list_watchlists",
     "get_watchlist",
     "get_my_risk_limits",
+    "get_my_quotas",
+    "list_signups",
     "list_price_alerts",
     "list_price_alert_events",
     "get_tax_settings",

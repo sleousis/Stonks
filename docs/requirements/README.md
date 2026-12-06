@@ -1,0 +1,90 @@
+# Platform requirements
+
+This folder is the one list of what Stonks must do. Each area file holds numbered requirements, one testable sentence each, with a priority, a status and the evidence behind it. Use it to plan work, to review a PR against what was promised, and to see what is still missing.
+
+Owner correction (2026-12-06): Stonks has **open sign-up**. Anyone who reaches the platform can register an account, and an admin can still create accounts. Every file follows that. Sign-up itself is [acct.md](acct.md) section 15 (REG). The cross-cutting bar for it is [quality.md](quality.md) section 4 (OPEN). Where the two give different numbers, the ACCT row is the detailed rule and the difference is an [open question](open-questions.md) (S5 to S7).
+
+## How to read a row
+
+| Column | Meaning |
+|---|---|
+| ID | `REQ-<AREA>-<SUB>-<n>`, for example `REQ-ACCT-REG-4`. The assistant chat uses `CHAT-<SUB>-<n>`. Numbers are stable: a new row takes the next number in its sub-area, and a number is never reused. |
+| Requirement | One testable sentence. |
+| Priority | `must`: v1 ships without it only by an owner decision. `should`: v1 target. `could`: later, or if cheap. `goal` marks a retired row kept so its ID stays stable; it is not counted. |
+| Status | `existing`: the code does it today, and the row cites the code or test. `partial`: built in part, the gap is named. `new`: not built. A note may follow the word (`existing: src/...`). The assistant chat file has no status column ("No status" in the index). |
+| Evidence | Paths are relative to the repo root. Some files define short forms in their "How to read this" section (`svc` = `src/stonks/auth/service.py`, `tu/` = `tests/unit/`). |
+| Source | Where the requirement comes from: code, a doc, a principle (`P12`), an external standard, the owner, or "Intent review" for rows from the open sign-up and cross-area review of 2026-12-06. |
+
+Each file ends with "Conflicts resolved", "Out of scope" and "Open questions for the owner". All open questions are collected in [open-questions.md](open-questions.md).
+
+## Index
+
+The table is generated. Run `uv run python -m tools.requirements_check --write-index` after changing rows.
+
+<!-- requirements-index:start -->
+| Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [DATA](data.md) | Data | 161 | 111 | 41 | 9 | 89 | 47 | 25 | 0 |
+| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 145 | 93 | 46 | 6 | 77 | 31 | 37 | 0 |
+| [LAB](lab.md) | Research lab | 161 | 118 | 35 | 8 | 102 | 24 | 35 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 188 | 127 | 51 | 10 | 97 | 43 | 48 | 0 |
+| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 158 | 125 | 29 | 4 | 101 | 35 | 22 | 0 |
+| [EXEC](exec.md) | Execution | 169 | 114 | 45 | 10 | 108 | 44 | 17 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 184 | 139 | 38 | 7 | 101 | 41 | 42 | 0 |
+| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 48 | 11 | 85 | 27 | 51 | 0 |
+| [BOOKS](books.md) | Books | 190 | 144 | 40 | 6 | 87 | 46 | 57 | 0 |
+| [ADV](adv.md) | Advanced trading | 192 | 128 | 56 | 8 | 105 | 48 | 39 | 0 |
+| [UX](ux.md) | Console experience | 185 | 135 | 45 | 5 | 89 | 68 | 28 | 0 |
+| [OPS](ops.md) | Operations | 142 | 93 | 42 | 7 | 75 | 29 | 38 | 0 |
+| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 53 | 17 | 71 | 61 | 33 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 126 | 28 | 2 | 38 | 62 | 56 | 0 |
+| [CHAT](assistant-chat.md) | Assistant chat | 379 | 213 | 144 | 22 | 0 | 0 | 0 | 379 |
+| **Total** | | **2738** | **1865** | **741** | **132** | **1225** | **606** | **528** | **379** |
+<!-- requirements-index:end -->
+
+## Cross-area journeys
+
+The journeys below cross several files. Each step names the rows that carry it.
+
+1. **Register and get the first alert, no admin and no broker.** Landing page, Create account and the terms (REQ-ACCT-REG-1, REQ-ACCT-REG-6, REQ-ACCT-REG-7), verify the email (REQ-ACCT-REG-2, REQ-UX-STATE-5), enrol an authenticator (REQ-ACCT-MFA-1, REQ-UX-A11Y-14), follow a strategy in paper or notify (REQ-ACCT-SUB-1, REQ-ACCT-ROLE-12), link Telegram or push (REQ-NOTIF-TG-2). Target: 10 minutes and 15 taps on a phone (REQ-UX-HELP-12). Phone rules: REQ-ACCT-REG-19.
+2. **Research to paper.** Run the lab (REQ-LAB-RUN-1), read the verdict with its hypothetical label (REQ-LAB-UI-5), register On trial (REQ-LAB-XAREA-7), go-live check and promotion (REQ-STRAT-GATE-1), follow in paper (REQ-ACCT-SUB-1). Others see returns labelled Backtest, Paper or Live (REQ-UX-DATA-5, REQ-STRAT-INV-8).
+3. **Paper to real money.** Paper days and blockers (REQ-ACCT-SUB-5, REQ-ACCT-SUB-12), the account checks for self-registered people (REQ-ACCT-REG-5), one view of every gate left (REQ-UX-MONEY-13), switch to approve or auto (REQ-ACCT-SUB-4, REQ-ACCT-SUB-7), live stages (REQ-EXEC-STAGE-1, REQ-EXEC-STAGE-2), pre-trade caps (REQ-PORT-PRE-1, REQ-PORT-PRE-2).
+4. **Alert to chart to order.** A price, screen or signal alert (REQ-NOTIF-PRICE-10, REQ-NOTIF-TRADE-11) opens the ticker page and a prefilled ticket (REQ-UX-XAREA-5) that runs every check (REQ-EXEC-MAN-2) and shows its PAPER or LIVE stamp (REQ-EXEC-MAN-6).
+5. **Stop trading.** Stop trading from any page in two taps (REQ-EXEC-HALT-8), cancels at the broker (REQ-PORT-HALT-6, REQ-PORT-HALT-9), resume with a reason, phrase and second factor (REQ-PORT-HALT-10, REQ-EXEC-HALT-4). Telegram `/kill` (REQ-NOTIF-TG-5).
+6. **Ask the assistant.** Answers name their data source and as-of date and give no advice (REQ-UX-XAREA-6, [assistant-chat.md](assistant-chat.md) GRND and SAFE sections), within a daily quota (REQ-ACCT-REG-16).
+7. **Leave.** Download my data (REQ-ACCT-REG-10, REQ-ACCT-ID-11), delete the account with a grace period (REQ-ACCT-REG-9, REQ-ACCT-ID-12), and what each area removes or keeps (REQ-BOOKS-SEC-4, REQ-UNIV-OPEN-6).
+8. **Run the platform in public.** Public deploy profile with HTTPS (REQ-OPS-DEP-10, REQ-OPS-DEP-23), mail that arrives (REQ-OPS-DEP-24), privacy notice and cookies (REQ-OPS-DEP-25), the sign-up switch (REQ-ACCT-REG-13), abuse limits (REQ-ACCT-REG-11), and the data licence gate (REQ-DATA-GOV-4).
+
+## Citing an ID
+
+- **PR:** list the rows the change implements or changes in the PR body, for example `Implements REQ-ACCT-REG-1, REQ-ACCT-REG-2`.
+- **Test:** put the ID in the test docstring or a comment above it, for example `"""REQ-ACCT-REG-3: sign-up never tells whether an email has an account."""`. A search for the ID then finds the requirement, the code and the proof.
+- **Commit and issue:** the same ID text, so `git log -S REQ-ACCT-REG-3` finds the history.
+
+## Keeping it current
+
+- A PR that changes behaviour updates the rows it touches in the same PR: a new row for new behaviour, `new` or `partial` to `existing` with the code and test as evidence, a changed sentence when the behaviour changes. Docs are always current.
+- Never renumber or reuse an ID. A dropped requirement keeps its row with priority `goal` or a note that it was retired.
+- An answered open question is applied to its rows and deleted from the area file and from [open-questions.md](open-questions.md).
+- `uv run python -m tools.requirements_check` checks the folder: IDs well formed, unique and in the right file, valid priorities and statuses, every `existing` row citing a path that exists, and this index up to date. It prints the counts. Add `--warnings` to list cited paths that no longer exist. The unit test `tests/unit/test_requirements_check.py` runs the same check in CI, so a moved file or a stale index fails the build.
+
+## Files
+
+| File | Area |
+|---|---|
+| [data.md](data.md) | Sources, ingest, quality, point in time, the lake, backfill |
+| [univ.md](univ.md) | Universes, screener, calendars, factors, market pages |
+| [lab.md](lab.md) | Lab runs, tuning, survival tests, trial ledger, verify |
+| [strat.md](strat.md) | Strategy catalog, Studio, registry, go-live, model lifecycle |
+| [port.md](port.md) | Construction pipeline, risk rules, tick, halts, P&L |
+| [exec.md](exec.md) | Brokers, orders, tickets, algos, live stages, reconcile |
+| [acct.md](acct.md) | Accounts, sign-in, 2FA, roles, portfolios, follows, settings, sign-up |
+| [notif.md](notif.md) | Notifications, push, email, Telegram, alerts, briefings |
+| [books.md](books.md) | Journal, TCA, P&L, cash flows, tax, FX, insights, imports |
+| [adv.md](adv.md) | Options, streaming, intraday engine, forecasting |
+| [ux.md](ux.md) | The console: shell, navigation, phone, states, words, roles |
+| [ops.md](ops.md) | Deploy, scheduler, backups, health, CI, capacity |
+| [api.md](api.md) | REST API, MCP, CLI, OpenAPI client, docs |
+| [quality.md](quality.md) | Cross-cutting: resilience, performance, security, open sign-up, privacy, accessibility |
+| [assistant-chat.md](assistant-chat.md) | The assistant chat |
+| [open-questions.md](open-questions.md) | Every open question, as decisions for the owner |

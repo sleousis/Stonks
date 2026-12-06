@@ -32,15 +32,19 @@ Confirmation and password reset links go by email. Set:
 - `STONKS_NOTIFY_PUBLIC_BASE_URL`, the console's public address. Links are built from it, never from a request's host.
 - `STONKS_SECRET_KEYS`: queued emails are sealed because they hold a link.
 
-Without email, sign-up still works, but every new account waits for an admin, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`).
+Without email, sign-up still works, but every new account waits for an admin, whose approval stands in for the confirmed email, and "Forgot password" says to ask an admin. The health report warns about this (`signup_email`), and also when sign-up is open with no captcha.
+
+A reset link also confirms the email, but never skips approval mode. Changing a password or disabling an account revokes its open links.
 
 Links work once. A confirm link lasts `verify_link_hours` (48), a reset link `reset_link_minutes` (30). A new link replaces the old one.
 
 ## Abuse protection
 
 - The sign-up answer is the same whether or not the email has an account. An existing address gets an email that says so instead.
-- Limits per IP (`per_ip_per_hour`, `per_ip_per_day`) and per address (`emails_per_address_per_hour`, `..._per_day`). Over the limit: 429 with `Retry-After`.
-- Past `max_new_accounts_per_day`, new accounts wait for an admin, and admins get one alert that day.
+- Limits per IP (`per_ip_per_hour`, `per_ip_per_day`): over the limit, 429 with `Retry-After`. An IPv6 client counts as its whole /64 network. Behind a reverse proxy, list the proxy in `api.trusted_proxies`, or every client shares the proxy's limit; health warns when sign-up traffic seems to come from an untrusted private address.
+- Limits per address (`emails_per_address_per_hour`, `..._per_day`): past them the answer is the same but no email goes out, so nobody can block someone else's reset with a 429.
+- Past `max_new_accounts_per_day`, new accounts still get a confirmation link and also wait for an admin; admins get one alert that day. The answer is the same as below the cap.
+- A second sign-up on an address that was never confirmed takes over that account's name and password and sends a new link (nobody proved the mailbox yet, so the newest sign-up wins).
 - Disposable email domains are refused (`disposable_email = "block"`). `blocked_domains` and `allowed_domains` add your own rules.
 - Passwords: 12 to 256 characters, any characters, checked against a bundled list of 100,000 leaked passwords, and refused when they are just your name, email or "stonks". `password_screen_online = true` (config file only) also asks Have I Been Pwned (only the first 5 characters of a hash leave the server).
 - An optional captcha: `captcha = "turnstile"` or `"hcaptcha"`, `captcha_site_key`, and the secret in `STONKS_CAPTCHA_SECRET`. Without the secret, sign-up is refused rather than unprotected.
@@ -63,6 +67,8 @@ New accounts accept the Terms, the Privacy notice and the risk notice. The texts
 | Screen alerts on | 10 |
 | Assistant messages a day | 100 |
 | Data exports a day | 1 |
+| Portfolios (not archived; each runs in the daily tick) | 5 |
+| Strategy follows on | 20 |
 
 Over a limit: 429 `quota_exceeded` with what was used, the limit and when it resets. People see their use on their profile (`GET /api/account/quotas`).
 

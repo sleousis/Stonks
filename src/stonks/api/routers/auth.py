@@ -32,6 +32,7 @@ from stonks.api.deps import (
     ServicesDep,
     SessionDep,
     client_ip,
+    get_api_config,
     get_signup,
     needs,
     require_permission,
@@ -518,6 +519,14 @@ def signup_config(signup: SignupDep) -> SignupConfigView:
     )
 
 
+def _watch_peer(request: Request) -> None:
+    """Feed the proxy watch (a health warning when the peer looks like an
+    untrusted proxy, security review M1)."""
+    from stonks.signup.limits import PROXY_WATCH
+
+    PROXY_WATCH.note(client_ip(request), get_api_config(request).trusted_proxies)
+
+
 @public_router.post(
     "/signup", status_code=202, response_model=SignupAcceptedView, operation_id="signUp"
 )
@@ -528,6 +537,7 @@ def sign_up(body: SignupRequest, request: Request, signup: SignupDep) -> SignupA
     ``email_domain_blocked``, ``name_invalid``, ``password_too_short``,
     ``password_too_long``, ``password_common``, ``consent_missing``. 403
     ``signup_closed`` or ``captcha_failed``; 429 ``rate_limited``."""
+    _watch_peer(request)
     status = signup.sign_up(
         email=body.email,
         display_name=body.display_name,
@@ -565,6 +575,7 @@ def forgot_password(body: EmailRequest, request: Request, signup: SignupDep) -> 
     """Email a reset link when the address has an account. Always 202; 409
     ``email_unavailable`` when this server can't send email (that says
     nothing about the address)."""
+    _watch_peer(request)
     signup.forgot_password(body.email, ip=client_ip(request))
     return AcceptedView()
 

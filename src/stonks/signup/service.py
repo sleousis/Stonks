@@ -26,8 +26,9 @@ from typing import Any, Literal
 
 from stonks.accounts import AuditLog, NotFound, Role, User, UserRepository
 from stonks.accounts.consents import ConsentService
+from stonks.accounts.models import ApprovalReason
 from stonks.accounts.users import normalize_email
-from stonks.app.errors import ConflictError, FieldError, NotFoundError
+from stonks.app.errors import ConflictError, FieldError, NotFoundError, RateLimitedError
 from stonks.auth.passwords import MAX_LENGTH, MIN_LENGTH
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -170,13 +171,11 @@ class SignupService:
             if s.mode == "closed":
                 self._blocked(state, "closed", ip)
                 raise SignupClosed()
-            limits = self._limits(state, s)
             try:
-                limits.check_ip(ip)
-            except Exception:
+                self._limits(state, s).reserve(ip, "signup")
+            except RateLimitedError:
                 self._blocked(state, "rate_limited", ip)
                 raise
-            limits.record("signup", ip=ip)
             if honeypot:
                 # A bot: the normal answer, nothing created, nothing sent.
                 self._auth.burn_hash(password)
@@ -202,19 +201,23 @@ class SignupService:
             raise FieldError("display_name", "name_invalid", f"use 1 to {NAME_MAX} characters")
         # Always the policy and argon2, for a new and a known address alike.
         password_hash = self._auth.hash_new_password(password, email=address, name=name)
+        # The answer depends only on whether this server can send email,
+        # never on the address (REQ-ACCT-SIGNUP-9): an account held by the
+        # daily cap still gets a confirmation link, so it answers
+        # ``check_email`` like a known address does.
         with self._state() as state:
             existing = self._by_email(state, address)
             if existing is not None:
-                self._existing(state, s, existing, ip)
+                self._existing(state, s, existing, name, password_hash)
                 return neutral
             try:
-                return self._create(state, s, address, name, password_hash, ip)
+                self._create(state, s, address, name, password_hash, ip)
             except sqlite3.IntegrityError:
                 # A parallel sign-up with the same email won the UNIQUE.
                 existing = self._by_email(state, address)
                 if existing is not None:
-                    self._existing(state, s, existing, ip)
-                return neutral
+                    self._existing(state, s, existing, name, password_hash)
+            return neutral
 
     def _create(
         self,
@@ -226,21 +229,23 @@ class SignupService:
         ip: str | None,
     ) -> SignupStatus:
         limits = self._limits(state, s)
-        reason: str | None = None
-        if not self.mailer.available:
-            reason = "no_email"
-        elif limits.over_daily_cap():
-            reason = "cap"
         user_id = f"usr_{uuid.uuid4().hex[:12]}"
         now = self._now()
         role = Role(s.default_role)
-        status: SignupStatus = "awaiting_approval" if reason else "check_email"
         audit = AuditLog(state)
         with state.transaction():
+            # Inside BEGIN IMMEDIATE, so a parallel burst can't all read the
+            # count below the cap (review M2).
+            reason: ApprovalReason | None = None
+            if not self.mailer.available:
+                reason = "no_email"
+            elif limits.over_daily_cap():
+                reason = "cap"
+            status: SignupStatus = "awaiting_approval" if reason == "no_email" else "check_email"
             state.execute(
                 "INSERT INTO users (id, kind, email, display_name, role, timezone, created_at,"
-                " password_hash, password_changed_at, origin, approval)"
-                " VALUES (?, 'human', ?, ?, ?, 'UTC', ?, ?, ?, 'self', ?)",
+                " password_hash, password_changed_at, origin, approval, approval_reason)"
+                " VALUES (?, 'human', ?, ?, ?, 'UTC', ?, ?, ?, 'self', ?, ?)",
                 [
                     user_id,
                     address,
@@ -250,6 +255,7 @@ class SignupService:
                     password_hash,
                     _iso(now),
                     "pending" if reason else None,
+                    reason,
                 ],
             )
             actor = f"user:{user_id}"
@@ -262,9 +268,11 @@ class SignupService:
                 ip=ip,
             )
             ConsentService(state).accept(user_id, s.versions, s.versions, actor=actor, ip=ip)
-            if reason is None:
+            if reason != "no_email":
+                # Past the cap too: the mailbox must be proved as well as
+                # approved (review M4).
                 self._send_verify(state, s, user_id, address, name)
-            else:
+            if reason is not None:
                 self._request_approval(state, s, user_id, name, reason)
             if s.notify_admins == "every_account" and reason is None:
                 self._notify(
@@ -275,16 +283,38 @@ class SignupService:
                 )
         return status
 
-    def _existing(self, state: SqliteState, s: SignupSettings, user: User, ip: str | None) -> None:
+    def _existing(
+        self, state: SqliteState, s: SignupSettings, user: User, name: str, password_hash: str
+    ) -> None:
         """The address has an account. An unconfirmed self-service account
-        gets a fresh link; any other gets S3 (already registered)."""
+        takes this sign-up's name and password and gets a fresh link; any
+        other gets S3 (already registered).
+
+        Nobody has proved the mailbox of an unconfirmed account, so the
+        newest sign-up wins: someone who claimed the address first can't
+        keep the account once its owner signs up (pre-hijacking, review M3).
+        The old links die with it, and any second factor is cleared."""
         if not self.mailer.available or user.email is None:
             return
         if not self._limits(state, s).address_allows(user.email):
             return
         with state.transaction():
-            if user.origin == "self" and user.email_verified_at is None and user.approval is None:
-                self._send_verify(state, s, user.id, user.email, user.display_name)
+            if (
+                user.needs_email_confirm
+                and user.last_login_at is None
+                and not user.deleted
+                and user.status == "active"
+            ):
+                actor = f"user:{user.id}"
+                self._auth.set_password_after_reset(state, user.id, password_hash, actor=actor)
+                state.execute(
+                    "UPDATE users SET display_name = ?, totp_secret_enc = NULL,"
+                    " mfa_enrolled_at = NULL, totp_last_step = NULL WHERE id = ?",
+                    [name, user.id],
+                )
+                state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user.id])
+                AuditLog(state).record(actor, "signup.replaced", "user", user.id)
+                self._send_verify(state, s, user.id, user.email, name)
                 return
             email = mails.already_registered_email(
                 self.mailer.link(SIGN_IN_PATH), self.mailer.link(FORGOT_PATH)
@@ -379,20 +409,29 @@ class SignupService:
                 raise LinkRefused("link_invalid") from None
             if user.deleted or user.status != "active":
                 raise LinkRefused("link_invalid")
-            now = _iso(self._now())
-            state.execute(
-                "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?",
-                [now, user.id],
-            )
             AuditLog(state).record(
                 f"user:{user.id}", "signup.email_verified", "user", user.id, ip=ip
             )
-            if user.approval is None and s.mode != "open":
-                state.execute("UPDATE users SET approval = 'pending' WHERE id = ?", [user.id])
-                self._request_approval(state, s, user.id, user.display_name, "mode")
-                return "awaiting_approval"
-            if user.approval == "pending":
-                return "awaiting_approval"
+            return self._mark_verified(state, s, user)
+
+    def _mark_verified(self, state: SqliteState, s: SignupSettings, user: User) -> VerifyStatus:
+        """The person proved the mailbox (a confirmation or a reset link).
+        The one place that also starts the approval step, so no link can skip
+        it (review H1). Call inside the caller's transaction."""
+        first_time = user.email_verified_at is None
+        state.execute(
+            "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?",
+            [_iso(self._now()), user.id],
+        )
+        if first_time and user.origin == "self" and user.approval is None and s.mode != "open":
+            state.execute(
+                "UPDATE users SET approval = 'pending', approval_reason = 'mode' WHERE id = ?",
+                [user.id],
+            )
+            self._request_approval(state, s, user.id, user.display_name, "mode")
+            return "awaiting_approval"
+        if user.approval == "pending":
+            return "awaiting_approval"
         return "verified"
 
     def resend(self, email: str, *, ip: str | None = None) -> None:
@@ -402,18 +441,16 @@ class SignupService:
         address = normalize_email(email or "")
         with self._state() as state:
             limits = self._limits(state, s)
-            limits.check_ip(ip, "signup")
-            limits.check_address(address)
-            limits.record("signup", ip=ip)
-            if not self.mailer.available:
+            limits.reserve(ip, "signup")
+            # Past the address limit: the usual answer, nothing sent. Never a
+            # 429, or a stranger could block someone's links (review L4).
+            if not self.mailer.available or not limits.address_allows(address):
                 limits.record("email_send", email=address)
                 return
             user = self._by_email(state, address)
             if (
                 user is None
-                or user.origin != "self"
-                or user.email_verified_at is not None
-                or user.approval is not None
+                or not user.needs_email_confirm
                 or user.deleted
                 or user.status != "active"
             ):
@@ -431,11 +468,15 @@ class SignupService:
         address = normalize_email(email or "")
         with self._state() as state:
             limits = self._limits(state, s)
-            limits.check_ip(ip, "reset_request")
-            limits.check_address(address)
-            limits.record("reset_request", ip=ip)
+            limits.reserve(ip, "reset_request")
             user = self._by_email(state, address)
-            if user is None or user.deleted or user.status != "active" or user.kind != "human":
+            if (
+                user is None
+                or user.deleted
+                or user.status != "active"
+                or user.kind != "human"
+                or not limits.address_allows(address)
+            ):
                 limits.record("email_send", email=address)
                 return
             with state.transaction():
@@ -475,13 +516,11 @@ class SignupService:
                     raise LinkRefused("link_invalid")
                 actor = f"user:{user.id}"
                 self._auth.set_password_after_reset(state, user.id, new_hash, actor=actor)
-                # The link proved the person reads this mailbox.
-                state.execute(
-                    "UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?)"
-                    " WHERE id = ? AND origin = 'self'",
-                    [_iso(self._now()), user.id],
-                )
                 AuditLog(state).record(actor, "auth.password.reset_done", "user", user.id, ip=ip)
+                if user.origin == "self":
+                    # The link proved the person reads this mailbox; approval
+                    # mode still applies (review H1).
+                    self._mark_verified(state, self._settings(), user)
 
     def _token_owner(self, state: SqliteState, token: str) -> str | None:
         from stonks.signup.tokens import TOKEN_MAX, token_hash

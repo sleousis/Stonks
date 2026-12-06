@@ -181,3 +181,25 @@ def test_recovery_with_nothing_in_flight_does_nothing(bstate):
     bstate.add_units("edgar", [UnitSpec("A.US")])
     assert bstate.recover_crashed() == []
     assert bstate.next_units("edgar", 1)[0].crashes == 0
+
+
+# ---- P49: the status and crash recovery read an index, never the whole table ---------
+
+
+def _plan(state, query: str, params: list[str] | None = None) -> str:
+    return " | ".join(str(r[3]) for r in state.sql("EXPLAIN QUERY PLAN " + query, params))
+
+
+def test_the_summary_reads_a_covering_index(state):
+    # 671,107 units on the owner's state made a table scan of 117 MB per
+    # status poll; a covering index answers from the index alone
+    from stonks.ingest.backfill.state import SUMMARY_SQL
+
+    assert "COVERING INDEX ix_backfill_units_summary" in _plan(state, SUMMARY_SQL)
+
+
+def test_crash_recovery_reads_only_the_units_in_flight(state):
+    from stonks.ingest.backfill.state import IN_FLIGHT_SQL, PHASE_IN_FLIGHT_SQL
+
+    assert "ix_backfill_units_in_flight" in _plan(state, IN_FLIGHT_SQL)
+    assert "ix_backfill_units_in_flight" in _plan(state, PHASE_IN_FLIGHT_SQL, ["daily"])

@@ -18,7 +18,8 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def get_my_quotas() -> dict[str, Any]:
         """Your use today against your limits: lab runs, data credits,
-        alerts, assistant messages and data exports. A null limit means
+        alerts, assistant messages, data exports, portfolios and strategy
+        follows. A null limit means
         none."""
         return {"quotas": await t.get("/api/account/quotas")}
 

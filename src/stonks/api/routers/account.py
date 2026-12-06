@@ -138,7 +138,12 @@ def list_exports(principal: PrincipalDep, services: ServicesDep, page: PageDep) 
     operation_id="downloadDataExport",
     dependencies=needs(Permission.ACCOUNT_EXPORT),
     response_class=FileResponse,
-    responses={200: {"content": {"application/zip": {}}, "description": "The zip file"}},
+    responses={
+        200: {
+            "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "The zip file",
+        }
+    },
 )
 def download_export(
     export_id: str, request: Request, principal: PrincipalDep, services: ServicesDep

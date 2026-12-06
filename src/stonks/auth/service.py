@@ -453,6 +453,10 @@ class AuthService:
             user = UserRepository(state).get(row["user_id"])
             if user.status != "active" or user.deleted:
                 raise NotAuthenticated()
+            # A person's token obeys the same gate as their sign-in: an
+            # account sent back to waiting keeps no way in (review L5).
+            if user.kind == "human" and sign_in_gate(user) != "ok":
+                raise NotAuthenticated()
             last_used = _parse(row["last_used_at"])
             if last_used is None or now - last_used >= _TOUCH_EVERY:
                 state.execute(
@@ -807,6 +811,7 @@ class AuthService:
                     [new_hash, _iso(self._now()), principal.user_id],
                 )
                 self._revoke_all(state, principal.user_id, keep=principal.credential_id)
+                _revoke_links(state, principal.user_id)
                 AuditLog(state).record(
                     principal.actor, "auth.password.change", "user", principal.user_id, ip=ip
                 )
@@ -1053,6 +1058,7 @@ class AuthService:
                 repo.set_status(user_id, status, actor=actor)
                 if status == "disabled":
                     self._revoke_all(state, user_id)
+                    _revoke_links(state, user_id)
                     state.execute(
                         "UPDATE api_tokens SET revoked_at = ? WHERE user_id = ?"
                         " AND revoked_at IS NULL",
@@ -1139,6 +1145,7 @@ class AuthService:
             [password_hash, _iso(self._now()), user_id],
         )
         self._revoke_all(state, user_id)
+        _revoke_links(state, user_id)
 
     # ---- bootstrap (CLI, shell access implies admin) ---------------------------
 
@@ -1233,3 +1240,11 @@ def _toolsets(raw: str | None) -> tuple[str, ...] | None:
     if raw is None:
         return None
     return tuple(str(g) for g in json.loads(raw))
+
+
+def _revoke_links(state: SqliteState, user_id: str) -> None:
+    """Revoke the user's open email links (confirm, reset): a link leaked
+    before a password change or a disable must not outlive it (review L3)."""
+    from stonks.signup.tokens import AccountTokens
+
+    AccountTokens(state).revoke_all(user_id)

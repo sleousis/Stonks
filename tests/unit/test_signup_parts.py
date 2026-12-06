@@ -266,3 +266,32 @@ def test_without_smtp_or_a_base_url_email_is_unavailable():
             smtp_configured=lambda smtp=smtp: smtp, base_url=lambda base=base: base, box=lambda: box
         )
         assert not mailer.available
+
+
+# ---- IP keys and the proxy watch (security review M1) -----------------------------
+
+
+def test_rate_key_cuts_ipv6_to_the_slash_64_and_keeps_ipv4():
+    from stonks.signup.limits import rate_key
+
+    assert rate_key("203.0.113.7") == "203.0.113.7"
+    assert rate_key("2001:db8:1:2::1") == rate_key("2001:db8:1:2:ffff::9") == "2001:db8:1:2::/64"
+    assert rate_key("2001:db8:1:3::1") != rate_key("2001:db8:1:2::1")
+    assert rate_key("::ffff:203.0.113.7") == "203.0.113.7"
+    assert rate_key(None) is None
+    assert rate_key("testclient") == "testclient"
+
+
+def test_the_proxy_watch_warns_about_an_untrusted_private_peer():
+    from stonks.signup.limits import ProxyWatch
+
+    watch = ProxyWatch()
+    watch.note("127.0.0.1", ["127.0.0.1"])
+    watch.note("8.8.4.4", ["127.0.0.1"])  # a public client: fine
+    assert watch.warning() is None
+    watch.note("172.18.0.5", ["127.0.0.1", "10.0.0.0/8"])
+    warning = watch.warning()
+    assert warning is not None and "172.18.0.5" in warning and "trusted_proxies" in warning
+    trusted = ProxyWatch()
+    trusted.note("172.18.0.5", ["172.18.0.0/16"])
+    assert trusted.warning() is None

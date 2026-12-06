@@ -225,6 +225,21 @@ describe('PortfolioCard', () => {
     expect(el.textContent).toContain('No portfolio');
   });
 
+  it('offers a self-service viewer a paper portfolio (open sign-up)', async () => {
+    const session = TestBed.inject(SessionService);
+    const loading = session.load();
+    (await nextRequest(http, '/api/auth/me')).flush({
+      ...TRADER,
+      role: 'viewer',
+      scopes: ['read', 'paper'],
+    });
+    await loading;
+    const el = await render([]);
+    expect(el.textContent).not.toContain('you do not hold a portfolio');
+    const links = [...el.querySelectorAll('a')].map((a) => a.textContent?.trim());
+    expect(links).toContain('Open a paper portfolio');
+  });
+
   it('lists cash, invested, open orders and the worst drop beside the figure', async () => {
     const rows = [
       { ...pnl('2026-09-24').rows[0], drawdown: -0.0231 },

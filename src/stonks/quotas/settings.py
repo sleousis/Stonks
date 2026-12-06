@@ -21,6 +21,8 @@ QuotaKind = Literal[
     "screen_alerts_active",
     "assistant_messages_per_day",
     "data_exports_per_day",
+    "portfolios_active",
+    "subscriptions_active",
 ]
 QUOTA_KINDS: tuple[str, ...] = get_args(QuotaKind)
 #: Kinds that reset at the next UTC midnight (``Retry-After`` points there).
@@ -44,6 +46,10 @@ class QuotaSettings(BaseModel):
     assistant_messages_per_day: int | None = Field(default=100, ge=0, le=10_000_000)
     #: Data exports requested in a UTC day.
     data_exports_per_day: int | None = Field(default=1, ge=0, le=10_000_000)
+    #: Portfolios that are not archived. Every book runs in the daily tick.
+    portfolios_active: int | None = Field(default=5, ge=0, le=10_000_000)
+    #: Strategy follows that are on, across all of the person's books.
+    subscriptions_active: int | None = Field(default=20, ge=0, le=10_000_000)
 
     def limit(self, kind: str) -> int | None:
         return getattr(self, kind)

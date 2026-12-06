@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  afterNextRender,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -63,4 +70,11 @@ export class SignupSentPage {
   protected readonly sentTo = sentTo;
   protected readonly email = inject(SignupState).email();
   protected readonly typed = signal('');
+  private readonly sheet = viewChild.required(PublicSheet);
+
+  constructor() {
+    // The Create account button that had focus is gone: land on the heading
+    // so a screen reader hears the outcome first (WCAG 2.4.3, 4.1.3).
+    afterNextRender(() => this.sheet().focusHeading());
+  }
 }

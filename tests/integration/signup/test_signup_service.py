@@ -294,7 +294,10 @@ def test_without_email_new_accounts_wait_for_an_admin(svc, db, mailer, auth):
 def test_past_the_daily_cap_new_accounts_wait(svc, cfg, db):
     cfg.max_new_accounts_per_day = 1
     assert _sign_up(svc, email="a1@example.com") == "check_email"
-    assert _sign_up(svc, email="a2@example.com", ip="10.0.0.2") == "awaiting_approval"
+    # Same answer as below the cap (no enumeration), but the account waits.
+    assert _sign_up(svc, email="a2@example.com", ip="10.0.0.2") == "check_email"
+    held = next(u for u in _users(db) if u["email"] == "a2@example.com")
+    assert held["approval"] == "pending"
 
 
 def test_approve_refuses_an_account_that_is_not_waiting(svc, db):
@@ -381,3 +384,143 @@ def test_the_ip_window_slides(svc, cfg, clock):
     assert 0 < exc.value.retry_after <= 3601
     clock.advance(hours=1, seconds=1)
     assert _sign_up(svc, email="a2@example.com") == "check_email"
+
+
+# ---- hardening (security review of feat/open-signup) -----------------------------
+
+
+def test_a_reset_link_does_not_skip_approval(svc, cfg, auth, mailer):
+    """H1: in approval mode a reset link proves the mailbox, but the account
+    still waits for an admin."""
+    cfg.mode = "approval"
+    _sign_up(svc)
+    svc.forgot_password(EMAIL, ip="10.0.0.1")
+    svc.reset_password(mailer.last("reset").token(), "a brand new long passphrase")
+    with pytest.raises(AccountNotReady) as exc:
+        auth.login(EMAIL, "a brand new long passphrase", ip="10.0.0.1")
+    assert exc.value.code == "awaiting_approval"
+
+
+def test_at_the_cap_a_known_and_a_new_address_get_the_same_answer(svc, cfg, db):
+    """H2: the daily cap never tells a known address from a new one."""
+    cfg.max_new_accounts_per_day = 1
+    _sign_up(svc, email="a1@example.com")
+    add_user(db, "known@example.com", Role.TRADER)
+    known = _sign_up(svc, email="known@example.com", ip="10.0.0.2")
+    new = _sign_up(svc, email="new@example.com", ip="10.0.0.3")
+    assert known == new
+
+
+def test_past_the_cap_the_email_must_still_be_confirmed(svc, cfg, db, auth, mailer):
+    """M4: an account held by the cap gets a link too, and needs both the
+    confirmed email and an admin's approval."""
+    cfg.max_new_accounts_per_day = 1
+    _sign_up(svc, email="a1@example.com")
+    _sign_up(svc, email=EMAIL, ip="10.0.0.2")
+    link = mailer.last("verify")
+    assert link.to == EMAIL
+    admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
+    held = next(u for u in _users(db) if u["email"] == EMAIL)
+    assert held["approval"] == "pending"
+    svc.approve(admin, held["id"])
+    with pytest.raises(AccountNotReady) as exc:
+        auth.login(EMAIL, PASSWORD, ip="10.0.0.1")
+    assert exc.value.code == "email_unverified"
+    assert svc.confirm_email(link.token()) == "verified"
+    auth.login(EMAIL, PASSWORD, ip="10.0.0.1")
+
+
+def test_without_email_an_admin_approval_still_stands_in_for_the_email(svc, db, mailer, auth):
+    mailer.works = False
+    _sign_up(svc)
+    (user,) = _users(db)
+    admin = session_principal(add_user(db, "admin@example.com", Role.ADMIN), Role.ADMIN)
+    svc.approve(admin, user["id"])
+    auth.login(EMAIL, PASSWORD, ip="10.0.0.1")
+
+
+def test_a_second_sign_up_on_an_unconfirmed_address_replaces_the_password(svc, auth, mailer):
+    """M3: nobody proved the mailbox yet, so the newest sign-up wins and the
+    first one's password no longer opens the account."""
+    squatter = "squatter long passphrase 1"
+    _sign_up(svc, password=squatter, display_name="Squatter")
+    _sign_up(svc, ip="10.0.0.9")
+    svc.confirm_email(mailer.last("verify").token())
+    with pytest.raises(InvalidCredentials):
+        auth.login(EMAIL, squatter, ip="10.0.0.1")
+    auth.login(EMAIL, PASSWORD, ip="10.0.0.1")
+
+
+def test_parallel_sign_ups_never_pass_the_ip_limit(svc, cfg, db):
+    """M2: the check and the record are one transaction."""
+    import threading
+
+    cfg.per_ip_per_hour = 3
+    barrier = threading.Barrier(8)
+    outcomes: list[str] = []
+
+    def one(i: int) -> None:
+        barrier.wait()
+        try:
+            svc.resend(f"p{i}@example.com", ip="10.0.0.50")
+            outcomes.append("ok")
+        except RateLimitedError:
+            outcomes.append("limited")
+
+    threads = [threading.Thread(target=one, args=(i,)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert outcomes.count("ok") == 3
+
+
+def test_ipv6_clients_in_one_slash_64_share_the_ip_limit(svc, cfg):
+    """M1: an IPv6 client owns a /64, so the limit keys on the network."""
+    cfg.per_ip_per_hour = 1
+    _sign_up(svc, email="a1@example.com", ip="2001:db8:1:2::1")
+    with pytest.raises(RateLimitedError):
+        _sign_up(svc, email="a2@example.com", ip="2001:db8:1:2:ffff::9")
+    _sign_up(svc, email="a3@example.com", ip="2001:db8:1:3::1")  # another /64
+
+
+def test_too_many_emails_to_one_address_answer_as_usual(svc, cfg, mailer, db):
+    """L4: the per-address limit never answers 429 (a stranger could block
+    someone's reset); it just sends nothing."""
+    cfg.emails_per_address_per_hour = 1
+    add_user(db, EMAIL, Role.TRADER)
+    svc.forgot_password(EMAIL, ip="10.0.0.1")
+    svc.forgot_password(EMAIL, ip="10.0.0.2")  # no 429
+    svc.resend(EMAIL, ip="10.0.0.3")  # no 429
+    assert len([s for s in mailer.sent if s.email.purpose == "reset"]) == 1
+
+
+def test_a_password_change_revokes_open_reset_links(svc, db, auth, mailer, clock):
+    """L3: a leaked reset link dies with any other password change."""
+    from tests.integration.auth.helpers import enrol
+
+    add_user(db, EMAIL, Role.TRADER)
+    svc.forgot_password(EMAIL, ip="10.0.0.1")
+    link = mailer.last("reset").token()
+    session, _, _ = enrol(auth, EMAIL, clock)
+    principal = auth.principal_for_session(session.token, unsafe=False)
+    auth.change_password(principal, PASSWORD, "a different long passphrase")
+    with pytest.raises(LinkRefused):
+        svc.reset_password(link, "an attacker long passphrase")
+
+
+def test_an_api_token_obeys_the_sign_in_gate(svc, db, auth, mailer):
+    """L5: an account sent back to waiting keeps no way in by API token."""
+    from stonks.auth import NotAuthenticated
+
+    _sign_up(svc)
+    svc.confirm_email(mailer.last("verify").token())
+    (user,) = _users(db)
+    _, token = auth.create_token(
+        session_principal(user["id"], Role.VIEWER), name="t", scopes=["read"]
+    )
+    assert auth.principal_for_bearer(token).user_id == user["id"]
+    with SqliteState(db) as state:
+        state.execute("UPDATE users SET approval = 'pending' WHERE id = ?", [user["id"]])
+    with pytest.raises(NotAuthenticated):
+        auth.principal_for_bearer(token)

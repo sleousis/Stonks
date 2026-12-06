@@ -22,6 +22,16 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'brand rail private';
   }
+
+  // Phones stack the wordmark over the sample-day line, so the badge never
+  // sits on the wordmark (checked at 320 and 375 px).
+  @include bp.phone {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'brand'
+      'private'
+      'rail';
+  }
 }
 
 .brand {
@@ -44,6 +54,12 @@
   color: var(--chrome-muted);
   font-size: var(--text-xs);
   white-space: nowrap;
+
+  @include bp.phone {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+    white-space: normal;
+  }
 }
 
 .rail {
@@ -157,7 +173,8 @@
   }
 
   &.at-now {
-    left: var(--at-day);
+    // Centred on the mark, but never past either edge of the rail.
+    left: clamp(2rem, var(--at-day), calc(100% - 2rem));
     color: var(--chrome-ink);
     transform: translateX(-50%);
   }
