@@ -1,4 +1,4 @@
-"""Migration 069 (REQ-PORT-RULE-20): the ``day_loss`` halt kind.
+"""Migration 070 (REQ-PORT-RULE-20): the ``day_loss`` halt kind.
 
 ``risk_halts`` is rebuilt to widen its kind CHECK, keeping its rows, ids,
 AUTOINCREMENT counter, indexes and guards. ``reconcile_reports`` and
@@ -67,7 +67,7 @@ def test_the_guards_survive(state):
 
 def test_rows_ids_counters_and_children_survive_the_rebuild(tmp_path):
     old = SqliteState(tmp_path / "old.sqlite")
-    _migrate_to(old, 68)
+    _migrate_to(old, 69)
     kill, _ = trip_halt(
         old, "kill", reason="stop", actor="user:usr_owner", scope="global", halt="all"
     )

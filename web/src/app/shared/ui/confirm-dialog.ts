@@ -51,6 +51,21 @@ import { SideTag } from './side-tag';
             </div>
           }
           <p id="confirm-message" class="sheet-message">{{ req.message }}</p>
+          @if (req.reason; as r) {
+            <div class="field">
+              <label for="confirm-reason">{{ r.label ?? 'Reason' }}</label>
+              <textarea
+                id="confirm-reason"
+                class="input"
+                rows="2"
+                maxlength="500"
+                aria-describedby="confirm-reason-hint"
+                [value]="reason()"
+                (input)="reason.set($any($event.target).value)"
+              ></textarea>
+              <p id="confirm-reason-hint" class="hint">{{ r.hint ?? 'Kept in the audit log.' }}</p>
+            </div>
+          }
           @if (req.typedConfirmation) {
             <app-typed-confirm
               inputId="confirm-typed"
@@ -83,9 +98,14 @@ export class ConfirmDialog {
 
   protected readonly request = this.confirm.request;
   protected readonly typed = linkedSignal({ source: this.request, computation: () => '' });
+  protected readonly reason = linkedSignal({ source: this.request, computation: () => '' });
   protected readonly canConfirm = computed(() => {
     const req = this.request();
-    return !!req && typedMatches(req.typedConfirmation, this.typed());
+    return (
+      !!req &&
+      typedMatches(req.typedConfirmation, this.typed()) &&
+      (!req.reason || this.reason().trim().length > 0)
+    );
   });
 
   /** A real-money order (a live ticket with a side, or a live run of orders): the brass confirm, never red. */
@@ -98,6 +118,6 @@ export class ConfirmDialog {
     const req = this.request();
     if (!req) return;
     if (confirmed && !this.canConfirm()) return;
-    req.resolve(confirmed);
+    req.resolve(confirmed, req.reason ? this.reason().trim() : undefined);
   }
 }

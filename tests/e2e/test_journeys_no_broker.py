@@ -27,6 +27,7 @@ from playwright.sync_api import expect
 from tests.e2e.conftest import RESULTS_DIR, WORKER_SUFFIX, Visit
 from tests.e2e.fake_telegram import LOG_ENV, read_sent
 from tests.e2e.stack import DEFAULT_DIST, Stack, build_stack, start_server, stop_server
+from tests.e2e.step_up import post_with_fresh_code
 from tests.e2e.test_journeys import fill_status_dialog
 from tests.e2e.ticker_field import add_tickers
 
@@ -143,11 +144,13 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("No real money moves")
     fill_status_dialog(dialog, "override", "Alerts only for me: nothing follows it with money.")
-    with page.expect_response(
-        lambda r: r.request.method == "POST" and r.url.endswith(f"/api/strategies/{sid}/promote")
-    ) as promoted:
-        page.get_by_role("button", name="Override and approve").click()
-    assert promoted.value.ok, promoted.value.status
+    # STRAT3: approving needs a fresh second factor; a stale one asks for it.
+    post_with_fresh_code(
+        v,
+        stack.admin,
+        page.get_by_role("button", name="Override and approve").click,
+        rf"/api/strategies/{sid}/promote$",
+    )
 
     # 3. Follow it in Alerts only on the Simulated default portfolio. The
     # approval made that portfolio follow it in Paper: switch it.

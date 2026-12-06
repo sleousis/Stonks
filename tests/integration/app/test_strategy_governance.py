@@ -13,6 +13,7 @@ from stonks.core.protocols import SurvivalReport
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
+from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_api import AUTH
 from tests.paper_seed import TICK_ID, days, oos, seed_shadow
 
@@ -154,7 +155,8 @@ def test_asset_classes_override_shows_in_views(services, settings, seeded):
 # ---- the API uses the same rules --------------------------------------------
 
 
-def test_api_promote_is_refused_without_golive(client, seeded):
+def test_api_promote_is_refused_without_golive(app, client, seeded):
+    allow_step_up(app)  # STRAT3: promote needs a fresh second factor
     resp = client.post(f"/api/strategies/{seeded['shadow_id']}/promote", headers=AUTH)
     assert resp.status_code == 409
     assert "go-live" in resp.json()["detail"]
@@ -163,7 +165,8 @@ def test_api_promote_is_refused_without_golive(client, seeded):
     assert detail["status_history"] == []
 
 
-def test_api_promote_passes_with_golive(client, ready_id):
+def test_api_promote_passes_with_golive(app, client, ready_id):
+    allow_step_up(app)  # STRAT3: promote needs a fresh second factor
     resp = client.post(f"/api/strategies/{ready_id}/promote", headers=AUTH)
     assert resp.status_code == 200, resp.json()
     body = resp.json()

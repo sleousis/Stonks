@@ -53,7 +53,8 @@ def test_list_is_empty_without_halts(runner, workdir):
     assert "no halt in force" in result.output
 
 
-def test_kill_global_then_list_then_resume_with_the_typed_phrase(runner, workdir):
+def test_kill_global_then_list_then_resume_on_paper_with_a_reason_only(runner, workdir):
+    """PORT3: every book here is paper, so the resume asks no typed words."""
     result = runner.invoke(app, ["halts", "kill", "--scope", "global", "--reason", "incident"])
     assert result.exit_code == 0, result.output
     [row] = _rows(workdir, "SELECT id, kind, scope, halt, tripped_by FROM risk_halts")
@@ -63,20 +64,48 @@ def test_kill_global_then_list_then_resume_with_the_typed_phrase(runner, workdir
     listed = runner.invoke(app, ["halts", "list"])
     assert listed.exit_code == 0 and "kill" in listed.output and "incident" in listed.output
 
+    ok = runner.invoke(app, ["halts", "resume", str(row["id"]), "--reason", "fixed"], input="")
+    assert ok.exit_code == 0, ok.output
+    assert "RESUME TRADING" not in ok.output
+    [cleared] = _rows(workdir, "SELECT cleared_by, clear_reason FROM risk_halts")
+    assert (cleared["cleared_by"], cleared["clear_reason"]) == ("service:cli", "fixed")
+    audit = _rows(workdir, "SELECT action FROM audit_log ORDER BY id")
+    assert [a["action"] for a in audit][-2:] == ["kill_switch.engage", "kill_switch.resume"]
+
+
+def test_a_real_money_resume_in_the_shell_still_types_the_phrase(runner, workdir):
+    """PORT3: a switch over a live book keeps the typed words, in the shell too."""
+    from stonks.production.live.stages import change_stage
+
+    state = SqliteState(workdir / "data" / "state.sqlite")
+    try:
+        for stage in ("broker_paper", "live_small"):
+            change_stage(
+                state,
+                "pf_default",
+                stage,
+                actor="t",
+                reason="setup",
+                gate_report={"target": stage, "passed": True},
+            )
+    finally:
+        state.close()
+    result = runner.invoke(app, ["halts", "kill", "--scope", "global", "--reason", "incident"])
+    assert result.exit_code == 0, result.output
+    [row] = _rows(workdir, "SELECT id FROM risk_halts")
+
     wrong = runner.invoke(
         app, ["halts", "resume", str(row["id"]), "--reason", "fixed"], input="resume\n"
     )
     assert wrong.exit_code != 0
+    assert "RESUME TRADING" in wrong.output
     assert _rows(workdir, "SELECT cleared_at FROM risk_halts")[0]["cleared_at"] is None
 
     ok = runner.invoke(
         app, ["halts", "resume", str(row["id"]), "--reason", "fixed"], input="RESUME TRADING\n"
     )
     assert ok.exit_code == 0, ok.output
-    [cleared] = _rows(workdir, "SELECT cleared_by, clear_reason FROM risk_halts")
-    assert (cleared["cleared_by"], cleared["clear_reason"]) == ("service:cli", "fixed")
-    audit = _rows(workdir, "SELECT action FROM audit_log ORDER BY id")
-    assert [a["action"] for a in audit][-2:] == ["kill_switch.engage", "kill_switch.resume"]
+    assert _rows(workdir, "SELECT cleared_at FROM risk_halts")[0]["cleared_at"] is not None
 
 
 @pytest.mark.parametrize("flag", ["--buys-only", "--flatten"])

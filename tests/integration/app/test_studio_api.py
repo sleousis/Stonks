@@ -13,6 +13,7 @@ from stonks.app.context import AppContext
 from stonks.app.services import Services, default_strategy_sources
 from stonks.app.studio import USER_MODULE_PREFIX, RuleStrategySource
 from tests.integration.app.conftest import API_TOKEN
+from tests.integration.app.stepup import allow_step_up
 from tests.integration.app.test_studio import GOOD_CODE, TREND
 
 LOOPBACK = ("127.0.0.1", 50000)
@@ -136,7 +137,7 @@ def test_validate_route(client):
     assert no_body.json()["smoke"]["data"] == "sample"
 
 
-def test_backtest_register_enable_disable_flow(client):
+def test_backtest_register_enable_disable_flow(app, client):
     draft = _create(client, name="Flow")
     resp = client.post(
         f"/api/studio/drafts/{draft['id']}/backtests",
@@ -163,8 +164,13 @@ def test_backtest_register_enable_disable_flow(client):
     again = client.post(f"/api/studio/drafts/{draft['id']}/register", headers=AUTH)
     assert again.status_code == 409
 
-    # enabling is a promotion, gated by go-live (BL-24): refused without a
-    # paper period and no override in the body
+    # enabling is a promotion: a bare token lacks the fresh second factor
+    # (STRAT3), and a fresh session is still gated by go-live (BL-24):
+    # refused without a paper period and no override in the body
+    token_on = client.post(f"/api/studio/drafts/{draft['id']}/enable", headers=AUTH)
+    assert token_on.status_code == 403
+    assert token_on.json()["code"] == "step_up_required"
+    allow_step_up(app)
     on = client.post(f"/api/studio/drafts/{draft['id']}/enable", headers=AUTH)
     assert on.status_code == 409
     assert "go-live" in on.json()["detail"]

@@ -88,17 +88,32 @@ describe('ResumeSheet', () => {
     expect(submit.classList).not.toContain('btn-primary');
   });
 
-  it('puts a stale code step inside the ticket and checks it before answering (F138)', async () => {
+  it('never asks a code on paper, even when the last one is stale (PORT3)', async () => {
     me.set({ mfa_fresh: false });
-    const { el, submit, answer, fixture } = openSheet(false);
+    const { el, submit, answer } = openSheet(false);
+    expect(el.querySelector('#resume-code')).toBeNull();
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    expect(await answer).toEqual({ reason: PAPER_RESUME_REASON, overrideChecks: false });
+    expect(verify).not.toHaveBeenCalled();
+  });
+
+  it('puts a stale code step inside a live ticket and checks it before answering (F138)', async () => {
+    me.set({ mfa_fresh: false });
+    const { el, submit, answer, fixture } = openSheet(true);
+    fixture.componentInstance.setChecks({ halt_id: 1, passed: true, checks: [] });
+    fixture.detectChanges();
     expect(el.querySelector('.ticket #resume-code')).not.toBeNull();
+    type(el, '#resume-reason', 'Broker back');
+    type(el, '#resume-typed', 'RESUME TRADING');
+    fixture.detectChanges();
     expect(submit.disabled).toBe(true);
     type(el, '#resume-code', '12345');
     fixture.detectChanges();
     expect(verify).not.toHaveBeenCalled();
     // The sixth digit sends the ticket on its own.
     type(el, '#resume-code', '123456');
-    expect(await answer).toEqual({ reason: PAPER_RESUME_REASON, overrideChecks: false });
+    expect(await answer).toEqual({ reason: 'Broker back', overrideChecks: false });
     expect(verify).toHaveBeenCalledWith({ code: '123456' });
   });
 
@@ -115,7 +130,12 @@ describe('ResumeSheet', () => {
   it('keeps the ticket open and says why when the code is wrong', async () => {
     me.set({ mfa_fresh: false });
     verify.mockRejectedValue(new Error('That code is not valid.'));
-    const { el, fixture } = openSheet(false);
+    const { el, fixture } = openSheet(true);
+    fixture.componentInstance.setChecks({ halt_id: 1, passed: true, checks: [] });
+    fixture.detectChanges();
+    type(el, '#resume-reason', 'Broker back');
+    type(el, '#resume-typed', 'RESUME TRADING');
+    fixture.detectChanges();
     type(el, '#resume-code', '000000');
     await Promise.resolve();
     await Promise.resolve();
@@ -138,5 +158,15 @@ describe('ResumeSheet', () => {
     fixture.detectChanges();
     submit.click();
     expect(await answer).toEqual({ reason: 'Checked it', overrideChecks: false });
+  });
+
+  it('asks a stale code to clear real money (PORT4)', async () => {
+    me.set({ mfa_fresh: false });
+    const { el, submit, fixture } = openSheet(true, { action: 'clear' });
+    expect(el.querySelector('#resume-code')).not.toBeNull();
+    expect(el.querySelector('#resume-code-hint')?.textContent).toContain('Clearing real money');
+    type(el, '#resume-reason', 'Checked it');
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(true);
   });
 });

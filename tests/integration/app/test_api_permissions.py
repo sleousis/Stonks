@@ -95,8 +95,10 @@ def test_every_unsafe_route_declares_a_permission(app):
 
 def test_openapi_lists_the_permission_per_route(app):
     paths = app.openapi()["paths"]
+    # STRAT3: promoting needs the go-live permission, which asks a fresh
+    # second factor.
     assert paths["/api/strategies/{strategy_id}/promote"]["post"]["x-permission"] == (
-        "strategy.promote"
+        "strategy.go_live"
     )
     assert paths["/api/ticks"]["post"]["x-permission"] == "operations.run"
     # AS-15: a backup is an operation.

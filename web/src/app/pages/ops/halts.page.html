@@ -129,6 +129,11 @@
     <app-permission-note permission="killswitch.user" />
   </p>
 
+  <!-- One strategy in your own portfolios (PORT5): its exits go on. -->
+  @if (canKill()) {
+    <app-strategy-stops-panel />
+  }
+
   <!-- Past: only once there is some history; the standfirst counts it (F87). -->
   @if (halts.error() || !halts.hasValue() || past().length) {
     <section class="page-section" aria-labelledby="past-title">
@@ -154,6 +159,11 @@
         />
       }
     </section>
+  }
+
+  <!-- The quarterly controls review (PORT8): admins only, nothing blocks. -->
+  @if (session.can('settings.read')) {
+    <app-controls-review-card />
   }
 </div>
 
