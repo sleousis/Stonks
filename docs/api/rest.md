@@ -938,6 +938,7 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `error` | string \| null | no |  |
 | `eta_days` | number \| null | yes |  |
 | `last_stop` | string \| null | no |  |
+| `note` | string \| null | no |  |
 | `paused` | boolean | yes |  |
 | `phases` | list[[BackfillPhaseView](#backfillphaseview)] | yes |  |
 | `request` | [BackfillStartRequest](#backfillstartrequest) \| null | no |  |
@@ -946,6 +947,7 @@ What ``stonks ingest backfill status --json`` prints, plus the job.
 | `started_at` | date-time \| null | no |  |
 | `state` | "off" \| "idle" \| "running" \| "pausing" \| "paused" \| "finished" \| "stopped" \| "failed" | yes |  |
 | `stopped_at` | date-time \| null | no |  |
+| `summary_age_seconds` | number \| null | no |  |
 | `today` | [BackfillDayView](#backfilldayview) | yes |  |
 | `units_done` | integer | no |  |
 | `units_failed` | integer | no |  |

@@ -9,17 +9,28 @@ those tables (registry, execution, production), not here.
 from __future__ import annotations
 
 import sqlite3
+import threading
+import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from stonks.logging import get_logger
+
+_log = get_logger(__name__)
+
 MIGRATIONS_DIR = Path(__file__).parent / "migrations_sqlite"
 
 #: How long a connection waits for another one's write lock before
 #: ``database is locked``. The API, the scheduler and the tick all write.
 BUSY_TIMEOUT_SECONDS = 10.0
+
+#: A query slower than this is logged with its text and thread (P49): a
+#: wait on another connection's write lock or a cold read from a busy disk
+#: shows up in the log instead of as a silent stall.
+SLOW_QUERY_SECONDS = 1.0
 
 
 class SqliteState:
@@ -118,10 +129,16 @@ class SqliteState:
         return int(row[0])
 
     def execute(self, query: str, params: Sequence[Any] | None = None) -> sqlite3.Cursor:
-        return self.con.execute(query, params or [])
+        started = time.perf_counter()
+        cursor = self.con.execute(query, params or [])
+        _warn_if_slow(query, started)
+        return cursor
 
     def sql(self, query: str, params: Sequence[Any] | None = None) -> list[sqlite3.Row]:
-        return self.execute(query, params).fetchall()
+        started = time.perf_counter()
+        rows = self.con.execute(query, params or []).fetchall()
+        _warn_if_slow(query, started)
+        return rows
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -153,3 +170,17 @@ class SqliteState:
             raise
         else:
             self.con.execute("COMMIT")
+
+
+def _warn_if_slow(query: str, started: float) -> None:
+    """Log a query that took longer than ``SLOW_QUERY_SECONDS`` (P49). A
+    lock wait is still bounded by ``BUSY_TIMEOUT_SECONDS``; SQLite does not
+    say which connection holds the lock, so the log names the waiter."""
+    seconds = time.perf_counter() - started
+    if seconds >= SLOW_QUERY_SECONDS:
+        _log.warning(
+            "state.slow_query",
+            query=" ".join(query.split())[:200],
+            seconds=round(seconds, 3),
+            thread=threading.current_thread().name,
+        )

@@ -824,6 +824,10 @@ export type BackfillStatusView = {
      */
     last_stop?: string | null;
     /**
+     * Note
+     */
+    note?: string | null;
+    /**
      * Paused
      */
     paused: boolean;
@@ -852,6 +856,10 @@ export type BackfillStatusView = {
      * Stopped At
      */
     stopped_at?: string | null;
+    /**
+     * Summary Age Seconds
+     */
+    summary_age_seconds?: number | null;
     today: BackfillDayView;
     /**
      * Units Done

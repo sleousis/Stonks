@@ -28,17 +28,21 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, ValidationError
 from stonks.app.jobs import JobRunner
+from stonks.app.last_known import LastKnown
 from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.config import Settings
 from stonks.ingest.sources.base import DataSource
 from stonks.logging import get_logger
+
+if TYPE_CHECKING:
+    from stonks.ingest.backfill.service import BackfillStatus
 
 _log = get_logger("stonks.app.backfill_job")
 
@@ -46,6 +50,12 @@ _log = get_logger("stonks.app.backfill_job")
 CONTROL_FILE = "backfill_app.json"
 #: Longest wait for the backfill thread to store its batch when the app stops.
 STOP_TIMEOUT_SECONDS = 60.0
+#: How long a status request waits for fresh per phase counts before it
+#: answers with the last ones read (P49).
+STATUS_WAIT_SECONDS = 2.0
+STATUS_REFRESHING = (
+    "the backfill status is being refreshed; the counts shown are the last ones read"
+)
 #: Sleeps up to this long are the request pace, never cut short by a stop.
 _PACE_SECONDS = 5.0
 
@@ -113,6 +123,12 @@ class BackfillStatusView(BaseModel):
     calls_left: int
     #: Days left at the daily budget (``None``: no budget).
     eta_days: float | None
+    #: Seconds since the per phase counts were read (``None``: not read
+    #: yet). The counts come from the last read that finished (P49).
+    summary_age_seconds: float | None = None
+    #: Set when the counts could not be read fresh in time, e.g. "the
+    #: backfill status is being refreshed".
+    note: str | None = None
 
 
 def check_start(settings: Settings, request: BackfillStartRequest) -> list[str]:
@@ -166,6 +182,11 @@ class BackfillJobService:
         self._detail: str | None = None
         self._error: str | None = None
         self._counts = (0, 0, 0)
+        #: The per phase counts, read by one thread at a time and served
+        #: from the last read when a fresh one is slow (P49).
+        self._report: LastKnown[BackfillStatus] = LastKnown(
+            "backfill-status", wait_seconds=STATUS_WAIT_SECONDS
+        )
 
     def use_source(
         self,
@@ -183,13 +204,19 @@ class BackfillJobService:
     # ---- control -----------------------------------------------------------------------
 
     def start(self, request: BackfillStartRequest) -> BackfillStatusView:
+        self._start(request)
+        return self.status()
+
+    def _start(self, request: BackfillStartRequest) -> None:
+        """Launch the run thread. Reads no store: crash recovery and the
+        rest run on the backfill's own thread, so app startup never waits
+        on them (P49)."""
         check_start(self._ctx.settings, request)
         with self._lock:
             if self._alive():
                 raise ConflictError("the backfill is already running")
             self._save("running", request)
             self._launch(request)
-        return self.status()
 
     def pause(self) -> BackfillStatusView:
         with self._lock:
@@ -233,7 +260,7 @@ class BackfillJobService:
                 self._state = "finished"
         if desired == "running" or cfg.auto_start:
             try:
-                self.start(request or BackfillStartRequest())
+                self._start(request or BackfillStartRequest())
             except Exception as exc:  # logged, the app goes on
                 with self._lock:
                     self._state, self._error = "failed", str(exc)
@@ -284,14 +311,43 @@ class BackfillJobService:
             }
             done, failed, calls = self._counts
         budget = (request.budget if request else None) or cfg.daily_budget
-        with self._ctx.state() as sqlite:
-            bstate = BackfillState(sqlite, clock=self._clock)
-            if not bstate.ready():
-                raise ConfigurationError(
-                    "the state database has no backfill tables: run `stonks db init`"
+        today_at = self._clock()
+
+        def read() -> BackfillStatus:
+            with self._ctx.state() as sqlite:
+                bstate = BackfillState(sqlite, clock=self._clock)
+                if not bstate.ready():
+                    raise ConfigurationError(
+                        "the state database has no backfill tables: run `stonks db init`"
+                    )
+                return backfill_status(
+                    bstate, cfg.model_copy(update={"daily_budget": budget}), today=today_at
                 )
-            report = backfill_status(
-                bstate, cfg.model_copy(update={"daily_budget": budget}), today=self._clock()
+
+        reading = self._report.get(read)
+        note = STATUS_REFRESHING if reading.refreshing else None
+        age = round(reading.age_seconds, 1) if reading.age_seconds is not None else None
+        report = reading.value
+        if report is None:  # the first read is still running
+            return BackfillStatusView(
+                state=state,
+                running=alive,
+                paused=state in ("paused", "pausing"),
+                run_in_app=cfg.run_in_app,
+                request=request,
+                units_done=done,
+                units_failed=failed,
+                calls=calls,
+                phases=[],
+                today=BackfillDayView(
+                    day=today_at.date(), calls=0, vendor_used=None, vendor_limit=None
+                ),
+                daily_budget=budget,
+                calls_left=0,
+                eta_days=None,
+                summary_age_seconds=None,
+                note=note,
+                **run,
             )
         today = report.today
         eta = report.eta_days
@@ -328,6 +384,8 @@ class BackfillJobService:
             daily_budget=report.daily_budget,
             calls_left=report.calls_left,
             eta_days=round(eta, 1) if eta != float("inf") else None,
+            summary_age_seconds=age,
+            note=note,
             **run,
         )
 

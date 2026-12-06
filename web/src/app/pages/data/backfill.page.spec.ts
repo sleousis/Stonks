@@ -167,6 +167,20 @@ describe('BackfillPage', () => {
     expect(button('Resume')).toBeNull();
   });
 
+  it('says when the counts are being refreshed instead of waiting for them', async () => {
+    const note = 'the backfill status is being refreshed; the counts shown are the last ones read';
+    await render({ ...RUNNING, note, summary_age_seconds: 42 });
+    const shown = el.querySelector('.refreshing')!;
+    expect(shown.getAttribute('role')).toBe('status');
+    expect(shown.textContent).toContain(note);
+    expect(shown.textContent).toContain('42 s old');
+  });
+
+  it('shows no refresh note when the counts are fresh', async () => {
+    await render();
+    expect(el.querySelector('.refreshing')).toBeNull();
+  });
+
   it('shows the error with a retry when the status will not load', async () => {
     fixture = TestBed.createComponent(BackfillPage);
     el = fixture.nativeElement;

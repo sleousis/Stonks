@@ -25,6 +25,23 @@ MAX_CRASHES = 2
 #: The error a unit that crashed the process twice is failed with.
 CRASH_ERROR = "the process crashed while writing this unit"
 
+#: The status per phase and status, answered from the covering index
+#: ``ix_backfill_units_summary`` (migration 064, P49).
+SUMMARY_SQL = (
+    "SELECT phase, status, COUNT(*) AS n, SUM(calls) AS calls, SUM(rows) AS rows "
+    "FROM backfill_units GROUP BY phase, status"
+)
+#: Units marked in flight, read from the partial index
+#: ``ix_backfill_units_in_flight`` (migration 064, P49).
+IN_FLIGHT_SQL = (
+    "SELECT phase, unit_key, crashes FROM backfill_units "
+    "WHERE in_flight_at IS NOT NULL ORDER BY phase, unit_key"
+)
+PHASE_IN_FLIGHT_SQL = (
+    "SELECT unit_key FROM backfill_units WHERE phase = ? AND in_flight_at IS NOT NULL "
+    "ORDER BY unit_key"
+)
+
 
 @dataclass(frozen=True)
 class UnitSpec:
@@ -320,11 +337,7 @@ class BackfillState:
 
     def in_flight(self, phase: str) -> list[str]:
         """Keys of the units of ``phase`` marked as being written."""
-        rows = self._state.sql(
-            "SELECT unit_key FROM backfill_units WHERE phase = ? AND in_flight_at IS NOT NULL "
-            "ORDER BY unit_key",
-            [phase],
-        )
+        rows = self._state.sql(PHASE_IN_FLIGHT_SQL, [phase])
         return [r["unit_key"] for r in rows]
 
     def recover_crashed(self, max_crashes: int = MAX_CRASHES) -> list[CrashedUnit]:
@@ -332,10 +345,7 @@ class BackfillState:
         still marked in flight was being written when the last run died:
         count the crash, then let it run again (written on its own) or,
         after ``max_crashes``, mark it failed so the run moves past it."""
-        rows = self._state.sql(
-            "SELECT phase, unit_key, crashes FROM backfill_units "
-            "WHERE in_flight_at IS NOT NULL ORDER BY phase, unit_key"
-        )
+        rows = self._state.sql(IN_FLIGHT_SQL)
         if not rows:
             return []
         now = _iso(self._clock())
@@ -409,10 +419,7 @@ class BackfillState:
 
     def summary(self) -> dict[str, PhaseSummary]:
         out: dict[str, dict[str, object]] = {}
-        for r in self._state.sql(
-            "SELECT phase, status, COUNT(*) AS n, SUM(calls) AS calls, SUM(rows) AS rows "
-            "FROM backfill_units GROUP BY phase, status"
-        ):
+        for r in self._state.sql(SUMMARY_SQL):
             entry = out.setdefault(r["phase"], {"phase": r["phase"], "calls": 0, "rows": 0})
             entry[r["status"]] = int(r["n"])
             if r["status"] == "done":

@@ -1,0 +1,39 @@
+"""P49: a slow state query (a lock wait or a cold read) is logged with the
+query and the thread that waited, so a stall is never silent."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import stonks.store.state as state_mod
+from stonks.store.state import SqliteState
+
+
+class _Recorder:
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict[str, Any]]] = []
+
+    def warning(self, event: str, **kw: Any) -> None:
+        self.events.append((event, kw))
+
+
+def test_a_slow_query_is_logged_with_its_thread(tmp_path, monkeypatch):
+    rec = _Recorder()
+    monkeypatch.setattr(state_mod, "_log", rec)
+    monkeypatch.setattr(state_mod, "SLOW_QUERY_SECONDS", 0.0)
+    with SqliteState(tmp_path / "s.sqlite") as s:
+        s.sql("SELECT 1")
+        s.execute("CREATE TABLE t (x INTEGER)")
+    events = [kw for ev, kw in rec.events if ev == "state.slow_query"]
+    assert len(events) == 2
+    assert events[0]["query"] == "SELECT 1"
+    assert events[0]["thread"] == "MainThread"
+    assert events[0]["seconds"] >= 0.0
+
+
+def test_fast_queries_are_not_logged(tmp_path, monkeypatch):
+    rec = _Recorder()
+    monkeypatch.setattr(state_mod, "_log", rec)
+    with SqliteState(tmp_path / "s.sqlite") as s:
+        s.sql("SELECT 1")
+    assert rec.events == []

@@ -1313,6 +1313,17 @@
             ],
             "title": "Last Stop"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "paused": {
             "title": "Paused",
             "type": "boolean"
@@ -1379,6 +1390,17 @@
               }
             ],
             "title": "Stopped At"
+          },
+          "summary_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Age Seconds"
           },
           "today": {
             "$ref": "#/components/schemas/BackfillDayView"
