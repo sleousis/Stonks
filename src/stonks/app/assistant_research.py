@@ -331,7 +331,7 @@ class ResearchService:
         self._model_factory = model_factory
         self._clock = clock or (lambda: datetime.now(UTC))
         self._store = ResearchStore(context.state)
-        runner.register(RESEARCH_JOB, self._handle, cancellable=True)
+        runner.register(RESEARCH_JOB, self._handle, cancellable=True, restart="wait")
 
     @property
     def config(self) -> AssistantConfig:

@@ -80,6 +80,12 @@ JobOffReason = Literal[
     "no_learning_strategies",
 ]
 
+#: Jobs that trade: a restart never falls inside one or just before one
+#: (docs/design/auto-deploy.md section 12.5).
+TRADING_ACTIONS = frozenset(
+    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
+)
+
 #: Jobs that act only on portfolios at a broker or past the simulated stage.
 _LIVE_ACTIONS = frozenset(
     {"live_reconcile", "live_submit", "live_stops", "live_gate_days", "live_margin", "algo_slices"}
@@ -278,6 +284,36 @@ class ScheduleService:
             return build_job_specs(self.config, actions=actions)
         except ValueError as exc:  # unknown action or calendar in [scheduler]
             raise ValidationError(f"[scheduler] config: {exc}") from None
+
+    def next_trading_fire(self, now: datetime | None = None) -> tuple[str, datetime] | None:
+        """The next fire of a trading job this install really runs (a tick,
+        a submit window, stops, algo slices, the engine): ``(job name, when)``
+        or ``None``. A restart never falls inside one (REQ-OPS-CD-50)."""
+        now = now or self._clock()
+        specs = [s for s in self._specs() if s.action in TRADING_ACTIONS]
+        if not specs or not self.config.enabled:
+            return None
+        facts = self._install_facts({s.action for s in specs})
+        best: tuple[str, datetime] | None = None
+        for spec in specs:
+            if self._off_reason(spec.action, facts) is not None:
+                continue
+            fire = spec.trigger.next_fire(now)
+            if fire is None:
+                continue
+            if best is None or fire.scheduled_for < best[1]:
+                best = (spec.name, fire.scheduled_for)
+        return best
+
+    def trading_run_now(self) -> str | None:
+        """The trading job the hosted scheduler runs right now, if any."""
+        handle = self.handle
+        scheduler = getattr(handle, "scheduler", None)
+        running = getattr(scheduler, "running", None)
+        if running is None:
+            return None
+        actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
+        return running if actions.get(running) in TRADING_ACTIONS else None
 
     # ---- hosting ------------------------------------------------------------------
 

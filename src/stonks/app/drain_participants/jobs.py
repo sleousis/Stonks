@@ -1,0 +1,73 @@
+"""Background jobs (CD-43, CD-46 to CD-49): new jobs are held, checkpoint
+and rerun jobs park at their next safe point, ``wait`` jobs (lab runs,
+backtests, ticks) run to their end while the drain waits."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from stonks.app.drain_participants._base import BaseParticipant
+from stonks.autodeploy.contract import DrainItem, DrainStatus
+
+
+def _label(kind: str) -> str:
+    return kind.replace("_", " ")
+
+
+class JobsParticipant(BaseParticipant):
+    name = "jobs"
+
+    def __init__(self, runner: Any, state: Any) -> None:
+        self.runner = runner
+        self._state = state
+
+    def begin(self, drain: DrainStatus, *, long_jobs: Literal["wait", "checkpoint"]) -> None:
+        self.runner.hold()
+        self.runner.request_park(long_jobs=long_jobs)
+
+    def items(self, drain: DrainStatus) -> list[DrainItem]:
+        out: list[DrainItem] = []
+        for job, policy, _cancellable in self.runner.running_local():
+            out.append(
+                DrainItem(
+                    participant=self.name,
+                    kind=job.kind,
+                    label=f"{_label(job.kind)} {job.id[-6:]}",
+                    state="busy",
+                    policy=policy,
+                    owner=job.owner_id,
+                    job_id=job.id,
+                    since=job.started_at,
+                )
+            )
+        since = drain.started_at.isoformat(timespec="microseconds")
+        with self._state() as state:
+            rows = state.sql(
+                "SELECT id, kind, owner_id, held_at, parked_at FROM jobs WHERE status = 'queued'"
+                " AND executor = 'local' AND (held_at >= ? OR parked_at >= ?)"
+                " ORDER BY created_at",
+                [since, since],
+            )
+        for row in rows:
+            parked = row["parked_at"] is not None and row["parked_at"] >= since
+            out.append(
+                DrainItem(
+                    participant=self.name,
+                    kind=row["kind"],
+                    label=f"{_label(row['kind'])} {row['id'][-6:]}",
+                    state="parked" if parked else "held",
+                    policy=self.runner.restart_policy(row["kind"]),
+                    owner=row["owner_id"],
+                    job_id=row["id"],
+                    since=datetime.fromisoformat(row["parked_at"] if parked else row["held_at"]),
+                )
+            )
+        return out
+
+    def lift(self) -> None:
+        self.runner.release_held()
+
+
+def build(services: Any) -> JobsParticipant:
+    return JobsParticipant(services.runner, services.context.state)

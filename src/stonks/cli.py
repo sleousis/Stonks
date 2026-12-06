@@ -7,6 +7,7 @@ To browse the lake interactively, run ``uv run duckdb -ui data/lake.duckdb``
 from __future__ import annotations
 
 import importlib
+import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast, get_args
@@ -1309,18 +1310,42 @@ def serve(
         console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
     if bind_host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("serve.non_loopback_bind", host=bind_host)
-    uvicorn.run(
-        "stonks.api.server:app_factory",
-        factory=True,
-        host=bind_host,
-        port=bind_port,
-        reload=reload,
-        log_config=None,
+    options: dict[str, Any] = {
+        "factory": True,
+        "host": bind_host,
+        "port": bind_port,
+        "log_config": None,
         # The client IP feeds the login limit and the audit log: believe a
         # forwarded header only from the reverse proxy.
-        proxy_headers=True,
-        forwarded_allow_ips=",".join(settings.api.trusted_proxies),
+        "proxy_headers": True,
+        "forwarded_allow_ips": ",".join(settings.api.trusted_proxies),
+    }
+    if reload:
+        uvicorn.run("stonks.api.server:app_factory", reload=True, **options)
+        return
+    from stonks.app.drain import set_exit_hook
+    from stonks.autodeploy.contract import RESTART_EXIT_CODE
+
+    # Open event streams (the console's job streams) get 30 s to close
+    # after a drained exit was asked; the chat streams paused before.
+    server = uvicorn.Server(
+        uvicorn.Config("stonks.api.server:app_factory", timeout_graceful_shutdown=30, **options)
     )
+    restart = threading.Event()
+
+    def request_exit() -> None:
+        # Prepare for restart finished: leave through the normal shutdown.
+        restart.set()
+        server.should_exit = True
+
+    set_exit_hook(request_exit)
+    try:
+        server.run()
+    finally:
+        set_exit_hook(None)
+    if restart.is_set():
+        # "Restart requested": the launcher starts the app again.
+        raise typer.Exit(RESTART_EXIT_CODE)
 
 
 def _choice(flag: str, choices: tuple[str, ...]):

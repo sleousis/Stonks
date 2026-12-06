@@ -10,6 +10,10 @@
 # - control\stop present (failed-down): wait without a limit.
 # - control\launcher.json tells the deployer what the launcher is doing.
 # Secrets are read from the env file into this process only, never printed.
+# The keys come from bin\app-env.json "env_keys" (empty: every key in the
+# file, as `load_dotenv` gave the app in the dev checkout), and keys removed
+# from the file are cleared again on the next start.
+# Files are written as UTF-8 without a BOM: Python reads them.
 param(
     [string]$DeployHome = (Join-Path $env:LOCALAPPDATA 'StonksDeploy')
 )
@@ -19,6 +23,13 @@ $launcherFile = Join-Path $control 'launcher.json'
 $holdFile = Join-Path $control 'hold'
 $stopFile = Join-Path $control 'stop'
 New-Item -ItemType Directory -Force -Path $control | Out-Null
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+# Logs are cut at this size; one older copy is kept (review finding 23).
+$maxLogBytes = 50MB
+
+function Write-Text([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, $utf8)
+}
 
 function Write-Launcher([string]$Phase, [string]$Sha, [int]$Count, $Code) {
     $data = [ordered]@{
@@ -26,23 +37,37 @@ function Write-Launcher([string]$Phase, [string]$Sha, [int]$Count, $Code) {
         at = (Get-Date).ToUniversalTime().ToString('o')
     }
     $tmp = "$launcherFile.$PID.tmp"
-    $data | ConvertTo-Json | Set-Content -Encoding utf8 -Path $tmp
+    Write-Text $tmp ($data | ConvertTo-Json)
     Move-Item -Force -Path $tmp -Destination $launcherFile
 }
 
-function Write-AppLog([string]$Log, [string]$Text) {
-    Add-Content -Encoding utf8 -Path $Log -Value ("==== {0:u} {1}" -f (Get-Date).ToUniversalTime(), $Text)
+function Limit-Log([string]$Log) {
+    if ((Test-Path $Log) -and ((Get-Item $Log).Length -gt $maxLogBytes)) {
+        Move-Item -Force -Path $Log -Destination "$Log.1"
+    }
 }
 
-function Import-EnvFile([string]$Path) {
+function Write-AppLog([string]$Log, [string]$Text) {
+    [System.IO.File]::AppendAllText($Log, ("==== {0:u} {1}`r`n" -f (Get-Date).ToUniversalTime(), $Text), $utf8)
+}
+
+$script:imported = @()
+function Import-EnvFile([string]$Path, $Allowed) {
     # KEY=VALUE lines into this process; values are never written out.
-    foreach ($line in Get-Content -Encoding utf8 -Path $Path) {
+    foreach ($name in $script:imported) {
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
+    $script:imported = @()
+    foreach ($line in [System.IO.File]::ReadAllLines($Path, $utf8)) {
         if ($line -match '^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
+            $name = $Matches[1]
+            if ($Allowed -and $Allowed.Count -gt 0 -and -not ($Allowed -contains $name)) { continue }
             $value = $Matches[2]
             if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
                 $value = $value.Substring(1, $value.Length - 2)
             }
-            [Environment]::SetEnvironmentVariable($Matches[1], $value, 'Process')
+            [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+            $script:imported += $name
         }
     }
 }
@@ -77,7 +102,10 @@ while ($true) {
     }
     $sha = [string]$current.sha
     $log = [string]$appEnv.log
-    if (Test-Path $appEnv.env_file) { Import-EnvFile $appEnv.env_file }
+    Limit-Log $log
+    $allowed = @()
+    if ($appEnv.env_keys) { $allowed = @($appEnv.env_keys) }
+    if (Test-Path $appEnv.env_file) { Import-EnvFile $appEnv.env_file $allowed }
     foreach ($p in $appEnv.env.PSObject.Properties) {
         [Environment]::SetEnvironmentVariable($p.Name, [string]$p.Value, 'Process')
     }

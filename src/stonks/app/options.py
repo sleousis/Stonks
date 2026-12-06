@@ -304,7 +304,7 @@ class OptionsService:
         self._ctx = context
         self._runner = runner
         if runner is not None:
-            runner.register(OPTIONS_BACKTEST_JOB, self._handle_backtest)
+            runner.register(OPTIONS_BACKTEST_JOB, self._handle_backtest, restart="wait")
 
     # ---- reads ---------------------------------------------------------------------
 

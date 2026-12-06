@@ -36,6 +36,7 @@ from stonks.store.bars import (
     checksums,
 )
 from stonks.store.duck import registered
+from stonks.store.migration_names import check_names, files_by_number
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -777,13 +778,20 @@ class DuckDBLake:
     def migrate(self) -> None:
         self.con.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
-            " version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
+            " version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL, name VARCHAR)"
         )
-        applied = {
-            row[0] for row in self.con.execute("SELECT version FROM schema_migrations").fetchall()
-        }
+        self._ensure_migration_names()
+        paths = sorted(MIGRATIONS_DIR.glob("*.sql"))
+        applied = self._applied_names()
+        # A number applied from another file is refused before anything runs
+        # (review finding 5); rows from before names were kept get this
+        # release's name.
+        for version, stem in check_names("lake", applied, files_by_number(paths)):
+            self.con.execute(
+                "UPDATE schema_migrations SET name = ? WHERE version = ?", [stem, version]
+            )
         log = get_logger("stonks.store.lake.migrate")
-        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        for path in paths:
             version = int(path.stem.split("_", 1)[0])
             if version in applied:
                 continue
@@ -793,8 +801,8 @@ class DuckDBLake:
             try:
                 self.con.execute(sql)
                 self.con.execute(
-                    "INSERT INTO schema_migrations VALUES (?, ?)",
-                    [version, datetime.now(UTC)],
+                    "INSERT INTO schema_migrations (version, applied_at, name) VALUES (?, ?, ?)",
+                    [version, datetime.now(UTC), path.stem],
                 )
                 self.con.execute("COMMIT")
             except Exception:
@@ -856,6 +864,31 @@ class DuckDBLake:
                     f"SELECT COUNT({column}) FROM {table}",
                     "non-NULL value(s)",
                 )
+
+    def _migration_columns(self) -> set[str]:
+        rows = self.con.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'schema_migrations' AND table_schema = 'main'"
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    def _ensure_migration_names(self) -> None:
+        if "name" not in self._migration_columns():
+            self.con.execute("ALTER TABLE schema_migrations ADD COLUMN name VARCHAR")
+
+    def _applied_names(self) -> dict[int, str | None]:
+        if "name" not in self._migration_columns():
+            rows = self.con.execute("SELECT version FROM schema_migrations").fetchall()
+            return {r[0]: None for r in rows}
+        rows = self.con.execute("SELECT version, name FROM schema_migrations").fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def applied_migration_names(self) -> list[str]:
+        """Applied migrations as file stems, or the bare number for a row
+        from before names were kept."""
+        if "schema_migrations" not in self.tables():
+            return []
+        return [name or str(v) for v, name in sorted(self._applied_names().items())]
 
     def applied_migrations(self) -> list[int]:
         return [

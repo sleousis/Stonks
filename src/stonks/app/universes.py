@@ -188,7 +188,7 @@ class UniverseService:
             (UNIVERSE_REFRESH_JOB, self._handle_refresh),
             (UNIVERSE_ENSURE_JOB, self._handle_ensure),
         ):
-            runner.register(kind, handler, lock=LAKE_WRITE_LANE, operation=False)
+            runner.register(kind, handler, lock=LAKE_WRITE_LANE, operation=False, restart="wait")
 
     # ---- definitions -------------------------------------------------------------
 

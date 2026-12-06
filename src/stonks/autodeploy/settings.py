@@ -128,9 +128,9 @@ def load_settings(home: Path) -> DeploySettings:
     if not path.is_file():
         raise SettingsError(f"{path} is missing; run deploy/pc/install.ps1")
     try:
-        with path.open("rb") as handle:
-            data = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+        # utf-8-sig: Windows PowerShell 5.1 writes UTF-8 with a BOM.
+        data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise SettingsError(f"{path} cannot be read: {exc}") from exc
     section = data.get("deploy", data)
     try:

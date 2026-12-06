@@ -30,7 +30,7 @@ class AccountService:
         self._runner = runner
         self.quotas = quotas
         self.exports = DataExportService(context.state, data_dir=lambda: data_dir(context))
-        runner.register(EXPORT_JOB, self._handle_export)
+        runner.register(EXPORT_JOB, self._handle_export, restart="rerun")
 
     # ---- quotas ----------------------------------------------------------------
 

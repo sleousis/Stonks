@@ -50,6 +50,7 @@ from stonks.autodeploy.contract import (
     PREVIOUS_POINTER,
     RELEASE_INFO_FILE,
     STATE_FILE,
+    BannerRequest,
     ControlCommand,
     ControlDone,
     DeployNotice,
@@ -183,6 +184,13 @@ class RollbackBody(BaseModel):
     reason: Reason = Field(description="Why, kept in the audit log and the deploy history.")
 
 
+class BannerView(BaseModel):
+    """A short notice for every signed-in user, until ``until``."""
+
+    text: str
+    until: datetime
+
+
 class NoticeResult(BaseModel):
     #: False when this (deploy, kind) was sent before.
     sent: bool
@@ -209,7 +217,7 @@ class DeployHome:
     def _json(self, name: str) -> Any:
         path = self.root / name
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            return json.loads(path.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
             return None
         except (OSError, ValueError) as exc:
@@ -243,7 +251,7 @@ class DeployHome:
     def records(self) -> list[HistoryRecord]:
         """Every readable history record, oldest first."""
         try:
-            text = (self.root / HISTORY_FILE).read_text(encoding="utf-8")
+            text = (self.root / HISTORY_FILE).read_text(encoding="utf-8-sig")
         except FileNotFoundError:
             return []
         except OSError as exc:
@@ -779,6 +787,10 @@ class DeployService:
         When the deployer already sent Telegram while the app was down, the
         app delivers the rest (push, the feed) only."""
         require(principal, Permission.DEPLOY_AGENT)
+        return self.system_notice(notice)
+
+    def system_notice(self, notice: DeployNotice) -> NoticeResult:
+        """The app's own restart notices (a drain lifted, what resumed)."""
         event = notice_event(notice)
         with self._ctx.state() as state:
             seen = state.sql(
@@ -793,6 +805,21 @@ class DeployService:
                 result = _router_publish(state, event, notice.telegram_sent)
         ids = [int(i) for i in getattr(result, "notification_ids", ()) or ()]
         return NoticeResult(sent=True, notification_ids=ids)
+
+    def set_banner(self, principal: Principal, body: BannerRequest) -> BannerView:
+        """The deployer's "Stonks is updating" banner for signed-in users
+        (REQ-OPS-CD-30): shown until the swap is over."""
+        require(principal, Permission.APP_RESTART)
+        text = body.text or "Stonks is updating. It will be back in a minute or two."
+        until = self._now() + timedelta(seconds=body.eta_seconds + 300)
+        self._banner = BannerView(text=text, until=until)
+        return self._banner
+
+    def banner(self) -> BannerView | None:
+        banner = getattr(self, "_banner", None)
+        if banner is None or banner.until <= self._now():
+            return None
+        return banner
 
     def roster(self, principal: Principal) -> Roster:
         """Active admins' linked Telegram chats, minus anyone who turned

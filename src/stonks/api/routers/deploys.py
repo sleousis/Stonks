@@ -10,10 +10,13 @@ posts notices and reads the admin roster for app-down alerts."""
 from __future__ import annotations
 
 from fastapi import APIRouter, status
+from pydantic import BaseModel
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.app.backups import VerifyView
 from stonks.app.deploys import (
+    BannerView,
     DeployCommand,
     DeployCommandBody,
     DeploysView,
@@ -21,8 +24,9 @@ from stonks.app.deploys import (
     RollbackBody,
     VersionView,
 )
+from stonks.app.errors import ValidationError
 from stonks.auth import Permission
-from stonks.autodeploy.contract import DeployNotice, Roster
+from stonks.autodeploy.contract import BannerRequest, DeployNotice, Readiness, Roster
 
 router = APIRouter(prefix="/api/deploys", tags=["deploys"], responses=PROBLEM_RESPONSES)
 #: The deployer's own calls, under the design's ``/api/deploy`` prefix.
@@ -115,3 +119,95 @@ def get_deploy_roster(services: ServicesDep, principal: PrincipalDep) -> Roster:
     """Admins' linked Telegram chats, which the deployer caches to alert
     while the app is down."""
     return services.deploys.roster(principal)
+
+
+@router.get(
+    "/banner",
+    response_model=BannerView | None,
+    operation_id="getDeployBanner",
+    dependencies=needs(Permission.READ),
+)
+def get_deploy_banner(services: ServicesDep) -> BannerView | None:
+    """ "Stonks is updating", while an update is about to restart the app
+    (null otherwise)."""
+    return services.deploys.banner()
+
+
+@agent_router.get(
+    "/readiness",
+    response_model=Readiness,
+    operation_id="getDeployReadiness",
+    dependencies=needs(Permission.APP_RESTART),
+)
+def get_deploy_readiness(services: ServicesDep) -> Readiness:
+    """Whether the app can restart now: the running sha, what blocks (a
+    trading run due, long jobs), the next trading fire, the migrations both
+    stores applied and the drain."""
+    return services.drain.readiness()
+
+
+@agent_router.post(
+    "/banner",
+    response_model=BannerView,
+    operation_id="setDeployBanner",
+    dependencies=needs(Permission.APP_RESTART),
+)
+def set_deploy_banner(
+    body: BannerRequest, services: ServicesDep, principal: PrincipalDep
+) -> BannerView:
+    """Show "Stonks is updating" to signed-in users before the swap."""
+    return services.deploys.set_banner(principal, body)
+
+
+class DeployBackupView(BaseModel):
+    id: str
+    status: str
+    backup_id: str | None = None
+    error: str | None = None
+
+
+@agent_router.post(
+    "/backup",
+    response_model=DeployBackupView,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="startDeployBackup",
+    dependencies=needs(Permission.APP_RESTART),
+)
+def start_deploy_backup(services: ServicesDep, principal: PrincipalDep) -> DeployBackupView:
+    """The backup an update takes before the swap: the one job a drained
+    app still starts."""
+    job = services.backups.submit(owner_id=None, during_drain=True)
+    return DeployBackupView(id=job.id, status=job.status)
+
+
+@agent_router.get(
+    "/backup/{job_id}",
+    response_model=DeployBackupView,
+    operation_id="getDeployBackup",
+    dependencies=needs(Permission.APP_RESTART),
+)
+def get_deploy_backup(job_id: str, services: ServicesDep) -> DeployBackupView:
+    """The update's backup job; asking keeps a drained app drained while it
+    runs."""
+    services.drain.renew()
+    job = services.runner.store.get(job_id)
+    if job.kind != "backup":
+        raise ValidationError(f"{job_id} is not a backup job")
+    backup_id = (job.result or {}).get("backup_id") if job.status == "succeeded" else None
+    return DeployBackupView(id=job.id, status=job.status, backup_id=backup_id, error=job.error)
+
+
+@agent_router.post(
+    "/backup/{job_id}/verify",
+    response_model=VerifyView,
+    operation_id="verifyDeployBackup",
+    dependencies=needs(Permission.APP_RESTART),
+)
+def verify_deploy_backup(job_id: str, services: ServicesDep) -> VerifyView:
+    """Verify the update's backup (checksums, schema versions, row counts)."""
+    services.drain.renew()
+    job = services.runner.store.get(job_id)
+    backup_id = (job.result or {}).get("backup_id") if job.status == "succeeded" else None
+    if job.kind != "backup" or not backup_id:
+        raise ValidationError(f"{job_id} is not a finished backup job")
+    return services.backups.verify(str(backup_id))

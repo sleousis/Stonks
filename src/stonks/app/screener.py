@@ -218,7 +218,9 @@ class ScreenerService:
         self._cache = ScreenCache(settings.cache_seconds, settings.cache_entries)
         if runner is not None:
             # a read-only research job: general lane, stoppable by its owner
-            runner.register(SCREEN_RUN_JOB, self._handle_run, cancellable=True, operation=False)
+            runner.register(
+                SCREEN_RUN_JOB, self._handle_run, cancellable=True, operation=False, restart="rerun"
+            )
 
     def _today(self) -> date:
         return self._clock().date()

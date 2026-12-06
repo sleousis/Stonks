@@ -37,6 +37,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Python reads every file written here: UTF-8 without a BOM (Windows
+# PowerShell 5.1's "utf8" adds one).
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+function Write-Text([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, $utf8)
+}
 
 function Invoke-Hidden([string]$File, [string[]]$Arguments, [string]$WorkDir) {
     $p = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $WorkDir `
@@ -58,7 +64,7 @@ if (-not (Test-Path $toml)) {
     $text = $text.Replace('data_dir = "C:/Git/Stonks/data/eodhd"', "data_dir = `"$($DataDir.Replace('\','/'))`"")
     $text = $text.Replace('port = 8001', "port = $Port")
     $text = $text.Replace('repo_url = "https://github.com/sleousis/Stonks.git"', "repo_url = `"$RepoUrl`"")
-    Set-Content -Encoding utf8 -Path $toml -Value $text
+    Write-Text $toml $text
     Write-Output "wrote $toml"
 }
 
@@ -70,7 +76,8 @@ foreach ($name in @('supervisor.ps1', 'run-app.ps1', 'restart-app.ps1')) {
 # 3. Mirror and the deployer's own copy.
 $mirror = Join-Path $DeployHome 'mirror.git'
 if (-not (Test-Path (Join-Path $mirror 'HEAD'))) {
-    Invoke-Hidden 'git' @('clone', '--bare', '--quiet', $RepoUrl, $mirror) $DeployHome
+    # Only main: a branch that is not merged can never be built (finding 6).
+    Invoke-Hidden 'git' @('clone', '--bare', '--quiet', '--single-branch', '--branch', $Ref, $RepoUrl, $mirror) $DeployHome
 }
 Invoke-Hidden 'git' @('--git-dir', $mirror, 'fetch', '--quiet', $RepoUrl, "+refs/heads/${Ref}:refs/heads/${Ref}") $DeployHome
 $sha = (& git --git-dir $mirror rev-parse "refs/heads/$Ref").Trim()
@@ -84,29 +91,15 @@ if (-not (Test-Path (Join-Path $copy '.venv\Scripts\python.exe'))) {
     Invoke-Hidden 'uv' @('sync', '--frozen', '--no-dev') $copy
 }
 $pointer = [ordered]@{ sha = $sha; path = $copy; previous = $null }
-$pointer | ConvertTo-Json | Set-Content -Encoding utf8 -Path (Join-Path $DeployHome 'deployer.json')
+Write-Text (Join-Path $DeployHome 'deployer.json') ($pointer | ConvertTo-Json)
 # The self-check also writes bin\app-env.json for the launcher.
 Invoke-Hidden (Join-Path $copy '.venv\Scripts\python.exe') @('-m', 'stonks.autodeploy', '--home', $DeployHome, 'self-check') $copy
 Write-Output "deployer copy $($sha.Substring(0,7)) ready"
 
-# 4. The dev checkout is the running release until the first deploy.
-$current = Join-Path $DeployHome 'current.json'
-if (-not (Test-Path $current)) {
-    $stems = {
-        param($dir)
-        if (Test-Path $dir) { @(Get-ChildItem -Path $dir -Filter '*.sql' | ForEach-Object { $_.BaseName }) } else { @() }
-    }
-    $dev = [ordered]@{
-        sha = 'devcheckout'; path = $Repo
-        migrations = [ordered]@{
-            state = & $stems (Join-Path $Repo 'src\stonks\store\migrations_sqlite')
-            lake = & $stems (Join-Path $Repo 'src\stonks\store\migrations_duckdb')
-        }
-        title = 'the dev checkout'
-    }
-    $dev | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -Path $current
-    Write-Output "recorded the dev checkout as the running release"
-}
+# 4. No running release is recorded here: the dev checkout is never a
+#    release or a rollback target (finding 5). The cutover
+#    (`stonks-deploy cutover`) builds main into a release, starts the app
+#    from it and records it in current.json.
 
 # 5. The deploy token, never printed.
 if ($TokenFile) {
@@ -126,7 +119,7 @@ if ($Register) {
     $pauseFile = Join-Path $DeployHome 'paused.json'
     if (-not $Unpaused -and -not (Test-Path $pauseFile)) {
         $pause = [ordered]@{ by = 'install.ps1'; reason = 'installed paused: resume after the cutover'; at = (Get-Date).ToUniversalTime().ToString('o') }
-        $pause | ConvertTo-Json | Set-Content -Encoding utf8 -Path $pauseFile
+        Write-Text $pauseFile ($pause | ConvertTo-Json)
     }
     $script = Join-Path $DeployHome 'bin\supervisor.ps1'
     $action = New-ScheduledTaskAction -Execute 'conhost.exe' -WorkingDirectory $DeployHome `

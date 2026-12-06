@@ -99,6 +99,16 @@ class JobOutcome:
 JobAction = Callable[[RunContext], JobOutcome]
 
 
+class JobParkedForRestart(RuntimeError):
+    """The job a scheduled run waited for stopped at a safe point because the
+    app prepares to restart; it continues by itself after the start
+    (docs/design/auto-deploy.md section 12). The run is recorded skipped."""
+
+    def __init__(self, job_id: str) -> None:
+        super().__init__(f"job {job_id} paused for a restart and continues after it")
+        self.job_id = job_id
+
+
 class UnknownActionError(KeyError):
     pass
 

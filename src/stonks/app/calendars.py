@@ -157,7 +157,9 @@ class CalendarService:
         self._ctx = context
         self._clock = clock
         if runner is not None:
-            runner.register(CALENDAR_REFRESH_JOB, self._handle_refresh, lock=LAKE_WRITE_LANE)
+            runner.register(
+                CALENDAR_REFRESH_JOB, self._handle_refresh, lock=LAKE_WRITE_LANE, restart="wait"
+            )
         self._runner = runner
 
     # ---- scope -------------------------------------------------------------------

@@ -33,14 +33,14 @@ def write_json(path: Path, data: BaseModel | dict) -> None:
 def read_model[M: BaseModel](path: Path, model: type[M]) -> M | None:
     """The file as ``model``, or ``None`` when missing or unreadable."""
     try:
-        return model.model_validate_json(path.read_text(encoding="utf-8"))
+        return model.model_validate_json(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValidationError, ValueError):
         return None
 
 
 def read_json(path: Path) -> dict | None:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
@@ -59,7 +59,7 @@ def append_line(path: Path, data: BaseModel | dict) -> None:
 def read_lines[M: BaseModel](path: Path, model: type[M]) -> Iterator[M]:
     """Every valid line; a torn last line (crash mid-write) is skipped."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
     except OSError:
         return
     for raw in text.splitlines():

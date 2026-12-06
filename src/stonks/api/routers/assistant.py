@@ -7,7 +7,7 @@ route's permission, as the signed-in person, and never passes step-up."""
 from __future__ import annotations
 
 from collections.abc import AsyncIterable, AsyncIterator
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -175,7 +175,8 @@ def _message_turn(
     principal: PrincipalDep,
 ) -> Events:
     # Checked before the stream starts, so a refusal is a normal problem.
-    return services.assistant.open_message(principal, request.app, conversation_id, body)
+    events = services.assistant.open_message(principal, request.app, conversation_id, body)
+    return _pausable(events, services.chat_streams, conversation_id)
 
 
 def _decision_turn(
@@ -186,15 +187,52 @@ def _decision_turn(
     services: ServicesDep,
     principal: PrincipalDep,
 ) -> Events:
-    return services.assistant.open_decision(
+    events = services.assistant.open_decision(
         principal, request.app, conversation_id, action_id, body
     )
+    return _pausable(events, services.chat_streams, conversation_id)
+
+
+class _Paused:
+    """The stream ends here because the app prepares to restart (CD-53)."""
+
+    def __init__(self, conversation_id: str) -> None:
+        self.conversation_id = conversation_id
+
+
+async def _pausable(events: Events, streams: Any, conversation_id: str) -> Events:
+    """Pass the turn's events through; once the drain's grace period is
+    over, end the stream after the next event with a ``paused`` marker, so
+    the turn stops between steps and never inside a tool call."""
+    sid, pause = streams.open(conversation_id)
+    try:
+        async for event in events:
+            yield event
+            if pause.is_set():
+                yield _Paused(conversation_id)  # type: ignore[misc]
+                return
+    finally:
+        streams.close(sid)
+        aclose = getattr(events, "aclose", None)
+        if aclose is not None:
+            await aclose()
 
 
 async def _sse(events: Events) -> AsyncIterator[ServerSentEvent]:
     seq = 0
     async for event in events:
         seq += 1
+        if isinstance(event, _Paused):
+            yield ServerSentEvent(
+                data={
+                    "conversation_id": event.conversation_id,
+                    "resume_after": "update",
+                    "text": "Paused for an update. Send your message again after it.",
+                },
+                event="paused",
+                id=str(seq),
+            )
+            return
         yield ServerSentEvent(data=event_view(event), event=event.kind, id=str(seq))
 
 

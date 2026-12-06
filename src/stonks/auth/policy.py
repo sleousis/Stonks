@@ -85,6 +85,9 @@ class Permission(StrEnum):
     #: Roll back to the previous release. It restarts the app, so it needs a
     #: fresh second factor like a restore.
     DEPLOY_ROLLBACK = "deploy.rollback"
+    #: Prepare the app for a restart (the drain), read its readiness and
+    #: let it exit by itself: admins and the deployer's machine token.
+    APP_RESTART = "app.restart"
 
 
 @dataclass(frozen=True)
@@ -146,6 +149,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.DEPLOY_AGENT: Rule(_ADMINS, frozenset({ApiScope.DEPLOY_AGENT})),
     Permission.DEPLOY_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.DEPLOY_ROLLBACK: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.APP_RESTART: Rule(_ADMINS, frozenset({ApiScope.ADMIN, ApiScope.DEPLOY_AGENT})),
 }
 
 

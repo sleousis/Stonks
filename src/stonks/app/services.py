@@ -24,6 +24,8 @@ from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedService
 from stonks.app.deploys import DeployService
+from stonks.app.drain import DrainController
+from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.indices import IndexService
@@ -291,6 +293,14 @@ class Services:
     deploys: DeployService
     #: Every component's coarse health for the public status page (P49).
     status_board: StatusBoardService = field(init=False)
+    #: Prepare for restart: the graceful drain every restart uses
+    #: (docs/design/auto-deploy.md section 12).
+    drain: DrainController = field(init=False)
+    #: HTTP requests in progress, the order gate and the streaming chat
+    #: answers: what the drain waits for or closes.
+    requests: RequestTracker = field(default_factory=RequestTracker)
+    order_gate: OrderGate = field(default_factory=OrderGate)
+    chat_streams: ChatStreams = field(default_factory=ChatStreams)
     _user_finder: UserStrategyFinder | None = field(default=None, repr=False)
     #: The ASGI app serving these services, set by ``create_app``: the
     #: in-process scheduler runs briefings through its MCP tools (23.8).
@@ -411,6 +421,8 @@ class Services:
         services.schedule.bind(services)
         # The base settings: the status answer never waits on the overrides.
         services.status_board = StatusBoardService(services, settings=lambda: context.base_settings)
+        services.drain = DrainController(services)
+        services.manual_orders.order_gate = services.order_gate
         return services
 
     def start(self) -> None:
@@ -418,9 +430,13 @@ class Services:
         when ``api.allow_code_strategies`` is on, let registered code
         strategies be imported by class path (see ``app.user_strategies``)."""
         self.context.start()
-        recovered = self.runner.store.recover_interrupted()
+        # Held, parked and queued jobs are kept and resume after the app
+        # serves (resume_after_start); only jobs left running by a crash
+        # fail (docs/design/auto-deploy.md section 12.3).
+        recovered = self.runner.store.recover_interrupted(keep_queued=self.runner.requeues)
         if recovered:
             _log.warning("jobs.recovered_interrupted", count=recovered)
+        self.drain.recover_at_start()
         with self.context.state() as state:  # ticks run here, as jobs (TO-06)
             recover_interrupted_ticks(state)
         settings = self.context.settings
@@ -430,7 +446,9 @@ class Services:
     def shutdown(self, wait: bool = True) -> None:
         # the backfill stores its batch in flight first, through the lane
         self.backfill.stop_hosted()
-        self.runner.shutdown(wait=wait)
+        # Jobs that never started stay queued and start after the next
+        # start; nothing is cancelled by a stop (section 12).
+        self.runner.shutdown(wait=wait, keep_queued=True)
         if self._user_finder is not None:
             uninstall(self._user_finder)
             self._user_finder = None
