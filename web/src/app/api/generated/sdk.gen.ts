@@ -1941,8 +1941,9 @@ export const updatePlaybook = <ThrowOnError extends boolean = false>(options: Op
  * List Journal Trades
  *
  * Your round trips built from fills, open first then newest exit
- * first: P&L, holding time, excursions, R multiple and exit efficiency,
- * with your tags, mistakes and playbook.
+ * first (or by ``sort``, across every page): P&L, holding time,
+ * excursions, R multiple and exit efficiency, with your tags, mistakes
+ * and playbook.
  */
 export const listJournalTrades = <ThrowOnError extends boolean = false>(options?: Options<ListJournalTradesData, ThrowOnError>): RequestResult<ListJournalTradesResponses, ListJournalTradesErrors, ThrowOnError> => (options?.client ?? client).get<ListJournalTradesResponses, ListJournalTradesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

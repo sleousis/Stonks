@@ -5183,7 +5183,11 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
 | `broker_connection_id` | string \| null | yes |  |
+| `cash` | number \| null | no | Cash at the latest snapshot; null before the first snapshot. |
 | `created_at` | date-time | yes |  |
+| `day_change_pct` | number \| null | no | Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history. |
+| `following` | list[string] | no | Names of the strategies the book follows (enabled follows that trade it). |
+| `holdings` | integer \| null | no | Open positions at the latest snapshot; null before the first snapshot. |
 | `id` | string | yes |  |
 | `initial_cash` | number \| null | yes |  |
 | `is_default` | boolean | no |  |
@@ -5191,7 +5195,9 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `live_stage` | "sim_paper" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
+| `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
 | `trading` | "paper" \| "live" | yes |  |
+| `value` | number \| null | no | The book's value at its latest snapshot, in base_currency; null before the first snapshot. |
 
 ### PortfolioSyncView
 

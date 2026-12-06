@@ -22291,10 +22291,54 @@
             ],
             "title": "Broker Connection Id"
           },
+          "cash": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cash at the latest snapshot; null before the first snapshot.",
+            "title": "Cash"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history.",
+            "title": "Day Change Pct"
+          },
+          "following": {
+            "description": "Names of the strategies the book follows (enabled follows that trade it).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Following",
+            "type": "array"
+          },
+          "holdings": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Open positions at the latest snapshot; null before the first snapshot.",
+            "title": "Holdings"
           },
           "id": {
             "title": "Id",
@@ -22348,6 +22392,18 @@
             "title": "Status",
             "type": "string"
           },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.",
+            "title": "Total Return"
+          },
           "trading": {
             "enum": [
               "paper",
@@ -22355,6 +22411,18 @@
             ],
             "title": "Trading",
             "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The book's value at its latest snapshot, in base_currency; null before the first snapshot.",
+            "title": "Value"
           }
         },
         "required": [
@@ -52526,7 +52594,7 @@
     },
     "/api/journal/trades": {
       "get": {
-        "description": "Your round trips built from fills, open first then newest exit\nfirst: P&L, holding time, excursions, R multiple and exit efficiency,\nwith your tags, mistakes and playbook.",
+        "description": "Your round trips built from fills, open first then newest exit\nfirst (or by ``sort``, across every page): P&L, holding time,\nexcursions, R multiple and exit efficiency, with your tags, mistakes\nand playbook.",
         "operationId": "listJournalTrades",
         "parameters": [
           {
@@ -52714,6 +52782,46 @@
               ],
               "description": "followed, broke or not_said",
               "title": "Plan"
+            }
+          },
+          {
+            "description": "pnl, held, entered or r; default: open first, then newest exit",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pnl",
+                    "held",
+                    "entered",
+                    "r"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pnl, held, entered or r; default: open first, then newest exit",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "description": "asc or desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
             }
           },
           {

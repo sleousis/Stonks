@@ -12266,9 +12266,33 @@ export type PortfolioSummaryView = {
      */
     broker_connection_id: string | null;
     /**
+     * Cash
+     *
+     * Cash at the latest snapshot; null before the first snapshot.
+     */
+    cash?: number | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Day Change Pct
+     *
+     * Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history.
+     */
+    day_change_pct?: number | null;
+    /**
+     * Following
+     *
+     * Names of the strategies the book follows (enabled follows that trade it).
+     */
+    following?: Array<string>;
+    /**
+     * Holdings
+     *
+     * Open positions at the latest snapshot; null before the first snapshot.
+     */
+    holdings?: number | null;
     /**
      * Id
      */
@@ -12298,9 +12322,21 @@ export type PortfolioSummaryView = {
      */
     status: 'active' | 'paused' | 'archived';
     /**
+     * Total Return
+     *
+     * Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.
+     */
+    total_return?: number | null;
+    /**
      * Trading
      */
     trading: 'paper' | 'live';
+    /**
+     * Value
+     *
+     * The book's value at its latest snapshot, in base_currency; null before the first snapshot.
+     */
+    value?: number | null;
 };
 
 /**
@@ -27688,6 +27724,18 @@ export type ListJournalTradesData = {
          * followed, broke or not_said
          */
         plan?: 'followed' | 'broke' | 'not_said' | null;
+        /**
+         * Sort
+         *
+         * pnl, held, entered or r; default: open first, then newest exit
+         */
+        sort?: 'pnl' | 'held' | 'entered' | 'r' | null;
+        /**
+         * Dir
+         *
+         * asc or desc
+         */
+        dir?: 'asc' | 'desc';
         /**
          * Limit
          *
