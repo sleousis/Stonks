@@ -736,6 +736,19 @@ api_url = "http://127.0.0.1:8000"
 timeout_seconds = 30.0
 max_wait_seconds = 600.0
 
+[mcp.remote]
+# `stonks mcp --remote`: the same tools over Streamable HTTP with OAuth, for
+# a phone or laptop on your tailnet (docs/mcp.md). It listens only on
+# loopback or a Tailscale address (100.64.0.0/10); a LAN or 0.0.0.0 host is
+# refused, and so is any peer off the tailnet. The usual setup keeps the
+# loopback host and runs `tailscale serve --bg --https=8765 http://127.0.0.1:8765`
+# (never `tailscale funnel`), then sets public_url to the https URL it prints.
+host = "127.0.0.1"
+port = 8765
+# public_url = "https://home-pc.your-tailnet.ts.net:8765"
+access_token_ttl_seconds = 3600
+refresh_token_ttl_seconds = 2592000
+
 [assistant]
 # The in-app AI assistant (roadmap 20.4). Off until base_url names an
 # OpenAI-compatible chat endpoint: Ollama "http://127.0.0.1:11434/v1", vLLM
