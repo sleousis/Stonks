@@ -102,7 +102,7 @@ def _cuda_available() -> bool:
     if importlib.util.find_spec("torch") is None:
         return False
     try:
-        import torch
+        import torch  # pyright: ignore[reportMissingImports]
 
         return bool(torch.cuda.is_available())
     except Exception:  # a broken driver reads as no GPU

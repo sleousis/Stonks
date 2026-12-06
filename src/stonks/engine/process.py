@@ -56,7 +56,7 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
@@ -971,5 +971,5 @@ def broker_halt_feed(books: Sequence[EngineBook]) -> HaltFeed | None:
     for book in books:
         read = getattr(book.broker, "halted", None)
         if callable(read):
-            return IbkrHaltFeed(read)
+            return IbkrHaltFeed(cast("Callable[[Sequence[str]], Mapping[str, float | None]]", read))
     return None

@@ -61,7 +61,7 @@ def stop_trading(state, *, scope="portfolio", halt="all", kind="kill"):
         ("portfolio", "kill", "all"),
         ("user", "kill", "all"),
         ("global", "kill", "buys"),
-        ("portfolio", "circuit_breaker", "buys"),
+        ("portfolio", "day_loss", "buys"),  # a circuit breaker
         ("portfolio", "operational", "buys"),
     ],
 )
@@ -136,7 +136,7 @@ def sold_puts(state, qty=2.0):
     state.execute(
         "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
         " portfolio_id) VALUES ('opt1', ?, ?, 2.0, 1.0, '2026-10-01T15:00:00', ?)",
-        [PUT_190, -qty, PID],
+        [PUT_190, qty, PID],
     )
 
 

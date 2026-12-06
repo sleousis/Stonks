@@ -63,7 +63,7 @@ import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 
 from stonks.accounts.book import BookSpec
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
@@ -1558,6 +1558,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             # Roadmap 16.1: a short book's paper broker trades on margin, with
             # the configured borrow lists and fees (BE-30).
             broker.enable_shorts(*short_account(book.spec.risk))
+    # narrowed once: this function is past pyright's flow analysis limit
+    assert broker is not None
+    sender = cast(Broker, broker)
     # Roadmap 16.1: a short book's paper broker charges borrow fees and debit
     # interest for the days since the stored accrual date (else the last
     # snapshot), before any order changes the positions.
@@ -1618,7 +1621,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         with state.transaction():
             _record_order(state, order, status="pending", portfolio_id=scope)
         try:
-            broker.place_order(order)
+            sender.place_order(order)
         except OrderRejectedError as exc:
             log.warning("tick.order.rejected", ticker=order.ticker, error=str(exc))
             _record_order(state, order, status="rejected", reason=str(exc), portfolio_id=scope)
@@ -1666,7 +1669,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 outcomes.append((order, "pending", None))
                 continue
             try:
-                fill = broker.place_order(order)
+                fill = sender.place_order(order)
             except OrderRejectedError as exc:
                 log.warning("tick.order.rejected", ticker=order.ticker, error=str(exc))
                 outcomes.append((order, "rejected", None))
