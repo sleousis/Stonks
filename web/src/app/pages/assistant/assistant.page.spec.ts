@@ -11,6 +11,8 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { ConnectivityService } from '../../core/pwa/connectivity.service';
 import { tick } from '../../../testing/http';
 import { AssistantPage, WARM_EVERY_MS } from './assistant.page';
+import { ChatView } from './chat/chat-view';
+import { ChatViewSlot } from './shell/chat-view-slot';
 import { CHAT_TABS } from './shell/chat-list-store';
 import { COPY, copy } from './shell/copy';
 import type { AssistantStatus } from './shell/models';
@@ -83,6 +85,12 @@ describe('AssistantPage', () => {
         { provide: ConnectivityService, useValue: { online } },
         { provide: CHAT_TABS, useValue: null },
       ],
+    });
+    // The chat view is CONSOLE-CORE's and has its own specs: the page runs
+    // here against the slot with the same inputs, outputs and slots.
+    TestBed.overrideComponent(AssistantPage, {
+      remove: { imports: [ChatView] },
+      add: { imports: [ChatViewSlot] },
     });
     await TestBed.inject(Router).navigateByUrl(url);
     fixture = TestBed.createComponent(AssistantPage);

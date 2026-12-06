@@ -88,7 +88,7 @@
             (retry)="id() && fetchOpenAgain()"
           />
         } @else {
-          <app-chat-view-slot
+          <stk-chat-view
             class="chat"
             data-region="transcript"
             [conversationId]="id()"
@@ -116,7 +116,7 @@
               [composerKey]="draftKey()"
               (tools)="openSheet('tools')"
             />
-          </app-chat-view-slot>
+          </stk-chat-view>
         }
       </section>
     </div>
@@ -265,3 +265,4 @@
   (retry)="openTrace()"
 />
 <app-session-sheet />
+<stk-announcer />

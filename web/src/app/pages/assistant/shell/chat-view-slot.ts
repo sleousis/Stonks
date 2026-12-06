@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 /**
- * Where CONSOLE-CORE's chat view goes (contracts.ts, CHAT_VIEW_SELECTOR).
- * Same inputs, outputs and content slots as `stk-chat-view`, so swapping
- * this for the real view at integration is a one-line import change in
- * assistant.page.ts. Until then it shows the empty chat and the composer
- * slots, so the page, its sheets and its states can be built and tested.
+ * A stand-in for CONSOLE-CORE's chat view (`stk-chat-view`) in the page's
+ * specs: the same inputs, outputs and content slots, and a plain composer
+ * textarea, so the page, its sheets, states and keys are tested without the
+ * event stream. The chat view has its own specs under chat/.
  */
 @Component({
-  selector: 'app-chat-view-slot',
+  // eslint-disable-next-line @angular-eslint/component-selector -- stands in for stk-chat-view
+  selector: 'stk-chat-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="transcript">

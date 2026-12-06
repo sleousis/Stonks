@@ -42,7 +42,8 @@ import { SkillMenuState } from './skills/skill-port';
 import { SkillStore } from './skills/skill-store';
 import { ChatList } from './shell/chat-list';
 import { ChatListStore } from './shell/chat-list-store';
-import { ChatViewSlot } from './shell/chat-view-slot';
+import { Announcer } from './chat/announcer';
+import { ChatView } from './chat/chat-view';
 import { ContextMeter } from './shell/context-meter';
 import { COPY, copy } from './shell/copy';
 import { EmptyChat } from './shell/empty-chat';
@@ -82,7 +83,8 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ChatList,
-    ChatViewSlot,
+    ChatView,
+    Announcer,
     EmptyChat,
     NotSetUp,
     HeaderChips,
@@ -141,7 +143,7 @@ export class AssistantPage {
   private readonly host = inject(ElementRef<HTMLElement>);
 
   private readonly chatList = viewChild(ChatList);
-  private readonly chatView = viewChild(ChatViewSlot);
+  private readonly chatView = viewChild(ChatView);
 
   private readonly url = toSignal(
     this.router.events.pipe(
