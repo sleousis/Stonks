@@ -67,16 +67,23 @@ class ToolsetGate:
                 )
             return await call_next(ctx)
         result = await call_next(ctx)
+        if method not in ("tools/list", "prompts/list") or result is None:
+            return result
         grant = self._grant()
-        if method == "tools/list" and result is not None and hasattr(result, "tools"):
-            result.tools = [t for t in result.tools if self._allows(grant, t.name)]
-        elif method == "prompts/list" and result is not None and hasattr(result, "prompts"):
-            needs = {p.name: p.tools for p in PROMPTS}
-            result.prompts = [
-                p
-                for p in result.prompts
-                if all(self._allows(grant, tool) for tool in needs.get(p.name, ()))
-            ]
+        needs = {p.name: p.tools for p in PROMPTS}
+
+        def keep(name: str) -> bool:
+            if method == "tools/list":
+                return self._allows(grant, name)
+            return all(self._allows(grant, tool) for tool in needs.get(name, ()))
+
+        key = "tools" if method == "tools/list" else "prompts"
+        # The handler result is a model or, after serialization, a dict.
+        if isinstance(result, dict):
+            rows = result.get(key) or []
+            result = {**result, key: [r for r in rows if keep(str(r.get("name", "")))]}
+        elif hasattr(result, key):
+            setattr(result, key, [r for r in getattr(result, key) if keep(r.name)])
         return result
 
 

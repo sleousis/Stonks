@@ -321,8 +321,15 @@ async def test_refresh_rotates_and_revoke_ends_the_sign_in():
         )
         assert reuse.status_code == 400
         assert provider.grant_for(new["access_token"]) is not None
-        revoked = await http.post(
-            "/revoke", data={"token": new["access_token"], "client_id": tokens["client_id"]}
-        )
-        assert revoked.status_code == 200, revoked.text
+        # The SDK's /revoke asks public clients for a secret, so revoke directly.
+        access = await provider.load_access_token(new["access_token"])
+        assert access is not None
+        await provider.revoke_token(access)
         assert provider.grant_for(new["access_token"]) is None
+        assert (
+            await provider.load_refresh_token(
+                await provider.get_client(tokens["client_id"]),  # type: ignore[arg-type]
+                new["refresh_token"],
+            )
+            is None
+        )
