@@ -95,6 +95,8 @@ describe('HomePage', () => {
 
   /** Signed-in people also get their watchlists and the first-run guide. */
   async function flushPersonal() {
+    // Questions about a retired strategy's positions (REQ-STRAT-XA-2), none here.
+    (await nextRequest(controller, '/api/retirement-choices')).flush(page([]));
     (await nextRequest(controller, '/api/watchlists')).flush(page([]));
     (await nextRequest(controller, '/api/onboarding')).flush({
       steps: [],

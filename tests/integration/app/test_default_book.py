@@ -9,8 +9,7 @@ import shutil
 
 import pytest
 
-from stonks.accounts.default_book import default_mode, ensure_default_subscription
-from stonks.accounts.models import Mode
+from stonks.accounts.default_book import ensure_default_subscription
 from stonks.app.context import AppContext
 from stonks.app.strategies import change_status
 from stonks.store import state as state_mod
@@ -33,12 +32,8 @@ def _audit(state: SqliteState, sub_id: str) -> list[dict]:
     )
 
 
-def test_default_mode_follows_the_broker():
-    assert default_mode("simulated") is Mode.PAPER
-    assert default_mode("alpaca") is Mode.AUTO
-
-
 def test_promotion_subscribes_the_default_book_in_paper(settings, seeded):
+    """REQ-STRAT-GATE-11: promoting subscribes pf_default in the same step."""
     sid = seeded["shadow_id"]
     change_status(AppContext(settings), sid, "active", actor="t", reason=REASON, override=True)
     with SqliteState(settings.state.path) as state:
@@ -54,18 +49,23 @@ def test_promotion_subscribes_the_default_book_in_paper(settings, seeded):
         assert json.loads(row["details_json"])["reason"] == "default_book"
 
 
-def test_promotion_on_an_external_broker_subscribes_in_auto(settings, seeded):
+def test_promotion_on_an_external_broker_still_subscribes_in_paper(settings, seeded):
+    """REQ-STRAT-GATE-18: promotion follows in paper at every broker; approve
+    or auto is a separate, audited step by the portfolio owner."""
     settings.brokers.kind = "alpaca"
     sid = seeded["shadow_id"]
     change_status(AppContext(settings), sid, "active", actor="t", reason=REASON, override=True)
     with SqliteState(settings.state.path) as state:
-        assert [s["mode"] for s in _subs(state, sid)] == ["auto"]
+        [sub] = _subs(state, sid)
+        assert sub["mode"] == "paper"
+        actions = [a["action"] for a in _audit(state, sub["id"])]
+    assert actions == ["subscription.create"]
 
 
 def test_an_existing_subscription_is_kept_as_it_is(settings, seeded):
     sid = seeded["shadow_id"]
     with SqliteState(settings.state.path) as state:
-        first = ensure_default_subscription(state, sid, Mode.PAPER)
+        first = ensure_default_subscription(state, sid)
         state.execute("UPDATE subscriptions SET enabled = 0 WHERE id = ?", [first])
     ctx = AppContext(settings)
     change_status(ctx, sid, "active", actor="t", reason=REASON, override=True)
@@ -81,7 +81,7 @@ def test_be18_a_subscription_the_system_ended_follows_a_new_promotion(settings, 
 
     sid = seeded["shadow_id"]
     with SqliteState(settings.state.path) as state:
-        first = ensure_default_subscription(state, sid, Mode.PAPER)
+        first = ensure_default_subscription(state, sid)
         # the tick ended it when the strategy retired and went flat
         SubscriptionRepository(state).disable(Scope.service("system"), first, reason="retired")
     change_status(AppContext(settings), sid, "active", actor="t", reason=REASON, override=True)
@@ -99,13 +99,6 @@ def test_a_refused_promotion_subscribes_nothing(settings, seeded):
         change_status(AppContext(settings), sid, "active", actor="t")
     with SqliteState(settings.state.path) as state:
         assert _subs(state, sid) == []
-
-
-def test_notify_is_not_a_default_book_mode(tmp_path):
-    with SqliteState(tmp_path / "s.sqlite") as state:
-        state.migrate()
-        with pytest.raises(ValueError, match="notify"):
-            ensure_default_subscription(state, "x", Mode.NOTIFY)
 
 
 # ---- migration 022 -------------------------------------------------------------
@@ -165,3 +158,22 @@ def test_migration_022_subscribes_the_default_book_to_active_strategies(tmp_path
         assert _subs(state, "off") == []
     finally:
         state.close()
+
+
+def test_xa2_retiring_asks_the_owner_whose_book_holds_its_positions(settings, seeded):
+    """REQ-STRAT-XA-2: the retire step opens the question for pf_default,
+    which holds the strategy's UP.US."""
+    sid = seeded["active_id"]
+    change_status(AppContext(settings), sid, "retired", actor="t", reason="no edge left now")
+    with SqliteState(settings.state.path) as state:
+        [row] = state.sql(
+            "SELECT portfolio_id, owner_id, tickers_json, choice FROM retirement_choices"
+            " WHERE strategy_id = ?",
+            [sid],
+        )
+    assert (row["portfolio_id"], row["owner_id"], row["choice"]) == (
+        "pf_default",
+        "usr_owner",
+        None,
+    )
+    assert json.loads(row["tickers_json"]) == ["UP.US"]

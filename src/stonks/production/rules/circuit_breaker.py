@@ -1,8 +1,11 @@
 """Circuit breaker (BL-28; Elder's 6% rule, Benedict, Ghosh & Donadio).
 
-Three halts, each read from the portfolio's equity curve (points up to
+Four halts, each read from the portfolio's equity curve (points up to
 ``as_of`` plus today's value):
 
+- ``day_loss``: the value fell ``max_day_loss`` (3% in the shipped config,
+  REQ-PORT-RULE-20) below the previous snapshot. It holds for the rest of
+  that day only, whatever the cooldown;
 - ``month_loss``: the value fell ``max_month_loss`` (default 6%) below the
   first snapshot of the calendar month;
 - ``week_loss``: the value fell ``max_week_loss`` (default 4%) over a
@@ -36,7 +39,7 @@ from stonks.core.types import Order
 from stonks.production.rules import RiskAdjustment, RiskContext, RiskRule, register_rule
 from stonks.production.rules._common import account_value, scale_opens, settings_of
 
-BreakerKind = Literal["month_loss", "week_loss", "drawdown"]
+BreakerKind = Literal["day_loss", "month_loss", "week_loss", "drawdown"]
 Cooldown = Literal["rest_of_month", "none"]
 
 #: Recommended limits (BL-28). The settings default to off; set these to
@@ -47,6 +50,9 @@ RECOMMENDED = {"max_month_loss": 0.06, "max_week_loss": 0.04, "max_drawdown_halt
 class CircuitBreakerSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    #: Loss from the previous snapshot that halts buys for the rest of the
+    #: day; ``None`` is off.
+    max_day_loss: float | None = Field(default=None, gt=0.0, lt=1.0)
     #: Loss from the month's first snapshot that halts buys; ``None`` is off.
     max_month_loss: float | None = Field(default=None, gt=0.0, lt=1.0)
     #: Loss over ``week_sessions`` snapshots that halts buys; ``None`` is off.
@@ -59,7 +65,13 @@ class CircuitBreakerSettings(BaseModel):
     @property
     def active(self) -> bool:
         return any(
-            v is not None for v in (self.max_month_loss, self.max_week_loss, self.max_drawdown_halt)
+            v is not None
+            for v in (
+                self.max_day_loss,
+                self.max_month_loss,
+                self.max_week_loss,
+                self.max_drawdown_halt,
+            )
         )
 
 
@@ -113,6 +125,26 @@ def breaker_trips(
     def after(kind: str) -> list[int]:
         cut = since.get(kind)
         return [i for i in checked if cut is None or points[i][0] > cut]
+
+    day_cut = since.get("day_loss")
+    if (
+        settings.max_day_loss is not None
+        and len(points) > 1
+        and points[-1][0] == as_of
+        and (day_cut is None or as_of > day_cut)
+        and points[-2][1] > 0
+    ):
+        before, today = points[-2][1], points[-1][1]
+        loss = today / before - 1
+        if loss <= -settings.max_day_loss:
+            trips.append(
+                BreakerTrip(
+                    "day_loss",
+                    f"day loss {-loss:.2%} from {before:.2f} reached the "
+                    f"{settings.max_day_loss:.2%} limit",
+                    tomorrow,
+                )
+            )
 
     if settings.max_month_loss is not None and in_month:
         base = points[in_month[0]][1]

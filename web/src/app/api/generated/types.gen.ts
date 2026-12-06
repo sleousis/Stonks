@@ -2089,6 +2089,10 @@ export type CircuitBreakerSettings = {
      */
     cooldown?: 'rest_of_month' | 'none';
     /**
+     * Max Day Loss
+     */
+    max_day_loss?: number | null;
+    /**
      * Max Drawdown Halt
      */
     max_drawdown_halt?: number | null;
@@ -5101,7 +5105,7 @@ export type HaltView = {
     /**
      * Kind
      */
-    kind: 'month_loss' | 'week_loss' | 'drawdown' | 'operational' | 'kill' | 'runaway' | 'broker_drift' | 'intraday_loss';
+    kind: 'day_loss' | 'month_loss' | 'week_loss' | 'drawdown' | 'operational' | 'kill' | 'runaway' | 'broker_drift' | 'intraday_loss';
     /**
      * Portfolio Id
      */
@@ -7045,6 +7049,41 @@ export type LabTrialView = {
 };
 
 /**
+ * LargeOrderView
+ *
+ * A large opening order (REQ-PORT-PRE-14): type ``notional`` back as
+ * ``confirm_amount`` to place it.
+ */
+export type LargeOrderView = {
+    /**
+     * Currency
+     */
+    currency: string;
+    /**
+     * Equity
+     *
+     * The portfolio's value it was compared with.
+     */
+    equity: number;
+    /**
+     * Median
+     *
+     * Your median manual order.
+     */
+    median?: number | null;
+    /**
+     * Notional
+     *
+     * The order's value in the portfolio currency.
+     */
+    notional: number;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+};
+
+/**
  * LastRunTotalsView
  *
  * Counts of one trading run over every book, for admins only.
@@ -8244,6 +8283,12 @@ export type ManualOrderChange = {
      */
     allow_reduce?: boolean;
     /**
+     * Confirm Amount
+     *
+     * A large replacement's amount typed back.
+     */
+    confirm_amount?: number | null;
+    /**
      * Limit Price
      */
     limit_price?: number | null;
@@ -8280,6 +8325,12 @@ export type ManualOrderRequest = {
      * Your idempotency key. The same key places the order once.
      */
     client_id?: string | null;
+    /**
+     * Confirm Amount
+     *
+     * A large order's amount typed back, in the portfolio currency (REQ-PORT-PRE-14). Needed when the preview's large_order is set.
+     */
+    confirm_amount?: number | null;
     /**
      * Limit Price
      *
@@ -8358,6 +8409,10 @@ export type ManualOrderResult = {
      * A halt that limits the book.
      */
     halt?: string | null;
+    /**
+     * Set when the order needs its amount typed to place it.
+     */
+    large_order?: LargeOrderView | null;
     /**
      * Limit Price
      */
@@ -10749,6 +10804,28 @@ export type PageResearchSessionView = {
      * Items
      */
     items: Array<ResearchSessionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[RetirementChoiceView]
+ */
+export type PageRetirementChoiceView = {
+    /**
+     * Items
+     */
+    items: Array<RetirementChoiceView>;
     /**
      * Limit
      */
@@ -13189,6 +13266,12 @@ export type ProblemDetails = {
      */
     instance?: string | null;
     /**
+     * Large Order
+     */
+    large_order?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Next Step
      */
     next_step?: string | null;
@@ -13644,6 +13727,38 @@ export type QuietHoursUpdate = {
      * Start
      */
     start?: string | null;
+};
+
+/**
+ * QuitRuleView
+ *
+ * The quit rule as it applies to this strategy (REQ-STRAT-MON-7).
+ */
+export type QuitRuleView = {
+    /**
+     * Auto Demote
+     */
+    auto_demote: boolean;
+    /**
+     * Auto Demote Setting
+     */
+    auto_demote_setting: 'real_money' | 'always' | 'never';
+    /**
+     * Followed With Real Money
+     */
+    followed_with_real_money: boolean;
+    /**
+     * Limit
+     */
+    limit: number | null;
+    /**
+     * Limit Source
+     */
+    limit_source: string | null;
+    /**
+     * Quit Multiple
+     */
+    quit_multiple: number;
 };
 
 /**
@@ -14335,6 +14450,65 @@ export type ResumeRequest = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * RetirementChoiceAnswer
+ *
+ * ``exit``: sell the positions at the next run. ``keep``: hold them;
+ * the strategy trades them no more.
+ */
+export type RetirementChoiceAnswer = {
+    /**
+     * Choice
+     */
+    choice: 'exit' | 'keep';
+};
+
+/**
+ * RetirementChoiceView
+ */
+export type RetirementChoiceView = {
+    /**
+     * Answered At
+     */
+    answered_at: string | null;
+    /**
+     * Asked At
+     */
+    asked_at: string;
+    /**
+     * Choice
+     */
+    choice: 'exit' | 'keep' | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Reminded At
+     */
+    reminded_at: string | null;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Strategy Name
+     */
+    strategy_name: string;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
 };
 
 /**
@@ -16870,6 +17044,7 @@ export type StrategyDetail = {
     params: {
         [key: string]: unknown;
     };
+    quit_rule: QuitRuleView;
     /**
      * Retrainable
      */
@@ -32887,6 +33062,104 @@ export type GetReconcileReportResponses = {
 };
 
 export type GetReconcileReportResponse = GetReconcileReportResponses[keyof GetReconcileReportResponses];
+
+export type ListRetirementChoicesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/retirement-choices';
+};
+
+export type ListRetirementChoicesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListRetirementChoicesError = ListRetirementChoicesErrors[keyof ListRetirementChoicesErrors];
+
+export type ListRetirementChoicesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageRetirementChoiceView;
+};
+
+export type ListRetirementChoicesResponse = ListRetirementChoicesResponses[keyof ListRetirementChoicesResponses];
+
+export type AnswerRetirementChoiceData = {
+    body: RetirementChoiceAnswer;
+    path: {
+        /**
+         * Choice Id
+         */
+        choice_id: string;
+    };
+    query?: never;
+    url: '/api/retirement-choices/{choice_id}/answer';
+};
+
+export type AnswerRetirementChoiceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AnswerRetirementChoiceError = AnswerRetirementChoiceErrors[keyof AnswerRetirementChoiceErrors];
+
+export type AnswerRetirementChoiceResponses = {
+    /**
+     * Successful Response
+     */
+    200: RetirementChoiceView;
+};
+
+export type AnswerRetirementChoiceResponse = AnswerRetirementChoiceResponses[keyof AnswerRetirementChoiceResponses];
 
 export type ListIntradaySnapshotsData = {
     body?: never;

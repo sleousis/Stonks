@@ -17,7 +17,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts.audit import AuditLog
-from stonks.accounts.default_book import default_mode, ensure_default_subscription
+from stonks.accounts.default_book import ensure_default_subscription
 from stonks.app.catalog import CatalogService, class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -205,9 +205,27 @@ class StrategySummary(BaseModel):
     )
 
 
+class QuitRuleView(BaseModel):
+    """The quit rule as it applies to this strategy (REQ-STRAT-MON-7)."""
+
+    #: The attributed drawdown since promotion that trips it, as a fraction;
+    #: ``None`` when no backtest drawdown is on record (it is skipped).
+    limit: FiniteFloat | None
+    #: ``oos_multiple`` or ``mc_trades.p95_max_dd``.
+    limit_source: str | None
+    quit_multiple: float
+    #: ``real_money``: demote only while followed in auto with real money.
+    auto_demote_setting: Literal["real_money", "always", "never"]
+    #: Someone follows it in auto at a real-money portfolio now.
+    followed_with_real_money: bool
+    #: A breach today moves it to shadow (else it only alerts the admins).
+    auto_demote: bool
+
+
 class StrategyDetail(StrategySummary):
     survival_reports: list[SurvivalReportView]
     status_history: list[StatusChangeView]
+    quit_rule: QuitRuleView
 
 
 class StrategyStatusCounts(BaseModel):
@@ -266,6 +284,7 @@ class StrategyService:
         with self._ctx.state() as state:
             draft = draft_refs(state, [strategy_id]).get(strategy_id)
             review = self._reviews(state, [strategy_id]).get(strategy_id)
+            quit_view = self._quit_view(state, strategy_id, reports)
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
             survival_reports=[
@@ -278,6 +297,7 @@ class StrategyService:
                 for r in reports
             ],
             status_history=[_change_view(c) for c in history],
+            quit_rule=quit_view,
         )
 
     def history(self, strategy_id: str) -> list[StatusChangeView]:
@@ -380,6 +400,30 @@ class StrategyService:
             except KeyError:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
 
+    def _quit_view(self, state: Any, strategy_id: str, reports: Any) -> QuitRuleView:
+        from stonks.production.quit_rule import (
+            auto_demotes,
+            followed_with_real_money,
+            quit_limit,
+        )
+
+        settings = self._ctx.settings.production.quit_rule
+        metrics = {r.test_id: dict(r.metrics) for r in reports}
+        limit = quit_limit(metrics, settings)
+        setting: Literal["real_money", "always", "never"] = (
+            "real_money"
+            if settings.auto_demote is None
+            else ("always" if settings.auto_demote else "never")
+        )
+        return QuitRuleView(
+            limit=limit[0] if limit else None,
+            limit_source=limit[1] if limit else None,
+            quit_multiple=settings.quit_multiple,
+            auto_demote_setting=setting,
+            followed_with_real_money=followed_with_real_money(state, strategy_id),
+            auto_demote=auto_demotes(state, strategy_id, settings),
+        )
+
     def _summary(
         self,
         h: StrategyHandle,
@@ -432,7 +476,7 @@ def change_status(
     and passes the report to the registry, which refuses the promotion
     unless it passed or ``override`` comes with a long enough reason; the
     report is stored with the audit row either way. A promotion also
-    subscribes ``pf_default`` to the strategy when it has no subscription
+    subscribes ``pf_default`` to the strategy in paper when it has none
     (``accounts.default_book``), in the same transaction. Demotions need a
     reason. Maps registry errors onto service errors: unknown id ->
     ``NotFoundError``, refused promotion -> ``ConflictError``, a broken
@@ -458,10 +502,9 @@ def change_status(
                     override=override,
                 )
                 if change is not None and status == "active":
-                    # the default book keeps trading every active strategy
-                    ensure_default_subscription(
-                        state, strategy_id, default_mode(ctx.settings.brokers.kind)
-                    )
+                    # the default book follows every active strategy, in
+                    # paper at every broker (REQ-STRAT-GATE-18)
+                    ensure_default_subscription(state, strategy_id)
         except KeyError:
             raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
         except PromotionRefused as exc:
@@ -470,6 +513,13 @@ def change_status(
             ) from None
         except GovernanceError as exc:
             raise ValidationError(str(exc)) from None
+        if change is not None and status == "retired":
+            # REQ-STRAT-XA-2: each owner holding its positions decides
+            from stonks.accounts.retirement import ask_retirement_choices
+
+            asked = ask_retirement_choices(state, strategy_id)
+            if asked:
+                _log.info("strategy.retirement_asked", strategy_id=strategy_id, asked=len(asked))
         if change is not None and status == "active":
             handle = next(h for h in registry.list_all() if h.id == strategy_id)
             for warning in _promotion_warnings(_describe(handle.class_path, handle.params)):

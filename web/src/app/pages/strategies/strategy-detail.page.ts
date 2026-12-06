@@ -15,6 +15,7 @@ import type {
   GoLiveReport,
   OrderView,
   PnlRowView,
+  QuitRuleView,
   ShadowDecisionView,
   StatusChangeView,
   StrategyDetail,
@@ -252,6 +253,26 @@ export function detailStandfirst(
   const move = ret === 0 ? 'Flat' : `${ret > 0 ? 'Up' : 'Down'} ${formatPercent(Math.abs(ret))}`;
   const days = perf.days === 1 ? '1 trial day' : `${perf.days} trial days`;
   return `${head} ${move} over ${days}, worst drop ${formatPercent(perf.maxDrawdown)}.`.trim();
+}
+
+/** The stop point in words: "A drawdown past 7.5% (1.5x its backtest)" (REQ-STRAT-MON-7). */
+export function quitLimitWords(q: QuitRuleView | null | undefined): string {
+  if (!q || q.limit == null) return 'None yet: no backtest drawdown on record';
+  const source =
+    q.limit_source === 'mc_trades.p95_max_dd'
+      ? 'the Monte Carlo worst case'
+      : `${q.quit_multiple}x its backtest`;
+  return `A drawdown past ${formatPercent(q.limit)} (${source})`;
+}
+
+/** What a breach does today, next to the stop point (REQ-STRAT-MON-7). */
+export function autoDemoteWords(q: QuitRuleView | null | undefined): string {
+  if (!q) return '';
+  if (q.auto_demote_setting === 'always') return 'On: a breach moves it back to On trial';
+  if (q.auto_demote_setting === 'never') return 'Off: a breach only alerts the admins';
+  return q.auto_demote
+    ? 'On: someone follows it automatically with real money, so a breach moves it back to On trial'
+    : 'Off while no one follows it automatically with real money: a breach alerts the admins';
 }
 
 @Component({
@@ -520,6 +541,8 @@ export class StrategyDetailPage {
     if (!this.sheet.hasValue()) return `${this.kindName()}. ${STATUS_WORDS[s.status]}.`;
     return detailStandfirst(this.kindName(), s.status, this.performance());
   });
+  protected readonly quitWords = computed(() => quitLimitWords(this.detail()?.quit_rule));
+  protected readonly demoteWords = computed(() => autoDemoteWords(this.detail()?.quit_rule));
   protected readonly statusWord = computed(() => {
     const s = this.detail();
     return s ? STATUS_WORDS[s.status] : '';
