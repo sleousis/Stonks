@@ -1,0 +1,212 @@
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+
+import { ModeStamp } from '../../../shared/ui/mode-stamp';
+import { ContextMeter } from './context-meter';
+import { COPY, copy, hhmm } from './copy';
+import type { AssistantStatus, ChatSummary } from './models';
+
+export type ChipSheet = 'envelope' | 'skill' | 'portfolio' | 'model' | 'tools' | 'more';
+
+/** The envelope chip's words (C-ENV-1, C-ENV-2, C-ENV-3). */
+export function envelopeText(status: AssistantStatus | null, researchOnly: boolean, timeZone: string): string {
+  const env = status?.envelope;
+  if (env?.mode === 'frozen' && env.frozenUntil) {
+    return copy.envPaused(hhmm(Date.parse(env.frozenUntil), timeZone), env.reason ?? '');
+  }
+  return researchOnly ? COPY['C-ENV-1'] : COPY['C-ENV-2'];
+}
+
+/**
+ * The chat's header chips (CHAT-CONV-23, CHAT-SAFE-6): envelope, skill (or
+ * No skill), portfolio with its PAPER or LIVE stamp, the model (read only,
+ * with capability badges), Thinking, and the context meter. Each chip opens
+ * its sheet in one tap. On phones the model chip and the meter move to the
+ * More sheet, and the meter returns to the row above 70% (spec 9.8). While
+ * the keyboard is open the row is one summary chip.
+ */
+@Component({
+  selector: 'app-header-chips',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ModeStamp, ContextMeter],
+  host: { '[attr.data-compact]': 'compact() || null' },
+  template: `
+    @if (compact()) {
+      <button type="button" class="chip" (click)="opened.emit('more')" [attr.aria-label]="'Chat settings: ' + summary()">
+        <span class="text">{{ summary() }}</span>
+      </button>
+    } @else {
+      <ul class="chips" aria-label="This chat">
+        <li>
+          <button
+            type="button"
+            class="chip env"
+            [attr.data-tone]="envTone()"
+            [attr.aria-label]="'What the assistant can do: ' + envText()"
+            (click)="opened.emit('envelope')"
+          >
+            <span class="text">{{ envText() }}</span>
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            class="chip"
+            [class.unset]="!chat()?.skillName"
+            [attr.aria-label]="'Skill: ' + skillText()"
+            (click)="opened.emit('skill')"
+          >
+            <span class="text">{{ skillText() }}</span>
+          </button>
+        </li>
+        @if (chat()?.portfolioName; as name) {
+          <li>
+            <button type="button" class="chip" [attr.aria-label]="'Portfolio: ' + name + (chat()?.portfolioLive ? ', LIVE' : ', PAPER')" (click)="opened.emit('portfolio')">
+              <span class="text">{{ name }}</span>
+              <app-mode-stamp [live]="!!chat()?.portfolioLive" />
+            </button>
+          </li>
+        }
+        @if (status()?.model; as model) {
+          <li class="wide-only">
+            <button type="button" class="chip" [attr.aria-label]="'Model: ' + model + badgesLabel()" (click)="opened.emit('model')">
+              <span class="text num">{{ model }}</span>
+              @for (b of badges(); track b) {
+                <span class="badge">{{ b }}</span>
+              }
+            </button>
+          </li>
+        }
+        @if (thinkingOn()) {
+          <li class="wide-only">
+            <button type="button" class="chip" (click)="opened.emit('tools')" aria-label="Thinking is on">
+              <span class="text">{{ thinking }}</span>
+            </button>
+          </li>
+        }
+        @if (contextPct() !== null) {
+          <li class="meter" [class.wide-only]="(contextPct() ?? 0) <= 70">
+            <app-context-meter [percent]="contextPct() ?? 0" [summarizing]="summarizing()" (summarize)="summarize.emit()" />
+          </li>
+        }
+        <li>
+          <button type="button" class="chip more" aria-label="More chat settings" (click)="opened.emit('more')">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="15" cy="10" r="1.5" /></svg>
+          </button>
+        </li>
+      </ul>
+    }
+  `,
+  styles: `
+    @use 'breakpoints' as bp;
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 22rem;
+      min-height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--rule-control);
+      border-radius: var(--r-pill);
+      background: var(--raise);
+      color: var(--ink);
+      font: inherit;
+      font-size: var(--text-sm);
+      cursor: pointer;
+      transition: background var(--dur-fast) var(--ease-out);
+    }
+    .chip:hover {
+      background: var(--sunk);
+    }
+    .chip.unset {
+      color: var(--ink-2);
+    }
+    .chip.env[data-tone='warn'] {
+      border-color: var(--warn);
+    }
+    .text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .badge {
+      padding: 0 6px;
+      border-radius: var(--r-tag);
+      background: var(--sunk);
+      color: var(--ink-2);
+      font-size: var(--text-2xs);
+    }
+    .more {
+      padding: 0 8px;
+    }
+    .more svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+    }
+    @media (pointer: coarse) {
+      .chip {
+        min-height: var(--touch-min);
+      }
+    }
+    @include bp.phone {
+      .chips {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .chip {
+        min-height: var(--touch-min);
+        max-width: 14rem;
+      }
+      .wide-only {
+        display: none;
+      }
+    }
+  `,
+})
+export class HeaderChips {
+  readonly status = input<AssistantStatus | null>(null);
+  readonly chat = input<ChatSummary | null>(null);
+  readonly researchOnly = input(true);
+  readonly contextPct = input<number | null>(null);
+  readonly timeZone = input('Europe/Berlin');
+  readonly compact = input(false);
+  readonly summarizing = input(false);
+  readonly opened = output<ChipSheet>();
+  readonly summarize = output<void>();
+
+  protected readonly thinking = COPY['C-HEAD-4'];
+  protected readonly envText = computed(() => envelopeText(this.status(), this.researchOnly(), this.timeZone()));
+  protected readonly envTone = computed(() => (this.status()?.envelope.mode === 'frozen' ? 'warn' : null));
+  protected readonly skillText = computed(() => this.chat()?.skillName ?? COPY['C-HEAD-1']);
+  protected readonly thinkingOn = computed(() => !!this.chat()?.thinking && !!this.status()?.capabilities.thinking);
+  protected readonly badges = computed(() => {
+    const caps = this.status()?.capabilities;
+    const out: string[] = [];
+    if (caps?.tools) out.push('Tools');
+    if (caps?.vision) out.push('Images');
+    if (caps?.thinking) out.push('Thinking');
+    return out;
+  });
+  protected readonly badgesLabel = computed(() => (this.badges().length ? `, can use ${this.badges().join(', ')}` : ''));
+  protected readonly summary = computed(() => {
+    const parts = [this.envText(), this.skillText()];
+    const name = this.chat()?.portfolioName;
+    if (name) parts.push(`${name} ${this.chat()?.portfolioLive ? 'LIVE' : 'PAPER'}`);
+    return parts.join(' · ');
+  });
+}
