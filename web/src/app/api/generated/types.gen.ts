@@ -13430,6 +13430,7 @@ export type ProblemDetails = {
      * Type
      */
     type?: string;
+    [key: string]: unknown;
 };
 
 /**

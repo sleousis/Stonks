@@ -704,6 +704,8 @@ structured_wait_seconds = 600.0   # a confirm card or question waits this long
 reattach_window_seconds = 300.0   # a reload replays a finished run this long
 max_conversation_messages = 40    # recent messages sent to the legacy loop
 max_tool_result_chars = 8000      # characters of each tool result fed back
+# After a chat's first answer the model names it (lowest priority).
+auto_titles = true
 widget_rows = 20
 temperature = 0.2                 # used when no profile names the model
 vision = "auto"                   # auto | true | false (same for tools, thinking)

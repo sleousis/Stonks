@@ -193,6 +193,8 @@ class AssistantConfig(BaseModel):
     structured_wait_seconds: float = Field(default=600.0, gt=0, le=86_400)
     #: Events of a finished run stay replayable this long (reconnects).
     reattach_window_seconds: float = Field(default=300.0, ge=10, le=86_400)
+    #: After a chat's first answer the model names it (lowest priority).
+    auto_titles: bool = True
     #: Rows a widget shows (CHAT-GENUI-5).
     widget_rows: int = Field(default=20, ge=1, le=500)
     vision: Capability = "auto"

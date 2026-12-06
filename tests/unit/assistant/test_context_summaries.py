@@ -61,7 +61,7 @@ def test_a_summary_replaces_the_older_turns_in_the_prompt(tmp_path):
     texts = [m.content for m in sent[1:]]
     assert "question 0" not in texts and "question 3" in texts
     # the originals stay in the chat
-    assert [m.content for m in h.store.all_messages(cid) if m.role == "user"][0] == "question 0"
+    assert next(m.content for m in h.store.all_messages(cid) if m.role == "user") == "question 0"
     # the summary call offered no tools
     assert summarizer.requests[0][1] == []
 

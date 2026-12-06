@@ -32,7 +32,7 @@ from typing import Any
 
 import anyio
 
-from stonks.assistant import catalog
+from stonks.assistant import catalog, widgets
 from stonks.assistant.chat_store import ChatStore, MessageRow
 from stonks.assistant.context import estimate_tokens, fit_history, shorten, tools_tokens
 from stonks.assistant.errors import ModelTimeout
@@ -776,6 +776,20 @@ class ChatTurn:
             writes=writes,
             change=change,
         )
+        if outcome.ok:
+            self._widget(call, outcome.content)
+
+    def _widget(self, call: ToolCall, content: Any) -> None:
+        """A widget for the result, when a shaper knows it (D15)."""
+        widget = widgets.shape(
+            call.name, call.arguments, content, tool_call_id=call.id, rows=self._cfg.widget_rows
+        )
+        if widget is None:
+            return
+        self.emit("widget", widget)
+        holder = self._call_parent.get(call.id) or self._caller_of(call.id)
+        if holder is not None:
+            self._store.update_message(holder, meta={"widgets": [widget]})
 
     def _answer(
         self,

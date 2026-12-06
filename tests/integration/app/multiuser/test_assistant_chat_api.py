@@ -21,6 +21,7 @@ API = "/api/assistant/conversations"
 def model(app) -> FakeChatModel:
     services = app.state.services
     services.context.settings.assistant.base_url = BASE_URL
+    services.context.settings.assistant.auto_titles = False  # scripted turns stay in order
     fake = FakeChatModel()
     services.assistant.model_factory = lambda cfg: fake
     services.assistant.bridge_factory = lambda app, principal: FakeBridge()

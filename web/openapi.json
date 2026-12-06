@@ -24432,6 +24432,7 @@
         "type": "object"
       },
       "ProblemDetails": {
+        "additionalProperties": true,
         "properties": {
           "blockers": {
             "anyOf": [

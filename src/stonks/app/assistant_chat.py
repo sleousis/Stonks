@@ -28,10 +28,10 @@ from stonks.app.assistant_chat_build import (
     ref_views,
     versions,
 )
+from stonks.app.assistant_chat_more import ChatExtrasMixin
 from stonks.app.assistant_views import (
     AssistantMetricsView,
     AssistantStatusView,
-    AttachmentView,
     BranchImpactView,
     CapabilitiesView,
     CapsView,
@@ -47,8 +47,6 @@ from stonks.app.assistant_views import (
     LimitsView,
     MessageSend,
     MessageView,
-    PrefsUpdate,
-    PrefsView,
     QueueItemUpdate,
     QueueItemView,
     QueueSnapshotView,
@@ -58,9 +56,6 @@ from stonks.app.assistant_views import (
     SearchHitView,
     SearchPage,
     SendResult,
-    SkillVersionView,
-    SkillView,
-    SkillWrite,
     StarterView,
     StatusWarningView,
     ToolCatalogView,
@@ -130,7 +125,7 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-class AssistantChatService:
+class AssistantChatService(ChatExtrasMixin):
     def __init__(self, context: AppContext, legacy: Any = None) -> None:
         self._ctx = context
         self._legacy = legacy
@@ -532,7 +527,7 @@ class AssistantChatService:
         base = self._view(conv)
         return ConversationDetailView(
             **base.model_dump(by_alias=False),
-            messages=[message_view(m) for m in page],
+            messages=[self._message_with_files(m) for m in page],
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -546,6 +541,16 @@ class AssistantChatService:
             if running
             else None,
         )
+
+    def _message_with_files(self, m: MessageRow) -> MessageView:
+        view = message_view(m)
+        if m.attachments:
+            from stonks.app.assistant_chat_more import attachment_view
+
+            view.attachments = [
+                attachment_view(a) for a in self.attachments.many(list(m.attachments))
+            ]
+        return view
 
     def _wrote_by_message(
         self, conversation_id: str, messages: list[MessageRow]
@@ -587,6 +592,8 @@ class AssistantChatService:
             cols["skill_id"] = None
             change["skill"] = None
         elif body.skill_id is not None:
+            if self.skill_store.get(principal.user_id, body.skill_id) is None:
+                raise ChatError("No such skill.", code="not_found", status=404)
             cols["skill_id"] = body.skill_id
         if body.clear_portfolio:
             cols["portfolio_id"] = None
@@ -751,6 +758,11 @@ class AssistantChatService:
             return SendResult(message=None, queue_item=self._queue_item(conv.id, queued.id))
         if not body.text.strip() and not body.attachment_ids:
             raise ChatError("Write a message first.", code="empty", status=422)
+        for att_id in body.attachment_ids:
+            if self.attachments.get(owner, att_id) is None:
+                raise ChatError(
+                    "An attachment is missing; attach it again.", code="invalid", status=422
+                )
         if body.edit_of is not None:
             edited = self.store.message(body.edit_of)
             if edited is None or edited.conversation_id != conv.id or edited.role != "user":
@@ -964,6 +976,29 @@ class AssistantChatService:
             if not self.store.user_active(principal.user_id):
                 raise SessionRevoked()
 
+        system_extra, skill = self.turn_context(principal.user_id, conv.skill_id)
+        allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
+        vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
+        attachments = self.attachments
+
+        def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
+            names = catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools)
+            research_only = gate.research_only or conv.research_only
+            out = {
+                n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
+            }
+            if allowed is not None:  # a skill narrows the tools, never widens them
+                out = {n: i for n, i in out.items() if n in allowed}
+            if state.external_seen:  # CHAT-SAFE-5: after external text, reads only
+                out = {n: i for n, i in out.items() if i.read_only}
+            return out
+
+        def conv_now() -> Any:
+            return self.store.conversation(plan.conversation_id) or conv
+
+        def images_for(message: Any) -> tuple[list[str], tuple[bytes, ...]]:
+            return attachments.for_model(list(message.attachments), vision=vision)
+
         turn = ChatTurn(
             TurnInput(
                 conversation_id=plan.conversation_id,
@@ -988,6 +1023,10 @@ class AssistantChatService:
             emit=emit,
             slot=slot,
             session_check=session_check,
+            offered=offered,
+            system_extra=system_extra,
+            vision=vision,
+            images_for=images_for,
         )
         return turn, bridge.aclose
 
@@ -1036,6 +1075,8 @@ class AssistantChatService:
             meta["outcome"] = outcome
             emit(ChatEvent("outcome", outcome, run_id=plan.turn_id))
         self.store.update_message(mid, meta=meta)
+        if ending == "answered":
+            self.maybe_title(plan.conversation_id, plan.owner_id)
 
     def _dispatch(self, owner_id: str) -> None:
         """The person's slot is free: start their oldest queued message."""
@@ -1441,54 +1482,6 @@ class AssistantChatService:
 
     def export_all(self, principal: Principal) -> Iterator[bytes]:
         raise not_implemented("export")
-
-    def skills(self, principal: Principal) -> list[SkillView]:
-        raise not_implemented("skills")
-
-    def create_skill(self, principal: Principal, body: SkillWrite) -> SkillView:
-        raise not_implemented("skills")
-
-    def import_skill(self, principal: Principal, text: str) -> SkillView:
-        raise not_implemented("skills")
-
-    def skill(self, principal: Principal, skill_id: str) -> SkillView:
-        raise not_implemented("skills")
-
-    def update_skill(self, principal: Principal, skill_id: str, body: SkillWrite) -> SkillView:
-        raise not_implemented("skills")
-
-    def delete_skill(self, principal: Principal, skill_id: str) -> None:
-        raise not_implemented("skills")
-
-    def skill_versions(self, principal: Principal, skill_id: str) -> list[SkillVersionView]:
-        raise not_implemented("skills")
-
-    def export_skill(self, principal: Principal, skill_id: str) -> tuple[str, str]:
-        raise not_implemented("skills")
-
-    async def upload(
-        self, principal: Principal, file: Any, conversation_id: str | None
-    ) -> AttachmentView:
-        raise not_implemented("attachments")
-
-    async def upload_video(
-        self, principal: Principal, frames: list[Any], meta: str, conversation_id: str | None
-    ) -> AttachmentView:
-        raise not_implemented("attachments")
-
-    def attachment_content(
-        self, principal: Principal, attachment_id: str, variant: str
-    ) -> tuple[bytes, str, str]:
-        raise not_implemented("attachments")
-
-    def delete_attachment(self, principal: Principal, attachment_id: str) -> None:
-        raise not_implemented("attachments")
-
-    def prefs(self, principal: Principal) -> PrefsView:
-        raise not_implemented("prefs")
-
-    def update_prefs(self, principal: Principal, body: PrefsUpdate) -> PrefsView:
-        raise not_implemented("prefs")
 
     def accept_remote_model(self, principal: Principal, host: str) -> None:
         raise not_implemented("remote model")

@@ -1061,3 +1061,49 @@ class ChatStore:
             if int(r["last_message_id"]) in on_path:
                 return int(r["last_message_id"]), str(r["text"])
         return None
+
+    # ---- prefs ---------------------------------------------------------------------------
+
+    def prefs(self, user_id: str) -> dict[str, Any]:
+        with self._open() as state:
+            rows = state.sql("SELECT * FROM assistant_prefs WHERE user_id = ?", [user_id])
+        if not rows:
+            return {
+                "instructions": "",
+                "instructions_version": 0,
+                "first_visit_done": False,
+                "single_key_shortcuts": True,
+                "notify_on_ready": False,
+                "retention_days": None,
+                "time_zone": None,
+            }
+        r = rows[0]
+        return {
+            "instructions": r["instructions"],
+            "instructions_version": int(r["instructions_version"]),
+            "first_visit_done": bool(r["first_visit_done"]),
+            "single_key_shortcuts": bool(r["single_key_shortcuts"]),
+            "notify_on_ready": bool(r["notify_on_ready"]),
+            "retention_days": r["retention_days"],
+            "time_zone": r["time_zone"],
+        }
+
+    def save_prefs(self, user_id: str, values: dict[str, Any]) -> None:
+        current = {**self.prefs(user_id), **values}
+        with self._open() as state:
+            state.execute(
+                "INSERT OR REPLACE INTO assistant_prefs (user_id, instructions,"
+                " instructions_version, first_visit_done, single_key_shortcuts, notify_on_ready,"
+                " retention_days, time_zone, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    user_id,
+                    current["instructions"],
+                    current["instructions_version"],
+                    int(current["first_visit_done"]),
+                    int(current["single_key_shortcuts"]),
+                    int(current["notify_on_ready"]),
+                    current["retention_days"],
+                    current["time_zone"],
+                    now_iso(),
+                ],
+            )
