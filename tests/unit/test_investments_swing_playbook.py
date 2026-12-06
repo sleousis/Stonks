@@ -132,3 +132,26 @@ if __name__ == "__main__":
             lake.close()
     PLAYBOOK_GOLDEN.write_text(json.dumps(outputs, indent=1, sort_keys=True) + "\n")
     print(f"wrote {PLAYBOOK_GOLDEN}: {len(outputs['fills'])} fills")  # noqa: T201
+
+
+def test_the_run_calendar_gives_the_event_arrays_of_the_context(golden_lake):
+    """The engine reads the earnings schedule once per run; its arrays
+    equal ``_swing_events.event_arrays`` (C17, C18) bar for bar."""
+    import numpy as np
+    import pandas as pd
+
+    from stonks.strategies.examples._swing_events import event_arrays
+    from stonks.strategies.examples._swing_playbook import _CalendarCache
+    from tests.unit.test_investments_swing_golden import DAYS, TICKERS
+
+    cache = _CalendarCache(golden_lake)
+    stamps = pd.DatetimeIndex(DAYS).to_numpy(dtype="datetime64[ns]")
+    for ticker in TICKERS[:6]:
+        for end in (300, 420, 555, 640, 799):
+            window = stamps[end - 260 : end + 1]
+            as_of = pd.Timestamp(window[-1]).to_pydatetime()
+            want = event_arrays(golden_lake, ticker, window, as_of)
+            got = cache.arrays(ticker, window, as_of)
+            np.testing.assert_array_equal(got[0], want[0])
+            np.testing.assert_array_equal(got[1], want[1])
+            assert want[1].any() or np.isfinite(want[0]).any()

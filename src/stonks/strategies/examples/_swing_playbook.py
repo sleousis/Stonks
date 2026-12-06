@@ -29,10 +29,11 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.core.types import Order, Portfolio
@@ -120,6 +121,79 @@ def _align(stamps: np.ndarray, other: tuple[np.ndarray, np.ndarray] | None) -> n
     return out
 
 
+class _CalendarCache:
+    """A stand-in lake for ``event_arrays``: the earnings schedule of the
+    whole lake read once, then served per ticker from memory."""
+
+    def __init__(self, lake: Any) -> None:
+        self.lake = lake
+        self._by_ticker: dict[str, pd.DataFrame] | None = None
+        self._empty: pd.DataFrame | None = None
+
+    def get_earnings_calendar(self, tickers: Sequence[str] | None = None) -> pd.DataFrame:
+        if self._by_ticker is None:
+            reader = getattr(self.lake, "get_earnings_calendar", None)
+            frame = reader() if callable(reader) else None
+            if not isinstance(frame, pd.DataFrame):
+                frame = pd.DataFrame({"ticker": [], "report_date": []})
+            self._empty = frame.iloc[0:0]
+            self._by_ticker = {str(t): g for t, g in frame.groupby("ticker", sort=False)}
+        assert self._empty is not None
+        if tickers is None:
+            return pd.concat([self._empty, *self._by_ticker.values()])
+        parts = [self._by_ticker[t] for t in tickers if t in self._by_ticker]
+        return pd.concat(parts) if parts else self._empty
+
+    def _reactions(self, ticker: str) -> np.ndarray:
+        """The sorted reaction days of ``ticker`` (``reaction_days``), once."""
+        from stonks.strategies.examples._swing_events import reaction_days
+
+        memo = self.__dict__.setdefault("_reaction_memo", {})
+        if ticker not in memo:
+            frame = self.get_earnings_calendar([ticker])
+            days = np.array([], dtype="datetime64[D]")
+            if not frame.empty:
+                react = reaction_days(frame).dropna()
+                days = np.unique(
+                    np.array([pd.Timestamp(x).date() for x in react], dtype="datetime64[D]")
+                )
+            memo[ticker] = days
+        return memo[ticker]
+
+    def arrays(self, ticker: str, stamps: np.ndarray, as_of: Any) -> tuple[np.ndarray, np.ndarray]:
+        """``event_arrays(self, ticker, stamps, as_of)`` with the reaction
+        days read once per run: equal values, checked by a test."""
+        from stonks.strategies.examples._swing_data import decision_day
+        from stonks.strategies.examples._swing_events import SCHEDULE_DAYS
+
+        n = len(stamps)
+        to_reaction = np.full(n, np.inf)
+        on = np.zeros(n, dtype=bool)
+        if n == 0:
+            return to_reaction, on
+        react = self._reactions(ticker)
+        horizon = np.datetime64(decision_day(as_of) + timedelta(days=SCHEDULE_DAYS), "D")
+        react = react[react <= horizon]
+        if len(react) == 0:
+            return to_reaction, on
+        days = np.asarray(stamps).astype("datetime64[D]")
+        last = days[-1]
+        past = react[react <= last]
+        pos_past = np.searchsorted(days, past)
+        pos_past = pos_past[pos_past < n]
+        on[pos_past] = True
+        future = react[react > last]
+        ahead = np.busday_count(last, future).astype(float) + (n - 1)
+        pos_arr = np.sort(np.concatenate([pos_past.astype(float), ahead]))
+        if len(pos_arr) == 0:
+            return to_reaction, on
+        idx = np.arange(n, dtype=float)
+        k = np.searchsorted(pos_arr, idx, side="left")
+        has = k < len(pos_arr)
+        to_reaction[has] = pos_arr[k[has]] - idx[has]
+        return to_reaction, on
+
+
 class PlaybookEngine:
     """Mixin of :class:`InvestmentsSwing` that holds the playbook engine.
     Relies on the host's ``params``, ``_warm``, ``_bar_caches``,
@@ -147,6 +221,10 @@ class PlaybookEngine:
         #: Buys sent and not yet seen in the portfolio: ticker -> (price, stop, at).
         self._pb_pending: dict[str, tuple[float, float, datetime]] = {}
         self._pb_last: PlaybookEvaluation | None = None
+        #: Rules that read the report days (C17, C18).
+        self._pb_events = str(self.params.get("earnings_hold", "hold")) == "exit" or bool(
+            self.params.get("earnings_wait", False)
+        )
 
     # ---- day context ----------------------------------------------------------------
 
@@ -233,7 +311,7 @@ class PlaybookEngine:
     ) -> tuple[ScanInputs, np.ndarray]:  # fmt: skip
         """The scan inputs from outside the ticker's bars, on its stamps, and
         the sessions to its next earnings reaction."""
-        from stonks.strategies.examples._swing_events import early_closes, event_arrays
+        from stonks.strategies.examples._swing_events import early_closes
 
         index_close = None
         if self._index:
@@ -242,7 +320,11 @@ class PlaybookEngine:
         etf = self._sectors_at(lake, universe, as_of).ticker_etf.get(ticker)
         if etf:
             sector_close = _align(bars.stamps, self._history(cache, etf, cutoff))
-        sessions, reaction = event_arrays(lake, ticker, bars.stamps, as_of, self.params)
+        if self._pb_events:
+            sessions, reaction = self._pb_calendar(lake).arrays(ticker, bars.stamps, as_of)
+        else:  # no rule reads the report days: skip the calendar
+            sessions = np.full(len(bars), np.inf)
+            reaction = np.zeros(len(bars), dtype=bool)
         inputs = ScanInputs(
             index_close=index_close,
             sector_close=sector_close,
@@ -251,6 +333,19 @@ class PlaybookEngine:
             first=self._warm - 1,
         )
         return inputs, sessions
+
+    def _pb_calendar(self, lake: Any) -> _CalendarCache:
+        """The run's earnings schedule, read once (``event_arrays`` reads the
+        schedule behind the point-in-time view by report date only, so one
+        read serves every decision of the run)."""
+        from stonks.strategies.examples._swing_data import base_lake
+
+        base = base_lake(lake)
+        found = self.__dict__.get("_pb_calendar_cache")
+        if found is None or found.lake is not base:
+            found = _CalendarCache(base)
+            self.__dict__["_pb_calendar_cache"] = found
+        return found
 
     def _history(
         self, cache: Any, ticker: str, cutoff: datetime
@@ -406,9 +501,9 @@ class PlaybookEngine:
         names = list(admitted)
         assert view is not None
         strong = strength(lake, names, as_of, view, p, self._bar_caches)  # type: ignore[attr-defined]
-        business = fundamentals(lake, names, as_of, p)
+        business = fundamentals(lake, names, as_of, p, self._bar_caches)  # type: ignore[attr-defined]
         owners = ownership(lake, names, as_of, p)
-        cats = catalysts(lake, names, as_of, p)
+        cats = catalysts(lake, names, as_of, p, self._bar_caches)  # type: ignore[attr-defined]
         exempt = set(
             filter(None, (s.strip() for s in str(p.get("sector_gate_exempt", "")).split(",")))
         )
@@ -550,8 +645,18 @@ class PlaybookEngine:
             )
             if qty <= 0:
                 continue
+            assert ev.sectors is not None
             check = portfolio_check(
-                a.plan, qty, outcomes, self._pb_ledger, equity, at, p, ev.sectors
+                a.plan,
+                qty,
+                outcomes,
+                self._pb_ledger,
+                equity,
+                at,
+                p,
+                ev.sectors,
+                ticker=t,
+                positions=held,
             )
             if check.state == "fail":
                 _log.info("investments_swing.portfolio_block", ticker=t, note=check.note)
