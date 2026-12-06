@@ -112,7 +112,7 @@ Why strategies stay global: a strategy's evidence (survival tests, trial ledger,
 3. Insert `pf_default` owned by `usr_owner`: `kind = simulated`, or `broker` when `[brokers].kind = "alpaca"` (its connection row is created from the existing env keys by `stonks connections import-env`).
 4. `ALTER TABLE ... ADD COLUMN portfolio_id TEXT` on `orders`, `fills`, `portfolio_snapshots`; backfill `pf_default`. SQLite can't add a `NOT NULL REFERENCES` column, so a trigger rejects NULL on insert and the repositories always set it.
 5. `alerts` gains `user_id` (NULL = audience "admins"), `category`, `dedupe_key`, `read_at`. `jobs` and `strategy_drafts` gain `owner_id = usr_owner`.
-6. One subscription per `active` strategy: `(usr_owner, strategy, pf_default, mode = paper or auto to match today's broker, weight = equal)`.
+6. One subscription per `active` strategy: `(usr_owner, strategy, pf_default, mode = paper, weight = equal)`. A promotion always subscribes `pf_default` in paper, at every broker (REQ-STRAT-GATE-18). Moving that follow to approve or auto is a separate step by the owner, with its own checks.
 
 With one user, one portfolio and those subscriptions the tick must produce byte-identical orders to today: a golden test pins it.
 
@@ -137,7 +137,7 @@ Which modes a strategy's status allows:
 |---|:-:|:-:|:-:|
 | shadow (incubating) | yes, labelled | yes | no |
 | active | yes | yes | yes, after the checklist |
-| retired | no new signals | exits the strategy's own holdings, then the subscription is disabled | paused |
+| retired | no new signals | asks the owner first (REQ-STRAT-XA-2): holds the strategy's own holdings until the answer, then exits them or keeps them; the subscription ends once the book is flat | paused |
 
 Mode rules:
 

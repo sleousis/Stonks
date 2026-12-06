@@ -15,7 +15,6 @@ from datetime import date
 import pytest
 
 from stonks.accounts.default_book import ensure_default_subscription
-from stonks.accounts.models import Mode
 from stonks.core.protocols import SurvivalReport
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.production.risk import RiskPolicy
@@ -100,7 +99,7 @@ def test_subscription_books_match_the_old_single_book(tmp_path, lake_trending, s
             for sid, status in PLAN.get(i, []):
                 seed_status(registry, sid, status)
                 if name == "books" and status == "active":
-                    ensure_default_subscription(state, sid, Mode.PAPER)
+                    ensure_default_subscription(state, sid)
             plan = load_tick_plan(state, settings) if name == "books" else None
             result = run_tick(state, lake_trending, registry, settings, as_of=day, plan=plan)
             results[name].append(

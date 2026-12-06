@@ -1,4 +1,4 @@
-import { activeFormat, formatMoney, formatPercent } from './format';
+import { activeFormat, formatMoney, formatPercent, wordsLocale } from './format';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -9,13 +9,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function sessionLabel(day: string | null | undefined, now = new Date()): string {
   if (!day) return 'Today';
-  const { locale, timeZone } = activeFormat();
+  const { timeZone } = activeFormat();
   const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
   if (day === today) return 'Today';
   const at = Date.parse(`${day}T00:00:00Z`);
   const days = Math.round((Date.parse(`${today}T00:00:00Z`) - at) / DAY_MS);
   if (!Number.isFinite(days) || days < 0 || days > 6) return 'Last session';
-  return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(at);
+  return new Intl.DateTimeFormat(wordsLocale(), { weekday: 'long', timeZone: 'UTC' }).format(at);
 }
 
 /** "today", "on Friday" or "last session", to end a sentence. */
