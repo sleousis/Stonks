@@ -157,5 +157,6 @@ def register_prompts(server: MCPServer, tools: Collection[str]) -> None:
                     for a in prompt.arguments
                 ],
                 fn=_fn(prompt),
+                context_kwarg=None,
             )
         )

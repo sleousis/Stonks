@@ -18,7 +18,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-import anyio
+from anyio import to_thread
 from mcp.server import MCPServer
 
 #: Rows kept from any one list in a result.
@@ -116,7 +116,7 @@ def _capped(fn: Callable[..., Any], *, is_async: bool, pages: bool) -> Callable[
         if is_async:
             result = await fn(**kwargs)
         else:
-            result = await anyio.to_thread.run_sync(functools.partial(fn, **kwargs))
+            result = await to_thread.run_sync(functools.partial(fn, **kwargs))
         offset = kwargs.get("offset")
         return cap_result(result, offset=offset if isinstance(offset, int) else None, pages=pages)
 
