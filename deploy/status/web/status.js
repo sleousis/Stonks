@@ -146,6 +146,7 @@
     lastOk: NaN,
     failed: false,
     verdict: null,
+    cur: null, // this draw's verdict, computed before the rows
     rows: {}, // key -> row record
     hist: {}, // key -> { events, results, u24, u7, u30, rt, at, detailAt }
     near: {}, // group id -> true when near the viewport
@@ -217,9 +218,60 @@
     return { verdict: verdict, parts: parts };
   }
 
+  function isAppPart(st) {
+    var spec = S.spec || defaultSpec;
+    return st.group === spec.appGroup && (spec.appParts || []).indexOf(st.name) >= 0;
+  }
+  function appKeys() {
+    return split().parts.filter(isAppPart).map(function (st) { return st.key; });
+  }
+  // Down intervals [start, end] from a part's events, the open one ending now.
+  function downIntervals(events) {
+    var evs = (events || []).map(function (e) { return { t: ts(e.timestamp), type: e.type }; })
+      .filter(function (e) { return isFinite(e.t); })
+      .sort(function (a, b) { return a.t - b.t; });
+    var out = [];
+    var openAt = NaN;
+    evs.forEach(function (e) {
+      if (e.type === 'UNHEALTHY') { if (!isFinite(openAt)) openAt = e.t; }
+      else if (isFinite(openAt)) { out.push([openAt, e.t]); openAt = NaN; }
+    });
+    if (isFinite(openAt)) out.push([openAt, now()]);
+    return out;
+  }
+  // While the console or API is down, the parts the console's board reports
+  // on are unknown, not down: that time never counts as their downtime.
+  function appDownIntervals() {
+    var all = [];
+    appKeys().forEach(function (k) {
+      var h = S.hist[k];
+      if (h && h.events) all = all.concat(downIntervals(h.events));
+    });
+    // Checks run a minute apart, so a board part fails up to a minute
+    // before or after the app's own check does: pad by one check.
+    return all.map(function (iv) { return [iv[0] - BOARD_MS, iv[1] + BOARD_MS]; });
+  }
+  function subtract(intervals, cut) {
+    var out = intervals.slice();
+    cut.forEach(function (c) {
+      var next = [];
+      out.forEach(function (iv) {
+        if (c[1] <= iv[0] || c[0] >= iv[1]) { next.push(iv); return; }
+        if (c[0] > iv[0]) next.push([iv[0], c[0]]);
+        if (c[1] < iv[1]) next.push([c[1], iv[1]]);
+      });
+      out = next;
+    });
+    return out;
+  }
+
   // --- Verdict banner --------------------------------------------------
   function computeVerdict() {
     var spec = S.spec || defaultSpec;
+    if (!S.statuses) {
+      if (S.failed) return { id: 'failed', tone: 'neutral', line: LINES.gap, title: 'Checks did not load', sentence: 'The status service did not answer. Trying again in a minute.' };
+      return { id: 'loading', tone: 'neutral', line: LINES.rising, title: 'Checking Stonks', sentence: 'The first results arrive within a minute.' };
+    }
     var sp = split();
     var newest = NaN;
     var down = [];
@@ -232,33 +284,36 @@
       if (!(newest >= lr.t)) newest = lr.t;
       if (!lr.ok) {
         down.push(st);
-        if (st.group === spec.appGroup && (spec.appParts || []).indexOf(st.name) >= 0) appDown = true;
+        if (isAppPart(st)) appDown = true;
       }
     });
+    var late = any && now() - newest > LATE_MS;
+    var flags = { appDown: appDown, late: late, newest: newest };
+    function v(o) { for (var k in flags) o[k] = flags[k]; return o; }
     if (!any) return { id: 'loading', tone: 'neutral', line: LINES.rising, title: 'Checking Stonks', sentence: 'The first results arrive within a minute.' };
-    if (now() - newest > LATE_MS) {
-      return { id: 'late', tone: 'neutral', line: LINES.gap, title: 'Checks are late', sentence: 'The last check ran at ' + time(newest) + '. This page shows that result.' };
+    if (late) {
+      return v({ id: 'late', tone: 'neutral', line: LINES.gap, title: 'Checks are late', sentence: 'The last check ran at ' + time(newest) + '. The parts below show that result.' });
     }
     if (appDown) {
-      return { id: 'app-down', tone: 'down', line: LINES.broken, title: 'Stonks is down', sentence: 'The console and API do not answer. Checks continue every minute.' };
+      return v({ id: 'app-down', tone: 'down', line: LINES.broken, title: 'Stonks is down', sentence: 'The console and API do not answer, so the parts they report on show no record. Checks continue every minute.' });
     }
     if (down.length) {
-      return { id: 'partial:' + down.map(function (d) { return d.key; }).join(','), tone: 'down', line: LINES.broken, title: 'Partial outage', down: down };
+      return v({ id: 'partial:' + down.map(function (d) { return d.key; }).join(','), tone: 'down', line: LINES.broken, title: 'Partial outage', down: down });
     }
     var vr = lastResult(sp.verdict);
     if (vr && !vr.ok) {
-      return { id: 'degraded', tone: 'warn', line: LINES.step, title: 'Some parts are degraded', sentence: 'They still work, slower or with less. Nothing is down.' };
+      return v({ id: 'degraded', tone: 'warn', line: LINES.step, title: 'Stonks is running with reduced service', sentence: 'Every part below passed its last check. Some may be slower or do less.' });
     }
-    return { id: 'normal', tone: 'up', line: LINES.rising, title: 'All systems normal', sentence: 'Every part passed its last check at ' + time(newest) + '.' };
+    return v({ id: 'normal', tone: 'up', line: LINES.rising, title: 'All systems normal', sentence: 'Every part passed its last check at ' + time(newest) + '.' });
   }
 
   function renderBanner() {
-    var v = computeVerdict();
+    var v = S.cur || computeVerdict();
     var banner = $('banner');
     var sentence = $('banner-sentence');
     var changed = !S.verdict || S.verdict.id !== v.id;
     banner.setAttribute('data-tone', v.tone);
-    banner.setAttribute('data-verdict', v.id === 'loading' ? 'loading' : v.id.split(':')[0]);
+    banner.setAttribute('data-verdict', v.id.split(':')[0]);
     $('banner-line').setAttribute('d', v.line);
     $('banner-title').textContent = v.title;
     clear(sentence);
@@ -296,18 +351,17 @@
       meta.appendChild(num(zoneLabel()));
       meta.appendChild(document.createTextNode(').'));
     } else {
-      meta.textContent = 'Waiting for the first check.';
+      meta.textContent = S.failed ? 'No check has loaded yet.' : 'Waiting for the first check.';
     }
     $('foot-zone').textContent = 'Times in your time zone (' + zoneLabel() + ').';
   }
 
   function renderRefreshNote() {
     var note = $('refresh-note');
-    if (!S.failed) { note.hidden = true; return; }
+    // A failed first load is the banner's own state, so it speaks once.
+    if (!S.failed || !isFinite(S.lastOk)) { note.hidden = true; return; }
     note.hidden = false;
-    note.textContent = isFinite(S.lastOk)
-      ? 'Could not refresh. Showing the check from ' + time(S.lastOk) + '. Trying again in a minute.'
-      : 'The status service did not answer. Trying again in a minute.';
+    note.textContent = 'Could not refresh. Showing the check from ' + time(S.lastOk) + '. Trying again in a minute.';
   }
 
   // --- Notices and past incidents --------------------------------------
@@ -364,7 +418,7 @@
   function renderHistory() {
     var box = $('history-list');
     clear(box);
-    if (!S.announcements) { box.appendChild(el('p', 'muted-row', 'Past incidents load with the first check.')); return; }
+    if (!S.announcements) { box.appendChild(el('p', 'muted-row', S.failed && !S.statuses ? 'Past incidents did not load.' : 'Past incidents load with the first check.')); return; }
     var past = announcementList().filter(function (a) { return a.archived; });
     var today = dayStart(now());
     var cutoff = addDays(today, -(INCIDENT_DAYS - 1));
@@ -378,11 +432,29 @@
       row.appendChild(document.createTextNode('No incidents in the last 14 days.'));
       box.appendChild(row);
     } else {
+      // Runs of quiet days fold into one muted line, so real entries stand out.
+      var quietNewest = NaN, quietOldest = NaN;
+      var flush = function () {
+        if (!isFinite(quietNewest)) return;
+        var text = quietNewest === quietOldest
+          ? 'No incidents on ' + fmtDay.format(new Date(quietNewest)) + '.'
+          : 'No incidents from ' + fmtDay.format(new Date(quietOldest)) + ' to ' + fmtDay.format(new Date(quietNewest)) + '.';
+        box.appendChild(el('p', 'quiet-days', text));
+        quietNewest = quietOldest = NaN;
+      };
       for (var i = 0; i < INCIDENT_DAYS; i++) {
         var d = addDays(today, -i);
         var next = addDays(d, 1);
-        box.appendChild(incidentDay(d, recent.filter(function (a) { var t = ts(a.timestamp); return t >= d && t < next; })));
+        var items = recent.filter(function (a) { var t = ts(a.timestamp); return t >= d && t < next; });
+        if (!items.length) {
+          if (!isFinite(quietNewest)) quietNewest = d;
+          quietOldest = d;
+          continue;
+        }
+        flush();
+        box.appendChild(incidentDay(d, items));
       }
+      flush();
     }
     if (older.length) {
       if (S.showOlder) {
@@ -404,7 +476,7 @@
   }
 
   // --- 30-day bars from events ------------------------------------------
-  function dayCells(events, results) {
+  function dayCells(events, results, exclude) {
     var evs = (events || []).map(function (e) { return { t: ts(e.timestamp), type: e.type }; })
       .filter(function (e) { return isFinite(e.t); })
       .sort(function (a, b) { return a.t - b.t; });
@@ -414,13 +486,8 @@
       var lr = (results || []).map(function (r) { return ts(r.timestamp); }).filter(isFinite).sort();
       if (lr.length) recordStart = lr[0];
     }
-    var downs = [];
-    var openAt = NaN;
-    evs.forEach(function (e) {
-      if (e.type === 'UNHEALTHY') { if (!isFinite(openAt)) openAt = e.t; }
-      else if (isFinite(openAt)) { downs.push([openAt, e.t]); openAt = NaN; }
-    });
-    if (isFinite(openAt)) downs.push([openAt, end]);
+    var downs = downIntervals(events);
+    if (exclude && exclude.length) downs = subtract(downs, exclude);
     var today = dayStart(end);
     var cells = [];
     for (var i = DAYS - 1; i >= 0; i--) {
@@ -581,12 +648,15 @@
         seen[st.key] = true;
         updateRowState(r);
         var lr = lastResult(st);
-        if (lr) { recorded++; if (!lr.ok) downCount++; }
+        if (lr && !unknownNow(r)) { recorded++; if (!lr.ok) downCount++; }
         placeAt(ul, r.li, pi);
       });
       var gp = sec.querySelector('.group-pill');
       clear(gp);
-      if (downCount) {
+      var cur = S.cur || {};
+      if (cur.late && recorded) {
+        gp.appendChild(pill('none', 'Checks late'));
+      } else if (downCount) {
         var p = pill('down', '');
         p.lastChild.appendChild(num(String(downCount)));
         p.lastChild.appendChild(document.createTextNode(' down'));
@@ -605,11 +675,28 @@
     if (!groups.length) host.appendChild(el('p', 'muted-row', 'No parts are being checked right now.'));
   }
 
+  // A part the console's board reports on is unknown while the console or
+  // API is down: the board cannot answer, so its failure says nothing.
+  function unknownNow(r) {
+    return !!(r.spec && r.spec.board && S.cur && S.cur.appDown);
+  }
   function updateRowState(r) {
     var lr = lastResult(r.status);
+    var cur = S.cur || {};
     clear(r.pillBox);
     if (!lr) r.pillBox.appendChild(pill('none', 'No record'));
-    else if (lr.ok) r.pillBox.appendChild(pill('up', 'Working'));
+    else if (unknownNow(r)) {
+      var u = pill('none', 'No record');
+      u.title = 'Unknown while the console is down';
+      u.appendChild(el('span', 'sr-only', ', unknown while the console is down'));
+      r.pillBox.appendChild(u);
+    } else if (cur.late) {
+      // Stale data must not read as current: neutral, with the time.
+      var lp = pill('none', '');
+      lp.lastChild.appendChild(document.createTextNode(lr.ok ? 'Working at ' : 'Down at '));
+      lp.lastChild.appendChild(num(time(lr.t)));
+      r.pillBox.appendChild(lp);
+    } else if (lr.ok) r.pillBox.appendChild(pill('up', 'Working'));
     else r.pillBox.appendChild(pill('down', 'Down'));
     var h = S.hist[r.key];
     clear(r.up);
@@ -620,7 +707,7 @@
   }
 
   function drawStrip(r, h) {
-    var dc = dayCells(h.events, h.results);
+    var dc = dayCells(h.events, h.results, r.spec.board ? appDownIntervals() : null);
     h.cells = dc.cells;
     clear(r.strip);
     dc.cells.forEach(function (c) {
@@ -774,13 +861,21 @@
       loading[key] = false;
       var row = S.rows[key];
       if (row) updateRowState(row);
+      // The app's own downtime shapes every board part's strip.
+      if (row && appKeys().indexOf(key) >= 0) {
+        Object.keys(S.rows).forEach(function (k) {
+          var b = S.rows[k];
+          if (b.spec.board && S.hist[k] && S.hist[k].events) updateRowState(b);
+        });
+      }
     });
   }
   function refreshHistories() {
     if (document.hidden) return;
+    var app = appKeys();
     Object.keys(S.rows).forEach(function (k) {
       var r = S.rows[k];
-      if (S.near[r.group] || S.open === k) loadHistory(k, S.open === k);
+      if (S.near[r.group] || S.open === k || app.indexOf(k) >= 0) loadHistory(k, S.open === k);
     });
   }
 
@@ -806,9 +901,14 @@
   }
   function draw() {
     try {
+      S.cur = computeVerdict();
+      renderBanner();
+      if (!S.statuses && S.failed) {
+        var sk = document.querySelector('#parts .section-head .pill');
+        if (sk) sk.textContent = 'Not loaded';
+      }
       if (S.statuses) {
         renderParts();
-        renderBanner();
         if (S.wantOpen && S.rows[S.wantOpen]) { var k = S.wantOpen; S.wantOpen = null; openRow(k, true); }
       }
       renderMeta();

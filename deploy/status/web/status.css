@@ -584,7 +584,11 @@ h1 {
   flex: 1 1 0;
   min-width: 0;
   border-radius: 2px;
-  background: var(--cell-up);
+  /* A day with no downtime stays quiet, so the banner and the warn and
+     down days carry the eye (DESIGN.md: a quiet palette keeps the loud
+     signals unmistakable). */
+  background: var(--up-soft);
+  background: color-mix(in srgb, var(--cell-up) 40%, var(--sunk));
   position: relative;
 }
 .cell[data-tone='warn'] { background: var(--cell-warn); }
@@ -665,6 +669,7 @@ h1 {
 .muted-row { color: var(--muted); }
 .history > .muted-row { padding: 12px 0; }
 .empty-row { display: flex; gap: 10px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); }
+.quiet-days { padding: 10px 0; border-bottom: 1px solid var(--rule); color: var(--muted); }
 .empty-row svg path { fill: none; stroke: var(--up); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .btn-secondary {
   justify-self: start;
@@ -695,10 +700,9 @@ h1 {
   .strip { height: 24px; }
   .day { grid-template-columns: minmax(0, 1fr); }
   .foot-in { flex-direction: column; }
-  .facts { grid-template-columns: minmax(0, 1fr); }
-  .facts > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
-  .facts > div { display: flex; justify-content: space-between; gap: 12px; padding-right: 0; }
-  .facts dd { margin: 0; }
+  .facts > div { padding-right: 8px; }
+  .facts > div + div { padding-left: 8px; }
+  .facts dd { font-size: var(--text-body); }
 }
 @media (max-width: 329.98px) {
   .chrome-div, .chrome-title { display: none; }

@@ -72,7 +72,7 @@ ui:
   description: "Live health of the Stonks platform"
   header: "Status"
   dashboard-heading: "Stonks status"
-  dashboard-subheading: "Live health of every Stonks service, checked every minute. The page runs on the same server as Stonks, so if it does not load, the whole server is offline."
+  dashboard-subheading: "Every part of Stonks, checked every minute."
   default-sort-by: group
   # The visitor's own system decides until they pick a theme on the page.
   dark-mode: false

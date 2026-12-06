@@ -68,10 +68,10 @@ The page is Stonks, not stock Gatus. It uses the console's ink bar with the Tick
 
 From top to bottom:
 
-- **Verdict.** One band: "All systems normal", "Some parts are degraded", "Partial outage" (naming the parts that are down), "Stonks is down" (the console or API does not answer), "Checks are late" or "Checking Stonks". The **Status** group feeds it and is never listed as parts.
+- **Verdict.** One band: "All systems normal", "Stonks is running with reduced service" (every part passed, but the app reports something degraded), "Partial outage" (naming the parts that are down), "Stonks is down" (the console or API does not answer), "Checks are late", "Checks did not load" or "Checking Stonks". The **Status** group feeds it and is never listed as parts.
 - **Notices.** Active entries under `announcements`. `information` reads as planned work, `operational` as resolved.
-- **Parts.** One section per group, in the order of `web/parts.json`. Each part shows working or down, its 30-day uptime and a bar of the last 30 days: green with no downtime, orange under 30 minutes down, red for 30 minutes or more, hatched with no record. Opening a part shows what it is, the last check, uptime for 24 hours, 7 days and 30 days, the days with downtime and, for parts checked directly, the response time. The address changes to `/endpoints/<key>`, so the link can be shared.
-- **Past incidents.** Archived announcements by day for 14 days, older ones on request.
+- **Parts.** One section per group, in the order of `web/parts.json`. Each part shows working or down, its 30-day uptime and a bar of the last 30 days: a quiet green with no downtime, orange under 30 minutes down, red for 30 minutes or more, hatched with no record. Opening a part shows what it is, the last check, uptime for 24 hours, 7 days and 30 days, the days with downtime and, for parts checked directly, the response time. The address changes to `/endpoints/<key>`, so the link can be shared. While the console or API is down, the parts its board reports on show "No record", are left out of the group counts and do not count that time as downtime: their state is unknown, not down. When the checks are late, every pill turns neutral and shows the time of its last check.
+- **Past incidents.** Archived announcements by day for 14 days, with runs of quiet days folded into one line. Older ones on request.
 - **Footer.** The Gatus credit, the font licences and the visitor's time zone.
 
 Every colour has a word and a glyph beside it. The page works at 360 px wide, with 44 px targets, keyboard and screen readers, forced colours and reduced motion.
@@ -82,7 +82,7 @@ Every colour has a word and a glyph beside it. The page works at 360 px wide, wi
 
 **Smoke test and rollback.** The new build is started on 127.0.0.1:8091 with a one-check config while the live page keeps serving. It must serve the page (also on `/endpoints/<key>`), its script, styles, fonts, licences and the API. Only then does it replace `gatus.exe`; the previous binary stays as `gatus.prev.exe`. If the test fails, the new build is deleted and the running page is left alone. To go back: `pwsh -File deploy\status\install.ps1 -Rollback`.
 
-**Adding a part.** Add the check to `gatus.yaml` and an entry to `web/parts.json` (group, a one-line public description, and `responseTime: true` only for checks that probe something directly). A unit test fails when the two disagree.
+**Adding a part.** Add the check to `gatus.yaml` and an entry to `web/parts.json` (group, a one-line public description, `board: true` for checks that read the console's board, and `responseTime: true` only for checks that probe something directly). A unit test fails when the two disagree.
 
 ## Install
 

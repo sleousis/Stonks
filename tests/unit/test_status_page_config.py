@@ -142,6 +142,23 @@ def test_every_part_on_the_page_is_a_real_check_and_every_check_is_on_the_page()
     assert set(spec["appParts"]) <= {n for n, g in listed.items() if g == spec["appGroup"]}
 
 
+def test_parts_that_read_the_board_are_flagged_so_a_dead_app_shows_them_unknown():
+    """While the console or API is down every board check fails, but those
+    parts are unknown, not down. The page knows them by `board: true`.
+    "Health checks" is the board route itself, so its failure is real."""
+    spec = _parts()
+    board = {
+        e["name"]
+        for e in _config()["endpoints"]
+        if e.get("url") == BOARD_URL and e["group"] != spec["verdictGroup"]
+    }
+    board.discard("Health checks")
+    flagged = {p["name"] for p in spec["parts"] if p["board"] is True}
+    assert flagged == board
+    assert all(isinstance(p["board"], bool) for p in spec["parts"])
+    assert not flagged & set(spec["appParts"])
+
+
 def test_the_page_fetches_nothing_from_outside_and_names_no_private_address():
     for name, text in _web_files().items():
         for url in re.findall(r"https?://[^\s\"'<>)]+", text):
