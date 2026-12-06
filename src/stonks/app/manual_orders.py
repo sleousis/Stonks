@@ -42,8 +42,10 @@ from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import close_broker
 from stonks.execution.cost_estimate import OrderCostEstimate, OrderCostEstimator
 from stonks.logging import get_logger
+from stonks.production.fat_finger import LargeOrder
 from stonks.production.manual import (
     CancelResult,
+    LargeOrderUnconfirmed,
     ManualBook,
     ManualOrder,
     ManualOrderNotFound,
@@ -107,6 +109,12 @@ class ManualOrderRequest(BaseModel):
     target_price: float | None = Field(
         default=None, gt=0, description="Where you plan to take the profit (recorded)."
     )
+    confirm_amount: float | None = Field(
+        default=None,
+        gt=0,
+        description="A large order's amount typed back, in the portfolio currency "
+        "(REQ-PORT-PRE-14). Needed when the preview's large_order is set.",
+    )
 
 
 class TradePlanRequest(BaseModel):
@@ -160,6 +168,9 @@ class ManualOrderChange(BaseModel):
     limit_price: float | None = Field(default=None, gt=0)
     reason: str = Field(min_length=3, max_length=500)
     allow_reduce: bool = False
+    confirm_amount: float | None = Field(
+        default=None, gt=0, description="A large replacement's amount typed back."
+    )
 
 
 class OrderCancelRequest(BaseModel):
@@ -167,6 +178,17 @@ class OrderCancelRequest(BaseModel):
 
     portfolio_id: str | None = Field(default=None, max_length=64)
     reason: str = Field(min_length=3, max_length=500)
+
+
+class LargeOrderView(BaseModel):
+    """A large opening order (REQ-PORT-PRE-14): type ``notional`` back as
+    ``confirm_amount`` to place it."""
+
+    notional: float = Field(description="The order's value in the portfolio currency.")
+    currency: str
+    equity: float = Field(description="The portfolio's value it was compared with.")
+    median: float | None = Field(default=None, description="Your median manual order.")
+    reasons: list[str]
 
 
 class ManualOrderResult(BaseModel):
@@ -197,6 +219,9 @@ class ManualOrderResult(BaseModel):
     estimated_costs: OrderCostEstimate | None = Field(
         default=None,
         description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
+    )
+    large_order: LargeOrderView | None = Field(
+        default=None, description="Set when the order needs its amount typed to place it."
     )
 
 
@@ -305,13 +330,18 @@ class ManualOrdersService:
                         quantity=body.quantity,
                         limit_price=body.limit_price,
                         allow_reduce=body.allow_reduce,
+                        confirm_amount=body.confirm_amount,
                         now=self._clock(),
                     )
                 except ManualOrderNotFound as exc:
                     raise NotFoundError(str(exc)) from None
+                except LargeOrderUnconfirmed as exc:
+                    raise _large(exc, account.base_currency) from None
                 except ManualOrderRefused as exc:
                     raise _conflict(exc) from None
-            return self._view(state, result, account.id, live, _as_order(state, result))
+            return self._view(
+                state, result, account.id, live, _as_order(state, result), account.base_currency
+            )
 
     def cancel(
         self, who: Who, client_id: str, body: OrderCancelRequest, *, confirm_live: bool = False
@@ -369,15 +399,18 @@ class ManualOrdersService:
                 allow_reduce=body.allow_reduce,
                 stop_price=body.stop_price,
                 target_price=body.target_price,
+                confirm_amount=body.confirm_amount,
             )
             with self._ctx.lake() as lake, closing_broker(book.broker):
                 try:
                     result = place_manual_order(
                         state, lake, order, book, tick, preview=preview, now=self._clock()
                     )
+                except LargeOrderUnconfirmed as exc:
+                    raise _large(exc, account.base_currency) from None
                 except ManualOrderRefused as exc:
                     raise _conflict(exc) from None
-            return self._view(state, result, account.id, live, order)
+            return self._view(state, result, account.id, live, order, account.base_currency)
 
     def _portfolio(
         self, state: SqliteState, who: Who, portfolio_id: str | None
@@ -463,6 +496,7 @@ class ManualOrdersService:
             parent_id=row["paper_of"],
             broker=self._broker(account),
             live=self._live(account),
+            fat_finger=settings.production.fat_finger,
         )
 
     def _broker(self, account: AccountPortfolio) -> Broker | None:
@@ -488,6 +522,7 @@ class ManualOrdersService:
         portfolio_id: str,
         live: bool,
         order: ManualOrder,
+        currency: str,
     ) -> ManualOrderResult:
         rows = state.sql(
             "SELECT ticker, side, order_type, limit_price FROM orders WHERE client_id = ?",
@@ -521,6 +556,7 @@ class ManualOrdersService:
                 price=(row["limit_price"] if row else order.limit_price) or result.reference_price,
                 ticker=row.get("ticker") or order.ticker,
             ),
+            large_order=_large_view(result.large_order, currency),
         )
 
 
@@ -594,6 +630,39 @@ class OrderRefusedError(ConflictError):
 
     def problem_extensions(self) -> dict[str, Any]:
         return {"risk_adjustments": self.adjustments} if self.adjustments else {}
+
+
+class LargeOrderUnconfirmedError(ConflictError):
+    """A large opening order without its amount typed back (409
+    ``large_order_unconfirmed``, REQ-PORT-PRE-14). The problem body carries
+    ``large_order``: the amount to type, the currency and why."""
+
+    code = "large_order_unconfirmed"
+
+    def __init__(self, message: str, large: LargeOrderView) -> None:
+        super().__init__(message)
+        self.large = large
+
+    def problem_extensions(self) -> dict[str, Any]:
+        return {"large_order": self.large.model_dump()}
+
+
+def _large_view(large: LargeOrder | None, currency: str) -> LargeOrderView | None:
+    if large is None:
+        return None
+    return LargeOrderView(
+        notional=round(large.notional, 2),
+        currency=currency,
+        equity=round(large.equity, 2),
+        median=round(large.median, 2) if large.median is not None else None,
+        reasons=list(large.reasons),
+    )
+
+
+def _large(exc: LargeOrderUnconfirmed, currency: str) -> LargeOrderUnconfirmedError:
+    view = _large_view(exc.large, currency)
+    assert view is not None
+    return LargeOrderUnconfirmedError(str(exc), view)
 
 
 def _conflict(exc: ManualOrderRefused) -> OrderRefusedError:

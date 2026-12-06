@@ -126,3 +126,55 @@ def test_overrides_only_tighten(override, field, expected):
     base = RuleSettings(circuit_breaker=ON)
     merged = tighter_rule_settings(base, {"circuit_breaker": override})
     assert getattr(merged.circuit_breaker, field) == expected
+
+
+# ---- REQ-PORT-RULE-20: the one-day loss limit ---------------------------------------
+
+DAY = CircuitBreakerSettings(max_day_loss=0.03)
+
+
+def test_rule20_a_three_percent_day_loss_halts_buys_for_the_rest_of_the_day():
+    """REQ-PORT-RULE-20: a day's loss past the limit trips ``day_loss``,
+    which lifts the next day."""
+    curve = _days(date(2025, 6, 2), [100.0, 101.0, 97.9])
+    [trip] = breaker_trips(curve, date(2025, 6, 4), DAY)
+    assert trip.kind == "day_loss"
+    assert trip.expires_on == date(2025, 6, 5)
+    assert "3.07%" in trip.reason
+
+
+def test_rule20_only_the_latest_day_counts_even_with_the_sticky_cooldown():
+    curve = _days(date(2025, 6, 2), [100.0, 96.0, 96.5])
+    assert DAY.cooldown == "rest_of_month"
+    assert breaker_trips(curve, date(2025, 6, 4), DAY) == []
+    # a smaller loss does not trip, and the first snapshot has nothing to compare
+    assert breaker_trips(_days(date(2025, 6, 2), [100.0, 97.5]), date(2025, 6, 3), DAY) == []
+    assert breaker_trips(_days(date(2025, 6, 2), [100.0]), date(2025, 6, 2), DAY) == []
+
+
+def test_rule20_a_cleared_day_halt_does_not_trip_again_the_same_day():
+    curve = _days(date(2025, 6, 2), [100.0, 96.0])
+    since = {"day_loss": date(2025, 6, 3)}
+    assert breaker_trips(curve, date(2025, 6, 3), DAY, since=since) == []
+
+
+def test_rule20_the_day_limit_alone_switches_the_breaker_on_and_only_tightens():
+    assert DAY.active
+    assert CircuitBreaker().enabled(policy(circuit_breaker={"max_day_loss": 0.03}))
+    base = RuleSettings(circuit_breaker=DAY)
+    looser = tighter_rule_settings(base, {"circuit_breaker": {"max_day_loss": 0.10}})
+    assert looser.circuit_breaker.max_day_loss == 0.03
+    tighter = tighter_rule_settings(base, {"circuit_breaker": {"max_day_loss": 0.02}})
+    assert tighter.circuit_breaker.max_day_loss == 0.02
+
+
+def test_rule20_the_rule_drops_buys_after_a_bad_day():
+    pol = policy(circuit_breaker={"max_day_loss": 0.03})
+    pf = Portfolio(cash=0.0, positions={"A.US": 10.0})
+    curve = [(date(2025, 6, 2), 100.0)]
+    ctx = context(
+        pf, {"A.US": 9.6}, pol, equity_curve=curve, as_of=date(2025, 6, 3)
+    )  # 96 today: a 4% day
+    orders = [buy("B.US", 1.0), sell("A.US", 1.0)]
+    result = apply_risk(orders, pf, {"A.US": 9.6, "B.US": 1.0}, ctx.asset_classes, pol, context=ctx)
+    assert [o.side for o in result.orders] == ["sell"]

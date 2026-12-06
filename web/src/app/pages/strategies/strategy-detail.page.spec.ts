@@ -24,7 +24,7 @@ import {
   goLiveReport,
   isHoldDialog,
 } from '../../../testing/status-dialog';
-import { STRATEGY_METADATA, paper } from '../../../testing/strategy-fixtures';
+import { QUIT_RULE, STRATEGY_METADATA, paper } from '../../../testing/strategy-fixtures';
 import { LIFECYCLE } from '../../shared/governance-labels';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { FollowPanel } from './follow-panel';
@@ -32,9 +32,11 @@ import {
   StrategyDetailPage,
   actorName,
   asTab,
+  autoDemoteWords,
   detailActions,
   historyEntries,
   paperPerformance,
+  quitLimitWords,
   statusActions,
 } from './strategy-detail.page';
 
@@ -63,6 +65,7 @@ const DETAIL: StrategyDetail = {
   updated_at: '2026-09-20T10:00:00Z',
   metadata: STRATEGY_METADATA,
   status_history: [],
+  quit_rule: QUIT_RULE,
   survival_reports: [
     { test_id: 'oos', passed: true, notes: 'held up out of sample', metrics: { cagr_oos: 0.1234 } },
     { test_id: 'drift', passed: false, notes: '', metrics: { drift: 0.31, limit: null } },
@@ -716,6 +719,17 @@ describe('StrategyDetailPage', () => {
 });
 
 describe('strategy page helpers', () => {
+  it('states the stop point and what a breach does (REQ-STRAT-MON-7)', () => {
+    expect(quitLimitWords(QUIT_RULE)).toBe('A drawdown past 7.50% (1.5x its backtest)');
+    expect(quitLimitWords({ ...QUIT_RULE, limit: null })).toContain('None yet');
+    expect(autoDemoteWords(QUIT_RULE)).toContain('Off while no one follows it automatically');
+    const live = { ...QUIT_RULE, followed_with_real_money: true, auto_demote: true };
+    expect(autoDemoteWords(live)).toContain('a breach moves it back to On trial');
+    expect(autoDemoteWords({ ...QUIT_RULE, auto_demote_setting: 'never' })).toContain(
+      'only alerts',
+    );
+  });
+
   it('offers one forward step in the header and quiet steps back elsewhere', () => {
     expect(detailActions('shadow', true, false).map((a) => a.label)).toEqual(['Approve']);
     expect(detailActions('shadow', false, true).map((a) => a.label)).toEqual(['Override…']);

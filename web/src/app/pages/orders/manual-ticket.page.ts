@@ -53,6 +53,18 @@ const RISK_MODES: SegmentOption<RiskMode>[] = [
 ];
 
 /** An optional positive price field: null when empty, NaN when not a price. */
+/** The whole amount a trader types to confirm a large order: "12345". */
+export function largeAmountText(notional: number): string {
+  return String(Math.round(notional));
+}
+
+/** Why an order is large, as one sentence: "It is 15% of the portfolio, above 10% of its value." */
+export function largeReasonText(reasons: readonly string[]): string {
+  if (!reasons.length) return 'It is much larger than usual.';
+  const text = reasons.join(', and ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
 function optionalPrice(raw: string): number | null {
   if (!raw.trim()) return null;
   const n = Number(raw);
@@ -939,8 +951,12 @@ export class ManualTicketPage implements OnInit {
       },
     });
     if (!ok) return;
-    const body = this.request();
-    if (!body) return;
+    // REQ-PORT-PRE-14: a large order needs its amount typed back.
+    const confirmAmount = await this.confirmLarge(checked);
+    if (confirmAmount === false) return;
+    const request = this.request();
+    if (!request) return;
+    const body = confirmAmount === null ? request : { ...request, confirm_amount: confirmAmount };
     this.busy.set(true);
     try {
       const result = await this.api.place(body);
@@ -967,6 +983,26 @@ export class ManualTicketPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /**
+   * The fat-finger check (REQ-PORT-PRE-14): an order above 10% of the
+   * portfolio or 5 times the trader's usual order asks a second time, with
+   * the amount typed back in the portfolio currency. Returns the amount to
+   * send, null when the order is not large, or false when the trader stops.
+   */
+  private async confirmLarge(r: ManualOrderResult): Promise<number | false | null> {
+    const large = r.large_order;
+    if (!large) return null;
+    const whole = largeAmountText(large.notional);
+    const ok = await this.confirm.confirm({
+      title: `This order is worth ${formatMoney(large.notional, { currency: large.currency })}`,
+      message: `${largeReasonText(large.reasons)} Type ${whole} to place it.`,
+      confirmLabel: 'Place this large order',
+      tone: 'danger',
+      typedConfirmation: whole,
+    });
+    return ok ? Math.round(large.notional) : false;
   }
 
   /** What placing does, plus a cut by the risk limits or a halt that lets it through. */
@@ -1006,6 +1042,12 @@ export class ManualTicketPage implements OnInit {
       return;
     }
     this.refusal.set(null);
+    if (err instanceof ApiError && err.code === 'large_order_unconfirmed') {
+      this.failure.set(
+        'Not placed. This order is larger than usual: review it again and type its amount.',
+      );
+      return;
+    }
     if (err instanceof ApiError && err.code === 'step_up_required') {
       this.failure.set('Not placed. A real-money order needs a fresh code from your app.');
       return;

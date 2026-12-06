@@ -189,6 +189,12 @@ describe('plainDetail', () => {
         '1 data update running over 180 minutes.',
       ],
       [
+        'stuck_ingest_runs',
+        false,
+        'no progress for > 180m: #3 (prices), #9 (filings)',
+        '2 data updates made no progress for over 180 minutes.',
+      ],
+      [
         'ingest_failures',
         false,
         'failed in last 24h: #4 (prices), #5 (metadata)',
@@ -244,7 +250,7 @@ describe('checkThreshold', () => {
 
   it('names the limit each check compares against', () => {
     expect(checkThreshold('stuck_ticks', t)).toBe('Stuck when running over 30 min');
-    expect(checkThreshold('stuck_ingest_runs', t)).toBe('Stuck when running over 120 min');
+    expect(checkThreshold('stuck_ingest_runs', t)).toBe('Stuck after 120 min with no progress');
     expect(checkThreshold('ingest_failures', t)).toBe('Failures in the last 24 h');
     expect(checkThreshold('freshness:AAPL.US', t)).toBe('Latest price at most 4 days old');
   });
@@ -313,6 +319,12 @@ describe('schedulerCheck (F6)', () => {
 
   it('passes when the server hosts it', () => {
     expect(schedulerCheck({ hosted: true, jobs: [tick] }, when, now).state).toBe('passed');
+  });
+
+  it('says not checked, never stopped, when the heartbeat could not be read', () => {
+    const c = schedulerCheck({ hosted: false, running: null, jobs: [tick] }, when, now);
+    expect(c.state).toBe('not_run');
+    expect(c.headline).toBeNull();
   });
 
   it('fails critically when no scheduler runs and a trading run waits', () => {

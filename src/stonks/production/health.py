@@ -6,7 +6,9 @@ Checks:
   calendar days old (no bars at all is unhealthy);
 - ``stuck_ticks``: no ``tick_runs`` row sits in ``running`` longer than
   ``stuck_tick_minutes`` (a crashed or hung tick);
-- ``stuck_ingest_runs``: same for ``ingest_runs`` with ``stuck_ingest_minutes``;
+- ``stuck_ingest_runs``: an ``ingest_runs`` row whose process still runs it
+  made no progress for ``stuck_ingest_minutes`` (rows of a dead process are
+  closed as interrupted instead, see :mod:`stonks.store.ingest_runs`);
 - ``ingest_failures``: no ingest run with status ``error`` started within
   ``ingest_failure_lookback_hours``;
 - ``price_check`` and ``price_gap``: the newest second-source price check
@@ -27,6 +29,7 @@ from stonks.config import HealthConfig
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.store.bars import prices_relation
+from stonks.store.ingest_runs import owner_gone
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -174,18 +177,34 @@ def _stuck_ticks(state: SqliteState, config: HealthConfig, now: datetime) -> Hea
 _AGE_MINUTES = "(epoch(CAST(? AS TIMESTAMPTZ)) - epoch(CAST(started_at AS TIMESTAMPTZ))) / 60.0"
 
 
+_HEARTBEAT_AGE_MINUTES = (
+    "(epoch(CAST(? AS TIMESTAMPTZ))"
+    " - epoch(CAST(COALESCE(heartbeat_at, started_at) AS TIMESTAMPTZ))) / 60.0"
+)
+
+
 def _stuck_ingest(lake: DuckDBLake, config: HealthConfig, now: datetime) -> HealthCheck:
-    df = lake.sql(
-        f"SELECT id, kind FROM ingest_runs WHERE status = 'running' AND {_AGE_MINUTES} > ? "
-        "ORDER BY id",
+    """A data update whose process still runs it but that made no progress
+    for ``stuck_ingest_minutes`` (a hang). A long update that keeps
+    finishing units is not stuck, and a row whose process is gone was
+    interrupted, not stuck: recovery closes it
+    (:mod:`stonks.store.ingest_runs`)."""
+    rows = lake.con.execute(
+        "SELECT id, kind, owner, started_at FROM ingest_runs"
+        f" WHERE status = 'running' AND {_HEARTBEAT_AGE_MINUTES} > ? ORDER BY id",
         [now.isoformat(), config.stuck_ingest_minutes],
-    )
-    if len(df):
-        runs = ", ".join(f"#{i} ({k})" for i, k in zip(df["id"], df["kind"], strict=True))
+    ).fetchall()
+    stuck = [
+        (run_id, kind)
+        for run_id, kind, owner, started_at in rows
+        if not owner_gone(lake.path, run_id, owner, started_at, now)
+    ]
+    if stuck:
+        runs = ", ".join(f"#{i} ({k})" for i, k in stuck)
         return HealthCheck(
             name="stuck_ingest_runs",
             ok=False,
-            detail=f"running > {config.stuck_ingest_minutes}m: {runs}",
+            detail=f"no progress for > {config.stuck_ingest_minutes}m: {runs}",
         )
     return HealthCheck(name="stuck_ingest_runs", ok=True, detail="none")
 
