@@ -110,7 +110,13 @@ describe('HomePage', () => {
   }
 
   const EMPTY_BREADTH = {
-    universe: 'every stock in the lake',
+    status: 'ready',
+    universe: 'US common stocks with recent prices',
+    age_seconds: 5,
+    refreshing: false,
+    error: null,
+    running_seconds: null,
+    expected_seconds: 3,
     breadth: {
       as_of: null,
       members: 0,
