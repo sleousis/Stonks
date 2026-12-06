@@ -329,13 +329,7 @@
               [columns]="fillColumns"
               [rowKey]="fillKey"
               [pageSize]="10"
-            >
-              <ng-template appCell="side" [appCellOf]="fills()" let-f>
-                @if (f.side) {
-                  <app-side-tag [side]="f.side" />
-                }
-              </ng-template>
-            </app-data-table>
+            />
           }
         </div>
       </section>

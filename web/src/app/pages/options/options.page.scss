@@ -265,9 +265,15 @@
     transform: translate(-50%, -50%);
   }
 
-  .phone-only,
-  .tablet-only {
-    display: none;
+  // The currency under the price headers, once.
+  .sub {
+    display: block;
+    color: var(--muted);
+    font-weight: var(--weight-regular);
+  }
+
+  thead th:has(.sub) {
+    height: 40px;
   }
 }
 
@@ -275,13 +281,8 @@
 // the mirrored chain fits without scrolling. One side shows every column.
 @include bp.below-desktop {
   .chain {
-    &[data-side='both'] .hide-tablet,
-    .desk-only {
+    &[data-side='both'] .hide-tablet {
       display: none;
-    }
-
-    .tablet-only {
-      display: table-cell;
     }
   }
 }
@@ -290,13 +291,15 @@
 @include bp.phone {
   .chain {
     &[data-side='both'] .hide-phone,
-    &:not([data-side='both']) .hide-tablet,
-    .tablet-only {
+    &:not([data-side='both']) .hide-tablet {
       display: none;
     }
 
-    .phone-only {
-      display: table-cell;
+    // One side: the chain scrolls in its box with the strike kept in view.
+    &:not([data-side='both']) .strike {
+      position: sticky;
+      left: 0;
+      z-index: 1;
     }
 
     font-size: var(--text-xs);
