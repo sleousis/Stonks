@@ -289,3 +289,61 @@ def test_export_partitions_copies_a_universe_up_to_an_end_date(store, tmp_path, 
     store.upsert(_bars("A.US", datetime(2023, 12, 28), 1, close0=-1.0))
     again = target.get("A.US", Interval.DAY_1, datetime(1900, 1, 1), datetime(2200, 1, 1))
     assert again["close"].iloc[0] == 100.0
+
+
+def _count_listings(monkeypatch, folder: Path) -> list[str]:
+    """Record every listing of ``folder`` (the interval directory)."""
+    import stonks.store.bars as bars
+
+    seen: list[str] = []
+    real_listdir, real_scandir = os.listdir, os.scandir
+
+    def listdir(path="."):
+        if Path(path) == folder:
+            seen.append("listdir")
+        return real_listdir(path)
+
+    def scandir(path="."):
+        if Path(path) == folder:
+            seen.append("scandir")
+        return real_scandir(path)
+
+    monkeypatch.setattr(bars.os, "listdir", listdir)
+    monkeypatch.setattr(bars.os, "scandir", scandir)
+    return seen
+
+
+def test_writes_do_not_list_the_interval_folder_each_time(store, monkeypatch):
+    # P49: the owner's interval=1d folder holds 327,000 series; listing it
+    # took minutes on a busy disk, once per series written
+    store.upsert(_bars("A.US", datetime(2024, 1, 1), 1))
+    seen = _count_listings(monkeypatch, store.root / "interval=1d")
+    for day in range(2, 6):
+        store.upsert(_bars("A.US", datetime(2024, 1, day), 1))  # an existing series
+    for name in ("B.US", "C.US", "D.US", "E.US"):
+        store.upsert(_bars(name, datetime(2024, 1, 1), 1))  # new series
+    assert len(seen) <= 1, seen
+    assert len(_all(store)) == 5
+    assert len(store.files()) == 5
+
+
+def test_case_clash_is_refused_after_many_writes(store):
+    for name in ("abc.US", "B.US", "C.US"):
+        store.upsert(_bars(name, datetime(2024, 1, 1), 1))
+    with pytest.raises(ValueError, match="case"):
+        store.upsert(_bars("ABC.US", datetime(2024, 1, 2), 1))
+    store.upsert(_bars("abc.US", datetime(2024, 1, 2), 1))  # the stored spelling is fine
+
+
+def test_case_clash_with_a_series_another_store_wrote(tmp_path, con):
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    if not (tmp_path / "PROBE").exists():
+        pytest.skip("a case-sensitive file system keeps both spellings")
+    first = ParquetBarStore(tmp_path / "bars", con)
+    first.ensure_layout()
+    first.upsert(_bars("X.US", datetime(2024, 1, 1), 1))
+    second = ParquetBarStore(tmp_path / "bars", con)
+    second.upsert(_bars("abc.US", datetime(2024, 1, 1), 1))
+    with pytest.raises(ValueError, match="case"):
+        first.upsert(_bars("ABC.US", datetime(2024, 1, 1), 1))

@@ -76,9 +76,11 @@ The CLI finds the app at `--server`, else `STONKS_API_URL`, `[scheduler].api_url
 | `POST /api/ingest/backfill/start` | starts it (`phases`, `exchanges`, `budget`, all optional) |
 | `POST /api/ingest/backfill/pause` | stops it once the batch in flight is stored |
 | `POST /api/ingest/backfill/resume` | starts it again with the same phases |
-| `GET /api/ingest/backfill/status` | what `status --json` prints, plus `state` (`off`, `idle`, `running`, `pausing`, `paused`, `finished`, `stopped`, `failed`), `running` and `paused` |
+| `GET /api/ingest/backfill/status` | what `status --json` prints, plus `state` (`off`, `idle`, `running`, `pausing`, `paused`, `finished`, `stopped`, `failed`), `running`, `paused`, and `summary_age_seconds` and `note` (below) |
 
 The MCP read tool `backfill_status` returns the same status.
+
+The status answers within about 2 seconds even when the state database is slow (P49). One background read at a time refreshes the per phase counts. When it takes longer, the status serves the counts from the last read that finished, with `summary_age_seconds`, and `note` says the status is being refreshed. The app starts serving before the backfill reads anything. Crash recovery runs on the backfill's own thread.
 
 ```mermaid
 flowchart LR
@@ -231,4 +233,4 @@ Lake migration 026 adds `exchange_details`, `exchange_holidays`, `treasury_rates
 
 The Treasury phase reads each past year once and the current year once a month, so its newest days arrive monthly. The IPO and split calendars, like the other calendars, stop at the day they reach.
 
-State migration 061 adds `backfill_units` (one row per unit with status, attempts, calls, rows, cursor and last error), `backfill_phases` (when each phase last listed its units) and `backfill_calls` (calls per UTC day and the vendor's own count). State migration 063 adds `in_flight_at` and `crashes` to `backfill_units` for the in-flight guard.
+State migration 061 adds `backfill_units` (one row per unit with status, attempts, calls, rows, cursor and last error), `backfill_phases` (when each phase last listed its units) and `backfill_calls` (calls per UTC day and the vendor's own count). State migration 063 adds `in_flight_at` and `crashes` to `backfill_units` for the in-flight guard. State migration 065 adds a covering index for the status counts and a partial index on the units in flight.

@@ -87,6 +87,16 @@ class ChatModel(ABC):
     ) -> AsyncIterator[ModelChunk]:
         """Text deltas as they arrive, then exactly one :class:`ModelTurn`."""
 
+    async def ping(self) -> None:
+        """Raise :class:`ModelError` when the model cannot answer now (the
+        health report's "assistant model offline", P49). A model with no
+        endpoint is always up."""
+        return
+
+
+#: Longest wait for the endpoint's model list in :meth:`ping`.
+PING_TIMEOUT_SECONDS = 5.0
+
 
 def to_openai_messages(messages: Sequence[ChatMessage]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
@@ -206,6 +216,27 @@ class OpenAICompatibleModel(ChatModel):
 
     def redact(self, text: str) -> str:
         return text.replace(self._api_key, "***") if self._api_key else text
+
+    async def ping(self) -> None:
+        """``GET {base_url}/models``, which Ollama, vLLM and llama.cpp
+        servers all serve, within ``PING_TIMEOUT_SECONDS``."""
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        timeout = min(PING_TIMEOUT_SECONDS, self._timeout)
+        try:
+            async with httpx2.AsyncClient(timeout=timeout, transport=self._transport) as http:
+                resp = await http.get(f"{self.base_url}/models", headers=headers)
+        except (httpx2.TransportError, httpx2.TimeoutException) as exc:
+            raise ModelError(
+                self.redact(
+                    f"model endpoint not reachable at {self.base_url} ({type(exc).__name__})"
+                )
+            ) from None
+        if resp.status_code >= 400:
+            raise ModelError(
+                self.redact(
+                    f"model endpoint answered HTTP {resp.status_code}: {resp.text[:_MAX_ERROR]}"
+                )
+            )
 
     async def stream(
         self,

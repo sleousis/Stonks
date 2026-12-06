@@ -212,6 +212,19 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 
+### Degraded, not failed (P49)
+
+Some parts of the app keep serving while they are slow or down. The report lists each one under `degraded_blocks` with a plain sentence, sets `degraded`, and stays 200 with `healthy` unchanged. A degraded block never opens a halt. The console's Health page shows them under "Slow or offline".
+
+| Block | Listed when | Setting (default) |
+|-------|-------------|-------------------|
+| `backfill_status` | The backfill status read runs past its wait or failed, so the counts shown are older. The sentence gives their age. | none |
+| `state_queries` | A state database query took longer than 1 s in the last N minutes. | `slow_query_window_minutes` (15) |
+| `assistant_model` | The assistant is on and its model endpoint does not answer `GET /models`. Pinged at most once a minute. | `[assistant]` |
+| `lab_job` | A running lab job has not started or changed its progress for N minutes. | `stalled_lab_job_minutes` (30) |
+
+Each check waits at most 2 s and then serves its last result. `GET /api/health` adds only the `degraded` flag, from the last results, so the probe never waits on a check.
+
 Freshness covers the tickers you pass, else `[production].universe`. A universe id there is resolved to its members on today's date, the same way the tick does. When nothing resolves (the universe was never refreshed), no freshness check runs, so it never opens the operational halt.
 
 The API serves `GET /api/health` (liveness, used by Docker and Caddy) and `GET /api/health/report` (the full report). The report only reads: it lists open halts but never opens or clears one, whatever tickers it is asked about. `POST /api/health/run` (admins, `operations.run`) runs the checks and syncs the operational halt, recorded under the caller. The `api` scheduler backend uses it.

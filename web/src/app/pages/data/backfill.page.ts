@@ -163,6 +163,15 @@ const LIVE_MS = 3_000;
         </section>
       }
 
+      @if (v.note; as n) {
+        <p class="muted note refreshing" role="status">
+          {{ n }}
+          @if (v.summary_age_seconds !== null && v.summary_age_seconds !== undefined) {
+            ({{ num(v.summary_age_seconds) }} s old)
+          }
+        </p>
+      }
+
       <section class="page-section section-flush phases" aria-labelledby="phases-title">
         <div class="section-head">
           <h2 id="phases-title">

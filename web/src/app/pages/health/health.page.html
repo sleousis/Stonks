@@ -63,6 +63,34 @@
   </section>
 }
 
+@if (degraded().length) {
+  <!-- Slow or offline blocks: the app still serves (P49). ---------------->
+  <section class="page-section degraded-section" aria-labelledby="degraded-title">
+    <div class="section-head">
+      <h2 id="degraded-title">
+        Slow or offline
+        <span class="count num">{{ degraded().length }}</span>
+      </h2>
+    </div>
+    <p class="muted section-note">
+      These parts still work, slower or with older figures. They do not stop trading.
+    </p>
+    <ul class="row-list degraded-list">
+      @for (d of degraded(); track d.key) {
+        <li>
+          <span class="row-main">
+            {{ d.title }}
+            <span class="row-meta">{{ d.message }}</span>
+          </span>
+          @if (d.link) {
+            <a class="text-link" [routerLink]="d.link">Open</a>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}
+
 <div class="section-stack">
   <div class="cols-facts">
     <!-- Checks ----------------------------------------------------------------->
