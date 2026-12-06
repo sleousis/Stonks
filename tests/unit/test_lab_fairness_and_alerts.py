@@ -45,6 +45,13 @@ def _job(state: SqliteState, owner: str | None, status: str, kind: str = "lab_ru
     return jid
 
 
+def _store(tmp_path) -> JobStore:
+    path = tmp_path / "state.sqlite"
+    with SqliteState(path) as s:
+        s.migrate()
+    return JobStore(path)
+
+
 @pytest.fixture
 def fairness(state: SqliteState) -> LabFairness:
     @contextmanager
@@ -102,7 +109,7 @@ def test_a_third_lab_job_waits_to_start(state, fairness):
 def test_the_runner_holds_a_job_back_until_the_gate_opens(tmp_path):
     """The start gate keeps a job queued and frees the worker; the job
     runs once the gate opens, and ``wait`` follows it through."""
-    store = JobStore(tmp_path / "state.sqlite")
+    store = _store(tmp_path)
     runner = JobRunner(store, max_workers=1, retry_delays=())
     runner.gate_retry_seconds = 0.05
     open_gate = threading.Event()
@@ -126,7 +133,7 @@ def test_the_runner_holds_a_job_back_until_the_gate_opens(tmp_path):
 
 
 def test_a_held_job_can_still_be_cancelled(tmp_path):
-    store = JobStore(tmp_path / "state.sqlite")
+    store = _store(tmp_path)
     runner = JobRunner(store, max_workers=1, retry_delays=())
     runner.gate_retry_seconds = 0.05
     runner.set_start_gate(lambda kind, owner: False)
@@ -166,10 +173,11 @@ def test_a_stalled_lab_job_alerts_its_owner_and_the_admins_once(state):
     alice = _user(state)
     jid = _job(state, alice, "running")
     old = (NOW - timedelta(minutes=45)).isoformat()
+    # The message first: changing it stamps progress_at (migration 066).
     state.execute(
-        "UPDATE jobs SET started_at = ?, progress_at = ?, progress_message = ? WHERE id = ?",
-        [old, old, "Tuning: trial 3 of 20", jid],
+        "UPDATE jobs SET progress_message = ? WHERE id = ?", ["Tuning: trial 3 of 20", jid]
     )
+    state.execute("UPDATE jobs SET started_at = ?, progress_at = ? WHERE id = ?", [old, old, jid])
     fresh = _job(state, alice, "running")
     state.execute("UPDATE jobs SET started_at = ? WHERE id = ?", [NOW.isoformat(), fresh])
     sent: list = []
@@ -198,10 +206,13 @@ def test_the_stall_alert_reaches_the_admins_once_through_the_router(state, tmp_p
     old = (NOW - timedelta(minutes=40)).isoformat()
     state.execute("UPDATE jobs SET started_at = ?, progress_at = ? WHERE id = ?", [old, old, jid])
     router = NotificationRouter(state, channels={})
-    for _ in range(2):
-        send_stall_alerts(_path_of(state), minutes=30, now=NOW, publish=router.publish)
-    rows = state.sql("SELECT * FROM notification_outbox WHERE dedupe_key = ?", [f"lab_stall:{jid}"])
-    assert len(rows) == 1
+    key = [f"lab_stall:{jid}"]
+    count = "SELECT COUNT(*) FROM notification_outbox WHERE dedupe_key = ?"
+    send_stall_alerts(_path_of(state), minutes=30, now=NOW, publish=router.publish)
+    first = state.sql(count, key)[0][0]
+    assert first >= 1  # each admin once
+    send_stall_alerts(_path_of(state), minutes=30, now=NOW, publish=router.publish)
+    assert state.sql(count, key)[0][0] == first
 
 
 # ---- REQ-STRAT-MON-4: the periodic review --------------------------------------------------

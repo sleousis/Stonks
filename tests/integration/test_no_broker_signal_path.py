@@ -737,6 +737,8 @@ def test_the_cli_walks_the_same_path(cli_home, spy, telegram):
         "1",
         "--hypothesis",
         "Holding a steadily rising stock earns its drift; the canned RISE.US path rises.",
+        "--premortem",
+        "A falling path loses the drift",
         "--json-out",
         str(lab_json),
     )

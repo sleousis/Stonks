@@ -514,6 +514,24 @@ cli = "stonks registry promote"
 mcp = "promote_strategy"
 
 [[capability]]
+id = "strategies.review"
+domain = "strategies"
+title = "Periodic review of an approved strategy every 90 days (Review due, Mark reviewed)"
+routes = ["POST /api/strategies/{strategy_id}/review"]
+console = "markStrategyReviewed"
+cli = { limited = "an admin review done on the strategy's page in the console" }
+mcp = { limited = "an admin review done on the strategy's page in the console" }
+
+[[capability]]
+id = "lab.lockbox"
+domain = "lab"
+title = "The lab lockbox: the last 12 months kept back, and who opened it, when and why"
+routes = ["GET /api/lab/lockbox"]
+console = { limited = "admins open it per run with open_lockbox_reason; the list is an audit read" }
+cli = { limited = "opened per run with stonks lab run --open-lockbox; the list is an audit read" }
+mcp = { limited = "an admin audit read, not an assistant task" }
+
+[[capability]]
 id = "strategies.demote"
 domain = "strategies"
 title = "Back to paper trading, stop"

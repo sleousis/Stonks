@@ -24,6 +24,9 @@ from stonks.lab.parallel import ParallelSettings
 MOMENTUM = "stonks.strategies.examples.momentum:Momentum"
 
 
+H1 = "Winners keep winning for months"
+
+
 def _request(**extra) -> LabRunRequest:
     base = {
         "strategy": StrategyRef(class_path=MOMENTUM),
@@ -77,7 +80,7 @@ def test_lab_run_records_ledger_and_hypothesis(services, settings):
 
 
 def test_registered_artifact_carries_lab_provenance(services, settings):
-    view = services.lab.run_lab(_request(register_strategy=True, hypothesis="h1"))
+    view = services.lab.run_lab(_request(register_strategy=True, hypothesis=H1))
     with services.context.state() as state:
         (row,) = state.sql(
             "SELECT artifact_path FROM strategies WHERE id = ?", [view.registered_strategy_id]
@@ -86,7 +89,7 @@ def test_registered_artifact_carries_lab_provenance(services, settings):
     artifact = Path(settings.registry.artifacts_dir) / row["artifact_path"]
     meta = json.loads((artifact / "meta.json").read_text())
     assert meta["lab_run_id"] == view.run_id
-    assert meta["hypothesis"] == "h1"
+    assert meta["hypothesis"] == H1
     assert meta["n_trials_total"] == view.n_trials_class
     assert meta["class_path"].endswith(":Momentum")  # registry keys survive
 
