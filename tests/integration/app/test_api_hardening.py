@@ -278,3 +278,10 @@ def test_tokens_made_without_an_expiry_get_one_on_upgrade(tmp_path):
         state.con.executescript(update)
         row = state.sql("SELECT expires_at FROM api_tokens WHERE id = 't1'")[0]
     assert row["expires_at"] == "2027-03-01T10:00:00+00:00"
+
+
+def test_the_ceiling_can_be_set_from_the_environment(monkeypatch, tmp_path):
+    from stonks.config import load_settings
+
+    monkeypatch.setenv("STONKS_API_RATE_CEILING_PER_MINUTE", "0")
+    assert load_settings().api.rate_ceiling_per_minute == 0

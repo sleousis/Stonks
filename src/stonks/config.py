@@ -517,7 +517,7 @@ class ApiConfig(BaseModel):
     # The one safety ceiling against runaway scripts: requests a minute per
     # credential (a session or a token), reads and writes. Over it: 429
     # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
-    # 0 turns the ceiling off.
+    # 0 turns the ceiling off. Env: STONKS_API_RATE_CEILING_PER_MINUTE.
     rate_ceiling_per_minute: int = Field(default=600, ge=0)
     # Request bodies over this answer 413 ``too_large`` (REQ-API-OPS-3).
     max_body_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
@@ -897,6 +897,10 @@ def _overlay_env(data: dict) -> None:
         data.setdefault("api", {})["trusted_proxies"] = [
             p.strip() for p in proxies.split(",") if p.strip()
         ]
+
+    ceiling = os.environ.get("STONKS_API_RATE_CEILING_PER_MINUTE")
+    if ceiling is not None and ceiling.strip():
+        data.setdefault("api", {})["rate_ceiling_per_minute"] = ceiling.strip()
 
     api_host = os.environ.get("STONKS_API_HOST")
     if api_host is not None and api_host.strip():
