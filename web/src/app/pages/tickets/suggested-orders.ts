@@ -108,7 +108,9 @@ export function draftSourceLine(source: OrderDraftView['source']): string {
               />
               <span class="muted">
                 {{ ago(d.created_at) }}.
-                @if (d.status === 'pending') {
+                @if (d.status === 'pending' && d.held_by_halt) {
+                  Held while trading is stopped. It comes back when you resume.
+                } @else if (d.status === 'pending') {
                   Expires {{ when(d.expires_at) }}.
                 } @else if (d.decision_note) {
                   {{ d.decision_note }}
@@ -134,7 +136,7 @@ export function draftSourceLine(source: OrderDraftView['source']): string {
                 <button
                   type="button"
                   class="btn"
-                  [disabled]="busy() === d.id || !canApprove()"
+                  [disabled]="busy() === d.id || !canApprove() || !!d.held_by_halt"
                   (click)="approve(d)"
                 >
                   Approve<span class="visually-hidden">

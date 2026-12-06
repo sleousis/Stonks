@@ -139,7 +139,9 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 |---|---|
 | Trading stopped (red rail) | A halt covers the portfolio picked in the rail: that portfolio, all its owner's portfolios, or every portfolio. |
 | 1 other portfolio stopped, 2 other portfolios stopped | A neutral chip for halts on portfolios other than the picked one. The rail stays calm. |
-| N orders waiting for your approval are cancelled and do not come back on resume. | What Stop trading does to suggested orders in its scope. |
+| N orders waiting for your approval are held and come back when you resume. | What Stop trading does to suggested orders in its scope. They cannot be approved and do not expire while trading is stopped. |
+| Held while trading is stopped. It comes back when you resume. | The line on a suggested order Stop trading holds. Approve is off until trading resumes. |
+| Trading stopped in Telegram, from the command line, with an API token, by the assistant, by Stonks | The red rail's title when Stop trading was turned on outside the console. The console itself adds nothing. |
 | Resume trading (paper) | Ends a Stop trading that covers paper only. A reason is enough: no typed words, no fresh code. |
 | Resume trading (LIVE) | Ends a Stop trading over real money. The reason, the typed words RESUME TRADING and a fresh code. |
 | Clear the halt (LIVE) | Ends a breaker, drift or runaway halt over real money. The reason and a fresh code. |

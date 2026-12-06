@@ -11,6 +11,26 @@ const KIND_TEXT: Record<HaltView['kind'], string> = {
   intraday_loss: 'intraday loss halt',
 };
 
+type HaltSource = NonNullable<HaltView['source']>;
+
+/** Where a halt was turned on, after "Trading stopped" (REQ-UX-XAREA-3). */
+const SOURCE_TEXT: Record<HaltSource, string | null> = {
+  console: null,
+  telegram: 'in Telegram',
+  cli: 'from the command line',
+  api: 'with an API token',
+  assistant: 'by the assistant',
+  system: 'by Stonks',
+};
+
+/**
+ * "in Telegram", "from the command line", ... for a halt turned on outside
+ * the console, or null (the console itself, or not known).
+ */
+export function haltSourceText(source: HaltView['source']): string | null {
+  return source ? (SOURCE_TEXT[source] ?? null) : null;
+}
+
 export type HaltScope = Pick<HaltView, 'scope' | 'portfolio_id' | 'user_id'>;
 
 /**
@@ -58,9 +78,12 @@ export function haltSummary(
     ? 'No new orders go out'
     : 'New buys are stopped, sells still go out';
   if (kills.length) {
+    // One place turned every shown kill on: say where ("Trading stopped in Telegram.").
+    const sources = [...new Set(kills.map((h) => haltSourceText(h.source)))];
+    const where = sources.length === 1 && sources[0] ? ` ${sources[0]}` : '';
     return {
       tone: 'kill',
-      title: 'Trading stopped.',
+      title: `Trading stopped${where}.`,
       text: `${scopes}. ${what} until someone resumes trading.`,
     };
   }

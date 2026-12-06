@@ -252,6 +252,17 @@ describe('SuggestedOrders', () => {
     expect(fixture.componentInstance.changes).toBe(1);
   });
 
+  it('holds an order while trading is stopped: no approve, and it says it comes back (REQ-UX-SAFE-4)', async () => {
+    setup();
+    const el = await render([draft({ held_by_halt: 7 })]);
+    expect(el.textContent).toContain(
+      'Held while trading is stopped. It comes back when you resume.',
+    );
+    expect(el.textContent).not.toContain('Expires');
+    expect(button(el, 'Approve').disabled).toBe(true);
+    expect(button(el, 'Reject').disabled).toBe(false);
+  });
+
   it('shows no buttons on a decided order', async () => {
     setup();
     const el = await render([draft({ status: 'expired' })]);

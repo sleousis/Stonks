@@ -1,9 +1,10 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { DestroyRef } from '@angular/core';
+import { DestroyRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
+import { type ConsoleTopic, ConsoleEventsService } from '../live/console-events.service';
 import { ToastService } from '../notify/toast.service';
 import { TICKET_POLL_MS, TicketCountService } from './ticket-count.service';
 
@@ -21,17 +22,37 @@ function setVisibility(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
+/** The console event stream, driven by the test. */
+function fakeEvents() {
+  const listeners = new Map<ConsoleTopic, Set<() => void>>();
+  return {
+    connected: signal(false),
+    start: vi.fn(),
+    on(topic: ConsoleTopic, fn: () => void) {
+      if (!listeners.has(topic)) listeners.set(topic, new Set());
+      listeners.get(topic)!.add(fn);
+      return () => listeners.get(topic)!.delete(fn);
+    },
+    emit(topic: ConsoleTopic) {
+      listeners.get(topic)?.forEach((fn) => fn());
+    },
+  };
+}
+
 const drafts = (total: number) => ({ items: [], total, limit: 1, offset: 0 });
 
 describe('TicketCountService', () => {
   let http: HttpTestingController;
   let count: TicketCountService;
+  let events: ReturnType<typeof fakeEvents>;
 
   function setup(pollMs: number) {
+    events = fakeEvents();
     TestBed.configureTestingModule({
       providers: [
         ...provideApi(),
         provideHttpClientTesting(),
+        { provide: ConsoleEventsService, useValue: events },
         { provide: TICKET_POLL_MS, useValue: pollMs },
       ],
     });
@@ -70,6 +91,35 @@ describe('TicketCountService', () => {
     expect(count.waiting()).toBe(3);
     destroy();
     flushAll(3);
+  });
+
+  it('reads again when tickets or suggested orders moved elsewhere (REQ-UX-XAREA-3)', async () => {
+    setup(0);
+    const { ref, destroy } = fakeDestroyRef();
+    count.watch(ref);
+    expect(events.start).toHaveBeenCalled();
+    await answer(2);
+    events.emit('tickets');
+    await answer(1);
+    expect(count.waiting()).toBe(1);
+    events.emit('drafts');
+    await answer(1, 2);
+    expect(count.waiting()).toBe(3);
+    destroy();
+    events.emit('tickets');
+    await tick(5);
+    expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
+  });
+
+  it('rests the poll while the event stream is up', async () => {
+    setup(5);
+    const { ref, destroy } = fakeDestroyRef();
+    count.watch(ref);
+    await answer(2);
+    events.connected.set(true);
+    await tick(30);
+    expect(http.match((r) => r.url === SUMMARY)).toEqual([]);
+    destroy();
   });
 
   it('counts suggested orders with the tickets, one inbox (F9)', async () => {

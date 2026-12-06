@@ -564,8 +564,19 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   portfolio, or a follow on Paper, Approve each trade or Automatic. Admins
   always see it. A trader who only follows on Alerts only does not. Once
   shown it stays on that device.
-  `HaltStateService` (`core/halts/`) reads active halts every minute and
-  right after any halt action.
+  `HaltStateService` (`core/halts/`) reads active halts again when the
+  console event stream says halts moved, right after any halt action, and
+  every 30 s while that stream is down. A Stop trading turned on outside
+  the console names where: "Trading stopped in Telegram".
+- **One live connection per browser.** `ConsoleEventsService`
+  (`core/live/`) reads `GET /api/console/events`, which names a topic
+  (`halts`, `tickets`, `drafts`) each time one moves, whoever moved it
+  (another tab, Telegram, the CLI, a breaker). A browser opens at most 6
+  connections per host, so one tab holds the stream (a Web Lock picks it)
+  and passes each change to the other tabs over a `BroadcastChannel`. When
+  that tab closes, the next one takes over. The stream ends every minute
+  and the console opens a new one, comparing versions so nothing moved in
+  between is missed. The halt state and the Approvals badge listen to it.
 - **One Stop trading pattern (M7).** The kill switch is called "Stop
   trading" everywhere. The strip's button, the command palette and the
   Halts page's "Stop trading…" button all open the one `<app-kill-sheet>`
@@ -573,7 +584,8 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   fills in a reason you can edit, and is itself the ticket (scope, what
   stops, what still goes out, reason, PAPER or LIVE stamp). It says that
   approved tickets not yet sent are held and orders still working at the
-  broker are cancelled. Halts has no form of its own.
+  broker are cancelled, and how many suggested orders it holds until
+  resume. Halts has no form of its own.
 - Server-paged tables pass the API page's offset: `[total]="p.total"
   [offset]="p.offset"`. The table is re-created after each load, and the
   offset keeps the pager on the right page.

@@ -1,5 +1,11 @@
 import type { HaltView } from '../../api/models';
-import { haltCovers, haltScopeText, haltSummary, otherHaltsText } from './halt-view';
+import {
+  haltCovers,
+  haltScopeText,
+  haltSourceText,
+  haltSummary,
+  otherHaltsText,
+} from './halt-view';
 
 function halt(over: Partial<HaltView>): HaltView {
   return {
@@ -26,6 +32,20 @@ describe('haltSummary', () => {
       title: 'Trading stopped.',
       text: 'Every portfolio. New buys are stopped, sells still go out until someone resumes trading.',
     });
+  });
+
+  it('names where Stop trading was turned on outside the console (REQ-UX-XAREA-3)', () => {
+    expect(haltSummary([halt({ source: 'telegram' })])!.title).toBe('Trading stopped in Telegram.');
+    expect(haltSummary([halt({ source: 'cli' })])!.title).toBe(
+      'Trading stopped from the command line.',
+    );
+    expect(haltSummary([halt({ source: 'console' })])!.title).toBe('Trading stopped.');
+    // Two places: no single source to name.
+    expect(haltSummary([halt({ source: 'telegram' }), halt({ id: 2, source: 'cli' })])!.title).toBe(
+      'Trading stopped.',
+    );
+    expect(haltSourceText(null)).toBeNull();
+    expect(haltSourceText('system')).toBe('by Stonks');
   });
 
   it('describes a tripped circuit breaker', () => {

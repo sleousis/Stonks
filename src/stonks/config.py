@@ -500,6 +500,10 @@ class ApiConfig(BaseModel):
     max_concurrent_jobs: int = Field(default=2, ge=1)
     # A job event stream closes (event ``end``, reason ``timeout``) after this.
     sse_max_stream_seconds: float = Field(default=3600.0, gt=0)
+    # The console event stream (GET /api/console/events) ends after this and
+    # the console opens a new one at once. Short, so a restart never waits
+    # long on an open console's stream (uvicorn lets responses finish).
+    console_stream_seconds: float = Field(default=60.0, gt=0, le=3600)
     # Lifetime of a job-scoped ``?token=`` for event streams (EventSource
     # can't send the bearer header); see POST /api/jobs/{id}/stream-token.
     stream_token_ttl_seconds: int = Field(default=300, ge=10, le=3600)

@@ -270,7 +270,7 @@ These rules appeared in two or more area files. This file now owns them; areas k
 | REQ-QUAL-LIFT-2 | Every human change to status, risk, orders, settings, data or backups writes an `audit_log` row with actor and reason. | must | partial: data ING-15, ops BAK-20, books X-8, strat AUD-1, adv XC-2. | P41 |
 | REQ-QUAL-LIFT-3 | No JSON answer holds NaN or Infinity; non-finite numbers become null. | must | new: api CORE-15. | ASVS V1 |
 | REQ-QUAL-LIFT-4 | Writes during the DuckDB single-writer lock wait for the writer lane or answer 503 with Retry-After, never a lock error. | must | partial: api WRITE-10, books FAIL-1. | CLAUDE.md DuckDB limits |
-| REQ-QUAL-LIFT-5 | Every action that changes another person's view (halt, approval, follow) shows in their open console within 30 s. | should | new: ux SHELL-13. | OWNER-BAR |
+| REQ-QUAL-LIFT-5 | Every action that changes another person's view (halt, approval, follow) shows in their open console within 30 s. | should | partial | Halts, tickets and suggested orders: pushed over `GET /api/console/events` and polled every 30 s while it is down (REQ-UX-SHELL-15). Follows are not pushed yet
 | REQ-QUAL-LIFT-6 | Every page meets the phone rules: one column at 360 to 430 px, collapsing nav under 768 px, 44 px targets, no hover-only action. | must | partial: see A11Y-5, A11Y-10. | PRODUCT.md |
 | REQ-QUAL-LIFT-7 | Items cite "OWNER-BAR" or P-numbers that exist; P49 is not cited until it is added. | must | partial: fixed in data, strat, adv, ops, api. | docs/principles.md |
 

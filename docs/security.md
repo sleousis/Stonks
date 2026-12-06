@@ -108,6 +108,8 @@ A token's MCP tool groups (`toolsets`) are not a boundary. They only pick which 
 
 A browser `EventSource` cannot send a header. So it asks `POST /api/jobs/{id}/stream-token` for a short token and puts it in the URL. The token opens that one job's stream for a few minutes. It names the user who asked for it and stops working if that user is disabled. The API logs the path only, and Caddy's access log replaces the `token` query value with `REDACTED`.
 
+The console event stream (`GET /api/console/events`) needs no URL token: the console reads it with `fetch`, which sends the session cookie or the API token as a header. An event names a topic only (`halts`, `tickets`, `drafts`), never a row. The console then reads that topic through the normal API, with the person's own permissions.
+
 ## The old shared token
 
 `STONKS_API_TOKEN` still works. It acts as the bootstrap admin (`usr_owner`) and logs a warning. It cannot do step-up actions. Move scripts to personal tokens. The shared token goes away one release after the sign-in screen ships.
