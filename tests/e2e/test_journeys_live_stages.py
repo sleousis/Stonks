@@ -1,6 +1,6 @@
 """Live stage journeys (roadmap 19.9): a trader with a broker portfolio
 whose strategy finished its paper days reads the stage card, moves up to
-broker paper after the typed stage name, asks for an order preview (the
+the read-only broker stage after the typed stage name, asks for an order preview (the
 portfolio has no live book yet, so it is told so and nothing is sent), then
 moves back down with a reason. Runs on desktop and on a 375px phone.
 
@@ -59,19 +59,20 @@ def test_a_trader_moves_a_portfolio_up_and_down_the_stages(browse, stack, viewpo
     v.go(f"/profile/live/{pid}")
     card = page.locator("app-live-stage-card")
     expect(card.locator(".step[aria-current='step']")).to_contain_text("Simulated")
-    expect(card).to_contain_text("To move up to Broker paper")
+    expect(card).to_contain_text("To move up to Broker read-only")
     expect(card.locator(".checks")).to_contain_text("Paper days done")
     expect(card).to_contain_text("never moves the stage or the amount")
     v.check_page("live stage card")
 
     card.get_by_label("Why now").fill("the paper days are done")
-    card.get_by_role("button", name="Move up to Broker paper").click()
+    card.get_by_role("button", name="Move up to Broker read-only").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("Stage change")
-    dialog.locator("#confirm-typed").fill("Broker paper")
-    dialog.get_by_role("button", name="Move to Broker paper").click()
-    expect(card.locator(".step[aria-current='step']")).to_contain_text("Broker paper")
-    expect(card).to_contain_text("To move up to Real money, small")
+    dialog.locator("#confirm-typed").fill("Broker read-only")
+    dialog.get_by_role("button", name="Move to Broker read-only").click()
+    expect(card.locator(".step[aria-current='step']")).to_contain_text("Broker read-only")
+    # REQ-EXEC-STAGE-14: the read-only stage has its own gate to broker paper
+    expect(card).to_contain_text("To move up to Broker paper")
     expect(card.get_by_text("Stage changes (1)")).to_be_visible()
 
     preview = page.locator("app-live-preview-panel")
