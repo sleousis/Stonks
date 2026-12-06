@@ -62,6 +62,71 @@ export function draftSourceLine(source: OrderDraftView['source']): string {
 }
 
 /**
+ * Where an assistant suggestion came from (CHAT-GENUI-11, R2.2): the quoted
+ * message and its time, the chat message to open, and whether the chat was
+ * deleted. Optional fields on the draft view; older drafts have none.
+ */
+export interface DraftOrigin {
+  quote: string | null;
+  at: string | null;
+  messageId: number | null;
+  deleted: boolean;
+}
+
+export function draftOrigin(d: OrderDraftView): DraftOrigin {
+  const x = d as OrderDraftView & {
+    user_quote?: string | null;
+    user_message_at?: string | null;
+    message_id?: number | null;
+    conversation_deleted?: boolean | null;
+  };
+  return {
+    quote: x.user_quote?.trim() || null,
+    at: x.user_message_at ?? null,
+    messageId: x.message_id ?? null,
+    deleted: !!x.conversation_deleted || (d.source === 'assistant' && !d.conversation_id),
+  };
+}
+
+/** "14:02" in the person's zone. */
+function hhmm(iso: string, timeZone = 'Europe/Berlin'): string {
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(
+    Date.parse(iso),
+  );
+}
+
+/** C-ORD-18 when the quote is known, else the plain source line. */
+export function assistantSourceLine(d: OrderDraftView, timeZone?: string): string {
+  const o = draftOrigin(d);
+  if (d.source !== 'assistant' || !o.quote) return draftSourceLine(d.source);
+  const quote = o.quote.length > 140 ? `${o.quote.slice(0, 139)}…` : o.quote;
+  const at = o.at ?? d.created_at;
+  return `Suggested by the assistant from your message at ${hhmm(at, timeZone)}: "${quote}"`;
+}
+
+/**
+ * The refusals special to a suggestion: the price moved since it was
+ * suggested (C-ORD-13) or a corporate action voided it (C-ORD-14). Null for
+ * anything else.
+ */
+export function draftRefusalText(err: unknown): { text: string; recheck: boolean } | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.code === 'price_moved') {
+    const pct = Number(err.problem['moved_pct']);
+    const n = Number.isFinite(pct) ? Math.abs(pct).toFixed(1) : null;
+    return {
+      text: n ? `The price moved ${n}% since this was suggested.` : 'The price moved since this was suggested.',
+      recheck: true,
+    };
+  }
+  if (err.code === 'draft_voided') {
+    const why = typeof err.problem['voided_reason'] === 'string' ? err.problem['voided_reason'] : 'a corporate action';
+    return { text: `Voided: ${why} since this was suggested.`, recheck: false };
+  }
+  return null;
+}
+
+/**
  * Suggested orders (F9): orders the assistant or an agent tool proposed,
  * shown in the one Approvals inbox next to the strategy tickets. Nothing
  * trades until the person approves one here: approving asks for a fresh
@@ -88,6 +153,19 @@ export function draftSourceLine(source: OrderDraftView['source']): string {
               <app-mode-stamp [live]="isLive(d)" />
             </p>
             <p class="source">{{ sourceOf(d) }}</p>
+            @if (d.source === 'assistant') {
+              @if (originOf(d); as o) {
+                @if (o.deleted) {
+                  <p class="chat-link muted">Conversation deleted</p>
+                } @else {
+                  <a
+                    class="chat-link"
+                    [routerLink]="['/assistant', d.conversation_id]"
+                    [queryParams]="o.messageId ? { m: o.messageId } : {}"
+                  >Open the chat<span class="visually-hidden"> this order came from</span></a>
+                }
+              }
+            }
             <dl class="ticket-lines">
               @for (line of lines(d); track line.label) {
                 <div>
@@ -116,7 +194,12 @@ export function draftSourceLine(source: OrderDraftView['source']): string {
               </span>
             </p>
             @if (problems()[d.id]; as p) {
-              <p class="failure callout" data-tone="loss" role="alert">{{ p }}</p>
+              <p class="failure callout" data-tone="loss" role="alert">
+                {{ p }}
+                @if (recheck()[d.id]) {
+                  <button type="button" class="btn btn-compact" (click)="recheckPrice(d)">Re-check price</button>
+                }
+              </p>
             }
             @if (d.client_id) {
               <a class="btn btn-ghost" [routerLink]="['/orders', d.client_id]">Open the order</a>
@@ -193,6 +276,13 @@ export function draftSourceLine(source: OrderDraftView['source']): string {
     .source {
       color: var(--ink-2);
       font-size: var(--text-sm);
+      overflow-wrap: anywhere;
+    }
+    .chat-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--touch-min);
+      font-size: var(--text-sm);
     }
     .why {
       font-size: var(--text-sm);
@@ -260,7 +350,16 @@ export class SuggestedOrders {
   protected readonly ago = (v: string) => capitalise(formatAgo(v));
   protected readonly when = (v: string) => formatDateTime(v);
   protected readonly statusOf = (d: OrderDraftView) => draftStatus(d.status);
-  protected readonly sourceOf = (d: OrderDraftView) => draftSourceLine(d.source);
+  protected readonly sourceOf = (d: OrderDraftView) => assistantSourceLine(d);
+  protected readonly originOf = (d: OrderDraftView) => draftOrigin(d);
+  /** Drafts refused because the price moved: they offer Re-check price (C-ORD-13). */
+  protected readonly recheck = signal<Record<string, boolean>>({});
+
+  protected recheckPrice(d: OrderDraftView): void {
+    this.setProblem(d.id, null);
+    this.recheck.update((all) => ({ ...all, [d.id]: false }));
+    this.changed.emit();
+  }
 
   /** Real money: the order's portfolio trades at a real broker. Brass is for this only. */
   protected isLive(d: OrderDraftView): boolean {
@@ -337,8 +436,12 @@ export class SuggestedOrders {
           : `Placed the order for ${formatNumber(order.quantity)} ${order.ticker}.`,
       );
     } catch (err) {
+      const special = draftRefusalText(err);
       const refused = refusalOf(err);
-      if (refused) {
+      if (special) {
+        this.setProblem(d.id, special.text);
+        this.recheck.update((all) => ({ ...all, [d.id]: special.recheck }));
+      } else if (refused) {
         this.setProblem(d.id, `Not placed: ${refused.message}`);
       } else if (!(err instanceof ApiError && err.code === 'step_up_required')) {
         this.setProblem(d.id, errorMessage(err));

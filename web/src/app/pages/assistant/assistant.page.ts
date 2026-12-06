@@ -519,7 +519,7 @@ export class AssistantPage {
   /** Copy the last answer as plain text and say so (CHAT-KEY-1). */
   private async copyLast(): Promise<void> {
     const el = this.host.nativeElement as HTMLElement;
-    const answers = el.querySelectorAll<HTMLElement>('[data-message-role="assistant"]');
+    const answers = el.querySelectorAll<HTMLElement>('.msg[data-role="assistant"], [data-message-role="assistant"]');
     const last = answers[answers.length - 1];
     if (!last) return;
     try {
