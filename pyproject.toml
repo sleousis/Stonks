@@ -82,6 +82,9 @@ testpaths = ["tests"]
 # --allow-hosts: sockets may only connect to loopback (TT-05, pytest-socket).
 # Tests marked live get the network back (tests/conftest.py).
 addopts = "-ra --strict-markers --allow-hosts=127.0.0.1,::1,localhost"
+# A test stuck for 10 minutes dumps every thread's stack, so a CI hang names
+# its test instead of only hitting the job time limit.
+faulthandler_timeout = 600
 markers = [
     "live: tests that hit real external APIs (gated by STONKS_RUN_LIVE_TESTS=1)",
     "e2e: browser journeys over a seeded stack (opt in with -m e2e; see docs/testing.md)",

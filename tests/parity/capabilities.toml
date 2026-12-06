@@ -1200,7 +1200,7 @@ mcp = { limited = "admin operations that restart the app; never from the assista
 id = "ops.deploy_banner"
 domain = "ops"
 title = "The 'Stonks is updating' banner while an update restarts the app"
-routes = ["GET /api/deploy/banner"]
+routes = ["GET /api/deploys/banner"]
 console = { limited = "read by the console shell" }
 cli = { limited = "a console notice only" }
 mcp = { limited = "a console notice only" }
