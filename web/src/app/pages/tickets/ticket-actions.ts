@@ -1,8 +1,62 @@
 import { Injectable, inject } from '@angular/core';
 
+import type { PortfolioRef } from '../../api/portfolios.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { StepUpService } from '../../core/auth/step-up.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
+import { formatDateTime, formatMoney } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
+
+/** The tickets of one portfolio and one trading run, approved together. */
+export interface TicketRun {
+  key: string;
+  portfolioId: string;
+  portfolioName: string;
+  asOf: string;
+  expiresAt: string;
+  /** Real money. A portfolio the list does not know counts as live, the safe way round. */
+  live: boolean;
+  /** The portfolio's stage, for the stamp's words (BROKER PAPER). */
+  stage: string | null;
+  /** The portfolio's currency, when the list knows it. */
+  currency: string | undefined;
+  tickets: TicketView[];
+  notional: number;
+}
+
+/**
+ * Waiting tickets as runs, one per portfolio and decision day, in the order
+ * the tickets came. Approvals and Today's Waiting for you both group with this.
+ */
+export function ticketRuns(
+  tickets: readonly TicketView[],
+  books: readonly PortfolioRef[],
+): TicketRun[] {
+  const byKey = new Map<string, TicketRun>();
+  for (const t of tickets) {
+    const key = `${t.portfolio_id}-${t.as_of}`;
+    let run = byKey.get(key);
+    if (!run) {
+      const book = books.find((b) => b.id === t.portfolio_id);
+      run = {
+        key,
+        portfolioId: t.portfolio_id,
+        portfolioName: t.portfolio_name,
+        asOf: t.as_of,
+        expiresAt: t.expires_at,
+        live: book ? book.trading === 'live' : true,
+        stage: book?.live_stage ?? null,
+        currency: book?.base_currency,
+        tickets: [],
+        notional: 0,
+      };
+      byKey.set(key, run);
+    }
+    run.tickets.push(t);
+    run.notional += t.notional ?? 0;
+  }
+  return [...byKey.values()];
+}
 
 /** "Buy AAPL.US", or "3 orders in Main" for a whole run. */
 export function ticketsWhat(tickets: readonly TicketView[], portfolioName: string): string {
@@ -24,6 +78,38 @@ export class TicketActions {
   private readonly api = inject(TicketsService);
   private readonly stepUp = inject(StepUpService);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
+
+  /**
+   * Approve a whole run (roadmap 19.8): the run ticket first, with PAPER or
+   * LIVE, the order count, the amount and the send-by time, then one code
+   * and one call. Gives 'declined' when the ticket or the code prompt was
+   * closed, so nothing was sent.
+   */
+  async approveRun(run: TicketRun): Promise<TicketView[] | 'declined' | null> {
+    const n = run.tickets.length;
+    const ok = await this.confirm.confirm({
+      title: `Approve ${n} orders in ${run.portfolioName}?`,
+      message:
+        'Each order goes to your broker in the window before the next open. ' +
+        'You can still stop trading from any page until then.',
+      confirmLabel: `Approve ${n}`,
+      cancelLabel: 'Not now',
+      ticket: {
+        kind: 'Approve a trading run',
+        orders: true,
+        live: run.live,
+        lines: [
+          { label: 'Portfolio', value: run.portfolioName },
+          { label: 'Orders', value: String(n) },
+          { label: 'About', value: formatMoney(run.notional, { currency: run.currency }) },
+          { label: 'Send by', value: formatDateTime(run.expiresAt) },
+        ],
+      },
+    });
+    if (!ok) return 'declined';
+    return this.approve(run.tickets, run.portfolioName);
+  }
 
   async approve(
     tickets: readonly TicketView[],

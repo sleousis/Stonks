@@ -87,6 +87,18 @@ describe('ConfirmDialog', () => {
     await expect(answer).resolves.toBe(true);
   });
 
+  it('gives a live run of orders the brass confirm too', async () => {
+    const { fixture, confirm, button } = await setup();
+    void confirm.confirm({
+      title: 'Approve 2 orders in Real?',
+      message: 'm',
+      confirmLabel: 'Approve 2',
+      ticket: { kind: 'Approve a trading run', orders: true, live: true, lines: [] },
+    });
+    await fixture.whenStable();
+    expect(button('Approve 2').classList).toContain('btn-live');
+  });
+
   it('wraps a free text line instead of keeping it on one line', async () => {
     const { fixture, confirm, el } = await setup();
     const reason = 'The paper soak ran clean for a month and the costs matched the test book.';

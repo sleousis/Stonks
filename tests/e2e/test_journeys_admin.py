@@ -79,7 +79,7 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     admin = sign_in(browse, stack.admin)
     allow_step_up(admin)
     page = admin.go("/admin/users")
-    expect(page.get_by_role("heading", level=1)).to_have_text("Users")
+    expect(page.get_by_role("heading", level=1)).to_have_text("People")
     admin.check_page("users")
 
     # Add a person: the form checks every field before it sends anything.
@@ -96,7 +96,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     password = f"first password for {viewport}"
     form.get_by_label("Name").fill(name)
     form.get_by_label("Email").fill(email)
-    form.get_by_label("Role").select_option("trader")
+    # One line per role, Trader picked first (ux-ease, flow 8).
+    expect(form.get_by_role("radio", name=re.compile(r"^Trader"))).to_be_checked()
     form.get_by_label("First password").fill(password)
     form.get_by_role("button", name="Add person").click()
     row = _row(admin, email)

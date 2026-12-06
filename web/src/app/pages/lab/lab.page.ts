@@ -3,6 +3,8 @@ import {
   Component,
   DestroyRef,
   type ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -42,8 +44,10 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { BacktestFormView } from './backtest-form';
 import { BacktestResultView } from '../../shared/lab-results/backtest-result';
 import { LabRunFormView } from './lab-run-form';
-import { SimpleTestFormView } from './simple-test-form';
-import { LabRunResultView, heldUp } from '../../shared/lab-results/lab-run-result';
+import { SimpleTestFormView, timeEstimate } from './simple-test-form';
+import { readAdvancedOpen, rememberLabInputs, writeAdvancedOpen } from './lab-memory';
+import { LabRunResultView, heldUp, verdictSentence } from '../../shared/lab-results/lab-run-result';
+import { robustnessWords } from '../../shared/lab-results/robustness';
 import { SignalIcResult } from '../../shared/lab-results/signal-ic-result';
 import { testLabel } from '../../shared/lab-results/survival-tests';
 import { type LabRunForm, SUITES, formFromRequest, strategyTitle } from './lab-requests';
@@ -205,14 +209,13 @@ export class LabPage {
     this.suiteParam() || this.universe() ? 'lab_run' : 'backtest',
   );
   /**
-   * Simple (pick, run, read a plain verdict) or Advanced (every setting).
-   * A saved strategy opens Simple with it picked, a suite from a link opens
-   * Advanced, otherwise the viewer's last choice, simple at first.
+   * The Advanced disclosure under Test it (every other setting, ux-ease
+   * flow 4): open for a suite from a link, else as the person left it in
+   * this browser, closed at first.
    */
-  protected readonly view = linkedSignal<LabView>(() => {
-    if (this.strategy()) return 'simple';
-    return this.suiteParam() ? 'advanced' : readView();
-  });
+  protected readonly advancedOpen = linkedSignal<boolean>(
+    () => !!this.suiteParam() || readAdvancedOpen(),
+  );
   /** Fields the lab-run form starts from: the query's suite and universe, or a re-run. */
   protected readonly prefill = linkedSignal<Partial<LabRunForm> | null>(() => {
     const suite = this.suiteParam();
@@ -291,14 +294,6 @@ export class LabPage {
   protected readonly costModelList = computed(() =>
     this.costModels.hasValue() ? this.costModels.value() : [],
   );
-  /** How many tests the Standard suite runs, from the server's presets. */
-  private readonly presets = resource({ loader: () => this.lab.survivalPresets() });
-  protected readonly standardCount = computed(() => {
-    const standard = this.presets.hasValue()
-      ? this.presets.value().find((p) => p.name === 'standard')
-      : undefined;
-    return standard?.tests.length ?? SUITES.find((s) => s.id === 'standard')!.tests.length;
-  });
   /** Class path to the catalog's plain name, for toasts and the history. */
   private readonly titles = computed(
     () =>
@@ -374,6 +369,21 @@ export class LabPage {
   protected readonly resultLoading = signal(false);
   protected readonly resultError = signal<unknown>(null);
   protected readonly cancelling = signal<string | null>(null);
+  /**
+   * Whether the run's data job wrote prices (null while unknown or when it
+   * had none): "Missing prices were fetched first" only when it did.
+   */
+  protected readonly fetched = signal<boolean | null>(null);
+  /** What the one live region of the result panel says: the start, then the verdict. */
+  protected readonly announcement = signal('');
+  /** "usually under a minute" while a Quick run (or a Full one) is going. */
+  protected readonly followedEstimate = computed(() => {
+    const f = this.followed();
+    if (f?.kind !== 'lab_run') return null;
+    const e = timeEstimate(f.params?.['preset'] as string | undefined);
+    return e ? `${suiteName(f.params?.['preset'])} tests: ${e}` : null;
+  });
+  private readonly injector = inject(Injector);
 
   /** The server says when a job can be cancelled; older servers fall back to the kind. */
   protected readonly followedCancellable = computed(() => {
@@ -462,12 +472,13 @@ export class LabPage {
   protected readonly canCancel = canCancel;
   protected readonly isTerminal = isTerminal;
 
-  protected setView(view: LabView): void {
-    this.view.set(view);
-    writeView(view);
+  protected onAdvancedToggle(open: boolean): void {
+    if (open === this.advancedOpen()) return;
+    this.advancedOpen.set(open);
+    writeAdvancedOpen(open);
   }
 
-  /** The simple form's run: a lab run on the Standard suite, never on trial. */
+  /** The simple form's run: a lab run on the person's suite, never on trial. */
   async startSimpleTest(request: LabRunRequest): Promise<void> {
     await this.start(
       'lab_run',
@@ -553,7 +564,7 @@ export class LabPage {
       if (!form.suite || form.suite === 'quick') form.suite = 'promotion';
     }
     this.prefill.set(form);
-    this.view.set('advanced');
+    this.advancedOpen.set(true);
     this.mode.set('lab_run');
     const el = this.formPanel()?.nativeElement;
     el?.scrollIntoView?.({ block: 'start' });
@@ -619,6 +630,7 @@ export class LabPage {
       this.starting.set(false);
     }
     this.toasts.success(`${verb} of ${label}.`);
+    if (kind === 'lab_run') rememberRun(request as LabRunRequest);
     this.history.reload();
     const following = this.follow(
       job.id,
@@ -650,13 +662,43 @@ export class LabPage {
     const handle = this.jobs.track(jobId, this.destroyRef);
     this.followed.set({ jobId, kind, label, handle, params });
     this.shown.set(null);
+    this.fetched.set(null);
     this.resultError.set(null);
+    this.announcement.set(handle.done() ? '' : `${startedWords(kind)} started`);
     // A result still loading for the previous job is not this one's.
     this.resultLoading.set(false);
     const last = await handle.finished;
     if (this.followed()?.jobId !== jobId) return;
     this.history.reload();
     if (last?.status === 'succeeded') await this.loadResult(jobId, kind);
+    else if (last?.status === 'failed')
+      this.announcement.set(`The ${startedWords(kind).toLowerCase()} stopped.`);
+    else if (last?.status === 'cancelled')
+      this.announcement.set(`The ${startedWords(kind).toLowerCase()} was cancelled.`);
+  }
+
+  /** Say the verdict once in the live region and move focus to its heading. */
+  private announce(shown: Shown): void {
+    if (shown.kind !== 'lab_run') {
+      this.announcement.set(`The ${startedWords(shown.kind).toLowerCase()} is done.`);
+      return;
+    }
+    const held = heldUp(shown.result);
+    const words = robustnessWords(held ? 'survived' : 'did_not_survive').label;
+    this.announcement.set(`${words}. ${verdictSentence(shown.result)}`);
+    afterNextRender(() => document.getElementById('lab-verdict')?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  /** Whether the run's data job wrote any prices; unknown stays silent. */
+  private async loadFetched(jobId: string, ensureJobId: string): Promise<void> {
+    try {
+      const report = await this.lab.ensureResult(ensureJobId);
+      if (this.followed()?.jobId === jobId) this.fetched.set((report.tickers_fetched ?? 0) > 0);
+    } catch {
+      // No report: the line stays hidden rather than guessing.
+    }
   }
 
   private async loadResult(jobId: string, kind: LabKind): Promise<void> {
@@ -678,7 +720,13 @@ export class LabPage {
           shown = { kind, jobId, result: await this.signals.signalIcResult(jobId) };
           break;
       }
-      if (this.followed()?.jobId === jobId) this.shown.set(shown);
+      if (this.followed()?.jobId === jobId) {
+        this.shown.set(shown);
+        this.announce(shown);
+        if (shown.kind === 'lab_run' && shown.result.ensure_job_id) {
+          void this.loadFetched(jobId, shown.result.ensure_job_id);
+        }
+      }
     } catch (err) {
       if (this.followed()?.jobId === jobId) this.resultError.set(err);
     } finally {
@@ -688,24 +736,25 @@ export class LabPage {
   }
 }
 
-export type LabView = 'simple' | 'advanced';
-const VIEW_KEY = 'stonks.lab.view';
-
-/** The viewer's last Lab view, kept in this browser only; simple when unknown. */
-function readView(): LabView {
-  try {
-    return globalThis.localStorage?.getItem(VIEW_KEY) === 'advanced' ? 'advanced' : 'simple';
-  } catch {
-    return 'simple';
-  }
+/** "Test" for a lab run, else the job's own word, for "... started". */
+function startedWords(kind: LabKind): string {
+  return kind === 'lab_run' ? 'Test' : kindLabel(kind);
 }
 
-function writeView(view: LabView): void {
-  try {
-    globalThis.localStorage?.setItem(VIEW_KEY, view);
-  } catch {
-    // Storage blocked: the choice lasts for this visit only.
-  }
+function suiteName(preset: unknown): string {
+  return SUITES.find((s) => s.id === preset)?.label ?? 'These';
+}
+
+/** Keep a started lab run's strategy, basket, suite and window for the next visit. */
+function rememberRun(request: LabRunRequest): void {
+  rememberLabInputs({
+    classPath: request.strategy.class_path ?? undefined,
+    tickers: request.universe_id ? undefined : (request.universe ?? []).join(', '),
+    universeId: request.universe_id ?? '',
+    suite: request.preset ?? (request.survival_tests ? 'custom' : undefined),
+    start: request.start ?? undefined,
+    end: request.end ?? undefined,
+  });
 }
 
 /** A trial's settings in plain words: "lookback 60, threshold 0.5". */

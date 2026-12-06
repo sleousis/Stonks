@@ -53,6 +53,15 @@ export function draftSource(source: OrderDraftView['source']): string {
 }
 
 /**
+ * The line under the order that names its real source (flow 2): "Suggested
+ * by the assistant", "Suggested by an agent tool", or "Added by you" for an
+ * order the person drafted in the console.
+ */
+export function draftSourceLine(source: OrderDraftView['source']): string {
+  return source === 'console' ? 'Added by you' : `Suggested by ${draftSource(source)}`;
+}
+
+/**
  * Suggested orders (F9): orders the assistant or an agent tool proposed,
  * shown in the one Approvals inbox next to the strategy tickets. Nothing
  * trades until the person approves one here: approving asks for a fresh
@@ -78,7 +87,7 @@ export function draftSource(source: OrderDraftView['source']): string {
               </span>
               <app-mode-stamp [live]="isLive(d)" />
             </p>
-            <p class="source"><span class="source-tag">Suggested</span> by {{ sourceOf(d) }}</p>
+            <p class="source">{{ sourceOf(d) }}</p>
             <dl class="ticket-lines">
               @for (line of lines(d); track line.label) {
                 <div>
@@ -185,16 +194,6 @@ export function draftSource(source: OrderDraftView['source']): string {
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
-    .source-tag {
-      display: inline-block;
-      margin-right: var(--space-1);
-      padding: 0 var(--space-2);
-      border: 1px solid var(--rule-control);
-      border-radius: var(--r-tag);
-      color: var(--ink);
-      font-size: var(--text-xs);
-      font-weight: var(--weight-medium);
-    }
     .why {
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
@@ -261,7 +260,7 @@ export class SuggestedOrders {
   protected readonly ago = (v: string) => capitalise(formatAgo(v));
   protected readonly when = (v: string) => formatDateTime(v);
   protected readonly statusOf = (d: OrderDraftView) => draftStatus(d.status);
-  protected readonly sourceOf = (d: OrderDraftView) => draftSource(d.source);
+  protected readonly sourceOf = (d: OrderDraftView) => draftSourceLine(d.source);
 
   /** Real money: the order's portfolio trades at a real broker. Brass is for this only. */
   protected isLive(d: OrderDraftView): boolean {

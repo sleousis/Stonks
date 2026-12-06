@@ -4,27 +4,53 @@ import {
   computed,
   effect,
   inject,
-  resource,
+  input,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import type { OnboardingStepView } from '../../api/models';
 import { OnboardingService } from '../../api/onboarding.service';
 import { SessionService } from '../../core/auth/session.service';
 import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welcome-steps';
+import { HomeStore } from './home-store';
+
+/** Setup has gone far enough to fold to one line: a portfolio and a follow (flow 1). */
+export function setupFolded(steps: readonly OnboardingStepView[]): boolean {
+  const done = (id: OnboardingStepView['id']) =>
+    steps.some((s) => s.id === id && s.state === 'done');
+  return done('portfolio') && done('follow');
+}
+
+/** "2 of 3 done": the steps that matter, done. */
+export function foldedProgress(steps: readonly OnboardingStepView[]): string {
+  const counted = steps.filter((s) => !s.optional);
+  return `${counted.filter((s) => s.state === 'done').length} of ${counted.length} done`;
+}
 
 /**
  * "Get set up" on Today, until every first-run step that matters is done
  * or skipped (the portfolio and watchlist steps are optional), or the
- * trader closes the guide. Silent: when the guide cannot
- * load, Today simply does not show it.
+ * trader closes the guide. Two places share one read of the guide: `top`
+ * shows the full card while setup has just begun; once the person has a
+ * portfolio and follows a strategy it folds to one `line` under the
+ * portfolio, "Get set up: 2 of 3 done", linking to the guide. Viewers see
+ * neither. Silent: when the guide cannot load, Today simply does not show it.
  */
 @Component({
   selector: 'app-setup-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
-    @if (reserve()) {
+    @if (place() === 'line') {
+      @if (folded(); as v) {
+        <p class="setup-line">
+          <a routerLink="/welcome" class="text-link"
+            >Get set up: {{ foldedText() }}<span class="chev" aria-hidden="true"></span
+          ></a>
+        </p>
+      }
+    } @else if (reserve()) {
       <!-- While the guide loads, hold its place so Today does not jump. -->
       <div class="setup band reserve" aria-hidden="true">
         <div class="text">
@@ -133,6 +159,22 @@ import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welc
         grid-column: 1 / -1;
       }
     }
+    .setup-line a {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--touch-min);
+      font-size: var(--text-md);
+      font-variant-numeric: tabular-nums;
+    }
+    /* A drawn chevron: the line opens the guide. */
+    .chev {
+      width: 7px;
+      height: 7px;
+      border-top: 1.5px solid currentColor;
+      border-right: 1.5px solid currentColor;
+      transform: rotate(45deg);
+    }
     .reserve {
       visibility: hidden;
     }
@@ -145,36 +187,50 @@ import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welc
 export class SetupCard {
   private readonly api = inject(OnboardingService);
   private readonly session = inject(SessionService);
-  /** Only for someone signed in: the guide is per person. */
-  private readonly guide = resource({
-    params: () => (this.session.signedIn() ? { signedIn: true } : undefined),
-    loader: async () => {
-      try {
-        return await this.api.get(true);
-      } catch {
-        return null;
-      }
-    },
-  });
+  private readonly store = inject(HomeStore);
+  /** `top`: the full card while setup has just begun. `line`: the folded line. */
+  readonly place = input<'top' | 'line'>('top');
+  /** Setup is for people who can open a portfolio and follow: never a viewer. */
+  private readonly forMe = computed(() => this.session.can('portfolio.manage'));
+  private readonly guide = this.store.guide;
   protected readonly hiding = signal(false);
-  /** The guide showed last time on this device (per person), so hold its place. */
-  private readonly lastShown = computed(() => readShown(this.session.me()?.user_id));
+  /** The full card showed last time on this device (per person), so hold its place. */
+  private readonly lastShown = computed(() =>
+    this.forMe() ? readShown(this.session.me()?.user_id) : false,
+  );
   protected readonly reserve = computed(
     () => this.guide.isLoading() && !this.guide.hasValue() && this.lastShown(),
   );
 
   constructor() {
+    this.store.need('guide');
     effect(() => {
+      if (this.place() !== 'top') return;
       const id = this.session.me()?.user_id;
       if (!id || !this.guide.hasValue()) return;
-      const v = this.guide.value();
-      writeShown(id, !!v && showSetup(v));
+      writeShown(id, !!this.view());
     });
   }
 
-  protected readonly view = computed(() => {
+  /** The guide while it should show at all. */
+  private readonly open = computed(() => {
+    if (!this.forMe()) return null;
     const v = this.guide.hasValue() ? this.guide.value() : null;
     return v && showSetup(v) ? v : null;
+  });
+  /** The full card: setup has just begun. */
+  protected readonly view = computed(() => {
+    const v = this.open();
+    return v && !setupFolded(v.steps) ? v : null;
+  });
+  /** The one line: a portfolio and a follow, something that matters still left. */
+  protected readonly folded = computed(() => {
+    const v = this.open();
+    return v && setupFolded(v.steps) ? v : null;
+  });
+  protected readonly foldedText = computed(() => {
+    const v = this.folded();
+    return v ? foldedProgress(v.steps) : '';
   });
   /** The steps that matter: the ticks count the same ones as the text. */
   protected readonly counted = computed(() => this.view()?.steps.filter((s) => !s.optional) ?? []);

@@ -171,10 +171,11 @@ describe('BacktestResultView with Phase 9 figures', () => {
 });
 
 describe('LabRunResultView', () => {
-  function render(view = LAB_RUN_VIEW) {
+  function render(view = LAB_RUN_VIEW, fetched: boolean | null = null) {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(LabRunResultView);
     fixture.componentRef.setInput('result', view);
+    fixture.componentRef.setInput('fetched', fetched);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -182,11 +183,14 @@ describe('LabRunResultView', () => {
   it('renders the verdict, best score and best params', () => {
     const el = render();
     expect(tiles(el)).toEqual({
-      'Best score': '1.12',
       // Older results carry no counts.
       'Settings tried': '–Not available',
       'Settings tried in all runs': '–Not available',
     });
+    // The tuned score is muted detail, never a headline figure (ux-ease flow 4).
+    expect(el.querySelector('.best-score')!.textContent!.trim()).toBe(
+      'Best score on past data (tuned): 1.12',
+    );
     // One plain verdict, naming what failed. No Status tile repeats it.
     const plain = el.querySelector('.plain')!.textContent!;
     expect(plain).toContain('Did not hold up.');
@@ -230,28 +234,65 @@ describe('LabRunResultView', () => {
   it('renders one pass/fail row per survival test with a plain reason and figures', () => {
     const el = render();
     const rows = [...el.querySelectorAll('.test')];
+    // A failed run leads with what failed (ux-ease flow 4).
     expect(rows.map((r) => r.querySelector('.test-name')!.textContent!.trim())).toEqual([
-      'Out of sample',
       'Rolling retest',
+      'Out of sample',
       'Shuffled prices',
     ]);
     // Each test says what it guards against.
-    expect(rows[0].querySelector('.hint')!.textContent).toContain('Guards against');
+    expect(rows[1].querySelector('.hint')!.textContent).toContain('Guards against');
     expect(rows.map((r) => r.querySelector('app-status-pill')!.textContent!.trim())).toEqual([
-      'Passed',
       'Failed',
       'Passed',
+      'Passed',
     ]);
-    expect(rows[1].classList).toContain('failed');
-    expect(rows[1].textContent).toContain('Retests that made money');
-    expect(rows[0].textContent).toContain('Score on unseen data');
-    expect(rows[1].textContent).toContain('25.00%');
+    expect(rows[0].classList).toContain('failed');
+    expect(rows[0].textContent).toContain('Retests that made money');
+    expect(rows[1].textContent).toContain('Score on unseen data');
+    expect(rows[0].textContent).toContain('25.00%');
     // One sentence on why, never the raw notes.
-    expect(rows[1].querySelector('.reason')!.textContent).toBe(
+    expect(rows[0].querySelector('.reason')!.textContent).toBe(
       'It stopped working when retested on later slices of time.',
     );
-    expect(rows[1].textContent).not.toContain('1 of 4 folds positive.');
+    expect(rows[0].textContent).not.toContain('1 of 4 folds positive.');
     expect(rows[2].textContent).toContain('0.02');
+  });
+
+  it('a failed verdict leads: verdict heading, failed tests, then the figures', () => {
+    const el = render();
+    const heading = el.querySelector<HTMLElement>('.plain-verdict #lab-verdict')!;
+    expect(heading.tagName).toBe('H3');
+    expect(heading.textContent!.trim()).toBe('Did not hold up.');
+    // Focusable from code only, so the page can move focus to it.
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+    const order = [...el.querySelectorAll('.plain-verdict, .survival, .summary')].map(
+      (n) => n.classList[0],
+    );
+    expect(order).toEqual(['plain', 'survival', 'summary']);
+  });
+
+  it('a passed verdict keeps the figures first', () => {
+    const el = render({
+      ...LAB_RUN_VIEW,
+      verdict: 'pass',
+      survival_reports: LAB_RUN_VIEW.survival_reports.map((r) => ({ ...r, passed: true })),
+    });
+    const order = [...el.querySelectorAll('.plain-verdict, .survival, .summary')].map(
+      (n) => n.classList[0],
+    );
+    expect(order).toEqual(['plain', 'summary', 'survival']);
+  });
+
+  it('says missing prices were fetched only when the data job wrote rows', () => {
+    const run = { ...LAB_RUN_VIEW, ensure_job_id: 'job_e' };
+    expect(render(run, null).querySelector('.data-job')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(render(run, false).querySelector('.data-job')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(render(run, true).querySelector('.data-job')!.textContent).toContain(
+      'Missing prices were fetched first',
+    );
   });
 
   it('links a registered strategy', () => {
@@ -286,13 +327,14 @@ describe('LabRunResultView', () => {
     expect(bench.querySelector('details')!.textContent).toContain('Excess CAGR');
     expect(bench.querySelector('details')!.textContent).toContain('+3.10%');
 
+    // The failed test leads (Picked the luckiest setting), then the rest in order.
     const rows = [...el.querySelectorAll('.test')];
-    expect(rows[0].querySelector(':scope > dl')!.textContent).toContain('Deflated Sharpe');
-    expect(rows[0].querySelector(':scope > dl')!.textContent).toContain('0.971');
-    expect(rows[1].querySelector(':scope > dl')!.textContent).toContain(
+    expect(rows[1].querySelector(':scope > dl')!.textContent).toContain('Deflated Sharpe');
+    expect(rows[1].querySelector(':scope > dl')!.textContent).toContain('0.971');
+    expect(rows[0].querySelector(':scope > dl')!.textContent).toContain(
       'Chance the best setting was luck',
     );
-    expect(rows[1].querySelector(':scope > dl')!.textContent).toContain('Not available');
+    expect(rows[0].querySelector(':scope > dl')!.textContent).toContain('Not available');
     expect(rows[2].querySelector(':scope > dl')!.textContent).toContain('Bad case worst drop');
     expect(rows[2].querySelector(':scope > dl')!.textContent).toContain('18.00%');
     expect(rows[3].querySelector(':scope > dl')!.textContent).toContain('Costs it can bear');
@@ -302,6 +344,6 @@ describe('LabRunResultView', () => {
     );
     expect(rows[4].querySelector(':scope > dl')!.textContent).toContain('0.72');
     // Secondary figures are folded away.
-    expect(rows[0].querySelector('details')?.textContent).toContain('Sharpe variance');
+    expect(rows[1].querySelector('details')?.textContent).toContain('Sharpe variance');
   });
 });

@@ -58,7 +58,7 @@ describe('navigation', () => {
   }
 
   function group(el: HTMLElement, title: string): string[] {
-    const g = [...el.querySelectorAll<HTMLElement>('details.group')].find(
+    const g = [...el.querySelectorAll<HTMLElement>('section.group')].find(
       (d) => d.querySelector('.name')?.textContent === title,
     );
     if (!g) return [];
@@ -66,7 +66,7 @@ describe('navigation', () => {
   }
 
   function groups(el: HTMLElement): string[] {
-    return [...el.querySelectorAll('details.group .name')].map((n) => n.textContent ?? '');
+    return [...el.querySelectorAll('section.group .name')].map((n) => n.textContent ?? '');
   }
 
   function all(el: HTMLElement): string[] {
@@ -74,11 +74,17 @@ describe('navigation', () => {
   }
 
   describe('All pages (the More sheet)', () => {
-    it('lists a trader the workspaces Trade, Markets, Strategies and Portfolio, in tab order', () => {
+    it('lists a trader Markets first, then Trade, Strategies and Portfolio', () => {
       const el = render(TRADER);
-      expect(groups(el)).toEqual(['Trade', 'Markets', 'Strategies', 'Portfolio']);
+      expect(groups(el)).toEqual(['Markets', 'Trade', 'Strategies', 'Portfolio']);
       expect(group(el, 'Trade')).toEqual(['Today', 'Orders', 'Journal']);
-      expect(group(el, 'Markets')).toEqual(['Charts', 'Lists', 'Calendar', 'Screener', 'Options']);
+      expect(group(el, 'Markets')).toEqual([
+        'Charts',
+        'Watchlists',
+        'Calendar',
+        'Screener',
+        'Options',
+      ]);
       expect(group(el, 'Strategies')).toEqual([
         'Strategies',
         'Build',
@@ -94,17 +100,26 @@ describe('navigation', () => {
       ]);
     });
 
-    it('opens only the group of the page on screen (F25)', async () => {
+    it('shows every group open as one list, so any page is 2 taps (ux-ease, Navigation)', async () => {
       me.set(TRADER);
       await TestBed.inject(Router).navigateByUrl('/charts');
       const fixture = TestBed.createComponent(Nav);
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
-      const open = [...el.querySelectorAll<HTMLDetailsElement>('details.group')]
-        .filter((d) => d.open)
-        .map((d) => d.querySelector('.name')!.textContent);
-      expect(open).toEqual(['Markets']);
-      expect(el.querySelectorAll('summary').length).toBe(4);
+      // No folding groups: plain headings, every link visible.
+      expect(el.querySelectorAll('details, summary').length).toBe(0);
+      expect([...el.querySelectorAll('h3 .name')].map((h) => h.textContent)).toEqual([
+        'Markets',
+        'Trade',
+        'Strategies',
+        'Portfolio',
+      ]);
+      expect(all(el)).toContain('Watchlists');
+      expect(all(el)).toContain('Stop and resume');
+    });
+
+    it('puts System first for admins and Markets first for everyone else', () => {
+      expect(groups(render(ADMIN))[0]).toBe('System');
     });
 
     it('never links a trader to an admin page (F11)', () => {
@@ -131,7 +146,7 @@ describe('navigation', () => {
 
     it('a viewer does not see Schedule, nor the build tools or Universes', () => {
       const labels = all(render(VIEWER));
-      for (const hidden of ['Schedule', 'Users', 'Build', 'Lab', 'Universes']) {
+      for (const hidden of ['Schedule', 'People', 'Build', 'Lab', 'Universes']) {
         expect(labels).not.toContain(hidden);
       }
       expect(labels).toContain('Strategies');
@@ -139,16 +154,16 @@ describe('navigation', () => {
 
     it('gives admins the System workspace, and Model versions under Strategies', () => {
       const el = render(ADMIN);
-      expect(groups(el)).toEqual(['Trade', 'Markets', 'Strategies', 'Portfolio', 'System']);
+      expect(groups(el)).toEqual(['System', 'Trade', 'Markets', 'Strategies', 'Portfolio']);
       expect(group(el, 'System')).toEqual([
-        'Overview',
+        'Dashboard',
         'Schedule',
         'Jobs',
         'Data',
         'Intraday engine',
         'Halts',
-        'Users',
-        'System settings',
+        'People',
+        'Settings',
       ]);
       expect(group(el, 'Strategies')).toContain('Model versions');
       expect(group(el, 'Portfolio')).toContain('Stop and resume');
@@ -170,8 +185,8 @@ describe('navigation', () => {
       expect(link.querySelector('.count-badge')?.textContent?.trim()).toBe('3');
       expect(link.querySelector('.count-badge')?.getAttribute('aria-hidden')).toBe('true');
       expect(link.getAttribute('aria-label')).toBe('Orders, 3 tickets waiting');
-      const trade = el.querySelector('details.group summary')!;
-      expect(trade.getAttribute('aria-label')).toBe('Trade, 3 tickets waiting');
+      // Every group is open, so the badge sits on Orders only, never twice.
+      expect(el.querySelectorAll('.count-badge').length).toBe(1);
       expect(watch).toHaveBeenCalled();
     });
 

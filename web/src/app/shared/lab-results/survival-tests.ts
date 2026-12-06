@@ -181,7 +181,8 @@ const pct = (v: string) => `${(Number(v) * 100).toFixed(1)}%`;
 const NOTE_WORDS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [
     /insufficient trades: (\d+) < (\d+)/,
-    (m) => `Only ${m[1]} trades on the unseen data, it needs ${m[2]}.`,
+    (m) =>
+      `Only ${m[1]} ${m[1] === '1' ? 'trade' : 'trades'} on the unseen data, it needs ${m[2]}.`,
   ],
   [
     /insufficient data: (\d+) validation returns < (\d+)/,

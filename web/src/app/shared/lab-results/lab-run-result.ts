@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -99,6 +100,7 @@ function paramText(v: unknown): string {
   selector: 'app-lab-run-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     ValueText,
     FigureGrid,
     HelpTip,
@@ -110,18 +112,25 @@ function paramText(v: unknown): string {
   ],
   template: `
     @let r = result();
-    <p
+    <div
       class="plain plain-verdict callout"
       [class.failed]="!held()"
       [attr.data-tone]="held() ? 'gain' : 'loss'"
-      role="note"
     >
-      <strong>{{ status().label }}.</strong> {{ verdictText() }}
-      <app-help-tip term="lab_verdict" />
-    </p>
+      <h3 id="lab-verdict" class="verdict-title" tabindex="-1">{{ status().label }}.</h3>
+      <p class="verdict-text">{{ verdictText() }} <app-help-tip term="lab_verdict" /></p>
+    </div>
+
+    @if (held()) {
+      <ng-container [ngTemplateOutlet]="nextBlock" />
+    } @else {
+      <ng-container [ngTemplateOutlet]="testsBlock" />
+      <ng-container [ngTemplateOutlet]="nextBlock" />
+    }
+    <!-- The page's next step: under the verdict, or under the failed tests. -->
+    <ng-template #nextBlock><ng-content select="[next-step]" /></ng-template>
 
     <div class="summary tile-grid">
-      <app-stat-tile bare label="Best score" [value]="score()" [detail]="className()" />
       <app-stat-tile
         bare
         label="Settings tried"
@@ -135,6 +144,8 @@ function paramText(v: unknown): string {
         detail="Of this strategy"
       />
     </div>
+    <!-- The tuned score is fitted to the past: muted detail, never the outcome. -->
+    <p class="best-score muted">Best score on past data (tuned): {{ score() }}</p>
 
     @if (r.registered_strategy_id; as id) {
       <p class="registered">
@@ -143,7 +154,7 @@ function paramText(v: unknown): string {
       </p>
     }
 
-    @if (r.ensure_job_id) {
+    @if (r.ensure_job_id && fetched()) {
       <p class="data-job">
         Missing prices were fetched first, in a separate data job, before the tuning started.
       </p>
@@ -193,36 +204,27 @@ function paramText(v: unknown): string {
       </section>
     }
 
-    <section aria-labelledby="survival-title">
-      <h3 id="survival-title">Robustness tests <app-help-tip term="robustness_tests" /></h3>
-      <ul class="tests">
-        @for (t of tests(); track t.id) {
-          <li class="test" [class.failed]="!t.passed">
-            <div class="test-head">
-              <span class="test-name">{{ t.label }} <app-help-tip [term]="t.id" /></span>
-              <app-status-pill [status]="t.passed ? 'pass' : 'fail'" />
-            </div>
-            <p class="reason">{{ t.reason }}</p>
-            @if (t.hint) {
-              <p class="hint">{{ t.hint }}</p>
-            }
-            @if (t.key.length) {
-              <dl class="metrics">
-                @for (m of t.key; track m.key) {
-                  <div>
-                    <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
-                    <dd class="num" [class.na]="m.value === missing">
-                      <app-value [text]="m.value" />
-                    </dd>
-                  </div>
-                }
-              </dl>
-            }
-            @if (t.rest.length) {
-              <details>
-                <summary>All figures ({{ t.rest.length }} more)</summary>
-                <dl class="metrics rest">
-                  @for (m of t.rest; track m.key) {
+    @if (held()) {
+      <ng-container [ngTemplateOutlet]="testsBlock" />
+    }
+
+    <ng-template #testsBlock>
+      <section class="survival" aria-labelledby="survival-title">
+        <h3 id="survival-title">Robustness tests <app-help-tip term="robustness_tests" /></h3>
+        <ul class="tests">
+          @for (t of tests(); track t.id) {
+            <li class="test" [class.failed]="!t.passed">
+              <div class="test-head">
+                <span class="test-name">{{ t.label }} <app-help-tip [term]="t.id" /></span>
+                <app-status-pill [status]="t.passed ? 'pass' : 'fail'" />
+              </div>
+              <p class="reason">{{ t.reason }}</p>
+              @if (t.hint) {
+                <p class="hint">{{ t.hint }}</p>
+              }
+              @if (t.key.length) {
+                <dl class="metrics">
+                  @for (m of t.key; track m.key) {
                     <div>
                       <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
                       <dd class="num" [class.na]="m.value === missing">
@@ -231,14 +233,29 @@ function paramText(v: unknown): string {
                     </div>
                   }
                 </dl>
-              </details>
-            }
-          </li>
-        } @empty {
-          <li class="muted">No robustness tests ran.</li>
-        }
-      </ul>
-    </section>
+              }
+              @if (t.rest.length) {
+                <details>
+                  <summary>All figures ({{ t.rest.length }} more)</summary>
+                  <dl class="metrics rest">
+                    @for (m of t.rest; track m.key) {
+                      <div>
+                        <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
+                        <dd class="num" [class.na]="m.value === missing">
+                          <app-value [text]="m.value" />
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                </details>
+              }
+            </li>
+          } @empty {
+            <li class="muted">No robustness tests ran.</li>
+          }
+        </ul>
+      </section>
+    </ng-template>
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -249,10 +266,29 @@ function paramText(v: unknown): string {
     }
     /* The verdict: one callout (gain or loss), never a box in a box. */
     .plain {
+      display: grid;
+      gap: var(--space-1);
       overflow-wrap: anywhere;
     }
     .plain > * {
-      margin-top: 0;
+      margin: 0;
+    }
+    .verdict-title {
+      font-size: var(--text-lead);
+      font-weight: var(--weight-bold);
+      color: var(--ink);
+    }
+    .verdict-title:focus {
+      outline: none;
+    }
+    .verdict-title:focus-visible {
+      outline: 2px solid var(--focus, var(--accent));
+      outline-offset: 2px;
+    }
+    .best-score {
+      margin: 0;
+      font-size: var(--text-sm);
+      overflow-wrap: anywhere;
     }
     .hint {
       font-size: var(--text-sm);
@@ -355,6 +391,11 @@ export class LabRunResultView {
   readonly result = input.required<LabRunView>();
   /** The strategy's plain name when the page knows it (else read from its class). */
   readonly strategyName = input<string | null>(null);
+  /**
+   * Whether the run's data job wrote prices: "Missing prices were fetched
+   * first" shows only when it did (null: not known).
+   */
+  readonly fetched = input<boolean | null>(null);
 
   protected readonly displayName = strategyDisplayName;
   protected readonly className = computed(
@@ -392,15 +433,18 @@ export class LabRunResultView {
     return b ? benchmarkName(b) : '';
   });
 
+  /** Failed tests first, so a failed run leads with what failed. */
   protected readonly tests = computed(() =>
-    this.result().survival_reports.map((r) => ({
-      id: r.test_id,
-      label: testLabel(r.test_id),
-      hint: testHint(r.test_id),
-      passed: r.passed,
-      reason: testReason(r),
-      ...splitMetrics(r.test_id, r.metrics),
-    })),
+    [...this.result().survival_reports]
+      .sort((a, b) => Number(a.passed) - Number(b.passed))
+      .map((r) => ({
+        id: r.test_id,
+        label: testLabel(r.test_id),
+        hint: testHint(r.test_id),
+        passed: r.passed,
+        reason: testReason(r),
+        ...splitMetrics(r.test_id, r.metrics),
+      })),
   );
 
   protected count(v: number | undefined): string {

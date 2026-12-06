@@ -121,7 +121,7 @@ describe('LabPage with ?strategy=', () => {
     };
     await open('bah-v1');
     expect(el.querySelector('#lab-simple')!.hasAttribute('hidden')).toBe(false);
-    expect(el.querySelector('#lab-advanced')!.hasAttribute('hidden')).toBe(true);
+    expect(el.querySelector<HTMLDetailsElement>('details#lab-advanced')!.open).toBe(false);
     const picked = el.querySelector<HTMLInputElement>(
       `#lab-simple input[value="${MOMENTUM.class_path}"]`,
     );

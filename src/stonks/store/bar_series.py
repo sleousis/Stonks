@@ -187,8 +187,10 @@ class Indexer:
                 try:
                     _apply(cur, frame)
                     return
-                except duckdb.TransactionException:
-                    # another connection wrote the same rows: read them again
+                except (duckdb.TransactionException, duckdb.ConstraintException):
+                    # another connection wrote the same rows (a write
+                    # conflict, or both inserted a missing row and the later
+                    # commit clashed on the key): read them again
                     if attempt == _RETRIES - 1:
                         raise
                     time.sleep(0.01 * (attempt + 1))

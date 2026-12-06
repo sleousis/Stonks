@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import unquote
 
 import duckdb
 import pandas as pd
@@ -185,6 +188,92 @@ def test_checksums_cover_every_series(store):
     sums = store.series_checksums()
     assert set(sums) == {("A.US", "1d"), ("B.US", "1d")}
     assert sums[("A.US", "1d")][0] == 3
+
+
+def test_files_for_some_tickers_never_walks_other_series(store, monkeypatch):
+    """A lab snapshot exports a few hundred tickers from a store of
+    hundreds of thousands of series: listing every partition file in the
+    lake first took tens of minutes. Only the named series are listed."""
+    for ticker in ("A.US", "B.US", "C.US"):
+        store.upsert(_bars(ticker, datetime(2023, 12, 30), 4))
+    store.upsert(_bars("B.US", datetime(2024, 1, 1), 2, interval="1h", step=timedelta(hours=1)))
+    store.upsert(_bars("A.US", datetime(2024, 1, 1), 2, interval="1h", step=timedelta(hours=1)))
+    seen: list[str] = []
+    real_glob, real_rglob, real_iterdir, real_scandir = (
+        Path.glob,
+        Path.rglob,
+        Path.iterdir,
+        os.scandir,
+    )
+
+    def glob(self, pattern, *a, **k):
+        seen.append(f"{self.as_posix()}/{pattern}")
+        return real_glob(self, pattern, *a, **k)
+
+    def rglob(self, pattern, *a, **k):
+        seen.append(f"{self.as_posix()}/**/{pattern}")
+        return real_rglob(self, pattern, *a, **k)
+
+    def iterdir(self):
+        seen.append(self.as_posix())
+        return real_iterdir(self)
+
+    def scandir(path="."):
+        seen.append(Path(path).as_posix())
+        return real_scandir(path)
+
+    monkeypatch.setattr(Path, "glob", glob)
+    monkeypatch.setattr(Path, "rglob", rglob)
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+    monkeypatch.setattr(os, "scandir", scandir)
+
+    got = store.files(tickers=["A.US", "C.US"])
+
+    assert seen, "the listing was not observed"
+    assert not [s for s in seen if "ticker=*" in s or "**" in s], seen
+    assert not [s for s in seen if "B.US" in s], seen
+    rel = [p.relative_to(store.root).as_posix() for p in got]
+    assert rel == [
+        "interval=1d/ticker=A.US/year=2023/part-0.parquet",
+        "interval=1d/ticker=A.US/year=2024/part-0.parquet",
+        "interval=1d/ticker=C.US/year=2023/part-0.parquet",
+        "interval=1d/ticker=C.US/year=2024/part-0.parquet",
+        "interval=1h/ticker=A.US/year=2024/part-0.parquet",
+    ]
+
+
+def test_files_for_some_tickers_matches_the_full_listing(store):
+    for ticker in ("A.US", "BRK/B.US", "ES=F", "CSRA_old.US"):
+        store.upsert(_bars(ticker, datetime(2023, 12, 30), 4))
+    store.upsert(_bars("A.US", datetime(2024, 1, 1), 2, interval="1h", step=timedelta(hours=1)))
+    every = store.files()
+    for wanted, intervals in [
+        (["A.US"], None),
+        (["A.US"], ["1h"]),
+        (["BRK/B.US", "ES=F", "CSRA_old.US"], None),
+        (["NONE.US"], None),
+        ([], None),
+        (["A.US", "A.US"], ["1d", "5m"]),
+    ]:
+        expected = [
+            p
+            for p in every
+            if _partition(store, p)[1] in wanted
+            and (intervals is None or _partition(store, p)[0] in intervals)
+        ]
+        assert store.files(tickers=wanted, intervals=intervals) == expected, (wanted, intervals)
+
+
+def test_files_matches_a_ticker_by_its_exact_spelling(store):
+    store.upsert(_bars("CSRA_old.US", datetime(2024, 1, 1), 2))
+    assert store.files(tickers=["CSRA_OLD.US"]) == []
+    assert store.files(tickers=["csra_old.us"]) == []
+    assert len(store.files(tickers=["CSRA_old.US"])) == 1
+
+
+def _partition(store, path):
+    rel = path.relative_to(store.root).parts
+    return tuple(unquote(part.split("=", 1)[1]) for part in rel[:2])
 
 
 def test_export_partitions_copies_a_universe_up_to_an_end_date(store, tmp_path, con):

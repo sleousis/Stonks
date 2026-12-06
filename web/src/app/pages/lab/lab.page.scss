@@ -7,10 +7,9 @@
   max-width: 70ch;
 }
 
-// Simple or Advanced in the form head, Backtest or Lab run inside Advanced:
-// the segmented look. A sunk track with a 3px inset, the picked segment
-// raised with an accent line and accent text.
-.view-switch,
+// Backtest or Lab run inside Advanced: the segmented look. A sunk track
+// with a 3px inset, the picked segment raised with an accent line and
+// accent text.
 .tabs {
   display: inline-flex;
   gap: 2px;
@@ -56,6 +55,37 @@
       min-height: calc(var(--touch-min) - 6px);
     }
   }
+}
+
+// Every other setting, one disclosure under Test it (ux-ease flow 4):
+// a hairline above, the summary a full-width 44px row.
+.lab-advanced {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--rule);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch-min);
+    cursor: pointer;
+    list-style: none;
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background: var(--sunk);
+    }
+  }
+}
+
+.estimate {
+  font-size: var(--text-sm);
 }
 
 .adv-intro {

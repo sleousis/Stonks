@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { unwrap } from './api-call';
 import {
   getBacktestResult,
+  getLabEnsureResult,
   getLabRunResult,
   getLabRunTrials,
   getLedgerRun,
@@ -56,6 +57,11 @@ export class LabService {
   async labRunTrials(jobId: string): Promise<LabRunTrialsView> {
     const view = await unwrap(getLabRunTrials({ path: { job_id: jobId } }));
     return { ...view, trials: view.trials ?? [] };
+  }
+
+  /** The report of a lab run's data job (its `ensure_job_id`): what it fetched. */
+  ensureResult(jobId: string) {
+    return unwrap(getLabEnsureResult({ path: { job_id: jobId } }));
   }
 
   startSweep(body: SweepRequest) {

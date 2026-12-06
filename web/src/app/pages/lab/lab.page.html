@@ -1,5 +1,5 @@
 <app-page-header
-  title="Lab"
+  [title]="'Lab'"
   description="Test a strategy on past prices and check the result is not luck. Nothing here trades."
 />
 <app-lab-nav />
@@ -8,30 +8,12 @@
   <!-- Forms ---------------------------------------------------------------->
   <section #formPanel class="panel form-panel" aria-labelledby="lab-form-title">
     <div class="panel-head">
-      <h2 id="lab-form-title">{{ view() === 'simple' ? 'Test a strategy' : 'Advanced run' }}</h2>
-      <div class="view-switch" role="group" aria-label="Form">
-        <button
-          id="lab-view-simple"
-          type="button"
-          [attr.aria-pressed]="view() === 'simple'"
-          (click)="setView('simple')"
-        >
-          Simple
-        </button>
-        <button
-          id="lab-view-advanced"
-          type="button"
-          [attr.aria-pressed]="view() === 'advanced'"
-          (click)="setView('advanced')"
-        >
-          Advanced
-        </button>
-      </div>
+      <h2 id="lab-form-title">Test a strategy</h2>
     </div>
 
     @if (classes.error(); as err) {
       <app-error-state
-        title="Could not load the strategies"
+        [title]="'Could not load the strategies'"
         [error]="err"
         (retry)="classes.reload()"
       />
@@ -39,7 +21,7 @@
       <app-loading-state label="Loading strategies" [rows]="6" />
     } @else if (classes.value().length === 0) {
       <app-empty-state
-        title="No strategies to test"
+        [title]="'No strategies to test'"
         [message]="
           isAdmin()
             ? 'The strategy catalog came back empty. Check that the server started without errors on the Health page.'
@@ -68,7 +50,7 @@
           }
         </div>
       }
-      <div id="lab-simple" class="panel-body" [hidden]="view() !== 'simple'">
+      <div id="lab-simple" class="panel-body">
         <app-simple-test-form
           [classes]="classes.value()"
           [universes]="universeList()"
@@ -76,13 +58,21 @@
           [tickers]="simpleTickers()"
           [classPath]="strategyPreset()?.classPath ?? null"
           [universe]="universe() ?? null"
-          [testCount]="standardCount()"
           [busy]="starting()"
           (submitted)="startSimpleTest($event)"
         />
       </div>
 
-      <div id="lab-advanced" [hidden]="view() !== 'advanced'">
+      <details
+        id="lab-advanced"
+        class="lab-advanced"
+        [open]="advancedOpen()"
+        (toggle)="onAdvancedToggle($any($event.target).open)"
+      >
+        <summary id="lab-view-advanced">
+          <span class="disclosure-chev" aria-hidden="true"></span>
+          <span>Advanced: tests, window, hypothesis, search settings</span>
+        </summary>
         <div class="panel-body adv-intro">
           <p class="lead">
             Every setting. A backtest replays one set of settings. A lab run searches for good
@@ -150,7 +140,7 @@
             (submitted)="startLabRun($event)"
           />
         </div>
-      </div>
+      </details>
     }
   </section>
 
@@ -164,6 +154,8 @@
         }
       </div>
       <div class="panel-body">
+        <!-- The one live region of the panel: the start and the verdict, never the percentage. -->
+        <p class="visually-hidden" aria-live="polite">{{ announcement() }}</p>
         @if (followed(); as f) {
           <app-live-progress [handle]="f.handle" [label]="kindLabel(f.kind)" [plain]="jobError">
             @if (followedCancellable()) {
@@ -177,6 +169,9 @@
               >
                 {{ cancelling() === f.jobId ? 'Cancelling…' : cancelLabel(f.kind) }}
               </button>
+            }
+            @if (!f.handle.done() && followedEstimate(); as e) {
+              <p class="muted estimate">{{ e }}</p>
             }
           </app-live-progress>
 
@@ -224,7 +219,7 @@
 
           @if (resultError(); as err) {
             <app-error-state
-              title="Could not load the result"
+              [title]="'Could not load the result'"
               [error]="err"
               (retry)="reloadResult()"
             />
@@ -236,63 +231,64 @@
                 <app-backtest-result [result]="s.result" />
               }
               @case ('lab_run') {
-                @if (next(); as n) {
-                  <div class="next-step callout" role="region" aria-label="Next step">
-                    @switch (n.kind) {
-                      @case ('paper') {
-                        <p class="next-text">
-                          <strong>It passed and is on trial</strong> as
-                          {{ displayName(n.strategyId) }}. Stonks tests it on paper at every trading
-                          run. Follow it to get its signals.
-                        </p>
-                        <div class="next-actions">
-                          <a class="btn btn-primary" [routerLink]="['/strategies', n.strategyId]"
-                            >Open strategy</a
-                          >
-                          <a
-                            class="btn"
-                            [routerLink]="['/strategies', n.strategyId]"
-                            fragment="follow-title"
-                            >Follow</a
-                          >
-                        </div>
+                <app-lab-run-result [result]="s.result" [fetched]="fetched()">
+                  @if (next(); as n) {
+                    <div next-step class="next-step callout" role="region" aria-label="Next step">
+                      @switch (n.kind) {
+                        @case ('paper') {
+                          <p class="next-text">
+                            <strong>It passed and is on trial</strong> as
+                            {{ displayName(n.strategyId) }}. Stonks tests it on paper at every
+                            trading run. Follow it to get its signals.
+                          </p>
+                          <div class="next-actions">
+                            <a class="btn btn-primary" [routerLink]="['/strategies', n.strategyId]"
+                              >Open strategy</a
+                            >
+                            <a
+                              class="btn"
+                              [routerLink]="['/strategies', n.strategyId]"
+                              fragment="follow-title"
+                              >Follow</a
+                            >
+                          </div>
+                        }
+                        @case ('passed') {
+                          <p class="next-text">
+                            To put it on trial, run it again with "Put it on trial if it passes"
+                            ticked. The form is filled in for you.
+                          </p>
+                          <div class="next-actions">
+                            <button
+                              type="button"
+                              class="btn btn-primary"
+                              [disabled]="!canRerun() || !canRun()"
+                              (click)="rerun(true)"
+                            >
+                              Put it on trial
+                            </button>
+                          </div>
+                        }
+                        @case ('failed') {
+                          <p class="next-text">
+                            Change the window, tickers or tests and run it again. Loosening a test
+                            until it passes is how overfitting sneaks in.
+                          </p>
+                          <div class="next-actions">
+                            <button
+                              type="button"
+                              class="btn"
+                              [disabled]="!canRerun() || !canRun()"
+                              (click)="rerun(false)"
+                            >
+                              Change and run again
+                            </button>
+                          </div>
+                        }
                       }
-                      @case ('passed') {
-                        <p class="next-text">
-                          To put it on trial, run it again with "Put it on trial if it passes"
-                          ticked. The form is filled in for you.
-                        </p>
-                        <div class="next-actions">
-                          <button
-                            type="button"
-                            class="btn btn-primary"
-                            [disabled]="!canRerun() || !canRun()"
-                            (click)="rerun(true)"
-                          >
-                            Put it on trial
-                          </button>
-                        </div>
-                      }
-                      @case ('failed') {
-                        <p class="next-text">
-                          Change the window, tickers or tests and run it again. Loosening a test
-                          until it passes is how overfitting sneaks in.
-                        </p>
-                        <div class="next-actions">
-                          <button
-                            type="button"
-                            class="btn"
-                            [disabled]="!canRerun() || !canRun()"
-                            (click)="rerun(false)"
-                          >
-                            Change and run again
-                          </button>
-                        </div>
-                      }
-                    }
-                  </div>
-                }
-                <app-lab-run-result [result]="s.result" />
+                    </div>
+                  }
+                </app-lab-run-result>
               }
               @case ('lab_sweep') {
                 <app-sweep-result [result]="s.result" [titles]="titlesById()" />
@@ -304,7 +300,7 @@
           }
         } @else {
           <app-empty-state
-            title="No run open"
+            [title]="'No run open'"
             message="Test a strategy, or open a finished run from the list below. Progress shows here while it runs, and a plain verdict when it is done."
           />
         }
@@ -332,7 +328,7 @@
         <app-loading-state label="Loading lab jobs" [rows]="5" />
       } @else if (history.value().length === 0) {
         <app-empty-state
-          title="No runs yet"
+          [title]="'No runs yet'"
           message="Tests, sweeps and signal checks you start show here with their status, newest first. Lab history keeps every one."
         />
       } @else {

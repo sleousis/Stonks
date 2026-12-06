@@ -59,6 +59,16 @@ date,ticker,action
 2023-06-01,OLDCO.US,remove
 ```
 
+### Member keys
+
+An index history names each member by the symbol it had then. The lake keeps bars under the vendor's key of today. So a list or index refresh maps every member to the stored key that holds its history over its member window (`universes/member_keys.py`):
+
+- **Case.** EODHD's index history writes delisted names in upper case (`CSRA_OLD.US`). The backfill stores `CSRA_old.US`. The member takes the stored spelling.
+- **Renames.** A renamed company's history sits under its new symbol. `universes/symbol_changes.py` lists known changes (`RE.US` to `EG.US`, `FB.US` to `META.US`, ...). The part of a member window before the change reads the new key. Add a row when a refresh warns about a renamed member.
+- **Reused symbols.** When a symbol is reused, the vendor moves the old company's history to `<symbol>_old`. Of the stored series of a symbol, the one whose bars cover the member window wins.
+
+When no stored series covers a member window, the refresh keeps the key and adds a warning that names the series it found. Refresh a universe again after a backfill so the keys pick up new series. The data ensurer also reads and writes a ticker under its stored spelling, so a case variant never fails.
+
 ## On-demand data
 
 `DataEnsurer` (`ingest/ensure.py`) takes tickers, a window and an interval.

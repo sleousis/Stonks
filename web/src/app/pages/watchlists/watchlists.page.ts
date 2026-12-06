@@ -69,7 +69,7 @@ const QUOTE_CONCURRENCY = 6;
 export const LIST_MAX = 5000;
 
 /**
- * My lists: your own named ticker lists (the watchlists API). Each opens in
+ * Watchlists: your own named ticker lists (the watchlists API). Each opens in
  * the lab as a quick universe, each ticker opens its chart, Today and the
  * charts can show only one list, and every ticker field can add a list with
  * "Add from". A list is built with the same ticker field, so it can start

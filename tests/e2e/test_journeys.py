@@ -129,7 +129,7 @@ def test_sign_in_from_the_landing_ticket_through_the_second_factor(browse, stack
 
 #: Old addresses (bookmarks, links in notifications) and where they land now.
 MOVED_FOR_ADMINS: tuple[tuple[str, str, str], ...] = (
-    ("/dashboard", r"/health$", "Health"),
+    ("/dashboard", r"/health$", "Dashboard"),
     ("/leaderboard", r"/strategies\?view=ranked$", "Strategies"),
     ("/paper", r"/strategies\?view=on-trial$", "Strategies"),
     ("/shadow", r"/strategies\?view=on-trial$", "Strategies"),
@@ -304,13 +304,14 @@ def test_lab_opens_on_a_simple_test_in_plain_words(browse, stack, viewport):
     page = v.go("/lab")
     simple = page.locator("#lab-simple")
     expect(simple).to_be_visible()
-    expect(simple.locator(".steps li")).to_have_count(3)
+    # ux-ease flow 4: the defaults in one sentence, every other field under Advanced.
+    expect(simple.locator(".defaults")).to_have_text("Quick tests on the last 12 months, daily.")
     # Plain names and summaries, never code docstrings or class names.
     expect(simple).not_to_contain_text(":meth:")
     expect(simple).not_to_contain_text("BuyAndHold")
-    # F57: the basket comes first, and the picker starts folded on Buy and
-    # hold. Change opens it; Show all opens the rest of the catalog.
-    simple.get_by_role("button", name=re.compile(r"^Change strategy")).click()
+    # The search sits inline on Buy and hold, with no Change button; Show all
+    # opens the rest of the catalog.
+    expect(simple.get_by_role("button", name=re.compile(r"^Change strategy"))).to_have_count(0)
     expect(
         simple.get_by_role("searchbox", name=re.compile(r"^Search \d+ strategies"))
     ).to_be_visible()
@@ -519,7 +520,11 @@ def test_kill_switch_blocks_orders_until_resumed_with_a_fresh_code(
     sheet.get_by_role("button", name="Stop trading").click()
     strip = page.locator("app-session-strip .strip")
     expect(strip).not_to_have_attribute("data-tone", "calm")
-    expect(page.get_by_role("region", name="Trading halted")).to_be_visible()
+    # Below 640px the halt folds into the rail: a status line, no separate band.
+    if v.phone:
+        expect(strip.locator(".halt-line")).to_contain_text("Trading stopped.")
+    else:
+        expect(page.get_by_role("region", name="Trading halted")).to_be_visible()
     v.check_page("halts-engaged")
 
     run_real_tick(v, stack.next_tick_date().isoformat(), "CCC.US")
@@ -595,9 +600,10 @@ def test_stop_trading_from_the_strip_halts_the_picked_portfolio(
     sheet.get_by_role("button", name="Stop trading").click()
 
     expect(strip).to_have_attribute("data-tone", "kill")
-    expect(page.get_by_role("region", name="Trading halted")).to_contain_text(book)
+    # Below 640px the halt folds into the rail: a status line and Resume where Stop was.
+    halted = strip if v.phone else page.get_by_role("region", name="Trading halted")
+    expect(strip.locator(".halt-line") if v.phone else halted).to_contain_text(book)
     # A trader resumes from the strip itself: the Halts page is an admin page (F11).
-    halted = page.get_by_role("region", name="Trading halted")
     expect(halted.get_by_role("button", name="Resume")).to_be_visible()
     expect(strip.locator('a[href="/ops/halts"]')).to_have_count(0)
     v.check_page("kill-strip")

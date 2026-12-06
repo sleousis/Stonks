@@ -107,7 +107,7 @@ describe('HTTP interceptors', () => {
         .expectOne('/api/strategies/abc/promote')
         .flush(problem, { status: 409, statusText: 'Conflict' });
       await expect(result).rejects.toMatchObject({ status: 409 });
-      expect(error).toHaveBeenCalledWith('strategy is already active', 'Conflict');
+      expect(error).toHaveBeenCalledWith('strategy is already active', 'This was not done');
     });
 
     it('leaves read failures to the page', async () => {
@@ -130,10 +130,7 @@ describe('HTTP interceptors', () => {
           { status: 401, statusText: 'Unauthorized' },
         );
       await expect(result).rejects.toBeTruthy();
-      expect(error).toHaveBeenCalledWith(
-        'missing or invalid bearer token. Sign in again.',
-        'Unauthorized',
-      );
+      expect(error).toHaveBeenCalledWith('missing or invalid bearer token', 'Sign in again');
     });
 
     it('stays quiet for silent requests and strips the marker header', async () => {

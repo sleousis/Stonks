@@ -233,6 +233,24 @@ export class LabRunFormView {
   );
   protected readonly has = (id: SurvivalTestName) => this.form().tests.includes(id);
 
+  /** The suite chip whose hint is open in place, if any (one at a time). */
+  protected readonly openHint = signal<SurvivalTestName | null>(null);
+  protected readonly openHintText = computed(() => {
+    const id = this.openHint();
+    return id ? (this.suiteTests().find((t) => t.id === id) ?? null) : null;
+  });
+
+  protected toggleHint(id: SurvivalTestName): void {
+    this.openHint.update((open) => (open === id ? null : id));
+  }
+
+  /** "Default: probability the Sharpe ratio is real", keeping acronyms ("Default: CAGR"). */
+  protected lowerFirst(text: string): string {
+    return /^[A-Z][a-z]/.test(text) && !/^Sharpe\b/.test(text)
+      ? text.charAt(0).toLowerCase() + text.slice(1)
+      : text;
+  }
+
   protected patch(p: Partial<LabRunForm> | Partial<WindowForm> | Partial<BenchmarkForm>): void {
     this.form.update((f) => ({ ...f, ...p }));
   }

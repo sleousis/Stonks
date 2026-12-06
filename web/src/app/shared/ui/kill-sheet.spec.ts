@@ -2,6 +2,10 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { HaltsService } from '../../api/halts.service';
+import type { OrderDraftView } from '../../api/models';
+import { OrderDraftsService } from '../../api/order-drafts.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -71,5 +75,103 @@ describe('KillSheet', () => {
     ]);
     await fixture.whenStable();
     expect(el.querySelector<HTMLInputElement>('input[value="user"]')!.checked).toBe(true);
+  });
+
+  describe('waiting orders it cancels (ux-ease, flow 3)', () => {
+    const draft = (id: string, portfolio_id: string) =>
+      ({ id, portfolio_id, status: 'pending' }) as OrderDraftView;
+
+    async function open(opts: {
+      books?: ReturnType<typeof book>[];
+      drafts?: OrderDraftView[];
+      admin?: boolean;
+    }) {
+      const options = signal(
+        opts.books ?? [
+          book({ id: 'pf_main', name: 'Main', is_default: true }),
+          book({ id: 'pf_side', name: 'Side' }),
+        ],
+      );
+      const kill = vi.fn().mockResolvedValue({ id: 5, kind: 'kill', active: true });
+      const success = vi.fn();
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: HaltsService, useValue: { kill } },
+          {
+            provide: OrderDraftsService,
+            useValue: { list: vi.fn().mockResolvedValue(opts.drafts ?? []) },
+          },
+          {
+            provide: HaltStateService,
+            useValue: {
+              add: vi.fn(),
+              refresh: vi.fn().mockResolvedValue(undefined),
+              scopeText: () => () => 'Portfolio Main',
+            },
+          },
+          { provide: ToastService, useValue: { success, error: vi.fn() } },
+          {
+            provide: PortfolioContextService,
+            useValue: { options, current: computed(() => options()[0] ?? null) },
+          },
+          {
+            provide: SessionService,
+            useValue: { can: () => !!opts.admin, me: () => null },
+          },
+        ],
+      });
+      const fixture = TestBed.createComponent(KillSheet);
+      fixture.componentRef.setInput('open', true);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const pick = async (value: string) => {
+        el.querySelector<HTMLInputElement>(
+          `input[name="kill-sheet-scope"][value="${value}"]`,
+        )!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+      const line = () => el.querySelector('.waiting-line')?.textContent?.trim() ?? null;
+      return { fixture, el, pick, line, kill, success };
+    }
+
+    it('names the waiting orders on the picked portfolio, and the count follows the scope', async () => {
+      const { pick, line } = await open({
+        drafts: [draft('d1', 'pf_main'), draft('d2', 'pf_main'), draft('d3', 'pf_side')],
+      });
+      expect(line()).toBe(
+        '2 orders waiting for your approval are cancelled and do not come back on resume.',
+      );
+      await pick('user');
+      expect(line()).toBe(
+        '3 orders waiting for your approval are cancelled and do not come back on resume.',
+      );
+    });
+
+    it('says nothing when the chosen scope holds no waiting order', async () => {
+      const { pick, line } = await open({ drafts: [draft('d3', 'pf_side')] });
+      expect(line()).toBeNull();
+      await pick('user');
+      expect(line()).toBe(
+        '1 order waiting for your approval is cancelled and does not come back on resume.',
+      );
+    });
+
+    it("states the cost for every portfolio, where it cannot count other people's orders", async () => {
+      const { pick, line } = await open({ admin: true });
+      await pick('global');
+      expect(line()).toBe(
+        'Orders waiting for approval on every portfolio are cancelled and do not come back on resume.',
+      );
+    });
+
+    it('shows no success toast after Stop: the red rail says it', async () => {
+      const { fixture, el, kill, success } = await open({});
+      el.querySelector<HTMLFormElement>('.kill-form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      expect(kill).toHaveBeenCalled();
+      expect(success).not.toHaveBeenCalled();
+    });
   });
 });
