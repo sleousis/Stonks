@@ -270,7 +270,7 @@ export class UniverseEditor {
         reason = await this.confirm.confirmWithReason({
           title: 'Change the universe the daily trading run trades?',
           message:
-            'Every book that trades this universe buys from the new list from the next tick.',
+            'Every book that trades this universe buys from the new list from the next trading run.',
           confirmLabel: 'Save the change',
           reason: { label: 'Why', hint: 'Kept in the audit log.' },
         });
