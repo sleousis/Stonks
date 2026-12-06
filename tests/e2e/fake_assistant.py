@@ -60,13 +60,14 @@ SCENARIOS: dict[str, str] = {
     "claim": "says 'I created an alert' with no tool call",
     "long_answer_500": "builds a conversation of 500 messages",
     "long": "about 12 s of markdown, for queue, stop and scroll journeys",
+    "scroll": "about 40 s of markdown, so a slow runner is still mid-turn when it scrolls up",
     "down": "the model server refuses the call (a plain error, the page stays usable)",
 }
 
 #: The scenarios :class:`KeywordChatModel` plays today; the others fall back
 #: to the keyword answers.
 PLAYED = frozenset(
-    {"plain", "long", "thinking", "tool_read", "suggest_order", "down", "kitchen_sink"}
+    {"plain", "long", "scroll", "thinking", "tool_read", "suggest_order", "down", "kitchen_sink"}
 )
 _SCENARIO = re.compile(r"\[\[scenario:([a-z_0-9]+)\]\]")
 #: Seconds between streamed pieces.
@@ -132,7 +133,7 @@ class KeywordChatModel(ChatModel):
             return ModelTurn(text="The draft waits for you in Approvals.")
         if name == "kitchen_sink":
             return ModelTurn(text=KITCHEN_SINK)
-        seconds = {"plain": 4.0, "long": 18.0, "thinking": 3.0}.get(name, 4.0)
+        seconds = {"plain": 4.0, "long": 18.0, "scroll": 40.0, "thinking": 3.0}.get(name, 4.0)
         return ModelTurn(text=long_text(int(seconds / CHUNK_PAUSE)))
 
     def _reply(self, messages: Sequence[ChatMessage]) -> ModelTurn:

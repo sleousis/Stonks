@@ -241,6 +241,7 @@
   .row.plain .btn,
   .rename .btn {
     min-height: var(--touch-min);
+    min-width: var(--touch-min);
   }
 }
 @include bp.phone {
@@ -248,5 +249,6 @@
   .row.plain .btn,
   .rename .btn {
     min-height: var(--touch-min);
+    min-width: var(--touch-min);
   }
 }

@@ -518,7 +518,9 @@ def test_jump_to_latest_pill(browse, stack, viewport):
     following and the pill shows; tapping it goes back to the end."""
     visit = browse(person_for(stack, viewport, "pill"))
     page = open_chat(visit)
-    send(page, "Long one [[scenario:long]]")
+    # The scroll scenario streams for about 40 s, so a slow CI runner is
+    # still mid-turn when the reader scrolls up (the pill shows only then).
+    send(page, "Long one [[scenario:scroll]]")
     expect(answers(page).last).to_contain_text("Paragraph 10", timeout=20_000)
     gap = """() => { const s = document.querySelector('stk-chat-view .scroller');
       return [s.scrollHeight - s.scrollTop - s.clientHeight, s.scrollHeight > s.clientHeight]; }"""
