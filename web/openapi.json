@@ -29079,7 +29079,15 @@
       "SendResult": {
         "properties": {
           "message": {
-            "$ref": "#/components/schemas/MessageView"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored user message; None while it waits in the queue."
           },
           "queueItem": {
             "anyOf": [
@@ -29102,9 +29110,6 @@
             ]
           }
         },
-        "required": [
-          "message"
-        ],
         "title": "SendResult",
         "type": "object"
       },
@@ -39278,7 +39283,12 @@
         "responses": {
           "200": {
             "content": {
-              "application/octet-stream": {}
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
             },
             "description": "Successful Response"
           },
@@ -40541,7 +40551,23 @@
         "responses": {
           "200": {
             "content": {
-              "text/event-stream": {}
+              "text/event-stream": {
+                "itemSchema": {
+                  "description": "One SSE frame: id is the event seq, data one AG-UI event as typed in web/src/app/api/assistant-events.ts.",
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "type": "object"
+                      }
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
             },
             "description": "AG-UI events"
           },
@@ -40639,8 +40665,16 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {},
-              "text/markdown": {}
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             },
             "description": "Successful Response"
           },
@@ -41030,7 +41064,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "204": {
             "description": "Successful Response"
           },
           "401": {
@@ -41582,7 +41616,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "204": {
             "description": "Successful Response"
           },
           "401": {
@@ -41773,7 +41807,12 @@
         "responses": {
           "200": {
             "content": {
-              "application/zip": {}
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
             },
             "description": "Successful Response"
           },
@@ -43284,7 +43323,11 @@
         "responses": {
           "200": {
             "content": {
-              "text/markdown": {}
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             },
             "description": "Successful Response"
           },
@@ -44264,7 +44307,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "204": {
             "description": "Successful Response"
           },
           "401": {
@@ -44423,12 +44466,7 @@
         "description": "Ask the model server to load the model now, with no generation.\nAt most once a minute, never during another person's turn.",
         "operationId": "warmAssistantModel",
         "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "401": {

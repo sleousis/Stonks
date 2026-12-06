@@ -216,7 +216,7 @@ def default_model(config: AssistantConfig) -> ChatModel:
         config.base_url,
         config.model,
         api_key=AssistantConfig.api_key(),
-        timeout=config.timeout_seconds,
+        timeout=config.deadline_seconds,
     )
 
 
@@ -255,7 +255,7 @@ class AssistantService:
             model=cfg.model if cfg.enabled else None,
             max_steps=cfg.max_steps,
             max_tokens=cfg.max_tokens,
-            timeout_seconds=cfg.timeout_seconds,
+            timeout_seconds=cfg.deadline_seconds,
             order_tools=gate.order_tools,
             research_only=gate.research_only or not gate.order_tools,
             frozen_until=datetime.fromisoformat(gate.frozen_until) if gate.frozen_until else None,

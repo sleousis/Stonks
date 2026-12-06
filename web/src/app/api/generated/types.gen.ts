@@ -15724,7 +15724,10 @@ export type SeenSet = {
  * SendResult
  */
 export type SendResult = {
-    message: MessageView;
+    /**
+     * The stored user message; None while it waits in the queue.
+     */
+    message?: MessageView | null;
     queueItem?: QueueItemView | null;
     turn?: TurnRefView | null;
 };
@@ -21976,8 +21979,12 @@ export type ExportAssistantConversationResponses = {
     /**
      * Successful Response
      */
-    200: unknown;
+    200: {
+        [key: string]: unknown;
+    };
 };
+
+export type ExportAssistantConversationResponse = ExportAssistantConversationResponses[keyof ExportAssistantConversationResponses];
 
 export type SendAssistantMessageLegacyData = {
     body: MessageCreate;
@@ -22156,8 +22163,10 @@ export type ReleaseAssistantQueueResponses = {
     /**
      * Successful Response
      */
-    202: unknown;
+    204: void;
 };
+
+export type ReleaseAssistantQueueResponse = ReleaseAssistantQueueResponses[keyof ReleaseAssistantQueueResponses];
 
 export type ReturnAssistantQueueData = {
     body?: never;
@@ -22440,8 +22449,10 @@ export type SummarizeAssistantConversationResponses = {
     /**
      * Successful Response
      */
-    202: unknown;
+    204: void;
 };
+
+export type SummarizeAssistantConversationResponse = SummarizeAssistantConversationResponses[keyof SummarizeAssistantConversationResponses];
 
 export type ListAssistantTurnsData = {
     body?: never;
@@ -23295,8 +23306,10 @@ export type ExportAssistantSkillResponses = {
     /**
      * Successful Response
      */
-    200: unknown;
+    200: string;
 };
+
+export type ExportAssistantSkillResponse = ExportAssistantSkillResponses[keyof ExportAssistantSkillResponses];
 
 export type ListAssistantSkillVersionsData = {
     body?: never;
@@ -23793,8 +23806,10 @@ export type StopAssistantTurnResponses = {
     /**
      * Successful Response
      */
-    202: unknown;
+    204: void;
 };
+
+export type StopAssistantTurnResponse = StopAssistantTurnResponses[keyof StopAssistantTurnResponses];
 
 export type GetAssistantTurnTraceData = {
     body?: never;
@@ -23878,8 +23893,10 @@ export type WarmAssistantModelResponses = {
     /**
      * Successful Response
      */
-    202: unknown;
+    204: void;
 };
+
+export type WarmAssistantModelResponse = WarmAssistantModelResponses[keyof WarmAssistantModelResponses];
 
 export type CheckAuthData = {
     body?: never;

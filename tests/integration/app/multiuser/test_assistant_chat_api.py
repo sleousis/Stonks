@@ -1,0 +1,276 @@
+"""The agentic chat routes end to end (design section 5.3): send answers 202,
+the turn runs on the server, events replay from the log, the queue, stop,
+versions and cards. A scripted model and a fake tool bridge: no network."""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import Any
+
+import pytest
+
+from stonks.assistant.fake import FakeChatModel, Script, call
+from tests.unit.assistant.chat_support import FakeBridge
+
+BASE_URL = "http://model.local/v1"
+API = "/api/assistant/conversations"
+
+
+@pytest.fixture
+def model(app) -> FakeChatModel:
+    services = app.state.services
+    services.context.settings.assistant.base_url = BASE_URL
+    fake = FakeChatModel()
+    services.assistant.model_factory = lambda cfg: fake
+    services.assistant.bridge_factory = lambda app, principal: FakeBridge()
+    return fake
+
+
+def _chat(client, headers, **body: Any) -> str:
+    resp = client.post(API, json=body, headers=headers)
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+def _send(client, headers, cid: str, text: str, client_id: str, **extra: Any):
+    return client.post(
+        f"{API}/{cid}/messages",
+        json={"clientMessageId": client_id, "text": text, **extra},
+        headers=headers,
+    )
+
+
+def _wait(app, turn_id: str, timeout: float = 10.0) -> None:
+    chat = app.state.services.assistant_chat
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        turn = chat.store.turn(turn_id)
+        if turn is not None and turn.status != "running" and not chat.runtime.is_running(turn_id):
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"turn {turn_id} still running")
+
+
+def _idle(app, owner_id: str, timeout: float = 10.0) -> None:
+    store = app.state.services.assistant_chat.store
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if store.running_turn(owner_id) is None and store.next_queued_for(owner_id) is None:
+            return
+        time.sleep(0.02)
+    raise AssertionError("still busy")
+
+
+def _wire(app, cid: str) -> list[dict[str, Any]]:
+    events = app.state.services.assistant_chat.events
+    events.flush(cid)
+    return events.replay(cid, 0) or []
+
+
+def _names(wire):
+    return [w["name"] if w["type"] == "CUSTOM" else w["type"] for w in wire]
+
+
+def test_not_configured_is_503(client, people):
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    resp = _send(client, alice, cid, "hi", "c-00000001")
+    assert resp.status_code == 503 and resp.json()["code"] == "not_configured"
+
+
+def test_send_is_202_and_the_answer_streams_into_the_log(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="Hello Alice.")]
+    cid = _chat(client, alice["headers"])
+    resp = _send(client, alice["headers"], cid, "hi there", "c-00000001")
+    assert resp.status_code == 202, resp.text
+    body = resp.json()
+    assert body["message"]["role"] == "user" and body["message"]["clientMessageId"] == "c-00000001"
+    tid = body["turn"]["id"]
+    _wait(app, tid)
+    names = _names(_wire(app, cid))
+    assert names[:3] == ["stonks.conversation", "stonks.user_message", "RUN_STARTED"]
+    assert "TEXT_MESSAGE_CONTENT" in names and "RUN_FINISHED" in names
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert [m["role"] for m in detail["messages"]] == ["user", "assistant"]
+    assert detail["messages"][-1]["content"] == "Hello Alice."
+    assert detail["title"] == "hi there" and detail["titleSource"] == "fallback"
+    assert detail["queue"] == {"conversationId": cid, "items": [], "hold": None}
+    # the same client id again: the stored message, no second turn
+    again = _send(client, alice["headers"], cid, "hi there", "c-00000001").json()
+    assert again["message"]["id"] == body["message"]["id"] and again["turn"]["id"] == tid
+    trace = client.get(f"/api/assistant/turns/{tid}/trace", headers=alice["headers"]).json()
+    assert trace["outcome"] == "answered" and trace["errorDetail"] is None
+
+
+def test_a_second_message_queues_then_starts_by_itself(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="first", delay=0.5), Script(text="second")]
+    cid = _chat(client, alice["headers"])
+    first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
+    queued = _send(client, alice["headers"], cid, "two", "c-00000002")
+    assert queued.status_code == 202
+    q = queued.json()
+    assert q["message"] is None and q["queueItem"]["state"] == "queued"
+    _wait(app, first["turn"]["id"])
+    _idle(app, alice["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert [m["content"] for m in detail["messages"]] == ["one", "first", "two", "second"]
+    assert "stonks.queue" in _names(_wire(app, cid))
+
+
+def test_queue_edit_and_remove(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="slow", delay=0.8)]
+    cid = _chat(client, alice["headers"])
+    first = _send(client, alice["headers"], cid, "one", "c-00000001").json()
+    item = _send(client, alice["headers"], cid, "two", "c-00000002").json()["queueItem"]
+    edited = client.patch(
+        f"{API}/{cid}/queue/{item['id']}", json={"text": "two edited"}, headers=alice["headers"]
+    )
+    assert edited.status_code == 200 and edited.json()["text"] == "two edited"
+    gone = client.delete(f"{API}/{cid}/queue/{item['id']}", headers=alice["headers"])
+    assert gone.status_code == 204
+    assert client.get(f"{API}/{cid}/queue", headers=alice["headers"]).json()["items"] == []
+    _wait(app, first["turn"]["id"])
+
+
+def test_stop_is_204_and_idempotent(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="never finishes", delay=30)]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "go", "c-00000001").json()["turn"]["id"]
+    time.sleep(0.2)
+    started = time.monotonic()
+    assert (
+        client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"]).status_code == 204
+    )
+    assert time.monotonic() - started < 2
+    assert (
+        client.post(f"/api/assistant/turns/{tid}/stop", headers=alice["headers"]).status_code == 204
+    )
+    turn = app.state.services.assistant_chat.store.turn(tid)
+    assert turn.status == "stopped"
+    # another person cannot see or stop it
+    bob = people["bob"]["headers"]
+    assert client.post(f"/api/assistant/turns/{tid}/stop", headers=bob).status_code == 404
+
+
+def test_edit_makes_a_version_and_switching_moves_the_leaf(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="answer one"), Script(text="answer two")]
+    cid = _chat(client, alice["headers"])
+    first = _send(client, alice["headers"], cid, "question", "c-00000001").json()
+    _wait(app, first["turn"]["id"])
+    edit = _send(
+        client,
+        alice["headers"],
+        cid,
+        "better question",
+        "c-00000002",
+        editOf=first["message"]["id"],
+    ).json()
+    _wait(app, edit["turn"]["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert [m["content"] for m in detail["messages"]] == ["better question", "answer two"]
+    (version,) = detail["versions"]
+    assert version["count"] == 2 and version["index"] == 2
+    back = client.put(
+        f"{API}/{cid}/active-version",
+        json={"messageId": first["message"]["id"]},
+        headers=alice["headers"],
+    )
+    assert back.status_code == 200, back.text
+    assert [m["content"] for m in back.json()["messages"]] == ["question", "answer one"]
+
+
+def test_regenerate_adds_a_sibling_answer(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="v1"), Script(text="v2")]
+    cid = _chat(client, alice["headers"])
+    first = _send(client, alice["headers"], cid, "q", "c-00000001").json()
+    _wait(app, first["turn"]["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    answer_id = detail["messages"][-1]["id"]
+    regen = client.post(
+        f"/api/assistant/messages/{answer_id}/regenerate",
+        json={"clientMessageId": "c-00000009"},
+        headers=alice["headers"],
+    )
+    assert regen.status_code == 202, regen.text
+    _wait(app, regen.json()["turn"]["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert [m["content"] for m in detail["messages"]] == ["q", "v2"]
+    assert detail["versions"][0]["count"] == 2
+
+
+def test_confirm_card_resume_and_first_answer_wins(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [
+        Script(calls=(call("engage_kill_switch", {"reason": "test"}, id="k1"),)),
+        Script(text="Stopped."),
+    ]
+    cid = _chat(client, alice["headers"])
+    client.patch(f"{API}/{cid}", json={"toolCategories": ["risk"]}, headers=alice["headers"])
+    tid = _send(client, alice["headers"], cid, "stop it", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    card = detail["pendingInterrupt"]
+    assert card["reason"] == "confirm" and card["toolCallId"] == "k1"
+    assert detail["queue"]["hold"] == "card"
+    resp = client.post(
+        f"/api/assistant/turns/{tid}/resume",
+        json={"interruptId": card["id"], "decision": "confirm"},
+        headers=alice["headers"],
+    )
+    assert resp.status_code == 202, resp.text
+    again = client.post(
+        f"/api/assistant/turns/{tid}/resume",
+        json={"interruptId": card["id"], "decision": "cancel"},
+        headers=alice["headers"],
+    )
+    assert again.status_code == 409 and again.json()["code"] == "already_answered"
+    _wait(app, resp.json()["turn"]["id"])
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert detail["messages"][-1]["content"] == "Stopped."
+    assert detail["pendingInterrupt"] is None and detail["queue"]["hold"] is None
+    tool = next(m for m in detail["messages"] if m["role"] == "tool")
+    assert json.loads(tool["content"])["ok"] is True
+
+
+def test_events_of_a_deleted_chat_end_with_a_reset(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="hi")]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "x", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    assert client.delete(f"{API}/{cid}", headers=alice["headers"]).status_code == 204
+    resp = client.get(f"{API}/{cid}/events?after=0", headers=alice["headers"])
+    assert resp.status_code == 200
+    assert resp.headers["x-stonks-agui"] == "1"
+    frames = [f for f in resp.text.split("\n\n") if f.strip()]
+    assert frames[0].startswith("id: 1\n")
+    last = json.loads(frames[-1].split("data: ", 1)[1])
+    assert last["name"] == "stonks.reset" and last["value"] == {"reason": "deleted"}
+    restored = client.post(f"{API}/{cid}/restore", headers=alice["headers"])
+    assert restored.status_code == 200 and restored.json()["deleted"] is False
+
+
+def test_search_finds_your_messages_only(app, client, people, model):
+    alice, bob = people["alice"], people["bob"]
+    model.turns = [Script(text="Apple looks steady."), Script(text="nothing")]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "how is apple", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    hits = client.get("/api/assistant/search?q=apple", headers=alice["headers"]).json()
+    assert {h["conversationId"] for h in hits["items"]} == {cid}
+    assert len(hits["items"]) == 2
+    assert client.get("/api/assistant/search?q=apple", headers=bob["headers"]).json()["items"] == []
+
+
+def test_unknown_tool_category_is_refused(client, people, model):
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    resp = client.patch(f"{API}/{cid}", json={"toolCategories": ["nope"]}, headers=alice)
+    assert resp.status_code == 422

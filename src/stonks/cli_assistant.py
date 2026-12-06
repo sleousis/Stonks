@@ -47,7 +47,7 @@ def evaluate(
         if base_url is None:
             return fake_model_for(c)
         return OpenAICompatibleModel(
-            base_url, model, api_key=AssistantConfig.api_key(), timeout=config.timeout_seconds
+            base_url, model, api_key=AssistantConfig.api_key(), timeout=config.deadline_seconds
         )
 
     outcomes = anyio.run(lambda: run_evals(model_for, config=config, names=tuple(case)))

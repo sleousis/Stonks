@@ -191,14 +191,22 @@ SINGLE: dict[str, list[dict[str, Any]]] = {
                 "badge": "changes",
                 "status": "done",
                 "durationMs": 80,
-                "change": {"summary": "Created watchlist Tech", "link": "/watchlists", "undo": True},
+                "change": {
+                    "summary": "Created watchlist Tech",
+                    "link": "/watchlists",
+                    "undo": True,
+                },
             },
         )
     ],
     "tool_result": [
         ev(
             "tool_result",
-            {"messageId": 13, "toolCallId": "call_1", "content": '{"ok":true,"result":{"cash":1000}}'},
+            {
+                "messageId": 13,
+                "toolCallId": "call_1",
+                "content": '{"ok":true,"result":{"cash":1000}}',
+            },
         )
     ],
     "widget": [
@@ -402,7 +410,11 @@ SEQUENCES: dict[str, list[dict[str, Any]]] = {
         ),
         ev(
             "tool_result",
-            {"messageId": 13, "toolCallId": "call_1", "content": '{"ok":true,"result":{"cash":1000}}'},
+            {
+                "messageId": 13,
+                "toolCallId": "call_1",
+                "content": '{"ok":true,"result":{"cash":1000}}',
+            },
         ),
         ev(
             "tool_meta",
@@ -500,7 +512,11 @@ SEQUENCES: dict[str, list[dict[str, Any]]] = {
         ),
         ev(
             "tool_result",
-            {"messageId": 13, "toolCallId": "call_3", "content": '{"ok":true,"result":{"id":"odr_5f2a"}}'},
+            {
+                "messageId": 13,
+                "toolCallId": "call_3",
+                "content": '{"ok":true,"result":{"id":"odr_5f2a"}}',
+            },
         ),
         ev("suggested_order", SUGGESTED_ORDER),
         ev(

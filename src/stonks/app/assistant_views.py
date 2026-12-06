@@ -419,7 +419,9 @@ class TurnRefView(Camel):
 
 
 class SendResult(Camel):
-    message: MessageView
+    message: MessageView | None = Field(
+        default=None, description="The stored user message; None while it waits in the queue."
+    )
     turn: TurnRefView | None = None
     queue_item: QueueItemView | None = None
 

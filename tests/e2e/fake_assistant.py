@@ -98,6 +98,7 @@ class KeywordChatModel(ChatModel):
         *,
         max_tokens: int,
         temperature: float,
+        think: bool = False,
     ) -> AsyncIterator[ModelChunk]:
         turn = self._reply(messages)
         for i, word in enumerate(turn.text.split(" ")):

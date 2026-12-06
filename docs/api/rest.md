@@ -49,8 +49,8 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | POST | `/api/assistant/conversations/{conversation_id}/actions/{action_id}` | Decide Action | `data.read` | [ActionDecision](#actiondecision) | SSE of [AssistantEventView](#assistanteventview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/active-version` | Set Active Version | `data.read` | [ActiveVersionSet](#activeversionset) | [ConversationDetailView](#conversationdetailview) |
 | GET | `/api/assistant/conversations/{conversation_id}/branch-impact` | Branch Impact | sign-in |  | [BranchImpactView](#branchimpactview) |
-| GET | `/api/assistant/conversations/{conversation_id}/events` | Stream Events | sign-in |  | SSE |
-| GET | `/api/assistant/conversations/{conversation_id}/export` | Export Conversation | sign-in |  | any |
+| GET | `/api/assistant/conversations/{conversation_id}/events` | Stream Events | sign-in |  | SSE of object |
+| GET | `/api/assistant/conversations/{conversation_id}/export` | Export Conversation | sign-in |  | object |
 | POST | `/api/assistant/conversations/{conversation_id}/legacy-messages` | Send Message | `data.read` | [MessageCreate](#messagecreate) | SSE of [AssistantEventView](#assistanteventview) |
 | POST | `/api/assistant/conversations/{conversation_id}/messages` | Send Message | `data.read` | [MessageSend](#messagesend) | [SendResult](#sendresult) |
 | GET | `/api/assistant/conversations/{conversation_id}/queue` | List Queue | sign-in |  | [QueueSnapshotView](#queuesnapshotview) |
@@ -92,7 +92,7 @@ Tags: [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [auth]
 | POST | `/api/assistant/turns/{turn_id}/retry` | Retry Turn | `data.read` | [RetryRequest](#retryrequest) | [TurnAccepted](#turnaccepted) |
 | POST | `/api/assistant/turns/{turn_id}/stop` | Stop Turn | `data.read` |  |  |
 | GET | `/api/assistant/turns/{turn_id}/trace` | Turn Trace | sign-in |  | [TurnTraceView](#turntraceview) |
-| POST | `/api/assistant/warm` | Warm Model | `data.read` |  | any |
+| POST | `/api/assistant/warm` | Warm Model | `data.read` |  |  |
 
 ## auth endpoints
 
@@ -6437,7 +6437,7 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `message` | [MessageView](#messageview) | yes |  |
+| `message` | [MessageView](#messageview) \| null | no | The stored user message; None while it waits in the queue. |
 | `queueItem` | [QueueItemView](#queueitemview) \| null | no |  |
 | `turn` | [TurnRefView](#turnrefview) \| null | no |  |
 

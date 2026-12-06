@@ -399,9 +399,19 @@ class _Watching(ChatModel):
         self._inner = inner
         self._offered = offered
 
-    def stream(self, messages: Any, tools: Any, *, max_tokens: int, temperature: float) -> Any:
+    def stream(
+        self,
+        messages: Any,
+        tools: Any,
+        *,
+        max_tokens: int,
+        temperature: float,
+        think: bool = False,
+    ) -> Any:
         self._offered.append([t.name for t in tools])
-        return self._inner.stream(messages, tools, max_tokens=max_tokens, temperature=temperature)
+        return self._inner.stream(
+            messages, tools, max_tokens=max_tokens, temperature=temperature, think=think
+        )
 
 
 # ---- the research loop (roadmap 22.9) ------------------------------------------------

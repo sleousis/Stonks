@@ -80,29 +80,35 @@ async def assistant_status(services: ServicesDep, principal: PrincipalDep) -> As
     return await services.assistant_chat.status(principal)
 
 
-@router.post("/warm", status_code=202, operation_id="warmAssistantModel", dependencies=READ)
+@router.post(
+    "/warm",
+    status_code=204,
+    response_class=Response,
+    operation_id="warmAssistantModel",
+    dependencies=READ,
+)
 async def warm_model(services: ServicesDep, principal: PrincipalDep) -> Response:
     """Ask the model server to load the model now, with no generation.
     At most once a minute, never during another person's turn."""
     await services.assistant_chat.warm(principal)
-    return Response(status_code=202)
+    return Response(status_code=204)
 
 
 @router.get("/starters", response_model=list[StarterView], operation_id="listAssistantStarters")
-def list_starters(services: ServicesDep, principal: PrincipalDep) -> list[StarterView]:
+async def list_starters(services: ServicesDep, principal: PrincipalDep) -> list[StarterView]:
     """Three or four starter prompts built from your own data and role."""
     return services.assistant_chat.starters(principal)
 
 
 @router.get("/tools", response_model=ToolCatalogView, operation_id="listAssistantTools")
-def list_tools(
+async def list_tools(
     services: ServicesDep,
     principal: PrincipalDep,
     conversation_id: Annotated[str | None, Query(max_length=40)] = None,
 ) -> ToolCatalogView:
     """The tools the assistant may use for you, by category, with the
     writes that run without asking."""
-    return services.assistant_chat.tools(principal, conversation_id)
+    return await services.assistant_chat.tools(principal, conversation_id)
 
 
 # ---- conversations ------------------------------------------------------------------------
@@ -113,7 +119,7 @@ def list_tools(
     response_model=Page[ConversationView],
     operation_id="listAssistantConversations",
 )
-def list_conversations(
+async def list_conversations(
     services: ServicesDep,
     principal: PrincipalDep,
     page: PageDep,
@@ -135,7 +141,7 @@ def list_conversations(
     operation_id="createAssistantConversation",
     dependencies=READ,
 )
-def create_conversation(
+async def create_conversation(
     body: ConversationCreate, services: ServicesDep, principal: PrincipalDep
 ) -> ConversationView:
     """A new conversation. The console calls this on the first send."""
@@ -147,7 +153,7 @@ def create_conversation(
     response_model=ConversationDetailView,
     operation_id="getAssistantConversation",
 )
-def get_conversation(
+async def get_conversation(
     conversation_id: str,
     services: ServicesDep,
     principal: PrincipalDep,
@@ -174,7 +180,7 @@ def get_conversation(
     operation_id="updateAssistantConversation",
     dependencies=READ,
 )
-def update_conversation(
+async def update_conversation(
     conversation_id: str, body: ConversationUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> ConversationView:
     """Rename, pin, archive, pin a skill or a portfolio, turn Thinking or
@@ -189,7 +195,7 @@ def update_conversation(
     operation_id="deleteAssistantConversation",
     dependencies=READ,
 )
-def delete_conversation(
+async def delete_conversation(
     conversation_id: str,
     services: ServicesDep,
     principal: PrincipalDep,
@@ -198,7 +204,7 @@ def delete_conversation(
     """Move a conversation to Recently deleted. It is purged after the
     retention window. ``discard_orders`` also withdraws its pending
     suggested orders; otherwise they stay in Approvals."""
-    services.assistant_chat.delete(principal, conversation_id, discard_orders=discard_orders)
+    await services.assistant_chat.delete(principal, conversation_id, discard_orders=discard_orders)
     return Response(status_code=204)
 
 
@@ -208,7 +214,7 @@ def delete_conversation(
     operation_id="restoreAssistantConversation",
     dependencies=READ,
 )
-def restore_conversation(
+async def restore_conversation(
     conversation_id: str, services: ServicesDep, principal: PrincipalDep
 ) -> ConversationView:
     """Bring a conversation back from Recently deleted."""
@@ -222,7 +228,7 @@ def restore_conversation(
     operation_id="markAssistantConversationSeen",
     dependencies=READ,
 )
-def mark_seen(
+async def mark_seen(
     conversation_id: str, body: SeenSet, services: ServicesDep, principal: PrincipalDep
 ) -> Response:
     """You have seen this conversation's events up to ``seq``."""
@@ -231,7 +237,7 @@ def mark_seen(
 
 
 @router.get("/search", response_model=SearchPage, operation_id="searchAssistantMessages")
-def search_messages(
+async def search_messages(
     services: ServicesDep,
     principal: PrincipalDep,
     q: Annotated[str, Query(min_length=1, max_length=200)],
@@ -248,7 +254,27 @@ def search_messages(
     "/conversations/{conversation_id}/events",
     response_class=StreamingResponse,
     operation_id="streamAssistantEvents",
-    responses={200: {"content": {"text/event-stream": {}}, "description": "AG-UI events"}},
+    responses={
+        200: {
+            "content": {
+                "text/event-stream": {
+                    "itemSchema": {
+                        "type": "object",
+                        "description": "One SSE frame: id is the event seq, data one AG-UI"
+                        " event as typed in web/src/app/api/assistant-events.ts.",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "data": {
+                                "contentMediaType": "application/json",
+                                "contentSchema": {"type": "object"},
+                            },
+                        },
+                    }
+                }
+            },
+            "description": "AG-UI events",
+        }
+    },
 )
 async def stream_events(
     conversation_id: str,
@@ -285,7 +311,7 @@ async def stream_events(
     operation_id="sendAssistantMessage",
     dependencies=READ,
 )
-def send_message(
+async def send_message(
     conversation_id: str, body: MessageSend, services: ServicesDep, principal: PrincipalDep
 ) -> SendResult:
     """Store your message, then start the turn or queue it. The answer
@@ -299,7 +325,7 @@ def send_message(
     response_model=BranchImpactView,
     operation_id="getAssistantBranchImpact",
 )
-def branch_impact(
+async def branch_impact(
     conversation_id: str,
     services: ServicesDep,
     principal: PrincipalDep,
@@ -316,7 +342,7 @@ def branch_impact(
     operation_id="setAssistantActiveVersion",
     dependencies=READ,
 )
-def set_active_version(
+async def set_active_version(
     conversation_id: str, body: ActiveVersionSet, services: ServicesDep, principal: PrincipalDep
 ) -> ConversationDetailView:
     """Show another version: the newest path under that message."""
@@ -330,7 +356,7 @@ def set_active_version(
     operation_id="regenerateAssistantAnswer",
     dependencies=READ,
 )
-def regenerate(
+async def regenerate(
     message_id: int, body: RegenerateRequest, services: ServicesDep, principal: PrincipalDep
 ) -> TurnAccepted:
     """A new answer version for this user message (or the user message
@@ -345,7 +371,7 @@ def regenerate(
     operation_id="branchAssistantConversation",
     dependencies=READ,
 )
-def branch_to_new(
+async def branch_to_new(
     message_id: int, services: ServicesDep, principal: PrincipalDep
 ) -> ConversationView:
     """A new conversation with the shown path up to this message."""
@@ -358,7 +384,7 @@ def branch_to_new(
     operation_id="setAssistantFeedback",
     dependencies=READ,
 )
-def set_feedback(
+async def set_feedback(
     message_id: int, body: FeedbackSet, services: ServicesDep, principal: PrincipalDep
 ) -> MessageView:
     """Thumbs up or down on an answer, with an optional note. Share for
@@ -371,7 +397,7 @@ def set_feedback(
     response_model=ToolResultView,
     operation_id="getAssistantToolResult",
 )
-def get_tool_result(
+async def get_tool_result(
     tool_call_id: str, services: ServicesDep, principal: PrincipalDep
 ) -> ToolResultView:
     """A tool's full result (the model saw a shortened one)."""
@@ -380,7 +406,7 @@ def get_tool_result(
 
 @router.post(
     "/turns/{turn_id}/stop",
-    status_code=202,
+    status_code=204,
     response_class=Response,
     operation_id="stopAssistantTurn",
     dependencies=READ,
@@ -389,7 +415,7 @@ async def stop_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep
     """Stop a running turn. The model request closes within a second, a
     running write finishes, and the partial answer is kept. Idempotent."""
     await services.assistant_chat.stop(principal, turn_id)
-    return Response(status_code=202)
+    return Response(status_code=204)
 
 
 @router.post(
@@ -399,7 +425,7 @@ async def stop_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep
     operation_id="retryAssistantTurn",
     dependencies=READ,
 )
-def retry_turn(
+async def retry_turn(
     turn_id: str, body: RetryRequest, services: ServicesDep, principal: PrincipalDep
 ) -> TurnAccepted:
     """Run a stopped or failed turn again as a new answer version."""
@@ -413,7 +439,9 @@ def retry_turn(
     operation_id="continueAssistantTurn",
     dependencies=READ,
 )
-def continue_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnAccepted:
+async def continue_turn(
+    turn_id: str, services: ServicesDep, principal: PrincipalDep
+) -> TurnAccepted:
     """Continue an answer cut off at the length limit."""
     return services.assistant_chat.follow_up(principal, turn_id, "continue", None)
 
@@ -425,7 +453,7 @@ def continue_turn(turn_id: str, services: ServicesDep, principal: PrincipalDep) 
     operation_id="keepGoingAssistantTurn",
     dependencies=READ,
 )
-def keep_going(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnAccepted:
+async def keep_going(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnAccepted:
     """Give a turn that hit the step limit more steps."""
     return services.assistant_chat.follow_up(principal, turn_id, "keep_going", None)
 
@@ -437,7 +465,7 @@ def keep_going(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> 
     operation_id="resumeAssistantTurn",
     dependencies=READ,
 )
-def resume_turn(
+async def resume_turn(
     turn_id: str, body: ResumeRequest, services: ServicesDep, principal: PrincipalDep
 ) -> TurnAccepted:
     """Answer a confirm card or a question. The first answer wins; a
@@ -452,7 +480,9 @@ def resume_turn(
     operation_id="refreshAssistantFigures",
     dependencies=READ,
 )
-def refresh_figures(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnAccepted:
+async def refresh_figures(
+    turn_id: str, services: ServicesDep, principal: PrincipalDep
+) -> TurnAccepted:
     """Ask the same question again with current data."""
     return services.assistant_chat.follow_up(principal, turn_id, "refresh", None)
 
@@ -462,7 +492,7 @@ def refresh_figures(turn_id: str, services: ServicesDep, principal: PrincipalDep
     response_model=TurnTraceView,
     operation_id="getAssistantTurnTrace",
 )
-def turn_trace(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnTraceView:
+async def turn_trace(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> TurnTraceView:
     """A turn's metadata: model, timings, tool steps. Never payloads."""
     return services.assistant_chat.trace(principal, turn_id)
 
@@ -475,7 +505,7 @@ def turn_trace(turn_id: str, services: ServicesDep, principal: PrincipalDep) -> 
     response_model=QueueSnapshotView,
     operation_id="listAssistantQueue",
 )
-def list_queue(
+async def list_queue(
     conversation_id: str, services: ServicesDep, principal: PrincipalDep
 ) -> QueueSnapshotView:
     return services.assistant_chat.queue(principal, conversation_id)
@@ -487,7 +517,7 @@ def list_queue(
     operation_id="updateAssistantQueueItem",
     dependencies=READ,
 )
-def update_queue_item(
+async def update_queue_item(
     conversation_id: str,
     item_id: str,
     body: QueueItemUpdate,
@@ -505,7 +535,7 @@ def update_queue_item(
     operation_id="removeAssistantQueueItem",
     dependencies=READ,
 )
-def remove_queue_item(
+async def remove_queue_item(
     conversation_id: str, item_id: str, services: ServicesDep, principal: PrincipalDep
 ) -> Response:
     services.assistant_chat.remove_queue_item(principal, conversation_id, item_id)
@@ -518,7 +548,7 @@ def remove_queue_item(
     operation_id="returnAssistantQueue",
     dependencies=READ,
 )
-def return_queue(
+async def return_queue(
     conversation_id: str, services: ServicesDep, principal: PrincipalDep
 ) -> list[QueueItemView]:
     """Take every queued message back, in order, in one step."""
@@ -527,28 +557,32 @@ def return_queue(
 
 @router.post(
     "/conversations/{conversation_id}/queue/release",
-    status_code=202,
+    status_code=204,
     response_class=Response,
     operation_id="releaseAssistantQueue",
     dependencies=READ,
 )
-def release_queue(conversation_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+async def release_queue(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
     """Send now: start a held queue. An open card is then not run."""
     services.assistant_chat.release_queue(principal, conversation_id)
-    return Response(status_code=202)
+    return Response(status_code=204)
 
 
 @router.post(
     "/conversations/{conversation_id}/summarize",
-    status_code=202,
+    status_code=204,
     response_class=Response,
     operation_id="summarizeAssistantConversation",
     dependencies=READ,
 )
-def summarize(conversation_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+async def summarize(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
     """Summarise the oldest turns to free context. Originals stay readable."""
     services.assistant_chat.summarize(principal, conversation_id)
-    return Response(status_code=202)
+    return Response(status_code=204)
 
 
 # ---- export -------------------------------------------------------------------------------
@@ -558,9 +592,16 @@ def summarize(conversation_id: str, services: ServicesDep, principal: PrincipalD
     "/conversations/{conversation_id}/export",
     response_class=Response,
     operation_id="exportAssistantConversation",
-    responses={200: {"content": {"text/markdown": {}, "application/json": {}}}},
+    responses={
+        200: {
+            "content": {
+                "text/markdown": {"schema": {"type": "string"}},
+                "application/json": {"schema": {"type": "object"}},
+            }
+        }
+    },
 )
-def export_conversation(
+async def export_conversation(
     conversation_id: str,
     services: ServicesDep,
     principal: PrincipalDep,
@@ -579,9 +620,11 @@ def export_conversation(
     "/export",
     response_class=StreamingResponse,
     operation_id="exportAllAssistantData",
-    responses={200: {"content": {"application/zip": {}}}},
+    responses={
+        200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}
+    },
 )
-def export_all(services: ServicesDep, principal: PrincipalDep) -> StreamingResponse:
+async def export_all(services: ServicesDep, principal: PrincipalDep) -> StreamingResponse:
     """Every chat, skill and attachment of yours as one zip."""
     chunks = services.assistant_chat.export_all(principal)
     return StreamingResponse(
@@ -595,7 +638,7 @@ def export_all(services: ServicesDep, principal: PrincipalDep) -> StreamingRespo
 
 
 @router.get("/skills", response_model=list[SkillView], operation_id="listAssistantSkills")
-def list_skills(services: ServicesDep, principal: PrincipalDep) -> list[SkillView]:
+async def list_skills(services: ServicesDep, principal: PrincipalDep) -> list[SkillView]:
     """Built-in skills and your own."""
     return services.assistant_chat.skills(principal)
 
@@ -607,7 +650,9 @@ def list_skills(services: ServicesDep, principal: PrincipalDep) -> list[SkillVie
     operation_id="createAssistantSkill",
     dependencies=READ,
 )
-def create_skill(body: SkillWrite, services: ServicesDep, principal: PrincipalDep) -> SkillView:
+async def create_skill(
+    body: SkillWrite, services: ServicesDep, principal: PrincipalDep
+) -> SkillView:
     return services.assistant_chat.create_skill(principal, body)
 
 
@@ -618,13 +663,15 @@ def create_skill(body: SkillWrite, services: ServicesDep, principal: PrincipalDe
     operation_id="importAssistantSkill",
     dependencies=READ,
 )
-def import_skill(body: SkillImport, services: ServicesDep, principal: PrincipalDep) -> SkillView:
+async def import_skill(
+    body: SkillImport, services: ServicesDep, principal: PrincipalDep
+) -> SkillView:
     """A skill from a SKILL.md text."""
     return services.assistant_chat.import_skill(principal, body.text)
 
 
 @router.get("/skills/{skill_id}", response_model=SkillView, operation_id="getAssistantSkill")
-def get_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> SkillView:
+async def get_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> SkillView:
     return services.assistant_chat.skill(principal, skill_id)
 
 
@@ -634,7 +681,7 @@ def get_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> 
     operation_id="updateAssistantSkill",
     dependencies=READ,
 )
-def update_skill(
+async def update_skill(
     skill_id: str, body: SkillWrite, services: ServicesDep, principal: PrincipalDep
 ) -> SkillView:
     """Save a new version. A save from an older version answers 409
@@ -649,7 +696,7 @@ def update_skill(
     operation_id="deleteAssistantSkill",
     dependencies=READ,
 )
-def delete_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+async def delete_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
     services.assistant_chat.delete_skill(principal, skill_id)
     return Response(status_code=204)
 
@@ -659,7 +706,7 @@ def delete_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) 
     response_model=list[SkillVersionView],
     operation_id="listAssistantSkillVersions",
 )
-def skill_versions(
+async def skill_versions(
     skill_id: str, services: ServicesDep, principal: PrincipalDep
 ) -> list[SkillVersionView]:
     return services.assistant_chat.skill_versions(principal, skill_id)
@@ -669,9 +716,9 @@ def skill_versions(
     "/skills/{skill_id}/export",
     response_class=Response,
     operation_id="exportAssistantSkill",
-    responses={200: {"content": {"text/markdown": {}}}},
+    responses={200: {"content": {"text/markdown": {"schema": {"type": "string"}}}}},
 )
-def export_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+async def export_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
     """The skill as a SKILL.md file."""
     text, name = services.assistant_chat.export_skill(principal, skill_id)
     return Response(
@@ -726,9 +773,15 @@ async def upload_video_frames(
     "/attachments/{attachment_id}/content",
     response_class=Response,
     operation_id="getAssistantAttachmentContent",
-    responses={200: {"content": {"application/octet-stream": {}}}},
+    responses={
+        200: {
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            }
+        }
+    },
 )
-def attachment_content(
+async def attachment_content(
     attachment_id: str,
     services: ServicesDep,
     principal: PrincipalDep,
@@ -756,7 +809,7 @@ def attachment_content(
     operation_id="deleteAssistantAttachment",
     dependencies=READ,
 )
-def delete_attachment(
+async def delete_attachment(
     attachment_id: str, services: ServicesDep, principal: PrincipalDep
 ) -> Response:
     services.assistant_chat.delete_attachment(principal, attachment_id)
@@ -767,7 +820,7 @@ def delete_attachment(
 
 
 @router.get("/prefs", response_model=PrefsView, operation_id="getAssistantPrefs")
-def get_prefs(services: ServicesDep, principal: PrincipalDep) -> PrefsView:
+async def get_prefs(services: ServicesDep, principal: PrincipalDep) -> PrefsView:
     """Your custom instructions and chat settings."""
     return services.assistant_chat.prefs(principal)
 
@@ -775,7 +828,9 @@ def get_prefs(services: ServicesDep, principal: PrincipalDep) -> PrefsView:
 @router.put(
     "/prefs", response_model=PrefsView, operation_id="updateAssistantPrefs", dependencies=READ
 )
-def update_prefs(body: PrefsUpdate, services: ServicesDep, principal: PrincipalDep) -> PrefsView:
+async def update_prefs(
+    body: PrefsUpdate, services: ServicesDep, principal: PrincipalDep
+) -> PrefsView:
     return services.assistant_chat.update_prefs(principal, body)
 
 
@@ -789,7 +844,7 @@ def update_prefs(body: PrefsUpdate, services: ServicesDep, principal: PrincipalD
     operation_id="acceptAssistantRemoteModel",
     dependencies=needs(Permission.SETTINGS_MANAGE),
 )
-def accept_remote_model(
+async def accept_remote_model(
     body: RemoteModelAccept, services: ServicesDep, principal: PrincipalDep
 ) -> Response:
     """Accept that chat text leaves this machine for this model host."""
@@ -803,7 +858,7 @@ def accept_remote_model(
     operation_id="getAssistantMetrics",
     dependencies=needs(Permission.SETTINGS_READ),
 )
-def admin_metrics(services: ServicesDep, principal: PrincipalDep) -> AssistantMetricsView:
+async def admin_metrics(services: ServicesDep, principal: PrincipalDep) -> AssistantMetricsView:
     """Aggregates by model and prompt version. No message text."""
     return services.assistant_chat.metrics(principal)
 
@@ -814,7 +869,7 @@ def admin_metrics(services: ServicesDep, principal: PrincipalDep) -> AssistantMe
     operation_id="listAssistantCases",
     dependencies=needs(Permission.SETTINGS_MANAGE),
 )
-def list_cases(services: ServicesDep, principal: PrincipalDep) -> list[CaseView]:
+async def list_cases(services: ServicesDep, principal: PrincipalDep) -> list[CaseView]:
     """Answers people shared for review."""
     return services.assistant_chat.cases(principal)
 
@@ -825,7 +880,7 @@ def list_cases(services: ServicesDep, principal: PrincipalDep) -> list[CaseView]
     operation_id="promoteAssistantCase",
     dependencies=needs(Permission.SETTINGS_MANAGE),
 )
-def promote_case(case_id: str, services: ServicesDep, principal: PrincipalDep) -> CaseView:
+async def promote_case(case_id: str, services: ServicesDep, principal: PrincipalDep) -> CaseView:
     """Strip personal data and add the case to the eval set."""
     return services.assistant_chat.promote_case(principal, case_id)
 
@@ -837,7 +892,7 @@ def promote_case(case_id: str, services: ServicesDep, principal: PrincipalDep) -
     operation_id="setAssistantDefaultModel",
     dependencies=needs(Permission.SETTINGS_MANAGE),
 )
-def set_default_model(
+async def set_default_model(
     body: DefaultModelSet, services: ServicesDep, principal: PrincipalDep
 ) -> Response:
     """Refused unless the model has a recorded eval baseline that passes."""

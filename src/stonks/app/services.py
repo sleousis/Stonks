@@ -350,6 +350,7 @@ class Services:
             backfill=BackfillJobService(context, runner),
         )
         services.schedule.bind(services)
+        services.assistant_chat.app_getter = lambda: services.asgi_app
         return services
 
     def start(self) -> None:
