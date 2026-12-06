@@ -535,6 +535,9 @@ describe('LabPage', () => {
     const hypothesis = el.querySelector<HTMLTextAreaElement>('#lr-hypothesis')!;
     hypothesis.value = 'Slow money chases recent winners for months.';
     hypothesis.dispatchEvent(new Event('input'));
+    const premortem = el.querySelector<HTMLTextAreaElement>('#lr-premortem')!;
+    premortem.value = 'A crash reverses every winner at once.';
+    premortem.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
     submitLabRun();
