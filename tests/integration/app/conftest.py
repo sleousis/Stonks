@@ -87,23 +87,26 @@ def _seed_lake(path) -> None:
     lake.close()
 
 
-@pytest.fixture
-def settings(tmp_path, monkeypatch) -> Settings:
-    monkeypatch.setenv("STONKS_API_TOKEN", API_TOKEN)
+def make_settings(root) -> Settings:
+    """The workspace settings under ``root`` (the ``settings`` fixture, without
+    the env token, for module-scoped workspaces)."""
     return Settings(
-        lake=LakeConfig(path=tmp_path / "lake.duckdb"),
-        state=StateConfig(path=tmp_path / "state.sqlite"),
-        registry=RegistryConfig(artifacts_dir=tmp_path / "artifacts"),
+        lake=LakeConfig(path=root / "lake.duckdb"),
+        state=StateConfig(path=root / "state.sqlite"),
+        registry=RegistryConfig(artifacts_dir=root / "artifacts"),
         # Like the dev profile: loopback reads need no credential, and the
         # Angular dev server's origin passes CORS.
-        api=ApiConfig(
-            ui_dist=tmp_path / "no-dist", open_reads_on_loopback=True, cors_ui_origin=True
-        ),
+        api=ApiConfig(ui_dist=root / "no-dist", open_reads_on_loopback=True, cors_ui_origin=True),
     )
 
 
 @pytest.fixture
-def fake_source() -> FakeDataSource:
+def settings(tmp_path, monkeypatch) -> Settings:
+    monkeypatch.setenv("STONKS_API_TOKEN", API_TOKEN)
+    return make_settings(tmp_path)
+
+
+def make_fake_source() -> FakeDataSource:
     return FakeDataSource(
         prices={
             "NEW.US": [
@@ -124,9 +127,19 @@ def fake_source() -> FakeDataSource:
 
 
 @pytest.fixture
+def fake_source() -> FakeDataSource:
+    return make_fake_source()
+
+
+@pytest.fixture
 def seeded(settings) -> dict:
     """Seed prices, profiles, one active BuyAndHold strategy with a report,
     one shadow strategy, and one executed tick (orders, fills, snapshot)."""
+    return seed_workspace(settings)
+
+
+def seed_workspace(settings: Settings) -> dict:
+    """The ``seeded`` fixture's work, callable from module-scoped fixtures."""
     _seed_lake(settings.lake.path)
     with SqliteState(settings.state.path) as state:
         state.migrate()
