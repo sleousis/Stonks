@@ -80,7 +80,7 @@ export function requestOptions(json: Json): PublicKeyCredentialRequestOptions {
 
 /** A credential to the JSON the server reads (`toJSON()` where the browser has it). */
 export function credentialJson(cred: PublicKeyCredential): Json {
-  const native = (cred as { toJSON?: () => Json }).toJSON;
+  const native = (cred as unknown as { toJSON?: () => Json }).toJSON;
   if (typeof native === 'function') return native.call(cred);
   const r = cred.response as AuthenticatorAttestationResponse & AuthenticatorAssertionResponse;
   const response: Json = { clientDataJSON: toB64url(r.clientDataJSON) };
