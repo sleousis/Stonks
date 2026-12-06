@@ -278,3 +278,35 @@ tr.open .avatar {
 .first-run {
   margin-top: var(--space-5);
 }
+
+/* One line per role (ux-ease, flow 8): the whole width, no box. */
+.role-choice {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 0;
+
+  legend {
+    margin-bottom: 6px;
+    padding: 0;
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    font-weight: var(--weight-label);
+  }
+}
+.role-line {
+  align-items: flex-start;
+  min-height: var(--touch-min);
+  padding-block: var(--space-1);
+  color: var(--ink-2);
+
+  input {
+    margin-top: 2px;
+  }
+  strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+}

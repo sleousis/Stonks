@@ -79,10 +79,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: '/charts', label: 'Charts', key: 'z', workspace: 'Markets', keywords: ['price'] },
   {
     path: '/watchlists',
-    label: 'Lists',
+    label: 'Watchlists',
     key: 'x',
     workspace: 'Markets',
-    keywords: ['tickers', 'watchlists', 'my lists', 'price alerts'],
+    keywords: ['tickers', 'lists', 'my lists', 'price alerts'],
   },
   {
     path: '/calendar',
@@ -194,14 +194,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
   // System: the operator pages, admins only.
   {
-    // Health, with what the old Dashboard added (F22).
+    // Health, with what the old Dashboard added (F22). One name: Dashboard (ux-ease).
     path: '/health',
-    label: 'Overview',
+    label: 'Dashboard',
     key: 'h',
     workspace: 'System',
     adminOnly: true,
     also: ['/dashboard'],
-    keywords: ['health', 'dashboard', 'status', 'checks'],
+    keywords: ['health', 'overview', 'system overview', 'status', 'checks'],
   },
   {
     path: '/ops/schedule',
@@ -237,20 +237,20 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     path: '/admin/users',
-    label: 'Users',
+    label: 'People',
     key: 'r',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['people', 'roles', 'add person'],
+    keywords: ['users', 'roles', 'add person', 'invite'],
   },
   {
     // Moved from Account > Settings (F24).
     path: '/ops/settings',
-    label: 'System settings',
+    label: 'Settings',
     key: ',',
     workspace: 'System',
     adminOnly: true,
-    keywords: ['settings', 'risk policy', 'trading run', 'alert routing', 'cost models'],
+    keywords: ['system settings', 'risk policy', 'trading run', 'alert routing', 'cost models'],
   },
 
   // Account: the avatar menu only.

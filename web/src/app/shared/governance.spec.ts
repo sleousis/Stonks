@@ -216,6 +216,7 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(ticket.textContent).toContain('Momentum 3fa9');
     expect(ticket.textContent).toContain('Main book');
     expect(ticket.textContent).toContain('Alpaca live account');
+    expect(ticket.textContent).toContain('Default follows it, Paper');
     expect(live.form.textContent).toContain('Real money');
     // Real money needs the name typed, not a hold.
     expect(isHoldDialog(el)).toBe(false);
@@ -249,6 +250,9 @@ describe('promoteThroughGate ticket (UX-03)', () => {
     expect(form.textContent).toContain('without passing the check');
     // B2: the words follow the PAPER stamp, and a paper override is never red.
     expect(form.textContent).toContain('Approval ticket');
+    // Approval makes Default follow it on paper: the ticket says so (ux-ease flow 5).
+    expect(form.querySelector('.ticket')!.textContent).toContain('After approval');
+    expect(form.querySelector('.ticket')!.textContent).toContain('Default follows it, Paper');
     expect(form.textContent).toContain('No real money moves');
     expect(form.textContent).not.toMatch(/real orders/i);
     expect(form.querySelector('button[type="submit"]')!.classList).not.toContain('btn-danger');

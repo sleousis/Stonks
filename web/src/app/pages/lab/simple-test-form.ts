@@ -2,16 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
   inject,
   input,
   linkedSignal,
   output,
-  resource,
   signal,
 } from '@angular/core';
 
-import { MarketService } from '../../api/market.service';
 import type {
   LabRunRequest,
   StrategyClassInfo,
@@ -23,35 +20,43 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import {
   type LabRunForm,
   SUITES,
+  type SuitePreset,
   buildLabRunRequest,
   defaultLabRunForm,
   groupStrategies,
   labRunErrors,
-  parseTickers,
   withUnresolved,
 } from './lab-requests';
+import {
+  type MemoryWindow,
+  memoryWindow,
+  readLabMemory,
+  windowFromMemory,
+  windowWords,
+} from './lab-memory';
 import { StrategyPicker } from './strategy-picker';
 import { WindowFields } from './window-fields';
 
-/** The suite a simple test runs: thorough enough to mean something, a few minutes. */
-export const SIMPLE_SUITE = 'standard';
+/** The suite a first test runs: the everyday check, under a minute (ux-ease flow 4). */
+export const SIMPLE_SUITE: SuitePreset = 'quick';
 
 /** The fields the simple form owns; everything else keeps the lab-run defaults. */
 export type SimpleTestForm = Pick<
   LabRunForm,
   'classPath' | 'tickers' | 'universeId' | 'start' | 'end'
->;
+> & { suite?: SuitePreset };
 
 /**
- * The request a simple test sends: a lab run with the Standard robustness
- * tests and every other setting at its default. Nothing goes on trial.
+ * The request a simple test sends: a lab run on daily bars with the named
+ * suite (Quick unless the person ran another last) and every other setting
+ * at its default. Nothing goes on trial.
  */
 export function simpleTestRequest(f: SimpleTestForm, today?: Date, idea = ''): LabRunRequest {
   const form: LabRunForm = {
     ...defaultLabRunForm(today),
     ...f,
     interval: '1d',
-    suite: SIMPLE_SUITE,
+    suite: f.suite ?? SIMPLE_SUITE,
     ensureData: !!f.universeId,
     // The ledger shows the catalog's idea when the trader wrote none.
     hypothesis: idea,
@@ -59,21 +64,18 @@ export function simpleTestRequest(f: SimpleTestForm, today?: Date, idea = ''): L
   return buildLabRunRequest(form);
 }
 
-/**
- * The latest first day of data across the tickers: the earliest start where
- * every one of them has prices. `null` when any ticker has no data.
- */
-export function earliestCommonStart(
-  firstBars: readonly (string | null | undefined)[],
-): string | null {
-  if (!firstBars.length || firstBars.some((d) => !d)) return null;
-  return firstBars.map((d) => d!.slice(0, 10)).reduce((a, b) => (a > b ? a : b));
+/** "Quick tests on the last 12 months, daily." */
+export function defaultsSentence(suite: SuitePreset, window: MemoryWindow): string {
+  const label = SUITES.find((s) => s.id === suite)?.label ?? 'Quick';
+  return `${label} tests on ${windowWords(window)}, daily.`;
 }
 
-/** Tickers looked up for their first day of data; more than this keeps the default start. */
-const MAX_COVERAGE_LOOKUPS = 20;
-/** Typing pauses this long before the lookup runs. */
-const COVERAGE_DEBOUNCE_MS = 400;
+/** How long a suite usually takes, said only where it holds. */
+export function timeEstimate(suite: string | null | undefined): string | null {
+  if (suite === 'quick') return 'usually under a minute';
+  if (suite === 'promotion') return 'usually a few minutes';
+  return null;
+}
 
 /** The first yardstick in the catalog (Buy and hold), or '' when there is none. */
 export function yardstick(classes: readonly StrategyClassInfo[]): string {
@@ -93,11 +95,12 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
 }
 
 /**
- * "Test a strategy" in three choices: what to trade and which dates first,
- * then which strategy (F145). The basket is the shared ticker field, whose
- * Add from offers My lists, an index or a universe, or a stored universe
- * read point in time (F54). It runs the Standard robustness tests with default settings,
- * so a trader gets a plain verdict without meeting a quant setting.
+ * "Test a strategy" with what a first test needs (ux-ease flow 4): the
+ * strategy search inline at the top, the basket (typed tickers or a stored
+ * universe, read point in time), one sentence stating the defaults, and
+ * Test it. The suite and window are the person's last ones, kept in this
+ * browser, else Quick tests on the last 12 months; every other field sits
+ * under the page's Advanced disclosure.
  */
 @Component({
   selector: 'app-simple-test-form',
@@ -105,19 +108,17 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
   imports: [StrategyPicker, WindowFields, PermissionNote],
   template: `
     <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
-      <ol class="steps" aria-label="How a test works">
-        <li><strong>Pick what to trade</strong> and a strategy.</li>
-        <li>
-          <strong>Stonks replays it</strong> over the dates you choose and tries a few settings.
-        </li>
-        <li>
-          <strong>Then it asks whether the result is luck</strong>, with
-          {{ testCount() }} robustness tests on data the search never saw.
-        </li>
-      </ol>
+      <app-strategy-picker
+        idPrefix="st"
+        [inline]="true"
+        [classes]="classes()"
+        [value]="form().classPath"
+        [error]="errors()['strategy'] ?? null"
+        (valueChange)="patch({ classPath: $event })"
+      />
 
       <fieldset class="group">
-        <legend>What to test it on</legend>
+        <legend>Test it on</legend>
         @if (universes().length) {
           <div class="kinds" role="radiogroup" aria-label="Test it on">
             <label class="kind">
@@ -125,24 +126,24 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
                 type="radio"
                 name="st-basket"
                 value="tickers"
-                [checked]="!form().universeId"
+                [checked]="!universeId()"
                 (change)="pickBasket('')"
               />
-              Tickers
+              Tickers I type
             </label>
             <label class="kind">
               <input
                 type="radio"
                 name="st-basket"
                 value="universe"
-                [checked]="!!form().universeId"
+                [checked]="!!universeId()"
                 (change)="pickBasket(universes()[0].id)"
               />
               A universe
             </label>
           </div>
         }
-        @if (form().universeId) {
+        @if (universeId()) {
           <div class="field">
             <label for="st-universe">Universe</label>
             <select
@@ -152,7 +153,7 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
               (change)="pickBasket($any($event.target).value)"
             >
               @for (u of universes(); track u.id) {
-                <option [value]="u.id" [selected]="form().universeId === u.id">
+                <option [value]="u.id" [selected]="universeId() === u.id">
                   {{ u.name || u.id }}
                 </option>
               }
@@ -167,31 +168,29 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
           idPrefix="st"
           [value]="windowValue()"
           [errors]="errors()"
-          [showTickers]="!form().universeId"
+          [showTickers]="!universeId()"
           [showInterval]="false"
-          tickersLabel="Tickers to test"
+          [showWindow]="false"
+          tickersLabel="Tickers"
           tickersHint="Type a ticker or name, or paste a list. Or use Add a list or index."
           (patch)="patch($event)"
           (unresolved)="unresolved.set($event)"
         />
-        @if (dataStart() && !startTouched()) {
-          <p class="hint start-note">Starts on the first day with prices for every ticker.</p>
-        }
       </fieldset>
 
-      <app-strategy-picker
-        idPrefix="st"
-        [classes]="classes()"
-        [value]="form().classPath"
-        [error]="errors()['strategy'] ?? null"
-        (valueChange)="patch({ classPath: $event })"
-      />
-
       <div class="form-actions">
-        <p class="hint what-runs">
-          Runs the {{ suiteLabel }} tests, usually a few minutes. Nothing trades and nothing goes on
-          trial.
-        </p>
+        <div class="what-runs">
+          <p class="defaults">{{ defaults() }}</p>
+          <p class="hint">
+            @if (estimate(); as e) {
+              {{ capital(e) }}.
+            }
+            Nothing trades and nothing goes on trial.
+          </p>
+          @if (windowError(); as e) {
+            <p class="error">{{ e }} Change the dates under Advanced.</p>
+          }
+        </div>
         <button
           type="submit"
           class="btn btn-primary"
@@ -206,23 +205,20 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
   `,
   styleUrl: './lab-form.scss',
   styles: `
-    .steps {
-      margin: 0;
-      padding-left: var(--space-5);
-      display: grid;
-      gap: var(--space-1);
-      font-size: var(--text-sm);
-      color: var(--ink-2);
-    }
-    .steps strong {
-      color: var(--ink);
-      font-weight: var(--weight-semibold);
-    }
     .what-runs {
       flex: 1 1 14rem;
+      display: grid;
+      gap: var(--space-1);
       margin: 0;
     }
-    .start-note {
+    .defaults {
+      margin: 0;
+      font-size: var(--text-md);
+      font-weight: var(--weight-medium);
+      color: var(--ink);
+    }
+    .what-runs .hint,
+    .what-runs .error {
       margin: 0;
     }
     .kinds {
@@ -251,15 +247,15 @@ export class SimpleTestFormView {
   readonly universe = input<string | null>(null);
   /** A strategy to start from ("Test again in Lab"). */
   readonly classPath = input<string | null>(null);
-  /** How many tests the Standard suite runs (from the server's presets). */
-  readonly testCount = input(SUITES.find((s) => s.id === SIMPLE_SUITE)?.tests.length ?? 7);
   readonly busy = input(false);
   readonly submitted = output<LabRunRequest>();
 
   private readonly session = inject(SessionService);
-  private readonly market = inject(MarketService);
   protected readonly canRun = computed(() => this.session.can('lab.run'));
-  protected readonly suiteLabel = SUITES.find((s) => s.id === SIMPLE_SUITE)?.label ?? 'Standard';
+
+  /** The window and suite to run on: the person's last ones, else the defaults. */
+  private readonly memory = readLabMemory();
+  protected readonly suite = signal<SuitePreset>(this.memory.suite ?? SIMPLE_SUITE);
 
   protected readonly form = linkedSignal<
     { tickers: string | null; universe: string | null; classPath: string | null },
@@ -271,68 +267,56 @@ export class SimpleTestFormView {
       classPath: this.classPath(),
     }),
     computation: ({ tickers, universe, classPath }) => {
-      const d = defaultLabRunForm();
-      const known = !!classPath && this.classes().some((c) => c.class_path === classPath);
+      const m = this.memory;
+      const has = (path: string | null | undefined) =>
+        !!path && this.classes().some((c) => c.class_path === path);
+      // A link (a watchlist, a universe or a strategy) wins over what was kept.
+      const linked = tickers !== null || universe !== null || classPath !== null;
+      const pick = has(classPath)
+        ? classPath!
+        : !linked && has(m.classPath)
+          ? m.classPath!
+          : yardstick(this.classes()); // With nothing asked for, Buy and hold (F57).
       return {
-        // With no strategy asked for, the yardstick: Buy and hold (F57).
-        classPath: known ? classPath : yardstick(this.classes()),
-        tickers: tickers ?? '',
-        universeId: universe ?? '',
-        start: d.start,
-        end: d.end,
+        classPath: pick,
+        tickers: tickers ?? (linked ? '' : (m.tickers ?? '')),
+        universeId: universe ?? (linked ? '' : (m.universeId ?? '')),
+        ...windowFromMemory(m),
       };
     },
   });
-  /** Set once the trader picks a start date: the data lookup no longer moves it. */
-  protected readonly startTouched = signal(false);
-  /** The first day every typed ticker has prices, looked up after typing pauses. */
-  private readonly lookupKey = computed(() => {
-    const f = this.form();
-    if (this.startTouched() || f.universeId) return '';
-    const tickers = parseTickers(f.tickers);
-    return tickers.length <= MAX_COVERAGE_LOOKUPS ? tickers.join(',') : '';
+  /** A kept universe that is gone reads as typed tickers. */
+  protected readonly universeId = computed(() => {
+    const id = this.form().universeId;
+    if (!id) return '';
+    const list = this.universes();
+    return list.length && !list.some((u) => u.id === id) ? '' : id;
   });
-  private readonly coverage = resource({
-    params: () => {
-      const key = this.lookupKey();
-      return key ? { tickers: key.split(',') } : undefined;
-    },
-    loader: async ({ params, abortSignal }) => {
-      await new Promise((resolve) => setTimeout(resolve, COVERAGE_DEBOUNCE_MS));
-      if (abortSignal.aborted) return null;
-      const pages = await Promise.all(
-        params.tickers.map((ticker) => this.market.coverage({ ticker, interval: '1d', limit: 1 })),
-      );
-      return earliestCommonStart(pages.map((p) => p.items[0]?.first_bar));
-    },
-  });
-  protected readonly dataStart = computed(() =>
-    this.coverage.hasValue() ? this.coverage.value() : null,
-  );
+  private readonly window = computed(() => memoryWindow(this.form().start, this.form().end));
+  protected readonly defaults = computed(() => defaultsSentence(this.suite(), this.window()));
+  protected readonly estimate = computed(() => timeEstimate(this.suite()));
   protected readonly windowValue = computed(() => ({ ...this.form(), interval: '1d' }));
   protected readonly tried = signal(false);
   /** Typed codes the ticker field could not match; they hold the submit. */
   protected readonly unresolved = signal<string[]>([]);
   private readonly allErrors = computed<Record<string, string>>(() => {
-    const e = simpleTestErrors(this.form());
-    return this.form().universeId ? e : withUnresolved(e, this.unresolved());
+    const f = { ...this.form(), universeId: this.universeId() };
+    const e = simpleTestErrors(f);
+    return f.universeId ? e : withUnresolved(e, this.unresolved());
   });
   protected readonly errors = computed<Record<string, string>>(() =>
     this.tried() ? this.allErrors() : {},
   );
+  /** The window has no fields here, so its error is said under the defaults. */
+  protected readonly windowError = computed(
+    () => this.errors()['start'] ?? this.errors()['end'] ?? null,
+  );
 
-  constructor() {
-    // The longest window the data allows: start on the first day with prices.
-    effect(() => {
-      const start = this.dataStart();
-      if (start && !this.startTouched() && start < this.form().end) {
-        this.form.update((f) => (f.start === start ? f : { ...f, start }));
-      }
-    });
+  protected capital(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
   protected patch(p: Partial<SimpleTestForm>): void {
-    if (p.start !== undefined) this.startTouched.set(true);
     this.form.update((f) => ({ ...f, ...p }));
   }
 
@@ -346,6 +330,12 @@ export class SimpleTestFormView {
     this.tried.set(true);
     if (Object.keys(this.allErrors()).length) return;
     const idea = this.classes().find((c) => c.class_path === this.form().classPath)?.description;
-    this.submitted.emit(simpleTestRequest(this.form(), undefined, idea ?? ''));
+    this.submitted.emit(
+      simpleTestRequest(
+        { ...this.form(), universeId: this.universeId(), suite: this.suite() },
+        undefined,
+        idea ?? '',
+      ),
+    );
   }
 }

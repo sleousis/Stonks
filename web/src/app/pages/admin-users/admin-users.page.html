@@ -1,8 +1,10 @@
-<app-page-header title="Users" [description]="standfirst()">
+<app-page-header title="People" [description]="standfirst()">
+  <!-- Close is secondary, so Add person in the form is the one primary (ux-ease, flow 8). -->
   <button
     actions
     type="button"
-    class="btn btn-primary"
+    class="btn"
+    [class.btn-primary]="!showForm()"
     [attr.aria-expanded]="showForm()"
     aria-controls="add-user"
     (click)="showForm.set(!showForm())"
@@ -40,20 +42,18 @@
           <span class="error">Enter a valid email.</span>
         }
       </div>
-      <div class="field">
-        <label for="user-role">Role</label>
-        <select
-          id="user-role"
-          class="input"
-          formControlName="role"
-          aria-describedby="user-role-hint"
-        >
-          @for (r of roles; track r.value) {
-            <option [value]="r.value">{{ r.label }}</option>
-          }
-        </select>
-        <span id="user-role-hint" class="hint">{{ roleHelp() }}</span>
-      </div>
+      <fieldset class="field role-choice">
+        <legend>Role</legend>
+        @for (r of roles; track r.value) {
+          <label class="check role-line">
+            <input type="radio" formControlName="role" [value]="r.value" [attr.value]="r.value" />
+            <span
+              ><strong>{{ r.label }}</strong
+              >: {{ roleLine(r.help) }}</span
+            >
+          </label>
+        }
+      </fieldset>
       <div class="field">
         <label for="user-password">First password</label>
         <!-- Not the admin's own password: keep password managers from saving it (UX-40). -->

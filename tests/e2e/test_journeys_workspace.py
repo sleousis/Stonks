@@ -31,7 +31,8 @@ def test_a_new_trader_walks_the_first_run_guide(browse, stack, viewport):
     page = v.page
 
     # Today offers the guide until the steps that matter are done (FR-01).
-    card = page.locator("app-setup-card")
+    # The full card; its one-line form (place="line") folds in once set up.
+    card = page.locator("app-setup-card:not([place='line'])")
     expect(card).to_contain_text("Get set up")
     expect(card).to_contain_text("1 of 3 done")
     card.get_by_role("link", name="Continue setup").click()

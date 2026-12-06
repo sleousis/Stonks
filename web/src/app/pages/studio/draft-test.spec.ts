@@ -352,7 +352,8 @@ describe('DraftTest', () => {
     const pills = [...el.querySelectorAll('app-lab-run-result .test app-status-pill')].map((p) =>
       p.textContent?.trim(),
     );
-    expect(pills).toEqual(['Passed', 'Failed']);
+    // The failed test leads (ux-ease flow 4).
+    expect(pills).toEqual(['Failed', 'Passed']);
     expect(text).toContain('Out of sample');
     expect(text).toContain('Its results swung too much');
   });

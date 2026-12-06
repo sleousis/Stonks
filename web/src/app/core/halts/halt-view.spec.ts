@@ -1,5 +1,5 @@
 import type { HaltView } from '../../api/models';
-import { haltScopeText, haltSummary } from './halt-view';
+import { haltCovers, haltScopeText, haltSummary, otherHaltsText } from './halt-view';
 
 function halt(over: Partial<HaltView>): HaltView {
   return {
@@ -88,5 +88,44 @@ describe('haltScopeText', () => {
     expect(
       haltScopeText({ scope: 'user', portfolio_id: null, user_id: 'usr_a' }, names, 'usr_a'),
     ).toBe('Your portfolios');
+  });
+});
+
+describe('haltCovers and otherHaltsText (ux-ease, Halt scope)', () => {
+  const picked = { id: 'pf_main' };
+  const mine = new Set(['pf_main', 'pf_side']);
+  const ctx = { picked, mine, meId: 'usr_me', known: true };
+
+  it('covers the picked portfolio, its owner (me) and every portfolio', () => {
+    expect(haltCovers(halt({ scope: 'global' }), ctx)).toBe(true);
+    expect(haltCovers(halt({ scope: 'user', user_id: 'usr_me' }), ctx)).toBe(true);
+    expect(haltCovers(halt({ scope: 'portfolio', portfolio_id: 'pf_main' }), ctx)).toBe(true);
+  });
+
+  it('does not cover another portfolio, nor another trader', () => {
+    expect(haltCovers(halt({ scope: 'portfolio', portfolio_id: 'pf_side' }), ctx)).toBe(false);
+    expect(haltCovers(halt({ scope: 'portfolio', portfolio_id: 'pf_theirs' }), ctx)).toBe(false);
+    expect(haltCovers(halt({ scope: 'user', user_id: 'usr_other' }), ctx)).toBe(false);
+  });
+
+  it('covers every halt while the portfolio list is unknown, so no stop hides', () => {
+    const unknown = { picked: null, mine: new Set<string>(), meId: 'usr_me', known: false };
+    expect(haltCovers(halt({ scope: 'portfolio', portfolio_id: 'pf_x' }), unknown)).toBe(true);
+  });
+
+  it('with no portfolio picked, covers a halt on any of mine', () => {
+    const none = { ...ctx, picked: null };
+    expect(haltCovers(halt({ scope: 'portfolio', portfolio_id: 'pf_side' }), none)).toBe(true);
+    expect(haltCovers(halt({ scope: 'portfolio', portfolio_id: 'pf_theirs' }), none)).toBe(false);
+  });
+
+  it('counts other portfolios once each, with the plural following the number', () => {
+    expect(otherHaltsText([])).toBeNull();
+    const a = halt({ id: 1, scope: 'portfolio', portfolio_id: 'pf_a' });
+    const a2 = halt({ id: 2, kind: 'drawdown', scope: 'portfolio', portfolio_id: 'pf_a' });
+    const b = halt({ id: 3, scope: 'portfolio', portfolio_id: 'pf_b' });
+    expect(otherHaltsText([a, a2])).toBe('1 other portfolio stopped');
+    expect(otherHaltsText([a, b])).toBe('2 other portfolios stopped');
+    expect(otherHaltsText([halt({ active: false, portfolio_id: 'pf_a' })])).toBeNull();
   });
 });

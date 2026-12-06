@@ -3,7 +3,7 @@ import type { Routes } from '@angular/router';
 export default [
   {
     path: '',
-    title: 'My lists',
+    title: 'Watchlists',
     loadComponent: () => import('./watchlists.page').then((m) => m.WatchlistsPage),
   },
 ] satisfies Routes;

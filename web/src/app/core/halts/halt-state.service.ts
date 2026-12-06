@@ -14,7 +14,13 @@ import { HaltsService } from '../../api/halts.service';
 import type { HaltView } from '../../api/models';
 import { SessionService } from '../auth/session.service';
 import { PortfolioContextService } from '../portfolio/portfolio-context.service';
-import { type HaltScope, haltScopeText, haltSummary } from './halt-view';
+import {
+  type HaltScope,
+  haltCovers,
+  haltScopeText,
+  haltSummary,
+  otherHaltsText,
+} from './halt-view';
 
 export { haltScopeText } from './halt-view';
 
@@ -46,9 +52,28 @@ export class HaltStateService {
 
   /** Every active halt from the last read. */
   readonly active = this.halts.asReadonly();
-  /** Active kill switches, the ones the banner warns about. */
-  readonly kills = computed(() => this.halts().filter((h) => h.kind === 'kill' && h.active));
-  /** A kill switch is on somewhere the user can see. */
+
+  /** Does a halt cover the portfolio picked in the rail (ux-ease, Halt scope)? */
+  private readonly covers = computed(() => {
+    const options = this.portfolios.options();
+    const ctx = {
+      picked: this.portfolios.current?.() ?? null,
+      mine: new Set(options.map((p) => p.id)),
+      meId: this.session.me()?.user_id ?? null,
+      known: options.length > 0,
+    };
+    return (h: HaltScope) => haltCovers(h, ctx);
+  });
+  /** Active halts that cover the picked portfolio: these turn the rail red. */
+  readonly covering = computed(() => this.halts().filter((h) => h.active && this.covers()(h)));
+  /** Active halts on other portfolios: one neutral chip, never red. */
+  readonly others = computed(() => this.halts().filter((h) => h.active && !this.covers()(h)));
+  /** "1 other portfolio stopped", or null. */
+  readonly othersText = computed(() => otherHaltsText(this.others()));
+
+  /** Kill switches that cover the picked portfolio, the ones the banner warns about. */
+  readonly kills = computed(() => this.covering().filter((h) => h.kind === 'kill'));
+  /** A kill switch covers the picked portfolio: the rail is red and Stop gives way to Resume. */
   readonly killOn = computed(() => this.kills().length > 0);
 
   /** Who a halt covers, with portfolio names and "Your portfolios" (UX-17). */
@@ -58,8 +83,8 @@ export class HaltStateService {
     return (h: HaltScope) => haltScopeText(h, names, meId);
   });
 
-  /** The banner's words for the active halts, or null. */
-  readonly summary = computed(() => haltSummary(this.halts(), this.scopeText()));
+  /** The banner's words for the halts that cover the picked portfolio, or null. */
+  readonly summary = computed(() => haltSummary(this.covering(), this.scopeText()));
 
   /**
    * Start polling until `destroyRef` goes (the shell's lifetime). Reads

@@ -59,6 +59,9 @@ export function goLiveTicket(
               : 'The default portfolio',
       },
       { label: 'Broker', value: broker ? brokerName(broker) : 'Could not be read' },
+      // Approval subscribes the default portfolio on paper (accounts/default_book.py):
+      // the side effect is said before the person confirms (ux-ease flow 5).
+      { label: 'After approval', value: 'Default follows it, Paper' },
       ...(realMoneyBooks > 0
         ? [{ label: 'Real-money portfolios', value: String(realMoneyBooks) }]
         : []),

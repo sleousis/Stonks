@@ -4,7 +4,7 @@ import type { Routes } from '@angular/router';
 export default [
   {
     path: '',
-    title: 'Users',
+    title: 'People',
     loadComponent: () => import('./admin-users.page').then((m) => m.AdminUsersPage),
   },
 ] satisfies Routes;

@@ -5,14 +5,15 @@ import {
   inject,
   linkedSignal,
   model,
+  resource,
   signal,
 } from '@angular/core';
 
 import { HaltsService } from '../../api/halts.service';
 import type { KillSwitchRequest } from '../../api/models';
+import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
-import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from './mode-stamp';
 import { Sheet } from './sheet';
@@ -48,10 +49,14 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
             <app-mode-stamp [live]="live()" />
           </div>
           <p id="kill-sheet-message" class="sheet-message">
-            New orders stop at once. No position is closed. Approved tickets not yet sent are held,
+            New orders stop at once. No position is closed. Approved orders not yet sent are held,
             and orders still working at your broker are cancelled. Resume from the red bar or from
             Stop and resume.
           </p>
+          @if (waitingLine(); as w) {
+            <!-- The cost of stopping, stated before the person confirms (ux-ease, flow 3). -->
+            <p class="waiting-line">{{ w }}</p>
+          }
 
           @if (showScope()) {
             <fieldset class="choices">
@@ -194,6 +199,11 @@ export const DEFAULT_KILL_REASON = 'Stopped by me.';
     .kill-head app-mode-stamp {
       flex: none;
     }
+    .waiting-line {
+      margin: 0;
+      color: var(--ink);
+      font-weight: var(--weight-semibold);
+    }
   `,
 })
 export class KillSheet {
@@ -204,7 +214,7 @@ export class KillSheet {
   private readonly state = inject(HaltStateService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
-  private readonly toasts = inject(ToastService);
+  private readonly drafts = inject(OrderDraftsService);
 
   protected readonly canGlobal = computed(() => this.session.can('killswitch.global'));
   /**
@@ -241,18 +251,37 @@ export class KillSheet {
   });
   protected readonly busy = signal(false);
 
+  /**
+   * The person's suggested orders that wait for approval, read each time the
+   * sheet opens: Stop trading cancels the ones it covers, and resume does not
+   * bring them back. Strategy tickets are not cancelled, so they do not count.
+   */
+  private readonly waiting = resource({
+    params: () => (this.open() ? {} : undefined),
+    loader: () => this.drafts.list('pending'),
+  });
+
+  /** "2 orders waiting for your approval are cancelled ...", or null when the scope holds none. */
+  protected readonly waitingLine = computed(() => {
+    const scope = this.scope();
+    // Other people's orders cannot be counted from here: state the cost without a number.
+    if (scope === 'global') {
+      return 'Orders waiting for approval on every portfolio are cancelled and do not come back on resume.';
+    }
+    const list = this.waiting.hasValue() ? this.waiting.value() : [];
+    const id = this.picked()?.id ?? null;
+    const n = list.filter(
+      (d) => d.status === 'pending' && (scope === 'user' || d.portfolio_id === id),
+    ).length;
+    if (!n) return null;
+    return n === 1
+      ? '1 order waiting for your approval is cancelled and does not come back on resume.'
+      : `${n} orders waiting for your approval are cancelled and do not come back on resume.`;
+  });
+
   protected readonly reasonError = computed(() =>
     this.reason().trim() ? null : 'Say why in a few words. Others read it before they resume.',
   );
-
-  private readonly scopeText = computed(() => {
-    const name = this.state.scopeText();
-    const scope = this.scope();
-    if (scope === 'portfolio') {
-      return name({ scope, portfolio_id: this.picked()?.id ?? null, user_id: null });
-    }
-    return name({ scope, portfolio_id: null, user_id: null });
-  });
 
   /** Real money when the covered portfolio (or any of the trader's) trades live. */
   protected readonly live = computed(() =>
@@ -274,16 +303,11 @@ export class KillSheet {
       buys_only: this.buysOnly(),
       portfolio_id: scope === 'portfolio' ? (this.picked()?.id ?? null) : null,
     };
-    const target = this.scopeText();
     this.busy.set(true);
     try {
       const halt = await this.api.kill(body);
+      // The rail turns red at once; no toast competes with it (ux-ease, flow 1).
       this.state.add(halt);
-      this.toasts.success(
-        body.buys_only ? `${target}: new buys are stopped.` : `${target}: new orders are stopped.`,
-        'Trading stopped',
-        { label: 'View halts', link: '/ops/halts' },
-      );
       this.busy.set(false);
       this.open.set(false);
       void this.state.refresh();

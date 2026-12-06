@@ -163,6 +163,26 @@ describe('TicketsPage', () => {
     expect(card.textContent).not.toContain('$');
   });
 
+  it('states the code step only when approving will ask for one (flow 2)', async () => {
+    let el = await render([ticket()]);
+    expect(el.querySelector('.lead')!.textContent).toContain(
+      'Approving asks for a code from your authenticator app.',
+    );
+    fixture.destroy();
+    TestBed.inject(SessionService)['meSignal'].update((me) =>
+      me ? { ...me, mfa_fresh: true } : me,
+    );
+    el = await render([ticket()]);
+    expect(el.querySelector('.lead')!.textContent).not.toContain('authenticator');
+  });
+
+  it('names the strategy that suggested each ticket (flow 2)', async () => {
+    const el = await render([ticket({ strategy_name: 'Momentum' })]);
+    expect(el.querySelector('article.ticket .meta')!.textContent).toContain(
+      'Suggested by Momentum',
+    );
+  });
+
   it('says so when nothing waits', async () => {
     const el = await render([ticket({ status: 'filled', hold: null })]);
     expect(el.textContent).toContain('Nothing waits for you');

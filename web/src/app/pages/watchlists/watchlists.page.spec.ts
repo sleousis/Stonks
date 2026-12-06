@@ -141,7 +141,7 @@ describe('WatchlistsPage', () => {
   it('creates a list from the ticker field', async () => {
     const fixture = await render([]);
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('h1')?.textContent).toContain('My lists');
+    expect(el.querySelector('h1')?.textContent).toContain('Watchlists');
     expect(el.textContent).toContain('No lists yet');
     const name = el.querySelector<HTMLInputElement>('#wl-name')!;
     name.value = 'Tech';

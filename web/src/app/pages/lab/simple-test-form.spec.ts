@@ -1,8 +1,9 @@
 import {
   SIMPLE_SUITE,
-  earliestCommonStart,
+  defaultsSentence,
   simpleTestErrors,
   simpleTestRequest,
+  timeEstimate,
 } from './simple-test-form';
 import { presetTickers } from './strategy-preset';
 
@@ -15,16 +16,19 @@ describe('simple test form', () => {
     universeId: '',
     start: '2025-09-28',
     end: '2026-09-28',
+    suite: 'quick' as const,
   };
 
-  it('sends a Standard lab run with default settings on daily bars', () => {
+  it('sends a Quick lab run with default settings on daily bars (ux-ease flow 4)', () => {
     const body = simpleTestRequest(base, TODAY);
-    expect(SIMPLE_SUITE).toBe('standard');
+    expect(SIMPLE_SUITE).toBe('quick');
     expect(body).toMatchObject({
       strategy: { class_path: 'a.b:Momentum' },
       universe: ['SPY.US', 'QQQ.US'],
       interval: '1d',
-      preset: 'standard',
+      start: '2025-09-28',
+      end: '2026-09-28',
+      preset: 'quick',
       tuner: 'random',
       budget: 20,
     });
@@ -57,10 +61,24 @@ describe('simple test form', () => {
     expect(simpleTestRequest(base, TODAY).hypothesis).toBeUndefined();
   });
 
-  it('starts on the first day every ticker has prices (R15)', () => {
-    expect(earliestCommonStart(['2024-01-02T00:00:00', '2024-03-01T00:00:00'])).toBe('2024-03-01');
-    expect(earliestCommonStart(['2024-01-02', null])).toBeNull();
-    expect(earliestCommonStart([])).toBeNull();
+  it('runs the suite the person used last', () => {
+    expect(simpleTestRequest({ ...base, suite: 'promotion' }, TODAY).preset).toBe('promotion');
+  });
+
+  it('states the defaults in one sentence', () => {
+    expect(defaultsSentence('quick', { months: 12 })).toBe(
+      'Quick tests on the last 12 months, daily.',
+    );
+    expect(defaultsSentence('promotion', { start: '2024-01-02', end: '2025-01-02' })).toBe(
+      'Full tests on 2024-01-02 to 2025-01-02, daily.',
+    );
+  });
+
+  it('gives a time estimate only where it holds', () => {
+    expect(timeEstimate('quick')).toBe('usually under a minute');
+    expect(timeEstimate('promotion')).toBe('usually a few minutes');
+    expect(timeEstimate('standard')).toBeNull();
+    expect(timeEstimate(undefined)).toBeNull();
   });
 
   it("reads a saved strategy's own tickers (NB-09)", () => {

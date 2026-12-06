@@ -127,8 +127,9 @@ export class StripHaltActions {
   protected readonly busy = signal(false);
 
   protected readonly kills = this.state.kills;
+  /** Breakers that cover the picked portfolio: the ones the red rail is about. */
   protected readonly breakers = computed(() =>
-    this.state.active().filter((h) => h.active && h.kind !== 'kill'),
+    this.state.covering().filter((h) => h.kind !== 'kill'),
   );
   /**
    * Kill switches this person may lift: their own, and a global one only

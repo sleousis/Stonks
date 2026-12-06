@@ -116,7 +116,7 @@
     title="Pick a ticker"
     message="Type a ticker above, or pick one of your lists to jump between its tickers."
   >
-    <a routerLink="/watchlists" class="btn">My lists</a>
+    <a routerLink="/watchlists" class="btn">Watchlists</a>
   </app-empty-state>
   <!-- With a watchlist picked its tickers are the row above already. -->
   @if (quickTickers().length && !listTickers().length) {
@@ -164,7 +164,7 @@
           title="No prices yet"
           message="Stonks has no prices for this ticker. Check the spelling: tickers name their market, such as AAPL.US or VOD.LSE. If it is right, your admin can load its prices on the Data page."
         >
-          <a routerLink="/watchlists" class="btn">My lists</a>
+          <a routerLink="/watchlists" class="btn">Watchlists</a>
         </app-empty-state>
       }
     } @else {

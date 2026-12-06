@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -13,6 +14,7 @@ import { RouterLink } from '@angular/router';
 import type { StrategyStatus } from '../../api/models';
 import { type SubscriptionView, SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
+import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FollowControl } from '../../shared/follow/follow-control';
@@ -65,16 +67,15 @@ export const FOLLOW_MODES = MODES.filter(
         <app-loading-state label="Loading what you follow" [rows]="2" />
       } @else if (mine().length) {
         <div class="panel-body following">
-          <p class="lead">
-            You follow {{ name() }}.
-            @if (status() && status() !== 'active' && trades()) {
-              It trades for you only once it is approved.
-            }
-          </p>
+          <p class="lead">{{ followLine() }}</p>
+          @if (status() && status() !== 'active' && trades()) {
+            <p class="muted days">It trades for you only once it is approved.</p>
+          }
           @if (daysLine(); as line) {
             <p class="muted days">{{ line }}</p>
           }
-          <ul class="follows">
+          <h3 class="change-title">Change mode</h3>
+          <ul class="follows" aria-label="Change mode">
             @for (s of mine(); track s.id) {
               <li>
                 <app-follow-control [sub]="s" [strategyName]="name()" (changed)="replace($event)">
@@ -187,6 +188,16 @@ export const FOLLOW_MODES = MODES.filter(
       justify-items: start;
     }
     /* Helper lines: 13px, second ink, a readable measure. */
+    .change-title {
+      margin: 0;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
+      color: var(--ink);
+    }
+    .following .lead {
+      color: var(--ink);
+      font-size: var(--text-md);
+    }
     .lead,
     .days {
       max-width: 70ch;
@@ -313,6 +324,20 @@ export class FollowPanel {
   protected readonly mine = computed(() =>
     this.items().filter((s) => s.strategy_id === this.strategyId()),
   );
+  /**
+   * "You follow it in Default, Paper." One sentence per follow, joined, so
+   * the portfolio and the mode are said before the controls (ux-ease flow 5).
+   */
+  protected readonly followLine = computed(() => {
+    const parts = this.mine().map((s) =>
+      s.portfolio_id
+        ? `in ${this.portfolioName(s.portfolio_id)}, ${modeLabel(s.mode)}`
+        : 'for alerts',
+    );
+    if (!parts.length) return '';
+    const last = parts.pop()!;
+    return `You follow it ${parts.length ? `${parts.join('; ')}; and ${last}` : last}.`;
+  });
   /** Some follow does more than send alerts (Paper and up). */
   protected readonly trades = computed(() => this.mine().some((s) => s.mode !== 'notify'));
   /**
@@ -345,6 +370,14 @@ export class FollowPanel {
 
   constructor() {
     void this.ctx.load();
+    // Approval makes Default follow it on paper: read the follows again when
+    // the strategy's status changes, so Follow never offers a follow that exists.
+    let seen: StrategyStatus | null | undefined;
+    effect(() => {
+      const status = this.status();
+      if (seen !== undefined && status !== seen) this.subs.reload();
+      seen = status;
+    });
   }
 
   protected readonly modeLabel = modeLabel;
@@ -361,23 +394,47 @@ export class FollowPanel {
     if (!this.canFollow()) return;
     const paper = this.mode() === 'paper';
     const name = this.name();
+    const where = paper ? this.portfolioName(this.portfolioId()) : null;
     this.busy.set(true);
     try {
-      await this.api.subscribe({
-        strategy_id: this.strategyId(),
-        mode: this.mode(),
-        portfolio_id: paper ? this.portfolioId() : null,
-      });
+      // Quiet: a refusal is said here in the panel's own words, never "Conflict".
+      await this.api.subscribe(
+        {
+          strategy_id: this.strategyId(),
+          mode: this.mode(),
+          portfolio_id: paper ? this.portfolioId() : null,
+        },
+        true,
+      );
       this.subs.reload();
       this.toasts.success(
-        paper
-          ? `You follow ${name} on Paper in ${this.portfolioName(this.portfolioId())}.`
-          : `You follow ${name} for alerts.`,
+        paper ? `You follow ${name} on Paper in ${where}.` : `You follow ${name} for alerts.`,
       );
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      const already = alreadyFollowing(err);
+      if (already) {
+        this.subs.reload();
+        const who = where ?? 'You';
+        this.toasts.info(
+          `${who} already ${where ? 'follows' : 'follow'} this strategy, on ${modeLabel(already)}.`,
+        );
+      } else {
+        this.toasts.error(errorMessage(err), err instanceof ApiError ? err.title : undefined);
+      }
     } finally {
       this.busy.set(false);
     }
   }
+}
+
+/**
+ * The mode of the follow that already exists, from the server's 409
+ * ("... already follows <id> (paper, <sub id>): ..."), else null.
+ */
+export function alreadyFollowing(err: unknown): SubscriptionView['mode'] | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  // The raw detail: the console's message drops ids and may reword it.
+  const detail = typeof err.problem['detail'] === 'string' ? err.problem['detail'] : err.message;
+  const m = /already follows? .*?\((notify|paper|approve|auto),/.exec(detail);
+  return m ? (m[1] as SubscriptionView['mode']) : null;
 }

@@ -88,10 +88,10 @@ export class ConfirmDialog {
     return !!req && typedMatches(req.typedConfirmation, this.typed());
   });
 
-  /** A real-money order (a live ticket with a side): the brass confirm, never red. */
+  /** A real-money order (a live ticket with a side, or a live run of orders): the brass confirm, never red. */
   protected readonly liveOrder = computed(() => {
     const t = this.request()?.ticket;
-    return !!t && t.live && !!t.side;
+    return !!t && t.live && (!!t.side || !!t.orders);
   });
 
   protected answer(confirmed: boolean): void {

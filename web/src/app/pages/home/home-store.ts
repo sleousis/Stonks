@@ -1,9 +1,19 @@
 import { Injectable, computed, inject, linkedSignal, resource, signal } from '@angular/core';
 
-import type { FillView, OrderView, PnlSeries, PortfolioView } from '../../api/models';
+import type {
+  FillView,
+  OnboardingView,
+  OrderView,
+  PnlSeries,
+  PortfolioView,
+  TickRun,
+} from '../../api/models';
+import { OnboardingService } from '../../api/onboarding.service';
 import { OrdersService } from '../../api/orders.service';
 import { PortfolioService } from '../../api/portfolio.service';
 import { ShadowService } from '../../api/shadow.service';
+import { TicksService } from '../../api/ticks.service';
+import { SessionService } from '../../core/auth/session.service';
 import { type SubscriptionView, SubscriptionsService } from '../../api/subscriptions.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { OrderDraftsService } from '../../api/order-drafts.service';
@@ -11,6 +21,8 @@ import { isoDay } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 
 const ORDERS_LIMIT = 50;
+/** The tape's trading runs; the standfirst reads the newest of them. */
+const RUNS_LIMIT = 10;
 const FILLS_LIMIT = 50;
 /** The strategy rows draw the last 30 days of paper returns. */
 const SPARK_DAYS = 30;
@@ -24,7 +36,8 @@ export const OPEN_ORDER_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 /** The reads a section can ask the store for. */
-export type HomeRead = 'portfolio' | 'orders' | 'follows' | 'paper' | 'waiting' | 'fills';
+export type HomeRead =
+  'portfolio' | 'orders' | 'follows' | 'paper' | 'waiting' | 'fills' | 'runs' | 'guide';
 
 /** One followed strategy's paper record: its return and its last 30 days. */
 export interface PaperRecord {
@@ -48,6 +61,9 @@ export class HomeStore {
   private readonly shadowApi = inject(ShadowService);
   private readonly ticketsApi = inject(TicketsService);
   private readonly draftsApi = inject(OrderDraftsService);
+  private readonly ticksApi = inject(TicksService);
+  private readonly onboardingApi = inject(OnboardingService);
+  private readonly session = inject(SessionService);
   private readonly ctx = inject(PortfolioContextService);
   private readonly wanted = signal<ReadonlySet<HomeRead>>(new Set());
 
@@ -165,6 +181,39 @@ export class HomeStore {
         return await this.draftsApi.pendingCount();
       } catch {
         return 0;
+      }
+    },
+  });
+
+  /**
+   * The latest trading runs, newest first: the tape lists them and the
+   * standfirst names the last one. A failed read shows no runs.
+   */
+  readonly runs = resource({
+    params: () => (this.wants('runs') ? { done: this.ticksApi.finished() } : undefined),
+    loader: async (): Promise<TickRun[]> => {
+      try {
+        return (await this.ticksApi.list({ limit: RUNS_LIMIT })).items;
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  /**
+   * The first-run guide, per person (only for someone signed in). Silent:
+   * when it cannot load, Today shows no setup card.
+   */
+  readonly guide = resource({
+    params: () =>
+      this.wants('guide') && this.session.signedIn() && this.session.can('portfolio.manage')
+        ? {}
+        : undefined,
+    loader: async (): Promise<OnboardingView | null> => {
+      try {
+        return await this.onboardingApi.get(true);
+      } catch {
+        return null;
       }
     },
   });

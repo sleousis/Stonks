@@ -15,7 +15,6 @@ import type { OrderDraftView } from '../../api/models';
 import { OrderDraftsService } from '../../api/order-drafts.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
@@ -31,24 +30,13 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { RejectSheet } from './reject-sheet';
 import { SuggestedOrders } from './suggested-orders';
-import { TicketActions, ticketsWhat } from './ticket-actions';
+import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from './ticket-actions';
 import { deciderWords, holdWords, ruleLines, ticketStatusLook } from './ticket-words';
 
 type View = 'waiting' | 'history';
 
 /** The tickets of one book and one trading run, approved together. */
-interface Group {
-  key: string;
-  portfolioId: string;
-  portfolioName: string;
-  asOf: string;
-  expiresAt: string;
-  live: boolean;
-  /** The portfolio's stage, for the stamp's words (BROKER PAPER). */
-  stage: string | null;
-  tickets: TicketView[];
-  notional: number;
-}
+type Group = TicketRun;
 
 /**
  * Approvals (roadmap 19.8, F9), a tab of Orders at /orders/approvals (F36):
@@ -117,7 +105,9 @@ interface Group {
         } @else {
           <p class="standfirst lead">
             {{ waitingCount() }} {{ waitingCount() === 1 ? 'order waits' : 'orders wait' }} for you.
-            Approving asks for a code from your authenticator app.
+            @if (asksForCode()) {
+              Approving asks for a code from your authenticator app.
+            }
             <app-help-tip term="Approve each trade" />
           </p>
           @if (groups().length) {
@@ -191,7 +181,7 @@ interface Group {
                             </p>
                             <p class="meta">
                               @if (t.strategy_id) {
-                                <span>{{ strategyName(t) }}</span>
+                                <span>Suggested by {{ strategyName(t) }}</span>
                               }
                               <span
                                 >Decided at
@@ -609,7 +599,6 @@ export class TicketsPage {
   private readonly api = inject(TicketsService);
   private readonly actions = inject(TicketActions);
   private readonly session = inject(SessionService);
-  private readonly confirm = inject(ConfirmService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly rejectSheet = viewChild.required(RejectSheet);
   private readonly ticketCount = inject(TicketCountService);
@@ -632,6 +621,8 @@ export class TicketsPage {
   /** Approving needs a signed-in browser with a fresh code. */
   protected readonly canApprove = computed(() => this.session.can('orders.approve'));
   protected readonly canReject = computed(() => this.session.can('portfolio.trade'));
+  /** Approving will ask for a code: the second factor is not fresh (flow 2). */
+  protected readonly asksForCode = computed(() => this.session.me()?.mfa_fresh === false);
   /** Tickets with a decision in flight. */
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   protected readonly busyGroup = signal<string | null>(null);
@@ -668,30 +659,9 @@ export class TicketsPage {
       this.ticketCount.set(this.waiting().length, this.pendingDrafts().length);
     }
   });
-  protected readonly groups = computed<Group[]>(() => {
-    const byKey = new Map<string, Group>();
-    for (const t of this.waiting()) {
-      const key = `${t.portfolio_id}-${t.as_of}`;
-      let group = byKey.get(key);
-      if (!group) {
-        group = {
-          key,
-          portfolioId: t.portfolio_id,
-          portfolioName: t.portfolio_name,
-          asOf: t.as_of,
-          expiresAt: t.expires_at,
-          live: this.isLive(t.portfolio_id),
-          stage: this.stageOf(t.portfolio_id),
-          tickets: [],
-          notional: 0,
-        };
-        byKey.set(key, group);
-      }
-      group.tickets.push(t);
-      group.notional += t.notional ?? 0;
-    }
-    return [...byKey.values()];
-  });
+  protected readonly groups = computed<Group[]>(() =>
+    ticketRuns(this.waiting(), this.portfolios.options()),
+  );
 
   protected readonly columns: readonly TableColumn<TicketView>[] = [
     { key: 'ticker', label: 'Order', mobile: 'title', sortable: false },
@@ -757,31 +727,16 @@ export class TicketsPage {
 
   /** One ticket for the whole run, then one code (roadmap 19.8). */
   protected async approveAll(group: Group): Promise<void> {
-    const ok = await this.confirm.confirm({
-      title: `Approve ${group.tickets.length} orders in ${group.portfolioName}?`,
-      message:
-        'Each order goes to your broker in the window before the next open. ' +
-        'You can still stop trading from any page until then.',
-      confirmLabel: `Approve ${group.tickets.length}`,
-      ticket: {
-        kind: 'Approve a trading run',
-        live: group.live,
-        lines: [
-          { label: 'Portfolio', value: group.portfolioName },
-          { label: 'Orders', value: String(group.tickets.length) },
-          {
-            label: 'About',
-            value: this.money(group.notional, { portfolio_id: group.portfolioId }),
-          },
-          { label: 'Send by', value: formatDateTime(group.expiresAt) },
-        ],
-      },
-    });
-    if (!ok) return;
+    const ids = group.tickets.map((t) => t.id);
+    if (this.busyGroup() || ids.some((id) => this.busy().has(id))) return;
     this.busyGroup.set(group.key);
+    this.mark(ids, true);
     try {
-      await this.approve(group, group.tickets);
+      const done = await this.actions.approveRun(group);
+      if (done === null) this.list.reload();
+      else if (done !== 'declined') this.replace(done);
     } finally {
+      this.mark(ids, false);
       this.busyGroup.set(null);
     }
   }
@@ -798,10 +753,6 @@ export class TicketsPage {
     } finally {
       this.mark([ticket.id], false);
     }
-  }
-
-  private stageOf(portfolioId: string): string | null {
-    return this.portfolios.options().find((p) => p.id === portfolioId)?.live_stage ?? null;
   }
 
   private isLive(portfolioId: string): boolean {

@@ -14,8 +14,17 @@ describe('test options from the API schema', () => {
 
   it('turns each property into a field with a label, default and bounds', () => {
     const [mode, psr, trades] = catalog['oos'];
-    expect(mode).toMatchObject({ key: 'mode', label: 'Mode', kind: 'choice', defaultText: 'PSR' });
-    expect(mode.choices?.map((c) => c.label)).toEqual(['PSR', 'Sharpe']);
+    // Plain words for the PSR mode (ux-ease copy rules).
+    expect(mode).toMatchObject({
+      key: 'mode',
+      label: 'Mode',
+      kind: 'choice',
+      defaultText: 'Probability the Sharpe ratio is real',
+    });
+    expect(mode.choices?.map((c) => c.label)).toEqual([
+      'Probability the Sharpe ratio is real',
+      'Sharpe',
+    ]);
     expect(psr).toMatchObject({
       label: 'Min PSR',
       kind: 'number',

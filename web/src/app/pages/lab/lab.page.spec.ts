@@ -88,6 +88,8 @@ describe('LabPage', () => {
 
   beforeEach(async () => {
     localStorage.removeItem('stonks.lab.view');
+    localStorage.removeItem('stonks.lab.advanced');
+    localStorage.removeItem('stonks.lab.last');
     created = false;
     posted = [];
     confirmed = [];
@@ -202,10 +204,15 @@ describe('LabPage', () => {
     fixture.detectChanges();
   }
 
+  /** Open the Advanced disclosure (every setting) the way a tap on its summary does. */
   function advanced(): void {
-    el.querySelector<HTMLButtonElement>('#lab-view-advanced')!.click();
+    const details = el.querySelector<HTMLDetailsElement>('details#lab-advanced')!;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
     fixture.detectChanges();
   }
+
+  const advancedOpen = () => el.querySelector<HTMLDetailsElement>('details#lab-advanced')!.open;
 
   it('lists strategies grouped by idea with plain descriptions and the recent lab jobs', async () => {
     await settle();
@@ -231,54 +238,99 @@ describe('LabPage', () => {
     expect(rows[1].textContent).not.toContain('Cancel');
   });
 
-  it('opens on the simple test: three plain steps and one button', async () => {
+  it('opens on what a first test needs, every other field one disclosure away (ux-ease flow 4)', async () => {
     await settle();
-    expect(el.querySelector('#lab-simple')!.hasAttribute('hidden')).toBe(false);
-    expect(el.querySelector('#lab-advanced')!.hasAttribute('hidden')).toBe(true);
-    expect(el.querySelector('#lab-view-simple')!.getAttribute('aria-pressed')).toBe('true');
     const simple = el.querySelector('#lab-simple')!;
-    expect(simple.querySelectorAll('.steps li')).toHaveLength(3);
+    expect(el.querySelector('#lab-form-title')!.textContent!.trim()).toBe('Test a strategy');
+    expect(advancedOpen()).toBe(false);
+    expect(el.querySelector('#lab-view-simple')).toBeNull();
+    // Strategy search first, inline, then the basket, the defaults and Test it.
+    expect(simple.querySelector('app-strategy-picker input.search')).not.toBeNull();
+    expect(simple.querySelector('.steps')).toBeNull();
+    expect(simple.querySelector('.defaults')!.textContent!.trim()).toBe(
+      'Quick tests on the last 12 months, daily.',
+    );
+    expect(simple.textContent).toContain('Usually under a minute.');
     expect(simple.textContent).toContain('Nothing trades and nothing goes on trial.');
-    // No quant settings in the simple view.
-    for (const id of ['#st-interval', '#lr-seed', '#lr-tuner', '#bt-tickers-input'])
+    // No dates, quant settings or test jargon outside Advanced.
+    for (const id of ['#st-start', '#st-interval', '#lr-seed', '#lr-tuner', '#bt-tickers-input'])
       expect(simple.querySelector(id)).toBeNull();
+    const outside = [...el.querySelectorAll('.form-panel > :not(#lab-advanced)')]
+      .map((n) => n.textContent)
+      .join(' ');
+    expect(outside).not.toMatch(/\bPSR\b|\bMCPT\b|p-value/);
+    expect(el.querySelector('#lab-advanced > summary')!.textContent).toContain(
+      'Advanced: tests, window, hypothesis, search settings',
+    );
   });
 
-  it('a simple test runs the Standard tests with default settings and never goes on trial', async () => {
+  it('a simple test runs the Quick tests with default settings and never goes on trial', async () => {
     await settle();
     const simple = el.querySelector('#lab-simple')!;
-    // It starts on the yardstick, Buy and hold, folded to its card (F57).
+    // It starts on the yardstick, Buy and hold, picked in the open list.
     expect(simple.querySelector('app-strategy-picker .option.selected .name')?.textContent).toBe(
       'Buy and hold',
     );
-    expect(simple.querySelector('app-strategy-picker input.search')).toBeNull();
     submitButton(simple).click();
     await settle(2);
     expect(posted).toEqual([]);
     expect(simple.textContent).not.toContain('Pick a strategy.');
     expect(simple.textContent).toContain('Enter at least one ticker.');
 
-    [...simple.querySelectorAll<HTMLButtonElement>('app-strategy-picker button')]
-      .find((b) => b.textContent?.trim() === 'Change')!
-      .click();
-    fixture.detectChanges();
+    // Two fields changed: the strategy, one tap in the list, and the tickers.
     simple.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
     setTickers(fixture, 'st-tickers', ['SPY.US']);
-    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
+    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'queued', progress: 0 });
     submitButton(simple).click();
-    await settle(12);
+    await settle(3, (path) => path === '/api/jobs/new-lr');
     expect(confirmed).toEqual([]);
     expect(posted[0]).toMatchObject({
       url: '/api/lab/runs',
-      body: { preset: 'standard', universe: ['SPY.US'], interval: '1d', tuner: 'random' },
+      body: { preset: 'quick', universe: ['SPY.US'], interval: '1d', tuner: 'random' },
     });
     const body = posted[0].body as Record<string, unknown>;
     expect(body['register_if_passes']).toBeUndefined();
     expect(body['register_strategy']).toBeUndefined();
-    // A plain verdict under the result.
+    // One polite live region: "Test started", never the percentage.
+    const live = el.querySelectorAll('.result-panel [aria-live]');
+    expect(live).toHaveLength(1);
+    expect(live[0].getAttribute('aria-live')).toBe('polite');
+    expect(live[0].textContent!.trim()).toBe('Test started');
+    expect(el.querySelector('.result-panel .job')!.textContent).toContain('usually under a minute');
+    // The inputs are remembered in this browser for the next visit.
+    expect(JSON.parse(localStorage.getItem('stonks.lab.last')!)).toMatchObject({
+      classPath: MOMENTUM.class_path,
+      tickers: 'SPY.US',
+      suite: 'quick',
+      months: 12,
+    });
+
+    jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
+    await settle(12);
+    // A plain verdict under the result; focus lands on its heading.
     expect(el.querySelector('app-lab-run-result .plain')!.textContent).toContain(
       'Did not hold up.',
     );
+    expect(document.activeElement?.id).toBe('lab-verdict');
+    expect(live[0].textContent!.trim()).toMatch(/^Did not hold up\. It failed 1 of 3/);
+    expect(live[0].textContent).not.toContain('%');
+  });
+
+  it('starts from the inputs remembered in this browser', async () => {
+    localStorage.setItem(
+      'stonks.lab.last',
+      JSON.stringify({ classPath: MOMENTUM.class_path, tickers: 'AAA.US', suite: 'promotion' }),
+    );
+    await settle();
+    const simple = el.querySelector('#lab-simple')!;
+    expect(simple.querySelector('app-strategy-picker .option.selected .name')?.textContent).toBe(
+      'Momentum',
+    );
+    expect(tickerChips(el, 'st-tickers')).toEqual(['AAA.US']);
+    expect(simple.querySelector('.defaults')!.textContent!.trim()).toBe(
+      'Full tests on the last 12 months, daily.',
+    );
+    expect(simple.textContent).toContain('Usually a few minutes.');
   });
 
   it('a crashed run reads as one plain sentence, with no raw details for a trader (R02)', async () => {
@@ -329,11 +381,11 @@ describe('LabPage', () => {
     expect(failure.querySelector('details code')!.textContent).toContain('cannot pickle');
   });
 
-  it('remembers Advanced in this browser', async () => {
+  it('remembers Advanced open in this browser', async () => {
     await settle();
     advanced();
-    expect(el.querySelector('#lab-advanced')!.hasAttribute('hidden')).toBe(false);
-    expect(localStorage.getItem('stonks.lab.view')).toBe('advanced');
+    expect(advancedOpen()).toBe(true);
+    expect(localStorage.getItem('stonks.lab.advanced')).toBe('open');
   });
 
   it('startBacktest calls the API without ConfirmService, follows it and renders the result (UX-29)', async () => {
@@ -520,6 +572,11 @@ describe('LabPage', () => {
     it('a failed run says what failed and offers a prefilled re-run', async () => {
       await finishRun(LAB_RUN_VIEW);
       const next = el.querySelector('.next-step')!;
+      // The verdict and the failed tests lead; what to do comes after them (ux-ease flow 4).
+      const order = [
+        ...el.querySelectorAll('app-lab-run-result .plain-verdict, .survival, .next-step'),
+      ].map((n) => n.classList[0]);
+      expect(order).toEqual(['plain', 'survival', 'next-step']);
       expect(next.textContent).toContain('Change the window, tickers or tests');
       expect(next.textContent).not.toContain('It failed');
       [...next.querySelectorAll<HTMLButtonElement>('button')]
@@ -533,6 +590,10 @@ describe('LabPage', () => {
     it('a run that started paper trading links to the strategy and to Follow', async () => {
       await finishRun({ ...LAB_RUN_VIEW, verdict: 'pass', registered_strategy_id: 'mom-7' });
       expect(el.querySelector('.next-step')!.textContent).toContain('It passed and is on trial');
+      // A passed run: the next step sits right under the verdict.
+      expect(el.querySelector('.plain-verdict')!.nextElementSibling?.classList).toContain(
+        'next-step',
+      );
       const links = [...el.querySelectorAll<HTMLAnchorElement>('.next-step a')];
       expect(links.map((a) => a.textContent!.trim())).toEqual(['Open strategy', 'Follow']);
       expect(links[0].getAttribute('href')).toBe('/strategies/mom-7');
@@ -543,7 +604,7 @@ describe('LabPage', () => {
   it('opens the lab run form on the suite from ?preset=promotion (UX-28)', async () => {
     await create(TRADER, { preset: 'promotion' });
     await settle();
-    expect(el.querySelector('#lab-advanced')!.hasAttribute('hidden')).toBe(false);
+    expect(advancedOpen()).toBe(true);
     expect(el.querySelector('#lab-panel-lab_run')!.hasAttribute('hidden')).toBe(false);
     expect(
       el.querySelector<HTMLInputElement>(

@@ -137,6 +137,10 @@ class UniverseProvider(ABC):
     kind: ClassVar[str]
     #: Pydantic model of the spec (``extra="forbid"`` so typos fail).
     spec_model: ClassVar[type[BaseModel]]
+    #: Whether the refresh maps the spans' tickers to the keys the lake
+    #: stores their history under (:mod:`stonks.universes.member_keys`).
+    #: On for kinds whose tickers come from outside the lake.
+    resolves_member_keys: ClassVar[bool] = False
 
     def parse_spec(self, spec: Mapping[str, Any]) -> BaseModel:
         """The validated spec; ``ValueError`` (pydantic's) when invalid."""

@@ -24,6 +24,10 @@ import { assetClassWords, groupStrategies, strategyTitle } from './lab-requests'
  * basket and the dates fit in the first screen. The picked radio stays the
  * same element while the list folds, so keyboard focus and screen readers
  * keep their place.
+ *
+ * `inline` keeps the search and the list open at all times, with no Change
+ * button: the Lab's first form, where picking a strategy is one tap
+ * (ux-ease flow 4).
  */
 /** Suggestions shown before Show all strategies. */
 const FIRST_SHOWN = 3;
@@ -98,7 +102,7 @@ const FIRST_SHOWN = 3;
               Show all {{ classes().length }} strategies
             </button>
           }
-          @if (value()) {
+          @if (value() && !inline()) {
             <button type="button" class="btn btn-ghost btn-compact" (click)="fold()">
               Keep {{ pickedTitle() }}
             </button>
@@ -244,6 +248,8 @@ export class StrategyPicker {
   readonly value = model.required<string>();
   readonly idPrefix = input('strategy');
   readonly error = input<string | null>(null);
+  /** Never fold: the search and the suggestions stay in view. */
+  readonly inline = input(false);
 
   protected readonly query = signal('');
   protected readonly groups = computed(() => groupStrategies(this.classes(), this.query()));
@@ -254,7 +260,8 @@ export class StrategyPicker {
    * the list again.
    */
   protected readonly folded = linkedSignal(
-    () => !!this.value() && this.classes().some((c) => c.class_path === this.value()),
+    () =>
+      !this.inline() && !!this.value() && this.classes().some((c) => c.class_path === this.value()),
   );
   /** The suggestions and the picked one, all of them, or the picked one alone. */
   protected readonly shownGroups = computed(() => {
@@ -293,7 +300,7 @@ export class StrategyPicker {
   protected pick(classPath: string): void {
     this.value.set(classPath);
     this.query.set('');
-    this.folded.set(true);
+    if (!this.inline()) this.folded.set(true);
   }
 
   /** Change: open the list with the search focused. */
