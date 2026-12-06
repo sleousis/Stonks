@@ -207,7 +207,7 @@ def _seed_book(settings: Any, universe: Sequence[str], n_strategies: int, n_port
                 reason="seeded for the capacity benchmark",
                 override=True,
             )
-            ensure_default_subscription(state, sid, Mode.PAPER)
+            ensure_default_subscription(state, sid)
             ids.append(sid)
         owner = Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
         subs = SubscriptionRepository(state)
