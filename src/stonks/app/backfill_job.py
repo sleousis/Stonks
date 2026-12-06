@@ -64,6 +64,9 @@ STATUS_WAIT_SECONDS = 2.0
 STATUS_REFRESHING = (
     "the backfill status is being refreshed; the counts shown are the last ones read"
 )
+STATUS_REFRESH_FAILED = (
+    "the backfill status could not be refreshed ({error}); the counts shown are the last ones read"
+)
 #: Sleeps up to this long are the request pace, never cut short by a stop.
 _PACE_SECONDS = 5.0
 #: Fewest seconds between two progress refreshes from the run's own thread.
@@ -344,7 +347,13 @@ class BackfillJobService:
                 )
 
         reading = self._report.get(read)
-        note = STATUS_REFRESHING if reading.refreshing else None
+        note = (
+            STATUS_REFRESHING
+            if reading.refreshing
+            else STATUS_REFRESH_FAILED.format(error=reading.error)
+            if reading.error is not None
+            else None
+        )
         age = round(reading.age_seconds, 1) if reading.age_seconds is not None else None
         report = reading.value
         if report is None:  # the first read is still running

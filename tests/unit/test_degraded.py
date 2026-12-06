@@ -268,3 +268,26 @@ def test_cached_only_never_reads_the_console_overrides():
     assert seen >= 1
     service.blocks(fresh=False)
     assert _Context.reads == seen
+
+
+# ---- review fixes: no failure is swallowed (P49) --------------------------------
+
+
+def test_a_backfill_status_that_could_not_be_read_at_all_is_listed():
+    reading = Reading(value=None, age_seconds=None, refreshing=False, error="database is locked")
+    service, _ = _service(backfill=reading)
+    [block] = service.blocks()
+    assert block.block == "backfill_status"
+    assert block.message == "The backfill status could not be read (database is locked)."
+
+
+class _CrashingModel(FakeChatModel):
+    async def ping(self) -> None:
+        raise RuntimeError("bad base url")
+
+
+def test_an_assistant_ping_that_fails_unexpectedly_is_listed_as_offline():
+    service, _ = _service(base_url="http://127.0.0.1:11434/v1", model=_CrashingModel())
+    [block] = service.blocks()
+    assert block.block == "assistant_model"
+    assert "RuntimeError: bad base url" in block.message

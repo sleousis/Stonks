@@ -35,6 +35,14 @@ class Reading[T]:
     running_seconds: float | None = None
 
 
+@dataclass
+class _Run:
+    """One read: set ``done`` when it ends, with ``error`` when it failed."""
+
+    done: threading.Event
+    error: BaseException | None = None
+
+
 class LastKnown[T]:
     def __init__(
         self,
@@ -49,13 +57,14 @@ class LastKnown[T]:
         self._lock = threading.Lock()
         self._value: T | None = None
         self._read_at: float | None = None
-        self._error: BaseException | None = None
         #: The last read's failure, kept until a read succeeds (``peek``).
         self._failed: str | None = None
         self._running: threading.Thread | None = None
         self._started_at: float | None = None
-        self._done = threading.Event()
-        self._done.set()
+        #: The current or last read; each caller keeps the one it waits for,
+        #: so a read started meanwhile never hides that read's failure.
+        self._run = _Run(threading.Event())
+        self._run.done.set()
 
     def get(self, read: Callable[[], T], *, fresh_for: float = 0.0) -> Reading[T]:
         """Start ``read`` unless one runs, wait up to ``wait_seconds`` for
@@ -77,21 +86,20 @@ class LastKnown[T]:
                 )
             if self._running is None:
                 self._started_at = self._clock()
-                self._done = threading.Event()
-                self._error = None
+                self._run = _Run(threading.Event())
                 self._running = threading.Thread(
                     target=self._refresh,
-                    args=(read, self._done),
+                    args=(read, self._run),
                     name=f"stonks-refresh-{self._name}",
                     daemon=True,
                 )
                 self._running.start()
-            done = self._done
-        finished = done.wait(self._wait)
+            run = self._run
+        finished = run.done.wait(self._wait)
         with self._lock:
             if not finished:
                 _log.warning("last_known.slow_read", read=self._name, wait_seconds=self._wait)
-            error = self._error if finished else None
+            error = run.error if finished else None
             if error is not None and self._value is None:
                 raise error
             age = None if self._read_at is None else max(0.0, self._clock() - self._read_at)
@@ -124,19 +132,19 @@ class LastKnown[T]:
 
     def wait_idle(self, timeout: float) -> bool:
         """Tests: wait for a running read to end."""
-        return self._done.wait(timeout)
+        return self._run.done.wait(timeout)
 
-    def _refresh(self, read: Callable[[], T], done: threading.Event) -> None:
+    def _refresh(self, read: Callable[[], T], run: _Run) -> None:
         try:
             value = read()
-        except BaseException as exc:  # handed to the caller, or logged with a stale value
+        except BaseException as exc:  # handed to the waiting callers, and always logged
             with self._lock:
-                self._error = exc
+                run.error = exc
                 self._failed = str(exc) or type(exc).__name__
                 self._running = None
                 self._started_at = None
-            if self._value is not None:
-                _log.warning("last_known.read_failed", read=self._name, error=str(exc))
+            # a caller that stopped waiting never sees it: the log does
+            _log.warning("last_known.read_failed", read=self._name, error=self._failed)
         else:
             with self._lock:
                 self._value = value
@@ -145,4 +153,4 @@ class LastKnown[T]:
                 self._running = None
                 self._started_at = None
         finally:
-            done.set()
+            run.done.set()

@@ -425,3 +425,21 @@ def test_status_serves_the_last_known_summary_when_a_read_is_slow(paid, monkeypa
         gate.set()
     finally:
         svc.shutdown()
+
+
+def test_status_says_when_a_refresh_failed_and_old_counts_are_shown(paid, monkeypatch):
+    svc = _services(paid, FakeVendor())
+    try:
+        first = svc.backfill.status()
+        assert first.note is None and first.phases
+
+        def broken(self):
+            raise RuntimeError("database is locked")
+
+        monkeypatch.setattr(BackfillState, "summary", broken)
+        view = svc.backfill.status()
+        assert view.phases == first.phases
+        assert view.note is not None
+        assert "could not be refreshed" in view.note and "database is locked" in view.note
+    finally:
+        svc.shutdown()

@@ -149,3 +149,60 @@ def test_fresh_for_serves_a_recent_value_without_a_read():
     assert len(calls) == 1
     now[0] = 61.0
     assert cache.get(read, fresh_for=60.0).value == 2
+
+
+# ---- review fixes: a failure is never lost (P49) -------------------------------
+
+
+def test_a_joiner_gets_its_own_reads_failure_when_a_new_read_starts_meanwhile(monkeypatch):
+    """Between a failed read ending and its waiter re-taking the lock,
+    another caller may start the next read: the waiter must still get the
+    failure of the read it waited for, not an empty answer."""
+    import stonks.app.last_known as mod
+
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0)
+    release = threading.Event()
+    real_event = threading.Event
+    hooked = [False]
+
+    class _HookedEvent(real_event):  # type: ignore[misc, valid-type]
+        def wait(self, timeout: float | None = None) -> bool:
+            done = super().wait(timeout)
+            if done and not hooked[0]:
+                hooked[0] = True
+                # a second caller starts the next read before we re-lock
+                cache.get(lambda: release.wait(WAIT) and 2)
+            return done
+
+    from types import SimpleNamespace
+
+    # only this module's Event is hooked, never the threading module's own
+    monkeypatch.setattr(
+        mod,
+        "threading",
+        SimpleNamespace(Lock=threading.Lock, Thread=threading.Thread, Event=_HookedEvent),
+    )
+
+    def broken() -> int:
+        raise RuntimeError("database is locked")
+
+    try:
+        with pytest.raises(RuntimeError, match="database is locked"):
+            cache.get(broken)
+    finally:
+        release.set()
+        monkeypatch.undo()
+    assert cache.wait_idle(WAIT)
+
+
+def test_a_failed_read_is_logged_even_with_nothing_known():
+    from structlog.testing import capture_logs
+
+    cache: LastKnown[int] = LastKnown("demo", wait_seconds=1.0)
+
+    def broken() -> int:
+        raise RuntimeError("no tables")
+
+    with capture_logs() as logs, pytest.raises(RuntimeError):
+        cache.get(broken)
+    assert any(e["event"] == "last_known.read_failed" for e in logs)

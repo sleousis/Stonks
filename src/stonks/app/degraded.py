@@ -155,6 +155,8 @@ class DegradedService:
         elif reading.error is not None and reading.value is not None:
             shown = "" if age is None else f", so the counts shown are {_duration(age)} old"
             message = f"The backfill status could not be refreshed ({reading.error}){shown}."
+        elif reading.error is not None:  # failed with nothing read yet
+            message = f"The backfill status could not be read ({reading.error})."
         else:
             return []
         return [DegradedBlockView(block="backfill_status", message=message, age_seconds=age)]
@@ -198,6 +200,8 @@ class DegradedService:
                 anyio.run(model.ping)
             except ModelError as exc:
                 return str(exc)
+            except Exception as exc:  # e.g. a malformed base_url: offline all the same
+                return f"{type(exc).__name__}: {exc}"
             return None
 
         reading = self._ping.get(ping, fresh_for=ASSISTANT_PING_EVERY_SECONDS)
