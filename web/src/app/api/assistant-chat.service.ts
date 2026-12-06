@@ -1,0 +1,143 @@
+import { Injectable } from '@angular/core';
+
+import { unwrap } from './api-call';
+import {
+  branchAssistantConversation,
+  continueAssistantTurn,
+  createAssistantConversation,
+  getAssistantBranchImpact,
+  getAssistantConversation,
+  getAssistantToolResult,
+  keepGoingAssistantTurn,
+  markAssistantConversationSeen,
+  refreshAssistantFigures,
+  regenerateAssistantAnswer,
+  releaseAssistantQueue,
+  removeAssistantQueueItem,
+  resumeAssistantTurn,
+  retryAssistantTurn,
+  returnAssistantQueue,
+  sendAssistantMessage,
+  setAssistantActiveVersion,
+  setAssistantFeedback,
+  stopAssistantTurn,
+  updateAssistantQueueItem,
+} from './generated/sdk.gen';
+import type {
+  ConversationDetailView,
+  FeedbackSet,
+  MessageSend,
+  StonksAppAssistantViewsResumeRequest,
+} from './generated/types.gen';
+
+/**
+ * The chat routes the transcript uses (spec 5.3). Sending returns at once
+ * (202); the turn's events arrive on the conversation's event stream
+ * (`assistant-stream.ts`). Only `stop` ever cancels a turn (spec D3).
+ */
+@Injectable({ providedIn: 'root' })
+export class AssistantChatService {
+  create(body: { title?: string; thinking?: boolean } = {}) {
+    return unwrap(createAssistantConversation({ body }));
+  }
+
+  detail(
+    conversationId: string,
+    query: { before_id?: number; limit?: number; focus_message_id?: number } = {},
+  ): Promise<ConversationDetailView> {
+    return unwrap(getAssistantConversation({ path: { conversation_id: conversationId }, query }));
+  }
+
+  send(conversationId: string, body: MessageSend) {
+    return unwrap(sendAssistantMessage({ path: { conversation_id: conversationId }, body }));
+  }
+
+  stop(turnId: string) {
+    return unwrap(stopAssistantTurn({ path: { turn_id: turnId } }));
+  }
+
+  retry(turnId: string, clientMessageId: string) {
+    return unwrap(retryAssistantTurn({ path: { turn_id: turnId }, body: { clientMessageId } }));
+  }
+
+  continueTurn(turnId: string) {
+    return unwrap(continueAssistantTurn({ path: { turn_id: turnId } }));
+  }
+
+  keepGoing(turnId: string) {
+    return unwrap(keepGoingAssistantTurn({ path: { turn_id: turnId } }));
+  }
+
+  refresh(turnId: string) {
+    return unwrap(refreshAssistantFigures({ path: { turn_id: turnId } }));
+  }
+
+  resume(turnId: string, body: StonksAppAssistantViewsResumeRequest) {
+    return unwrap(resumeAssistantTurn({ path: { turn_id: turnId }, body }));
+  }
+
+  regenerate(messageId: number, clientMessageId: string, withdrawDraftIds: string[] = []) {
+    return unwrap(
+      regenerateAssistantAnswer({
+        path: { message_id: messageId },
+        body: { clientMessageId, withdrawDraftIds },
+      }),
+    );
+  }
+
+  setActiveVersion(conversationId: string, messageId: number) {
+    return unwrap(
+      setAssistantActiveVersion({ path: { conversation_id: conversationId }, body: { messageId } }),
+    );
+  }
+
+  branchImpact(conversationId: string, fromMessageId: number) {
+    return unwrap(
+      getAssistantBranchImpact({
+        path: { conversation_id: conversationId },
+        query: { from_message_id: fromMessageId },
+      }),
+    );
+  }
+
+  branchToNew(messageId: number) {
+    return unwrap(branchAssistantConversation({ path: { message_id: messageId } }));
+  }
+
+  feedback(messageId: number, body: FeedbackSet) {
+    return unwrap(setAssistantFeedback({ path: { message_id: messageId }, body }));
+  }
+
+  toolResult(toolCallId: string) {
+    return unwrap(getAssistantToolResult({ path: { tool_call_id: toolCallId } }));
+  }
+
+  markSeen(conversationId: string, seq: number) {
+    return unwrap(
+      markAssistantConversationSeen({ path: { conversation_id: conversationId }, body: { seq } }),
+    );
+  }
+
+  updateQueueItem(conversationId: string, itemId: string, text: string) {
+    return unwrap(
+      updateAssistantQueueItem({
+        path: { conversation_id: conversationId, item_id: itemId },
+        body: { text },
+      }),
+    );
+  }
+
+  removeQueueItem(conversationId: string, itemId: string) {
+    return unwrap(
+      removeAssistantQueueItem({ path: { conversation_id: conversationId, item_id: itemId } }),
+    );
+  }
+
+  returnQueue(conversationId: string) {
+    return unwrap(returnAssistantQueue({ path: { conversation_id: conversationId } }));
+  }
+
+  releaseQueue(conversationId: string) {
+    return unwrap(releaseAssistantQueue({ path: { conversation_id: conversationId } }));
+  }
+}

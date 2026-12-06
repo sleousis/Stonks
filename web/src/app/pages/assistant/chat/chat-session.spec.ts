@@ -1,0 +1,346 @@
+import { TestBed } from '@angular/core/testing';
+
+import { AssistantChatService } from '../../../api/assistant-chat.service';
+import { ASSISTANT_STREAM } from '../../../api/assistant-stream';
+import { ApiError } from '../../../core/http/api-error';
+import { ANNOUNCER, ATTACHMENTS_PORT, SESSION_PORT } from '../contracts';
+import { CHAT_FRAME_SCHEDULER, ChatSession, OFFLINE_HOLD_MS } from './chat-session';
+import { answerText } from './chat-state';
+import { COPY } from './copy';
+import { FakeStream, T0, answerScript, ev, fakeAttachments, resetSeq } from './testing';
+
+function detail(partial: Record<string, unknown> = {}) {
+  return {
+    id: 'cnv_1',
+    title: 'Chat',
+    createdAt: '2026-12-05T10:00:00Z',
+    updatedAt: '2026-12-05T10:00:00Z',
+    lastSeq: 0,
+    messages: [],
+    queue: { conversationId: 'cnv_1', items: [] },
+    ...partial,
+  };
+}
+
+describe('ChatSession', () => {
+  let api: Record<string, ReturnType<typeof vi.fn>>;
+  let stream: FakeStream;
+  let reauth: ReturnType<typeof vi.fn>;
+  let attachments: ReturnType<typeof fakeAttachments>;
+  let session: ChatSession;
+  let said: string[];
+
+  beforeEach(() => {
+    resetSeq();
+    api = {
+      detail: vi.fn(async () => detail()),
+      send: vi.fn(async (_id: string, body: { clientMessageId: string }) => ({
+        message: {
+          id: 1,
+          role: 'user',
+          content: 'x',
+          createdAt: '2026-12-05T10:00:00Z',
+          clientMessageId: body.clientMessageId,
+        },
+        turn: { id: 'trn_1', kind: 'message', status: 'running' },
+      })),
+      create: vi.fn(async () => ({ id: 'cnv_new' })),
+      stop: vi.fn(async () => undefined),
+      returnQueue: vi.fn(async () => []),
+      removeQueueItem: vi.fn(async () => undefined),
+      updateQueueItem: vi.fn(async () => undefined),
+    };
+    stream = new FakeStream();
+    reauth = vi.fn(async () => true);
+    attachments = fakeAttachments();
+    said = [];
+    TestBed.configureTestingModule({
+      providers: [
+        ChatSession,
+        { provide: AssistantChatService, useValue: api },
+        { provide: ASSISTANT_STREAM, useValue: stream },
+        { provide: SESSION_PORT, useValue: { reauthenticate: reauth } },
+        { provide: ATTACHMENTS_PORT, useValue: attachments },
+        { provide: CHAT_FRAME_SCHEDULER, useValue: (cb: () => void) => (cb(), () => undefined) },
+      ],
+    });
+    vi.spyOn(TestBed.inject(ANNOUNCER), 'announce').mockImplementation((t) => void said.push(t));
+    session = TestBed.inject(ChatSession);
+  });
+
+  afterEach(() => {
+    session.dispose();
+    vi.useRealTimers();
+  });
+
+  it('opens the stream after the detail at its lastSeq', async () => {
+    api['detail'].mockResolvedValue(detail({ lastSeq: 17 }));
+    await session.open('cnv_1', 'cnv_1');
+    expect(stream.current.lastSeq).toBe(17);
+  });
+
+  it('CHAT-CONV-19: the bubble shows within 100 ms of send, before the server answers', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    let release!: () => void;
+    api['send'].mockImplementation(
+      () =>
+        new Promise((r) => (release = () => r({ message: { id: 1, createdAt: '' }, turn: null }))),
+    );
+    const t = performance.now();
+    void session.send({ text: 'How is AAPL?', attachmentIds: [], contextRefs: [] });
+    await Promise.resolve();
+    expect(performance.now() - t).toBeLessThan(100);
+    expect(session.messages().map((m) => m.text)).toEqual(['How is AAPL?']);
+    expect(session.messages()[0].local).toBe('sending');
+    release();
+  });
+
+  it('CHAT-CONV-19: a failed send marks the bubble Not sent and keeps text and chips for Retry with the same id', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    api['send'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Boom'));
+    await session.send({ text: 'Keep me', attachmentIds: ['att_1'], contextRefs: [] }, 'cm-fixed');
+    const bubble = session.messages()[0];
+    expect(bubble.local).toBe('failed');
+    expect(bubble.text).toBe('Keep me');
+    expect(bubble.attachmentIds).toEqual(['att_1']);
+    await session.retrySend('cm-fixed');
+    expect(api['send'].mock.calls[1][1].clientMessageId).toBe('cm-fixed');
+    expect(session.messages()[0].local).toBeNull();
+  });
+
+  it('CHAT-CONV-19: Edit on a failed bubble returns its text to the composer', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    api['send'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Boom'));
+    await session.send({ text: 'Fix me', attachmentIds: [], contextRefs: [] }, 'cm-x');
+    session.editFailed('cm-x');
+    expect(session.returned()?.text).toBe('Fix me');
+    expect(session.messages()).toHaveLength(0);
+  });
+
+  it('CHAT-CONV-20: a new chat is created only on its first send', async () => {
+    await session.open(null, 'new');
+    expect(api['create']).not.toHaveBeenCalled();
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create']).toHaveBeenCalledTimes(1);
+    expect(session.created()).toBe('cnv_new');
+    expect(api['send'].mock.calls[0][0]).toBe('cnv_new');
+  });
+
+  it('CHAT-QUEUE-1: a send while a turn runs joins the queue at once', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    expect(session.isRunning()).toBe(true);
+    api['send'].mockResolvedValueOnce({
+      message: { id: 9, createdAt: '' },
+      queueItem: {
+        id: 'q1',
+        clientMessageId: 'cm-q',
+        text: 'Next',
+        attachmentIds: [],
+        contextRefs: [],
+        state: 'queued',
+        createdAt: T0,
+      },
+    });
+    const p = session.send({ text: 'Next', attachmentIds: [], contextRefs: [] }, 'cm-q');
+    expect(session.queue().items.map((q) => q.text)).toEqual(['Next']);
+    await p;
+    expect(session.queue().items.map((q) => q.id)).toEqual(['q1']);
+    expect(said).toContain(COPY['C-A11Y-9']);
+  });
+
+  it('CHAT-QUEUE-3: returning the queue gives every row back in order and announces it', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'CUSTOM',
+        name: 'stonks.queue',
+        value: {
+          conversationId: 'cnv_1',
+          hold: null,
+          items: [
+            {
+              id: 'q1',
+              clientMessageId: 'a',
+              text: 'first',
+              attachmentIds: ['x'],
+              contextRefs: [],
+              state: 'queued',
+              createdAt: T0,
+            },
+            {
+              id: 'q2',
+              clientMessageId: 'b',
+              text: 'second',
+              attachmentIds: [],
+              contextRefs: [],
+              state: 'queued',
+              createdAt: T0,
+            },
+          ],
+        },
+      }),
+    );
+    api['returnQueue'].mockResolvedValue(session.queue().items);
+    expect(await session.returnQueue()).toBe(true);
+    expect(session.returned()).toEqual({ text: 'first\n\nsecond', attachmentIds: ['x'] });
+    expect(attachments.restored).toEqual([['x']]);
+    expect(session.queue().items).toEqual([]);
+    expect(said).toContain(COPY['C-A11Y-6']);
+  });
+
+  it('CHAT-FAIL-5: stop calls the server stop route once, even when pressed twice', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 1, kind: 'message' },
+      }),
+    );
+    await Promise.all([session.stop(), session.stop()]);
+    expect(api['stop']).toHaveBeenCalledTimes(1);
+    expect(api['stop']).toHaveBeenCalledWith('trn_1');
+  });
+
+  it('CHAT-FAIL-4: a dropped stream reconnects with backoff from lastSeq, and never stops the turn', async () => {
+    vi.useFakeTimers();
+    await session.open('cnv_1', 'cnv_1');
+    stream.emit(...answerScript('trn_1', 1, 2, ['Hal']).slice(0, 4));
+    const seq = session.state().lastSeq;
+    stream.end('network');
+    expect(session.connection()).toBe('reconnecting');
+    expect(said).toContain(COPY['C-A11Y-13']);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(stream.opens).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(stream.opens).toHaveLength(2);
+    expect(stream.current.lastSeq).toBe(seq);
+    expect(api['stop']).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-FAIL-26: after an expired session the stream signs in again, reattaches and the result shows', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    const script = answerScript('trn_1', 1, 2, ['Part one, ', 'part two.']);
+    stream.emit(...script.slice(0, 4));
+    stream.end('unauthorized');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(reauth).toHaveBeenCalled();
+    expect(stream.opens).toHaveLength(2);
+    stream.emit(...script); // the server replays from Last-Event-ID; duplicates are dropped
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answerText(answer)).toBe('Part one, part two.');
+    expect(answer.ending).toBe('answered');
+  });
+
+  it('CHAT-FAIL-13: a 401 on send keeps the message and sends it after sign-in', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    api['send'].mockRejectedValueOnce(new ApiError(401, 'Unauthorized', 'Sign in'));
+    await session.send({ text: 'Still here', attachmentIds: [], contextRefs: [] }, 'cm-a');
+    expect(reauth).toHaveBeenCalled();
+    expect(api['send']).toHaveBeenCalledTimes(2);
+    expect(api['send'].mock.calls[1][1].clientMessageId).toBe('cm-a');
+    expect(session.messages()[0].local).toBeNull();
+  });
+
+  it('CHAT-FAIL-27: a send while uploads run is held, then sent with the attachments when they finish', async () => {
+    vi.useFakeTimers();
+    await session.open('cnv_1', 'cnv_1');
+    attachments.pending.set(1);
+    await session.send({ text: 'See file', attachmentIds: [], contextRefs: [] }, 'cm-u');
+    expect(session.messages()[0].local).toBe('held_uploads');
+    expect(api['send']).not.toHaveBeenCalled();
+    attachments.chipsSig.set([
+      {
+        id: 'a1',
+        attachmentId: 'att_1',
+        kind: 'text',
+        name: 'a.txt',
+        sizeBytes: 3,
+        state: 'ready',
+        seenByModel: true,
+      },
+    ]);
+    attachments.pending.set(0);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(api['send']).toHaveBeenCalledTimes(1);
+    expect(api['send'].mock.calls[0][1].attachmentIds).toEqual(['att_1']);
+  });
+
+  it('CHAT-FAIL-27: Cancel on a held message returns it to the composer', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    attachments.pending.set(1);
+    await session.send({ text: 'Wait', attachmentIds: [], contextRefs: [] }, 'cm-c');
+    session.cancelHeld('cm-c');
+    expect(session.messages()).toHaveLength(0);
+    expect(session.returned()?.text).toBe('Wait');
+  });
+
+  it('CHAT-CONV-24: offline holds the message and sends it once with its id when back within 5 minutes', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await session.send({ text: 'Later', attachmentIds: [], contextRefs: [] }, 'cm-o');
+    expect(session.messages()[0].local).toBe('held_offline');
+    expect(said).toContain(COPY['C-A11Y-15']);
+    online.mockReturnValue(true);
+    await session.flushOffline();
+    expect(api['send']).toHaveBeenCalledTimes(1);
+    expect(api['send'].mock.calls[0][1].clientMessageId).toBe('cm-o');
+    online.mockRestore();
+  });
+
+  it('CHAT-CONV-24: a message held offline for 5 minutes goes back to the composer', async () => {
+    vi.useFakeTimers();
+    await session.open('cnv_1', 'cnv_1');
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await session.send({ text: 'Gave up', attachmentIds: [], contextRefs: [] }, 'cm-g');
+    await vi.advanceTimersByTimeAsync(OFFLINE_HOLD_MS);
+    expect(session.messages()).toHaveLength(0);
+    expect(session.returned()?.text).toBe('Gave up');
+    expect(said).toContain(COPY['C-STAT-12']);
+    online.mockRestore();
+  });
+
+  it('never stalls: a REST call that hangs fails after its time bound', async () => {
+    vi.useFakeTimers();
+    api['detail'].mockImplementation(() => new Promise(() => undefined));
+    const p = session.open('cnv_1', 'cnv_1');
+    await vi.advanceTimersByTimeAsync(15_000);
+    await p;
+    expect(session.loadError()).toContain('did not answer in time');
+    expect(session.loading()).toBe(false);
+  });
+
+  it('CHAT-STATE-5: a failed older page shows an inline error that Retry clears', async () => {
+    api['detail'].mockResolvedValueOnce(
+      detail({
+        hasMore: true,
+        messages: [{ id: 50, role: 'user', content: 'x', createdAt: '2026-12-05T10:00:00Z' }],
+      }),
+    );
+    await session.open('cnv_1', 'cnv_1');
+    expect(session.hasMore()).toBe(true);
+    api['detail'].mockRejectedValueOnce(new ApiError(500, 'Error', 'Cannot load older messages.'));
+    await session.loadOlder();
+    expect(session.olderError()).toBe('Cannot load older messages.');
+    api['detail'].mockResolvedValueOnce(
+      detail({
+        hasMore: false,
+        messages: [{ id: 49, role: 'user', content: 'older', createdAt: '2026-12-05T09:00:00Z' }],
+      }),
+    );
+    await session.loadOlder();
+    expect(session.olderError()).toBeNull();
+    expect(session.messages().map((m) => m.id)).toEqual([49, 50]);
+    expect(api['detail'].mock.calls[2][1]).toEqual({ before_id: 50, limit: 40 });
+  });
+});

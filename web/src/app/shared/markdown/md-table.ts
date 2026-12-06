@@ -15,7 +15,10 @@ import type { MdAlign, MdCell } from './markdown-renderer';
 /** A cell's number with formatting removed ("1,234.50 USD" -> "1234.50"), or null when it is not a figure. */
 export function unformattedNumber(text: string): string | null {
   const t = text.trim().replace(/\u2212/g, '-');
-  const m = /^([+-]?)[^\d+-]{0,4}?([\d][\d,\u00a0\u202f ']*(?:\.\d+)?)\s*(%|[A-Za-z$\u20ac\u00a3\u00a5]{0,4})?$/.exec(t);
+  const m =
+    /^([+-]?)[^\d+-]{0,4}?([\d][\d,\u00a0\u202f ']*(?:\.\d+)?)\s*(%|[A-Za-z$\u20ac\u00a3\u00a5]{0,4})?$/.exec(
+      t,
+    );
   if (!m) return null;
   const digits = m[2].replace(/[,\u00a0\u202f ']/g, '');
   if (!/^\d+(\.\d+)?$/.test(digits)) return null;

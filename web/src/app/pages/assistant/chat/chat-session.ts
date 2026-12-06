@@ -1,0 +1,820 @@
+import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
+
+import type { AssistantStreamEvent, Interrupt, QueueItem } from '../../../api/assistant-events';
+import { AssistantChatService } from '../../../api/assistant-chat.service';
+import {
+  ASSISTANT_STREAM,
+  type StreamFailure,
+  type StreamHandle,
+} from '../../../api/assistant-stream';
+import type { ConversationDetailView } from '../../../api/generated/types.gen';
+import { ApiError } from '../../../core/http/api-error';
+import { ANNOUNCER, ATTACHMENTS_PORT, SESSION_PORT } from '../contracts';
+import { announcementFor } from './announcer';
+import {
+  type ChatMessage,
+  type ChatState,
+  type ContextRefChip,
+  type DetailLike,
+  addLocalQueueItem,
+  addLocalUser,
+  fromDetail,
+  initialState,
+  prependPage,
+  reduce,
+  removeLocal,
+  setLocal,
+} from './chat-state';
+import { COPY } from './copy';
+import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
+
+/** Frame scheduler for the event batcher (tests pass a synchronous one). */
+export const CHAT_FRAME_SCHEDULER = new InjectionToken<FrameScheduler>('CHAT_FRAME_SCHEDULER', {
+  providedIn: 'root',
+  factory: () => animationFrame,
+});
+
+/** Reconnect delays (spec 9.2). */
+export const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
+/** Every REST call is bounded so a stuck server never freezes the chat. */
+export const CALL_TIMEOUT_MS = 15_000;
+/** Offline holds last 5 minutes (CHAT-CONV-24). */
+export const OFFLINE_HOLD_MS = 5 * 60_000;
+export const PAGE_SIZE = 40;
+
+export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(
+      () => reject(new ApiError(0, 'Timeout', 'The server did not answer in time. Try again.')),
+      ms,
+    );
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+export function newClientId(): string {
+  try {
+    return globalThis.crypto.randomUUID();
+  } catch {
+    return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+export interface Outgoing {
+  text: string;
+  attachmentIds: readonly string[];
+  contextRefs: readonly ContextRefChip[];
+  /** Edit of a sent message: it reruns from that point as a new branch (CHAT-QUEUE-6). */
+  editOf?: number | null;
+  parentId?: number | null;
+  withdrawDraftIds?: readonly string[];
+}
+
+/** Text a session hands back to the composer (queue Escape, a held message that gave up). */
+export interface Returned {
+  text: string;
+  attachmentIds: string[];
+}
+
+interface Pending {
+  clientMessageId: string;
+  out: Outgoing;
+  heldAt: number;
+  kind: 'uploads' | 'offline';
+}
+
+function isUnauthorized(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 401;
+}
+
+export type Connection = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'failed';
+
+/**
+ * One open conversation (spec 9.2). It reads the event stream, keeps lastSeq
+ * and reconnects with backoff, on visibility, on `online` and after sign-in
+ * (CHAT-FAIL-4, CHAT-FAIL-26). Closing the view closes the stream but never
+ * stops a turn: only `stop()` does (spec D3).
+ */
+@Injectable()
+export class ChatSession {
+  private readonly api = inject(AssistantChatService);
+  private readonly stream = inject(ASSISTANT_STREAM);
+  private readonly attachments = inject(ATTACHMENTS_PORT);
+  private readonly sessionPort = inject(SESSION_PORT);
+  private readonly announcer = inject(ANNOUNCER);
+  private readonly schedule = inject(CHAT_FRAME_SCHEDULER);
+
+  private readonly _state = signal<ChatState>(initialState(null));
+  readonly state = this._state.asReadonly();
+  readonly connection = signal<Connection>('idle');
+  readonly loadError = signal<string | null>(null);
+  readonly olderError = signal<string | null>(null);
+  readonly loadingOlder = signal(false);
+  readonly hasMore = signal(false);
+  readonly loading = signal(false);
+  /** Set when a new chat was stored on its first send (CHAT-CONV-20). */
+  readonly created = signal<string | null>(null);
+  readonly title = signal<string | null>(null);
+  /** Messages held for uploads or the connection (CHAT-FAIL-27, CHAT-CONV-24). */
+  readonly pending = signal<readonly Pending[]>([]);
+  /** Text handed back to the composer; the view consumes and clears it. */
+  readonly returned = signal<Returned | null>(null);
+  /** The last stop was asked from the composer (focus stays) or elsewhere (focus to Retry). */
+  readonly lastStopFrom = signal<'composer' | 'elsewhere' | null>(null);
+
+  readonly messages = computed(() => this._state().messages);
+  readonly isRunning = computed(() => this._state().run !== null);
+  readonly status = computed(() => this._state().status);
+  readonly queue = computed(() => this._state().queue);
+  readonly interrupts = computed(() => this._state().interrupts);
+  readonly versions = computed(() => this._state().versions);
+  readonly contextPct = computed(() => this._state().status?.contextPct ?? null);
+  readonly activeToolCalls = computed(() =>
+    Object.values(this._state().tools).filter(
+      (t) => t.meta?.status === 'running' || (t.endedAt === null && t.result === null),
+    ),
+  );
+  readonly pendingInterrupt = computed<Interrupt | null>(() => this._state().interrupts[0] ?? null);
+
+  private conversationId: string | null = null;
+  private draftKey = 'new';
+  private handle: StreamHandle | null = null;
+  private attempt = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly batcher = new FrameBatcher<AssistantStreamEvent>(
+    (events) => this.apply(events),
+    (cb) => this.schedule(cb),
+  );
+  private disposed = false;
+  private readonly listeners: (() => void)[] = [];
+  private offlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private uploadWatch: ReturnType<typeof setInterval> | null = null;
+  private stopping = false;
+
+  constructor() {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') this.reconnectNow();
+    };
+    const onOnline = () => {
+      this.reconnectNow();
+      void this.flushOffline();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisible);
+      this.listeners.push(() => document.removeEventListener('visibilitychange', onVisible));
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline);
+      this.listeners.push(() => window.removeEventListener('online', onOnline));
+    }
+    inject(DestroyRef, { optional: true })?.onDestroy(() => this.dispose());
+  }
+
+  /** Server time now (CHAT-FAIL-23). */
+  now(): number {
+    return Date.now() + this._state().offsetMs;
+  }
+
+  // ---- Opening and the stream ------------------------------------------------
+
+  async open(
+    conversationId: string | null,
+    draftKey: string,
+    focusMessageId: number | null = null,
+  ): Promise<void> {
+    this.closeStream();
+    this.conversationId = conversationId;
+    this.draftKey = draftKey;
+    this._state.set(initialState(conversationId));
+    this.loadError.set(null);
+    this.hasMore.set(false);
+    if (!conversationId) return;
+    this.loading.set(true);
+    try {
+      const detail = await withTimeout(
+        this.api.detail(conversationId, {
+          limit: PAGE_SIZE,
+          ...(focusMessageId ? { focus_message_id: focusMessageId } : {}),
+        }),
+      );
+      if (this.conversationId !== conversationId) return;
+      this.applyDetail(detail);
+      this.connect();
+    } catch (e) {
+      if (isUnauthorized(e) && (await this.sessionPort.reauthenticate())) {
+        return this.open(conversationId, draftKey, focusMessageId);
+      }
+      this.loadError.set(e instanceof ApiError ? e.message : 'Cannot load this chat.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private applyDetail(detail: ConversationDetailView): void {
+    const prev = this._state();
+    const next = fromDetail(detail as unknown as DetailLike, prev);
+    // Keep optimistic bubbles that the server has not echoed yet.
+    const known = new Set(next.messages.map((m) => m.clientMessageId).filter(Boolean));
+    const locals = prev.messages.filter((m) => m.local && !known.has(m.clientMessageId));
+    this._state.set({
+      ...next,
+      messages: [...next.messages, ...locals],
+      lastSeq: Math.max(next.lastSeq, 0),
+    });
+    this.hasMore.set(!!detail.hasMore);
+    this.title.set(detail.title ?? null);
+    if (detail.runningTurn) {
+      // A running turn is replayed from the event log once the stream opens.
+      this._state.update((s) => ({
+        ...s,
+        lastSeq: Math.min(s.lastSeq, detail.lastSeq ?? s.lastSeq),
+      }));
+    }
+  }
+
+  private connect(): void {
+    const id = this.conversationId;
+    if (!id || this.disposed) return;
+    this.connection.set(this.attempt === 0 ? 'connecting' : 'reconnecting');
+    this.handle = this.stream.open(id, this._state().lastSeq, {
+      open: () => {
+        if (this.attempt > 0) this.announcer.announce(COPY['C-A11Y-14']);
+        this.attempt = 0;
+        this.connection.set('open');
+      },
+      event: (e) => this.batcher.push(e),
+      ended: (failure) => this.onEnded(failure),
+    });
+  }
+
+  private onEnded(failure: StreamFailure | null): void {
+    this.batcher.flush();
+    this.handle = null;
+    if (this.disposed || !this.conversationId) return;
+    if (failure === 'not_found') {
+      this.connection.set('failed');
+      return;
+    }
+    if (failure === 'unauthorized') {
+      this.connection.set('reconnecting');
+      void this.sessionPort.reauthenticate().then((ok) => {
+        if (ok) this.reconnectNow();
+        else this.connection.set('failed');
+      });
+      return;
+    }
+    if (this.attempt === 0) this.announcer.announce(COPY['C-A11Y-13']);
+    const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)];
+    this.attempt++;
+    this.connection.set('reconnecting');
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.connect();
+    }, delay);
+  }
+
+  /** Reattach at once (visible tab, back online, signed in again). */
+  reconnectNow(): void {
+    if (!this.conversationId || this.disposed || this.connection() === 'open') return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.handle?.close();
+    this.handle = null;
+    this.connect();
+  }
+
+  private closeStream(): void {
+    this.batcher.flush();
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.handle?.close();
+    this.handle = null;
+    this.attempt = 0;
+    this.connection.set('idle');
+  }
+
+  private apply(events: readonly AssistantStreamEvent[]): void {
+    let s = this._state();
+    for (const e of events) {
+      const before = s;
+      s = reduce(s, e);
+      if (s !== before) {
+        const text = announcementFor(e, before, s);
+        if (text) this.announcer.announce(text);
+      }
+    }
+    this._state.set(s);
+    if (s.reset) void this.refetch();
+    else if (s.needsRefetch && !s.run) void this.refetch();
+    if (s.conversation.title) this.title.set(s.conversation.title);
+  }
+
+  /** Apply queued events now (tests, end of stream). */
+  flush(): void {
+    this.batcher.flush();
+  }
+
+  async refetch(): Promise<void> {
+    const id = this.conversationId;
+    if (!id) return;
+    this._state.update((s) => ({ ...s, reset: null, needsRefetch: false }));
+    try {
+      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }));
+      if (this.conversationId === id) this.applyDetail(detail);
+    } catch {
+      // The live state stays; the next event or reconnect tries again.
+    }
+  }
+
+  /** Older messages for the top loader (CHAT-STATE-5). */
+  async loadOlder(): Promise<void> {
+    const id = this.conversationId;
+    const first = this._state().messages.find((m) => m.id !== null);
+    if (!id || !first?.id || this.loadingOlder()) return;
+    this.loadingOlder.set(true);
+    this.olderError.set(null);
+    try {
+      const detail = await withTimeout(
+        this.api.detail(id, { before_id: first.id, limit: PAGE_SIZE }),
+      );
+      const older = fromDetail(detail as unknown as DetailLike);
+      this._state.update((s) => prependPage(s, older));
+      this.hasMore.set(!!detail.hasMore);
+    } catch (e) {
+      this.olderError.set(e instanceof ApiError ? e.message : 'Cannot load older messages.');
+    } finally {
+      this.loadingOlder.set(false);
+    }
+  }
+
+  // ---- Sending -----------------------------------------------------------------
+
+  /**
+   * Send a message. The bubble shows at once (CHAT-CONV-19); while a turn runs
+   * it joins the queue instead (CHAT-QUEUE-1). Uploads still running hold it
+   * (CHAT-FAIL-27); offline holds it for 5 minutes (CHAT-CONV-24).
+   */
+  async send(out: Outgoing, clientMessageId = newClientId()): Promise<void> {
+    if (this.attachments.pendingCount(this.draftKey)() > 0) {
+      this.hold(clientMessageId, out, 'uploads');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.hold(clientMessageId, out, 'offline');
+      return;
+    }
+    await this.post(clientMessageId, out);
+  }
+
+  private hold(clientMessageId: string, out: Outgoing, kind: Pending['kind']): void {
+    this._state.update((s) =>
+      addLocalUser(s, {
+        clientMessageId,
+        text: out.text,
+        attachmentIds: [...out.attachmentIds],
+        contextRefs: [...out.contextRefs],
+        at: this.now(),
+        local: kind === 'uploads' ? 'held_uploads' : 'held_offline',
+        parentId: out.parentId ?? null,
+        replaceFromId: out.editOf ?? null,
+      }),
+    );
+    this.pending.update((p) => [...p, { clientMessageId, out, heldAt: Date.now(), kind }]);
+    if (kind === 'offline') {
+      this.announcer.announce(COPY['C-A11Y-15']);
+      this.persistOffline();
+      this.offlineTimers.set(
+        clientMessageId,
+        setTimeout(() => this.giveUpOffline(clientMessageId), OFFLINE_HOLD_MS),
+      );
+    } else {
+      this.watchUploads();
+    }
+  }
+
+  private watchUploads(): void {
+    if (this.uploadWatch) return;
+    this.uploadWatch = setInterval(() => {
+      if (this.attachments.pendingCount(this.draftKey)() > 0) return;
+      clearInterval(this.uploadWatch!);
+      this.uploadWatch = null;
+      const ready = this.pending().filter((p) => p.kind === 'uploads');
+      const ids = [...this.attachments.takeReady(this.draftKey)];
+      for (const p of ready) {
+        this.pending.update((list) => list.filter((x) => x.clientMessageId !== p.clientMessageId));
+        void this.post(p.clientMessageId, {
+          ...p.out,
+          attachmentIds: [...p.out.attachmentIds, ...ids],
+        });
+      }
+    }, 200);
+  }
+
+  /** Cancel a held message: its text and chips go back to the composer. */
+  cancelHeld(clientMessageId: string): void {
+    const p = this.pending().find((x) => x.clientMessageId === clientMessageId);
+    if (!p) return;
+    this.dropPending(clientMessageId);
+    this._state.update((s) => removeLocal(s, clientMessageId));
+    this.giveBack({ text: p.out.text, attachmentIds: [...p.out.attachmentIds] });
+  }
+
+  private dropPending(clientMessageId: string): void {
+    this.pending.update((list) => list.filter((x) => x.clientMessageId !== clientMessageId));
+    const t = this.offlineTimers.get(clientMessageId);
+    if (t) clearTimeout(t);
+    this.offlineTimers.delete(clientMessageId);
+    this.persistOffline();
+  }
+
+  private giveUpOffline(clientMessageId: string): void {
+    const p = this.pending().find((x) => x.clientMessageId === clientMessageId);
+    if (!p) return;
+    this.dropPending(clientMessageId);
+    this._state.update((s) => removeLocal(s, clientMessageId));
+    this.giveBack({ text: p.out.text, attachmentIds: [...p.out.attachmentIds] });
+    this.announcer.announce(COPY['C-STAT-12']);
+  }
+
+  /** Send offline holds once with their ids when the connection returns. */
+  async flushOffline(): Promise<void> {
+    for (const p of this.pending().filter((x) => x.kind === 'offline')) {
+      if (Date.now() - p.heldAt > OFFLINE_HOLD_MS) {
+        this.giveUpOffline(p.clientMessageId);
+        continue;
+      }
+      this.dropPending(p.clientMessageId);
+      await this.post(p.clientMessageId, p.out);
+    }
+  }
+
+  private persistOffline(): void {
+    try {
+      const held = this.pending().filter((p) => p.kind === 'offline');
+      const key = `stonks.assistant.held.${this.draftKey}`;
+      if (held.length) sessionStorage.setItem(key, JSON.stringify(held));
+      else sessionStorage.removeItem(key);
+    } catch {
+      // Storage full or blocked: the in-memory hold still works.
+    }
+  }
+
+  private giveBack(r: Returned): void {
+    const prev = this.returned();
+    if (r.attachmentIds.length) this.attachments.restore(this.draftKey, r.attachmentIds);
+    this.returned.set(
+      prev
+        ? {
+            text: [prev.text, r.text].filter(Boolean).join('\n\n'),
+            attachmentIds: [...prev.attachmentIds, ...r.attachmentIds],
+          }
+        : r,
+    );
+  }
+
+  private async ensureConversation(): Promise<string> {
+    if (this.conversationId) return this.conversationId;
+    const thinking = this._state().conversation.thinking ?? false;
+    const created = await withTimeout(this.api.create({ thinking }));
+    this.conversationId = created.id;
+    this._state.update((s) => ({
+      ...s,
+      conversationId: created.id,
+      queue: { ...s.queue, conversationId: created.id },
+    }));
+    this.created.set(created.id);
+    this.connect();
+    return created.id;
+  }
+
+  private async post(clientMessageId: string, out: Outgoing): Promise<void> {
+    const queued = this.isRunning() && out.editOf == null;
+    if (queued) {
+      this._state.update((s) =>
+        addLocalQueueItem(s, {
+          id: `local:${clientMessageId}`,
+          clientMessageId,
+          text: out.text,
+          attachmentIds: [...out.attachmentIds],
+          contextRefs: out.contextRefs.map((r) => ({ ...r })),
+          state: 'queued',
+          createdAt: this.now(),
+        }),
+      );
+      this.announcer.announce(COPY['C-A11Y-9']);
+    } else {
+      this._state.update((s) =>
+        addLocalUser(s, {
+          clientMessageId,
+          text: out.text,
+          attachmentIds: [...out.attachmentIds],
+          contextRefs: [...out.contextRefs],
+          at: this.now(),
+          local: 'sending',
+          parentId: out.parentId ?? null,
+          replaceFromId: out.editOf ?? null,
+        }),
+      );
+    }
+    try {
+      const id = await this.ensureConversation();
+      const result = await withTimeout(
+        this.api.send(id, {
+          clientMessageId,
+          text: out.text,
+          attachmentIds: [...out.attachmentIds],
+          contextRefs: out.contextRefs.map((r) => ({ kind: r.kind, id: r.id })),
+          parentId: out.parentId ?? null,
+          editOf: out.editOf ?? null,
+          withdrawDraftIds: [...(out.withdrawDraftIds ?? [])],
+        }),
+      );
+      if (result.queueItem) {
+        // Another turn of yours runs (here or in another chat): it waits in the queue.
+        this._state.update((s) => {
+          const without = removeLocal(s, clientMessageId);
+          const items = without.queue.items.filter((q) => q.clientMessageId !== clientMessageId);
+          return {
+            ...without,
+            queue: { ...without.queue, items: [...items, result.queueItem as QueueItem] },
+          };
+        });
+      } else {
+        this._state.update((s) => setLocal(s, clientMessageId, null, result.message?.id));
+      }
+    } catch (e) {
+      if (isUnauthorized(e)) {
+        // Keep the message and send it after sign-in (CHAT-FAIL-13, CHAT-FAIL-26).
+        if (await this.sessionPort.reauthenticate()) {
+          this.reconnectNow();
+          return this.post(clientMessageId, out);
+        }
+      }
+      if (queued) {
+        this._state.update((s) => ({
+          ...s,
+          queue: {
+            ...s.queue,
+            items: s.queue.items.filter((q) => q.clientMessageId !== clientMessageId),
+          },
+        }));
+        this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
+      } else {
+        this._state.update((s) => setLocal(s, clientMessageId, 'failed'));
+        this.failed.set({ ...this.failed(), [clientMessageId]: out });
+      }
+    }
+  }
+
+  /** Outgoing bodies of failed sends, for Retry with the same id (CHAT-FAIL-7). */
+  readonly failed = signal<Record<string, Outgoing>>({});
+
+  async retrySend(clientMessageId: string): Promise<void> {
+    const out = this.failed()[clientMessageId];
+    if (!out) return;
+    const { [clientMessageId]: _drop, ...rest } = this.failed();
+    void _drop;
+    this.failed.set(rest);
+    await this.post(clientMessageId, out);
+  }
+
+  /** Edit on a failed bubble: its text goes back to the composer. */
+  editFailed(clientMessageId: string): void {
+    const out = this.failed()[clientMessageId];
+    if (!out) return;
+    const { [clientMessageId]: _drop, ...rest } = this.failed();
+    void _drop;
+    this.failed.set(rest);
+    this._state.update((s) => removeLocal(s, clientMessageId));
+    this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
+  }
+
+  // ---- Turn controls -------------------------------------------------------------
+
+  /** Stop the running turn through the server (CHAT-FAIL-5). Idempotent. */
+  async stop(from: 'composer' | 'elsewhere' = 'composer'): Promise<void> {
+    const run = this._state().run;
+    if (!run || this.stopping) return;
+    this.stopping = true;
+    this.lastStopFrom.set(from);
+    try {
+      await withTimeout(this.api.stop(run.runId));
+    } catch {
+      // The stop route is idempotent; the next event or a second press tries again.
+    } finally {
+      this.stopping = false;
+    }
+  }
+
+  /** Queue Escape (CHAT-QUEUE-3): every queued row back to the composer, in order. */
+  async returnQueue(): Promise<boolean> {
+    const id = this.conversationId;
+    const items = this._state().queue.items;
+    if (!items.length) return false;
+    this._state.update((s) => ({ ...s, queue: { ...s.queue, items: [] } }));
+    let returned: QueueItem[] = items;
+    if (id && items.some((q) => !q.id.startsWith('local:'))) {
+      try {
+        returned = (await withTimeout(this.api.returnQueue(id))) as unknown as QueueItem[];
+        if (!returned.length) returned = items;
+      } catch {
+        returned = items;
+      }
+    }
+    this.giveBack({
+      text: returned
+        .map((q) => q.text)
+        .filter(Boolean)
+        .join('\n\n'),
+      attachmentIds: returned.flatMap((q) => q.attachmentIds),
+    });
+    this.announcer.announce(COPY['C-A11Y-6']);
+    return true;
+  }
+
+  async editQueueItem(itemId: string, text: string): Promise<void> {
+    const id = this.conversationId;
+    this._state.update((s) => ({
+      ...s,
+      queue: {
+        ...s.queue,
+        items: s.queue.items.map((q) => (q.id === itemId ? { ...q, text } : q)),
+      },
+    }));
+    if (id && !itemId.startsWith('local:')) {
+      try {
+        await withTimeout(this.api.updateQueueItem(id, itemId, text));
+      } catch {
+        await this.refetch();
+      }
+    }
+  }
+
+  async removeQueueItem(itemId: string): Promise<void> {
+    const id = this.conversationId;
+    this._state.update((s) => ({
+      ...s,
+      queue: { ...s.queue, items: s.queue.items.filter((q) => q.id !== itemId) },
+    }));
+    this.announcer.announce(COPY['C-A11Y-20']);
+    if (id && !itemId.startsWith('local:')) {
+      try {
+        await withTimeout(this.api.removeQueueItem(id, itemId));
+      } catch {
+        await this.refetch();
+      }
+    }
+  }
+
+  async releaseQueue(): Promise<void> {
+    if (!this.conversationId) return;
+    try {
+      await withTimeout(this.api.releaseQueue(this.conversationId));
+    } catch {
+      await this.refetch();
+    }
+  }
+
+  private async turnCall(call: () => Promise<unknown>): Promise<boolean> {
+    try {
+      await withTimeout(call());
+      return true;
+    } catch (e) {
+      if (isUnauthorized(e) && (await this.sessionPort.reauthenticate()))
+        return this.turnCall(call);
+      this.announcer.announce(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+      return false;
+    }
+  }
+
+  retryTurn(answer: ChatMessage): Promise<boolean> {
+    return answer.runId
+      ? this.turnCall(() => this.api.retry(answer.runId!, newClientId()))
+      : Promise.resolve(false);
+  }
+
+  regenerate(answer: ChatMessage, withdrawDraftIds: string[] = []): Promise<boolean> {
+    if (answer.id === null) return Promise.resolve(false);
+    this._state.update((s) => ({ ...s, needsRefetch: true }));
+    return this.turnCall(() => this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds));
+  }
+
+  continueTurn(answer: ChatMessage): Promise<boolean> {
+    return answer.runId
+      ? this.turnCall(() => this.api.continueTurn(answer.runId!))
+      : Promise.resolve(false);
+  }
+
+  keepGoing(answer: ChatMessage): Promise<boolean> {
+    return answer.runId
+      ? this.turnCall(() => this.api.keepGoing(answer.runId!))
+      : Promise.resolve(false);
+  }
+
+  refreshFigures(answer: ChatMessage): Promise<boolean> {
+    return answer.runId
+      ? this.turnCall(() => this.api.refresh(answer.runId!))
+      : Promise.resolve(false);
+  }
+
+  resume(
+    runId: string,
+    interruptId: string,
+    decision: 'confirm' | 'cancel' | 'accept' | 'decline',
+    answer?: Record<string, unknown>,
+  ): Promise<boolean> {
+    this._state.update((s) => ({
+      ...s,
+      interrupts: s.interrupts.filter((i) => i.id !== interruptId),
+    }));
+    return this.turnCall(() =>
+      this.api.resume(runId, { interruptId, decision, answer: answer ?? null }),
+    );
+  }
+
+  /** Switch the shown version of a message (CHAT-QUEUE-6, CHAT-MSG-5). */
+  async switchVersion(messageId: number): Promise<boolean> {
+    if (!this.conversationId || this.isRunning()) return false;
+    const ok = await this.turnCall(() =>
+      this.api.setActiveVersion(this.conversationId!, messageId),
+    );
+    if (ok) await this.refetch();
+    return ok;
+  }
+
+  async branchImpact(fromMessageId: number) {
+    if (!this.conversationId) return { pendingOrders: [], approvedOrders: [], writes: [] };
+    try {
+      return await withTimeout(this.api.branchImpact(this.conversationId, fromMessageId));
+    } catch {
+      return { pendingOrders: [], approvedOrders: [], writes: [] };
+    }
+  }
+
+  async branchToNew(messageId: number): Promise<string | null> {
+    try {
+      const c = await withTimeout(this.api.branchToNew(messageId));
+      return c.id;
+    } catch (e) {
+      this.announcer.announce(
+        e instanceof ApiError ? e.message : 'Cannot copy this chat. Try again.',
+      );
+      return null;
+    }
+  }
+
+  async feedback(
+    messageId: number,
+    rating: 'up' | 'down' | null,
+    note?: string,
+    shareForReview = false,
+  ): Promise<void> {
+    this._state.update((s) => ({
+      ...s,
+      messages: s.messages.map((m) => (m.id === messageId ? { ...m, feedback: rating } : m)),
+    }));
+    try {
+      await withTimeout(
+        this.api.feedback(messageId, { rating, note: note ?? null, shareForReview }),
+      );
+    } catch {
+      // Feedback is best effort; the thumb stays as pressed.
+    }
+  }
+
+  async toolResult(toolCallId: string): Promise<string | null> {
+    try {
+      const r = await withTimeout(this.api.toolResult(toolCallId));
+      return typeof r === 'string' ? r : JSON.stringify(r, null, 2);
+    } catch {
+      return null;
+    }
+  }
+
+  setThinking(on: boolean): void {
+    this._state.update((s) => ({ ...s, conversation: { ...s.conversation, thinking: on } }));
+  }
+
+  /** For tests and the view: replace the state (never used by production code paths). */
+  setStateForTest(s: ChatState): void {
+    this._state.set(s);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.closeStream();
+    this.batcher.dispose();
+    this.listeners.forEach((off) => off());
+    this.offlineTimers.forEach((t) => clearTimeout(t));
+    if (this.uploadWatch) clearInterval(this.uploadWatch);
+  }
+}

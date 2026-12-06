@@ -22,6 +22,7 @@ export const animationFrame: FrameScheduler = (cb) => {
 export class FrameBatcher<T> {
   private buffer: T[] = [];
   private cancel: (() => void) | null = null;
+  private scheduled = false;
 
   constructor(
     private readonly apply: (items: readonly T[]) => void,
@@ -30,13 +31,18 @@ export class FrameBatcher<T> {
 
   push(item: T): void {
     this.buffer.push(item);
-    if (!this.cancel) this.cancel = this.schedule(() => this.flush());
+    if (this.scheduled) return;
+    this.scheduled = true;
+    const cancel = this.schedule(() => this.flush());
+    // A synchronous scheduler has already flushed: keep no stale cancel.
+    this.cancel = this.scheduled ? cancel : null;
   }
 
   /** Apply everything now (end of stream, tests). */
   flush(): void {
     this.cancel?.();
     this.cancel = null;
+    this.scheduled = false;
     if (!this.buffer.length) return;
     const items = this.buffer;
     this.buffer = [];
@@ -46,6 +52,7 @@ export class FrameBatcher<T> {
   dispose(): void {
     this.cancel?.();
     this.cancel = null;
+    this.scheduled = false;
     this.buffer = [];
   }
 }

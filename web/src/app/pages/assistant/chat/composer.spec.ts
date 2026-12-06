@@ -1,0 +1,227 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { SessionService } from '../../../core/auth/session.service';
+import { ConfirmService } from '../../../core/confirm/confirm.service';
+import { ANNOUNCER, ATTACHMENTS_PORT, SKILL_PORT, STATUS_PORT } from '../contracts';
+import { ChatSession } from './chat-session';
+import { newMessage } from './chat-state';
+import { Composer, PASTE_TO_FILE_CHARS, STOP_GUARD_MS } from './composer';
+import { COPY } from './copy';
+import { UserMessage } from './user-message';
+import { fakeAttachments, fakeSession, fakeStatus } from './testing';
+
+function setup(opts: { confirm?: boolean } = {}) {
+  localStorage.clear();
+  const session = fakeSession();
+  const attachments = fakeAttachments();
+  const said: string[] = [];
+  const confirm = vi.fn(async () => opts.confirm ?? true);
+  const openMenu = vi.fn();
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ChatSession, useValue: session },
+      { provide: ATTACHMENTS_PORT, useValue: attachments },
+      { provide: STATUS_PORT, useValue: fakeStatus() },
+      { provide: SKILL_PORT, useValue: { openMenu } },
+      { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
+      { provide: ConfirmService, useValue: { confirm } },
+      { provide: SessionService, useValue: { me: signal({ user_id: 'u1' }) } },
+    ],
+  });
+  const f = TestBed.createComponent(Composer);
+  f.componentRef.setInput('draftKey', 'cnv_1');
+  f.componentRef.setInput('conversationId', 'cnv_1');
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  const box = el.querySelector('textarea') as HTMLTextAreaElement;
+  const type = (t: string) => {
+    box.value = t;
+    box.dispatchEvent(new Event('input'));
+    f.detectChanges();
+  };
+  const send = el.querySelector('.send') as HTMLButtonElement;
+  return { f, el, box, type, send, session, attachments, said, confirm, openMenu };
+}
+
+describe('Composer', () => {
+  it('CHAT-CONV-3: Send turns into Stop while a turn runs and back into Send when it ends', async () => {
+    const { f, send, session } = setup();
+    expect(send.dataset['mode']).toBe('send');
+    session.state.update((s) => ({
+      ...s,
+      run: {
+        runId: 'run_1',
+        kind: 'message',
+        startedAt: 0,
+        userMessageId: 1,
+        answerKey: 'r:run_1',
+      },
+    }));
+    f.detectChanges();
+    expect(send.dataset['mode']).toBe('stop');
+    expect(send.getAttribute('aria-label')).toBe(COPY['C-SEND-14-stop']);
+    expect(send.disabled).toBe(false);
+    await new Promise((r) => setTimeout(r, STOP_GUARD_MS + 10));
+    send.click();
+    await Promise.resolve();
+    expect(session.stop).toHaveBeenCalledWith('composer');
+    session.state.update((s) => ({ ...s, run: null }));
+    f.detectChanges();
+    expect(send.dataset['mode']).toBe('send');
+  });
+
+  it('CHAT-CONV-3: Stop ignores a tap in its first 400 ms (no stop from a double tap on Send)', async () => {
+    const { f, send, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      run: {
+        runId: 'run_1',
+        kind: 'message',
+        startedAt: 0,
+        userMessageId: 1,
+        answerKey: 'r:run_1',
+      },
+    }));
+    f.detectChanges();
+    send.click();
+    await Promise.resolve();
+    expect(session.stop).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-QUEUE-1: text sent while a turn runs is queued and announced', async () => {
+    const { f, type, session, said } = setup();
+    session.state.update((s) => ({
+      ...s,
+      run: {
+        runId: 'run_1',
+        kind: 'message',
+        startedAt: 0,
+        userMessageId: 1,
+        answerKey: 'r:run_1',
+      },
+    }));
+    type('next question');
+    expect((f.nativeElement.querySelector('.send') as HTMLElement).dataset['mode']).toBe('queue');
+    await f.componentInstance.submit();
+    expect(session.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'next question' }));
+    expect(said).toContain(COPY['C-A11Y-9']);
+  });
+
+  it('CHAT-CONV-6: a counter shows from 80% of the limit and a long paste becomes an attachment', () => {
+    const { f, el, type, box, attachments } = setup();
+    type('x'.repeat(6500));
+    expect(el.querySelector('.counter')?.textContent).toBe('6,500 of 8,000');
+    type('x'.repeat(8001));
+    expect((el.querySelector('.send') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.querySelector('.why')?.textContent).toBe(COPY['C-SEND-3']);
+    type('');
+    const paste = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { getData: () => 'y'.repeat(PASTE_TO_FILE_CHARS + 1) },
+    });
+    box.dispatchEvent(paste);
+    f.detectChanges();
+    expect(paste.defaultPrevented).toBe(true);
+    expect(attachments.texts[0].text.length).toBe(PASTE_TO_FILE_CHARS + 1);
+  });
+
+  it('CHAT-FAIL-27: sending while an upload runs is allowed with a note, and the held message has Cancel', async () => {
+    const { f, el, type, session, attachments } = setup();
+    attachments.pending.set(1);
+    type('look at this');
+    expect(el.querySelector('.why')?.textContent).toBe(COPY['C-SEND-2']);
+    expect((el.querySelector('.send') as HTMLButtonElement).disabled).toBe(false);
+    await f.componentInstance.submit();
+    expect(session.send).toHaveBeenCalled();
+    const m = TestBed.createComponent(UserMessage);
+    m.componentRef.setInput(
+      'message',
+      newMessage({
+        key: 'c:1',
+        role: 'user',
+        text: 'look at this',
+        local: 'held_uploads',
+        clientMessageId: 'c1',
+      }),
+    );
+    m.detectChanges();
+    expect(m.nativeElement.textContent).toContain(COPY['C-SEND-9']);
+    const cancel = vi.fn();
+    m.componentInstance.cancelHeld.subscribe(cancel);
+    (
+      Array.from(m.nativeElement.querySelectorAll('button')).find(
+        (b) => (b as HTMLElement).textContent?.trim() === 'Cancel',
+      ) as HTMLButtonElement
+    ).click();
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('CHAT-SAFE-19: text that looks like a secret asks before sending', async () => {
+    const { f, type, session, confirm } = setup({ confirm: false });
+    type('my password: hunter22');
+    expect(await f.componentInstance.submit()).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ message: COPY['C-WARN-1']('a password') }),
+    );
+    expect(session.send).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-CONV-2: Enter in the box sends and clears it, keeping focus in the composer', async () => {
+    const { f, box, type, session } = setup();
+    type('hello');
+    box.focus();
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    f.detectChanges();
+    expect(session.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'hello' }));
+    expect(box.value).toBe('');
+    expect(document.activeElement).toBe(box);
+  });
+
+  it('CHAT-QUEUE-3: Escape with a queue hands the queue back; returned text lands in the box', async () => {
+    const { f, box, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      queue: {
+        ...s.queue,
+        items: [
+          {
+            id: 'q1',
+            clientMessageId: 'c',
+            text: 'later',
+            attachmentIds: [],
+            contextRefs: [],
+            state: 'queued',
+            createdAt: 0,
+          },
+        ],
+      },
+    }));
+    f.detectChanges();
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    expect(session.returnQueue).toHaveBeenCalled();
+    session.returned.set({ text: 'later', attachmentIds: [] });
+    f.detectChanges();
+    expect(box.value).toBe('later');
+  });
+
+  it('CHAT-SKILL: "/" in an empty box opens the skill menu', () => {
+    const { box, openMenu } = setup();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }));
+    expect(openMenu).toHaveBeenCalledWith('cnv_1', '');
+  });
+
+  it('CHAT-CONV-4: the draft is saved per chat and loaded back', async () => {
+    const { f, type } = setup();
+    type('half a thought');
+    f.componentInstance['onBlur']();
+    expect(localStorage.getItem('stonks.assistant.draft.u1.cnv_1')).toContain('half a thought');
+  });
+});
