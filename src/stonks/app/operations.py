@@ -22,6 +22,7 @@ from stonks.insights.returns import mwr, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.pnl import PnlRow, load_pnl
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.store.bars import prices_relation
 
 
 class PnlRowView(BaseModel):
@@ -201,7 +202,8 @@ class OperationsService:
                 }
                 if any(c != base for c in currencies.values()):
                     df = lake.sql(
-                        "SELECT ticker, date, close FROM prices WHERE ticker = ANY(?)"
+                        "SELECT ticker, date, close"
+                        f" FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?)"
                         " AND close IS NOT NULL",
                         [tickers],
                     )

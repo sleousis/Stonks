@@ -408,12 +408,13 @@ class DataEnsurer:
         names = list(plan.gaps)
         befores = [datetime.combine(plan.gaps[t][-1][0], dtime()) for t in names]
         rows = self._lake.con.execute(
-            """
+            f"""
             WITH want AS (SELECT unnest(?) AS ticker, unnest(?) AS before)
             SELECT ticker, ts, close, adj_close FROM (
                 SELECT b.ticker, b.timestamp AS ts, b.close, b.adj_close,
                        row_number() OVER (PARTITION BY b.ticker ORDER BY b.timestamp DESC) AS rn
-                  FROM bars b JOIN want w ON b.ticker = w.ticker
+                  FROM {self._lake.bars_for(names, Interval.DAY_1)} b
+                  JOIN want w ON b.ticker = w.ticker
                  WHERE b.interval = '1d' AND b.timestamp < w.before
             ) WHERE rn <= ?
             """,
@@ -425,10 +426,11 @@ class DataEnsurer:
                 plan.tails.setdefault(ticker, {})[pd.Timestamp(ts).date()] = ratio
         if not plan.tails:
             return
+        tailed = list(plan.tails)
         firsts = self._lake.con.execute(
-            "SELECT ticker, MIN(timestamp) FROM bars "
+            f"SELECT ticker, MIN(timestamp) FROM {self._lake.bars_for(tailed, Interval.DAY_1)} "
             "WHERE ticker = ANY(?) AND interval = '1d' GROUP BY ticker",
-            [list(plan.tails)],
+            [tailed],
         ).fetchall()
         plan.first_bar = {t: pd.Timestamp(ts).date() for t, ts in firsts}
 

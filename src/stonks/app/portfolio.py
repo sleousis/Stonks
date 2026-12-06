@@ -35,6 +35,7 @@ from stonks.production.live.stages import (
     trades_real_money,
 )
 from stonks.production.pnl import day_change
+from stonks.store.bars import prices_relation
 
 #: Reporting currency when the held instruments don't agree on one (or the
 #: book is empty, or the lake has no currency for them).
@@ -714,9 +715,9 @@ class PortfolioService:
         with self._ctx.lake() as lake:
             scales = price_scales(lake, tickers)
             df = lake.sql(
-                """
+                f"""
                 SELECT ticker, max(date) AS date, arg_max(close, date) AS close
-                  FROM prices
+                  FROM {prices_relation(lake, tickers)}
                  WHERE ticker = ANY(?)
                  GROUP BY ticker
                 """,

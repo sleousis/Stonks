@@ -325,6 +325,19 @@ A backup is one folder `stonks-<UTC time>Z` with the state DB, the lake, Parquet
 
 On an EODHD All-in-one plan, `uv run stonks ingest backfill run` fills the lake with every exchange, every symbol (delisted too), daily history, splits and dividends, fundamentals, index members, exchange hours and holidays, Treasury rates, IPO and split calendars, identifiers, calendars, macro, FX, news and intraday bars. Free sources (SEC EDGAR, IBKR borrow rates, DefiLlama TVL) run outside the EODHD budget. It runs for days inside a daily call budget and resumes where it stopped. `stonks ingest backfill status` shows the progress. Set `STONKS_EODHD_PLAN=all_in_one` first. Run it as its own process only while `stonks serve` is stopped, or let the app run it (`STONKS_BACKFILL_IN_APP=true`, then `stonks ingest backfill start`), as the [local PC](#local-pc) setup does. Details: [backfill.md](backfill.md#running-it-inside-the-app).
 
+## Bar series index
+
+A Parquet lake keeps one row per bar series (ticker and interval) in the lake tables `bar_series` and `bar_partitions`: first bar, last bar and row count. The market coverage page and the last day with prices read it, so they never list the millions of Parquet files. Every bar write and delete updates it.
+
+A store that already held bars before lake migration 027 needs a one-time fill. Until then those pages read the bars as before, which takes minutes on a full lake, and `db init` logs `lake.bar_series.not_ready`.
+
+```bash
+# stop stonks serve first: the rebuild needs the lake's write lock and no other writer
+uv run python -m stonks.store.bars_migrate --rebuild-index
+```
+
+It reads every file once, in batches, and prints progress. On the synthetic 20,000 ticker test lake it took about a minute. If it stops part way, run it again: it starts over, and readers use the slow path until it finishes. A lake on the DuckDB table store needs no index.
+
 ## Data quality
 
 Every `ingest prices` and `ingest intraday` batch is checked before it is stored:

@@ -41,6 +41,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy, TrialOutcome
 from stonks.core.timeutil import day_end, day_start
+from stonks.store.bars import bars_relation
 
 __all__ = [
     "CPCVSplit",
@@ -220,14 +221,15 @@ def trading_dates(dataset: Any, window: tuple[date, date]) -> list[date]:
     """The distinct days with a bar of the dataset's universe and interval
     inside ``window``, oldest first."""
     interval = getattr(dataset, "interval", Interval.DAY_1)
+    universe = list(dataset.universe)
     frame = dataset.lake.sql(
-        """
+        f"""
         SELECT DISTINCT CAST(timestamp AS DATE) AS day
-          FROM bars
+          FROM {bars_relation(dataset.lake, universe, interval)}
          WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
          ORDER BY day
         """,
-        [list(dataset.universe), interval.code, day_start(window[0]), day_end(window[1])],
+        [universe, interval.code, day_start(window[0]), day_end(window[1])],
     )
     return [_to_date(d) for d in frame["day"]]
 

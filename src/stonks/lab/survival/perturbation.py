@@ -57,6 +57,7 @@ from stonks.lab.dataset import LabDataset, ScoringWindow, data_tickers, scoring_
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
 from stonks.logging import get_logger
+from stonks.store.bars import bars_relation
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.lab.survival.perturbation")
@@ -175,14 +176,15 @@ def _universe_bars(context: LabDataset, end: date) -> pd.DataFrame:
     """Every bar (all intervals, all history up to ``end``) for the
     universe and the tickers the strategy reads (RS-01), in a
     deterministic row order so noise draws are stable."""
+    tickers = data_tickers(context)
     return context.lake.sql(
-        """
+        f"""
         SELECT ticker, timestamp, interval, open, high, low, close, adj_close, volume
-          FROM bars
+          FROM {bars_relation(context.lake, tickers)}
          WHERE ticker = ANY(?) AND CAST(timestamp AS DATE) <= ?
          ORDER BY ticker, interval, timestamp
         """,
-        [data_tickers(context), end],
+        [tickers, end],
     )
 
 

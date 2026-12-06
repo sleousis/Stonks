@@ -210,6 +210,7 @@ from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.execution.orders import SideToken, classify, classify_all
 from stonks.logging import get_logger
 from stonks.portfolio.lots import LotResult, LotSettings, LotStats
+from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession
@@ -466,7 +467,7 @@ class Backtester:
             df = self._lake.sql(
                 f"""
                 SELECT {_BAR_COLUMNS}, TRUE AS in_window
-                  FROM bars b
+                  FROM {bars_relation(self._lake, universe, interval)} b
                   LEFT JOIN instruments i ON i.id = b.ticker
                  WHERE b.ticker = ANY(?) AND b.interval = ?
                    AND b.timestamp BETWEEN ? AND ?
@@ -478,7 +479,7 @@ class Backtester:
             df = self._lake.sql(
                 f"""
                 SELECT {_BAR_COLUMNS}, b.timestamp >= ? AS in_window
-                  FROM bars b
+                  FROM {bars_relation(self._lake, universe, interval)} b
                   LEFT JOIN instruments i ON i.id = b.ticker
                  WHERE b.ticker = ANY(?) AND b.interval = ? AND b.timestamp <= ?
                 QUALIFY b.timestamp >= ?
@@ -1078,10 +1079,11 @@ class Backtester:
     def _load_raw_closes(self, end: date) -> dict[str, dict[date, float]]:
         """Unadjusted daily closes up to ``end``, per ticker, for rebasing
         the pipeline history (see the module doc)."""
+        universe = list(self._config.universe)
         frame = self._lake.sql(
-            "SELECT ticker, timestamp, close FROM bars"
+            f"SELECT ticker, timestamp, close FROM {bars_relation(self._lake, universe, '1d')}"
             " WHERE ticker = ANY(?) AND interval = '1d' AND timestamp < ?",
-            [list(self._config.universe), day_start(end + timedelta(days=1))],
+            [universe, day_start(end + timedelta(days=1))],
         )
         out: dict[str, dict[date, float]] = {}
         row: Any

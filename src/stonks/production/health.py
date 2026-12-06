@@ -26,6 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from stonks.config import HealthConfig
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
+from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -127,7 +128,8 @@ def _freshness(
     if not universe:
         return []
     df = lake.sql(
-        "SELECT ticker, MAX(date) AS latest FROM prices WHERE ticker = ANY(?) GROUP BY ticker",
+        f"SELECT ticker, MAX(date) AS latest FROM {prices_relation(lake, universe)}"
+        " WHERE ticker = ANY(?) GROUP BY ticker",
         [list(universe)],
     )
     latest: dict[str, date] = {

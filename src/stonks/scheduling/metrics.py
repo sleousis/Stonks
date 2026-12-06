@@ -27,6 +27,7 @@ from typing import Any, Literal
 
 from stonks.scheduling.jobs import JobSpec
 from stonks.scheduling.runs import RunStore
+from stonks.store.bars import prices_relation
 from stonks.store.state import MIGRATIONS_DIR, SqliteState
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
@@ -459,7 +460,8 @@ def latest_daily_bars(lake: Any, universe: Sequence[str]) -> dict[str, date | No
     if not universe:
         return {}
     df = lake.sql(
-        "SELECT ticker, MAX(date) AS latest FROM prices WHERE ticker = ANY(?) GROUP BY ticker",
+        f"SELECT ticker, MAX(date) AS latest FROM {prices_relation(lake, universe)}"
+        " WHERE ticker = ANY(?) GROUP BY ticker",
         [list(universe)],
     )
     found: dict[str, date] = {}

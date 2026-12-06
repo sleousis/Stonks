@@ -46,6 +46,7 @@ from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
 from stonks.lab.survival.base import TuningSetup
 from stonks.lab.tuning.base import tune_and_fit
 from stonks.logging import get_logger
+from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
 
@@ -503,9 +504,9 @@ def _history_bars(
     start, end = window
     tickers = data_tickers(context)
     frame = context.lake.sql(
-        """
+        f"""
         SELECT ticker, timestamp, open, high, low, close, adj_close, volume
-          FROM bars
+          FROM {bars_relation(context.lake, tickers, interval)}
          WHERE ticker = ANY(?) AND interval = ? AND CAST(timestamp AS DATE) <= ?
          ORDER BY ticker, timestamp
         """,
@@ -532,8 +533,11 @@ def _adjusted(bars: pd.DataFrame, events: Sequence[Any]) -> pd.DataFrame:
 
 
 def _coarser_intervals(context: Any, interval: Interval) -> list[Interval]:
+    tickers = data_tickers(context)
     codes = context.lake.sql(
-        "SELECT DISTINCT interval FROM bars WHERE ticker = ANY(?)", [data_tickers(context)]
+        f"SELECT DISTINCT interval FROM {bars_relation(context.lake, tickers)}"
+        " WHERE ticker = ANY(?)",
+        [tickers],
     )["interval"]
     found = [Interval.parse(c) for c in codes]
     return sorted((i for i in found if i.seconds > interval.seconds), key=lambda i: i.seconds)

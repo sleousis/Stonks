@@ -28,6 +28,7 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
 from stonks.production.live.settings import ReplaySettings
+from stonks.store.bars import prices_relation
 from stonks.store.pit import PitSession
 
 _log = get_logger("stonks.production.live.replay")
@@ -98,7 +99,8 @@ def recent_sessions(lake: Any, universe: Sequence[str], as_of: date, n: int) -> 
     """The last ``n`` days on or before ``as_of`` with a daily bar for any
     ticker of ``universe``, oldest first."""
     df = lake.sql(
-        "SELECT DISTINCT date FROM prices WHERE ticker = ANY(?) AND date <= ?"
+        f"SELECT DISTINCT date FROM {prices_relation(lake, universe)}"
+        " WHERE ticker = ANY(?) AND date <= ?"
         " ORDER BY date DESC LIMIT ?",
         [list(universe), as_of, n],
     )

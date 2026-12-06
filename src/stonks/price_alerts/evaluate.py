@@ -36,6 +36,7 @@ import pandas as pd
 from stonks.core.corporate_actions import Split
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
+from stonks.store.bars import prices_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
@@ -211,7 +212,7 @@ def load_history(
     if not tickers:
         return {}
     df = lake.sql(
-        "SELECT ticker, date, close FROM prices"
+        f"SELECT ticker, date, close FROM {prices_relation(lake, tickers)}"
         " WHERE ticker = ANY(?) AND date <= ? AND date >= ? ORDER BY ticker, date",
         [list(tickers), as_of, as_of - timedelta(days=days)],
     )

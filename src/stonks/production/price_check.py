@@ -40,6 +40,7 @@ from stonks.fx.units import price_scales
 from stonks.logging import get_logger
 from stonks.production.health import HealthCheck
 from stonks.production.price_check_settings import PriceCheckSettings
+from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.price_check")
@@ -171,7 +172,7 @@ class PriceCheckReport:
 
 def _vendor_frame(lake: Any, tickers: Sequence[str], since: date, as_of: date) -> pd.DataFrame:
     return lake.sql(
-        "SELECT ticker, date, close, adj_close FROM prices"
+        f"SELECT ticker, date, close, adj_close FROM {prices_relation(lake, tickers)}"
         " WHERE ticker = ANY(?) AND date >= ? AND date <= ? ORDER BY ticker, date",
         [list(tickers), since, as_of],
     )

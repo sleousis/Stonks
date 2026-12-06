@@ -80,6 +80,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from stonks.backtest.benchmark import AUTO_BENCHMARK_TICKER, normalize_spec
 from stonks.backtest.calendar import EXCHANGE_SESSIONS
 from stonks.core.interval import Interval
+from stonks.store.bars import prices_relation
 from stonks.strategies.base import strategy_data_tickers
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -326,9 +327,11 @@ class LabDataset:
         return dataclasses.replace(self, reference_tickers=refs)
 
     def prices_on(self, as_of: date) -> dict[str, float]:
+        universe = list(self.universe)
         df = self.lake.sql(
-            "SELECT ticker, close FROM prices WHERE ticker = ANY(?) AND date = ?",
-            [list(self.universe), as_of],
+            f"SELECT ticker, close FROM {prices_relation(self.lake, universe)}"
+            " WHERE ticker = ANY(?) AND date = ?",
+            [universe, as_of],
         )
         return {row.ticker: float(row.close) for row in df.itertuples(index=False)}
 

@@ -48,6 +48,7 @@ from stonks.core.interval import Interval
 from stonks.core.timeutil import as_datetime
 from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.stats.hac import default_lags
+from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 
 __all__ = [
@@ -204,9 +205,9 @@ def _aligned_prices(
         return {}
     first, last = stamps[0], stamps[-1]
     frame = lake.sql(
-        """
+        f"""
         SELECT ticker, timestamp, close, adj_close
-          FROM bars
+          FROM {bars_relation(lake, tickers, interval)}
          WHERE ticker = ANY(?) AND interval = ? AND timestamp <= ? AND close > 0
         QUALIFY timestamp >= COALESCE(
                     MAX(CASE WHEN timestamp <= ? THEN timestamp END)

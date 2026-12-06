@@ -49,6 +49,7 @@ from stonks.core.types import Portfolio
 from stonks.logging import get_logger
 from stonks.production.intraday_pnl_settings import IntradayPnlSettings
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -409,7 +410,8 @@ def lake_reference_prices(lake: Any) -> ReferencePrices:
         df = lake.sql(
             "SELECT ticker, close FROM ("
             " SELECT ticker, close, row_number() OVER (PARTITION BY ticker ORDER BY date DESC)"
-            " AS rn FROM prices WHERE ticker = ANY(?) AND date < ?) WHERE rn = 1",
+            f" AS rn FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?) AND date < ?)"
+            " WHERE rn = 1",
             [sorted(set(tickers)), day],
         )
         return {str(r.ticker): float(r.close) for r in df.itertuples(index=False) if r.close}

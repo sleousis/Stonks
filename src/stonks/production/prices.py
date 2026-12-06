@@ -24,6 +24,7 @@ from stonks.core.types import Order
 from stonks.frames import columns
 from stonks.fx.units import price_scales, quote_scale
 from stonks.logging import get_logger
+from stonks.store.bars import bars_relation, prices_relation
 from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.production.prices")
@@ -58,10 +59,10 @@ def load_prices(
     oldest = as_of - timedelta(days=max_staleness_days)
     # Latest close per ticker in one grouped query (no N+1 LIMIT-1 queries).
     df = lake.sql(
-        """
+        f"""
         SELECT ticker, arg_max(close, date) AS close, arg_max(volume, date) AS volume,
                max(date) AS date
-          FROM prices
+          FROM {prices_relation(lake, tickers)}
          WHERE ticker = ANY(?) AND date <= ?
          GROUP BY ticker
         """,
@@ -107,12 +108,12 @@ def load_history(
     if not tickers or bars < 1:
         return {}
     df = lake.sql(
-        """
+        f"""
         SELECT b.ticker, CAST(b.timestamp AS DATE) AS date,
                b.open, b.high, b.low, b.close, b.adj_close, b.volume, i.currency
           FROM (
             SELECT *, row_number() OVER (PARTITION BY ticker ORDER BY timestamp DESC) AS rn
-              FROM bars
+              FROM {bars_relation(lake, tickers, "1d")}
              WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?
           ) b
           LEFT JOIN instruments i ON i.id = b.ticker
