@@ -1,0 +1,206 @@
+"""The assistant page shell, end to end: the chat list, its search, rename,
+pin, delete with Undo and Recently deleted, skills, the header chips and the
+page keys. Runs on desktop and on a phone.
+
+Chats are seeded through the API (``POST /api/assistant/conversations``), so
+these journeys do not depend on the chat view's composer. The stack serves
+the assistant from :mod:`tests.e2e.fake_assistant`, never a model server.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from typing import Any
+
+import pyotp
+import pytest
+from playwright.sync_api import Page, Route, expect
+
+from stonks.store.state import SqliteState
+from tests.e2e.conftest import Visit
+from tests.e2e.stack import Person, Stack
+
+pytestmark = pytest.mark.e2e
+
+
+# ---- helpers shared by the chat e2e files -----------------------------------
+
+
+def chat_person(stack: Stack, viewport: str, tag: str, role: str = "trader") -> Person:
+    """A fresh person with a second factor, so chats never leak between tests."""
+    from stonks.security.crypto import SecretBox
+
+    person = stack.add_person(role, f"{tag}-{viewport}@e2e.test", "Cleo Chat")
+    person.totp_secret = pyotp.random_base32()
+    box = SecretBox.from_env(stack.env)
+    sealed = box.seal(person.totp_secret.encode(), aad=f"users.totp_secret:{person.user_id}")
+    with SqliteState(stack.data_dir / "state.sqlite") as state:
+        state.execute(
+            "UPDATE users SET totp_secret_enc = ?, mfa_enrolled_at = '2026-01-01' WHERE id = ?",
+            [sealed.token, person.user_id],
+        )
+    return person
+
+
+def seed_chat(visit: Visit, title: str) -> str:
+    """One stored chat, made through the API as the console would."""
+    resp = visit.api(
+        "POST",
+        "/api/assistant/conversations",
+        data=json.dumps({"title": title}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert resp.ok, resp.text()
+    return str(resp.json()["id"])
+
+
+def patch_status(page: Page, change: Callable[[dict[str, Any]], None]) -> None:
+    """Serve the real status view with ``change`` applied (states the stack cannot reach)."""
+
+    def handle(route: Route) -> None:
+        resp = route.fetch()
+        body = resp.json()
+        change(body)
+        route.fulfill(
+            response=resp,
+            body=json.dumps(body),
+            headers={**resp.headers, "content-type": "application/json"},
+        )
+
+    page.route(re.compile(r".*/api/assistant/status(\?.*)?$"), handle)
+
+
+def open_assistant(visit: Visit, path: str = "/assistant") -> Page:
+    page = visit.go(path)
+    expect(page.get_by_role("heading", name="Chats")).to_be_attached()
+    return page
+
+
+def show_list(visit: Visit) -> None:
+    """On a phone the list is its own screen behind the list button."""
+    if visit.phone:
+        visit.page.get_by_role("button", name="Your chats", exact=True).click()
+    expect(visit.page.get_by_role("heading", name="Chats")).to_be_visible()
+
+
+def row_more(page: Page, title: str) -> None:
+    page.get_by_role("button", name=f"More for {title}", exact=True).click()
+
+
+# ---- journeys ---------------------------------------------------------------
+
+
+def test_list_search_rename_pin(browse, stack, viewport):
+    """CHAT-LIST-1, CHAT-LIST-2, CHAT-LIST-7, CHAT-LIST-12."""
+    person = chat_person(stack, viewport, "shell-list")
+    visit = browse(person)
+    seed_chat(visit, "Drawdown in Main")
+    seed_chat(visit, "AAPL notes")
+    page = open_assistant(visit)
+    show_list(visit)
+    expect(page.get_by_role("heading", name="Today", level=3)).to_be_visible()
+
+    page.get_by_label("Search chats").fill("drawdown")
+    expect(page.get_by_role("button", name="Drawdown in Main")).to_be_visible()
+    expect(page.get_by_role("button", name="AAPL notes")).to_have_count(0)
+    page.get_by_label("Search chats").fill("")
+
+    row_more(page, "AAPL notes")
+    page.get_by_role("button", name="Rename", exact=True).click()
+    box = page.get_by_label("Chat name")
+    box.fill("Apple notes")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_role("button", name=re.compile("^Apple notes"))).to_be_visible()
+
+    row_more(page, "Apple notes")
+    page.get_by_role("button", name="Pin", exact=True).click()
+    expect(page.get_by_role("heading", name="Pinned", level=3)).to_be_visible()
+
+
+def test_delete_undo_and_recently_deleted(browse, stack, viewport):
+    """CHAT-LIST-3: delete shows Undo for 10 s; Recently deleted restores."""
+    person = chat_person(stack, viewport, "shell-delete")
+    visit = browse(person)
+    seed_chat(visit, "Throwaway chat")
+    page = open_assistant(visit)
+    show_list(visit)
+
+    row_more(page, "Throwaway chat")
+    page.get_by_role("button", name="Delete", exact=True).click()
+    toast = page.get_by_text("Chat deleted.")
+    expect(toast).to_be_visible()
+    page.get_by_role("button", name="Undo").click()
+    expect(page.get_by_role("button", name=re.compile("^Throwaway chat"))).to_be_visible()
+
+    row_more(page, "Throwaway chat")
+    page.get_by_role("button", name="Delete", exact=True).click()
+    expect(page.get_by_role("button", name=re.compile("^Throwaway chat"))).to_have_count(0)
+    page.get_by_role("button", name="Recently deleted").click()
+    expect(page.get_by_text("Deleted chats are kept for 7 days.")).to_be_visible()
+    page.get_by_role("button", name="Restore").click()
+    expect(page).to_have_url(re.compile(r"/assistant/[^/?]+"))
+
+
+def test_message_search_opens_the_chat(browse, stack, viewport):
+    """CHAT-LIST-13 and CHAT-LIST-6: no title match offers Search message text."""
+    person = chat_person(stack, viewport, "shell-search")
+    visit = browse(person)
+    seed_chat(visit, "Plain title")
+    page = open_assistant(visit)
+    show_list(visit)
+    page.get_by_label("Search chats").fill("zebra")
+    expect(page.get_by_text('No chat titles match "zebra".')).to_be_visible()
+    page.get_by_role("button", name="Search message text").click()
+    expect(page.get_by_text('No messages match "zebra".')).to_be_visible()
+
+
+def test_skill_editor_saves_a_version(browse, stack, viewport):
+    """CHAT-SKILL-1 and CHAT-SKILL-8: a new skill from the Skill chip."""
+    person = chat_person(stack, viewport, "shell-skill")
+    visit = browse(person)
+    page = open_assistant(visit)
+    page.get_by_role("button", name=re.compile("^Skill: ")).click()
+    expect(page.get_by_role("heading", name="Built-in")).to_be_visible()
+    page.get_by_role("button", name="New skill").click()
+    page.get_by_label("Name").fill("Bad Name")
+    page.get_by_label("Description").focus()
+    expect(
+        page.get_by_text("Name: use 1 to 64 lowercase letters, digits or hyphens.")
+    ).to_be_visible()
+    page.get_by_label("Name").fill("drawdown-review")
+    page.get_by_label("Description").fill("Explain a drawdown")
+    page.get_by_label("Instructions").fill("Start with the worst day.")
+    expect(page.get_by_text("25 of 20,000 characters")).to_be_visible()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Saved drawdown-review, version 1.")).to_be_visible()
+
+
+def test_header_chips_open_their_sheets(browse, stack, viewport):
+    """CHAT-CONV-23 and CHAT-SAFE-6: the envelope chip explains what it can do."""
+    person = chat_person(stack, viewport, "shell-chips")
+    visit = browse(person)
+    page = open_assistant(visit)
+    page.get_by_role("button", name=re.compile("^What the assistant can do: ")).click()
+    sheet = page.get_by_role("dialog", name="What the assistant can do now")
+    expect(sheet).to_be_visible()
+    expect(sheet.get_by_text("Never places an order.")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(sheet).to_be_hidden()
+
+
+def test_page_keys(browse, stack, viewport):
+    """CHAT-KEY-5 and CHAT-KEY-6: Ctrl+K searches chats, Ctrl+/ lists every key."""
+    if viewport == "phone":
+        pytest.skip("hardware keys are a desktop journey")
+    person = chat_person(stack, viewport, "shell-keys")
+    visit = browse(person)
+    page = open_assistant(visit)
+    page.locator("body").click(position={"x": 5, "y": 5})
+    page.keyboard.press("Control+k")
+    expect(page.get_by_label("Search chats")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.locator("body").click(position={"x": 5, "y": 5})
+    page.keyboard.press("Control+/")
+    expect(page.get_by_role("dialog", name="Keyboard shortcuts")).to_be_visible()
