@@ -578,6 +578,19 @@ docker compose exec model-server ollama pull <model>
 - `STONKS_AI_MEMORY` sets the memory limit (default 8 GB).
 - With an NVIDIA GPU and the NVIDIA container toolkit, add `gpus: all` to the service.
 - Any other OpenAI-compatible endpoint (vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it.
+- Set `OLLAMA_MAX_LOADED_MODELS=1` so only one model sits on the GPU. Stonks switches models itself ([operations.md](operations.md#model-switching)).
+
+### Restarting Ollama on a Windows PC
+
+Stopping the scheduled task leaves `ollama.exe serve` running, so a restart can keep the old server. Restart it like this:
+
+```powershell
+Stop-ScheduledTask -TaskName 'Ollama server'
+Get-Process ollama, llama-server -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-ScheduledTask -TaskName 'Ollama server'
+```
+
+Then confirm the GPU. The server log must have an `inference compute` line that names the card, for example `CUDA0 NVIDIA GeForce RTX 3080`. `ollama ps` must show `100% GPU` for the loaded model. If it shows `100% CPU`, the server started while memory was short: free memory and restart it once more.
 
 ## Public mode (no Tailscale)
 

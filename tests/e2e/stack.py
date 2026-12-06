@@ -241,6 +241,9 @@ catch_up = "none"
 [assistant]
 base_url = "http://assistant.invalid/v1"
 model = "e2e-keyword"
+
+[assistant.slot]
+mode = "off"                      # nothing to load: the fake answers at once
 """.lstrip()
 
 

@@ -3,19 +3,72 @@
 The assistant is off until ``base_url`` names an OpenAI-compatible chat
 completions endpoint (Ollama, vLLM, a llama.cpp server). The API key is
 optional and read from ``STONKS_ASSISTANT_API_KEY`` only, never from TOML.
+
+``models`` is the catalog of models a person may pick per message, and
+``model`` names the default one (docs/assistant.md). Thinking is off unless
+the setting or the message turns it on.
 """
 
 from __future__ import annotations
 
 import os
 from datetime import date
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from stonks.assistant.briefings import BriefingSettings
 from stonks.assistant.grounding import GroundingSettings
 
 API_KEY_ENV = "STONKS_ASSISTANT_API_KEY"
+
+Thinking = Literal["off", "on"]
+
+#: A model id: short, lower case, safe in a URL and a JSON body.
+MODEL_ID_PATTERN = r"^[a-z0-9][a-z0-9._-]{0,39}$"
+
+
+class AssistantModelSpec(BaseModel):
+    """``[[assistant.models]]``: one model a person may choose in the chat."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The id a chat request names, e.g. ``gemma``.
+    id: str = Field(pattern=MODEL_ID_PATTERN)
+    #: What the chat shows, e.g. ``Gemma 4 12B``.
+    label: str = Field(min_length=1, max_length=60)
+    #: The model name the endpoint serves, e.g. ``gemma4:12b-it-q4_K_M``.
+    model: str = Field(min_length=1, max_length=200)
+    #: The model can think before it answers, and the endpoint can turn
+    #: that on and off. A model without it ignores the thinking switch.
+    supports_thinking: bool = False
+    #: The model reads images.
+    supports_vision: bool = False
+    #: The official training cutoff, or None when the maker states none.
+    #: The research loop runs only with a cutoff.
+    cutoff: date | None = None
+
+
+def _default_models() -> list[AssistantModelSpec]:
+    return [
+        AssistantModelSpec(
+            id="gemma",
+            label="Gemma 4 12B",
+            model="gemma4:12b-it-q4_K_M",
+            supports_thinking=True,
+            supports_vision=True,
+            # The Gemma 4 model card: pre-training data up to January 2025.
+            cutoff=date(2025, 1, 31),
+        ),
+        AssistantModelSpec(
+            id="qwen",
+            label="Qwen3.5 9B",
+            model="qwen3.5:9b-q4_K_M",
+            supports_thinking=True,
+            supports_vision=True,
+            cutoff=None,  # Qwen states no official cutoff
+        ),
+    ]
 
 
 class AssistantEnvelope(BaseModel):
@@ -62,6 +115,66 @@ CUTOFF_SAFE_TESTS: frozenset[str] = frozenset(
 )
 
 
+class ModelSlotSettings(BaseModel):
+    """``[assistant.slot]``: the one model slot (docs/assistant.md, Model
+    switching). Only one model fits the GPU, so the slot loads and unloads
+    models one at a time, with a time bound on every step, and turns wait
+    for it in one first-in, first-out queue (CHAT-MODEL-1, -6, -25)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: ``auto``: manage loads when the endpoint is Ollama (it answers
+    #: ``/api/version``); any other server is left to load on its own.
+    #: ``off``: never load or unload, turns go straight to the endpoint.
+    mode: Literal["auto", "off"] = "auto"
+    #: Bounds of each step of a switch (CHAT-MODEL-6).
+    probe_timeout_seconds: float = Field(default=3.0, gt=0, le=60)
+    unload_timeout_seconds: float = Field(default=15.0, gt=0, le=300)
+    load_timeout_seconds: float = Field(default=90.0, gt=0, le=900)
+    warmup_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    #: Picks of one person within this time merge into the last (CHAT-MODEL-10).
+    debounce_seconds: float = Field(default=1.0, ge=0, le=10)
+    #: Retries after the server stops answering, then the last one repeats
+    #: while somebody waits (CHAT-MODEL-12).
+    retry_seconds: list[float] = Field(
+        default_factory=lambda: [5.0, 15.0, 30.0, 60.0], min_length=1
+    )
+    #: Stop retrying a switch after this long.
+    retry_for_minutes: float = Field(default=10.0, gt=0, le=24 * 60)
+    #: How long the list of installed models is reused (CHAT-MODEL-14).
+    tags_cache_seconds: float = Field(default=60.0, ge=0, le=3600)
+    #: Check free memory before a load (CHAT-MODEL-16). ``auto``: only when
+    #: the endpoint runs on this machine (a loopback address).
+    memory_check: Literal["auto", "on", "off"] = "auto"
+    #: Free RAM a load needs on top of the model's size.
+    memory_margin_gb: float = Field(default=2.0, ge=0, le=64)
+    #: A model that failed to load is not tried again for this long (CHAT-MODEL-15).
+    failed_load_cooldown_minutes: float = Field(default=10.0, ge=0, le=24 * 60)
+    #: This many failed loads within ``failure_window_minutes`` pause
+    #: switching for ``pause_minutes`` (CHAT-MODEL-17).
+    pause_after_failures: int = Field(default=3, ge=1, le=100)
+    failure_window_minutes: float = Field(default=10.0, gt=0, le=24 * 60)
+    pause_minutes: float = Field(default=10.0, ge=0, le=24 * 60)
+    #: Wait after unloading everything on out of memory, before the default loads.
+    oom_settle_seconds: float = Field(default=10.0, ge=0, le=600)
+    #: Read ``/api/ps`` again before a turn when the last read is older,
+    #: since Ollama unloads an idle model by itself (OLLAMA_KEEP_ALIVE).
+    refresh_after_seconds: float = Field(default=30.0, ge=0, le=3600)
+    #: Loads the "usually about N s" estimate is the median of (CHAT-MODEL-4).
+    estimate_loads: int = Field(default=10, ge=1, le=100)
+    #: Fewer recorded loads than this: no estimate, "can take up to a minute".
+    min_loads_for_estimate: int = Field(default=3, ge=1, le=100)
+    #: A turn's length in the wait estimate before any turn was timed.
+    default_turn_seconds: float = Field(default=30.0, gt=0, le=3600)
+    #: More switches than this within ``busy_window_minutes`` warns (CHAT-MODEL-27).
+    busy_switches: int = Field(default=6, ge=1, le=1000)
+    busy_window_minutes: float = Field(default=10.0, gt=0, le=24 * 60)
+    #: Warm a model on open only after the loaded one had no request this long.
+    warm_idle_seconds: float = Field(default=60.0, ge=0, le=3600)
+    #: The model server counts as down after failing probes this long (CHAT-MODEL-34).
+    down_after_seconds: float = Field(default=120.0, gt=0, le=3600)
+
+
 class AssistantResearch(BaseModel):
     """``[assistant.research]``: the AI research loop (roadmap 22.9).
 
@@ -92,6 +205,11 @@ class AssistantResearch(BaseModel):
     min_hypothesis_chars: int = Field(default=40, ge=1, le=2_000)
     min_premortem_chars: int = Field(default=20, ge=1, le=2_000)
 
+    @field_validator("model_cutoff", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
     @field_validator("survival_tests")
     @classmethod
     def _cutoff_safe(cls, tests: list[str]) -> list[str]:
@@ -114,12 +232,20 @@ class AssistantConfig(BaseModel):
     #: Base URL of the chat completions API, e.g. ``http://127.0.0.1:11434/v1``
     #: for Ollama. None turns the assistant off.
     base_url: str | None = None
-    #: The model name the endpoint serves.
-    model: str = "llama3.1"
+    #: The models a person may choose in the chat.
+    models: list[AssistantModelSpec] = Field(default_factory=_default_models, min_length=1)
+    #: The default model: an id from ``models``. Any other name is sent to
+    #: the endpoint as it is, as a model without thinking or a cutoff.
+    model: str = Field(default="gemma", min_length=1, max_length=200)
+    #: Thinking before answering, unless a message asks otherwise.
+    thinking: Thinking = "off"
     #: Model calls per turn (each tool round is one step).
     max_steps: int = Field(default=8, ge=1, le=50)
     #: Tokens the model may write per call.
     max_tokens: int = Field(default=1024, ge=16, le=32768)
+    #: Tokens per call when thinking is on: the thinking counts against
+    #: them, so a low limit leaves no room for the answer.
+    thinking_max_tokens: int = Field(default=4096, ge=16, le=32768)
     #: Wall-clock limit for one turn, tool calls included.
     timeout_seconds: float = Field(default=120.0, gt=0, le=3600)
     #: Most recent messages of a conversation sent to the model.
@@ -135,13 +261,115 @@ class AssistantConfig(BaseModel):
     grounding: GroundingSettings = Field(default_factory=GroundingSettings)
     #: Scheduled research-only briefings (roadmap 23.8), off by default.
     briefings: BriefingSettings = Field(default_factory=BriefingSettings)
+    #: The one model slot: loads, unloads and the queue of turns.
+    slot: ModelSlotSettings = Field(default_factory=ModelSlotSettings)
+    #: An admin locked every chat to the default model (CHAT-MODEL-38).
+    lock_to_default: bool = False
+    #: False: thinking is off for every chat, whatever a message asks (CHAT-THINK-9).
+    thinking_allowed: bool = True
+    #: Longest a model may think in one call before it must answer (CHAT-THINK-4).
+    think_timeout_seconds: float = Field(default=60.0, gt=0, le=3600)
+
+    @field_validator("base_url", mode="before")
+    @classmethod
+    def _blank_url_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> AssistantConfig:
+        ids = [m.id for m in self.models]
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        if dupes:
+            raise ValueError(f"model ids must be unique, repeated: {dupes}")
+        return self
 
     @property
     def enabled(self) -> bool:
         return bool(self.base_url and self.base_url.strip())
+
+    def find(self, model_id: str) -> AssistantModelSpec | None:
+        """The catalog entry with this id, or None."""
+        return next((m for m in self.models if m.id == model_id), None)
+
+    @property
+    def default_spec(self) -> AssistantModelSpec:
+        """The default model. A name outside the catalog becomes a plain
+        entry: no thinking switch, no vision, no cutoff."""
+        found = self.find(self.model)
+        if found is not None:
+            return found
+        return AssistantModelSpec.model_construct(
+            id=self.model,
+            label=self.model,
+            model=self.model,
+            supports_thinking=False,
+            supports_vision=False,
+            cutoff=None,
+        )
+
+    @property
+    def model_name(self) -> str:
+        """The name the endpoint serves for the default model."""
+        return self.default_spec.model
+
+    @property
+    def thinking_on(self) -> bool:
+        """Thinking for this config's model: asked for and supported."""
+        return (
+            self.thinking_allowed and self.thinking == "on" and self.default_spec.supports_thinking
+        )
+
+    @property
+    def call_max_tokens(self) -> int:
+        """Tokens per model call: with thinking on, the answer's room plus the
+        reasoning budget (CHAT-PERF-5), so thinking never eats the answer."""
+        if self.thinking_on:
+            return min(32768, self.max_tokens + self.thinking_max_tokens)
+        return self.max_tokens
+
+    def cutoff_for(self, model_id: str | None = None) -> date | None:
+        """The training cutoff the research loop uses for a model.
+        ``[assistant.research] model_cutoff``, when set, is the default
+        model's; every other model uses its catalog cutoff."""
+        spec = self.default_spec if model_id is None else self.find(model_id)
+        if spec is None:
+            raise UnknownModel(model_id or "", [m.id for m in self.models])
+        if spec.id == self.model and self.research.model_cutoff is not None:
+            return self.research.model_cutoff
+        return spec.cutoff
+
+    def for_turn(
+        self, model_id: str | None = None, thinking: bool | None = None
+    ) -> AssistantConfig:
+        """This config for one turn: ``model_id`` (a catalog id, None for the
+        default) becomes the model, ``thinking`` (None for the setting)
+        the switch, and the research cutoff is that model's.
+        :class:`UnknownModel` for an id outside the catalog."""
+        if model_id is not None and self.find(model_id) is None:
+            raise UnknownModel(model_id, [m.id for m in self.models])
+        if self.lock_to_default:  # CHAT-MODEL-38: an admin set one model for all
+            model_id = None
+        chosen = self.model if model_id is None else model_id
+        cutoff = self.cutoff_for(model_id)
+        update: dict[str, object] = {
+            "model": chosen,
+            "research": self.research.model_copy(update={"model_cutoff": cutoff}),
+        }
+        if thinking is not None:
+            update["thinking"] = "on" if thinking else "off"
+        return self.model_copy(update=update)
 
     @staticmethod
     def api_key() -> str | None:
         """The endpoint's key from the environment, or None."""
         value = os.environ.get(API_KEY_ENV, "").strip()
         return value or None
+
+
+class UnknownModel(ValueError):
+    """A chat or research request named a model outside the catalog."""
+
+    def __init__(self, model_id: str, known: list[str]) -> None:
+        super().__init__(f"no assistant model {model_id!r}; choose one of {known}")
+        self.model_id = model_id
+        self.known = known

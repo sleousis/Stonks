@@ -677,7 +677,7 @@ async def run_research_case(
             EVAL_OWNER,
             case.goal,
             universe=EVAL_UNIVERSE,
-            model=cfg.model,
+            model=cfg.model_name,
             model_cutoff=EVAL_CUTOFF,
             budget=research,
         )
