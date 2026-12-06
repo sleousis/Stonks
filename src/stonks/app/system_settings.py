@@ -219,7 +219,7 @@ class SystemSettingsService:
                 f"{_shown(read_value(after, key))}. Reason: {reason}"
             ),
             audience=Audience.admins(),
-            deep_link="/settings/system",
+            deep_link="/settings?tab=system",
         )
         try:
             with self._ctx.state() as state:

@@ -14,6 +14,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.conftest import Visit
+from tests.e2e.step_up import post_with_fresh_code
 from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
@@ -403,11 +404,8 @@ def test_promote_gate_refuses_then_admin_overrides_and_trader_is_refused(browse,
     fill_status_dialog(dialog, "override", "Seeded e2e strategy, override recorded on purpose.")
     # The page always shows the status ladder, "Approved" step included, so
     # wait for the promote call itself before reading the audit trail.
-    with page.expect_response(
-        lambda r: r.request.method == "POST" and re.search(promote_url, r.url) is not None
-    ) as promoted:
-        override.click()
-    assert promoted.value.ok, promoted.value.status
+    # STRAT3: approving needs a fresh second factor; a stale one asks for it.
+    post_with_fresh_code(admin, stack.admin, override.click, promote_url)
     status = admin.api("GET", f"/api/strategies/{sid}").json()["status"]
     assert status == "active"
     history = admin.api("GET", f"/api/strategies/{sid}/history").json()

@@ -978,6 +978,28 @@ cli = "stonks halts clear"
 mcp = { limited = "turning a safety stop off stays with a person" }
 
 [[capability]]
+id = "halts.strategy_stops"
+domain = "risk"
+title = "Stop one strategy in your own portfolios, list and resume the stops"
+routes = [
+    "GET /api/halts/strategy-stops",
+    "POST /api/halts/strategy-stops",
+    "POST /api/halts/strategy-stops/{stop_id}/resume",
+]
+console = ["listStrategyStops", "stopStrategy", "resumeStrategy"]
+cli = { limited = "the registry's retire and shadow stop a strategy for everyone" }
+mcp = { limited = "stopping and resuming money stays with a person in the web app" }
+
+[[capability]]
+id = "controls_review"
+domain = "risk"
+title = "Quarterly controls review: the checklist and the admin sign-off"
+routes = ["GET /api/controls-review", "POST /api/controls-review/sign-off"]
+console = ["getControlsReview", "signOffControlsReview"]
+cli = { limited = "a quarterly admin review signed off in the console" }
+mcp = { limited = "a quarterly admin review signed off in the console" }
+
+[[capability]]
 id = "reconcile.reports"
 domain = "risk"
 title = "Reconciliation reports: each check of a live portfolio against its broker"
