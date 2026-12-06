@@ -71,15 +71,17 @@
                 {{ copy.A1.disable }}
               </button>
             }
-            <button
-              type="button"
-              class="btn btn-danger"
-              [disabled]="busy() === u.id"
-              [attr.aria-label]="copy.A1.delete + ' ' + u.display_name"
-              (click)="remove(u)"
-            >
-              {{ copy.A1.delete }}
-            </button>
+            @if (canDelete(u)) {
+              <button
+                type="button"
+                class="btn btn-danger"
+                [disabled]="busy() === u.id"
+                [attr.aria-label]="copy.A1.delete + ' ' + u.display_name"
+                (click)="remove(u)"
+              >
+                {{ copy.A1.delete }}
+              </button>
+            }
           </div>
         </li>
       }

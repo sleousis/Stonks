@@ -40,7 +40,7 @@ from stonks.accounts import PortfolioRepository, Role
 from stonks.accounts.scope import Scope
 from stonks.api import create_app
 from stonks.api.deps import route_permissions
-from stonks.app.connections import ConnectionsAppService, ConnectWithKeysRequest
+from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.services import Services
 from stonks.app.universes import UniverseCreate
@@ -228,10 +228,12 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             [f"scr_{tag.lower()}", user_id, f"{tag}SCREEN", now, now],
         )
     job = services.runner.store.create("backtest", {"marker": f"{tag}JOB"}, owner_id=user_id)
-    conn = services.connections.connect_with_keys(
-        session_principal(user_id, role).scope,
-        ConnectWithKeysRequest(provider="fake", fields={"token": f"{tag}-secret"}, label=tag),
-    )
+    # Straight to the connection store: the viewer holds no real-money grant
+    # (REQ-ACCT-REG-20), but every person needs a row others must not see.
+    with services.connections._service() as svc:
+        conn = svc.connect_with_keys(
+            session_principal(user_id, role).scope, "fake", {"token": f"{tag}-secret"}, label=tag
+        )
     return {
         "portfolio": pid,
         "draft": f"draft_{tag}",

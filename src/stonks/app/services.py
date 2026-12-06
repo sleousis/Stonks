@@ -47,6 +47,7 @@ from stonks.app.planner import ExecutionService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
+from stonks.app.real_money import RealMoneyService
 from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screener import ScreenerService
@@ -265,6 +266,8 @@ class Services:
     quotas: QuotaService
     #: The signed-in person's own data: export and deletion.
     account: AccountService
+    #: Real-money readiness and the admin grant (REQ-ACCT-REG-20).
+    real_money: RealMoneyService
     subscriptions: SubscriptionService
     insights: InsightsService
     ledger: TrialLedgerService
@@ -372,6 +375,7 @@ class Services:
             signup=_signup_service(context, auth),
             quotas=quotas,
             account=AccountService(context, runner, quotas),
+            real_money=RealMoneyService(context),
             subscriptions=SubscriptionService(context),
             insights=InsightsService(context, portfolio),
             ledger=TrialLedgerService(context),

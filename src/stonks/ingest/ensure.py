@@ -72,6 +72,7 @@ from stonks.ingest.sessions import (
     session_close,
 )
 from stonks.ingest.sources.base import DataSource, DataSourceError
+from stonks.ingest.vendor_budget import VendorBudget, estimate_calls
 from stonks.logging import get_logger
 from stonks.store.bars import canonical_tickers
 from stonks.store.lake import DuckDBLake
@@ -199,6 +200,9 @@ class EnsureReport(BaseModel):
     tickers_fetched: int = 0
     tickers_failed: int = 0
     gaps: int = 0
+    #: Vendor units the missing ranges cost, named before fetching
+    #: (REQ-DATA-ENS-9; an upper bound when bulk days answer some).
+    estimated_calls: int = 0
     bulk_days: int = 0
     #: The window start after the vendor's history limit, when it moved.
     clipped_start: date | None = None
@@ -252,8 +256,12 @@ class DataEnsurer:
         today: date | None = None,
         clock: Callable[[], datetime] | None = None,
         sessions: SessionCloses | None = None,
+        budget: VendorBudget | None = None,
     ) -> None:
         self._lake = lake
+        #: The global vendor budget on-demand fetches draw from (``None``:
+        #: not checked, e.g. the scheduler's own jobs).
+        self._budget = budget
         self._source = source
         self._settings = settings or EnsureSettings()
         self._pipeline_factory = pipeline_factory or (
@@ -359,6 +367,7 @@ class DataEnsurer:
             tickers_requested=len(tickers),
             tickers_up_to_date=len(plan.up_to_date),
             gaps=sum(len(g) for g in plan.gaps.values()),
+            estimated_calls=estimate_calls(plan.gaps, interval),
             clipped_start=plan.clipped_start,
             warnings=list(plan.warnings),
         )
@@ -366,6 +375,8 @@ class DataEnsurer:
             _log.warning("ensure.limit", source=self._source.source_id, warning=warning)
         if not plan.gaps:
             return report
+        if self._budget is not None:
+            self._budget.check(report.estimated_calls)
         prefetched: dict[str, list[Any]] = {}
         if interval == Interval.DAY_1 and self._settings.bulk and self._limits.bulk:
             with step("bulk", "Fetching whole market days", weight=2):

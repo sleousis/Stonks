@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-__all__ = ["SignupMode", "SignupSettings"]
+__all__ = ["SignupMode", "SignupSettings", "effective_mode"]
 
 SignupMode = Literal["open", "approval", "closed"]
 
@@ -21,26 +21,36 @@ class SignupSettings(BaseModel):
 
     #: ``open``: anyone may sign up and use the account once the email is
     #: confirmed. ``approval``: an admin approves every new account.
-    #: ``closed``: only admins create accounts.
-    mode: SignupMode = "open"
+    #: ``closed``: only admins create accounts. Unset (the default): Open
+    #: when HTTPS and email work, Approval otherwise (Owner S5). Open is
+    #: never in force without both: it reads as Approval then
+    #: (:func:`effective_mode`).
+    mode: SignupMode | None = None
     #: Role of a new self-service account. ``admin`` is never allowed.
-    default_role: Literal["viewer", "trader"] = "viewer"
+    #: Trader (Owner S1): paper, the lab and screens at once; real money
+    #: stays locked behind the account checks and an admin grant
+    #: (``accounts/real_money.py``).
+    default_role: Literal["viewer", "trader"] = "trader"
     #: ``block`` refuses addresses at known disposable email providers.
-    disposable_email: Literal["allow", "block"] = "block"
+    #: Off by default (Owner S7: a family install reached over Tailscale).
+    disposable_email: Literal["allow", "block"] = "allow"
     #: Email domains always refused.
     blocked_domains: list[str] = Field(default_factory=list)
     #: When not empty, only these email domains may sign up (wins over
     #: every other rule).
     allowed_domains: list[str] = Field(default_factory=list)
     #: Past this many new self-service accounts in a UTC day, new ones wait
-    #: for an admin, and admins get one surge alert that day.
-    max_new_accounts_per_day: int = Field(default=50, ge=0, le=100_000)
-    #: Sign-up attempts from one client IP.
-    per_ip_per_hour: int = Field(default=5, ge=1, le=10_000)
-    per_ip_per_day: int = Field(default=20, ge=1, le=100_000)
+    #: for an admin, and admins get one surge alert that day. ``None``: no
+    #: cap (the default, Owner S7).
+    max_new_accounts_per_day: int | None = Field(default=None, ge=0, le=100_000)
+    #: Sign-up attempts from one client IP. ``None``: no limit (the
+    #: default, Owner S7).
+    per_ip_per_hour: int | None = Field(default=None, ge=1, le=10_000)
+    per_ip_per_day: int | None = Field(default=None, ge=1, le=100_000)
     #: Account emails (confirm, already registered, reset) to one address.
-    emails_per_address_per_hour: int = Field(default=3, ge=1, le=1_000)
-    emails_per_address_per_day: int = Field(default=10, ge=1, le=10_000)
+    #: ``None``: no limit (the default, Owner S7).
+    emails_per_address_per_hour: int | None = Field(default=None, ge=1, le=1_000)
+    emails_per_address_per_day: int | None = Field(default=None, ge=1, le=10_000)
     #: Lifetime of a confirmation link.
     verify_link_hours: float = Field(default=24.0, gt=0, le=24 * 14)
     #: Lifetime of a password reset link.
@@ -91,3 +101,15 @@ class SignupSettings(BaseModel):
             "privacy": self.privacy_version,
             "risk": self.risk_version,
         }
+
+
+def effective_mode(mode: SignupMode | None, *, https: bool, email: bool) -> SignupMode:
+    """The sign-up mode in force (REQ-ACCT-REG-13, Owner S5).
+
+    Closed and Approval are taken as set. Open needs HTTPS and working
+    email: without both it reads as Approval, so a stranger never gets an
+    account no one checked. Unset starts Open when both work, Approval
+    otherwise."""
+    if mode in ("closed", "approval"):
+        return mode
+    return "open" if https and email else "approval"
