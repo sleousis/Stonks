@@ -57,6 +57,11 @@ class FakeMirror:
         title, pr = self.titles.get(sha, (f"change {sha[:4]}", 100))
         return CommitDetails(sha=sha, title=title, pr=pr, committed_at=None)
 
+    def is_ancestor(self, older: str, newer: str) -> bool | None:
+        if older not in self.order or newer not in self.order:
+            return None
+        return self.order.index(older) <= self.order.index(newer)
+
     def changed_paths(self, old: str, new: str) -> list[str] | None:
         if old not in self.order:
             return None

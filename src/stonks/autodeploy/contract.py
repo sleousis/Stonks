@@ -271,6 +271,36 @@ class Migrations(_Model):
             f"lake:{n}" for n in _numbers(self.lake)
         }
 
+    def conflicts(self, other: Migrations) -> list[str]:
+        """Numbers both sides name with a different file (``068_a`` against
+        ``068_b``): two branches took the same number, and the stores would
+        hold a schema neither release knows (review finding 5). Bare
+        numbers (an older app) never conflict."""
+        out: list[str] = []
+        for store, mine, theirs in (
+            ("state", self.state, other.state),
+            ("lake", self.lake, other.lake),
+        ):
+            names = {n: name for name in theirs if (n := _number(name)) is not None}
+            for name in mine:
+                number = _number(name)
+                if number is None or number not in names:
+                    continue
+                other_name = names[number]
+                if _named(name) and _named(other_name) and other_name != name:
+                    out.append(f"{store}:{name} vs {other_name}")
+        return sorted(out)
+
+
+def _number(name: str) -> int | None:
+    found = _numbers([name])
+    return next(iter(found)) if found else None
+
+
+def _named(name: str) -> bool:
+    """A file stem, not a bare version number."""
+    return not name.isdigit()
+
 
 def _numbers(names: list[str]) -> set[int]:
     out: set[int] = set()
@@ -353,7 +383,10 @@ class Readiness(_Model):
 # ---- the drain (section 12) ---------------------------------------------------
 
 DrainOrigin = Literal["deploy", "console", "cli", "script", "windows", "cutover", "restore"]
-DrainStateName = Literal["draining", "drained", "cancelled", "expired", "exiting", "refused"]
+#: ``exited``: the app came back after a drained exit and wrote its resume report.
+DrainStateName = Literal[
+    "draining", "drained", "cancelled", "expired", "exiting", "exited", "refused"
+]
 RestartPolicy = Literal["wait", "checkpoint", "rerun"]
 DrainItemState = Literal["busy", "held", "parked", "quiet", "finished"]
 
@@ -448,6 +481,7 @@ NoticeKind = Literal[
     "paused",
     "resumed",
     "deployer_fallback",
+    "app_down",
 ]
 
 

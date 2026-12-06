@@ -168,3 +168,41 @@ def test_instance_lock_one_deployer(tmp_path: Path) -> None:
     lock.acquire()
     lock.release()
     assert not (tmp_path / "deployer.pid").exists()
+
+
+def test_a_reused_pid_does_not_hold_the_locks(tmp_path: Path) -> None:
+    """Review finding 11: Windows hands a dead deployer's pid to another
+    process; its start time tells them apart."""
+    probe = FakeProbe(alive={4242}, started={4242: 2000.0})
+    write_json(tmp_path / "deployer.pid", {"pid": 4242, "pid_started": 1000.0})
+    lock = InstanceLock(tmp_path, probe)
+    assert lock.running_pid() is None
+    lock.acquire()  # taken over: 4242 is another process now
+    lock.release()
+    write_json(
+        tmp_path / "deploy.lock",
+        {"pid": 4242, "pid_started": 1000.0, "deploy_id": "d1", "started_at": T0.isoformat()},
+    )
+    later = T0 + timedelta(hours=3)  # a live pid would hold it however old
+    assert DeployLock(tmp_path, probe).acquire("d2", later) is not None
+    write_json(
+        tmp_path / "deployer.pid", {"pid": 4242, "pid_started": 2000.0}
+    )  # the same process: busy
+    with pytest.raises(InstanceBusy):
+        InstanceLock(tmp_path, probe).acquire()
+
+
+def test_run_exits_4_when_another_deployer_runs(tmp_path: Path, monkeypatch) -> None:
+    from stonks.autodeploy import cli
+
+    class Busy:
+        def __init__(self, parts) -> None:
+            pass
+
+        def run_forever(self) -> int:
+            raise InstanceBusy("another deployer runs (pid 1)")
+
+    monkeypatch.setattr(cli, "load_settings", lambda home: object())
+    monkeypatch.setattr("stonks.autodeploy.agent.Agent", Busy)
+    monkeypatch.setattr("stonks.autodeploy.agent.build_parts", lambda home, s: None)
+    assert cli.main(["--home", str(tmp_path), "run"]) == cli.INSTANCE_BUSY_EXIT_CODE == 4

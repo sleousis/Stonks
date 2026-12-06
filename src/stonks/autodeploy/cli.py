@@ -54,6 +54,10 @@ _MODULES = (
 )
 
 
+#: ``run`` found another deployer running; supervisor.ps1 knows this code.
+INSTANCE_BUSY_EXIT_CODE = 4
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -114,7 +118,14 @@ def main(argv: list[str] | None = None) -> int:
     from stonks.autodeploy.agent import Agent, build_parts
 
     if args.command == "run":
-        return Agent(build_parts(home, settings)).run_forever()
+        from stonks.autodeploy.control import InstanceBusy
+
+        try:
+            return Agent(build_parts(home, settings)).run_forever()
+        except InstanceBusy as exc:
+            # Not a crash: the supervisor waits and looks again (finding 11).
+            print(str(exc), file=sys.stderr)
+            return INSTANCE_BUSY_EXIT_CODE
     if args.command == "status":
         return _status(home, as_json=args.json)
     parts = build_parts(home, settings)

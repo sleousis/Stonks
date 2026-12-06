@@ -95,7 +95,19 @@ class _Popen:
         return self._proc.poll()
 
     def terminate(self) -> None:
-        if self._proc.poll() is None:
+        """Stop the child and every process it started: ``stonks.exe`` is a
+        launcher that runs python as its own child (finding 14)."""
+        if self._proc.poll() is not None:
+            return
+        if sys.platform == "win32":
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(self._proc.pid)],
+                capture_output=True,
+                creationflags=_flags(False),
+                check=False,
+                timeout=60,
+            )
+        else:  # pragma: no cover - Linux CI
             self._proc.terminate()
 
     def wait(self, timeout: float) -> int | None:
@@ -169,6 +181,11 @@ class SystemProbe(Protocol):
 
     def pid_alive(self, pid: int) -> bool: ...
 
+    def process_started(self, pid: int) -> float | None:
+        """When ``pid`` started (seconds since the epoch), ``None`` when
+        unknown: with the pid it tells a reused pid apart (finding 11)."""
+        ...
+
 
 class RealSystemProbe:
     def free_memory_bytes(self) -> int:
@@ -233,6 +250,29 @@ class RealSystemProbe:
         except OSError:
             return False
         return True  # pragma: no cover
+
+    def process_started(self, pid: int) -> float | None:
+        if pid <= 0:
+            return None
+        if sys.platform == "win32":
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            handle = kernel32.OpenProcess(0x1000, False, pid)
+            if not handle:
+                return None
+            try:
+                times = [ctypes.c_ulonglong() for _ in range(4)]
+                if not kernel32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+                    return None
+                # FILETIME: 100 ns since 1601-01-01.
+                return times[0].value / 1e7 - 11644473600.0
+            finally:
+                kernel32.CloseHandle(handle)
+        try:  # pragma: no cover - Linux CI
+            return os.stat(f"/proc/{pid}").st_mtime
+        except OSError:
+            return None
 
 
 @dataclass

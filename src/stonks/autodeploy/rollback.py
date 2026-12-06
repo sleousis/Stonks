@@ -22,6 +22,8 @@ from stonks.autodeploy.system import Shell
 class StopOutcome:
     stopped: bool
     reason: str | None = None
+    #: failed-down left a release that still serves running (finding 9).
+    kept: bool = False
 
 
 class Rollback:
@@ -61,15 +63,36 @@ class Rollback:
         swapper.start_if_needed()
         return self.gate.run(previous, None, baseline_starts=before.start_count if before else None)
 
-    def fail_down(self, reason: str, deploy_id: str) -> StopOutcome:
-        """Keep the app stopped: the ``stop`` file holds the launcher without
-        a time limit, and a release still serving is drained and exits."""
+    def fail_down(self, reason: str, deploy_id: str, *, stable_s: float = 60.0) -> StopOutcome:
+        """After a migration nothing older may start. A release that keeps
+        answering health for ``stable_s`` is kept running: stopping it would
+        only take the app down (finding 9). Otherwise the ``stop`` file holds
+        the launcher without a time limit, a release still serving is drained
+        and exits, and this waits until the launcher says it waits behind
+        ``stop``, so a crash loop really ended."""
         swapper = self.swapper
-        swapper.stop_on(reason)
         swapper.hold_off()
+        waited = 0.0
+        stable = swapper.app.health()
+        while stable and waited < stable_s:
+            swapper.clock.sleep(2)
+            waited += 2
+            stable = swapper.app.health()
+        if stable:
+            return StopOutcome(False, "the release still serves", kept=True)
+        swapper.stop_on(reason)
         if swapper.app.health():
             return self._stop_failed_release(deploy_id)
-        return StopOutcome(True)
+        waited = 0.0
+        while waited < swapper.exit_wait_s:
+            launcher = swapper.launcher()
+            if launcher is not None and launcher.phase == "waiting_stop":
+                return StopOutcome(True)
+            if swapper.port_free() and launcher is not None and launcher.phase != "serving":
+                return StopOutcome(True)
+            swapper.clock.sleep(2)
+            waited += 2
+        return StopOutcome(swapper.port_free(), "the launcher did not report waiting_stop")
 
 
 def restore_and_roll_back(

@@ -8,6 +8,7 @@ so the Deploys view works while the deployer is busy or down.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -214,6 +215,13 @@ class Agent:
         self.force_jobs = False
         self.manual_actor: str | None = None
         self.retry_build_at: datetime | None = None
+        #: Aborted deploys in a row: the retry wait doubles (finding 16).
+        self.aborted_in_row = 0
+        #: A drain that was put off is tried again only after this (finding
+        #: 2): the app is not drained and undrained every poll.
+        self.retry_drain_at: datetime | None = None
+        self.drains_in_row = 0
+        self.down_since: datetime | None = None
         self.last_roster: datetime | None = None
         self.exit_code: int | None = None
         parts.pipeline._on_phase = self._on_phase
@@ -266,7 +274,12 @@ class Agent:
             write_app_env(self.p.home, self.s)
             self.recover()
             while self.exit_code is None:
-                self.tick()
+                try:
+                    self.tick()
+                except Exception as exc:  # one bad pass never ends the loop (finding 18)
+                    self.github_problem = f"the deployer hit an error: {type(exc).__name__}: {exc}"
+                    with contextlib.suppress(Exception):
+                        self.write_state()
                 self.clock.sleep(self.s.poll_seconds)
             return self.exit_code
         finally:
@@ -291,8 +304,40 @@ class Agent:
             self._save_watch()
             self.write_state()
 
+    def _watch_app(self, now: datetime) -> None:
+        """Alert when the app is down outside a deploy (finding 10): after
+        10 minutes, and every 2 hours while it stays down. The notifier
+        sends Telegram itself while the app cannot."""
+        if self.p.swapper.pointers.current() is None or self.p.swapper.stopped():
+            self.down_since = None
+            return
+        if self.p.app.health():
+            self.down_since = None
+            return
+        if self.down_since is None:
+            self.down_since = now
+            return
+        if now - self.down_since < timedelta(minutes=10):
+            return
+        if not self.p.notifier.due("app-down", timedelta(hours=2)):
+            return
+        launcher = self.p.swapper.launcher()
+        state = f"the launcher reports {launcher.phase}" if launcher else "no launcher status"
+        reason = f"down since {self.down_since:%H:%M} UTC, {state}"
+        self.p.notifier.send(
+            DeployNotice(
+                deploy_id=f"app-down-{self.down_since:%Y%m%d%H%M}-{now:%Y%m%d%H}",
+                kind="app_down",
+                reason=reason,
+                text=notice_text("app_down", None, reason),
+                critical=True,
+            )
+        )
+
     def _housekeeping(self, now: datetime) -> None:
         self.p.notifier.flush_outbox()
+        if self.phase in ("idle", "deferred", "quiet", "waiting_checks", "failed_down"):
+            self._watch_app(now)
         roster_due = self.last_roster is None or now - self.last_roster >= timedelta(minutes=10)
         if roster_due and self.p.notifier.refresh_roster():
             self.last_roster = now
@@ -443,6 +488,21 @@ class Agent:
                 )
             ]
             return
+        if (
+            self.retry_drain_at is not None
+            and now < self.retry_drain_at
+            and not self.watch.deploy_now
+        ):
+            self.phase = "deferred"
+            if not self.blockers:
+                self.blockers = [
+                    Blocker(
+                        kind="drain",
+                        label=f"The app was busy; trying again after {self.retry_drain_at:%H:%M}.",
+                        since=now,
+                    )
+                ]
+            return
         if not self.p.app.has_token:
             self.phase = "deferred"
             self.blockers = [
@@ -483,6 +543,11 @@ class Agent:
         if isinstance(outcome, Deferred):
             self.phase = "deferred"
             self.blockers = outcome.blockers
+            if outcome.drain_tried:
+                # 5, 10, 20 ... at most 60 minutes between drains.
+                self.drains_in_row += 1
+                wait = min(60, 5 * 2 ** (self.drains_in_row - 1))
+                self.retry_drain_at = now + timedelta(minutes=wait)
             key = deferral_key(outcome)
             manual = self.watch.deploy_now
             if (outcome.drain_tried or any(b.kind not in ("lock",) for b in outcome.blockers)) and (
@@ -495,13 +560,17 @@ class Agent:
                 self._history_once(outcome.sha or "unknown", "deferred", outcome.reason, now)
             return
         record: HistoryRecord = outcome.record
+        self.retry_drain_at, self.drains_in_row = None, 0
         self.watch.deploy_now = False
         self.force_jobs = False
         self.manual_actor = None
         if record.result == "aborted" and record.kind == "deploy":
-            self.retry_build_at = now + timedelta(minutes=self.s.build_retry_minutes)
+            self.aborted_in_row += 1
+            wait = self.s.build_retry_minutes * 2 ** min(self.aborted_in_row - 1, 4)
+            self.retry_build_at = now + timedelta(minutes=wait)
         else:
             self.retry_build_at = None
+            self.aborted_in_row = 0
             if record.kind == "deploy":
                 self.watch.pending = [
                     s for s in self.watch.pending if s != record.sha and s != self.watch.head

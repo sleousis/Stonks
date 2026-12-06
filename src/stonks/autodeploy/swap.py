@@ -2,8 +2,10 @@
 release pointers (REQ-OPS-CD-10, CD-19, CD-54, CD-55).
 
 Nothing here kills a process. A drain that does not reach ``drained`` is
-lifted and the deploy deferred; an app that does not exit after the exit
-request is undrained and left running.
+lifted and the deploy deferred. Once the exit was asked for, the app is
+never undrained (it refuses that too): an app that is slow to exit is left
+to finish its own shutdown, and the launcher starts the release the
+pointer names (review finding 7).
 """
 
 from __future__ import annotations
@@ -164,7 +166,7 @@ class Swapper:
             if status.state in ("cancelled", "expired", "refused"):
                 return DrainOutcome(False, status, busy_text(status))
             if waited >= self.deadline_s + 60:
-                self.app.drain_cancel("the deployer stopped waiting")
+                self.undrain("the deployer stopped waiting")
                 return DrainOutcome(False, status, busy_text(status))
             self.clock.sleep(2)
             waited += 2
@@ -181,7 +183,9 @@ class Swapper:
             status = latest
 
     def undrain(self, reason: str) -> None:
-        with contextlib.suppress(AppUnavailable):
+        """Lift a drain that has not reached ``exiting``. Never raises: an app
+        that is gone or refuses (it is exiting) needs nothing lifted."""
+        with contextlib.suppress(AppUnavailable, AppRefused):
             self.app.drain_cancel(reason)
 
     # ---- exit -------------------------------------------------------------------
@@ -199,19 +203,22 @@ class Swapper:
         return True
 
     def exit_and_wait(self) -> ExitOutcome:
-        """The drained app exits by itself (code 75). Never killed: still
-        alive after ``exit_wait_s``, it is undrained and left running."""
+        """The drained app exits by itself (code 75). ``hold`` goes on just
+        before the request (finding 21), so the launcher waits for the new
+        pointer. Never killed and never undrained once asked: still alive
+        after ``exit_wait_s``, the deploy is put off and the app finishes its
+        own shutdown; the launcher then starts the release still current."""
         requested = self.clock.now()
+        self.hold_on()
         try:
             self.app.drain_exit()
         except AppRefused as exc:
+            self.hold_off()
             return ExitOutcome(False, f"the app refused to exit: {exc}", requested)
         except AppUnavailable:
             pass  # it may already be on its way out
         if self.wait_port_free(self.exit_wait_s):
             return ExitOutcome(True, None, requested)
-        if self.app.health():
-            self.undrain("the app did not exit after the exit request")
         return ExitOutcome(
             False,
             f"the app was still running {self.exit_wait_s} s after the exit request",
@@ -220,7 +227,14 @@ class Swapper:
 
     def start_if_needed(self) -> None:
         """With ``hold`` gone the launcher loop starts the app by itself.
-        A launcher that is not running (the old one-shot script) is started."""
+        A launcher that is not running is started, unless the owner stopped
+        the app on purpose (its last exit code was 0) or ``stop`` is set
+        (finding 4)."""
+        if self.stopped():
+            return
+        launcher = self.launcher()
+        if launcher is not None and launcher.phase == "exited" and launcher.last_exit_code == 0:
+            return
         try:
             if not self.runner.running():
                 self.runner.start()

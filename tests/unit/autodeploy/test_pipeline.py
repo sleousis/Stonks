@@ -102,13 +102,15 @@ def test_backup_failure_undrains_and_aborts(tmp_path: Path) -> None:
     assert h.current().sha == OLD and h.app.up
 
 
-def test_app_that_does_not_exit_is_undrained_not_killed(tmp_path: Path) -> None:
-    """REQ-OPS-CD-19."""
+def test_app_that_does_not_exit_is_left_to_exit_not_undrained_or_killed(tmp_path: Path) -> None:
+    """REQ-OPS-CD-19, review finding 7: once the exit was asked for, the app
+    is never undrained; it finishes its own shutdown on the old release."""
     h = make_harness(tmp_path)
     h.app.exits_on_request = False
     outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
     assert isinstance(outcome, Deferred) and "still running 60 s after" in outcome.reason
-    assert h.app.events[-1] == "drain cancel"
+    assert h.app.events[-1] == "exit requested"
+    assert "drain cancel" not in h.app.events
     assert h.runner.force_stops == []
     assert h.current().sha == OLD
     assert not (h.home / HOLD_FILE).exists()
@@ -326,3 +328,74 @@ def test_a_deploy_put_off_does_not_build_or_rehearse_again(tmp_path: Path) -> No
     h.app.drain_mode = "drained"
     assert _done(h.pipeline.deploy(DeployRequest(sha=NEW))).record.result == "deployed"
     assert h.rehearsal.runs == [NEW]
+
+
+def test_gate_failure_after_a_migration_keeps_a_release_that_serves(tmp_path: Path) -> None:
+    """Review finding 9: a migrated release that still serves stays up (an
+    older one could not run on the stores anyway); held work resumes."""
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = Migrations(state=["001_init", "068_drain"], lake=["001_init"])
+    h.app.behaviours[NEW] = ReleaseBehaviour(sha_override="e" * 40)
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "failed_down" and done.record.migrations_applied
+    assert "keeps running" in (done.record.reason or "")
+    assert not (h.home / STOP_FILE).exists()
+    assert h.app.up and h.current().sha == NEW
+
+
+def test_a_deploy_never_goes_back_to_an_older_commit(tmp_path: Path) -> None:
+    """Review finding 6: deploy-now of an older commit is refused."""
+    h = make_harness(tmp_path)
+    h.mirror.order = [NEW, OLD]  # NEW is older than the running OLD
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "aborted" and "older than the running" in (
+        done.record.reason or ""
+    )
+    assert not any(e.startswith("drain") for e in h.app.events)
+
+
+def test_a_schema_downgrade_is_refused(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    old = h.current()
+    h.pipeline.swapper.pointers.set_current(
+        old.model_copy(update={"migrations": Migrations(state=["001_init", "069_x"])})
+    )
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "aborted" and "schema downgrade" in (done.record.reason or "")
+
+
+def test_a_trading_run_due_within_a_whole_update_defers(tmp_path: Path) -> None:
+    """Review finding 8: the next trading fire must be later than the
+    longest an update can take."""
+    from datetime import timedelta
+
+    h = make_harness(tmp_path)
+    original = h.app.readiness
+
+    def soon():
+        ready = original()
+        return ready.model_copy(
+            update={"next_trading_fire_at": h.clock.now() + timedelta(minutes=30)}
+        )
+
+    h.app.readiness = soon  # type: ignore[method-assign]
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred)
+    assert outcome.blockers[0].kind == "trading_due"
+    assert not any(e.startswith("drain") for e in h.app.events)
+
+
+def test_a_down_app_the_owner_stopped_is_not_deployed_over(tmp_path: Path) -> None:
+    """Review finding 4: exit code 0 means stopped on purpose."""
+    from stonks.autodeploy.contract import LAUNCHER_FILE, LauncherStatus
+    from stonks.autodeploy.files import write_json
+
+    h = make_harness(tmp_path)
+    h.app.up = False
+    write_json(
+        h.home / LAUNCHER_FILE,
+        LauncherStatus(phase="exited", sha=OLD, start_count=1, last_exit_code=0, at=h.clock.now()),
+    )
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred) and "stopped on purpose" in outcome.reason
+    assert h.current().sha == OLD

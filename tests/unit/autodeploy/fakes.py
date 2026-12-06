@@ -117,6 +117,8 @@ class FakeProbe:
     ports: set[int] = field(default_factory=set)
     alive: set[int] = field(default_factory=set)
     port_hook: Callable[[int], bool] | None = None
+    #: pid -> start time; a pid missing here has an unknown start.
+    started: dict[int, float] = field(default_factory=dict)
 
     def free_memory_bytes(self) -> int:
         return int(self.memory_gb * 1024**3)
@@ -131,6 +133,9 @@ class FakeProbe:
 
     def pid_alive(self, pid: int) -> bool:
         return pid in self.alive
+
+    def process_started(self, pid: int) -> float | None:
+        return self.started.get(pid)
 
 
 @dataclass

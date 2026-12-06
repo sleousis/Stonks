@@ -30,6 +30,9 @@ class Health(BaseModel):
     #: slower or with older values. The status stays "ok"; the signed-in
     #: health report lists each block.
     degraded: bool = False
+    #: Only in the deployer's rehearsal: the commit this serve runs, so the
+    #: rehearsal knows it reached its own process (auto deploy finding 14).
+    rehearsal_sha: str | None = None
 
 
 def _version() -> str:
@@ -41,8 +44,20 @@ def _version() -> str:
 
 @router.get("", response_model=Health, operation_id="getHealth", summary="Liveness probe")
 def health(services: ServicesDep) -> Health:
+    from stonks.api.app import rehearsal_mode
+
+    rehearsal_sha = None
+    if rehearsal_mode():
+        import os
+
+        from stonks.autodeploy.contract import RELEASE_SHA_ENV
+
+        rehearsal_sha = os.environ.get(RELEASE_SHA_ENV) or None
     return Health(
-        status="ok", version=_version(), degraded=bool(services.degraded.blocks(fresh=False))
+        status="ok",
+        version=_version(),
+        degraded=bool(services.degraded.blocks(fresh=False)),
+        rehearsal_sha=rehearsal_sha,
     )
 
 

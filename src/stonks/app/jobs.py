@@ -935,14 +935,18 @@ class JobRunner:
             asked.append(job_id)
         return asked
 
-    def release_held(self) -> list[Job]:
+    def release_held(self, *, paused_only: bool = False) -> list[Job]:
         """Start every queued local job this runner does not run yet, oldest
         first: held jobs when a drain is lifted, and held, parked and queued
         jobs after a start (REQ-OPS-CD-57). A job of a kind this release no
-        longer has fails with a plain sentence."""
+        longer has fails with a plain sentence. ``paused_only`` (a drain
+        lifted while the app runs) starts only held and parked rows, never a
+        job :meth:`submit` is dispatching right now."""
         self._holding.clear()
         started: list[Job] = []
         for job in self._store.queued_local():
+            if paused_only and not (job.held or job.parked):
+                continue
             with self._guard:
                 if job.id in self._futures:
                     continue

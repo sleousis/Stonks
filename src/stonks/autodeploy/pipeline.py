@@ -27,6 +27,7 @@ from stonks.autodeploy.contract import (
     DeployPhase,
     DrainOrigin,
     HistoryRecord,
+    LauncherStatus,
     NoticeKind,
     ReleasePointer,
     ResumeReport,
@@ -264,6 +265,19 @@ class Pipeline:
         finally:
             self.lock.release()
 
+    def worst_case_seconds(self) -> float:
+        """The longest a deploy can keep the app from trading: drain, backup,
+        exit, start and gate."""
+        s = self.s
+        return float(
+            s.drain_deadline_seconds
+            + s.backup_timeout_seconds
+            + s.exit_wait_seconds
+            + s.db_init_timeout_seconds
+            + s.health_timeout_seconds
+            + s.gate_stable_seconds
+        )
+
     def _readiness_blockers(self, *, manual: bool) -> tuple[bool, list[Blocker]]:
         """``(app_up, blockers)``. A running app that does not answer
         readiness within the timeout is busy (CD-9)."""
@@ -288,6 +302,22 @@ class Pipeline:
                 )
             ]
         blockers: list[Blocker] = []
+        fire = ready.next_trading_fire_at
+        worst = self.worst_case_seconds()
+        if fire is not None and fire - self.clock.now() <= timedelta(seconds=worst):
+            # The app's own lead is short; a whole deploy must fit before it
+            # (review finding 8).
+            blockers.append(
+                Blocker(
+                    kind="trading_due",
+                    label=(
+                        f"A trading job is due at {fire:%H:%M} UTC, sooner than a whole update"
+                        f" could take ({round(worst / 60)} min)."
+                    ),
+                    hard=True,
+                    since=self.clock.now(),
+                )
+            )
         for blocker in ready.blockers:
             soft = blocker.kind in SOFT_BLOCKERS and not blocker.hard
             if soft and manual:
@@ -318,6 +348,15 @@ class Pipeline:
             min_disk_gb=s.min_free_disk_gb,
             now=self.clock.now(),
         )
+        if not blockers and s.backups_root().anchor != self.home.anchor:
+            # The backup lands on its own drive: it needs room too (finding 19).
+            blockers = resource_blockers(
+                self.probe,
+                disk_path=s.backups_root(),
+                min_memory_gb=0,
+                min_disk_gb=s.min_free_disk_gb,
+                now=self.clock.now(),
+            )
         if blockers:
             return Deferred(blockers, blockers[0].label, run.ref.sha)
         # A cheap look first: while the app is busy, build nothing (the
@@ -351,6 +390,11 @@ class Pipeline:
             self._notice(run, "failed", f"the build failed: {exc}")
             return Done(self._record(run, "aborted", f"build failed: {exc}"))
         release = self.builder.pointer(info)
+        refused = self._downgrade(run, release)
+        if refused is not None:
+            self._step(run, "build", "fail", error=refused)
+            self._notice(run, "failed", refused)
+            return Done(self._record(run, "aborted", refused))
         self._step(run, "build", "end", release=release.model_dump(mode="json"))
         self._phase("rehearsing", run)
         self._step(run, "rehearse")
@@ -409,11 +453,18 @@ class Pipeline:
             return Deferred(memory, memory[0].label, run.ref.sha)
         self._step(run, "readiness", "end", app_up=app_up)
 
-        # Hold the launcher, warn, drain (CD-10, CD-30, section 12).
+        # Warn, drain (CD-10, CD-30, section 12). ``hold`` goes on only just
+        # before the exit request (finding 21): an app that crashes while it
+        # drains is started again by its launcher at once.
         before = self.swapper.launcher()
         baseline = before.start_count if before else None
-        self.swapper.hold_on()
         backup_id: str | None = None
+        if not app_up:
+            refused = self._down_app_refusal(before, backup=backup)
+            if refused is not None:
+                self._step(run, "readiness", "fail", blockers=[refused.label])
+                self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
+                return Deferred([refused], refused.label, run.ref.sha)
         if app_up:
             with contextlib.suppress(AppUnavailable, AppRefused):
                 self.app.banner(s.banner_seconds)
@@ -480,12 +531,23 @@ class Pipeline:
                 )
             exit_at = exited.requested_at or self.clock.now()
         else:
-            # The app is down (crashed or failed-down): nothing to drain.
+            # The app is down (failed-down or crash-looping): nothing to
+            # drain; the launcher waits while the pointer moves.
+            self.swapper.hold_on()
             self._phase("swapping", run)
             self._step(run, "swap")
             exit_at = self.clock.now()
 
         new = target.model_copy(update={"since": self.clock.now(), "await_release": run.deploy_id})
+        # The intent first (finding 12): a crash between here and the end
+        # line is resumed from the pointers the journal names.
+        self._step(
+            run,
+            "swap",
+            "start",
+            intent=new.model_dump(mode="json"),
+            old=run.old.model_dump(mode="json") if run.old else None,
+        )
         self.swapper.pointers.switch(new, run.old)
         write_app_env(self.home, s)
         if run.kind != "restart":
@@ -503,6 +565,61 @@ class Pipeline:
         self.swapper.start_if_needed()
         run.exit_at = exit_at
         return _Switch(backup_id, exit_at, baseline)
+
+    def _downgrade(self, run: _Run, release: ReleasePointer) -> str | None:
+        """A deploy only moves forward (review finding 6): never to a commit
+        older than the one running, never to a release that lacks a
+        migration the stores already hold, never onto a migration number
+        another file took."""
+        old = run.old
+        if old is None or old.sha == DEVCHECKOUT_SHA or old.sha == release.sha:
+            return None
+        behind = self.mirror.is_ancestor(release.sha, old.sha)
+        if behind:
+            return (
+                f"{release.sha[:7]} is older than the running {old.sha[:7]}; "
+                "use stonks-deploy rollback to go back"
+            )
+        lacking = old.migrations.all() - release.migrations.all()
+        if lacking:
+            return (
+                f"{release.sha[:7]} lacks migrations the stores hold "
+                f"({', '.join(sorted(lacking))}): a schema downgrade is refused"
+            )
+        clash = release.migrations.conflicts(old.migrations)
+        if clash:
+            return f"migration numbers clash: {', '.join(clash)}"
+        return None
+
+    def _down_app_refusal(self, launcher: LauncherStatus | None, *, backup: bool) -> Blocker | None:
+        """An app that does not answer (finding 4). A deploy goes on only
+        when its launcher waits behind ``stop`` (failed-down: a backup was
+        taken by the deploy that failed) or is crash-looping (``backoff``):
+        both need a fix forward. A launcher still starting the app, or an
+        app the owner stopped (exit code 0), is left alone."""
+        if self.swapper.stopped():
+            return None
+        if launcher is None:
+            return Blocker(
+                kind="app_unavailable",
+                label="The app is down and its launcher never reported; start it first.",
+                since=self.clock.now(),
+            )
+        if launcher.phase in ("waiting_stop", "backoff"):
+            return None
+        if launcher.phase == "exited" and launcher.last_exit_code == 0:
+            return Blocker(
+                kind="app_unavailable",
+                label="The app was stopped on purpose; deploys wait until it runs again.",
+                since=self.clock.now(),
+            )
+        if not backup:
+            return None
+        return Blocker(
+            kind="app_unavailable",
+            label=f"The app is down ({launcher.phase}); deploys wait until it serves.",
+            since=self.clock.now(),
+        )
 
     def _resume_report(self) -> ResumeReport | None:
         report = None
@@ -569,6 +686,9 @@ class Pipeline:
             mine = self.selfupdate.current()
             if mine is not None:
                 keep.add(mine.sha)
+                if mine.previous is not None:
+                    # The supervisor's fallback deployer (finding 17).
+                    keep.add(mine.previous.sha)
             self.builder.prune(keep, self.s.keep_releases)
             paths = (
                 self.mirror.changed_paths(run.old.sha, release.sha)
@@ -590,7 +710,15 @@ class Pipeline:
         if gate.migrations_applied:
             self._phase("failed_down", run)
             self._step(run, "failed_down", reason=reason)
-            self.rollback.fail_down(reason, run.deploy_id)
+            kept = self.rollback.fail_down(reason, run.deploy_id)
+            if kept.kept:
+                # It migrated the stores and still serves: it stays up, an
+                # older release could not run on them anyway (finding 9).
+                with contextlib.suppress(AppUnavailable, AppRefused):
+                    self.app.drain_release(run.deploy_id)
+                text = f"{reason}. It changed the database and still serves, so it keeps running."
+                self._notice(run, "failed", text, extra="Fix forward: merge a fix.", critical=True)
+                return Done(self._record(run, "failed_down", text, migrations_applied=True))
             extra = (
                 f"Backup {run.backup_id} was taken before the update. "
                 "Fix forward: merge a fix, it installs by itself. "
@@ -599,6 +727,8 @@ class Pipeline:
             self._notice(run, "failed_down", reason, extra=extra, critical=True)
             return Done(self._record(run, "failed_down", reason, migrations_applied=True))
         previous = run.old if run.kind != "restart" else None
+        if previous is not None and previous.sha == DEVCHECKOUT_SHA:
+            previous = None  # the dev checkout is never a rollback target (finding 5)
         if previous is None or previous.sha == release.sha:
             self._step(run, "failed_down", reason=reason)
             self._notice(
@@ -660,11 +790,20 @@ class Pipeline:
         (CD-27); otherwise refused with the restore command."""
         current = self.swapper.pointers.current()
         previous = self.swapper.pointers.previous()
-        if current is None or previous is None or previous.sha == current.sha:
+        if (
+            current is None
+            or previous is None
+            or previous.sha == current.sha
+            or previous.sha == DEVCHECKOUT_SHA
+        ):
             return Deferred(
                 [Blocker(kind="config", label="There is no previous release to roll back to.")],
                 "no previous release",
             )
+        clash = previous.migrations.conflicts(current.migrations)
+        if clash:
+            label = f"The previous release names other migrations: {', '.join(clash)}."
+            return Deferred([Blocker(kind="config", label=label, hard=True)], label)
         if new_migrations(current, previous):
             label = (
                 "The running version changed the database since the previous one, so a rollback "
@@ -729,8 +868,14 @@ class Pipeline:
                 ReleasePointer.model_validate(data["release"]) if data.get("release") else None
             )
             current = self.swapper.pointers.current()
+            if release is None and data.get("intent"):
+                # Stopped between the switch intent and its end line
+                # (finding 12): the pointer tells whether it moved.
+                intent = ReleasePointer.model_validate(data["intent"])
+                if current is not None and current.sha == intent.sha:
+                    release = intent
             switched = (
-                open_run.ended("swap")
+                (open_run.ended("swap") or release is not None)
                 and release is not None
                 and current is not None
                 and current.sha == release.sha

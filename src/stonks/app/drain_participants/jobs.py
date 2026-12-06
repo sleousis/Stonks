@@ -66,7 +66,7 @@ class JobsParticipant(BaseParticipant):
         return out
 
     def lift(self) -> None:
-        self.runner.release_held()
+        self.runner.release_held(paused_only=True)
 
 
 def build(services: Any) -> JobsParticipant:

@@ -344,7 +344,11 @@ class DrainController:
             hook = self.exit_hook or _EXIT_HOOK
             if hook is None:
                 raise ConflictError("this server cannot exit by itself (not run by stonks serve)")
-            self._set_state(row["id"], "exiting")
+            # The manifest as it is now: jobs held after the drain finished
+            # (asked for while drained) are reported after the start too.
+            status = self._status(row)
+            manifest = json.dumps([i.model_dump(mode="json") for i in self._items(status)])
+            self._set_state(row["id"], "exiting", manifest_json=manifest)
             self.exit_requested.set()
             _log.info("drain.exit_requested", drain_id=row["id"])
             hook()
@@ -582,10 +586,11 @@ class DrainController:
         if row is None:
             return ResumeReport(drain_id=None, complete=True, items=[])
         items: list[ResumeItem] = []
+        started_ids = {job.id for job in started}
         for item in _items_from(row["manifest_json"]):
             if item.state not in ("held", "parked"):
                 continue
-            outcome, reason = self._outcome(item)
+            outcome, reason = self._outcome(item, started_ids)
             items.append(
                 ResumeItem(
                     kind=item.kind,
@@ -610,8 +615,10 @@ class DrainController:
         return rows[0] if rows else None
 
     def _outcome(
-        self, item: DrainItem
+        self, item: DrainItem, started_ids: set[str] | frozenset[str] = frozenset()
     ) -> tuple[Literal["resumed", "pending", "not_resumed"], str | None]:
+        if item.job_id is not None and item.job_id in started_ids:
+            return "resumed", None  # handed to its worker again
         if item.job_id is not None:
             try:
                 job = self._services.runner.store.get(item.job_id)

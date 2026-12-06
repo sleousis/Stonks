@@ -117,6 +117,9 @@ class HealthGate:
             return result(False, f"the release did not answer readiness: {exc}")
         if ready.sha and ready.sha != release.sha:
             return result(False, f"the app reports {ready.sha[:7]}, not {release.sha[:7]}")
+        clash = release.migrations.conflicts(ready.migrations)
+        if clash:
+            return result(False, f"the stores hold other migrations: {', '.join(clash)}")
         missing = release.migrations.all() - ready.migrations.all()
         if missing:
             return result(False, f"migrations not applied: {', '.join(sorted(missing))}")

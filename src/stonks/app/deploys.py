@@ -534,6 +534,7 @@ _LEVELS: dict[str, Literal["info", "warning", "error"]] = {
     "deployer_fallback": "warning",
     "failed": "error",
     "failed_down": "error",
+    "app_down": "error",
 }
 
 
@@ -561,6 +562,7 @@ def notice_event(notice: DeployNotice) -> Event:
         "paused": "Automatic updates paused",
         "resumed": "Automatic updates resumed",
         "deployer_fallback": "The deployer went back to its previous copy",
+        "app_down": "Stonks is not answering",
     }
     parts = [_sentence(notice.title), _sentence(notice.reason)]
     if notice.resume is not None:

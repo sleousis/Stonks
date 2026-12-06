@@ -65,7 +65,18 @@ class Mirror:
     def fetch(self) -> None:
         if not (self.path / "HEAD").is_file():
             result = self.shell.run(
-                ["git", "clone", "--bare", "--quiet", self.url, str(self.path)], timeout=1800
+                [
+                    "git",
+                    "clone",
+                    "--bare",
+                    "--quiet",
+                    "--single-branch",
+                    "--branch",
+                    self.branch,
+                    self.url,
+                    str(self.path),
+                ],
+                timeout=1800,
             )
             if not result.ok:
                 raise BuildFailed(f"git clone failed: {result.stderr.strip()[:300]}")
@@ -99,6 +110,17 @@ class Mirror:
             pr=int(match.group(1)) if match else None,
             committed_at=committed,
         )
+
+    def is_ancestor(self, older: str, newer: str) -> bool | None:
+        """Whether ``older`` is an ancestor of ``newer`` (or the same);
+        ``None`` when either is not in the mirror."""
+        if not (self.has(older) and self.has(newer)):
+            return None
+        result = self.shell.run(
+            ["git", "--git-dir", str(self.path), "merge-base", "--is-ancestor", older, newer],
+            timeout=60,
+        )
+        return result.code == 0
 
     def changed_paths(self, old: str, new: str) -> list[str] | None:
         """Paths changed between two commits, ``None`` when ``old`` is not a

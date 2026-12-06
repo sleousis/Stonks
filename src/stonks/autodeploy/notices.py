@@ -80,6 +80,7 @@ def notice_text(
         "paused": f"Automatic updates are paused{because}",
         "resumed": "Automatic updates are on again.",
         "deployer_fallback": f"The new deployer failed and the previous one was put back{because}",
+        "app_down": f"Stonks is not answering{because} Nothing trades while it is down.",
     }
     text = texts[kind]
     if extra:

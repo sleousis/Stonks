@@ -1,0 +1,454 @@
+"""Prepare for restart (docs/design/auto-deploy.md section 12): a deploy
+while work runs loses nothing. Each scenario drains the app, stops it the
+way ``stonks serve`` does after a drained exit, starts a fresh app on the
+same files and checks the work carried on. A fake vendor, no network."""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from datetime import date
+
+import pytest
+
+from stonks.app.context import AppContext
+from stonks.app.drain import DrainRefused, wait_until
+from stonks.app.errors import ConflictError
+from stonks.app.ingest import IngestRequest
+from stonks.app.services import Services
+from stonks.autodeploy.contract import DrainRequest
+from stonks.ingest.schemas import RawPriceBar
+from stonks.store.state import SqliteState
+from tests.integration.app.conftest import FakeDataSource
+
+WAIT = 30.0
+
+
+def _request(**extra) -> DrainRequest:
+    return DrainRequest(
+        origin="deploy", reason="test", deadline_s=600, expiry_s=600, **extra
+    )
+
+
+def _fresh(settings, source) -> Services:
+    svc = Services.create(AppContext(settings, source_factory=lambda: source))
+    svc.start()
+    return svc
+
+
+def _drained(svc: Services) -> bool:
+    status = svc.drain.status()
+    return status is not None and status.state == "drained"
+
+
+def _exit_and_restart(svc: Services, settings, source) -> Services:
+    """What a deploy does once the app is drained: exit (code 75), stop
+    through the normal shutdown, start the new release, resume."""
+    exits: list[bool] = []
+    svc.drain.exit_hook = lambda: exits.append(True)
+    assert svc.drain.exit().state == "exiting"
+    assert exits == [True]
+    svc.shutdown(wait=True)
+    fresh = _fresh(settings, source)
+    fresh.drain.resume_after_start(background=False)
+    return fresh
+
+
+def _crash_records(settings) -> int:
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT COUNT(*) AS n FROM jobs WHERE error LIKE 'interrupted%'"
+            " OR error LIKE 'not run%'"
+        )
+    return int(rows[0]["n"])
+
+
+class BlockingSource(FakeDataSource):
+    """Holds the fetch of ``hold`` until ``release`` is set."""
+
+    def __init__(self, tickers: list[str], hold: str) -> None:
+        bar = dict(open=10.0, high=11.0, low=9.0, close=10.5, adj_close=10.5, volume=100)
+        super().__init__(
+            prices={
+                t: [RawPriceBar(ticker=t, date=date(2026, 4, 1), **bar)]  # type: ignore[arg-type]
+                for t in tickers
+            }
+        )
+        self.hold = hold
+        self.fetched: list[str] = []
+        self.waiting = threading.Event()
+        self.release = threading.Event()
+
+    def fetch_prices(self, ticker, since=None, until=None):  # type: ignore[override]
+        if ticker == self.hold and not self.release.is_set():
+            self.waiting.set()
+            assert self.release.wait(WAIT), "the test never released the source"
+        self.fetched.append(ticker)
+        return super().fetch_prices(ticker, since, until)
+
+
+# ---- queued jobs ----------------------------------------------------------------------
+
+
+def test_jobs_queued_during_a_drain_are_held_and_run_after_the_restart(settings, seeded):
+    source = FakeDataSource()
+    svc = _fresh(settings, source)
+    svc.drain.start(_request(), actor="test")
+    assert wait_until(lambda: _drained(svc), WAIT)
+    job = svc.backups.submit()  # a normal job while drained: held
+    assert svc.runner.store.get(job.id).status == "queued"
+    assert svc.runner.store.get(job.id).held
+    status = svc.drain.status()
+    assert status is not None
+    assert any(i.job_id == job.id and i.state == "held" for i in status.items)
+    fresh = _exit_and_restart(svc, settings, source)
+    try:
+        assert wait_until(
+            lambda: fresh.runner.store.get(job.id).status in ("succeeded", "failed"), WAIT
+        )
+        assert fresh.runner.store.get(job.id).status == "succeeded"
+        report = fresh.drain.resume_report()
+        assert report is not None and report.complete
+        assert [(i.job_id, i.paused_as, i.outcome) for i in report.items] == [
+            (job.id, "held", "resumed")
+        ]
+        assert fresh.drain.status().state == "exited"  # type: ignore[union-attr]
+    finally:
+        fresh.shutdown()
+    assert _crash_records(settings) == 0
+
+
+def test_the_deploy_backup_still_runs_while_drained(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        svc.drain.start(_request(), actor="test")
+        assert wait_until(lambda: _drained(svc), WAIT)
+        job = svc.backups.submit(during_drain=True)
+        assert wait_until(lambda: svc.runner.store.get(job.id).status == "succeeded", WAIT)
+        assert _drained(svc)
+    finally:
+        svc.shutdown()
+
+
+# ---- an ingest parks between batches ----------------------------------------------------
+
+
+def test_an_ingest_parks_between_batches_and_resumes_with_the_rest(
+    settings, seeded, monkeypatch
+):
+    import stonks.app.ingest as ingest_mod
+
+    monkeypatch.setattr(ingest_mod, "CHECKPOINT_BATCH", 1)
+    tickers = ["AAA.US", "BBB.US", "CCC.US"]
+    source = BlockingSource(tickers, hold="AAA.US")
+    svc = _fresh(settings, source)
+    try:
+        job = svc.ingest.submit(IngestRequest(kind="prices", source="eodhd", tickers=tickers))
+        assert source.waiting.wait(WAIT)
+        svc.drain.start(_request(), actor="test")
+        status = svc.drain.status()
+        assert status is not None and status.state == "draining"
+        assert any(i.job_id == job.id and i.state == "busy" for i in status.items)
+        source.release.set()  # the batch in flight finishes, then it parks
+        assert wait_until(lambda: _drained(svc), WAIT)
+        parked = svc.runner.store.get(job.id)
+        assert parked.status == "queued" and parked.parked
+        assert svc.runner.store.resume_of(job.id)["tickers_left"] == ["BBB.US", "CCC.US"]
+    finally:
+        source.release.set()
+    fresh = _exit_and_restart(svc, settings, source)
+    try:
+        assert wait_until(lambda: fresh.runner.store.get(job.id).status == "succeeded", WAIT)
+        result = fresh.runner.store.get(job.id).result
+        assert result["tickers_ok"] == 3
+        assert sorted(source.fetched) == sorted(tickers)  # nothing fetched twice
+        report = fresh.drain.resume_report()
+        assert report is not None
+        assert [(i.paused_as, i.outcome) for i in report.items] == [("parked", "resumed")]
+    finally:
+        fresh.shutdown()
+    assert _crash_records(settings) == 0
+
+
+# ---- a lab run (wait): the drain waits for it --------------------------------------------
+
+
+def test_a_long_job_is_waited_for_then_the_restart_goes_on(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    release = threading.Event()
+    started = threading.Event()
+
+    def long_job(params, ctx):
+        started.set()
+        assert release.wait(WAIT)
+        return {"done": True}
+
+    svc.runner.register("test_long", long_job, restart="wait")
+    try:
+        job = svc.runner.submit("test_long", {})
+        assert started.wait(WAIT)
+        svc.drain.start(_request(), actor="test")
+        ready = svc.drain.readiness()
+        assert ready.drain is not None
+        assert not _drained(svc)
+        release.set()
+        assert wait_until(lambda: _drained(svc), WAIT)
+        assert svc.runner.store.get(job.id).status == "succeeded"
+    finally:
+        release.set()
+        svc.shutdown()
+    assert _crash_records(settings) == 0
+
+
+def test_a_cancellable_long_job_parks_when_asked_to_checkpoint(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    started = threading.Event()
+    calls: list[str] = []
+
+    def lab_like(params, ctx):
+        calls.append("run")
+        started.set()
+        while True:
+            ctx.check_cancelled()
+            threading.Event().wait(0.02)
+
+    svc.runner.register("test_lab", lab_like, cancellable=True, restart="wait")
+    try:
+        job = svc.runner.submit("test_lab", {})
+        assert started.wait(WAIT)
+        svc.drain.start(_request(long_jobs="checkpoint"), actor="test")
+        assert wait_until(lambda: _drained(svc), WAIT)
+        parked = svc.runner.store.get(job.id)
+        assert parked.status == "queued" and parked.parked
+    finally:
+        svc.shutdown()
+    assert _crash_records(settings) == 0
+
+
+# ---- a tick: never restarted into ---------------------------------------------------------
+
+
+def test_a_running_tick_refuses_the_drain(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        with SqliteState(settings.state.path) as state:
+            state.execute(
+                "INSERT INTO jobs (id, kind, params_json, status, created_at,"
+                " started_at, executor) VALUES ('job_tick1', 'tick', '{}', 'running',"
+                " '2026-12-06T10:00:00+00:00', '2026-12-06T10:00:00+00:00', 'worker')"
+            )
+        with pytest.raises(DrainRefused, match="trading run"):
+            svc.drain.start(_request(), actor="test")
+        status = svc.drain.status()
+        assert status is not None and status.state == "refused"
+        assert not svc.runner.holding  # nothing was held
+        with SqliteState(settings.state.path) as state:
+            state.execute("UPDATE jobs SET status='succeeded' WHERE id='job_tick1'")
+        assert svc.drain.start(_request(), actor="test").state in ("draining", "drained")
+    finally:
+        svc.shutdown()
+
+
+def test_a_trading_run_coming_due_cancels_the_drain(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    release = threading.Event()
+
+    def long_job(params, ctx):
+        assert release.wait(WAIT)
+
+    svc.runner.register("test_long", long_job, restart="wait")
+    try:
+        svc.runner.submit("test_long", {})
+        svc.drain.start(_request(), actor="test")
+        with SqliteState(settings.state.path) as state:
+            state.execute(
+                "INSERT INTO jobs (id, kind, params_json, status, created_at,"
+                " started_at, executor) VALUES ('job_tick2', 'tick', '{}', 'running',"
+                " '2026-12-06T10:00:00+00:00', '2026-12-06T10:00:00+00:00', 'worker')"
+            )
+        status = svc.drain.status()
+        assert status is not None and status.state == "cancelled"
+        assert not svc.runner.holding
+    finally:
+        release.set()
+        svc.shutdown()
+
+
+# ---- orders and exits --------------------------------------------------------------------
+
+
+def test_orders_are_refused_while_draining_and_open_after(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        svc.drain.start(_request(), actor="test")
+        with pytest.raises(ConflictError, match="updating"):
+            with svc.order_gate.send():
+                pass
+        svc.drain.cancel("changed my mind")
+        with svc.order_gate.send():
+            pass
+    finally:
+        svc.shutdown()
+
+
+def test_exit_only_when_drained_and_never_undrained_once_exiting(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    release = threading.Event()
+    svc.runner.register("test_long", lambda p, c: release.wait(WAIT), restart="wait")
+    try:
+        svc.runner.submit("test_long", {})
+        svc.drain.exit_hook = lambda: None
+        svc.drain.start(_request(), actor="test")
+        with pytest.raises(ConflictError, match="only when drained"):
+            svc.drain.exit()
+        release.set()
+        assert wait_until(lambda: _drained(svc), WAIT)
+        svc.drain.exit()
+        with pytest.raises(ConflictError, match="cannot be undrained"):
+            svc.drain.cancel("too late")
+    finally:
+        release.set()
+        svc.shutdown()
+
+
+def test_a_drained_app_nobody_exits_expires_and_resumes(settings, seeded):
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        svc.drain.start(
+            DrainRequest(origin="deploy", reason="t", deadline_s=600, expiry_s=60), actor="t"
+        )
+        assert wait_until(lambda: _drained(svc), WAIT)
+        job = svc.backups.submit()
+        assert svc.runner.store.get(job.id).held
+        from datetime import UTC, datetime, timedelta
+
+        later = datetime.now(UTC) + timedelta(minutes=5)
+        svc.drain._clock = lambda: later
+        status = svc.drain.status()
+        assert status is not None and status.state == "expired"
+        assert wait_until(lambda: svc.runner.store.get(job.id).status == "succeeded", WAIT)
+    finally:
+        svc.shutdown()
+
+
+# ---- a chat stream: paused at an event boundary --------------------------------------------
+
+
+def test_a_chat_stream_pauses_between_events_with_a_marker():
+    from stonks.api.routers.assistant import _pausable, _Paused
+    from stonks.app.drain_gates import ChatStreams
+
+    streams = ChatStreams()
+    closed: list[bool] = []
+
+    async def events():
+        try:
+            for n in range(100):
+                yield n
+                await asyncio.sleep(0)
+        finally:
+            closed.append(True)
+
+    async def consume():
+        seen = []
+        async for event in _pausable(events(), streams, "c1"):  # type: ignore[arg-type]
+            seen.append(event)
+            if event == 2:
+                streams.begin_drain(0)
+                streams.tick()
+        return seen
+
+    seen = asyncio.run(consume())
+    assert seen[:3] == [0, 1, 2]
+    assert isinstance(seen[-1], _Paused)
+    assert len(seen) <= 5
+    assert closed == [True]
+    assert streams.live() == []
+
+
+# ---- the backfill: its unit finishes, then it parks and comes back ------------------------
+
+
+@pytest.fixture
+def paid(settings):
+    settings.ensure.plans["eodhd"] = "all_in_one"
+    settings.ingest.backfill.run_in_app = True
+    settings.ingest.backfill.requests_per_minute = 1000
+    settings.ingest.backfill.network_threads = 1
+    return settings
+
+
+def test_a_backfill_finishes_its_unit_parks_and_resumes_after_the_restart(paid, monkeypatch):
+    from stonks.app.backfill_job import BackfillStartRequest
+    from stonks.ingest.backfill.phases.daily import DailyPhase
+    from stonks.ingest.backfill.state import BackfillState
+    from tests.integration.app.test_backfill_job import BlockingVendor
+    from tests.integration.test_backfill_runner import FakeVendor
+
+    monkeypatch.setattr(DailyPhase, "batch_size", 1)
+    vendor = BlockingVendor({"AAA.US"})
+    svc = Services.create(AppContext(paid))
+    svc.backfill.use_source(lambda: vendor)
+    svc.start()
+    try:
+        svc.backfill.start(BackfillStartRequest(phases=["symbols", "daily"]))
+        assert vendor.waiting.wait(WAIT)
+        svc.drain.start(_request(), actor="test")
+        status = svc.drain.status()
+        assert status is not None and status.state == "draining"
+        assert any(i.participant == "backfill" and i.state == "busy" for i in status.items)
+        vendor.release.set()  # the unit in flight finishes and is stored
+        assert wait_until(lambda: _drained(svc), WAIT)
+        status = svc.drain.status()
+        assert any(i.participant == "backfill" and i.state == "parked" for i in status.items)
+        with SqliteState(paid.state.path) as sqlite:
+            state = BackfillState(sqlite)
+            assert state.in_flight("daily") == []
+            assert state.summary()["daily"].remaining > 0
+        svc.drain.exit_hook = lambda: None
+        svc.drain.exit()
+    finally:
+        vendor.release.set()
+        svc.shutdown()
+
+    fresh = Services.create(AppContext(paid))
+    fresh.backfill.use_source(lambda: FakeVendor())
+    fresh.start()
+    try:
+        fresh.backfill.start_hosted()  # the wish stayed "running"
+        fresh.drain.resume_after_start(background=False)
+        assert fresh.backfill.wait(WAIT)
+        assert fresh.backfill.status().state == "finished"
+        report = fresh.drain.resume_report()
+        assert report is not None
+        assert [(i.kind, i.outcome) for i in report.items] == [("backfill", "resumed")]
+    finally:
+        fresh.shutdown()
+    with SqliteState(paid.state.path) as sqlite:
+        rows = sqlite.sql("SELECT COUNT(*) AS n FROM backfill_units WHERE crashes > 0")
+        assert int(rows[0]["n"]) == 0  # no crash record
+        assert BackfillState(sqlite).summary()["daily"].remaining == 0
+
+
+# ---- every job kind says what a restart does to it -----------------------------------------
+
+
+def test_every_job_kind_declares_a_restart_policy(settings, seeded):
+    svc = Services.create(AppContext(settings, source_factory=FakeDataSource))
+    try:
+        missing = [k for k in svc.runner.kinds if svc.runner.restart_policy(k) is None]
+        assert missing == []
+    finally:
+        svc.shutdown()
+
+
+def test_every_drain_participant_module_builds(settings, seeded):
+    from stonks.app.drain_participants import participant_names
+
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        names = {p.name for p in svc.drain.participants}
+        assert {"jobs", "scheduler", "backfill", "blockers", "notify"} <= names
+        assert len(participant_names()) >= len(names)
+    finally:
+        svc.shutdown()

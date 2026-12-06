@@ -108,12 +108,37 @@ class LockHolder:
     deploy_id: str
     started_at: datetime
     step: str = ""
+    pid_started: float | None = None
 
 
 class LockBusy(RuntimeError):
     def __init__(self, holder: LockHolder) -> None:
         super().__init__(f"a deploy is running ({holder.deploy_id}, step {holder.step or 'start'})")
         self.holder = holder
+
+
+def _started(probe: SystemProbe, pid: int) -> float | None:
+    getter = getattr(probe, "process_started", None)
+    try:
+        return getter(pid) if getter is not None else None
+    except Exception:
+        return None
+
+
+def _alive(probe: SystemProbe, pid: int, started: Any) -> bool:
+    """``pid`` runs and is the same process that wrote the lock: a pid
+    Windows gave to another process since is not (review finding 11)."""
+    if not pid or not probe.pid_alive(pid):
+        return False
+    if started is None:
+        return True
+    now_started = _started(probe, pid)
+    if now_started is None:
+        return True
+    try:
+        return abs(float(started) - now_started) < 2.0
+    except (TypeError, ValueError):
+        return True
 
 
 def _create_exclusive(path: Path, data: dict) -> bool:
@@ -149,6 +174,7 @@ class DeployLock:
                 deploy_id=str(data["deploy_id"]),
                 started_at=datetime.fromisoformat(str(data["started_at"])),
                 step=str(data.get("step", "")),
+                pid_started=data.get("pid_started"),
             )
         except (KeyError, ValueError, TypeError):
             return None
@@ -158,6 +184,7 @@ class DeployLock:
         over. Raises :class:`LockBusy` while another deploy holds it."""
         data = {
             "pid": os.getpid(),
+            "pid_started": _started(self.probe, os.getpid()),
             "deploy_id": deploy_id,
             "started_at": now.isoformat(),
             "step": "",
@@ -167,7 +194,11 @@ class DeployLock:
         holder = self.holder()
         if holder is not None and holder.pid == os.getpid() and holder.deploy_id == deploy_id:
             return None
-        if holder is not None and self.probe.pid_alive(holder.pid) and holder.pid != os.getpid():
+        if (
+            holder is not None
+            and holder.pid != os.getpid()
+            and _alive(self.probe, holder.pid, holder.pid_started)
+        ):
             raise LockBusy(holder)
         if holder is not None:
             old_enough = now - holder.started_at >= self.stale
@@ -203,19 +234,19 @@ class InstanceLock:
         self.probe = probe
 
     def acquire(self) -> None:
-        mine = {"pid": os.getpid()}
+        mine = {"pid": os.getpid(), "pid_started": _started(self.probe, os.getpid())}
         if _create_exclusive(self.path, mine):
             return
         data = read_json(self.path) or {}
         pid = int(data.get("pid", 0) or 0)
-        if pid and pid != os.getpid() and self.probe.pid_alive(pid):
+        if pid and pid != os.getpid() and _alive(self.probe, pid, data.get("pid_started")):
             raise InstanceBusy(f"another deployer runs (pid {pid})")
         write_json(self.path, mine)
 
     def running_pid(self) -> int | None:
         data = read_json(self.path) or {}
         pid = int(data.get("pid", 0) or 0)
-        return pid if pid and self.probe.pid_alive(pid) else None
+        return pid if _alive(self.probe, pid, data.get("pid_started")) else None
 
     def release(self) -> None:
         data = read_json(self.path) or {}
