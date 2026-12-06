@@ -647,9 +647,12 @@ Register-ScheduledTask -TaskName 'Stonks app' -Action $action -Trigger $trigger 
 | Do | Command |
 |----|---------|
 | Start | `Start-ScheduledTask -TaskName 'Stonks app'` |
-| Stop | `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Restart | `restart-app.ps1 -Reason "..."` (drains first, see [8](#8-automatic-deploys-install-the-deployer)) |
+| Stop | Prepare for restart in Operations, then `Stop-ScheduledTask` only once it shows Drained |
 | Is it up? | `curl http://127.0.0.1:8001/api/health` |
 | Log | `C:\Git\Stonks\data\eodhd\app.log` |
+
+Stopping the task while the app works cuts what runs: on 2026-12-06 a plain stop cut the backfill in the middle of unit `DU:2026-11-30`. Every stop goes through the drain (REQ-OPS-CD-55).
 
 ### 4. First sign-in
 
@@ -727,11 +730,109 @@ Good to know:
 | Leave the tailnet | `tailscale down` |
 | Remove everything | `tailscale serve reset`, then uninstall Tailscale in Windows Settings, Apps |
 
-### Daily jobs
+### 7. Daily jobs
 
 The app can run the scheduler itself: set `[scheduler] backend = "in_process"` in your local config, and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
 
 A Windows service manager ([WinSW](https://github.com/winsw/winsw) or NSSM) works too, in place of the task, with the repo as working directory.
+
+### 8. Automatic deploys: install the deployer
+
+The deployer installs every green `main` commit by itself (see [Automatic deploys on the home PC](#automatic-deploys-on-the-home-pc)). It is one Python process, `stonks-deploy`, kept alive by a hidden task. It needs no admin rights, opens no port and reads only public data from GitHub.
+
+```mermaid
+flowchart LR
+  S["task 'Stonks deployer'<br/>supervisor.ps1"] --> D[stonks-deploy run]
+  D -- "git ls-remote, checks API" --> G[(GitHub main)]
+  D -- "build, rehearse" --> R["releases\<sha>"]
+  D -- "drain, backup, exit<br/>(deploy token)" --> A
+  T["task 'Stonks app'<br/>bin\run-app.ps1 loop"] --> A["stonks serve<br/>from releases\<sha>"]
+  A --> DATA[("data\eodhd<br/>unchanged")]
+```
+
+**Files.** Everything lives in the deploy home, `%LOCALAPPDATA%\StonksDeploy`, as plain files and folders (no junctions):
+
+| Path | What |
+|---|---|
+| `deploy.toml` | Settings, from [`deploy/pc/deploy.example.toml`](../deploy/pc/deploy.example.toml). No secrets. |
+| `mirror.git\` | A bare clone of the public repository |
+| `releases\<sha>\` | One built release per commit: source, `.venv`, `web\dist` |
+| `current.json`, `previous.json` | Which release runs, and the one before |
+| `state.json`, `history.jsonl` | What the deployer does now, and one line per update. The Deploys page reads them. |
+| `control\inbox\` | Commands from the console and the CLI |
+| `control\hold`, `control\stop` | The launcher waits while one exists |
+| `bin\` | `supervisor.ps1`, `run-app.ps1`, `restart-app.ps1` |
+
+The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eodhd`) stay where they are. Every release uses them.
+
+**Install** (once, no admin):
+
+1. The app must run a version with the drain (Operations, Prepare for restart).
+2. An admin makes the deploy token: Profile, API tokens, permission **Deployer** only. Save it in a file for a moment, for example `token.txt`.
+3. Run the installer. It creates the deploy home, clones the repository, builds its own copy, adds `STONKS_DEPLOY_TOKEN` to `.env` without printing it, and registers the hidden task `Stonks deployer`, paused:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -Register -TokenFile token.txt
+   Remove-Item token.txt
+   ```
+
+**Cutover** (once, at a quiet time, no tick due). The first switch from the dev checkout to a release folder:
+
+1. In Operations, press **Prepare for restart** and wait until it shows **Drained**. Then stop the task: `Stop-ScheduledTask -TaskName 'Stonks app'`. Nothing is cut, because the app has nothing left running.
+2. Point the app task at the launcher loop. This saves the old task first:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\install.ps1 -RepointAppTask
+   Start-ScheduledTask -TaskName 'Stonks app'
+   ```
+
+   `current.json` still names the dev checkout, so the same code starts, now under the loop.
+3. Resume automatic deploys: `stonks-deploy resume` (or Resume on the Deploys page). The next green `main` commit installs. The dev checkout stays the rollback target until that first update passes its health check.
+
+After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sync`) never changes the running app.
+
+**One update, step by step.** The deployer polls `main` every 30 s and waits 2 minutes with no newer merge, so a burst of merges is one update. It waits for the checks `test`, `ui` and `e2e` on the `main` commit itself. A docs-only change restarts nothing. Then:
+
+1. Checks free memory (8 GB) and disk (10 GB).
+2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock and runs at low priority.
+3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
+4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now.
+5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
+6. Takes a verified backup through the app.
+7. The drained app exits by itself (code 75). The deployer switches `current.json`, and the launcher starts the new release.
+8. Health gate: `/api/health` answers within 60 s, the app reports the new commit with every migration applied, and stays healthy for 2 minutes. Then held and parked work resumes and admins get a notice listing it.
+
+If the gate fails and the release changed no database, the previous release starts again by itself. If it did change one, the app stays stopped and admins get a Telegram alert with two ways out: merge a fix (it installs by itself), or restore the backup taken before the update:
+
+```powershell
+stonks-deploy rollback --restore <backup id> --reason "bad migration"   # asks you to type RESTORE AND ROLL BACK
+```
+
+**Restart without losing anything.** Use this, never `Stop-ScheduledTask`:
+
+```powershell
+powershell -File "$env:LOCALAPPDATA\StonksDeploy\bin\restart-app.ps1" -Reason "settings change"
+```
+
+**CLI.** `stonks-deploy` runs from the deployer's own copy (`deployer.json` names it), for example `& "$env:LOCALAPPDATA\StonksDeploy\deployer\<sha>\.venv\Scripts\stonks-deploy.exe" status`:
+
+| Command | What |
+|---|---|
+| `status [--json]` | Phase, running release, what it waits for, the last updates |
+| `pause --reason R` / `resume` | Stop or restart automatic updates; survives every restart |
+| `deploy-now --reason R [--sha S] [--checkpoint-jobs]` | Install now; still drains and waits for lab runs unless `--checkpoint-jobs` |
+| `restart --reason R` | Drain, restart the same release, resume |
+| `rollback --reason R` | Back to the previous release, when no database change came since |
+| `rollback --restore ID --reason R` | Restore a backup and start the previous release (failed-down only) |
+| `self-check` | Check this copy can run |
+
+**Uninstall.** Removes the deployer task; the app keeps running. `-RestoreAppTask` puts back the app task saved at the cutover. The deploy home is kept:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Git\Stonks\deploy\pc\uninstall.ps1 -RestoreAppTask
+```
+
+**If something looks stuck.** `stonks-deploy status` says what it waits for. The logs are `logs\deployer.log` and `logs\supervisor.log` in the deploy home. A deployer that crashes 3 times in 10 minutes after a self-update is replaced by its previous copy, and admins are told.
 
 ## Automatic deploys on the home PC
 

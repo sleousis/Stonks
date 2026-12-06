@@ -1,0 +1,112 @@
+"""Rollback and failed-down (REQ-OPS-CD-21, CD-22, CD-23).
+
+Without a new migration the previous release is started and gated the same
+way. After a migration the app is left stopped: an older release is never
+started on a migrated store and no backup is restored by itself. Restore
+and roll back is one owner command with a typed phrase.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from stonks.autodeploy.contract import RESTORE_PHRASE, ReleasePointer
+from stonks.autodeploy.gate import GateResult, HealthGate
+from stonks.autodeploy.rehearsal import venv_exe
+from stonks.autodeploy.swap import Swapper
+from stonks.autodeploy.system import Shell
+
+
+@dataclass
+class StopOutcome:
+    stopped: bool
+    reason: str | None = None
+
+
+class Rollback:
+    def __init__(self, *, swapper: Swapper, gate: HealthGate) -> None:
+        self.swapper = swapper
+        self.gate = gate
+
+    def _stop_failed_release(self, deploy_id: str) -> StopOutcome:
+        """The failed release is stopped through its own drain (it resumed
+        nothing yet, CD-62). One that does not answer is crashing: the
+        ``hold`` file keeps the launcher from starting it again."""
+        swapper = self.swapper
+        if swapper.app.health():
+            outcome = swapper.drain(reason="roll back a failed update", deploy_id=deploy_id)
+            if not outcome.drained:
+                return StopOutcome(False, outcome.reason)
+            exited = swapper.exit_and_wait()
+            if not exited.exited:
+                return StopOutcome(False, exited.reason)
+            return StopOutcome(True)
+        if swapper.wait_port_free(swapper.exit_wait_s):
+            return StopOutcome(True)
+        return StopOutcome(False, "the failed release holds the port and does not answer")
+
+    def to_previous(
+        self, failed: ReleasePointer, previous: ReleasePointer, deploy_id: str
+    ) -> GateResult:
+        swapper = self.swapper
+        before = swapper.launcher()
+        swapper.hold_on()
+        stopped = self._stop_failed_release(deploy_id)
+        if not stopped.stopped:
+            swapper.hold_off()
+            return GateResult(False, f"could not stop the failed release: {stopped.reason}")
+        swapper.pointers.set_current(previous.model_copy(update={"await_release": deploy_id}))
+        swapper.hold_off()
+        swapper.start_if_needed()
+        return self.gate.run(previous, None, baseline_starts=before.start_count if before else None)
+
+    def fail_down(self, reason: str, deploy_id: str) -> StopOutcome:
+        """Keep the app stopped: the ``stop`` file holds the launcher without
+        a time limit, and a release still serving is drained and exits."""
+        swapper = self.swapper
+        swapper.stop_on(reason)
+        swapper.hold_off()
+        if swapper.app.health():
+            return self._stop_failed_release(deploy_id)
+        return StopOutcome(True)
+
+
+def restore_and_roll_back(
+    *,
+    shell: Shell,
+    swapper: Swapper,
+    gate: HealthGate,
+    previous: ReleasePointer,
+    backup_id: str,
+    phrase: str,
+    data_dir: Path,
+    env: dict[str, str],
+    deploy_id: str,
+) -> GateResult:
+    """The owner's way out of failed-down (CD-23): the previous release's
+    own ``stonks backup restore`` puts the backup back (the current data is
+    moved aside, not deleted), then the previous release starts and is
+    gated. Refused without the typed phrase or while the app serves."""
+    if phrase != RESTORE_PHRASE:
+        return GateResult(False, f"type {RESTORE_PHRASE} exactly to restore and roll back")
+    if swapper.app.health() or not swapper.port_free():
+        return GateResult(False, "the app is running; restore only while it is stopped")
+    swapper.hold_on()
+    try:
+        stonks = venv_exe(Path(previous.path), "stonks")
+        result = shell.run(
+            [str(stonks), "backup", "restore", backup_id, "--data-dir", str(data_dir), "--force"],
+            cwd=Path(previous.path),
+            env=env,
+            timeout=6 * 3600,
+        )
+        if not result.ok:
+            return GateResult(False, f"the restore failed: {result.stderr.strip()[-300:]}")
+        before = swapper.launcher()
+        swapper.pointers.set_current(previous.model_copy(update={"await_release": deploy_id}))
+        swapper.stop_off()
+    finally:
+        swapper.hold_off()
+    swapper.start_if_needed()
+    return gate.run(previous, None, baseline_starts=before.start_count if before else None)

@@ -1,0 +1,777 @@
+"""One deploy, step by step (docs/design/auto-deploy.md section 6), plus the
+restart and the manual rollback that share its drain and swap, and the
+recovery from the step journal (REQ-OPS-CD-34).
+
+Every step writes the journal before and after it runs. Nothing is killed:
+a busy app defers the deploy, and a release that fails its gate is rolled
+back (no migration) or left stopped (failed-down).
+"""
+
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal
+
+from stonks.autodeploy.app_client import AppClient, AppRefused, AppUnavailable, BackupFailed
+from stonks.autodeploy.contract import (
+    APP_ENV_FILE,
+    DEPLOY_HOME_ENV,
+    DEVCHECKOUT_SHA,
+    Blocker,
+    CommitRef,
+    DeployNotice,
+    DeployPhase,
+    DrainOrigin,
+    HistoryRecord,
+    NoticeKind,
+    ReleasePointer,
+    ResumeReport,
+    Trigger,
+)
+from stonks.autodeploy.control import DeployLock, LockBusy
+from stonks.autodeploy.files import write_json
+from stonks.autodeploy.gate import GateResult, HealthGate, new_migrations
+from stonks.autodeploy.guards import HeavyLockTimeout, resource_blockers
+from stonks.autodeploy.history import History
+from stonks.autodeploy.journal import Journal, Step
+from stonks.autodeploy.notices import Notifier, notice_text
+from stonks.autodeploy.rehearsal import Rehearsal, RehearsalResult
+from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
+from stonks.autodeploy.rollback import Rollback
+from stonks.autodeploy.selfupdate import SelfUpdate, deployer_changed, installer_changed
+from stonks.autodeploy.settings import DeploySettings
+from stonks.autodeploy.swap import Swapper
+from stonks.autodeploy.system import Clock, SystemProbe
+
+#: Readiness blockers Deploy now may wait through (the drain waits for
+#: them); every other kind always defers (trading, restore, the engine).
+SOFT_BLOCKERS = frozenset({"lab_run", "job"})
+
+RunKind = Literal["deploy", "restart", "rollback"]
+
+
+@dataclass
+class DeployRequest:
+    sha: str
+    trigger: Trigger = "auto"
+    actor: str | None = None
+    reason: str | None = None
+    #: Deploy now: lab-type jobs may park at their next checkpoint (CD-11).
+    force_jobs: bool = False
+    merged_at: datetime | None = None
+
+
+@dataclass
+class Deferred:
+    """Not now: what blocks, in words. Nothing was stopped."""
+
+    blockers: list[Blocker]
+    reason: str
+    sha: str | None = None
+    #: The drain was tried and lifted (CD-56): admins are told what still runs.
+    drain_tried: bool = False
+
+    @property
+    def hard(self) -> bool:
+        return any(b.hard for b in self.blockers)
+
+
+@dataclass
+class Done:
+    """A finished attempt: its history record, and whether the deployer
+    should hand over to a new copy of itself."""
+
+    record: HistoryRecord
+    self_update: bool = False
+    notes: list[str] = field(default_factory=list)
+
+
+Outcome = Done | Deferred
+
+
+@dataclass
+class _Run:
+    kind: RunKind
+    deploy_id: str
+    started: datetime
+    ref: CommitRef
+    trigger: Trigger
+    actor: str | None
+    old: ReleasePointer | None
+    merged_at: datetime | None = None
+    backup_id: str | None = None
+    exit_at: datetime | None = None
+
+
+@dataclass
+class _Switch:
+    """The app was drained, backed up, exited and the pointers switched."""
+
+    backup_id: str | None
+    exit_at: datetime
+    baseline: int | None
+
+
+def write_app_env(home: Path, settings: DeploySettings) -> None:
+    """``bin/app-env.json`` for ``run-app.ps1``: non-secret settings only.
+    The launcher reads the secrets from the env file itself."""
+    env = dict(settings.app_env)
+    env["STONKS_DATA_DIR"] = str(settings.data_dir)
+    env[DEPLOY_HOME_ENV] = str(home)
+    write_json(
+        home / APP_ENV_FILE,
+        {
+            "env": env,
+            "env_file": str(settings.env_file),
+            "log": str(settings.log_path()),
+            "host": settings.host,
+            "port": settings.port,
+        },
+    )
+
+
+class Pipeline:
+    def __init__(
+        self,
+        *,
+        home: Path,
+        settings: DeploySettings,
+        clock: Clock,
+        probe: SystemProbe,
+        mirror: Mirror,
+        builder: ReleaseBuilder,
+        rehearsal: Rehearsal,
+        app: AppClient,
+        swapper: Swapper,
+        gate: HealthGate,
+        rollback: Rollback,
+        notifier: Notifier,
+        history: History,
+        journal: Journal,
+        lock: DeployLock,
+        selfupdate: SelfUpdate,
+        on_phase: Callable[[DeployPhase, str | None, CommitRef | None], None] | None = None,
+    ) -> None:
+        self.home = home
+        self.s = settings
+        self.clock = clock
+        self.probe = probe
+        self.mirror = mirror
+        self.builder = builder
+        self.rehearsal = rehearsal
+        self.app = app
+        self.swapper = swapper
+        self.gate = gate
+        self.rollback = rollback
+        self.notifier = notifier
+        self.history = history
+        self.journal = journal
+        self.lock = lock
+        self.selfupdate = selfupdate
+        self._on_phase = on_phase
+        self._rehearsed: set[str] = set()
+
+    # ---- helpers -------------------------------------------------------------------
+
+    def _phase(self, phase: DeployPhase, run: _Run | None) -> None:
+        if run is not None:
+            self.lock.step(phase)
+        if self._on_phase is not None:
+            self._on_phase(phase, run.deploy_id if run else None, run.ref if run else None)
+
+    def _step(self, run: _Run, step: Step, event: str = "start", **data: Any) -> None:
+        self.journal.write(run.deploy_id, step, event, self.clock.now(), **data)  # type: ignore[arg-type]
+
+    def _notice(
+        self,
+        run: _Run,
+        kind: NoticeKind,
+        reason: str | None = None,
+        *,
+        resume: ResumeReport | None = None,
+        extra: str | None = None,
+        critical: bool = False,
+    ) -> None:
+        self.notifier.send(
+            DeployNotice(
+                deploy_id=run.deploy_id,
+                kind=kind,
+                sha=run.ref.sha,
+                pr=run.ref.pr,
+                title=run.ref.title,
+                reason=reason,
+                text=notice_text(kind, run.ref, reason, resume, extra),
+                resume=resume,
+                critical=critical,
+            )
+        )
+
+    def _record(
+        self, run: _Run, result: str, reason: str | None = None, **extra: Any
+    ) -> HistoryRecord:
+        now = self.clock.now()
+        record = HistoryRecord(
+            id=run.deploy_id,
+            sha=run.ref.sha,
+            pr=run.ref.pr,
+            title=run.ref.title,
+            trigger=run.trigger,
+            actor=run.actor,
+            merged_at=run.merged_at,
+            started_at=run.started,
+            ended_at=now,
+            duration_s=(now - run.started).total_seconds(),
+            result=result,  # type: ignore[arg-type]
+            reason=reason,
+            backup_id=run.backup_id,
+            from_sha=run.old.sha if run.old else None,
+            kind=run.kind,
+            **extra,
+        )
+        self.history.append(record)
+        self.journal.finish(run.deploy_id, now, result)
+        self._phase("failed_down" if result == "failed_down" else "idle", None)
+        return record
+
+    def _new_run(self, kind: RunKind, ref: CommitRef, trigger: Trigger, actor: str | None) -> _Run:
+        now = self.clock.now()
+        prefix = {"deploy": "dep", "restart": "rst", "rollback": "rbk"}[kind]
+        return _Run(
+            kind=kind,
+            deploy_id=f"{prefix}-{now:%Y%m%d-%H%M%S}-{ref.sha[:7]}",
+            started=now,
+            ref=ref,
+            trigger=trigger,
+            actor=actor,
+            old=self.swapper.pointers.current(),
+        )
+
+    def _locked(self, run: _Run, body: Callable[[], Outcome]) -> Outcome:
+        try:
+            note = self.lock.acquire(run.deploy_id, run.started)
+        except LockBusy as exc:
+            return Deferred(
+                [Blocker(kind="lock", label=str(exc), since=run.started)], str(exc), run.ref.sha
+            )
+        try:
+            if note:
+                self._step(run, "plan", "end", note=note)
+            return body()
+        finally:
+            self.lock.release()
+
+    def _readiness_blockers(self, *, manual: bool) -> tuple[bool, list[Blocker]]:
+        """``(app_up, blockers)``. A running app that does not answer
+        readiness within the timeout is busy (CD-9)."""
+        if not self.app.health():
+            if self.swapper.port_free():
+                return False, []
+            return True, [
+                Blocker(
+                    kind="app_unavailable",
+                    label="The app holds its port but does not answer.",
+                    since=self.clock.now(),
+                )
+            ]
+        try:
+            ready = self.app.readiness()
+        except (AppUnavailable, AppRefused) as exc:
+            return True, [
+                Blocker(
+                    kind="app_unavailable",
+                    label=f"The app did not answer readiness: {exc}",
+                    since=self.clock.now(),
+                )
+            ]
+        blockers: list[Blocker] = []
+        for blocker in ready.blockers:
+            soft = blocker.kind in SOFT_BLOCKERS and not blocker.hard
+            if soft and manual:
+                continue
+            blockers.append(blocker)
+        return True, blockers
+
+    # ---- the deploy ------------------------------------------------------------------
+
+    def deploy(self, req: DeployRequest) -> Outcome:
+        try:
+            details = self.mirror.details(req.sha)
+            ref = CommitRef(sha=req.sha, pr=details.pr, title=details.title)
+            merged = req.merged_at or details.committed_at
+        except BuildFailed:
+            ref, merged = CommitRef(sha=req.sha), req.merged_at
+        run = self._new_run("deploy", ref, req.trigger, req.actor)
+        run.merged_at = merged
+        return self._locked(run, lambda: self._deploy(run, req))
+
+    def _deploy(self, run: _Run, req: DeployRequest) -> Outcome:
+        s = self.s
+        # Guards before the build (CD-12, CD-14, CD-16).
+        blockers = resource_blockers(
+            self.probe,
+            disk_path=self.home,
+            min_memory_gb=s.min_free_memory_gb,
+            min_disk_gb=s.min_free_disk_gb,
+            now=self.clock.now(),
+        )
+        if blockers:
+            return Deferred(blockers, blockers[0].label, run.ref.sha)
+        # A cheap look first: while the app is busy, build nothing (the
+        # check repeats every pass while the deploy is put off).
+        _, early = self._readiness_blockers(manual=req.trigger == "manual")
+        if early:
+            return Deferred(early, early[0].label, run.ref.sha)
+        if not s.env_file.is_file():
+            self._step(run, "plan", "fail", sha=run.ref.sha)
+            reason = f"the env file {s.env_file} is missing or unreadable"
+            self._notice(run, "failed", reason, critical=True)
+            return Done(self._record(run, "aborted", reason))
+        self._step(
+            run,
+            "plan",
+            sha=run.ref.sha,
+            kind=run.kind,
+            trigger=run.trigger,
+            actor=run.actor,
+            old=run.old.model_dump(mode="json") if run.old else None,
+            merged_at=run.merged_at.isoformat() if run.merged_at else None,
+        )
+
+        # Build and rehearse while the old release serves (CD-15, CD-17).
+        self._phase("building", run)
+        self._step(run, "build")
+        try:
+            info = self.builder.build(run.ref.sha)
+        except (BuildFailed, HeavyLockTimeout, OSError) as exc:
+            self._step(run, "build", "fail", error=str(exc)[:300])
+            self._notice(run, "failed", f"the build failed: {exc}")
+            return Done(self._record(run, "aborted", f"build failed: {exc}"))
+        release = self.builder.pointer(info)
+        self._step(run, "build", "end", release=release.model_dump(mode="json"))
+        self._phase("rehearsing", run)
+        self._step(run, "rehearse")
+        if run.ref.sha in self._rehearsed:
+            rehearsed = RehearsalResult(True)
+        else:
+            rehearsed = self.rehearsal.run(Path(release.path), run.ref.sha)
+        if rehearsed.ok:
+            # A deploy put off after its rehearsal does not rehearse again.
+            self._rehearsed.add(run.ref.sha)
+        else:
+            self._step(run, "rehearse", "fail", error=rehearsed.reason)
+            self._notice(run, "failed", f"the rehearsal failed: {rehearsed.reason}")
+            return Done(self._record(run, "aborted", f"rehearsal failed: {rehearsed.reason}"))
+        self._step(run, "rehearse", "end")
+
+        outcome = self._drain_and_switch(
+            run,
+            release,
+            origin="deploy",
+            backup=True,
+            manual=req.trigger == "manual",
+            long_jobs="checkpoint" if req.force_jobs else s.long_jobs,
+        )
+        if isinstance(outcome, (Deferred, Done)):
+            return outcome
+        return self._after_swap(run, release, outcome)
+
+    def _drain_and_switch(
+        self,
+        run: _Run,
+        target: ReleasePointer,
+        *,
+        origin: DrainOrigin,
+        backup: bool,
+        manual: bool,
+        long_jobs: str | None,
+    ) -> _Switch | Deferred | Done:
+        s = self.s
+        self._phase("draining", run)
+        self._step(run, "readiness")
+        app_up, blockers = self._readiness_blockers(manual=manual)
+        if blockers:
+            self._step(run, "readiness", "fail", blockers=[b.label for b in blockers])
+            self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
+            return Deferred(blockers, blockers[0].label, run.ref.sha)
+        memory = resource_blockers(
+            self.probe,
+            disk_path=self.home,
+            min_memory_gb=s.min_free_memory_gb,
+            min_disk_gb=0,
+            now=self.clock.now(),
+        )
+        if memory:
+            self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
+            return Deferred(memory, memory[0].label, run.ref.sha)
+        self._step(run, "readiness", "end", app_up=app_up)
+
+        # Hold the launcher, warn, drain (CD-10, CD-30, section 12).
+        before = self.swapper.launcher()
+        baseline = before.start_count if before else None
+        self.swapper.hold_on()
+        backup_id: str | None = None
+        if app_up:
+            with contextlib.suppress(AppUnavailable, AppRefused):
+                self.app.banner(s.banner_seconds)
+            if run.kind == "deploy":
+                self._notice(run, "started")
+            self._step(run, "drain")
+            drained = self.swapper.drain(
+                reason=f"{run.kind} {run.ref.sha[:7]}",
+                deploy_id=run.deploy_id,
+                origin=origin,
+                long_jobs=long_jobs,
+            )
+            if not drained.drained:
+                self.swapper.hold_off()
+                self._step(run, "drain", "fail", reason=drained.reason)
+                self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
+                label = f"The restart was put off: {drained.reason}. Nothing was stopped."
+                return Deferred(
+                    [Blocker(kind="drain", label=label, since=self.clock.now())],
+                    drained.reason or "the drain did not finish",
+                    run.ref.sha,
+                    drain_tried=True,
+                )
+            self._step(run, "drain", "end", drain_id=drained.status.id if drained.status else None)
+
+            # Backup through the app, the one job a drain lets start (CD-18, CD-62).
+            if backup:
+                self._phase("backing_up", run)
+                self._step(run, "backup")
+                try:
+                    backup_id = self.app.backup(
+                        self.clock,
+                        drain_id=drained.status.id if drained.status else None,
+                        timeout_s=s.backup_timeout_seconds,
+                    )
+                except BackupFailed as exc:
+                    self.swapper.undrain("the backup before the update failed")
+                    self.swapper.hold_off()
+                    self._step(run, "backup", "fail", error=str(exc))
+                    self._notice(run, "failed", str(exc))
+                    return Done(self._record(run, "aborted", str(exc)))
+                run.backup_id = backup_id
+                self._step(run, "backup", "end", backup_id=backup_id)
+
+            # The drained app exits by itself (CD-19, CD-54).
+            self._phase("swapping", run)
+            self._step(run, "swap")
+            exited = self.swapper.exit_and_wait()
+            if not exited.exited:
+                self.swapper.hold_off()
+                self._step(run, "swap", "fail", reason=exited.reason)
+                self.journal.finish(run.deploy_id, self.clock.now(), "deferred")
+                return Deferred(
+                    [
+                        Blocker(
+                            kind="drain",
+                            label=f"The app did not exit: {exited.reason}",
+                            since=self.clock.now(),
+                        )
+                    ],
+                    exited.reason or "the app did not exit",
+                    run.ref.sha,
+                    drain_tried=True,
+                )
+            exit_at = exited.requested_at or self.clock.now()
+        else:
+            # The app is down (crashed or failed-down): nothing to drain.
+            self._phase("swapping", run)
+            self._step(run, "swap")
+            exit_at = self.clock.now()
+
+        new = target.model_copy(update={"since": self.clock.now(), "await_release": run.deploy_id})
+        self.swapper.pointers.switch(new, run.old)
+        write_app_env(self.home, s)
+        if run.kind != "restart":
+            self.swapper.stop_off()  # fix forward out of failed-down (section 7)
+        self._step(
+            run,
+            "swap",
+            "end",
+            release=new.model_dump(mode="json"),
+            backup_id=backup_id,
+            exit_at=exit_at.isoformat(),
+            baseline=baseline,
+        )
+        self.swapper.hold_off()
+        self.swapper.start_if_needed()
+        run.exit_at = exit_at
+        return _Switch(backup_id, exit_at, baseline)
+
+    def _resume_report(self) -> ResumeReport | None:
+        report = None
+        for _ in range(30):
+            try:
+                report = self.app.resume_report()
+            except (AppUnavailable, AppRefused):
+                report = None
+            if report is None or report.complete:
+                return report
+            self.clock.sleep(2)
+        return report
+
+    def _after_swap(self, run: _Run, release: ReleasePointer, switch: _Switch) -> Done:
+        self._phase("gate", run)
+        self._step(run, "gate")
+        gate = self.gate.run(
+            release, run.old if run.kind != "restart" else release, baseline_starts=switch.baseline
+        )
+        if gate.ok:
+            self._step(run, "gate", "end")
+            return self._passed(run, release, gate)
+        self._step(
+            run, "gate", "fail", reason=gate.reason, migrations_applied=gate.migrations_applied
+        )
+        return self._gate_failed(run, release, gate)
+
+    def _passed(self, run: _Run, release: ReleasePointer, gate: GateResult) -> Done:
+        self.swapper.pointers.set_current(release.model_copy(update={"await_release": None}))
+        self._step(run, "release")
+        # Without word the app resumes by itself after 5 minutes (CD-62).
+        with contextlib.suppress(AppUnavailable, AppRefused):
+            self.app.drain_release(run.deploy_id)
+        report = self._resume_report()
+        downtime = (
+            (gate.healthy_at - run.exit_at).total_seconds()
+            if gate.healthy_at and run.exit_at
+            else None
+        )
+        self._step(run, "release", "end")
+        result = {"deploy": "deployed", "restart": "deployed", "rollback": "rolled_back"}[run.kind]
+        if run.kind == "deploy":
+            self._notice(run, "done", resume=report)
+        elif run.kind == "rollback":
+            self._notice(
+                run, "rolled_back", run.actor and f"rolled back by {run.actor}", resume=report
+            )
+        reason = None if run.kind == "deploy" else f"{run.kind} by {run.actor or 'the deployer'}"
+        record = self._record(
+            run,
+            result,
+            reason,
+            downtime_s=downtime,
+            migrations_applied=bool(new_migrations(release, run.old))
+            if run.kind == "deploy"
+            else False,
+        )
+        notes: list[str] = []
+        self_update = False
+        if run.kind == "deploy":
+            keep = {release.sha}
+            if run.old is not None:
+                keep.add(run.old.sha)
+            mine = self.selfupdate.current()
+            if mine is not None:
+                keep.add(mine.sha)
+            self.builder.prune(keep, self.s.keep_releases)
+            paths = (
+                self.mirror.changed_paths(run.old.sha, release.sha)
+                if run.old is not None and run.old.sha != DEVCHECKOUT_SHA
+                else None
+            )
+            if installer_changed(paths):
+                self.selfupdate.mark_installer_waiting(release.sha)
+                notes.append("installer update waiting: run deploy/pc/install.ps1 once")
+            if mine is not None and mine.sha != release.sha and deployer_changed(paths):
+                ok, detail = self.selfupdate.hand_over(release)
+                self_update = ok
+                if not ok:
+                    notes.append(detail)
+        return Done(record, self_update, notes)
+
+    def _gate_failed(self, run: _Run, release: ReleasePointer, gate: GateResult) -> Done:
+        reason = gate.reason or "the health gate failed"
+        if gate.migrations_applied:
+            self._phase("failed_down", run)
+            self._step(run, "failed_down", reason=reason)
+            self.rollback.fail_down(reason, run.deploy_id)
+            extra = (
+                f"Backup {run.backup_id} was taken before the update. "
+                "Fix forward: merge a fix, it installs by itself. "
+                f"Or on the PC: stonks-deploy rollback --restore {run.backup_id or '<backup-id>'}"
+            )
+            self._notice(run, "failed_down", reason, extra=extra, critical=True)
+            return Done(self._record(run, "failed_down", reason, migrations_applied=True))
+        previous = run.old if run.kind != "restart" else None
+        if previous is None or previous.sha == release.sha:
+            self._step(run, "failed_down", reason=reason)
+            self._notice(
+                run, "failed", f"{reason}; there is no other release to go back to", critical=True
+            )
+            return Done(self._record(run, "failed_down", f"{reason}; no release to roll back to"))
+        self._phase("rolling_back", run)
+        self._step(run, "rollback", previous=previous.model_dump(mode="json"))
+        rolled = self.rollback.to_previous(release, previous, run.deploy_id)
+        if rolled.ok:
+            self.swapper.pointers.set_current(previous.model_copy(update={"await_release": None}))
+            with contextlib.suppress(AppUnavailable, AppRefused):
+                self.app.drain_release(run.deploy_id)
+            self._step(run, "rollback", "end")
+            self._notice(run, "rolled_back", reason, extra=f"It runs {previous.sha[:7]} again.")
+            return Done(self._record(run, "rolled_back", reason))
+        self._step(run, "rollback", "fail", reason=rolled.reason)
+        text = f"{reason}. The previous version did not start either: {rolled.reason}"
+        self._notice(run, "failed", text, extra="The launcher keeps retrying it.", critical=True)
+        return Done(self._record(run, "failed_down", text))
+
+    # ---- restart and manual rollback ------------------------------------------------
+
+    def restart(self, actor: str, reason: str) -> Outcome:
+        """Drain, exit, start the same release, gate it, resume (CD-55)."""
+        current = self.swapper.pointers.current()
+        if current is None:
+            return Deferred(
+                [Blocker(kind="config", label="No release is recorded yet.")], "no current release"
+            )
+        run = self._new_run(
+            "restart",
+            CommitRef(sha=current.sha, pr=current.pr, title=current.title),
+            "manual",
+            actor,
+        )
+
+        def body() -> Outcome:
+            self._step(
+                run,
+                "plan",
+                kind="restart",
+                sha=current.sha,
+                actor=actor,
+                reason=reason,
+                old=current.model_dump(mode="json"),
+            )
+            switched = self._drain_and_switch(
+                run, current, origin="cli", backup=False, manual=True, long_jobs=None
+            )
+            if isinstance(switched, (Deferred, Done)):
+                return switched
+            return self._after_swap(run, current, switched)
+
+        return self._locked(run, body)
+
+    def manual_rollback(self, actor: str, reason: str) -> Outcome:
+        """Back to ``previous.json`` when no migration was applied since it
+        (CD-27); otherwise refused with the restore command."""
+        current = self.swapper.pointers.current()
+        previous = self.swapper.pointers.previous()
+        if current is None or previous is None or previous.sha == current.sha:
+            return Deferred(
+                [Blocker(kind="config", label="There is no previous release to roll back to.")],
+                "no previous release",
+            )
+        if new_migrations(current, previous):
+            label = (
+                "The running version changed the database since the previous one, so a rollback "
+                "needs a restore on the PC: stonks-deploy rollback --restore <backup-id>."
+            )
+            return Deferred([Blocker(kind="config", label=label, hard=True)], label)
+        run = self._new_run(
+            "rollback",
+            CommitRef(sha=previous.sha, pr=previous.pr, title=previous.title),
+            "manual",
+            actor,
+        )
+
+        def body() -> Outcome:
+            self._step(
+                run,
+                "plan",
+                kind="rollback",
+                sha=previous.sha,
+                actor=actor,
+                reason=reason,
+                old=current.model_dump(mode="json"),
+            )
+            switched = self._drain_and_switch(
+                run, previous, origin="console", backup=False, manual=True, long_jobs=None
+            )
+            if isinstance(switched, (Deferred, Done)):
+                return switched
+            return self._after_swap(run, previous, switched)
+
+        return self._locked(run, body)
+
+    # ---- recovery from the journal (CD-34) -------------------------------------------
+
+    def recover(self) -> Done | None:
+        open_run = self.journal.open_deploy()
+        if open_run is None:
+            return None
+        data = open_run.data
+        old = ReleasePointer.model_validate(data["old"]) if data.get("old") else None
+        sha = str(data.get("sha") or "unknown")
+        kind: RunKind = data.get("kind", "deploy")
+        run = _Run(
+            kind=kind,
+            deploy_id=open_run.deploy_id,
+            started=open_run.entries[0].at,
+            ref=CommitRef(sha=sha),
+            trigger=data.get("trigger", "auto"),
+            actor=data.get("actor"),
+            old=old,
+            merged_at=datetime.fromisoformat(data["merged_at"]) if data.get("merged_at") else None,
+            backup_id=data.get("backup_id"),
+        )
+        if data.get("exit_at"):
+            run.exit_at = datetime.fromisoformat(data["exit_at"])
+        try:
+            self.lock.acquire(run.deploy_id, self.clock.now(), resume_id=run.deploy_id)
+        except LockBusy:
+            return None
+        try:
+            release = (
+                ReleasePointer.model_validate(data["release"]) if data.get("release") else None
+            )
+            current = self.swapper.pointers.current()
+            switched = (
+                open_run.ended("swap")
+                and release is not None
+                and current is not None
+                and current.sha == release.sha
+            )
+            if not switched:
+                # Nothing was switched: lift any drain, let the old app run.
+                self.swapper.undrain("the deployer restarted before the swap")
+                self.swapper.hold_off()
+                self.swapper.start_if_needed()
+                step = open_run.last.step
+                reason = f"the deployer stopped during step '{step}'; the running version was not changed"
+                return Done(self._record(run, "aborted", reason))
+            assert release is not None
+            self.swapper.hold_off()
+            self.swapper.start_if_needed()
+            if open_run.ended("gate"):
+                return self._passed(run, release, GateResult(True))
+            if open_run.reached("rollback") or open_run.reached("failed_down"):
+                gate = GateResult(
+                    False,
+                    "the deployer restarted during a rollback",
+                    migrations_applied=bool(data.get("migrations_applied")),
+                )
+                return self._gate_failed(run, release, gate)
+            launcher = self.swapper.launcher()
+            baseline = (
+                launcher.start_count - 1
+                if launcher and launcher.sha == release.sha
+                else data.get("baseline")
+            )
+            return self._after_swap(
+                run, release, _Switch(run.backup_id, run.exit_at or self.clock.now(), baseline)
+            )
+        finally:
+            self.lock.release()
+
+
+def deferral_key(outcome: Deferred) -> str:
+    kinds = ",".join(sorted({b.kind for b in outcome.blockers}))
+    return f"{outcome.sha or 'none'}:{kinds}"
+
+
+def hours(value: float) -> timedelta:
+    return timedelta(hours=value)

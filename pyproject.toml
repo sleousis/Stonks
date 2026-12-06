@@ -54,6 +54,7 @@ forecasters = ["stonks[chronos,timesfm,kronos]"]
 
 [project.scripts]
 stonks = "stonks.cli:app"
+stonks-deploy = "stonks.autodeploy.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -141,6 +142,7 @@ known-first-party = ["stonks", "tests", "tools"]
 # Command-line entry points and dev tools print to stdout.
 "src/stonks/**/__main__.py" = ["T201"]
 "src/stonks/api/docs.py" = ["T201"]
+"src/stonks/autodeploy/cli.py" = ["T201"]
 "src/stonks/api/openapi.py" = ["T201"]
 "src/stonks/mcp/docs.py" = ["T201"]
 "src/stonks/store/bars_migrate.py" = ["T201"]
