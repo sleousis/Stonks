@@ -407,6 +407,7 @@ export class HealthPage {
       key: 'level',
       label: 'State',
       value: (r) => ({ good: 0, warning: 1, critical: 2 })[r.level],
+      mobile: 'inline',
     },
     { key: 'detail', label: 'Latest price', sortable: false },
   ];

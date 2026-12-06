@@ -635,6 +635,8 @@ def test_admin_backs_up_now_and_lists_backups(browse, stack, viewport):
     backups = page.locator("section", has=page.get_by_role("heading", name="Backups"))
     # R17: job pills read in words ("Done"), and the new backup is listed.
     expect(backups).to_contain_text("Done", timeout=120_000)
+    # The file name sits in the backup's row detail.
+    backups.locator("tbody .row-toggle").first.click()
     expect(backups).to_contain_text(re.compile(r"stonks-\d{8}T\d{6}Z"))
     v.check_page("schedule-backups")
 
