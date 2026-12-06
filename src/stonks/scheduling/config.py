@@ -301,6 +301,13 @@ def default_jobs() -> list[JobConfig]:
             params={"phase": "watch"},
             catch_up="none",
         ),
+        # Chats past Recently deleted or past retention (agentic chat 6.10).
+        JobConfig(
+            name="assistant_purge",
+            action="assistant_purge",
+            trigger=DailyTriggerConfig(at=time(4, 30)),
+            catch_up="none",
+        ),
         # Research-only briefings (roadmap 23.8), both skip while
         # [assistant.briefings] enabled = false. Never caught up late.
         JobConfig(

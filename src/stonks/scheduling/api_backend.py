@@ -407,6 +407,13 @@ def api_briefings(ctx: RunContext) -> JobOutcome:
     return briefing_outcome(view)
 
 
+@API_ACTIONS.register("assistant_purge")
+def api_assistant_purge(ctx: RunContext) -> JobOutcome:
+    """The server owns the chats (``POST /api/assistant/admin/purge``)."""
+    view = _executor(ctx).client.post("/api/assistant/admin/purge", {})
+    return JobOutcome("succeeded", {"purged": int(view.get("purged", 0))})
+
+
 @API_ACTIONS.register("model_retrain")
 def api_model_retrain(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it refits (``POST /api/model-versions/retrain``)."""

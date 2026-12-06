@@ -366,6 +366,13 @@ def in_process_briefings(ctx: RunContext) -> JobOutcome:
     return briefing_outcome(view.model_dump(mode="json"))
 
 
+@IN_PROCESS_ACTIONS.register("assistant_purge")
+def in_process_assistant_purge(ctx: RunContext) -> JobOutcome:
+    """Purge old and deleted chats in the server (agentic chat 6.10)."""
+    purged = _executor(ctx).services.assistant_chat.purge()
+    return JobOutcome("succeeded", {"purged": purged})
+
+
 @IN_PROCESS_ACTIONS.register("model_retrain")
 def in_process_model_retrain(ctx: RunContext) -> JobOutcome:
     """Refit on the server's JobRunner; each fit becomes a candidate version."""

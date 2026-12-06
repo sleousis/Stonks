@@ -64,6 +64,7 @@ class FakeChatModel(ChatModel):
         *,
         max_tokens: int,
         temperature: float,
+        think: bool = False,
     ) -> AsyncIterator[ModelChunk]:
         self.requests.append((list(messages), [t.name for t in tools], max_tokens))
         script = self.turns.pop(0) if self.turns else Script(text="done")

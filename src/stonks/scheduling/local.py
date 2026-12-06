@@ -462,6 +462,12 @@ def price_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
     return JobOutcome("succeeded", detail, alerted=True)
 
 
+@register_action("assistant_purge")
+def assistant_purge_action(ctx: RunContext) -> JobOutcome:
+    """Chats are purged by the API server, which may hold a running turn."""
+    return JobOutcome("skipped", {"reason": "the chat purge runs in the API server"})
+
+
 @register_action("briefings")
 def briefings_action(ctx: RunContext) -> JobOutcome:
     """Briefings run the assistant over the API's tools, so only the api

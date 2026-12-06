@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
@@ -51,6 +52,7 @@ from stonks.assistant.guard import Gate
 from stonks.assistant.model import (
     ChatMessage,
     ChatModel,
+    ModelChunk,
     ModelError,
     ModelTurn,
     ToolCall,
@@ -143,7 +145,7 @@ class AgentLoop:
 
     async def send(self, conversation_id: str, text: str) -> AsyncIterator[AssistantEvent]:
         """A person's message, then the assistant's turn."""
-        deadline = self._clock() + self._config.timeout_seconds
+        deadline = self._clock() + self._config.deadline_seconds
         for action in self._store.pending(conversation_id):
             if self._store.claim(action.id, "rejected"):
                 self._tool_message(conversation_id, action, {"ok": False, "error": MOVED_ON})
@@ -165,7 +167,7 @@ class AgentLoop:
     async def _decide(
         self, conversation_id: str, action: PendingAction, approve: bool
     ) -> AsyncIterator[AssistantEvent]:
-        deadline = self._clock() + self._config.timeout_seconds
+        deadline = self._clock() + self._config.deadline_seconds
         if not self._store.claim(action.id, "approved" if approve else "rejected"):
             raise ActionConflict(f"action {action.id} was already decided")
         refusal = None
@@ -233,7 +235,7 @@ class AgentLoop:
                 async for chunk in self._model_chunks(conversation_id, specs, deadline):
                     if isinstance(chunk, ModelTurn):
                         turn = chunk
-                    else:
+                    elif isinstance(chunk, str):
                         yield AssistantEvent("text", {"delta": chunk})
             except TimeoutError:
                 yield self._stop(conversation_id, "timeout", "The assistant ran out of time.")
@@ -290,7 +292,7 @@ class AgentLoop:
         specs: list[Any],
         deadline: float,
         extra: tuple[ChatMessage, ...] = (),
-    ) -> AsyncIterator[str | ModelTurn]:
+    ) -> AsyncIterator[ModelChunk]:
         messages = [
             ChatMessage(role="system", content=system_prompt()),
             *self._history(conversation_id),
@@ -428,7 +430,7 @@ class AgentLoop:
                 async for chunk in self._model_chunks(conversation_id, [], deadline, extra):
                     if isinstance(chunk, ModelTurn):
                         second = chunk
-                    else:
+                    elif isinstance(chunk, str):
                         yield AssistantEvent("text", {"delta": chunk})
             except (TimeoutError, ModelError) as exc:
                 _log.warning("assistant.grounding_rewrite_failed", error=type(exc).__name__)
@@ -541,9 +543,17 @@ class AgentLoop:
         self, conversation_id: str, events: AsyncIterator[AssistantEvent]
     ) -> AsyncIterator[AssistantEvent]:
         """Record the turn: model, prompt version, tool calls, drafts."""
-        turn_id = self._store.start_turn(
-            conversation_id, self._owner_id, self._config.model, PROMPT_VERSION
-        )
+        try:
+            turn_id = self._store.start_turn(
+                conversation_id, self._owner_id, self._config.model, PROMPT_VERSION
+            )
+        except sqlite3.IntegrityError:
+            # one running turn per person (migration 072), shared with the chat
+            yield AssistantEvent(
+                "error", {"code": "busy", "message": "Another answer is still running."}
+            )
+            yield AssistantEvent("done", {"steps": 0, "pending_action_id": None})
+            return
         status, steps = "failed", 0
         try:
             async for event in events:

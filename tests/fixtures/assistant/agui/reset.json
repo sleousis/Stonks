@@ -1,0 +1,24 @@
+{
+  "name": "reset",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "reset",
+      "runId": null,
+      "data": {
+        "reason": "buffer_expired"
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.reset",
+      "value": {
+        "reason": "buffer_expired"
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

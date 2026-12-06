@@ -768,18 +768,59 @@ timeout_seconds = 30.0
 max_wait_seconds = 600.0
 
 [assistant]
-# The in-app AI assistant (roadmap 20.4). Off until base_url names an
-# OpenAI-compatible chat endpoint: Ollama "http://127.0.0.1:11434/v1", vLLM
-# "http://127.0.0.1:8001/v1" or a llama.cpp server "http://127.0.0.1:8080/v1".
-# An optional key comes from STONKS_ASSISTANT_API_KEY (env only).
+# The in-app AI assistant (roadmap 20.4, agentic chat in
+# docs/assistant.md). Off until base_url names the model server: Ollama
+# "http://127.0.0.1:11434/v1", vLLM "http://127.0.0.1:8001/v1" or a llama.cpp
+# server "http://127.0.0.1:8080/v1". An optional key comes from
+# STONKS_ASSISTANT_API_KEY (env only). base_url, model and provider are not
+# settable from the console.
 # base_url = "http://127.0.0.1:11434/v1"
-model = "llama3.1"
+provider = "auto"                 # auto | ollama | openai
+model = "qwen3.5:9b-q4_K_M"       # picked by the eval baseline
+num_ctx = 32768                   # sent on every native call; 32k floor
+keep_alive = "30m"
 max_steps = 8                     # model calls per turn
-max_tokens = 1024                 # tokens per model call
-timeout_seconds = 120.0           # one turn, tool calls included
-max_conversation_messages = 40    # recent messages sent to the model
+max_tokens = 4096                 # tokens per answer
+reasoning_budget = 4096           # extra tokens when Thinking is on
+connect_timeout_seconds = 3.0
+first_byte_timeout_seconds = 90.0 # includes a cold model load
+idle_timeout_seconds = 30.0       # between two tokens
+turn_deadline_seconds = 300.0     # one turn, from its first token
+tool_timeout_seconds = 30.0
+structured_wait_seconds = 600.0   # a confirm card or question waits this long
+reattach_window_seconds = 300.0   # a reload replays a finished run this long
+max_conversation_messages = 40    # recent messages sent to the legacy loop
 max_tool_result_chars = 8000      # characters of each tool result fed back
-temperature = 0.2
+# After a chat's first answer the model names it (lowest priority).
+auto_titles = true
+widget_rows = 20
+temperature = 0.2                 # used when no profile names the model
+vision = "auto"                   # auto | true | false (same for tools, thinking)
+tools = "auto"
+thinking = "auto"
+min_ollama_version = "0.12.6"
+turns_per_minute = 6
+max_tokens_per_day = 1500000      # provisional: replace from the first week of data
+max_attachment_bytes_per_day = 209715200
+queue_cap = 10
+max_streams_per_user = 8
+deleted_retention_days = 7        # Recently deleted
+retention_days = 180              # 0 keeps chats forever; people may shorten it
+# model_cutoff = "2025-01-01"     # the model's training cutoff
+
+[assistant.attachments]
+dir = "data/assistant/attachments"
+max_file_bytes = 20971520         # 20 MB
+max_files = 5
+max_image_side = 4096
+max_video_seconds = 60
+max_frames = 8
+quota_bytes = 524288000           # 500 MB per person
+min_free_disk_mb = 2048
+
+[assistant.profiles."qwen3.5"]
+thinking = { temperature = 0.6, top_p = 0.95, top_k = 20 }
+plain = { temperature = 0.7, top_p = 0.8, top_k = 20 }
 
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the
@@ -794,6 +835,8 @@ draft_ttl_minutes = 1440.0
 max_writes_per_minute = 5         # a burst freezes the assistant
 max_writes_per_hour = 40
 freeze_minutes = 60.0
+cap_currency = "EUR"              # the caps above are in this currency
+live_suggestions = true           # false: chat suggests orders for PAPER books only
 
 [assistant.research]
 # The AI research loop (roadmap 22.9): the assistant proposes hypotheses and
