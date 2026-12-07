@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_assistant_model_switches_requester
 -- empty-answer retry or the thinking limit fired, and the time to the first
 -- answer token (the "about 25 s" of CHAT-THINK-3).
 ALTER TABLE assistant_turns ADD COLUMN model_id TEXT;
--- (assistant_turns.thinking came with migration 072.)
+-- (assistant_turns.thinking came with migration 073.)
 ALTER TABLE assistant_turns ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE assistant_turns ADD COLUMN reasoning_seconds REAL NOT NULL DEFAULT 0;
 ALTER TABLE assistant_turns ADD COLUMN reasoning_text TEXT NOT NULL DEFAULT '';

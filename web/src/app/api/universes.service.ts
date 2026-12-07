@@ -14,6 +14,7 @@ import {
   listUniverseExchanges,
   listUniverses,
   refreshUniverse,
+  shareUniverse,
   updateUniverse,
 } from './generated/sdk.gen';
 import type {
@@ -65,8 +66,8 @@ export class UniversesService {
     return allItems((query) => unwrap(listUniverseExchanges({ query })));
   }
 
-  delete(id: string) {
-    return unwrap(deleteUniverse({ path: { universe_id: id } }));
+  delete(id: string, reason?: string) {
+    return unwrap(deleteUniverse({ path: { universe_id: id }, query: { reason: reason || null } }));
   }
 
   /** Members on `asOf` (today when omitted). */
@@ -96,5 +97,10 @@ export class UniversesService {
 
   ensureResult(jobId: string) {
     return unwrap(getUniverseEnsureResult({ path: { job_id: jobId } }));
+  }
+
+  /** The one "shared with everyone" switch (REQ-UNIV-SET-23). */
+  share(id: string, shared: boolean) {
+    return unwrap(shareUniverse({ path: { universe_id: id }, body: { shared } }));
   }
 }
