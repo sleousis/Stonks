@@ -159,7 +159,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     def config(self) -> AssistantConfig:
         cfg = self._ctx.settings.assistant
         chosen = self.chosen_model()
-        return cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model else cfg
+        return (
+            cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
+        )
 
     # ---- lifetime ---------------------------------------------------------------------
 
@@ -224,7 +226,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             prof = cfg.profile(thinking)
             return OllamaChatModel(
                 cfg.base_url or "",
-                cfg.model,
+                cfg.model_name,
                 num_ctx=cfg.num_ctx,
                 keep_alive=cfg.keep_alive,
                 connect_timeout=cfg.connect_timeout_seconds,
@@ -246,7 +248,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         import anyio
 
         with anyio.move_on_after(4):
-            info = await self._probe().info(cfg.model)
+            info = await self._probe().info(cfg.model_name)
             self._info_cache = (info, time.monotonic())
             return info
         return ModelInfo(error="timeout")
@@ -358,7 +360,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 warnings.append(
                     StatusWarningView(
                         code="model_not_found",
-                        admin_fix=f"ollama pull {cfg.model}" if is_admin else None,
+                        admin_fix=f"ollama pull {cfg.model_name}" if is_admin else None,
                     )
                 )
             if info.version and version_tuple(info.version) < version_tuple(cfg.min_ollama_version):
@@ -394,7 +396,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         return AssistantStatusView(
             remote_model=self.remote_model(),
             configured=cfg.enabled,
-            model=cfg.model if cfg.enabled else None,
+            model=cfg.model_name if cfg.enabled else None,
             model_digest=(info.digest if info else None) if is_admin else None,
             reachable=reachable,
             loaded=loaded,
@@ -434,7 +436,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         import anyio
 
         with anyio.move_on_after(cfg.first_byte_timeout_seconds):
-            await self._probe().warm(cfg.model, cfg.keep_alive)
+            await self._probe().warm(cfg.model_name, cfg.keep_alive)
         self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
@@ -883,7 +885,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             owner,
             kind=kind,
             user_message_id=None,
-            model=self.config.model,
+            model=self.config.model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
             skill_id=conv.skill_id,
@@ -972,7 +974,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
                 principal.user_id,
                 kind=kind,
                 user_message_id=user_message_id,
-                model=self.config.model,
+                model=self.config.model_name,
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
@@ -1154,7 +1156,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             else None
         )
         meta["info"] = {
-            "model": self.config.model,
+            "model": self.config.model_name,
             "tokensPerSecond": tps,
             "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
             "promptVersion": PROMPT_VERSION,
