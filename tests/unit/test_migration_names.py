@@ -17,7 +17,7 @@ def test_state_records_every_migration_by_name(tmp_path):
         state.migrate()
         names = state.applied_migration_names()
     assert names[0].startswith("001_")
-    assert "078_drain" in names
+    assert "079_drain" in names
     assert names == sorted(names)
 
 
@@ -38,7 +38,7 @@ def test_an_old_state_file_gets_its_names_filled(tmp_path):
     con.close()
     with SqliteState(path) as state:
         state.migrate()
-        assert "078_drain" in state.applied_migration_names()
+        assert "079_drain" in state.applied_migration_names()
 
 
 def test_a_number_that_names_another_file_is_refused(tmp_path):
@@ -46,10 +46,10 @@ def test_a_number_that_names_another_file_is_refused(tmp_path):
     with SqliteState(path) as state:
         state.migrate()
     con = sqlite3.connect(path)
-    con.execute("UPDATE schema_migrations SET name = '078_something_else' WHERE version = 78")
+    con.execute("UPDATE schema_migrations SET name = '079_something_else' WHERE version = 79")
     con.commit()
     con.close()
-    with SqliteState(path) as state, pytest.raises(MigrationMismatch, match="078"):
+    with SqliteState(path) as state, pytest.raises(MigrationMismatch, match="079"):
         state.migrate()
 
 
@@ -90,8 +90,9 @@ _BEFORE_144 = {
     "074_assistant_queue_edit_hold": 73,
     "075_calendar_feeds_universe_sharing": 0,
     "076_assistant_model_switches": 0,
-    "077_deploy_category": 0,
-    "078_drain": 0,
+    "077_lab_trial_trades": 0,
+    "078_deploy_category": 0,
+    "079_drain": 0,
 }
 
 
@@ -111,7 +112,7 @@ def test_a_renumbered_migration_is_matched_by_its_schema(tmp_path, monkeypatch):
         "072_gateway_readonly_stage",
         "073_assistant_chat",
         "074_assistant_queue_edit_hold",
-        "078_drain",
+        "079_drain",
     ):
         assert stem in names
     assert "orders_never_deleted" in triggers
