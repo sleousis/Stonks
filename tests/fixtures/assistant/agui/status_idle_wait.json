@@ -1,0 +1,29 @@
+{
+  "name": "status_idle_wait",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "status",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "phase": "idle_wait",
+        "startedAt": 1765000000000,
+        "sinceMs": 12000
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.status",
+      "value": {
+        "phase": "idle_wait",
+        "startedAt": 1765000000000,
+        "sinceMs": 12000
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

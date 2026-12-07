@@ -2,7 +2,13 @@
 
 Every portfolio stands on one stage on the way to real money::
 
-    sim_paper -> broker_paper -> live_small -> live_scale
+    sim_paper -> gateway_readonly -> broker_paper -> live_small -> live_scale
+
+- ``gateway_readonly`` (REQ-EXEC-STAGE-14, owner decision EXEC4): the
+  broker gateway is connected, and account sync, reconcile and preview run
+  against it, but no order is sent, not even a close (the account may hold
+  positions Stonks does not own). Moving on to ``broker_paper`` needs its
+  own gate report.
 
 - A **promotion** moves exactly one stage up. It needs a gate report that
   passed, computed at that moment (``production.live.gates``). Who may
@@ -27,13 +33,15 @@ from stonks.accounts.audit import AuditLog
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.store.state import SqliteState
 
-LiveStage = Literal["sim_paper", "broker_paper", "live_small", "live_scale"]
+LiveStage = Literal["sim_paper", "gateway_readonly", "broker_paper", "live_small", "live_scale"]
 Direction = Literal["promote", "demote"]
 
 #: The stages in order, lowest first.
 STAGES: tuple[LiveStage, ...] = get_args(LiveStage)
 #: The stages that trade real money.
 REAL_MONEY: frozenset[LiveStage] = frozenset({"live_small", "live_scale"})
+#: The stages at which no order may reach a broker (REQ-EXEC-STAGE-14).
+READ_ONLY: frozenset[LiveStage] = frozenset({"gateway_readonly"})
 DEFAULT_STAGE: LiveStage = "sim_paper"
 
 TABLE = "live_stage_changes"
@@ -76,6 +84,11 @@ def next_stage(stage: LiveStage) -> LiveStage | None:
 
 def trades_real_money(stage: LiveStage) -> bool:
     return stage in REAL_MONEY
+
+
+def sends_orders(stage: LiveStage) -> bool:
+    """Orders may reach a broker at ``stage`` (not at ``gateway_readonly``)."""
+    return stage not in READ_ONLY
 
 
 def real_money_books(state: SqliteState, strategy_id: str | None = None) -> int:

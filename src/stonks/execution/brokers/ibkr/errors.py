@@ -14,6 +14,7 @@ Stonks handles:
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from stonks.execution.brokers.base import (
@@ -79,6 +80,21 @@ def classify(code: int) -> ErrorKind:
 def is_info(code: int) -> bool:
     """A notice that is never an error (farm OK, link restored)."""
     return classify(code) in ("info", "link_restored")
+
+
+#: What IBKR says when it will not take an order's time in force or the
+#: opening auction (a paper account often does not simulate it).
+_AUCTION_WORDS = re.compile(
+    r"\b(opg|opening auction|auction|time in force|time-in-force|tif)\b", re.IGNORECASE
+)
+
+
+def refuses_auction(exc: IbApiError) -> bool:
+    """IBKR rejected an order for its opening-auction time in force, not for
+    funds, permissions or the price (REQ-EXEC-BRK-19)."""
+    return classify(exc.code) in ("rejected", "other") and bool(
+        _AUCTION_WORDS.search(exc.message or "")
+    )
 
 
 def to_broker_error(exc: BaseException, *, action: str) -> BrokerError:

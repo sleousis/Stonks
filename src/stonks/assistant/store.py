@@ -271,10 +271,14 @@ class ConversationStore:
     def add_message(self, conversation_id: str, message: ChatMessage) -> int:
         now = _now()
         with self._open() as state, state.transaction():
+            # the legacy loop writes one linear branch (migration 073 tree)
             cur = state.execute(
-                "INSERT INTO assistant_messages (conversation_id, role, content, tool_calls_json,"
-                " tool_call_id, tool_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO assistant_messages (conversation_id, parent_id, role, content,"
+                " tool_calls_json, tool_call_id, tool_name, created_at)"
+                " VALUES (?, (SELECT active_leaf_id FROM assistant_conversations WHERE id = ?),"
+                " ?, ?, ?, ?, ?, ?)",
                 [
+                    conversation_id,
                     conversation_id,
                     message.role,
                     message.content,
@@ -284,11 +288,11 @@ class ConversationStore:
                     now,
                 ],
             )
+            assert cur.lastrowid is not None
             state.execute(
-                "UPDATE assistant_conversations SET updated_at = ? WHERE id = ?",
-                [now, conversation_id],
+                "UPDATE assistant_conversations SET updated_at = ?, active_leaf_id = ? WHERE id = ?",
+                [now, int(cur.lastrowid), conversation_id],
             )
-        assert cur.lastrowid is not None
         return int(cur.lastrowid)
 
     def messages(self, conversation_id: str, *, last: int | None = None) -> list[StoredMessage]:

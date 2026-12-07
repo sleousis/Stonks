@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from stonks.app.account import AccountService
 from stonks.app.alerts import AlertService
 from stonks.app.assistant import AssistantService
+from stonks.app.assistant_chat import AssistantChatService
 from stonks.app.assistant_research import ResearchService
 from stonks.app.backfill_job import BackfillJobService
 from stonks.app.backfill_topup import BackfillTopupService
@@ -274,6 +275,7 @@ class Services:
     insights: InsightsService
     ledger: TrialLedgerService
     assistant: AssistantService
+    assistant_chat: AssistantChatService
     research: ResearchService
     telegram: TelegramService
     factors: FactorService
@@ -384,6 +386,7 @@ class Services:
             insights=InsightsService(context, portfolio),
             ledger=TrialLedgerService(context),
             assistant=assistant,
+            assistant_chat=AssistantChatService(context, assistant),
             # Roadmap 22.9: the research loop runs as a job, so it is wired
             # here with the other job kinds. It uses the assistant's model.
             research=ResearchService(
@@ -405,6 +408,8 @@ class Services:
             degraded=degraded,
         )
         services.schedule.bind(services)
+        services.assistant_chat.app_getter = lambda: services.asgi_app
+        services.order_drafts.on_change = services.assistant_chat.draft_changed
         # The base settings: the status answer never waits on the overrides.
         services.status_board = StatusBoardService(services, settings=lambda: context.base_settings)
         return services
