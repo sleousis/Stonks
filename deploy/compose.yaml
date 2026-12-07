@@ -14,6 +14,8 @@
 #   backup       the restic tool (one-shot runs)
 #   ibkr-paper   IB Gateway for the IBKR paper account (deploy/ibkr/README.md)
 #   ibkr-live    IB Gateway for the IBKR live account
+#   ibkr-2-paper, ibkr-2-live   a second person's own IBKR login: one gateway
+#                container per login (copy the pair for a third)
 #   ai           an Ollama model server for the AI assistant
 #
 # Run from this directory:  docker compose up -d
@@ -253,6 +255,44 @@ services:
       <<: *ib-health
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4003"]
 
+  # A second person's own IBKR login (owner decision EXEC3, REQ-EXEC-CONN-10):
+  # one gateway container per login, with its own secret files, its own
+  # weekly 2FA login and its own [brokers.ibkr.gateways.<name>] entry that
+  # names the owner. For a third login, copy this pair with the next number.
+  ib-gateway-2-paper:
+    <<: *ib-gateway
+    profiles: ["ibkr-2-paper"]
+    environment:
+      <<: *ib-env
+      TRADING_MODE: paper
+      TWS_PASSWORD_FILE: /run/secrets/ibkr_2_paper_password
+      STONKS_TWS_USERID_FILE: /run/secrets/ibkr_2_paper_username
+    secrets:
+      - ibkr_2_paper_username
+      - ibkr_2_paper_password
+    expose:
+      - "4004"
+    healthcheck:
+      <<: *ib-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4004"]
+
+  ib-gateway-2-live:
+    <<: *ib-gateway
+    profiles: ["ibkr-2-live"]
+    environment:
+      <<: *ib-env
+      TRADING_MODE: live
+      TWS_PASSWORD_FILE: /run/secrets/ibkr_2_live_password
+      STONKS_TWS_USERID_FILE: /run/secrets/ibkr_2_live_username
+    secrets:
+      - ibkr_2_live_username
+      - ibkr_2_live_password
+    expose:
+      - "4003"
+    healthcheck:
+      <<: *ib-health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4003"]
+
   # Optional model server for the AI assistant (roadmap 20.4, 20.6). Ollama
   # serves an OpenAI-compatible API at http://model-server:11434/v1, which the
   # app reads from STONKS_AI_BASE_URL. Private: default network only, no port
@@ -319,6 +359,14 @@ secrets:
     file: ./ibkr/secrets/live_username.txt
   ibkr_live_password:
     file: ./ibkr/secrets/live_password.txt
+  ibkr_2_paper_username:
+    file: ./ibkr/secrets/2_paper_username.txt
+  ibkr_2_paper_password:
+    file: ./ibkr/secrets/2_paper_password.txt
+  ibkr_2_live_username:
+    file: ./ibkr/secrets/2_live_username.txt
+  ibkr_2_live_password:
+    file: ./ibkr/secrets/2_live_password.txt
 
 volumes:
   # All Stonks state: lake.duckdb, Parquet bars, state.sqlite, artifacts,

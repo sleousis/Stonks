@@ -1,0 +1,187 @@
+{
+  "name": "sequence_confirm",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "run_started",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "userMessageId": 11,
+        "kind": "message"
+      }
+    },
+    {
+      "kind": "tool_call",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "toolCallId": "call_2",
+        "toolCallName": "create_price_alert",
+        "parentMessageId": 12,
+        "arguments": {
+          "ticker": "AAPL.US",
+          "above": 200
+        }
+      }
+    },
+    {
+      "kind": "tool_meta",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "toolCallId": "call_2",
+        "tool": "create_price_alert",
+        "label": "Create price alert",
+        "badge": "changes",
+        "status": "waiting"
+      }
+    },
+    {
+      "kind": "interrupt",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "interrupts": [
+          {
+            "id": "int_aa01",
+            "reason": "confirm",
+            "toolCallId": "call_2",
+            "expiresAt": 1765000600000,
+            "payload": {
+              "kind": "price_alert",
+              "tool": "create_price_alert",
+              "label": "Price alert",
+              "verb": "Create alert",
+              "lines": [
+                {
+                  "label": "Instrument",
+                  "value": "AAPL.US",
+                  "mono": true
+                },
+                {
+                  "label": "When",
+                  "value": "above 200.00 USD"
+                },
+                {
+                  "label": "Channels",
+                  "value": "Push, Telegram"
+                }
+              ]
+            }
+          }
+        ],
+        "ending": "awaiting_confirm",
+        "assistantMessageId": 12
+      }
+    },
+    {
+      "kind": "queue",
+      "runId": null,
+      "data": {
+        "conversationId": "cnv_0123456789abcdef",
+        "items": [],
+        "hold": "card"
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_STARTED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "input": {
+        "userMessageId": 11,
+        "kind": "message"
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    },
+    {
+      "type": "TOOL_CALL_START",
+      "toolCallId": "call_2",
+      "toolCallName": "create_price_alert",
+      "parentMessageId": 12,
+      "runId": "trn_00112233aabbccdd",
+      "seq": 2,
+      "timestamp": 1765000000020
+    },
+    {
+      "type": "TOOL_CALL_ARGS",
+      "toolCallId": "call_2",
+      "delta": "{\"above\": 200, \"ticker\": \"AAPL.US\"}",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 3,
+      "timestamp": 1765000000030
+    },
+    {
+      "type": "TOOL_CALL_END",
+      "toolCallId": "call_2",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 4,
+      "timestamp": 1765000000040
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.tool_meta",
+      "value": {
+        "toolCallId": "call_2",
+        "tool": "create_price_alert",
+        "label": "Create price alert",
+        "badge": "changes",
+        "status": "waiting"
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 5,
+      "timestamp": 1765000000050
+    },
+    {
+      "type": "RUN_FINISHED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "outcome": "interrupt",
+      "interrupts": [
+        {
+          "id": "int_aa01",
+          "reason": "confirm",
+          "toolCallId": "call_2",
+          "expiresAt": 1765000600000,
+          "payload": {
+            "kind": "price_alert",
+            "tool": "create_price_alert",
+            "label": "Price alert",
+            "verb": "Create alert",
+            "lines": [
+              {
+                "label": "Instrument",
+                "value": "AAPL.US",
+                "mono": true
+              },
+              {
+                "label": "When",
+                "value": "above 200.00 USD"
+              },
+              {
+                "label": "Channels",
+                "value": "Push, Telegram"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "ending": "awaiting_confirm",
+        "assistantMessageId": 12
+      },
+      "seq": 6,
+      "timestamp": 1765000000060
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.queue",
+      "value": {
+        "conversationId": "cnv_0123456789abcdef",
+        "items": [],
+        "hold": "card"
+      },
+      "seq": 7,
+      "timestamp": 1765000000070
+    }
+  ]
+}
