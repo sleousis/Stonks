@@ -36,7 +36,7 @@ from stonks.lab.parallel import ParallelSettings
 from stonks.lab.survival.walk_forward import WalkForwardConfig
 from stonks.lab.verify_settings import LabVerifySettings
 from stonks.lifecycle.settings import ModelLifecycleSettings
-from stonks.ops.config import BackupConfig
+from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
@@ -454,8 +454,10 @@ class NotifyConfig(BaseModel):
     # notifications. "store" persists every notification (all levels,
     # redacted) to the state DB's ``alerts`` table, which ``GET /api/alerts``
     # reads. "outbox" sends each one to every active admin through the
-    # per-user outbox (Web Push, email, their webhook; see stonks.notify).
-    backends: list[Literal["log", "webhook", "store", "outbox"]] = ["log", "store"]
+    # per-user outbox (Web Push, email, Telegram, their webhook; see
+    # stonks.notify). On by default: ops alerts reach every admin on their
+    # own channels (REQ-OPS-HLT-11, Owner OPS6).
+    backends: list[Literal["log", "webhook", "store", "outbox"]] = ["log", "store", "outbox"]
     # Notifications below this level are dropped (except by "store").
     min_level: Literal["info", "warning", "error"] = "warning"
     webhook: WebhookConfig = WebhookConfig()
@@ -711,6 +713,8 @@ class Settings(BaseSettings):
     # ``[ensure]``: how on-demand bar fetches run (docs/universes.md).
     ensure: EnsureSettings = Field(default_factory=EnsureSettings)
     backup: BackupConfig = BackupConfig()
+    # ``[crash_watch]``: alert the admins when the app keeps crashing (REQ-OPS-DEP-26).
+    crash_watch: CrashWatchConfig = Field(default_factory=CrashWatchConfig)
     scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
     # ``[assistant]``: the in-app AI assistant (roadmap 20.4). The key is env only.
     assistant: AssistantConfig = Field(default_factory=AssistantConfig)
