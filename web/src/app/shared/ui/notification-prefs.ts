@@ -113,13 +113,21 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                       <tr>
                         <th scope="row">
                           {{ cat.label }}
-                          <span class="row-hint">{{ cat.hint }}</span>
+                          <!-- Read once as each switch's description, not with every cell. -->
+                          <span
+                            class="row-hint"
+                            aria-hidden="true"
+                            [id]="'pref-hint-' + cat.value"
+                            >{{ cat.hint }}</span
+                          >
                         </th>
                         @for (c of channels(); track c) {
                           <td>
                             <label class="cell">
                               <input
                                 type="checkbox"
+                                role="switch"
+                                [attr.aria-describedby]="'pref-hint-' + cat.value"
                                 [checked]="isOn(cat.value, c)"
                                 [disabled]="locked()"
                                 (change)="setPref(cat.value, c, $event)"

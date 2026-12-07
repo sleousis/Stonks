@@ -1323,6 +1323,10 @@ export type BarSeries = {
      */
     bars: Array<BarView>;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Interval
      */
     interval: string;
@@ -2470,6 +2474,10 @@ export type ChartSignalView = {
      * Strength
      */
     strength: number | null;
+    /**
+     * Target Weight
+     */
+    target_weight?: number | null;
 };
 
 /**
@@ -11278,6 +11286,10 @@ export type OptionChainView = {
      */
     as_of: string;
     /**
+     * Currency
+     */
+    currency?: string;
+    /**
      * Days To Expiry
      */
     days_to_expiry?: number | null;
@@ -14368,9 +14380,33 @@ export type PortfolioSummaryView = {
      */
     broker_connection_id: string | null;
     /**
+     * Cash
+     *
+     * Cash at the latest snapshot; null before the first snapshot.
+     */
+    cash?: number | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Day Change Pct
+     *
+     * Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history.
+     */
+    day_change_pct?: number | null;
+    /**
+     * Following
+     *
+     * Names of the strategies the book follows (enabled follows that trade it).
+     */
+    following?: Array<string>;
+    /**
+     * Holdings
+     *
+     * Open positions at the latest snapshot; null before the first snapshot.
+     */
+    holdings?: number | null;
     /**
      * Id
      */
@@ -14400,9 +14436,21 @@ export type PortfolioSummaryView = {
      */
     status: 'active' | 'paused' | 'archived';
     /**
+     * Total Return
+     *
+     * Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.
+     */
+    total_return?: number | null;
+    /**
      * Trading
      */
     trading: 'paper' | 'live';
+    /**
+     * Value
+     *
+     * The book's value at its latest snapshot, in base_currency; null before the first snapshot.
+     */
+    value?: number | null;
 };
 
 /**
@@ -15147,6 +15195,10 @@ export type PriceAlertView = {
      */
     id: string;
     /**
+     * Last Fired At
+     */
+    last_fired_at?: string | null;
+    /**
      * Last Seen
      */
     last_seen?: {
@@ -15174,6 +15226,10 @@ export type PriceAlertView = {
      * Ticker
      */
     ticker: string | null;
+    /**
+     * Times Fired
+     */
+    times_fired?: number;
     /**
      * Updated At
      */
@@ -35113,6 +35169,18 @@ export type ListJournalTradesData = {
          */
         plan?: 'followed' | 'broke' | 'not_said' | null;
         /**
+         * Sort
+         *
+         * pnl, held, entered or r; default: open first, then newest exit
+         */
+        sort?: 'pnl' | 'held' | 'entered' | 'r' | null;
+        /**
+         * Dir
+         *
+         * asc or desc
+         */
+        dir?: 'asc' | 'desc';
+        /**
          * Limit
          *
          * page size
@@ -36554,6 +36622,28 @@ export type ListCoverageData = {
          * Interval
          */
         interval?: string | null;
+        /**
+         * Q
+         *
+         * Part of the ticker, any case.
+         */
+        q?: string | null;
+        /**
+         * Freshness
+         *
+         * Keep series by the age of their last bar.
+         */
+        freshness?: 'fresh' | 'stale' | 'old' | null;
+        /**
+         * Sort
+         *
+         * Sort the whole list.
+         */
+        sort?: 'ticker' | 'interval' | 'first_bar' | 'last_bar' | 'rows' | null;
+        /**
+         * Dir
+         */
+        dir?: 'asc' | 'desc';
         /**
          * Limit
          *

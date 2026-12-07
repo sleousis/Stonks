@@ -12,14 +12,14 @@ import { RouterLink } from '@angular/router';
 import type { TickRun } from '../../api/models';
 import { TicksService } from '../../api/ticks.service';
 import { SessionService } from '../../core/auth/session.service';
-import { formatDuration } from '../../core/format/format';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { DateTimePipe, DayPipe } from '../../shared/format.pipes';
 import { StatusPill } from '../../shared/ui/status-pill';
-import { TickModeTag, tickMode } from './tick-mode';
+import { TICK_COLUMNS } from './tick-columns';
+import { TickModeTag } from './tick-mode';
 import { TickRunner } from './tick-runner';
 import { TICK_STATUSES, tickOutcome, tickStatusLabel } from './tick-summary';
 
@@ -100,7 +100,7 @@ export { tickStatusLabel } from './tick-summary';
               [rows]="p.items"
               [columns]="columns"
               [rowKey]="key"
-              [total]="p.total"
+              [total]="serverTotal(p)"
               [offset]="p.offset"
               [busy]="ticks.isLoading()"
               [pageSize]="pageSize"
@@ -108,9 +108,14 @@ export { tickStatusLabel } from './tick-summary';
               (pageChange)="offset.set($event.offset)"
             >
               <ng-template appCell="as_of" [appCellOf]="p.items" let-t>
-                <a class="cell-link" [routerLink]="['/orders/ticks', t.id]">{{
-                  t.as_of ? (t.as_of | day) : (t.started_at | dateTime)
-                }}</a>
+                <a
+                  class="cell-link"
+                  [routerLink]="['/orders/ticks', t.id]"
+                  [attr.aria-label]="
+                    'Trading run for ' + (t.as_of ? (t.as_of | day) : (t.started_at | dateTime))
+                  "
+                  >{{ t.as_of ? (t.as_of | day) : (t.started_at | dateTime) }}</a
+                >
               </ng-template>
               <ng-template appCell="status" [appCellOf]="p.items" let-t>
                 <app-status-pill [status]="t.status" [label]="statusLabel(t.status)" />
@@ -175,41 +180,15 @@ export class TicksPage {
   protected readonly page = keepLatest(this.ticks);
   protected readonly auto = autoRefresh(() => [this.ticks]);
 
-  protected readonly columns: TableColumn<TickRun>[] = [
-    // m4: the trading day it was for comes first, the time it ran second.
-    {
-      key: 'as_of',
-      label: 'Trading day',
-      mobile: 'title',
-      value: (t) => t.as_of ?? t.started_at,
-    },
-    { key: 'started_at', label: 'Ran at', format: 'datetime', mobile: 'hide' },
-    { key: 'status', label: 'Status', mobile: 'inline' },
-    // Dry run, PAPER or LIVE: whether the run sent anything, and where (F69).
-    {
-      key: 'mode',
-      label: 'Ran as',
-      sortable: false,
-      mobile: 'inline',
-      value: (t) => tickMode(t.summary),
-    },
-    {
-      key: 'orders',
-      label: 'Orders',
-      format: 'number',
-      value: (t) => t.summary?.orders_placed ?? null,
-    },
-    { key: 'fills', label: 'Fills', format: 'number', value: (t) => t.summary?.fills ?? null },
-    { key: 'outcome', label: 'Result', value: (t) => tickOutcome(t.summary).text },
-    {
-      key: 'duration',
-      label: 'Took',
-      sortable: false,
-      align: 'end',
-      mobile: 'hide',
-      value: (t) => formatDuration(t.started_at, t.finished_at),
-    },
-  ];
+  protected readonly columns = TICK_COLUMNS;
+  /**
+   * Server paging only while the runs fill more than one page: a list that
+   * fits on one page is the whole set, so it sorts and shows what is the
+   * same for every run once, above the table.
+   */
+  protected serverTotal(p: { total: number; items: readonly TickRun[] }): number | null {
+    return p.total > p.items.length ? p.total : null;
+  }
   protected readonly key = (t: TickRun) => t.id;
   protected readonly statusLabel = tickStatusLabel;
   protected readonly outcome = (t: TickRun) => tickOutcome(t.summary);

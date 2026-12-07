@@ -218,17 +218,17 @@
         [rowKey]="runKey"
         [initialSort]="{ key: 'started_at', dir: 'desc' }"
       >
-        <ng-template appCell="job_name" [appCellOf]="recent" let-r>
+        <ng-template appCell="started_at" [appCellOf]="recent" let-r>
           @if (tickLink(r); as link) {
-            <a class="cell-link" [routerLink]="link">{{
-              jobName({ action: r.action, name: r.job_name })
-            }}</a>
+            <a class="cell-link num" [routerLink]="link"
+              >{{ when(r.started_at)
+              }}<span class="visually-hidden">
+                , open the {{ jobName({ action: r.action, name: r.job_name }) }}</span
+              ></a
+            >
           } @else {
-            {{ jobName({ action: r.action, name: r.job_name }) }}
+            <span class="num">{{ when(r.started_at) }}</span>
           }
-        </ng-template>
-        <ng-template appCell="status" [appCellOf]="recent" let-r>
-          <app-status-pill [status]="r.status" [label]="runWord(r.status)" />
         </ng-template>
       </app-data-table>
     }
