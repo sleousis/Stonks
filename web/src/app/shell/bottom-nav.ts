@@ -178,6 +178,12 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
     :host {
       display: contents;
     }
+    /* While you type in the assistant's composer the keyboard needs the room
+       (spec 9.8). The page sets the attribute only on its own route and
+       clears it when it leaves (keyboard-viewport.ts). */
+    :host-context(html[data-assistant-typing]) .bottom-nav {
+      display: none;
+    }
     .tab {
       position: relative;
       display: flex;

@@ -15,7 +15,15 @@ import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { answerDialog, confirmButton, dialogForm } from '../../../testing/status-dialog';
 import { provideFakeTax } from '../../../testing/fake-tax';
-import { SuggestedOrders, draftSource, draftSourceLine, draftStatus } from './suggested-orders';
+import { ApiError } from '../../core/http/api-error';
+import {
+  SuggestedOrders,
+  assistantSourceLine,
+  draftRefusalText,
+  draftSource,
+  draftSourceLine,
+  draftStatus,
+} from './suggested-orders';
 
 function draft(over: Partial<OrderDraftView> = {}): OrderDraftView {
   return {
@@ -257,6 +265,77 @@ describe('SuggestedOrders', () => {
     const el = await render([draft({ status: 'expired' })]);
     expect(el.textContent).toContain('Expired');
     expect(el.querySelectorAll('article button').length).toBe(0);
+  });
+});
+
+describe('assistant suggestions in Approvals', () => {
+  it('CHAT-GENUI-11: quotes the message and its time (C-ORD-18)', () => {
+    const d = draft({
+      ...({
+        user_quote: 'Should I add to AAA?',
+        user_message_at: '2026-09-27T09:58:00Z',
+      } as object),
+    });
+    expect(assistantSourceLine(d, 'Europe/Berlin')).toBe(
+      'Suggested by the assistant from your message at 11:58: "Should I add to AAA?"',
+    );
+    expect(assistantSourceLine(draft())).toBe('Suggested by the assistant');
+  });
+
+  it('CHAT-GENUI-11: links back to the chat message, or says Conversation deleted (C-ORD-19)', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        provideFakeTax(),
+        {
+          provide: PortfolioContextService,
+          useValue: {
+            options: signal([book({ id: 'pf_1', name: 'Tess book' })]),
+            query: () => ({}),
+          },
+        },
+        { provide: StepUpService, useValue: { ensure: vi.fn() } },
+      ],
+    });
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(SessionService), 'whyNot').mockReturnValue(null);
+    const fx = TestBed.createComponent(Host);
+    fx.componentInstance.drafts.set([
+      draft({ ...({ message_id: 7 } as object) }),
+      draft({ id: 'od_2', ...({ conversation_deleted: true } as object) }),
+    ]);
+    fx.detectChanges();
+    await tick();
+    fx.detectChanges();
+    const el = fx.nativeElement as HTMLElement;
+    const link = el.querySelector<HTMLAnchorElement>('a.chat-link')!;
+    expect(link.getAttribute('href')).toBe('/assistant/conv_1?m=7');
+    expect(el.querySelector('p.chat-link')?.textContent?.trim()).toBe('Conversation deleted');
+    // Approve stays enabled on an assistant suggestion.
+    const approve = [...el.querySelectorAll<HTMLButtonElement>('article button')].find((b) =>
+      b.textContent?.trim().startsWith('Approve'),
+    )!;
+    expect(approve.disabled).toBe(false);
+  });
+
+  it('CHAT-MKT-2 and CHAT-MKT-4: price moved and voided refusals read C-ORD-13 and C-ORD-14', () => {
+    const moved = new ApiError(409, 'Refused', 'moved', [], 'price_moved', null, {
+      moved_pct: -3.24,
+    });
+    expect(draftRefusalText(moved)).toEqual({
+      text: 'The price moved 3.2% since this was suggested.',
+      recheck: true,
+    });
+    const voided = new ApiError(409, 'Refused', 'voided', [], 'draft_voided', null, {
+      voided_reason: 'a split',
+    });
+    expect(draftRefusalText(voided)).toEqual({
+      text: 'Voided: a split since this was suggested.',
+      recheck: false,
+    });
+    expect(draftRefusalText(new Error('x'))).toBeNull();
   });
 });
 

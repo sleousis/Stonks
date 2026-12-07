@@ -1,22 +1,30 @@
-import { Injectable, InjectionToken, inject } from '@angular/core';
+import { Injectable, InjectionToken } from '@angular/core';
 
-import { AuthTokenService } from '../core/auth/auth-token.service';
-import { CSRF_HEADER } from '../core/auth/session.interceptor';
-import { SessionService } from '../core/auth/session.service';
-import { ApiError, toApiError } from '../core/http/api-error';
+import { SILENT_HEADERS } from '../core/http/interceptors';
+import type {
+  AssistantMetrics,
+  AssistantStatus,
+  Starter,
+  ToolCatalog,
+} from '../pages/assistant/shell/models';
+import { DEFAULT_LIMITS } from '../pages/assistant/shell/models';
 import { allItems, unwrap } from './api-call';
 import {
+  acceptAssistantRemoteModel,
   clearAssistantFreeze,
-  createAssistantConversation,
-  decideAssistantAction,
-  deleteAssistantConversation,
-  getAssistantConversation,
+  getAssistantMetrics,
   getAssistantStatus,
-  listAssistantConversations,
+  getAssistantTurnTrace,
+  listAssistantStarters,
+  listAssistantTools,
   listAssistantTurns,
-  sendAssistantMessage,
+  warmAssistantModel,
 } from './generated/sdk.gen';
-import type { AssistantEventView } from './generated/types.gen';
+import type {
+  AssistantMetricsView,
+  AssistantStatusView,
+  ToolCatalogView,
+} from './generated/types.gen';
 
 /** The fetch the event streams use (tests swap it for canned streams). */
 export const ASSISTANT_FETCH = new InjectionToken<typeof fetch>('ASSISTANT_FETCH', {
@@ -24,52 +32,139 @@ export const ASSISTANT_FETCH = new InjectionToken<typeof fetch>('ASSISTANT_FETCH
   factory: () => (input, init) => globalThis.fetch(input, init),
 });
 
-/** One event of a turn, as the server sends it. */
-export type AssistantEvent = AssistantEventView;
+/** The server's status view as the page shell reads it (spec 6.11). */
+export function toStatus(v: AssistantStatusView): AssistantStatus {
+  const env = v.envelope;
+  const caps = v.caps;
+  const limits = v.limits;
+  const role = v.role === 'viewer' || v.role === 'trader' || v.role === 'admin' ? v.role : null;
+  return {
+    configured: v.configured,
+    model: v.model ?? null,
+    reachable: v.reachable ?? false,
+    capabilities: {
+      tools: v.capabilities?.tools ?? true,
+      vision: v.capabilities?.vision ?? false,
+      thinking: v.capabilities?.thinking ?? false,
+    },
+    visionModelsInstalled: v.visionModelsInstalled ?? [],
+    envelope: {
+      mode: env.mode,
+      frozenUntil: env.frozenUntil ?? null,
+      reason: env.reason ?? null,
+      liveSuggestions: env.liveSuggestions ?? false,
+      researchWrites: (env.researchWrites ?? []).map((w) => w.label),
+    },
+    halts: (v.halts ?? []).map((h) => ({
+      scope: h.scope,
+      reason: h.reason ?? null,
+      since: h.since ?? null,
+    })),
+    caps: {
+      turnsPerMinute: caps.turnsPerMinute,
+      turnsLeftToday: caps.turnsLeftToday ?? null,
+      resetsAt: caps.resetsAt ?? null,
+    },
+    limits: {
+      maxFileBytes: limits.maxFileBytes ?? DEFAULT_LIMITS.maxFileBytes,
+      maxFiles: limits.maxFiles ?? DEFAULT_LIMITS.maxFiles,
+      maxVideoSeconds: limits.maxVideoSeconds ?? DEFAULT_LIMITS.maxVideoSeconds,
+      maxFrames: limits.maxFrames ?? DEFAULT_LIMITS.maxFrames,
+      quotaBytes: limits.quotaBytes ?? DEFAULT_LIMITS.quotaBytes,
+      usedBytes: limits.usedBytes ?? 0,
+    },
+    remoteModel: v.remoteModel && !v.remoteModel.accepted ? v.remoteModel.host : null,
+    role,
+    isAdmin: v.isAdmin ?? role === 'admin',
+    maxSteps: v.maxSteps ?? 8,
+    retryInS: null,
+    capped: caps.turnsLeftToday === 0 ? 'daily_cap' : null,
+  };
+}
 
-interface StreamResult {
-  stream: AsyncGenerator<unknown>;
+export function toCatalog(v: ToolCatalogView): ToolCatalog {
+  const byName = new Map(v.tools.map((t) => [t.name, t]));
+  return {
+    catalogVersion: v.catalogVersion,
+    researchWrites: v.researchWrites.map((w) => w.label),
+    categories: v.categories.map((c) => ({
+      id: c.name,
+      label: c.name.charAt(0).toUpperCase() + c.name.slice(1).replace(/_/g, ' '),
+      description: c.about,
+      enabled: c.enabled,
+      tools: c.tools
+        .map((name) => byName.get(name))
+        .filter((t) => !!t)
+        .map((t) => ({
+          name: t.name,
+          label: t.label,
+          badge: t.badge,
+          researchWrite: t.researchWrite ?? false,
+        })),
+    })),
+  };
+}
+
+function toMetrics(v: AssistantMetricsView): AssistantMetrics {
+  return {
+    rows: v.rows.map((r) => ({
+      model: r.model,
+      promptVersion: r.promptVersion,
+      turns: r.turns,
+      medianTtftS: r.ttftP50Ms != null ? r.ttftP50Ms / 1000 : null,
+      tokensPerS: r.tokensPerSecond ?? null,
+      thumbsDownRate: r.thumbsDownRate ?? null,
+      unverifiedShare: r.unverifiedShare ?? null,
+    })),
+  };
 }
 
 /**
- * The in-app AI assistant: its status (off until a model endpoint is set),
- * your conversations, and the two streamed calls. `send` and `decide`
- * answer with server-sent events (`text`, `tool_call`, `tool_result`,
- * `confirm_required`, `error`, then `done`). A POST must never be sent
- * twice, so the stream is not retried.
- *
- * The streams go through `fetch`, not HttpClient, so the interceptors do
- * not see them: this service adds the credential (the tab's API token, else
- * the CSRF header for the session cookie) and turns a refused request into
- * an ApiError with the API's message.
+ * The assistant as a whole: its status (what the model can do, the safety
+ * envelope, limits), warming the model, starters, the tool catalog, the
+ * admin metrics and the legacy turn list for the trace sheet. Chats,
+ * skills, attachments and preferences have their own services.
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantService {
-  private readonly tokens = inject(AuthTokenService);
-  private readonly session = inject(SessionService);
-  private readonly fetchImpl = inject(ASSISTANT_FETCH);
-
-  status() {
-    return unwrap(getAssistantStatus());
+  /**
+   * The raw status view, with `enabled` kept for the feature flags (true when
+   * a model endpoint is configured).
+   */
+  async status(): Promise<AssistantStatusView & { enabled: boolean }> {
+    const view = await unwrap(getAssistantStatus());
+    return { ...view, enabled: view.configured };
   }
 
-  conversations() {
-    return allItems((query) => unwrap(listAssistantConversations({ query })));
+  /** Status for the page, read quietly: the page shows its own offline line. */
+  async shellStatus(): Promise<AssistantStatus> {
+    return toStatus(await unwrap(getAssistantStatus({ headers: SILENT_HEADERS })));
   }
 
-  conversation(id: string) {
-    return unwrap(getAssistantConversation({ path: { conversation_id: id } }));
+  /** Ask the server to load the model (CHAT-PERF-6). No generation; quiet. */
+  async warm(): Promise<void> {
+    await unwrap(warmAssistantModel({ headers: SILENT_HEADERS }));
   }
 
-  create(title?: string, researchOnly = false) {
-    return unwrap(createAssistantConversation({ body: { title, research_only: researchOnly } }));
+  async starters(): Promise<readonly Starter[]> {
+    const list = await unwrap(listAssistantStarters({ headers: SILENT_HEADERS }));
+    return list.map((s) => ({ id: s.id, text: s.text }));
   }
 
-  /** The recorded turns of a conversation: model, prompt, tool calls, drafts. */
-  turns(id: string) {
-    return allItems((query) =>
-      unwrap(listAssistantTurns({ path: { conversation_id: id }, query })),
+  async tools(conversationId: string | null): Promise<ToolCatalog> {
+    return toCatalog(
+      await unwrap(
+        listAssistantTools({ query: conversationId ? { conversation_id: conversationId } : {} }),
+      ),
     );
+  }
+
+  async metrics(): Promise<AssistantMetrics> {
+    return toMetrics(await unwrap(getAssistantMetrics()));
+  }
+
+  acceptRemoteModel(host: string) {
+    return unwrap(acceptAssistantRemoteModel({ body: { host } }));
   }
 
   /** Unfreeze after a burst of writes (asks for a fresh second factor). */
@@ -77,127 +172,14 @@ export class AssistantService {
     return unwrap(clearAssistantFreeze());
   }
 
-  delete(id: string) {
-    return unwrap(deleteAssistantConversation({ path: { conversation_id: id } }));
-  }
-
-  /** Send a message and follow the events of this turn. */
-  send(id: string, content: string, signal?: AbortSignal): AsyncGenerator<AssistantEvent> {
-    const body = { content };
-    return this.follow(body, (extra) =>
-      sendAssistantMessage({ path: { conversation_id: id }, body, signal, ...extra }),
+  /** The recorded turns of a conversation, for the trace sheet. */
+  turns(id: string) {
+    return allItems((query) =>
+      unwrap(listAssistantTurns({ path: { conversation_id: id }, query })),
     );
   }
 
-  /** Approve or reject a pending write action and follow the rest of the turn. */
-  decide(
-    id: string,
-    actionId: string,
-    approve: boolean,
-    signal?: AbortSignal,
-  ): AsyncGenerator<AssistantEvent> {
-    const body = { approve };
-    return this.follow(body, (extra) =>
-      decideAssistantAction({
-        path: { conversation_id: id, action_id: actionId },
-        body,
-        signal,
-        ...extra,
-      }),
-    );
+  trace(turnId: string) {
+    return unwrap(getAssistantTurnTrace({ path: { turn_id: turnId } }));
   }
-
-  private headers(): Record<string, string> {
-    const headers: Record<string, string> = {
-      Accept: 'text/event-stream',
-      'Content-Type': 'application/json',
-    };
-    const token = this.tokens.token();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    } else {
-      const csrf = this.session.csrfToken();
-      if (csrf) headers[CSRF_HEADER] = csrf;
-    }
-    return headers;
-  }
-
-  private async *follow(
-    body: object,
-    open: (extra: {
-      baseUrl: string;
-      onRequest: (url: string, init: RequestInit) => Promise<Request>;
-      credentials: RequestCredentials;
-      fetch: typeof fetch;
-      sseMaxRetryAttempts: number;
-      onSseError: (error: unknown) => void;
-    }) => Promise<StreamResult>,
-  ): AsyncGenerator<AssistantEvent> {
-    let refused: ApiError | null = null;
-    let failed: unknown = null;
-    const fetchImpl = this.fetchImpl;
-    const guarded: typeof fetch = async (input, init) => {
-      const response = await fetchImpl(input, init);
-      if (!response.ok) refused = await problemOf(response);
-      return response;
-    };
-    const headers = this.headers();
-    const result = await open({
-      // The Angular client leaves the headers and the body as Angular objects,
-      // which fetch cannot read: set both here.
-      onRequest: async (url, init) =>
-        new Request(url, { ...init, headers, body: JSON.stringify(body) }),
-      // fetch needs an absolute URL outside a page (tests); same origin in the app.
-      baseUrl: globalThis.location?.origin ?? '',
-      credentials: 'same-origin',
-      fetch: guarded,
-      sseMaxRetryAttempts: 1,
-      onSseError: (error) => (failed = error),
-    });
-    let sawDone = false;
-    for await (const item of result.stream) {
-      const event = asEvent(item);
-      if (!event) continue;
-      if (event.kind === 'done') sawDone = true;
-      yield event;
-    }
-    if (refused) throw refused;
-    if (!sawDone && failed !== null && !isAbort(failed)) {
-      throw new ApiError(
-        0,
-        'Network error',
-        'The answer stopped before it finished. Check your connection, then reload the conversation.',
-      );
-    }
-  }
-}
-
-function asEvent(item: unknown): AssistantEvent | null {
-  if (typeof item !== 'object' || item === null) return null;
-  const { kind, data } = item as { kind?: unknown; data?: unknown };
-  if (typeof kind !== 'string') return null;
-  return {
-    kind: kind as AssistantEvent['kind'],
-    data: typeof data === 'object' && data !== null ? (data as AssistantEvent['data']) : {},
-  };
-}
-
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
-}
-
-async function problemOf(response: Response): Promise<ApiError> {
-  let text = '';
-  try {
-    text = await response.clone().text();
-  } catch {
-    // No body to read: the status says enough.
-  }
-  let body: unknown = text;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    // Not JSON: keep the text.
-  }
-  return toApiError(body, { status: response.status });
 }
