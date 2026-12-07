@@ -45,8 +45,11 @@ from stonks.calendars.tracking import held_tickers, owned_portfolio_ids, watchli
 from stonks.core.progress import current, plan, step
 from stonks.ingest.pipeline import CALENDAR_KINDS, CalendarKind
 from stonks.ingest.wiring import build_ingest_pipeline
+from stonks.logging import get_logger
 from stonks.notify.router import configured_router
 from stonks.scheduling.calendar import calendar_for_ticker
+
+_log = get_logger("stonks.calendars")
 
 CALENDAR_REFRESH_JOB = "calendars_refresh"
 
@@ -153,9 +156,13 @@ class CalendarService:
         runner: JobRunner | None = None,
         *,
         clock: Callable[[], datetime] = _utcnow,
+        after_refresh: Callable[[], object] | None = None,
     ) -> None:
         self._ctx = context
         self._clock = clock
+        #: Runs after each refresh with alerts (the Google Calendar push);
+        #: a failure there never fails the refresh.
+        self._after_refresh = after_refresh
         if runner is not None:
             runner.register(CALENDAR_REFRESH_JOB, self._handle_refresh, lock=LAKE_WRITE_LANE)
         self._runner = runner
@@ -305,6 +312,7 @@ class CalendarService:
                 summary = EventAlertSummary(
                     people=report.people, sent=report.sent, repeats=report.repeats
                 )
+                self._push_after_refresh()
         return CalendarRefreshView(
             run_id=result.run_id,
             status=result.status,
@@ -315,6 +323,14 @@ class CalendarService:
             failed=list(result.failed),
             alerts=summary,
         )
+
+    def _push_after_refresh(self) -> None:
+        if self._after_refresh is None:
+            return
+        try:
+            self._after_refresh()
+        except Exception as exc:
+            _log.warning("calendars.push_failed", error=type(exc).__name__)
 
     def _handle_refresh(self, params: dict[str, Any], ctx: JobContext) -> CalendarRefreshView:
         return self.refresh(CalendarRefreshRequest.model_validate(params), progress=ctx)

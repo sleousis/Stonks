@@ -387,6 +387,21 @@
       @if (capMessage(); as cap) {
         <p class="callout cap" data-tone="loss" role="alert">{{ cap }}</p>
       }
+      @if (result(); as r) {
+        @if (r.base_currency) {
+          <p class="muted currency-note">
+            Prices, dollar volume and market cap in {{ r.base_currency }}, at the FX rate known on
+            the screen date: your first portfolio's currency unless the screen names another.
+          </p>
+        }
+        @let fxMissing = r.fx_missing ?? [];
+        @if (fxMissing.length) {
+          <p class="callout" role="status">
+            No FX rate for {{ fxMissing.length }} ticker(s), so their money values are left out:
+            {{ fxMissing.slice(0, 10).join(', ') }}
+          </p>
+        }
+      }
       @if (job(); as j) {
         <app-job-progress label="Screen" [handle]="j" [result]="jobRead">
           @if (!j.done()) {
