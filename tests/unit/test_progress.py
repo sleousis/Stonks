@@ -96,7 +96,7 @@ def test_counted_parent_takes_partial_units_from_running_children(tracker):
     node = _child(doc, "tuning")
     assert node["fraction"] == pytest.approx((1 + 0.4) / 4)
     assert [s["key"] for s in doc["active_path"]] == ["tuning", "trial-1"]
-    assert progress_sentence(doc) == "Tuning: trial 2 of 4, fold 3 of 5"
+    assert progress_sentence(doc) == "Tuning: 1 of 4 trials, 2 of 5 folds"
 
 
 def test_leaf_is_capped_until_it_finishes(tracker):

@@ -401,6 +401,7 @@ def run_health(
     now: datetime | None = None,
     *,
     actor: str = HEALTH_ACTOR,
+    settings: Any | None = None,
 ) -> HealthReport:
     """:func:`check_health`, then :func:`sync_operational_halt` on its
     report (as ``actor``), with :func:`halt_health_check` appended. Only
@@ -411,7 +412,7 @@ def run_health(
     It first closes data updates a dead process left ``running`` (a no-op
     on a read-only lake), so they never read as stuck."""
     _sweep_interrupted_ingest(lake, now)
-    report = check_health(state, lake, universe, config, now=now)
+    report = check_health(state, lake, universe, config, now=now, settings=settings)
     if not halts_enabled(state):
         return report
     sync_operational_halt(state, report, actor=actor)
@@ -434,10 +435,12 @@ def read_health(
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
+    *,
+    settings: Any | None = None,
 ) -> HealthReport:
     """:func:`check_health` plus :func:`halt_health_check`, read-only: it
     never opens or clears a halt, whatever tickers it is asked about."""
-    report = check_health(state, lake, universe, config, now=now)
+    report = check_health(state, lake, universe, config, now=now, settings=settings)
     if not halts_enabled(state):
         return report
     halt_check = halt_health_check(state, report.checked_at.date())

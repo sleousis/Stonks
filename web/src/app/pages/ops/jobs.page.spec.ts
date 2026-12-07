@@ -110,7 +110,7 @@ describe('JobsPage', () => {
       'Data update',
     ]);
     const lab = active[0];
-    expect(lab.querySelector('.row-pct')!.textContent).toBe('42%');
+    expect(lab.querySelector('.row-pct')!.textContent).toBe('42% overall');
     expect(lab.textContent).toContain('Trial 8 of 20: 3 of 5 folds');
     expect(lab.textContent).toContain('about 25 min left');
     expect(lab.querySelector<HTMLElement>('.row-fill')!.style.transform).toBe('scaleX(0.42)');
@@ -120,6 +120,40 @@ describe('JobsPage', () => {
     expect(done).toHaveLength(1);
     expect(done[0].textContent).toContain('Backup');
     expect(done[0].querySelector('.row-fill')).toBeNull();
+  });
+
+  it('marks a stalled job with its step and drops its stale ETA', async () => {
+    running = [
+      job({
+        ...RUNNING,
+        progress: 0.54,
+        stalled_since: '2026-12-06T09:30:00Z',
+        stalled_step: 'Robustness tests: Out-of-sample test, Simulating: 0 of 14 days',
+        server_time: '2026-12-06T10:10:00Z',
+      }),
+    ];
+    await settle();
+    const lab = rows('active')[0];
+    expect(lab.querySelector('[data-tag="stalled"]')!.textContent).toContain('Stalled');
+    expect(lab.textContent).toContain(
+      'Stalled for 40 min in Robustness tests: Out-of-sample test, Simulating: 0 of 14 days.',
+    );
+    expect(lab.textContent).not.toContain('min left');
+  });
+
+  it('names the step a counted leaf belongs to', async () => {
+    running = [
+      job({
+        ...RUNNING,
+        steps: [
+          { key: 'survival', label: 'Robustness tests', done: 0 },
+          { key: 'oos', label: 'Out-of-sample test', done: 0 },
+          { key: 'simulate', label: 'Simulating', done: 0, total: 14, unit: 'day' },
+        ],
+      }),
+    ];
+    await settle();
+    expect(rows('active')[0].textContent).toContain('Out-of-sample test, Simulating: 0 of 14 days');
   });
 
   it('opens a row in place with the full live progress', async () => {

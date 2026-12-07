@@ -13119,6 +13119,29 @@
             ],
             "title": "Server Time"
           },
+          "stalled_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stalled Since"
+          },
+          "stalled_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stalled Step"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -13283,6 +13306,31 @@
             ],
             "default": null,
             "title": "Server Time"
+          },
+          "stalled_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stalled Since"
+          },
+          "stalled_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stalled Step"
           },
           "status": {
             "enum": [
@@ -30229,7 +30277,8 @@
                   "no_gateway",
                   "no_live_portfolio",
                   "no_connections",
-                  "no_learning_strategies"
+                  "no_learning_strategies",
+                  "offsite_off"
                 ],
                 "type": "string"
               },
