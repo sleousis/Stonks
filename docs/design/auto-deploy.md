@@ -420,7 +420,7 @@ The deployer side follows the review of 2026-12-06. Its findings and the fixes:
 | A drained app could expire while its backup runs | Every backup status call renews the drain |
 | A down app was deployed over without a backup | Only a launcher in `waiting_stop` (failed-down) or `backoff` (crash loop) is deployed over; an app stopped on purpose (exit code 0) is left alone |
 | The dev checkout was a rollback target | It never is; the cutover records no release for it |
-| Main renumbered two state migrations (two `072` files, PR #144) after the home PC's database ran them | Rows from before names were kept are matched by their schema (`store/migration_names.MOVED`): the chat migrations are recorded as 073 and 074, and the gateway migration that never ran now runs |
+| Main renumbered two state migrations (two `072` files, PR #144) after the home PC's database ran them | Rows 72 to 74 are set from the schema (`SqliteState._reconcile_renumbered_072`, PR #152) and their old names cleared, so the chat migrations are recorded as 073 and 074 and the gateway migration that never ran now runs |
 | Any branch could be built, or an older commit | The mirror holds `main` only; an older commit, a missing migration or a migration number another file took is refused |
 | The app could be undrained after its exit was asked | The app refuses it, and the deployer never asks |
 | Only the app's 15-minute trading lead was checked | The next trading fire must be later than the longest update (drain, backup, exit, start and gate) |
