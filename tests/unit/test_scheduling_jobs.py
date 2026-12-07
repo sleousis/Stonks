@@ -285,3 +285,28 @@ def test_default_jobs_ping_their_dead_man_urls():
     assert by_name["ingest_prices"].ping_url_env == "HC_PING_INGEST"
     assert by_name["tick"].ping_url_env == "HC_PING_TICK"
     assert by_name["health"].ping_url_env == "HC_PING_HEALTH"
+
+
+def test_idempotent_data_jobs_retry_three_times_by_default():
+    """REQ-OPS-SCHED-18 (Owner OPS4): only the idempotent data jobs retry."""
+    by_name = {s.name: s for s in build_job_specs(SchedulerConfig(), env={})}
+    retrying = {name for name, spec in by_name.items() if spec.retries}
+    assert retrying == {
+        "ingest_prices",
+        "ingest_metadata",
+        "calendars_refresh",
+        "universes_refresh",
+    }
+    assert {by_name[n].retries for n in retrying} == {3}
+    # Trading jobs never retry on their own: a late order is worse than none.
+    assert by_name["tick"].retries == 0 and by_name["live_submit"].retries == 0
+
+
+def test_retries_are_bounded_and_the_backoff_is_positive():
+    with pytest.raises(ValidationError):
+        JobConfig(name="x", action="ingest_prices", trigger=SessionTriggerConfig(), retries=11)
+    with pytest.raises(ValidationError):
+        SchedulerConfig(retry_backoff_seconds=[])
+    with pytest.raises(ValidationError):
+        SchedulerConfig(retry_backoff_seconds=[0])
+    assert SchedulerConfig().retry_backoff_seconds == [30.0, 120.0, 300.0]
