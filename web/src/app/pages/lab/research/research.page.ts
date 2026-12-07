@@ -456,8 +456,8 @@ export class ResearchPage {
 
   protected readonly columns: TableColumn<ResearchSessionView>[] = [
     { key: 'created_at', label: 'Started', sortable: false, mobile: 'title' },
-    { key: 'goal', label: 'Goal', sortable: false },
-    { key: 'status', label: 'Status', sortable: false },
+    { key: 'goal', label: 'Goal', sortable: false, wrap: true },
+    { key: 'status', label: 'Status', format: 'status', sortable: false, mobile: 'inline' },
     {
       key: 'trials',
       label: 'Settings tried',
@@ -472,7 +472,7 @@ export class ResearchPage {
       mobile: 'hide',
       value: (s) => `${minutesText(s.cpu_seconds_used)} of ${minutesText(s.max_cpu_seconds)}`,
     },
-    { key: 'model', label: 'Model', sortable: false, mobile: 'hide' },
+    { key: 'model', label: 'Model', sortable: false, priority: 3, group: 'Run' },
   ];
 
   protected readonly form = signal<ResearchForm>(defaultResearchForm());

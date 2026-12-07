@@ -122,7 +122,12 @@ export function lookThroughRows(
             message="The book holds no priced positions yet."
           />
         } @else {
-          <table class="table rows" [attr.aria-label]="listLabel()">
+          <table class="table rows">
+            <caption class="visually-hidden">
+              {{
+                listLabel()
+              }}, value and weight
+            </caption>
             <thead>
               <tr>
                 <th scope="col">{{ listLabel() }}</th>

@@ -6,7 +6,14 @@ import { ExecutionService } from '../../api/execution.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { book } from '../../../testing/portfolio-fixtures';
-import { RebalancePage, algoText, rowsToTargets, skipText, totalLine } from './rebalance.page';
+import {
+  RebalancePage,
+  algoText,
+  rowsToTargets,
+  skipText,
+  totalLine,
+  tradeText,
+} from './rebalance.page';
 
 describe('rebalance helpers', () => {
   it('reads the target rows as fractions (F71)', () => {
@@ -54,6 +61,12 @@ describe('rebalance helpers', () => {
   it('says why a line has no trade', () => {
     expect(skipText('below_one_share')).toBe('Less than one share');
     expect(skipText(null)).toBe('');
+  });
+
+  it('writes a trade as a capitalised side and a quantity', () => {
+    expect(tradeText({ side: 'buy', quantity: 5, skipped: null })).toBe('Buy 5');
+    expect(tradeText({ side: 'sell', quantity: 2.5, skipped: null })).toBe('Sell 2.5');
+    expect(tradeText({ side: null, quantity: 0, skipped: 'no_cash' })).toBe('Not enough cash');
   });
 
   it('describes the algo setting in plain words', () => {

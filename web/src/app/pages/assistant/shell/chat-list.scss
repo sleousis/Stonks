@@ -204,9 +204,14 @@
 .row.plain {
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap; // Restore and Delete forever now wrap under the title on a phone
   gap: var(--space-2);
   padding: 0 var(--space-3);
   border-bottom: 1px solid var(--rule);
+}
+.row.plain .title {
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 .extra {
   display: grid;

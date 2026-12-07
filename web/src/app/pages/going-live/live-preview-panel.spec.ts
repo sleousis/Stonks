@@ -131,7 +131,8 @@ describe('LivePreviewPanel', () => {
       '1 order would go out.',
     );
     expect(el.textContent).toContain('AAPL.US');
-    expect(el.textContent).toContain('price_band');
+    // the rule reads as a tag in words, never its raw key
+    expect(el.textContent).toContain('Price band');
     expect(el.querySelector('.dropped')?.textContent).toContain('over the daily cap');
     expect(el.querySelector('[data-testid="preview-not-sent"]')).not.toBeNull();
     expect(button(el).textContent?.trim()).toBe('Preview again');

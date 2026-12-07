@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /**
  * Page title row. Every page starts with one: the H1 (34px, 26 on phones),
  * the actions on the right on the H1's baseline, and under it one
@@ -20,7 +22,7 @@ import { RouterLink } from '@angular/router';
 @Component({
   selector: 'app-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   template: `
     <header class="page-header">
       <div class="text">
@@ -35,12 +37,12 @@ import { RouterLink } from '@angular/router';
             >
               <path d="M7.5 3 4.5 6l3 3" />
             </svg>
-            {{ backLabel() ?? 'Back' }}
+            {{ backLabel() ?? 'Back' | t }}
           </a>
         }
-        <h1 tabindex="-1">{{ title() }}</h1>
+        <h1 tabindex="-1">{{ title() | t }}</h1>
         @if (description()) {
-          <p class="standfirst description">{{ description() }}</p>
+          <p class="standfirst description">{{ description() | t }}</p>
         }
         <ng-content />
       </div>
