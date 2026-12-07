@@ -196,12 +196,21 @@ def test_market_routes(client):
         params={"ticker": "UP.US", "interval": "1d", "start": "2026-03-30", "end": "2026-04-01"},
     ).json()
     assert len(bars["bars"]) == 3
+    # The prices' currency, for tables that show money (null when unknown).
+    assert "currency" in bars
     assert (
         client.get("/api/market/bars", params={"ticker": "UP.US", "interval": "9q"}).status_code
         == 422
     )
     cov = client.get("/api/market/coverage").json()
     assert cov["total"] == 3
+    assert cov["items"][0]["last_bar"].endswith("Z")
+    sorted_cov = client.get(
+        "/api/market/coverage", params={"sort": "rows", "dir": "desc", "q": "up"}
+    ).json()
+    assert [r["ticker"] for r in sorted_cov["items"]] == ["UP.US"]
+    assert client.get("/api/market/coverage", params={"freshness": "old"}).status_code == 200
+    assert client.get("/api/market/coverage", params={"sort": "nope"}).status_code == 422
     kinds = client.get("/api/market/data-coverage").json()
     assert kinds == {"fundamentals": False, "calendars": False, "news": False, "options": False}
 

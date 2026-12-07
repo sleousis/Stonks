@@ -73,6 +73,8 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
 
     v.go("/portfolios")
     # F3: the real-money settings link on Portfolios lands on the one Going live page.
+    # It sits in the book's row detail, behind its Details button.
+    page.get_by_role("button", name=f"Details for {name}").click()
     page.get_by_role("link", name=f"Real-money settings of {name}").click()
     expect(page).to_have_url(re.compile(r"/going-live\?portfolio="))
     expect(page.get_by_role("heading", level=1)).to_have_text("Going live")

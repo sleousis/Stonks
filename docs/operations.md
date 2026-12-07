@@ -656,11 +656,12 @@ Limits, all under `[assistant]`:
 | `turn_deadline_seconds` | 300 | One whole turn. |
 | `tool_timeout_seconds` | 30 | One tool call. |
 | `max_steps` | 8 | Model calls per turn. |
-| `turns_per_minute`, `max_tokens_per_day` | 6, 1.5M | Per person. |
 | `queue_cap` | 10 | Messages waiting per chat. |
 | `deleted_retention_days`, `retention_days` | 7, 180 | Recently deleted, then old chats. The daily `assistant_purge` job removes them. |
 | `auto_titles` | true | The model names a chat after its first answer. |
-| `[assistant.attachments]` | 20 MB a file, 500 MB a person | Uploads pause below `min_free_disk_mb`. |
+| `[assistant.attachments]` | 50 MB a file | The only chat cap: no limit on turns, tokens or total bytes per person (the model is local). Uploads pause below `min_free_disk_mb`. |
+| `[assistant.attachments] max_pdf_pages`, `ocr` | 50, auto | PDFs are read as text up to this many pages. `auto` reads scanned pages with Tesseract when `tesseract` is on the PATH; without it a scan is refused with a plain reason. |
+| `[assistant.envelope] live_suggestions` | false | Chat drafts go to paper portfolios only until the first soak period ends. An admin ends it in Settings, Assistant, with a reason (audited). |
 
 A model host outside loopback or the LAN, or a model name ending in `-cloud`, refuses every turn until an admin accepts the host: `POST /api/assistant/admin/remote-model/accept`.
 

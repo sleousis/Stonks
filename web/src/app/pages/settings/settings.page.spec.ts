@@ -211,6 +211,41 @@ describe('SettingsPage', () => {
     expect(el.querySelector('#assistant-title')).toBeNull();
   });
 
+  it('heads the cost tables with their units, figures alone in the cells', async () => {
+    await setup();
+    await open('System');
+    const table = el.querySelector('.presets table')!;
+    const heads = [...table.querySelectorAll('thead th')].map((th) =>
+      th.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(heads).toEqual(['Asset class', 'Fee bps', 'Half spread bps', 'Flat fee US$']);
+    const crypto = [...table.querySelectorAll('tbody tr')].find((tr) =>
+      tr.textContent?.includes('Crypto'),
+    )!;
+    expect([...crypto.querySelectorAll('td')].map((td) => td.textContent?.trim())).toEqual([
+      '10',
+      '5',
+      '0.00',
+    ]);
+  });
+
+  it('shows one row when every asset class costs the same', async () => {
+    await setup();
+    await open('System');
+    const page = fixture.componentInstance as unknown as {
+      costRows(p: CostModelPreset): { scope: string }[];
+    };
+    const same: CostModelPreset = {
+      name: 'zero',
+      description: 'No costs.',
+      settings: {
+        default: { fee_bps: 0, half_spread_bps: 0, fee_flat: 0 },
+        asset_classes: { crypto: { fee_bps: 0, half_spread_bps: 0, fee_flat: 0 } },
+      },
+    };
+    expect(page.costRows(same).map((r) => r.scope)).toEqual(['Every asset class']);
+  });
+
   it('shows the broker, data sources and cost presets', async () => {
     await setup();
     await open('System');

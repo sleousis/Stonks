@@ -320,6 +320,13 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                       <button type="button" class="btn btn-compact" (click)="restore(c)">
                         Restore
                       </button>
+                      <button
+                        type="button"
+                        class="btn btn-compact btn-danger"
+                        (click)="store.purgeNow(c)"
+                      >
+                        {{ copyPurge }}
+                      </button>
                     </li>
                   }
                 </ul>
@@ -378,6 +385,7 @@ export class ChatList {
   protected readonly copyError = COPY['C-LIST-5'];
   protected readonly copySearchText = COPY['C-LIST-4-BUTTON'];
   protected readonly copyKept = COPY['C-LIST-7'];
+  protected readonly copyPurge = COPY['C-LIST-14'];
   protected readonly copyRunning = COPY['C-LIST-2-RUNNING'];
   protected readonly copyOrder = COPY['C-LIST-2-ORDER'];
   protected readonly copyDel1 = COPY['C-DEL-1'];

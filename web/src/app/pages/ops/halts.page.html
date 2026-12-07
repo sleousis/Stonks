@@ -156,6 +156,10 @@
           [columns]="pastColumns"
           [rowKey]="haltKey"
           [initialSort]="{ key: 'tripped_at', dir: 'desc' }"
+          [empty]="{
+            title: 'No past halts',
+            message: 'Halts that ended, by hand or on their own, are listed here.',
+          }"
         />
       }
     </section>
