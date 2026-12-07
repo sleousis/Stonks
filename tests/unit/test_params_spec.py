@@ -136,3 +136,10 @@ def test_numpy_scalars_are_accepted():
         validate_params({"n": np.bool_(True)}, space)
     with pytest.raises(ValueError, match="out of bounds"):
         validate_params({"n": np.int64(11)}, space)
+
+
+def test_group_and_unit_are_optional_display_fields():
+    spec = ParameterSpec("vol_mult", "float", 1.5, (1.0, 3.0))
+    assert spec.group is None and spec.unit is None
+    shown = ParameterSpec("vol_mult", "float", 1.5, (1.0, 3.0), group="Breakout", unit="times")
+    assert (shown.group, shown.unit) == ("Breakout", "times")

@@ -284,6 +284,15 @@ def test_a_sweep_lands_in_lab_history_and_lab_verify_reruns_it(browse, stack, vi
     expect(page.get_by_role("heading", name="Summary")).to_be_visible()
     expect(page.get_by_role("heading", name="Settings tried")).to_be_visible()
     expect(page.get_by_role("table", name="Every setting this run tried")).to_be_attached()
+    # A row opens to show all its settings, and Escape closes it again.
+    toggles = page.get_by_role("button", name=re.compile(r"^All settings for No\. \d+$"))
+    if toggles.count():
+        toggle = toggles.first
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        expect(page.get_by_role("heading", name=re.compile(r"^No\. \d+ settings$"))).to_be_visible()
+        toggle.press("Escape")
+        expect(toggle).to_have_attribute("aria-expanded", "false")
     v.check_page("lab-history-run")
 
     # A run that is not in the ledger says so and links back.
