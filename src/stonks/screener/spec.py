@@ -69,6 +69,13 @@ class ScreenSpec(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
     #: More metrics to show next to the ones filtered and sorted on.
     columns: list[str] = Field(default_factory=list, max_length=MAX_FILTERS)
+    #: Money metrics (price, dollar volume, market cap) are compared and
+    #: shown in this ISO 4217 currency, converted at the FX rate known on
+    #: the screen date (REQ-UNIV-SCR-9). Unset: the console and API fill in
+    #: the person's first portfolio currency (Owner UNIV3). The universe
+    #: rule's ``min_price`` and ``min_adv`` stay in each instrument's own
+    #: currency.
+    base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
     @field_validator("sort_by")
     @classmethod

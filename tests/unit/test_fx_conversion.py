@@ -147,7 +147,8 @@ def test_each_buy_converts_from_what_the_ones_before_left():
     left = (
         1_000.0 - 2 * plan_conversion(500.0, base="EUR", foreign="USD", rate=0.9, settings=FX).total
     )
-    most = max_foreign_for(left, rate=0.9, settings=FX) / 100.0
+    # each conversion's 1% buffer (5 USD) stays as dollars for the next buy
+    most = (2 * 5.0 + max_foreign_for(left, rate=0.9, settings=FX)) / 100.0
     assert kept[2].quantity == pytest.approx(most)
     assert fx_verdicts(verdicts)[-1].action == "clip"
 

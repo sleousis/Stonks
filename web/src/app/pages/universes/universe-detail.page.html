@@ -41,6 +41,22 @@
       >
         Delete
       </button>
+      @if (canShare()) {
+        <label actions class="share-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            [checked]="u.shared"
+            [disabled]="sharing()"
+            (change)="toggleShared($any($event.target).checked)"
+          />
+          Shared with everyone
+        </label>
+      } @else if (!u.mine && u.owner_id) {
+        <span actions class="muted">{{
+          u.shared ? 'Shared with you, read only' : 'Read only'
+        }}</span>
+      }
       <app-permission-note actions permission="lab.run" />
       <app-permission-note actions permission="strategy.promote" />
     </ng-container>
