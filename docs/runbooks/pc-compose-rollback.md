@@ -14,7 +14,7 @@ Going back loses everything the container wrote since the cutover (orders, fills
 1. Drain the container app, then stop it: `docker compose stop api` (it drains within the 12 minute grace).
 2. Check it is gone: `docker compose ps` shows no running `api`, and port 8001 is free.
 3. Delete `C:\Git\Stonks\data\control\retired-native`.
-4. Enable the `Stonks app` task and start it. It runs on the frozen folder.
+4. Enable the `Stonks app` task or the WinSW service, whichever ran the app before, and start it. It runs on the frozen folder.
 5. Check: ready probe, the console, Gatus green, Telegram answers once.
 6. Delete `control\hold` and resume the deployer with `runner = "task"`.
 

@@ -29,7 +29,7 @@ from stonks.auth import (
     SessionInfo,
     require,
 )
-from stonks.auth.errors import ConsentRequired, ReadsOpen
+from stonks.auth.errors import AuthError, ConsentRequired, ReadsOpen
 from stonks.auth.policy import POLICY
 from stonks.config import ApiConfig
 
@@ -253,6 +253,28 @@ def optional_principal(
 
 
 OptionalPrincipalDep = Annotated[Principal | None, Depends(optional_principal)]
+
+
+def signed_in_principal(request: Request) -> Principal | None:
+    """The caller when a credential checks out, else ``None``; never
+    refuses. For open routes that show a signed-in caller a little more
+    (the version on ``/api/health``, REQ-OPS-HLT-6). Reads the header
+    itself, so the route stays open in the OpenAPI spec."""
+    scheme, _, token = (request.headers.get("authorization") or "").partition(" ")
+    creds = (
+        HTTPAuthorizationCredentials(scheme=scheme, credentials=token.strip())
+        if scheme.lower() == "bearer" and token.strip()
+        else None
+    )
+    if creds is None and not request.cookies.get(SESSION_COOKIE):
+        return None
+    try:
+        return _resolve(request, creds)
+    except AuthError:
+        return None
+
+
+SignedInDep = Annotated[Principal | None, Depends(signed_in_principal)]
 
 
 def current_scope(principal: PrincipalDep) -> Scope:

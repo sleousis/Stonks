@@ -50,7 +50,7 @@ Times are for planning: pass 1 copies for 2 to 4 hours while the app serves; the
 3. **Pass 1, warm.** Write down the start time. Pack `bars/` into one tar on `E:` with Windows `tar.exe`, leaving out `backups/` (its hard links would become full copies). Unpack it into `/srv/stonks/data/bars`. Never copy millions of files one by one over `/mnt/c`.
 4. Take `stonks db info` from the native app (row and bar counts) and keep it.
 5. Drain the native app and wait for `drained`.
-6. Disable the `Stonks app` task (do not delete it). Create `C:\Git\Stonks\data\control\retired-native`.
+6. Disable whatever starts the native app, the `Stonks app` task or the WinSW service (do not delete it). Create `C:\Git\Stonks\data\control\retired-native`.
 7. Let the drained app exit. Wait until its process tree is gone and port 8001 is free.
 8. Confirm no `running` rows in `ingest_runs`, `jobs` and the ticks table.
 9. **Pass 2.** Tar the `bars/` files changed after (pass 1 start minus 1 hour) and unpack them over the ext4 copy.

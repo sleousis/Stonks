@@ -263,7 +263,7 @@ def test_tick_alerts_land_in_the_store(client, settings):
     # The default backends include "store": a tick through the API persists
     # its notifications.
     with SqliteState(settings.state.path) as state:
-        before = state.sql("SELECT COUNT(*) FROM alerts")[0][0]
+        before = state.sql("SELECT COUNT(*) FROM alerts WHERE user_id IS NULL")[0][0]
     from stonks.production.settings_builder import build_tick_runtime
 
     runtime = build_tick_runtime(settings, ["UP.US"])
@@ -276,10 +276,27 @@ def test_tick_alerts_land_in_the_store(client, settings):
         )
     )
     with SqliteState(settings.state.path) as state:
-        rows = state.sql("SELECT * FROM alerts ORDER BY id")
+        rows = state.sql("SELECT * FROM alerts WHERE user_id IS NULL ORDER BY id")
+        admin_rows = state.sql("SELECT * FROM alerts WHERE user_id = 'usr_owner'")
     assert len(rows) == before + 1
+    # The default "outbox" backend gives every admin their own copy too
+    # (REQ-OPS-HLT-11).
+    assert [r["title"] for r in admin_rows] == ["boom"]
     # The configured API token is scrubbed before the row is written.
-    assert "test-token-123" not in json.dumps([dict(r) for r in rows])
+    assert "test-token-123" not in json.dumps([dict(r) for r in rows + admin_rows])
+
+
+def test_an_ops_alert_is_listed_once_for_operators(client, settings):
+    """The store's global row and the admin's own outbox copy are one alert:
+    the operations list shows it once (REQ-OPS-HLT-11)."""
+    from stonks.notify import notifier_from_settings
+
+    notifier_from_settings(settings).notify(
+        Notification(level="error", title="scheduled job ingest failed", message="m")
+    )
+    page = client.get("/api/alerts", headers=AUTH).json()
+    titles = [a["title"] for a in page["items"]]
+    assert titles.count("scheduled job ingest failed") == 1
 
 
 def test_alerts_filter_by_category(client, settings):
