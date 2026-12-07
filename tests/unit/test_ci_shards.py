@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tools import ci_shards
 
@@ -64,6 +65,57 @@ def test_rejects_a_shard_outside_the_range(tmp_path, index, total):
     root = _tree(tmp_path, {"tests/test_a.py": 1})
     with pytest.raises(ValueError):
         ci_shards.shard(root / "tests", root, index, total)
+
+
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+#: (workflow file, sharded job, shard count variable, the job that reads it)
+SHARDED_JOBS = [
+    ("ci.yml", "test-shard", "CI_SHARDS"),
+    ("python-3-12.yml", "test-python-3-12", "CI_SHARDS"),
+    ("e2e.yml", "e2e-shard", "E2E_SHARDS"),
+]
+
+
+def _shard_count(workflow: str, job: str, var: str) -> tuple[int, list[int]]:
+    data = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))
+    spec = data["jobs"][job]
+    env = {**data.get("env", {}), **spec.get("env", {})}
+    return int(env[var]), list(spec["strategy"]["matrix"]["shard"])
+
+
+@pytest.mark.parametrize(("workflow", "job", "var"), SHARDED_JOBS)
+def test_each_workflow_matrix_matches_its_shard_count(workflow, job, var):
+    """A matrix shorter than the count would silently skip test modules."""
+    count, matrix = _shard_count(workflow, job, var)
+    assert matrix == list(range(1, count + 1))
+
+
+def test_python_3_12_uses_the_ci_split():
+    assert (
+        _shard_count("python-3-12.yml", "test-python-3-12", "CI_SHARDS")[0]
+        == (_shard_count("ci.yml", "test-shard", "CI_SHARDS")[0])
+    )
+
+
+@pytest.mark.parametrize(
+    ("folder", "workflow", "job", "var"),
+    [
+        ("tests", "ci.yml", "test-shard", "CI_SHARDS"),
+        ("tests/e2e", "e2e.yml", "e2e-shard", "E2E_SHARDS"),
+    ],
+)
+def test_the_committed_durations_balance_the_ci_shards(folder, workflow, job, var):
+    """The slowest shard sets the wall time; it stays within 10% of the mean."""
+    count, _ = _shard_count(workflow, job, var)
+    tests = ROOT / folder
+    durations = ci_shards.load_durations(ROOT)
+    cost = ci_shards.weights(ci_shards.find_test_files(tests, ROOT), ROOT, durations, tests=tests)
+    loads = [
+        sum(cost[f] for f in ci_shards.shard(tests, ROOT, k, count, durations))
+        for k in range(1, count + 1)
+    ]
+    assert max(loads) <= 1.1 * (sum(loads) / count)
 
 
 def test_the_repo_suite_splits_into_the_ci_shards():

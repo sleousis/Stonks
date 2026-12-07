@@ -183,10 +183,20 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/calendar-feed/{token}.ics` | Read Calendar Feed | none |  | `text/calendar` |
 | GET | `/api/calendars` | Get Calendar | sign-in |  | [CalendarView](#calendarview) |
 | GET | `/api/calendars/alert-kinds` | List Event Alert Kinds | sign-in |  | list[[EventAlertKindView](#eventalertkindview)] |
 | GET | `/api/calendars/earnings-warnings` | Get Earnings Warnings | sign-in |  | [EarningsWarningsView](#earningswarningsview) |
+| GET | `/api/calendars/feed` | Get Calendar Feed | sign-in |  | [CalendarFeedView](#calendarfeedview) |
+| POST | `/api/calendars/feed` | Create Calendar Feed | `notifications.manage` |  | [CalendarFeedCreated](#calendarfeedcreated) |
+| DELETE | `/api/calendars/feed` | Revoke Calendar Feed | `data.read` |  |  |
 | GET | `/api/calendars/news` | Get News | sign-in |  | [NewsView](#newsview) |
+| GET | `/api/calendars/push` | List Calendar Push | sign-in |  | list[[CalendarPushStatus](#calendarpushstatus)] |
+| DELETE | `/api/calendars/push` | Disconnect Calendar Push | `data.read` |  |  |
+| PUT | `/api/calendars/push/calendar` | Choose Calendar Push | `notifications.manage` | [ChoosePushCalendar](#choosepushcalendar) | [CalendarPushStatus](#calendarpushstatus) |
+| GET | `/api/calendars/push/calendars` | List Push Calendars | sign-in |  | list[[PushCalendarView](#pushcalendarview)] |
+| POST | `/api/calendars/push/run` | Run Calendar Push | `notifications.manage` |  | [Job](#job) |
+| POST | `/api/calendars/push/{provider}/connect` | Start Calendar Push | `notifications.manage` |  | [ConsentStarted](#consentstarted) |
 | POST | `/api/calendars/refresh` | Refresh Calendars | `operations.run` | [CalendarRefreshRequest](#calendarrefreshrequest) | [Job](#job) |
 | GET | `/api/calendars/refresh/{job_id}/result` | Get Refresh Result | sign-in |  | [CalendarRefreshView](#calendarrefreshview) |
 
@@ -203,7 +213,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
+| GET | `/api/charts/forecast-models` | List Fan Models | sign-in |  | list[[ForecastModelView](#forecastmodelview)] |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
+| GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | sign-in |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
 
@@ -414,6 +426,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/indices` | List Indices | sign-in |  | list[[IndexView](#indexview)] |
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
+| GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
 
 ## model-versions endpoints
 
@@ -741,6 +754,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/universes/{universe_id}/history` | Get History | sign-in |  | [Page_MembershipSpanView_](#page_membershipspanview_) |
 | GET | `/api/universes/{universe_id}/members` | Get Members | sign-in |  | [UniverseMembers](#universemembers) |
 | POST | `/api/universes/{universe_id}/refresh` | Refresh Universe | `lab.run` |  | [Job](#job) |
+| PUT | `/api/universes/{universe_id}/sharing` | Share Universe | `lab.run` | [UniverseSharing](#universesharing) | [UniverseView](#universeview) |
 
 ## watchlists endpoints
 
@@ -1466,6 +1480,37 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `trades` | integer | yes |  |
 | `wins` | integer | yes |  |
 
+### CalendarFeedCreated
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `path` | string | yes |  |
+| `url` | string \| null | no |  |
+
+### CalendarFeedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `active` | boolean | yes |  |
+| `created_at` | date-time \| null | no |  |
+| `last_read_at` | date-time \| null | no |  |
+
+### CalendarPushStatus
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `calendar_id` | string \| null | no |  |
+| `calendar_name` | string \| null | no |  |
+| `connected` | boolean | no |  |
+| `connected_at` | date-time \| null | no |  |
+| `label` | string | yes |  |
+| `last_error` | string \| null | no |  |
+| `last_push_at` | date-time \| null | no |  |
+| `provider` | string | yes |  |
+| `unavailable_reason` | string \| null | no |  |
+
 ### CalendarRefreshRequest
 
 | Field | Type | Required | Description |
@@ -1633,6 +1678,13 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `label` | string | yes |  |
 | `value` | string | yes |  |
 
+### ChoosePushCalendar
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calendar_id` | string | yes |  |
+| `calendar_name` | string \| null | no |  |
+
 ### CircuitBreakerSettings
 
 | Field | Type | Required | Description |
@@ -1774,6 +1826,12 @@ API-key connect. ``fields`` are the provider's ``credential_fields`` (plus ``pap
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `kinds` | list["terms" \| "privacy" \| "risk"] | yes |  |
+
+### ConsentStarted
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `url` | string | yes |  |
 
 ### ConsentView
 
@@ -2628,6 +2686,14 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `name` | string | yes |  |
 | `value` | number \| null | no |  |
 
+### FanStepView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `quantiles` | list[number] | yes |  |
+| `step` | integer | yes |  |
+| `time` | date | yes |  |
+
 ### FeedItemView
 
 | Field | Type | Required | Description |
@@ -2683,6 +2749,28 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `side` | string \| null | no |  |
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
+
+### ForecastFanView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cutoff` | date \| null | yes |  |
+| `description` | string | yes |  |
+| `horizon` | integer | yes |  |
+| `last_close` | number | yes |  |
+| `last_time` | date | yes |  |
+| `levels` | list[number] | yes |  |
+| `model` | string | yes |  |
+| `research_only` | true | no |  |
+| `steps` | list[[FanStepView](#fanstepview)] | yes |  |
+| `ticker` | string | yes |  |
+
+### ForecastModelView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `description` | string | yes |  |
+| `name` | string | yes |  |
 
 ### FundCoverage
 
@@ -3051,6 +3139,7 @@ An index constituent history as CSV (``date,ticker,action`` with ``add``, ``remo
 | `content` | string | yes |  |
 | `format` | "csv" \| "json" | no |  |
 | `index_id` | string | yes |  |
+| `reason` | string \| null | no |  |
 
 ### IndexHistoryView
 
@@ -3158,6 +3247,36 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `total_value_base` | number \| null | no | Cash (kept in the base currency) plus every priced holding converted to the base currency at the latest FX rate; null when a held currency has no rate. |
 | `uncovered` | list[string] | yes | Broker symbols no ticker maps to. |
 | `unpriced` | list[string] | yes | Holdings without a price, left out of the numbers. |
+
+### InstrumentOverview
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `filings` | list[[FilingEvent](#filingevent)] | no |  |
+| `news` | list[[NewsItem](#newsitem)] | no |  |
+| `next_dividend` | [DividendEvent](#dividendevent) \| null | no |  |
+| `next_earnings` | [EarningsEvent](#earningsevent) \| null | no |  |
+| `profile` | [InstrumentProfileView](#instrumentprofileview) | yes |  |
+| `screens` | list[[ScreenLink](#screenlink)] | no |  |
+| `universes` | list[[UniverseLink](#universelink)] | no |  |
+
+### InstrumentProfileView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | string \| null | no |  |
+| `country` | string \| null | no |  |
+| `currency` | string \| null | no |  |
+| `description` | string \| null | no |  |
+| `exchange` | string \| null | no |  |
+| `id` | string | yes |  |
+| `industry` | string \| null | no |  |
+| `ipo_date` | date \| null | no |  |
+| `is_delisted` | boolean \| null | no |  |
+| `name` | string \| null | no |  |
+| `sector` | string \| null | no |  |
+| `security_type` | string \| null | no |  |
+| `web_url` | string \| null | no |  |
 
 ### InstrumentView
 
@@ -6056,6 +6175,14 @@ The paper a published factor comes from (roadmap 23.13).
 |-------|------|----------|-------------|
 | `purged` | integer | yes |  |
 
+### PushCalendarView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `primary` | boolean | no |  |
+
 ### PushDeviceView
 
 A registered browser or installed app: no endpoint, no keys.
@@ -6776,13 +6903,23 @@ Turn an alert on for one of your saved screens, or change it.
 | `updated_at` | date-time | yes |  |
 | `weekday` | integer \| null | yes |  |
 
+### ScreenLink
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `since` | date | yes |  |
+
 ### ScreenResult
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `base_currency` | string \| null | no |  |
 | `cached` | boolean | no |  |
 | `candidates` | integer | yes |  |
+| `fx_missing` | list[string] | no |  |
 | `matched` | integer | yes |  |
 | `metrics` | list[string] | yes |  |
 | `rows` | list[[ScreenRow](#screenrow)] | yes |  |
@@ -6828,6 +6965,7 @@ How big a screen is before any metric is read, and how to run it.
 |-------|------|----------|-------------|
 | `adv_window_bars` | integer | no |  |
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | no |  |
+| `base_currency` | string \| null | no |  |
 | `columns` | list[string] | no |  |
 | `descending` | boolean | no |  |
 | `exchanges` | list[string] \| null | no |  |
@@ -8470,7 +8608,15 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `id` | string | yes |  |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |
 | `name` | string \| null | no |  |
+| `reason` | string \| null | no |  |
 | `spec` | object | no |  |
+
+### UniverseLink
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | string \| null | no |  |
 
 ### UniverseMembers
 
@@ -8493,6 +8639,14 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `universe_id` | string | yes |  |
 | `warnings` | list[string] | no |  |
 
+### UniverseSharing
+
+The one "shared with everyone" switch (Owner UNIV1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `shared` | boolean | yes |  |
+
 ### UniverseUpdate
 
 A universe's new definition. The members stay as they are until the next refresh.
@@ -8503,6 +8657,7 @@ A universe's new definition. The members stay as they are until the next refresh
 | `description` | string \| null | no |  |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |
 | `name` | string \| null | no |  |
+| `reason` | string \| null | no |  |
 | `spec` | object | no |  |
 
 ### UniverseView
@@ -8514,9 +8669,13 @@ A universe's new definition. The members stay as they are until the next refresh
 | `id` | string | yes |  |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |
 | `member_count` | integer \| null | no |  |
+| `mine` | boolean | no |  |
 | `name` | string \| null | no |  |
+| `owner_id` | string \| null | no |  |
 | `refreshed_at` | date-time \| null | no |  |
+| `shared` | boolean | no |  |
 | `spec` | object | yes |  |
+| `trading` | boolean | no |  |
 | `updated_at` | date-time \| null | no |  |
 
 ### UsRegulatoryFees
