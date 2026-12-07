@@ -269,6 +269,15 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Default (PSR) | Default: probability the Sharpe ratio is real |
 | A crashed job's error text | "The test stopped because of a problem on our side." The raw error stays under Details for admins. |
 
+## MCP words
+
+| Words people see | Meaning |
+|---|---|
+| Remote MCP | The MCP tools reached over the tailnet from a phone or laptop (`stonks mcp --remote`), never from the internet. |
+| Sign in with a personal API token | How a person connects a remote MCP client: they paste one of their own `stk_` tokens, so the tools act as them. |
+| Prompt (MCP) | A ready-made request for a common flow (Morning check, Why did it trade?, Compare strategies) that uses only read tools. |
+| Showing N of M rows | The note on a tool result cut at 50 rows or 64 KB, with the offset that fetches the rest. |
+
 ## Calendar, universe and ticker page words
 
 | Thing | Words people see |
