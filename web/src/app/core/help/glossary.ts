@@ -198,6 +198,7 @@ export const ASSISTANT_KEYS = [
   'queued',
   'answer_version',
   'research_only',
+  'soak_period',
   'context',
   'not_run',
 ] as const;
@@ -271,6 +272,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     term: 'Research only',
     short:
       'The assistant can read and research but cannot suggest orders, because of your role, a halt or a pause.',
+  },
+  soak_period: {
+    term: 'Soak period',
+    short:
+      'The first weeks of the assistant, when it suggests orders for paper portfolios only. An admin ends it with a reason.',
+    aliases: ['Chat drafts for live portfolios'],
   },
   context: {
     term: 'Context',

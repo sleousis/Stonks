@@ -9,6 +9,7 @@ import {
 
 import { errorMessage } from '../../core/http/api-error';
 import { BrandMark } from './brand-mark';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * Loading: skeleton rows in the final shape, with a slow shimmer that stops
@@ -19,10 +20,11 @@ import { BrandMark } from './brand-mark';
  */
 @Component({
   selector: 'app-loading-state',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="loading" role="status" [attr.aria-label]="label()">
-      <span class="visually-hidden">{{ label() }}</span>
+      <span class="visually-hidden">{{ label() | t }}</span>
       @for (row of rowList(); track $index) {
         <div class="row" aria-hidden="true">
           <span class="bar" [style.width.%]="row"></span>
@@ -109,7 +111,7 @@ export class LoadingState {
  */
 @Component({
   selector: 'app-empty-state',
-  imports: [BrandMark],
+  imports: [TranslatePipe, BrandMark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.compact]': 'compact()', '[class.good]': "tone() === 'good'" },
   template: `
@@ -131,9 +133,9 @@ export class LoadingState {
         }
       </div>
       <div class="body">
-        <p class="title">{{ title() }}</p>
+        <p class="title">{{ title() | t }}</p>
         @if (message()) {
-          <p class="message">{{ message() }}</p>
+          <p class="message">{{ message() | t }}</p>
         }
         <div class="action"><ng-content /></div>
       </div>
@@ -267,12 +269,13 @@ export class EmptyState {
  */
 @Component({
   selector: 'app-error-state',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="error" role="alert">
       <div class="body">
-        <p class="title">{{ title() }}</p>
-        <p class="message">{{ message() }}</p>
+        <p class="title">{{ title() | t }}</p>
+        <p class="message">{{ message() | t }}</p>
         <button type="button" class="btn" (click)="retry.emit()">Try again</button>
       </div>
     </div>
