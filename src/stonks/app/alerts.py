@@ -14,6 +14,7 @@ from stonks.app.pagination import Page
 from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 from stonks.notify import NotificationLevel
+from stonks.notify.bridge import OPS_KEY_PREFIX
 from stonks.notify.events import Category
 
 
@@ -41,12 +42,18 @@ class AlertService:
         offset: int,
     ) -> Page[AlertView]:
         require(principal, Permission.READ)
+        operator = principal.scope.is_service or allowed(principal, Permission.OPERATIONS_RUN)
         if principal.scope.is_service:
             clause, params = " WHERE 1 = 1", []
-        elif allowed(principal, Permission.OPERATIONS_RUN):
+        elif operator:
             clause, params = " WHERE (user_id = ? OR user_id IS NULL)", [principal.user_id]
         else:
             clause, params = " WHERE user_id = ?", [principal.user_id]
+        if operator and "store" in self._ctx.settings.notify.backends:
+            # The store wrote the global row; the admins' outbox copies of the
+            # same ops alert stay in their own feeds, not twice here.
+            clause += " AND NOT (user_id IS NOT NULL AND COALESCE(dedupe_key, '') LIKE ?)"
+            params.append(f"{OPS_KEY_PREFIX}%")
         if level:
             clause += " AND level = ?"
             params.append(level)

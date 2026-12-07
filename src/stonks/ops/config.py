@@ -26,3 +26,16 @@ class BackupConfig(BaseModel):
     # Where local backups go. None: a ``backups`` folder next to the lake.
     dir: Path | None = None
     retention: BackupRetention = Field(default_factory=BackupRetention)
+
+
+class CrashWatchConfig(BaseModel):
+    """``[crash_watch]``: alert the admins when ``stonks serve`` keeps
+    crashing (REQ-OPS-DEP-26). The Windows service restarts the app after
+    every crash without a limit, so a crash loop must still reach someone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    #: Crashes within ``window_minutes`` that send the alert.
+    threshold: int = Field(default=3, ge=1)
+    window_minutes: int = Field(default=60, gt=0)
