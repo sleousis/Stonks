@@ -1,0 +1,16 @@
+# Monthly restore test: restic check, restore the latest snapshot into a
+# scratch volume and check it with the app (deploy/backup/restore-test.sh).
+# Touches nothing live.
+[Unit]
+Description=Stonks monthly restore test
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DEPLOY_DIR@
+ExecStart=@DEPLOY_DIR@/backup/restore-test.sh
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle

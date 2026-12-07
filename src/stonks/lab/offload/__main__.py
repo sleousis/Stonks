@@ -8,6 +8,9 @@ Commands::
                                 lake snapshot and the results go through the
                                 API, with the token in STONKS_LAB_WORKER_TOKEN
     status                      queue and worker counts as JSON (exit 1 when unhealthy)
+    alive [--file F] [--max-age S]
+                                exit 0 while the worker's alive file is fresh, else 1
+                                (the Compose healthcheck; reads no settings)
     snapshot                    publish a lake snapshot now (only while no
                                 other process holds the lake, e.g. before `serve`)
 
@@ -49,9 +52,10 @@ def _cmd_worker(settings: Any, args: argparse.Namespace) -> int:
         Path(tmp).mkdir(parents=True, exist_ok=True)
     if args.api:
         return _run_remote(settings, args)
+    from stonks.lab.offload.alive import AliveFile
     from stonks.lab.offload.worker import build_worker
 
-    worker = build_worker(settings, worker_id=args.id)
+    worker = build_worker(settings, worker_id=args.id, alive=AliveFile.from_env())
     if args.once:
         worker.run_once()
         worker.queue.stop_worker(worker.worker_id)
@@ -155,6 +159,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --api: snapshots and scratch stores (default: <data dir>/lab_worker)",
     )
     sub.add_parser("status", help="queue and worker counts")
+    alive = sub.add_parser("alive", help="healthcheck: is the worker's alive file fresh?")
+    alive.add_argument("--file", type=Path, default=None, help="default: $STONKS_LAB_ALIVE_FILE")
+    alive.add_argument(
+        "--max-age",
+        type=float,
+        default=120.0,
+        help="seconds since the last touch before the worker counts as stuck",
+    )
     sub.add_parser("snapshot", help="publish a lake snapshot now")
     return parser
 
@@ -162,8 +174,20 @@ def build_parser() -> argparse.ArgumentParser:
 _COMMANDS = {"worker": _cmd_worker, "status": _cmd_status, "snapshot": _cmd_snapshot}
 
 
+def _cmd_alive(args: argparse.Namespace) -> int:
+    from stonks.lab.offload.alive import ALIVE_FILE_ENV, is_fresh
+
+    path = args.file or os.environ.get(ALIVE_FILE_ENV, "").strip()
+    if not path:
+        print(f"set {ALIVE_FILE_ENV} or pass --file", file=sys.stderr)
+        return EXIT_UNHEALTHY
+    return EXIT_OK if is_fresh(path, max_age_seconds=args.max_age) else EXIT_UNHEALTHY
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "alive":  # a cheap healthcheck: no settings, no state DB
+        return _cmd_alive(args)
     settings = _settings(args.config)
     return _COMMANDS[args.command](settings, args)
 

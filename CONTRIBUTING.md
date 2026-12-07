@@ -32,6 +32,7 @@ What a pull request runs:
 - The required `test`, `ui` and `e2e` checks always report, also on a docs-only change (they pass at once there).
 - The image build runs on a pull request only when `Dockerfile`, `.dockerignore`, `deploy/`, `pyproject.toml`, `uv.lock`, `web/package-lock.json` or `ci.yml` change; the deploy lint only when `deploy/`, `infra/` or `ci.yml` change. Main runs both on every push.
 - Python 3.12 (`.github/workflows/python-3-12.yml`) and CodeQL run on push to main, nightly and by hand, not on pull requests.
+- The Python tests run only for the modules the change can reach (see [Which tests a pull request runs](#which-tests-a-pull-request-runs)). Main runs the whole suite on every push and every night.
 
 ## Test shards
 
@@ -48,9 +49,29 @@ uv run python -m tools.ci_durations refresh             # needs gh signed in
 uv run python -m tools.ci_durations refresh --run ID    # or name the runs
 ```
 
-The required `test` check waits for lint and every shard. It fails if any of them fails, then combines the shards' coverage and runs the coverage gates (overall `fail_under` and `tools/coverage_gate.py`). A pull request that only changes docs (`docs/` or Markdown files, but not the generated `docs/api` and `docs/site`, and not Markdown under `src/` or `tests/`) skips lint and the shards, and `test` passes at once. A push to main always runs everything.
+The required `test` check waits for lint and every shard. It fails if any of them fails. After a run of the whole suite it combines the shards' coverage and runs the coverage gates (overall `fail_under` and `tools/coverage_gate.py`). A pull request that only changes docs (`docs/` or Markdown files, but not the generated `docs/api` and `docs/site`, and not Markdown under `src/` or `tests/`) skips lint and the shards, and `test` passes at once. A push to main, the nightly run and a run by hand always run everything.
 
-The Python 3.12 workflow runs the whole suite in the same shards, without coverage. A new test file needs no CI change. To change the shard count, edit `CI_SHARDS` and the `shard` lists in `.github/workflows/ci.yml` and `.github/workflows/python-3-12.yml` together; `tests/unit/test_ci_shards.py` checks they agree and that the shards stay balanced.
+The Python 3.12 workflow runs the whole suite in the same shards, without coverage. A new test file needs no CI change. To change the shard count, edit `CI_SHARDS` in `.github/workflows/ci.yml` (the `changes` job builds the matrix from it), and `CI_SHARDS` and the `shard` list in `.github/workflows/python-3-12.yml`; `tests/unit/test_ci_shards.py` checks they agree and that the shards stay balanced.
+
+## Which tests a pull request runs
+
+A pull request runs only the Python test modules its changes can reach. `tools/affected_tests.py` picks them in the `changes` job:
+
+1. It reads every Python file under `src/stonks`, `tests` and `tools` (with `ast`, cached by content in `.pytest_cache`) and builds the import graph: top-level imports, imports inside functions, the parent packages an import runs, `"module:attr"` strings and other module names loaded by name, the plugin modules a registry finds with `pkgutil.iter_modules`, and the `conftest.py` files above each test. Imports under `if TYPE_CHECKING:` never run, so they do not count.
+2. A changed Python file selects every test module that imports it, directly or through other modules. A renamed or deleted module selects the files that still import the old name.
+3. A changed file that is not Python selects the modules that name it (its path, its file name, or a folder above it such as `web/src/app`) and the modules of the package it sits in.
+
+The whole suite runs instead when a change touches a conftest file, `pyproject.toml`, `uv.lock`, `tools/ci_*` or `tools/affected_tests.py`, a workflow, `config/default.toml`, a migration, the shared fixtures in `tests/fixtures` or `tests/fakes`, or a helper directly in `tests/`. It also runs when the selection would cost more than half the suite's measured time, and whenever the selector cannot decide. Changes only to docs, or only to the browser journeys in `tests/e2e` (the E2E workflow runs those), run no Python tests.
+
+The selection runs on as few shards as keep each one no slower than in a full run, so a small change takes one shard. It runs without coverage, and the coverage gates are skipped: they need the whole suite, which runs again on main after the merge and every night. A change that lowers coverage below a floor therefore shows on main, not on the pull request. Lint, the type check and the console checks always run on code changes.
+
+To see what your branch would run:
+
+```bash
+uv run python -m tools.affected_tests --base origin/main
+```
+
+The selection is as good as the import graph. A test that reaches code another way (a file read by a path the graph does not see, a subprocess) can be missed; main and the nightly run still run it. If that happens, make the dependency visible (import the module, or name the file path in the test) or add the path to `RUN_ALL` in `tools/affected_tests.py`.
 
 ## Commit messages
 

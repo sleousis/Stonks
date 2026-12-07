@@ -1,0 +1,12 @@
+# Nightly at 02:30 UTC, after the 22:30 to 23:00 daily loop. Persistent: a
+# run missed while the VM was down runs once at the next start.
+[Unit]
+Description=Stonks nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

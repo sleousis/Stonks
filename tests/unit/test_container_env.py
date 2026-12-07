@@ -35,7 +35,7 @@ def test_duck_limits_from_env() -> None:
     limits = DuckLimits.from_env(
         {
             "STONKS_DUCKDB_MEMORY_LIMIT": "6GB",
-            "STONKS_DUCKDB_TEMP_DIR": "/data/tmp/duckdb",
+            "STONKS_DUCKDB_TEMP_DIRECTORY": "/data/tmp/duckdb",
             "STONKS_DUCKDB_THREADS": "8",
         }
     )
@@ -62,7 +62,7 @@ def test_bad_threads_is_refused(bad: str) -> None:
 def test_lake_applies_the_env_limits(tmp_path, monkeypatch) -> None:
     spill = tmp_path / "spill's"  # a quote in the path stays quoted
     monkeypatch.setenv("STONKS_DUCKDB_MEMORY_LIMIT", "512MB")
-    monkeypatch.setenv("STONKS_DUCKDB_TEMP_DIR", str(spill))
+    monkeypatch.setenv("STONKS_DUCKDB_TEMP_DIRECTORY", str(spill))
     monkeypatch.setenv("STONKS_DUCKDB_THREADS", "2")
     with DuckDBLake(tmp_path / "lake.duckdb") as lake:
         con = lake.con
@@ -75,7 +75,11 @@ def test_lake_applies_the_env_limits(tmp_path, monkeypatch) -> None:
 
 
 def test_lake_without_env_keeps_duckdb_defaults(tmp_path, monkeypatch) -> None:
-    for name in ("STONKS_DUCKDB_MEMORY_LIMIT", "STONKS_DUCKDB_TEMP_DIR", "STONKS_DUCKDB_THREADS"):
+    for name in (
+        "STONKS_DUCKDB_MEMORY_LIMIT",
+        "STONKS_DUCKDB_TEMP_DIRECTORY",
+        "STONKS_DUCKDB_THREADS",
+    ):
         monkeypatch.delenv(name, raising=False)
     with DuckDBLake(tmp_path / "lake.duckdb") as lake:
         temp = lake.con.execute("SELECT current_setting('temp_directory')").fetchone()[0]

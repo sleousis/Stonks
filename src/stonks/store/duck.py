@@ -26,7 +26,7 @@ import pandas as pd
 #: Environment variables that cap a lake's DuckDB (containers set them, so
 #: DuckDB stays inside the container's memory limit and spills to disk).
 MEMORY_LIMIT_ENV = "STONKS_DUCKDB_MEMORY_LIMIT"
-TEMP_DIR_ENV = "STONKS_DUCKDB_TEMP_DIR"
+TEMP_DIR_ENV = "STONKS_DUCKDB_TEMP_DIRECTORY"
 THREADS_ENV = "STONKS_DUCKDB_THREADS"
 
 _SIZE = re.compile(r"^\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KIB|MIB|GIB|TIB)$", re.IGNORECASE)

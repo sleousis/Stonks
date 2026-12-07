@@ -35,7 +35,7 @@ The lake's DuckDB takes its memory cap, spill folder and threads from the enviro
 | Variable | Example | Meaning |
 |---|---|---|
 | `STONKS_DUCKDB_MEMORY_LIMIT` | `6GB` | DuckDB's `memory_limit`. Units B, KB, MB, GB, TB, KiB, MiB, GiB, TiB. |
-| `STONKS_DUCKDB_TEMP_DIR` | `/data/tmp/duckdb` | Where DuckDB spills when a query needs more than the cap. |
+| `STONKS_DUCKDB_TEMP_DIRECTORY` | `/data/tmp/duckdb` | Where DuckDB spills when a query needs more than the cap. |
 | `STONKS_DUCKDB_THREADS` | `8` | DuckDB's `threads`, 1 or more. |
 
 A malformed value stops the lake from opening, with a message that names the variable. Set the memory cap below the container's `mem_limit`, so DuckDB spills before the kernel kills the container.
