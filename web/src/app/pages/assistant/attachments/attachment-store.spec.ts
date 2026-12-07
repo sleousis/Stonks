@@ -111,7 +111,7 @@ describe('AttachmentStore', () => {
   });
 
   it('CHAT-ATT-9: a refused file shows its reason on the chip and the rest still sends', async () => {
-    store.addFiles('c1', [png('big.png', 30 * 1024 * 1024), txt()]);
+    store.addFiles('c1', [png('big.png', 60 * 1024 * 1024), txt()]);
     await settle();
     const [big, ok] = store.chips('c1')();
     expect(big).toMatchObject({ state: 'refused', reasonCode: 'too_large' });

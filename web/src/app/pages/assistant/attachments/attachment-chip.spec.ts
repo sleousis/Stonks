@@ -42,9 +42,9 @@ describe('AttachmentChipView', () => {
 
   it('CHAT-ATT-9: a refused chip shows its reason', () => {
     const { el } = render(
-      chip({ state: 'refused', reasonCode: 'too_large', sizeBytes: 31 * 1024 * 1024 }),
+      chip({ state: 'refused', reasonCode: 'too_large', sizeBytes: 61 * 1024 * 1024 }),
     );
-    expect(el.textContent).toContain('Too large: 31.0 MB. The limit is 20 MB.');
+    expect(el.textContent).toContain('Too large: 61.0 MB. The limit is 50 MB.');
     expect(el.querySelector('[data-state="refused"]')).not.toBeNull();
   });
 

@@ -25,8 +25,8 @@ describe('checkFile', () => {
   const file = (name: string, size: number, type = '') =>
     ({ name, size, type }) as Pick<File, 'name' | 'size' | 'type'>;
 
-  it('CHAT-ATT-9: a file over 20 MB is refused with its size on the chip', () => {
-    expect(checkFile(file('a.png', 21 * 1024 * 1024), 'image', 0, DEFAULT_LIMITS)).toEqual({
+  it('CHAT-ATT-9: a file over 50 MB is refused with its size on the chip', () => {
+    expect(checkFile(file('a.png', 51 * 1024 * 1024), 'image', 0, DEFAULT_LIMITS)).toEqual({
       code: 'too_large',
     });
   });
