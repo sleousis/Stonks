@@ -8,15 +8,26 @@ from __future__ import annotations
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope
-from stonks.app.order_drafts import SOAK_REFUSAL, OrderDraftCreate
+from stonks.app.manual_orders import ManualOrdersService
+from stonks.app.order_drafts import SOAK_REFUSAL, OrderDraftCreate, OrderDraftService
 from stonks.auth.errors import PermissionDenied
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat
-from tests.integration.app.multiuser.test_order_drafts_api import _assistant, _body, _book
+from tests.integration.app.multiuser.test_order_drafts_api import NOW, _assistant, _body, _book
 from tests.integration.app.stepup import allow_step_up
 from tests.unit.assistant.pdf_support import text_pdf
 
 API = "/api/assistant"
+
+
+@pytest.fixture
+def drafts(app):
+    """Order drafts priced at the fixed time the seeded prices cover."""
+    services = app.state.services
+    manual = ManualOrdersService(services.context, clock=lambda: NOW)
+    services.manual_orders = manual
+    services.order_drafts = OrderDraftService(services.context, manual, clock=lambda: NOW)
+    return services.order_drafts
 
 
 def _named_book(settings, user_id: str, name: str) -> str:
@@ -41,7 +52,7 @@ def _stage(settings, pid: str, stage: str) -> None:
 # ---- CHAT-SAFE-32 -------------------------------------------------------------------------
 
 
-def test_chat_drafts_paper_only_until_the_soak_period_ends(app, people, settings):
+def test_chat_drafts_paper_only_until_the_soak_period_ends(app, people, settings, drafts):
     alice = people["alice"]
     services = app.state.services
     env = services.context.settings.assistant.envelope
@@ -53,14 +64,14 @@ def test_chat_drafts_paper_only_until_the_soak_period_ends(app, people, settings
     _stage(settings, live, "live_small")
     assert env.live_suggestions is False  # the soak period has not ended
 
-    made = services.order_drafts.create(principal, OrderDraftCreate(**_body(paper)))
+    made = drafts.create(principal, OrderDraftCreate(**_body(paper)))
     assert made.status == "pending"
     with pytest.raises(PermissionDenied) as refused:
-        services.order_drafts.create(principal, OrderDraftCreate(**_body(live, retry_key="r2")))
+        drafts.create(principal, OrderDraftCreate(**_body(live, retry_key="r2")))
     assert "soak period" in str(refused.value) and SOAK_REFUSAL in str(refused.value)
 
     env.live_suggestions = True  # an admin ended the soak period
-    ok = services.order_drafts.create(principal, OrderDraftCreate(**_body(live, retry_key="r3")))
+    ok = drafts.create(principal, OrderDraftCreate(**_body(live, retry_key="r3")))
     assert ok.portfolio_id == live
 
 
