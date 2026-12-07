@@ -51,6 +51,7 @@ works from any client.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -77,7 +78,7 @@ from stonks.execution.brokers.base import (
     StageRefusedError,
     UnsupportedTickerError,
 )
-from stonks.execution.brokers.ibkr import option_broker
+from stonks.execution.brokers.ibkr import fx_broker, option_broker
 from stonks.execution.brokers.ibkr import options as option_orders
 from stonks.execution.brokers.ibkr.client import (
     IbAccountValue,
@@ -103,6 +104,7 @@ from stonks.execution.brokers.ibkr.errors import (
 from stonks.execution.brokers.ibkr.orders import broker_ref, to_ib_order
 from stonks.execution.brokers.ibkr.settings import GatewayMode, IbkrOrderSettings
 from stonks.execution.brokers.ibkr.status import ibkr_state
+from stonks.execution.fx_conversion import FxFunding
 from stonks.execution.order_state import TERMINAL, ledger_status
 from stonks.ingest.option_schemas import OptionQuoteRow
 from stonks.logging import get_logger
@@ -173,8 +175,17 @@ class IbkrBroker:
         options_gate: OptionsGate | None = None,
         option_event_reader: Callable[[], Sequence[IbOptionEvent]] | None = None,
         on_auction_fallback: Callable[[Order, str], object] | None = None,
+        fx_funding: FxFunding | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.client = client
+        #: Converts the money for a buy in another currency than the base
+        #: just before it goes out (``fx_policy = convert``,
+        #: REQ-EXEC-SAFE-16, ``fx_broker.py``). ``None``: no conversion.
+        self.fx_funding = fx_funding
+        #: Foreign cash left for this session's buys, per currency.
+        self.fx_cash: dict[str, float] = {}
+        self.sleep = sleep
         #: Told when a paper gateway refused an opening-auction order and
         #: it went out as a day order instead (REQ-EXEC-BRK-19).
         self._on_auction_fallback = on_auction_fallback
@@ -363,6 +374,8 @@ class IbkrBroker:
         for p in self._guard("positions", lambda: self.client.positions(account)):
             if abs(p.position) < 1e-12 or (p.account and p.account != account):
                 continue
+            if p.contract.sec_type == fx_broker.CASH:
+                continue  # currency, not a holding (conversions, REQ-EXEC-SAFE-16)
             ticker = self._ticker_of(p.contract)
             positions[ticker] = positions.get(ticker, 0.0) + p.position
         cash = self.fetch_account().cash
@@ -393,6 +406,8 @@ class IbkrBroker:
         if order.side == "sell" and order.position_effect == "open":
             self._check_short(order)
         resolved = self.resolver.resolve(order.ticker)
+        if order.side == "buy" and self.fx_funding is not None:
+            fx_broker.fund_buy(self, order, resolved.contract.currency, account)
         request = to_ib_order(
             order,
             resolved.spec(),
@@ -641,6 +656,8 @@ class IbkrBroker:
         for t in self._open_trades():
             if t.account and t.account != account:
                 continue
+            if t.contract.sec_type == fx_broker.CASH:
+                continue  # a currency conversion, not a ledger order
             state = self._state_of(t, t.filled)
             if state in TERMINAL:
                 continue
@@ -747,6 +764,10 @@ class IbkrBroker:
     def remember_ref(self, ref: str, client_id: str) -> None:
         """``ref`` was sent for ``client_id`` (a combo's orderRef, say)."""
         self._refs[ref] = client_id
+
+    def note_cancel(self, ref: str) -> None:
+        """This broker asked IBKR to cancel ``ref``."""
+        self._cancels_sent.add(ref)
 
     # ---- ExecutionSource ------------------------------------------------------------
 
@@ -908,6 +929,8 @@ class IbkrBroker:
                 continue  # placed by hand: not ours (ownership by attribution)
             if e.account and e.account != account:
                 continue
+            if e.contract.sec_type == fx_broker.CASH:
+                continue  # a currency conversion, not a fill of a ledger order
             out.append(self._to_execution(e))
         return out
 

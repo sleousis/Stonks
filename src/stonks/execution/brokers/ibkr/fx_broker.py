@@ -1,0 +1,231 @@
+"""Currency conversion right before a buy at IBKR (REQ-EXEC-SAFE-16).
+
+The first live account is IBKR Ireland in EUR and buys US stocks. With the
+portfolio's ``fx_policy = "convert"`` the factory gives the broker an
+:class:`~stonks.execution.fx_conversion.FxFunding`, and each buy in another
+currency than the base goes through :func:`fund_buy` first:
+
+1. The buy's value at its limit (or decision price) is what it needs. The
+   currency held (read once per session from IBKR's ``CashBalance``, then
+   kept here as buys spend it and conversions add to it) goes first.
+2. The rest, plus the buffer, is bought on IDEALPRO with a market order on
+   the pair as the market quotes it (``EUR.USD``: sell EUR to get USD),
+   sized at the pair's quote (the lake's rate when IBKR has none) and
+   rounded up to a whole unit. Its ``orderRef`` is the buy's client id
+   plus ``/fx``, so a buy sent again never converts twice.
+3. The broker waits for the fill (``fill_wait_seconds``). A conversion
+   that is refused or does not fill is cancelled and the buy is refused
+   (``OrderRejectedError``): a buy is never sent without its money.
+
+Each conversion is recorded (the audit log, never pruned). Conversions
+stay out of the stock ledger: the broker leaves ``CASH`` contracts out of
+positions, open orders and executions. IBKR's own statements hold them.
+
+Only IBKR's official TWS API is used (``placeOrder`` on a ``CASH``
+contract at ``IDEALPRO``).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from stonks.core.types import Order
+from stonks.execution.brokers.base import OrderRejectedError
+from stonks.execution.brokers.ibkr.client import (
+    IbAction,
+    IbApiError,
+    IbContractQuery,
+    IbOrderRequest,
+)
+from stonks.execution.fx_conversion import FxFunding, pair_for, plan_conversion
+from stonks.logging import get_logger
+
+if TYPE_CHECKING:
+    from stonks.execution.brokers.ibkr.broker import IbkrBroker
+    from stonks.execution.brokers.ibkr.client import IbContract, IbTrade
+
+_log = get_logger("stonks.execution.brokers.ibkr.fx")
+
+#: Appended to a buy's client id for the ``orderRef`` of its conversion.
+FX_SUFFIX = "/fx"
+#: IBKR's interbank FX venue.
+FX_EXCHANGE = "IDEALPRO"
+#: The security type of a currency pair.
+CASH = "CASH"
+#: Seconds between looks at a conversion that has not filled yet.
+POLL_SECONDS = 0.5
+_FAILED = frozenset({"Cancelled", "ApiCancelled", "Inactive"})
+
+
+def fund_buy(broker: IbkrBroker, order: Order, currency: str, account: str) -> None:
+    """Make sure ``currency`` is there for ``order`` (a buy), converting
+    from the base currency when it is not. Raises ``OrderRejectedError``
+    when the money cannot be made ready: the buy must not go out."""
+    funding = broker.fx_funding
+    if funding is None or order.side != "buy":
+        return
+    base = funding.base_currency.upper()
+    foreign = currency.upper()
+    if foreign == base:
+        return
+    price = order.limit_price or order.decision_price
+    if price is None:
+        raise OrderRejectedError(
+            f"the buy of {order.ticker} has no price to size the {base} to {foreign} conversion"
+        )
+    need = order.quantity * price
+    held = broker.fx_cash.get(foreign)
+    if held is None:
+        held = max(broker.fetch_account().cash_by_currency.get(foreign, 0.0), 0.0)
+    if held < need:
+        ref = broker.broker_ref(order.client_id + FX_SUFFIX)
+        earlier = broker.find_trade(ref)
+        if earlier is not None:
+            if earlier.status != "Filled":
+                raise OrderRejectedError(
+                    f"the {base} to {foreign} conversion for {order.ticker} did not fill earlier"
+                )
+            _log.info("ibkr.fx.already_converted", client_id=order.client_id)
+            held = need
+        else:
+            held += _convert(broker, funding, order, ref, base, foreign, need - held, account)
+    broker.fx_cash[foreign] = held - need
+
+
+def _convert(
+    broker: IbkrBroker,
+    funding: FxFunding,
+    order: Order,
+    ref: str,
+    base: str,
+    foreign: str,
+    shortfall: float,
+    account: str,
+) -> float:
+    """Convert ``shortfall`` (plus the buffer) into ``foreign``. Returns the
+    amount converted."""
+    first, second = pair_for(base, foreign)
+    contract = _pair_contract(broker, first, second)
+    quote = _pair_price(broker, funding, contract, first, second)
+    if quote is None:
+        raise OrderRejectedError(
+            f"no {first}.{second} rate to size the conversion for {order.ticker}"
+        )
+    rate = quote if first == foreign else 1.0 / quote  # base per unit of foreign
+    plan = plan_conversion(
+        shortfall, base=base, foreign=foreign, rate=rate, settings=funding.settings
+    )
+    action: IbAction = "BUY" if first == foreign else "SELL"
+    quantity = math.ceil(plan.foreign_amount if first == foreign else plan.base_amount)
+    request = IbOrderRequest(
+        action=action,
+        total_quantity=quantity,
+        order_type="MKT",
+        tif="DAY",
+        order_ref=ref,
+        account=account,
+    )
+    broker.remember_ref(ref, order.client_id + FX_SUFFIX)
+    facts = {
+        "client_id": order.client_id,
+        "ticker": order.ticker,
+        "pair": f"{first}.{second}",
+        "action": action,
+        "quantity": quantity,
+        "sell_currency": base,
+        "buy_currency": foreign,
+        "foreign_amount": plan.foreign_amount,
+        "base_amount": plan.base_amount,
+        "rate": rate,
+        "estimated_cost": plan.cost,
+        "broker_ref": ref,
+    }
+    try:
+        broker.client.place_order(contract, request)
+    except (IbApiError, ConnectionError, TimeoutError) as exc:
+        _record(funding, facts, "refused", str(exc))
+        raise OrderRejectedError(
+            f"the {base} to {foreign} conversion for {order.ticker} was not placed: {exc}"
+        ) from exc
+    trade = _await_fill(broker, ref, funding.settings.fill_wait_seconds)
+    if trade is None or trade.status != "Filled":
+        _cancel(broker, ref, trade)
+        _record(funding, facts, "unfilled", trade.status if trade is not None else "not found")
+        raise OrderRejectedError(
+            f"the {base} to {foreign} conversion for {order.ticker} did not fill; "
+            "the buy is not sent"
+        )
+    _record(funding, facts, "filled", None)
+    _log.info(
+        "ibkr.fx.converted",
+        client_id=order.client_id,
+        pair=facts["pair"],
+        action=action,
+        quantity=quantity,
+    )
+    return plan.foreign_amount
+
+
+def _pair_contract(broker: IbkrBroker, first: str, second: str) -> IbContract:
+    query = IbContractQuery(symbol=first, currency=second, sec_type=CASH, exchange=FX_EXCHANGE)
+    try:
+        found = broker.guarded("FX pair", lambda: broker.client.contract_details(query))
+    except Exception as exc:
+        raise OrderRejectedError(f"IBKR has no {first}.{second} pair: {exc}") from exc
+    pairs = [d.contract for d in found if d.contract.sec_type == CASH]
+    if not pairs:
+        raise OrderRejectedError(f"IBKR has no {first}.{second} pair")
+    return pairs[0]
+
+
+def _pair_price(
+    broker: IbkrBroker, funding: FxFunding, contract: IbContract, first: str, second: str
+) -> float | None:
+    """Units of ``second`` per ``first``: IBKR's mid (or last), else the
+    fallback rate."""
+    try:
+        snaps = broker.guarded("FX quote", lambda: broker.client.snapshots([contract]))
+    except Exception as exc:
+        _log.warning("ibkr.fx.quote_unavailable", pair=f"{first}.{second}", error=str(exc))
+        snaps = []
+    for s in snaps:
+        if s.bid and s.ask and 0 < s.bid <= s.ask and s.ask < 1e300:
+            return (s.bid + s.ask) / 2.0
+        if s.last and 0 < s.last < 1e300:
+            return s.last
+    if funding.fallback_rate is not None:
+        rate = funding.fallback_rate(first, second)
+        if rate is not None and math.isfinite(rate) and rate > 0:
+            return rate
+    return None
+
+
+def _await_fill(broker: IbkrBroker, ref: str, wait_seconds: float) -> IbTrade | None:
+    looks = max(int(math.ceil(wait_seconds / POLL_SECONDS)), 0)
+    trade = broker.find_trade(ref)
+    for _ in range(looks):
+        if trade is not None and (trade.status == "Filled" or trade.status in _FAILED):
+            break
+        broker.sleep(POLL_SECONDS)
+        trade = broker.find_trade(ref)
+    return trade
+
+
+def _cancel(broker: IbkrBroker, ref: str, trade: IbTrade | None) -> None:
+    if trade is None or trade.status in _FAILED or trade.status == "Filled":
+        return
+    try:
+        broker.client.cancel_order(trade.order_id)
+        broker.note_cancel(ref)
+    except Exception as exc:  # the buy is refused either way
+        _log.warning("ibkr.fx.cancel_failed", broker_ref=ref, error=str(exc))
+
+
+def _record(funding: FxFunding, facts: dict[str, Any], status: str, detail: str | None) -> None:
+    if funding.record is None:
+        return
+    try:
+        funding.record({**facts, "status": status, "detail": detail})
+    except Exception as exc:  # the record never changes what happens to the order
+        _log.warning("ibkr.fx.unrecorded", client_id=facts["client_id"], error=str(exc))

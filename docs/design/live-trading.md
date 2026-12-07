@@ -504,7 +504,7 @@ flowchart LR
 | `buying_power` | Margin accounts: buys fit `AvailableFunds`, net of the other buys of the run. |
 | `margin_allowed` | Margin accounts: nothing new opens while margin accounts are off, or while IBKR does not report a margin account (19.13). |
 | `margin_what_if` | Margin accounts, last: IBKR's what-if margin of each new order, with the run's other orders, stays within `1 - margin_buffer` of equity (19.13). |
-| `fx_funding` | A buy in a currency the account does not hold enough of is clipped to what it holds. `convert` (a separate FX order before the buy) is not built yet, so both policies only spend what is held. A cash account never borrows a currency. |
+| `fx_funding` | A buy in a currency the account does not hold enough of. `refuse`: clipped to what it holds. `convert` (REQ-EXEC-SAFE-16): the currency held goes first and the rest is converted from the base currency just before the buy. The order carries a note with the amount, the rate and the estimated cost, and is clipped to what the base cash can convert. The IBKR adapter places the conversion on IDEALPRO and sends the buy only once it filled (`execution/brokers/ibkr/fx_broker.py`, `deploy/ibkr/README.md`). A cash account never borrows a currency. |
 
 ### US rules
 
@@ -696,7 +696,7 @@ Waves:
 3. Answered: approve mode is optional, not a stage.
 4. Answered: no ramp steps. The owner sets the allocation by hand.
 5. Answered: yes, the account is shared. Stonks only trades its own positions.
-6. For an EU or UK account with a EUR or GBP base: hold a USD balance, or convert per trade (`fx_policy`)?
+6. For an EU or UK account with a EUR or GBP base: hold a USD balance, or convert per trade (`fx_policy`)? Decided 2026-12-06 (EXEC7): convert per trade, built.
 7. Opening auction for every order (proposed, matches the backtest) or a day order at the open with a collar?
 8. Will other traders bring their own IBKR logins? Each login needs its own gateway container and its own weekly approval.
 9. Do you want a read-only stage (gateway with `READ_ONLY_API=yes`, sync only) before broker paper?
