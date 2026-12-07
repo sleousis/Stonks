@@ -1209,6 +1209,15 @@ console = { limited = "operator and off-server scripts" }
 cli = ["stonks backup prune", "stonks backup restore-snapshot", "stonks backup check-restore"]
 mcp = { limited = "operator and off-server scripts" }
 
+[[capability]]
+id = "backups.offsite"
+domain = "backups"
+title = "Encrypted off-site copy: key, push, list, status, fetch and the restore drill"
+routes = []
+console = { limited = "operator commands; health and the status page show the last off-site age" }
+cli = ["stonks backup offsite keygen", "stonks backup offsite push", "stonks backup offsite list", "stonks backup offsite status", "stonks backup offsite fetch", "stonks backup offsite drill"]
+mcp = { limited = "operator commands; the encryption key stays with people" }
+
 # ---- notifications and push ----------------------------------------------------------
 
 [[capability]]
