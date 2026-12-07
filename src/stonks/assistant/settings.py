@@ -291,7 +291,7 @@ class AssistantConfig(BaseModel):
     #: The default model: an id from ``models`` or the name the endpoint
     #: serves. A name outside the catalog is sent as it is, as a model
     #: without a thinking switch or a cutoff.
-    model: str = Field(default="qwen3.5:9b-q4_K_M", min_length=1, max_length=200)
+    model: str = Field(default="gemma", min_length=1, max_length=200)
     #: Thinking before answering, unless a chat or a message asks otherwise
     #: (CHAT-THINK-1). ``thinking`` below is whether the model can think.
     thinking_default: Thinking = "off"

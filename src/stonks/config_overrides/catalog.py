@@ -325,10 +325,24 @@ _ACCOUNTS: tuple[EditableSetting, ...] = (
 _ASSISTANT = "assistant"
 
 #: The AI assistant (docs/assistant.md). Read on every message, so a change
-#: applies to the next one. The model list, the endpoint and the default
-#: model stay out: a remote host needs an admin's acceptance and the default
-#: model moves only through the eval baseline gate (CHAT-OBS-8).
+#: applies to the next one. The model list stays in the TOML. A remote
+#: base_url still needs an admin's acceptance before any chat runs.
 _ASSISTANT_SETTINGS: tuple[EditableSetting, ...] = (
+    EditableSetting(
+        f"{_ASSISTANT}.base_url",
+        "assistant",
+        "Model server address",
+        "The OpenAI-compatible address of the model server, for Ollama "
+        "http://127.0.0.1:11434/v1. Blank turns the assistant off. A server outside this "
+        "network needs an admin's acceptance first.",
+    ),
+    EditableSetting(
+        f"{_ASSISTANT}.model",
+        "assistant",
+        "Default model",
+        "The model a new chat starts on: gemma or qwen from the model list, or a name the "
+        "server serves. Each person can switch per chat.",
+    ),
     EditableSetting(
         f"{_ASSISTANT}.thinking_default",
         "assistant",

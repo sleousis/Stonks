@@ -581,7 +581,7 @@ A model host outside loopback or the LAN, or a model name ending in `-cloud`, re
 
 ### Models and thinking
 
-Stonks knows two local models. The default is the one the eval baseline picked (`qwen3.5:9b-q4_K_M`, changed only through the admin's default-model route). Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
+Stonks knows two local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
 
 | Id | Model | Ollama name | Thinking | Images | Training cutoff |
 |----|-------|-------------|----------|--------|-----------------|
@@ -592,8 +592,8 @@ The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes
 
 | Setting | Env | Console | Default | Effect |
 |---------|-----|---------|---------|--------|
-| `base_url` | `STONKS_ASSISTANT_BASE_URL` (or `STONKS_AI_BASE_URL`) | no | unset | The endpoint. Unset: the assistant is off. |
-| `model` | `STONKS_ASSISTANT_MODEL` | no | `qwen3.5:9b-q4_K_M` | The default model, an id or a name. |
+| `base_url` | `STONKS_ASSISTANT_BASE_URL` (or `STONKS_AI_BASE_URL`) | yes | unset | The endpoint. Unset: the assistant is off. |
+| `model` | `STONKS_ASSISTANT_MODEL` | yes | `gemma` | The default model, an id or a name. |
 | `thinking_default` | `STONKS_ASSISTANT_THINKING` | yes | `off` | Think first unless the chat says otherwise. |
 | `max_tokens` | `STONKS_ASSISTANT_MAX_TOKENS` | yes | 4096 | Answer tokens per model call. |
 | `reasoning_budget` | | | 4096 | Added to `max_tokens` when thinking is on. |
@@ -602,7 +602,7 @@ The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes
 | `lock_to_default` | | yes | false | Every chat on the default model. |
 | `research.model_cutoff` | `STONKS_ASSISTANT_MODEL_CUTOFF` | yes | unset | Overrides the default model's cutoff. |
 
-Env beats TOML, and a console override beats both. Console changes are admin only, need a reason and land in the audit log. `base_url` and `model` stay out of the console: a remote host needs an admin's acceptance, and the default model moves only through the eval baseline gate.
+Env beats TOML, and a console override beats both. Console changes are admin only, need a reason and land in the audit log. A `base_url` outside this machine or your LAN still needs an admin's acceptance before any chat runs. The model list itself stays in the TOML.
 
 How thinking is switched: the chat talks to Ollama natively (`POST /api/chat`) and sends `"think": true` or `false`. The OpenAI-compatible route (`/v1/chat/completions`, used by briefings, research, the legacy loop and non-Ollama servers) ignores `think` on Ollama 0.40, so Stonks sends `reasoning_effort`: `"none"` when thinking is off and `"medium"` when it is on. Checked on 2026-12-06: Qwen3.5 9B thinks by default and stops with `"none"`.
 

@@ -39,20 +39,20 @@ from stonks.store.state import SqliteState
 def test_default_catalog_is_gemma_then_qwen_with_thinking_off():
     cfg = AssistantConfig()
     assert [m.id for m in cfg.models] == ["gemma", "qwen"]
-    # the default model is the eval baseline's pick (CHAT-OBS-8)
-    assert cfg.model == "qwen3.5:9b-q4_K_M" and cfg.thinking_default == "off"
+    # the owner's decision of 2026-12-06: Gemma by default, thinking off
+    assert cfg.model == "gemma" and cfg.thinking_default == "off"
     gemma, qwen = cfg.models
     assert gemma.model == "gemma4:12b-it-q4_K_M" and gemma.label == "Gemma 4 12B"
     assert gemma.cutoff == date(2025, 1, 31)
     assert qwen.model == "qwen3.5:9b-q4_K_M" and qwen.cutoff is None
     assert gemma.supports_thinking and qwen.supports_thinking
-    assert cfg.default_spec.id == "qwen" and cfg.model_name == "qwen3.5:9b-q4_K_M"
+    assert cfg.default_spec.id == "gemma" and cfg.model_name == "gemma4:12b-it-q4_K_M"
     assert cfg.thinking_on is False
 
 
 def test_the_shipped_toml_matches_the_owner_decision():
     cfg = load_settings().assistant
-    assert cfg.default_spec.id == "qwen" and cfg.thinking_default == "off"
+    assert cfg.default_spec.id == "gemma" and cfg.thinking_default == "off"
     assert {m.id: m.model for m in cfg.models} == {
         "gemma": "gemma4:12b-it-q4_K_M",
         "qwen": "qwen3.5:9b-q4_K_M",
@@ -160,7 +160,7 @@ def test_the_compose_name_of_the_endpoint_still_works(monkeypatch):
 
 def test_blank_env_changes_nothing(monkeypatch):
     monkeypatch.setenv("STONKS_ASSISTANT_MODEL", " ")
-    assert load_settings().assistant.model == "qwen3.5:9b-q4_K_M"
+    assert load_settings().assistant.model == "gemma"
 
 
 def test_bad_env_value_fails_loudly(monkeypatch):
@@ -185,6 +185,12 @@ def test_bad_env_value_fails_loudly(monkeypatch):
             lambda a: a.research.model_cutoff == date(2025, 1, 31),
         ),
         ("assistant.research.model_cutoff", "", lambda a: a.research.model_cutoff is None),
+        ("assistant.model", "qwen", lambda a: a.default_spec.id == "qwen"),
+        (
+            "assistant.base_url",
+            "http://127.0.0.1:11434/v1",
+            lambda a: a.base_url == "http://127.0.0.1:11434/v1",
+        ),
     ],
 )
 def test_console_may_edit_the_assistant(key, value, check):
@@ -198,10 +204,9 @@ def test_console_refuses_a_bad_thinking_value_and_the_gated_settings():
     settings = load_settings()
     with pytest.raises(ValueError):
         apply_override(settings, "assistant.thinking_default", "sometimes")
-    # the model list, the endpoint and the default model stay out of the
-    # console: remote hosts need acceptance, the default needs the eval gate
-    for key in ("assistant.models", "assistant.base_url", "assistant.model"):
-        assert find_setting(settings, key) is None, key
+    # the model list stays in the TOML; a remote base_url set from the
+    # console still needs an admin's acceptance before any chat runs
+    assert find_setting(settings, "assistant.models") is None
 
 
 # ---- the OpenAI-compatible client ----------------------------------------------------

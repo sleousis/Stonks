@@ -768,12 +768,12 @@ max_wait_seconds = 600.0
 # "http://127.0.0.1:11434/v1", vLLM "http://127.0.0.1:8001/v1" or a llama.cpp
 # server "http://127.0.0.1:8080/v1". An optional key comes from
 # STONKS_ASSISTANT_API_KEY (env only). The env vars STONKS_ASSISTANT_BASE_URL,
-# _MODEL, _MAX_TOKENS, _THINKING and _MODEL_CUTOFF override these. base_url,
-# model and provider are not settable from the console (the default model
-# changes through the eval baseline gate).
+# _MODEL, _MAX_TOKENS, _THINKING and _MODEL_CUTOFF override these. An admin
+# can also set base_url and model in the console (a remote host still needs
+# an admin's acceptance before any chat runs).
 # base_url = "http://127.0.0.1:11434/v1"
 provider = "auto"                 # auto | ollama | openai
-model = "qwen3.5:9b-q4_K_M"       # picked by the eval baseline; an id or a name from [[assistant.models]]
+model = "gemma"                   # owner decision 2026-12-06; an id or a name from [[assistant.models]]
 thinking_default = "off"          # "on": chats on a model that can think reason first
 num_ctx = 32768                   # sent on every native call; 32k floor
 keep_alive = "30m"
