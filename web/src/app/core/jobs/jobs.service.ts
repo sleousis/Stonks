@@ -83,6 +83,10 @@ export interface JobHandle {
   readonly cancellable?: Signal<boolean | null>;
   /** A cancel was asked for and the job is stopping after its current step. */
   readonly cancelRequested?: Signal<boolean>;
+  /** The server marks the job stalled: when it last moved (ISO), else null. */
+  readonly stalledSince?: Signal<string | null>;
+  /** The step a stalled job is in, in words. */
+  readonly stalledStep?: Signal<string | null>;
   /** The stream is gone and polls keep failing; it keeps retrying. */
   readonly contactLost?: Signal<boolean>;
   /** Poll again now (the "Try again" of a lost connection). */
@@ -103,6 +107,8 @@ type LiveKeys =
   | 'skewMs'
   | 'cancellable'
   | 'cancelRequested'
+  | 'stalledSince'
+  | 'stalledStep'
   | 'contactLost'
   | 'retryNow';
 
@@ -230,6 +236,8 @@ export class JobsService {
       skewMs: skew.asReadonly(),
       cancellable: computed(() => fields().cancellable ?? null),
       cancelRequested: computed(() => !!fields().cancel_requested),
+      stalledSince: computed(() => fields().stalled_since ?? null),
+      stalledStep: computed(() => fields().stalled_step ?? null),
       contactLost: lost.asReadonly(),
       retryNow: () => control.wake?.(),
       status: computed(() => event()?.status ?? null),
@@ -294,6 +302,9 @@ export class JobsService {
               ...last,
               alive_at: beat.alive_at ?? progressFields(last).alive_at,
               server_time: beat.server_time ?? progressFields(last).server_time,
+              // the server marks a stall on beats too (nothing moved)
+              stalled_since: beat.stalled_since ?? null,
+              stalled_step: beat.stalled_step ?? null,
             } as JobEvent;
             subscriber.next(last);
             continue;

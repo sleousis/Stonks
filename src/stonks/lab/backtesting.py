@@ -35,6 +35,7 @@ from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import day_end, day_start
 from stonks.core.types import Fill, Portfolio
+from stonks.lab.dataset import data_tickers
 from stonks.store.bars import bars_relation
 
 #: Starting cash for every lab backtest. Scores are scale-free
@@ -48,12 +49,20 @@ FROM_DATASET = "__from_dataset__"
 def backtest_config(
     dataset: Any, window: tuple[date | datetime, date | datetime]
 ) -> BacktestConfig:
-    """Build a ``BacktestConfig`` for ``dataset`` over ``window``."""
+    """Build a ``BacktestConfig`` for ``dataset`` over ``window``.
+
+    The strategy lists only the run's data tickers (``listed_tickers``):
+    the universe, the references (``for_strategy`` adds the strategy's
+    ``data_tickers()``) and the benchmark. That is what a worker snapshot
+    holds, so a serial run, a pooled run and every survival test rank the
+    same names (RS-01), and no lab backtest reads every series in the lake
+    (P49). A dataset with no members yet lists the whole lake."""
     start, end = window
+    universe = list(dataset.universe)
     return BacktestConfig(
         start=start,
         end=end,
-        universe=list(dataset.universe),
+        universe=universe,
         interval=getattr(dataset, "interval", Interval.DAY_1),
         threshold=0.0,
         construction=getattr(dataset, "construction", None),
@@ -61,6 +70,7 @@ def backtest_config(
         reused_members=getattr(dataset, "reused_members", None),
         allow_short=getattr(dataset, "shorting", None) is not None,
         lots=getattr(dataset, "lots", None),
+        listed_tickers=tuple(data_tickers(dataset)) if universe else None,
     )
 
 
