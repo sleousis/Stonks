@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -14,6 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   type ActivatedRouteSnapshot,
   ActivationEnd,
+  GuardsCheckEnd,
   NavigationEnd,
   Router,
   RouterLink,
@@ -102,6 +104,7 @@ export class Shell {
 
   /** Pages with `data: { bare: true }` (sign-in) render without the app frame. */
   protected readonly bare = signal(false);
+  private readonly cdr = inject(ChangeDetectorRef);
   /**
    * Pages with `data: { worksOffline: true }` (the assistant) stay mounted
    * offline and show their own offline state; every other page swaps for the
@@ -117,7 +120,24 @@ export class Shell {
     this.publishHeaderHeight();
     // ops: keep the halt state in the session rail current
     this.halts.watch(inject(DestroyRef));
-    // The deepest route's data decides, before its component is created.
+    // The deepest route's data decides, before its component is created:
+    // set once the guards pass (the component chunk still loads after), so
+    // a bare page is not built in the framed outlet first and then again.
+    this.router.events
+      .pipe(
+        filter((e): e is GuardsCheckEnd => e instanceof GuardsCheckEnd && e.shouldActivate),
+        takeUntilDestroyed(),
+      )
+      .subscribe((e) => {
+        let leaf = e.state.root;
+        while (leaf.firstChild) leaf = leaf.firstChild;
+        // Only into a bare page: leaving one waits for activation as before,
+        // so a page that is still finishing (sign-in) is not cut off early.
+        if (this.bare() || !isBare(leaf)) return;
+        this.bare.set(true);
+        // Swap the outlet now: the component may load in the same task.
+        this.cdr.detectChanges();
+      });
     this.router.events
       .pipe(
         filter((e) => e instanceof ActivationEnd && !e.snapshot.firstChild),

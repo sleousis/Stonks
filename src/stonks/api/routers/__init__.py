@@ -154,9 +154,14 @@ STREAM_ROUTERS: list[APIRouter] = [
     jobs.events_router,
 ]
 
-#: Routers that stay open (liveness and readiness probes, and sign-in, which
-#: checks its own credentials).
-PUBLIC_ROUTERS: list[APIRouter] = [health.router, schedule.probes_router, auth.public_router]
+#: Routers that stay open (liveness and readiness probes, sign-in, which
+#: checks its own credentials, and the market hours the landing page shows).
+PUBLIC_ROUTERS: list[APIRouter] = [
+    health.router,
+    schedule.probes_router,
+    schedule.public_router,
+    auth.public_router,
+]
 
 #: ``GET /metrics``: the scrape token or a loopback peer (``authorize_metrics``).
 METRICS_ROUTERS: list[APIRouter] = [schedule.metrics_router]

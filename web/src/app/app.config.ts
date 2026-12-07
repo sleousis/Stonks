@@ -20,6 +20,7 @@ import { provideApi } from './api/provide-api';
 import { routes } from './app.routes';
 import { protectRoutes } from './core/auth/auth.guards';
 import { FormatService } from './core/format/format.service';
+import { afterLoadAndIdle } from './core/pwa/sw-registration';
 
 /** "Dashboard – Stonks" */
 @Injectable({ providedIn: 'root' })
@@ -46,9 +47,10 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => void inject(FormatService)),
     // Caches the app shell only (ngsw-config.json has no data groups: API
     // responses are never cached). Also the Web Push endpoint for SwPush.
+    // Registered after load and idle, so its install never delays a page.
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000',
+      registrationStrategy: () => afterLoadAndIdle(),
     }),
   ],
 };

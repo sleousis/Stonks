@@ -37428,6 +37428,47 @@ export type GetScheduleResponses = {
 
 export type GetScheduleResponse = GetScheduleResponses[keyof GetScheduleResponses];
 
+export type GetMarketHoursData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/schedule/market';
+};
+
+export type GetMarketHoursErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetMarketHoursError = GetMarketHoursErrors[keyof GetMarketHoursErrors];
+
+export type GetMarketHoursResponses = {
+    /**
+     * Successful Response
+     */
+    200: MarketSessionsView;
+};
+
+export type GetMarketHoursResponse = GetMarketHoursResponses[keyof GetMarketHoursResponses];
+
 export type RunScheduledJobNowData = {
     body: RunNowRequest;
     path: {

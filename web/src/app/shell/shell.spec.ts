@@ -24,6 +24,14 @@ class OrdersPage {}
 @Component({ selector: 'app-login-stub', template: '<p>Sign in</p>' })
 class LoginPage {}
 
+@Component({ selector: 'app-landing-stub', template: '<h1>Landing</h1>' })
+class LandingStub {
+  static made = 0;
+  constructor() {
+    LandingStub.made += 1;
+  }
+}
+
 describe('Shell', () => {
   let fixture: ComponentFixture<Shell>;
   let el: HTMLElement;
@@ -48,6 +56,12 @@ describe('Shell', () => {
           { path: 'orders', component: OrdersPage },
           { path: 'chat', component: OrdersPage, data: { worksOffline: true } },
           { path: 'login', component: LoginPage, data: { bare: true } },
+          {
+            path: 'landing',
+            data: { bare: true },
+            canActivate: [() => Promise.resolve(true)],
+            loadComponent: () => Promise.resolve(LandingStub),
+          },
         ]),
         {
           provide: SessionService,
@@ -110,6 +124,16 @@ describe('Shell', () => {
     expect(el.querySelector('header.chrome')).toBeNull();
     expect(el.querySelector('app-bottom-nav')).toBeNull();
     expect(el.querySelector('app-session-strip')).toBeNull();
+  });
+
+  it('builds a bare page once, not first in the frame and then again', async () => {
+    LandingStub.made = 0;
+    // As in the app: change detection runs on its own between router steps.
+    fixture.autoDetectChanges();
+    await router.navigateByUrl('/landing');
+    await settle();
+    expect(el.querySelector('main.bare h1')?.textContent).toBe('Landing');
+    expect(LandingStub.made).toBe(1);
   });
 
   it('opens the More sheet from the bottom nav and closes it when a page is picked', async () => {
