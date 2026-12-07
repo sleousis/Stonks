@@ -25,10 +25,13 @@ Safety model
 
 import json
 from collections.abc import Collection
+from typing import Any
 
 from mcp.server import MCPServer
 
 from stonks.mcp.client import ApiClient
+from stonks.mcp.prompts import register_prompts
+from stonks.mcp.result_cap import install_result_cap
 from stonks.mcp.tools import register_all
 from stonks.mcp.tools.common import ToolContext
 from stonks.mcp.toolsets import allowed
@@ -59,15 +62,29 @@ def build_server(
 ) -> MCPServer:
     """``toolsets``: the tool groups the token may use (roadmap 23.8). The
     tools of other groups are not registered at all. None keeps every tool."""
-    server = MCPServer("stonks", instructions=INSTRUCTIONS)
+    return build_server_with_groups(api, max_wait_seconds=max_wait_seconds, toolsets=toolsets)[0]
+
+
+def build_server_with_groups(
+    api: ApiClient,
+    *,
+    max_wait_seconds: float = 600.0,
+    toolsets: Collection[str] | None = None,
+    **server_options: Any,
+) -> tuple[MCPServer, dict[str, str]]:
+    """:func:`build_server` plus each tool's group. ``server_options`` go to
+    :class:`MCPServer` (the remote server passes OAuth and middleware)."""
+    server = MCPServer("stonks", instructions=INSTRUCTIONS, **server_options)
     t = ToolContext(server, api, max_wait_seconds)
     groups = register_all(t)
     if toolsets is not None:
         for name, group in groups.items():
             if not allowed(name, group, toolsets):
                 server.remove_tool(name)
+    install_result_cap(server)
     _register_resources(t)
-    return server
+    register_prompts(server, {tool.name for tool in server._tool_manager.list_tools()})
+    return server, groups
 
 
 # --- resources --------------------------------------------------------------------
