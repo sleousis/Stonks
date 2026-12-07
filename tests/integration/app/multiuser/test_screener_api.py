@@ -3,6 +3,7 @@ that stay with their owner, and a screen stored as a universe."""
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -276,3 +277,28 @@ def test_screens_default_to_the_first_portfolio_currency(client, people, market)
     # no portfolio: each row keeps its own currency
     vic = client.post("/api/screener/run", json=body, headers=people["vic"]["headers"]).json()
     assert vic["base_currency"] is None
+
+
+def test_the_first_portfolio_wins_a_same_second_tie(client, people, market, settings):
+    """created_at has one-second resolution, so two portfolios made in the
+    same second tie; the one made first still sets the currency, whatever
+    their random ids sort to (REQ-UNIV-SCR-9)."""
+    alice = people["alice"]["headers"]
+    for name, currency in (("Euro", "EUR"), ("Dollar", "USD")):
+        res = client.post(
+            "/api/portfolios", json={"name": name, "base_currency": currency}, headers=alice
+        )
+        assert res.status_code == 201, res.text
+    con = sqlite3.connect(settings.state.path)
+    try:
+        # the same second for both, and ids that sort the later one first
+        con.execute("UPDATE portfolios SET created_at = '2026-01-02T03:04:05+00:00'")
+        con.execute("UPDATE portfolios SET id = 'pf_zz' WHERE name = 'Euro'")
+        con.execute("UPDATE portfolios SET id = 'pf_aa' WHERE name = 'Dollar'")
+        con.commit()
+    finally:
+        con.close()
+    body = {"spec": {"sectors": ["Tech"], "columns": ["price"]}, "as_of": AS_OF}
+    assert client.post("/api/screener/run", json=body, headers=alice).json()["base_currency"] == (
+        "EUR"
+    )
