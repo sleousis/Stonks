@@ -583,6 +583,41 @@ export class LabPage {
     this.toasts.info('The lab run form is filled in. Check it, then start the run.');
   }
 
+  /**
+   * A stalled lab run (the server marks it, P49): cancel it and start the
+   * same request again, after one confirmation.
+   */
+  protected async restartStalled(): Promise<void> {
+    const f = this.followed();
+    if (!f || f.kind !== 'lab_run' || !f.params) return;
+    const ok = await this.confirm.confirm({
+      title: 'Cancel this lab run and run it again?',
+      message:
+        `${f.label} has stopped moving. Stonks cancels it and starts the same run again. ` +
+        'Trials it already ran stay counted.',
+      confirmLabel: 'Cancel and run again',
+      cancelLabel: 'Keep waiting',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    this.cancelling.set(f.jobId);
+    try {
+      await this.jobsApi.cancel(f.jobId);
+    } catch {
+      return; // the error interceptor already showed the API's message
+    } finally {
+      this.cancelling.set(null);
+    }
+    const request = f.params as unknown as LabRunRequest;
+    await this.start(
+      'lab_run',
+      f.label,
+      () => this.lab.startLabRun(request),
+      'Started the lab run again',
+      request,
+    );
+  }
+
   /** Follow a job from the history table (running or finished). */
   protected open(job: Job): void {
     void this.follow(job.id, job.kind as LabKind, this.jobStrategy(job), job.params);
