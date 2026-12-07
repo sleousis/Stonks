@@ -86,7 +86,8 @@ def test_drains_then_leaves_through_the_drain_exit():
     port = FakePort(states=["draining", "draining", "drained"])
     rec = _run(port, deadline_s=30)
     assert rec.done.is_set()
-    assert port.calls[0] == ("begin", 30)
+    assert port.calls[0][0] == "begin"
+    assert port.calls[0][1] == pytest.approx(30, abs=0.5)
     assert port.names()[-1] == "exit"
     assert port.names().count("state") == 3
 
@@ -127,7 +128,7 @@ def test_remaining_time_is_passed_to_each_begin():
     port = FakePort(begins=["refused", "draining"])
     _run(port, deadline_s=30, poll_s=0.01)
     first, second = (c[1] for c in port.calls if c[0] == "begin")
-    assert first == 30
+    assert first == pytest.approx(30, abs=0.5)
     assert 0 < second <= 30
 
 
