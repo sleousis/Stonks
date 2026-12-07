@@ -134,3 +134,31 @@ def test_the_trend_ema_does_not_depend_on_the_read_length():
     longer = long_emas([closes[-(long_window + warm_up_bars(span)) :]], span, [long_window])[0]
     shared = longer[-short_window:]
     assert np.max(np.abs(short / shared - 1)) < 5e-4
+
+
+def _swing_points_by_window(high, low, k):
+    """The window definition the fast swing_points must match."""
+    h, lo = np.asarray(high, dtype=float), np.asarray(low, dtype=float)
+    if k < 1 or len(h) < 2 * k + 1:
+        return np.array([], dtype=int), np.array([], dtype=int)
+    hw = np.lib.stride_tricks.sliding_window_view(h, 2 * k + 1)
+    lw = np.lib.stride_tricks.sliding_window_view(lo, 2 * k + 1)
+    with np.errstate(invalid="ignore"):
+        is_high = (hw[:, k][:, None] > np.delete(hw, k, axis=1)).all(axis=1) & ~np.isnan(hw[:, k])
+        is_low = (lw[:, k][:, None] < np.delete(lw, k, axis=1)).all(axis=1) & ~np.isnan(lw[:, k])
+    return np.flatnonzero(is_high) + k, np.flatnonzero(is_low) + k
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_swing_points_match_the_window_definition(seed):
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(1, 300))
+    high = np.round(100 + rng.normal(0, 2, n).cumsum(), 0)  # rounding makes ties
+    low = high - np.round(rng.uniform(0, 3, n), 0)
+    if n > 10:
+        high[rng.integers(0, n, 3)] = np.nan
+        low[rng.integers(0, n, 3)] = np.nan
+    for k in (1, 2, 3, 5):
+        got = sp.swing_points(high, low, k)
+        want = _swing_points_by_window(high, low, k)
+        assert np.array_equal(got[0], want[0]) and np.array_equal(got[1], want[1])

@@ -261,3 +261,16 @@ def test_index_union_is_point_in_time(make_lake):
             return {"sp500": ["A.US"], "nasdaq100": ["B.US"]}.get(index_id, [])
 
     assert index_union(Members(), AS_OF, params) == {"A.US", "B.US"}
+
+
+def test_prior_mean_matches_the_pandas_rolling_mean_of_prior_values():
+    from stonks.strategies.examples._swing_universe import prior_mean
+
+    rng = np.random.default_rng(3)
+    x = rng.uniform(1e5, 1e7, 120)
+    x[[7, 50]] = np.nan
+    want = pd.Series(x).shift(1).rolling(20).mean().to_numpy()
+    got = prior_mean(x, 20)
+    assert np.array_equal(np.isnan(got), np.isnan(want))
+    assert np.allclose(got[~np.isnan(got)], want[~np.isnan(want)], rtol=1e-12)
+    assert np.isnan(prior_mean(x[:20], 20)).all()

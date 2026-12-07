@@ -284,6 +284,17 @@ def _blocks(checks: Mapping[str, GateResult]) -> bool:
     )
 
 
+def prior_mean(values: np.ndarray, window: int) -> np.ndarray:
+    """The mean of the ``window`` values before each position (NaN until
+    there are ``window`` of them, or when one is NaN): pandas'
+    ``shift(1).rolling(window).mean()`` without its per-call cost."""
+    x = np.asarray(values, dtype=float)
+    out = np.full(len(x), np.nan)
+    if len(x) > window:
+        out[window:] = np.lib.stride_tricks.sliding_window_view(x[:-1], window).mean(axis=1)
+    return out
+
+
 def eligible_series(
     ticker: str, bars: Any, profile: Mapping[str, Any] | None, params: Mapping[str, Any]
 ) -> np.ndarray | None:
@@ -303,8 +314,8 @@ def eligible_series(
     floor = max(float(SPEC.get(params, "min_price")), 1.0)
     with np.errstate(invalid="ignore"):
         ok &= close >= floor
-        mv = np.asarray(pd.Series(vol).shift(1).rolling(20).mean(), dtype=float)
-        mdv = np.asarray(pd.Series(close * vol).shift(1).rolling(20).mean(), dtype=float)
+        mv = prior_mean(vol, 20)
+        mdv = prior_mean(close * vol, 20)
         ok &= mv >= float(SPEC.get(params, "min_avg_volume"))
         ok &= mdv >= float(SPEC.get(params, "min_dollar_volume"))
     stamps = np.asarray(bars.stamps).astype("datetime64[D]")

@@ -87,14 +87,15 @@ def swing_points(high: np.ndarray, low: np.ndarray, k: int) -> tuple[np.ndarray,
     if k < 1 or n < 2 * k + 1:
         empty = np.array([], dtype=int)
         return empty, empty
-    hw = np.lib.stride_tricks.sliding_window_view(h, 2 * k + 1)
-    lw = np.lib.stride_tricks.sliding_window_view(lo, 2 * k + 1)
-    hc, lc = hw[:, k], lw[:, k]
-    others_h = np.delete(hw, k, axis=1)
-    others_l = np.delete(lw, k, axis=1)
+    # Compare each centre with its neighbours slice by slice: the same test
+    # as a (2k + 1) window, without building the windows (a hot path).
+    hc, lc = h[k : n - k], lo[k : n - k]
+    is_high = ~np.isnan(hc)
+    is_low = ~np.isnan(lc)
     with np.errstate(invalid="ignore"):
-        is_high = (hc[:, None] > others_h).all(axis=1) & ~np.isnan(hc)
-        is_low = (lc[:, None] < others_l).all(axis=1) & ~np.isnan(lc)
+        for j in range(1, k + 1):
+            is_high &= (hc > h[k - j : n - k - j]) & (hc > h[k + j : n - k + j])
+            is_low &= (lc < lo[k - j : n - k - j]) & (lc < lo[k + j : n - k + j])
     return np.flatnonzero(is_high) + k, np.flatnonzero(is_low) + k
 
 
