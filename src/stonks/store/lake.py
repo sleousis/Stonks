@@ -38,6 +38,7 @@ from stonks.store.bars import (
 )
 from stonks.store.duck import registered
 from stonks.store.ingest_runs import mark_done, mark_live
+from stonks.store.migration_files import migration_files
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -809,8 +810,7 @@ class DuckDBLake:
             row[0] for row in self.con.execute("SELECT version FROM schema_migrations").fetchall()
         }
         log = get_logger("stonks.store.lake.migrate")
-        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-            version = int(path.stem.split("_", 1)[0])
+        for version, path in migration_files(MIGRATIONS_DIR):
             if version in applied:
                 continue
             sql = path.read_text(encoding="utf-8")

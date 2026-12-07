@@ -103,6 +103,9 @@ A job is work Stonks does in the background: a lab run, a backtest, a data updat
 | All jobs | Opens the Jobs page. |
 | Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
 | Kept for 30 days | A finished job and its log stay on the Jobs page for 30 days, then are deleted. An old link to it says "This no longer exists". |
+| Failed after 4 tries | The end of an alert for a data job that retried on its own (a price update, the calendars) and still failed. Only the last try alerts. |
+| Stonks keeps crashing | The alert every admin gets when the app crashed 3 times within an hour and the Windows service restarted it each time. |
+| Windows service | How the home PC runs Stonks: it starts with the PC, nobody needs to sign in, and it opens no window. A stop waits for running work (the drain). |
 
 ## Roles
 
