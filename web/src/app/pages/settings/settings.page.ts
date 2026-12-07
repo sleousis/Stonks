@@ -231,7 +231,11 @@ export class SettingsPage {
     for (const [cls, costs] of Object.entries(s.asset_classes ?? {})) {
       rows.push(costRow(capitalize(cls), costs));
     }
-    return rows;
+    // The same costs everywhere read once, not once per asset class.
+    const same = rows.every(
+      (r) => r.fee === rows[0].fee && r.spread === rows[0].spread && r.flat === rows[0].flat,
+    );
+    return same && rows.length > 1 ? [{ ...rows[0], scope: 'Every asset class' }] : rows;
   }
 
   /** "ibkr_tiered" reads "IBKR tiered", "realistic" reads "Realistic". */
@@ -268,9 +272,10 @@ const SOURCE_NAMES: Record<string, string> = {
 function costRow(scope: string, c: AssetClassCosts | undefined): CostRow {
   return {
     scope,
-    fee: `${formatNumber(c?.fee_bps ?? 0)} bps`,
-    spread: `${formatNumber(c?.half_spread_bps ?? 0)} bps`,
-    flat: formatMoney(c?.fee_flat ?? 0),
+    // Units sit in the column headers (bps, US$): the cells hold figures only.
+    fee: formatNumber(c?.fee_bps ?? 0),
+    spread: formatNumber(c?.half_spread_bps ?? 0),
+    flat: formatNumber(c?.fee_flat ?? 0, { digits: 2, fixed: true }),
   };
 }
 
