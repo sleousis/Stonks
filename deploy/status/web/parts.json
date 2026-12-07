@@ -30,6 +30,7 @@
     { "name": "Assistant model server", "group": "Assistant", "board": false, "responseTime": true, "description": "The local language model the assistant runs on." },
     { "name": "State database", "group": "Platform", "board": true, "responseTime": false, "description": "The database that holds accounts, strategies and orders." },
     { "name": "Backups", "group": "Platform", "board": true, "responseTime": false, "description": "Regular copies of every store, kept for restore." },
+    { "name": "Backups off the machine", "group": "Platform", "board": true, "responseTime": false, "description": "Encrypted copies kept in a bucket away from this computer." },
     { "name": "Public status page", "group": "Platform", "board": false, "responseTime": true, "description": "This page's own public route." },
     { "name": "Monitoring", "group": "Platform", "board": false, "responseTime": false, "description": "The watcher that checks the server and its containers, separate from the app." },
     { "name": "Containers", "group": "Platform", "board": false, "monitor": true, "responseTime": false, "description": "The containers the app and its helpers run in." },

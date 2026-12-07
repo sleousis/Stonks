@@ -33,7 +33,7 @@ The tool is [Gatus](https://github.com/TwiN/gatus) v5.38.0 (Apache-2.0): one pro
 | Trading | Daily tick, Safety halts, Broker connection, Reconciliation |
 | Notifications | Telegram bot, Telegram service, Web push, Email |
 | Assistant | Assistant, Assistant model server |
-| Platform | State database, Backups, Public status page, Monitoring, Containers, Server resources, AI model server, Updates |
+| Platform | State database, Backups, Backups off the machine, Public status page, Monitoring, Containers, Server resources, AI model server, Updates |
 
 A part turns red only when the app reports it **down**. Degraded, unknown and not set up count as working. **All systems normal** turns red on anything less than fully working, so a degraded part is still visible.
 
