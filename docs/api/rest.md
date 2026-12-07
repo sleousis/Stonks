@@ -3412,6 +3412,8 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
 | `result` | any | no |  |
 | `server_time` | date-time \| null | no |  |
+| `stalled_since` | date-time \| null | no |  |
+| `stalled_step` | string \| null | no |  |
 | `started_at` | date-time \| null | no |  |
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
@@ -3434,6 +3436,8 @@ One ``data:`` payload of the job event stream.
 | `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
 | `reason` | "timeout" \| "untracked" \| null | no |  |
 | `server_time` | date-time \| null | no |  |
+| `stalled_since` | date-time \| null | no |  |
+| `stalled_step` | string \| null | no |  |
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |

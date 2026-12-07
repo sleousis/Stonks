@@ -287,11 +287,13 @@ class ScreenerService:
     def default_currency(self, principal: Principal) -> str | None:
         """The person's first portfolio currency, the base money metrics are
         compared in unless a screen names another (Owner UNIV3). ``None``
-        when the person has no portfolio: each row keeps its own currency."""
+        when the person has no portfolio: each row keeps its own currency.
+        ``created_at`` counts whole seconds, so a same-second tie goes to
+        the row inserted first (``rowid``), not to the random id."""
         with self._ctx.state() as state:
             rows = state.sql(
                 "SELECT base_currency FROM portfolios WHERE owner_id = ?"
-                " AND status != 'archived' ORDER BY created_at, id LIMIT 1",
+                " AND status != 'archived' ORDER BY created_at, rowid LIMIT 1",
                 [principal.user_id],
             )
         code = str(rows[0]["base_currency"] or "").strip().upper() if rows else ""
