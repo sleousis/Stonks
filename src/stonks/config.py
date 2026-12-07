@@ -23,6 +23,7 @@ from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
 from stonks.backtest.fills import ExecutionSettings
 from stonks.breadth.settings import BreadthSettings
+from stonks.calendars.push.settings import CalendarPushSettings
 from stonks.core.types import AssetClass
 from stonks.engine.settings import EngineSettings
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
@@ -733,6 +734,9 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
+    # ``[calendar_push]``: write calendar events to Google Calendar
+    # (REQ-UNIV-CAL-24). The client secret is env only.
+    calendar_push: CalendarPushSettings = Field(default_factory=CalendarPushSettings)
     # ``[engine]``: the intraday engine process (roadmap 21.2.5). Off by default.
     engine: EngineSettings = Field(default_factory=EngineSettings)
     # ``[breadth]``: the market breadth card on Today (roadmap 23.14).
@@ -760,6 +764,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "ALPACA_SECRET_KEY",
     "STONKS_IBKR_FLEX_TOKEN",
     "STONKS_CAPTCHA_SECRET",
+    "STONKS_GOOGLE_CALENDAR_CLIENT_SECRET",
 )
 
 
