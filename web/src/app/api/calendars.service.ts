@@ -3,10 +3,19 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
+  chooseCalendarPush,
+  createCalendarFeed,
+  disconnectCalendarPush,
   getCalendar,
+  getCalendarFeed,
   getEarningsWarnings,
   getNews,
+  listCalendarPush,
   listEventAlertKinds,
+  listPushCalendars,
+  revokeCalendarFeed,
+  runCalendarPush,
+  startCalendarPush,
 } from './generated/sdk.gen';
 import type { GetCalendarData, GetNewsData } from './models';
 
@@ -34,5 +43,44 @@ export class CalendarsService {
   /** The upcoming-event alert kinds and how far ahead each looks. */
   alertKinds() {
     return unwrap(listEventAlertKinds({ headers: SILENT_HEADERS }));
+  }
+
+  /** Whether your iCalendar feed URL is live (REQ-UNIV-CAL-17). */
+  feed() {
+    return unwrap(getCalendarFeed());
+  }
+
+  /** A new feed URL, shown once; any older one stops working. */
+  createFeed() {
+    return unwrap(createCalendarFeed());
+  }
+
+  revokeFeed() {
+    return unwrap(revokeCalendarFeed());
+  }
+
+  /** The calendar providers you can push to (REQ-UNIV-CAL-24). */
+  pushStatus() {
+    return unwrap(listCalendarPush());
+  }
+
+  startPush(provider: string) {
+    return unwrap(startCalendarPush({ path: { provider } }));
+  }
+
+  pushCalendars() {
+    return unwrap(listPushCalendars());
+  }
+
+  choosePushCalendar(calendarId: string) {
+    return unwrap(chooseCalendarPush({ body: { calendar_id: calendarId } }));
+  }
+
+  runPush() {
+    return unwrap(runCalendarPush());
+  }
+
+  disconnectPush() {
+    return unwrap(disconnectCalendarPush());
   }
 }
