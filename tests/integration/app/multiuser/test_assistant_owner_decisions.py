@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from stonks.accounts import PortfolioRepository, Role, Scope
 from stonks.app.order_drafts import SOAK_REFUSAL, OrderDraftCreate
 from stonks.auth.errors import PermissionDenied
 from stonks.store.state import SqliteState
@@ -18,8 +19,22 @@ from tests.unit.assistant.pdf_support import text_pdf
 API = "/api/assistant"
 
 
-def _stage(settings, pid: str, stage: str) -> None:
+def _named_book(settings, user_id: str, name: str) -> str:
     with SqliteState(settings.state.path) as state:
+        scope = Scope(user_id=user_id, role=Role.TRADER)
+        return PortfolioRepository(state).create(scope, name=name, initial_cash=10_000.0).id
+
+
+def _stage(settings, pid: str, stage: str) -> None:
+    """Move ``pid`` to ``stage`` the audited way (a live_stage_changes row first)."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO live_stage_changes (portfolio_id, from_stage, to_stage, direction,"
+            " actor, reason, gate_report_json, created_at)"
+            " VALUES (?, 'sim_paper', ?, 'promote', 'user:test', 'test', '{}',"
+            " '2026-12-01T00:00:00+00:00')",
+            [pid, stage],
+        )
         state.execute("UPDATE portfolios SET live_stage = ? WHERE id = ?", [stage, pid])
 
 
@@ -34,7 +49,7 @@ def test_chat_drafts_paper_only_until_the_soak_period_ends(app, people, settings
     env.max_order_notional = None
     principal = _assistant(alice)
     paper = _book(settings, alice["id"])
-    live = _book(settings, alice["id"])
+    live = _named_book(settings, alice["id"], "Live book")
     _stage(settings, live, "live_small")
     assert env.live_suggestions is False  # the soak period has not ended
 
