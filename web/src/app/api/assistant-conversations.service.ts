@@ -36,6 +36,7 @@ export function toSummary(v: ConversationView): ChatSummary {
     pendingOrders: v.pendingOrders ?? 0,
     sharedCase: false,
     thinking: v.thinking ?? false,
+    model: v.model ?? null,
     askBeforeChange: v.askBeforeChange ?? false,
     toolCategories: v.toolCategories ?? null,
     contextPct: null,

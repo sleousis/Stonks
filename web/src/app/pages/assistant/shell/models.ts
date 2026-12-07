@@ -76,6 +76,8 @@ export interface ChatSummary {
   /** A copy shared for review exists (C-DEL-2). */
   sharedCase: boolean;
   thinking: boolean;
+  /** The chat's picked model (catalog id); null: the default (CHAT-MODEL-9). */
+  model?: string | null;
   askBeforeChange: boolean;
   toolCategories: readonly string[] | null;
   contextPct: number | null;

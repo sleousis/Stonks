@@ -2973,6 +2973,12 @@ export type ConversationChoiceView = {
  */
 export type ConversationCreate = {
     /**
+     * Model
+     *
+     * A model id from the catalog for this chat; null: the default.
+     */
+    model?: string | null;
+    /**
      * Portfolioid
      */
     portfolioId?: string | null;
@@ -3127,6 +3133,12 @@ export type ConversationUpdate = {
      */
     askBeforeChange?: boolean | null;
     /**
+     * Clearmodel
+     *
+     * Back to the default model.
+     */
+    clearModel?: boolean;
+    /**
      * Clearportfolio
      */
     clearPortfolio?: boolean;
@@ -3134,6 +3146,12 @@ export type ConversationUpdate = {
      * Clearskill
      */
     clearSkill?: boolean;
+    /**
+     * Model
+     *
+     * Pick a model from the catalog for this chat (CHAT-MODEL-9).
+     */
+    model?: string | null;
     /**
      * Pinned
      */
@@ -10210,6 +10228,12 @@ export type ModelSlotView = {
      */
     busy_message: string | null;
     /**
+     * Default Model
+     *
+     * The catalog id of the default model.
+     */
+    default_model?: string | null;
+    /**
      * Health
      */
     health: Array<HealthItemView>;
@@ -10281,6 +10305,12 @@ export type ModelStateView = {
      * Failed Until
      */
     failed_until: string | null;
+    /**
+     * Hint
+     *
+     * One line the picker shows under the name.
+     */
+    hint?: string;
     /**
      * Id
      */

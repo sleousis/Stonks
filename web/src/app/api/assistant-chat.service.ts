@@ -40,7 +40,7 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantChatService {
-  create(body: { title?: string; thinking?: boolean } = {}) {
+  create(body: { title?: string; thinking?: boolean; model?: string | null } = {}) {
     return unwrap(createAssistantConversation({ body }));
   }
 
@@ -154,7 +154,10 @@ export class AssistantChatService {
   }
 
   /** Chat settings the transcript owns (Thinking); the server echoes a conversation event. */
-  updateSettings(conversationId: string, body: { thinking?: boolean }) {
+  updateSettings(
+    conversationId: string,
+    body: { thinking?: boolean; model?: string; clearModel?: boolean },
+  ) {
     return unwrap(updateAssistantConversation({ path: { conversation_id: conversationId }, body }));
   }
 

@@ -1877,6 +1877,7 @@ A chat's kept model and thinking choice.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `model` | string \| null | no | A model id from the catalog for this chat; null: the default. |
 | `portfolioId` | string \| null | no |  |
 | `researchOnly` | boolean | no | Offer no write tool at all in this conversation. |
 | `skillId` | string \| null | no |  |
@@ -1925,8 +1926,10 @@ A chat's kept model and thinking choice.
 |-------|------|----------|-------------|
 | `archived` | boolean \| null | no |  |
 | `askBeforeChange` | boolean \| null | no |  |
+| `clearModel` | boolean | no | Back to the default model. |
 | `clearPortfolio` | boolean | no |  |
 | `clearSkill` | boolean | no |  |
+| `model` | string \| null | no | Pick a model from the catalog for this chat (CHAT-MODEL-9). |
 | `pinned` | boolean \| null | no |  |
 | `portfolioId` | string \| null | no |  |
 | `skillId` | string \| null | no |  |
@@ -4440,6 +4443,7 @@ The admin's model block (CHAT-MODEL-33).
 | `admin` | [ModelSlotAdminView](#modelslotadminview) \| null | no | Admins only. |
 | `busy` | boolean | yes | Many switches lately: each one makes everyone wait. |
 | `busy_message` | string \| null | yes |  |
+| `default_model` | string \| null | no | The catalog id of the default model. |
 | `health` | list[[HealthItemView](#healthitemview)] | yes |  |
 | `loaded` | string \| null | yes | The catalog id of the loaded model, if known. |
 | `loaded_label` | string \| null | yes |  |
@@ -4460,6 +4464,7 @@ The admin's model block (CHAT-MODEL-33).
 |-------|------|----------|-------------|
 | `estimate_seconds` | number \| null | yes |  |
 | `failed_until` | date-time \| null | yes |  |
+| `hint` | string | no | One line the picker shows under the name. |
 | `id` | string | yes |  |
 | `label` | string | yes |  |
 | `last_load_seconds` | number \| null | yes |  |
