@@ -857,9 +857,6 @@ vision = "auto"                   # auto | true | false (same for tools, thinkin
 tools = "auto"
 thinking = "auto"
 min_ollama_version = "0.12.6"
-turns_per_minute = 6
-max_tokens_per_day = 1500000      # provisional: replace from the first week of data
-max_attachment_bytes_per_day = 209715200
 queue_cap = 10
 max_streams_per_user = 8
 deleted_retention_days = 7        # Recently deleted
@@ -868,13 +865,15 @@ retention_days = 180              # 0 keeps chats forever; people may shorten it
 
 [assistant.attachments]
 dir = "data/assistant/attachments"
-max_file_bytes = 20971520         # 20 MB
+max_file_bytes = 52428800         # 50 MB, the only chat cap (no per-person totals)
 max_files = 5
 max_image_side = 4096
 max_video_seconds = 60
 max_frames = 8
-quota_bytes = 524288000           # 500 MB per person
 min_free_disk_mb = 2048
+max_pdf_pages = 50                # PDF pages read as text
+ocr = "auto"                      # auto: OCR scanned PDF pages when Tesseract is installed; off
+ocr_timeout_seconds = 30.0
 
 [assistant.profiles."qwen3.5"]
 thinking = { temperature = 0.6, top_p = 0.95, top_k = 20 }
@@ -914,7 +913,9 @@ max_writes_per_minute = 5         # a burst freezes the assistant
 max_writes_per_hour = 40
 freeze_minutes = 60.0
 cap_currency = "EUR"              # the caps above are in this currency
-live_suggestions = true           # false: chat suggests orders for PAPER books only
+# Off until the chat's first soak period ends: drafts for PAPER portfolios
+# only. An admin ends the soak period in Settings with a reason (audited).
+live_suggestions = false
 
 [assistant.research]
 # The AI research loop (roadmap 22.9): the assistant proposes hypotheses and

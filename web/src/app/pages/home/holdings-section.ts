@@ -11,6 +11,7 @@ import {
 import { EmptyState } from '../../shared/ui/states';
 import { ValueText } from '../../shared/ui/value-text';
 import { HomeStore } from './home-store';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const TOP_HOLDINGS = 8;
 
@@ -23,37 +24,37 @@ const TOP_HOLDINGS = 8;
 @Component({
   selector: 'app-holdings-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EmptyState, ValueText],
+  imports: [TranslatePipe, RouterLink, EmptyState, ValueText],
   template: `
     @if (book()) {
       <section class="page-section" aria-labelledby="home-holdings">
         <header class="section-head">
           <h2 id="home-holdings">
-            Holdings
+            {{ 'Holdings' | t }}
             @if (count()) {
               <span class="count num">{{ count() }}</span>
             }
           </h2>
-          <a routerLink="/orders" class="text-link">See orders</a>
+          <a routerLink="/orders" class="text-link">{{ 'See orders' | t }}</a>
         </header>
         @if (holdings().length === 0) {
           <div class="section-body">
             <app-empty-state
               compact
-              title="No holdings yet"
+              [title]="'No holdings yet' | t"
               message="Holdings show here after your first paper or auto trade."
             />
           </div>
         } @else {
           <div class="grid head" aria-hidden="true">
-            <span>Ticker</span>
-            <span class="r">Qty</span>
-            <span class="r wide">Last</span>
-            <span class="r">Value</span>
-            <span class="r">Return</span>
-            <span class="r wide">Weight</span>
+            <span>{{ 'Ticker' | t }}</span>
+            <span class="r">{{ 'Qty' | t }}</span>
+            <span class="r wide">{{ 'Last' | t }}</span>
+            <span class="r">{{ 'Value' | t }}</span>
+            <span class="r">{{ 'Return' | t }}</span>
+            <span class="r wide">{{ 'Weight' | t }}</span>
           </div>
-          <ul class="holdings" aria-label="Holdings">
+          <ul class="holdings" [attr.aria-label]="'Holdings' | t">
             @for (h of holdings(); track h.ticker) {
               <li class="grid">
                 <span class="ticker">{{ h.ticker }}</span>

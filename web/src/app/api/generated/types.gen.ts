@@ -739,7 +739,6 @@ export type AssistantResumeRequest = {
  */
 export type AssistantStatusView = {
     capabilities?: CapabilitiesView;
-    caps: CapsView;
     /**
      * Configured
      *
@@ -2220,24 +2219,6 @@ export type CapitalRampSettings = {
      * Enabled
      */
     enabled?: boolean;
-};
-
-/**
- * CapsView
- */
-export type CapsView = {
-    /**
-     * Resetsat
-     */
-    resetsAt?: string | null;
-    /**
-     * Turnslefttoday
-     */
-    turnsLeftToday?: number | null;
-    /**
-     * Turnsperminute
-     */
-    turnsPerMinute: number;
 };
 
 /**
@@ -8631,14 +8612,6 @@ export type LimitsView = {
      * Maxvideoseconds
      */
     maxVideoSeconds: number;
-    /**
-     * Quotabytes
-     */
-    quotaBytes: number;
-    /**
-     * Usedbytes
-     */
-    usedBytes?: number;
 };
 
 /**
@@ -24818,6 +24791,52 @@ export type SendAssistantMessageResponses = {
 };
 
 export type SendAssistantMessageResponse = SendAssistantMessageResponses[keyof SendAssistantMessageResponses];
+
+export type PurgeAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/purge';
+};
+
+export type PurgeAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PurgeAssistantConversationError = PurgeAssistantConversationErrors[keyof PurgeAssistantConversationErrors];
+
+export type PurgeAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type PurgeAssistantConversationResponse = PurgeAssistantConversationResponses[keyof PurgeAssistantConversationResponses];
 
 export type ListAssistantQueueData = {
     body?: never;

@@ -13,11 +13,17 @@ an order: at most it suggests one, and you approve it in Approvals.
   else that changes something asks you first, on a card in the chat.
 - Suggest an order (when an admin turned order drafts on). The card shows
   the server's price and caps, not the model's words. You approve it in
-  Approvals with a fresh second factor.
+  Approvals with a fresh second factor. Until the chat's first soak period
+  ends it suggests orders for paper portfolios only; an admin ends the soak
+  period in Settings with a reason. A suggestion stays in Approvals until
+  it expires, whatever you send next.
 - Follow a skill: named instructions such as `portfolio-review`. Six ship
   built in. You can write your own or import a `SKILL.md` file.
-- Read files you attach: text, CSV, Markdown, JSON and images. Images help
-  only when the model can see them; the chat says so when it cannot.
+- Read files you attach: text, CSV, Markdown, JSON, PDF and images, up to
+  50 MB a file. A PDF is read as text; a scanned PDF is read with OCR when
+  Tesseract is installed, and otherwise the chat says it could not read it.
+  Images help only when the model can see them; the chat says so when it
+  cannot. There is no daily limit: the model runs on your own machine.
 
 ## How a turn runs
 
@@ -59,7 +65,8 @@ failed switch says why in plain words. See
 - Chats, skills, attachments and your instructions are yours. Other people,
   admins included, never see them, unless you share an answer for review.
 - Delete moves a chat to Recently deleted for 7 days, then the daily purge
-  removes it with its files. Chats older than the retention (180 days, or
+  removes it with its files. Delete forever now, in Recently deleted,
+  removes it at once. Chats older than the retention (180 days, or
   your own setting) are purged too. Pinned chats are kept.
 - Export gives one chat as Markdown or JSON, or everything as a zip.
   Account-like numbers keep only their last four digits.
