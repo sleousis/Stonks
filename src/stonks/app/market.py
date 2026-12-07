@@ -2,20 +2,32 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+import threading
+import time
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
+from stonks.app.market_breadth import (
+    STOCK_RULE_LABEL,
+    BreadthReader,
+    BreadthResult,
+    BreadthView,
+    breadth_members,
+    read_closes,
+)
 from stonks.app.pagination import Page
 from stonks.app.serialize import finite
-from stonks.breadth import Breadth
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
-from stonks.store.bars import bars_relation, prices_relation
+from stonks.logging import get_logger
+from stonks.store.bars import bars_relation
+
+_log = get_logger(__name__)
 
 DEFAULT_BAR_LIMIT = 5_000
 MAX_BAR_LIMIT = 50_000
@@ -84,6 +96,8 @@ _COVERAGE_TABLES: dict[str, tuple[str, ...]] = {
 class MarketDataService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
+        self._reader: BreadthReader | None = None
+        self._reader_lock = threading.Lock()
 
     def data_coverage(self) -> DataCoverage:
         """True for each kind of data with at least one stored row."""
@@ -226,64 +240,68 @@ class MarketDataService:
 
     # ---- breadth (roadmap 23.14) -----------------------------------------------
 
-    def breadth(self, *, as_of: date | None = None) -> BreadthView:
-        """Market breadth on the last day with bars on or before ``as_of``:
-        advances and declines, the share above the 50 and 200 day averages,
-        new highs and lows and distribution days on the index. Display
-        only."""
-        from datetime import timedelta
+    @property
+    def breadth_reader(self) -> BreadthReader:
+        """The time-bounded breadth cache (P49), following ``[breadth]``."""
+        settings = self._ctx.settings.breadth
+        with self._reader_lock:
+            if self._reader is None:
+                self._reader = BreadthReader(
+                    lambda as_of: self.compute_breadth(as_of=as_of),
+                    wait_seconds=settings.wait_seconds,
+                    fresh_seconds=settings.fresh_seconds,
+                    first_run_seconds=settings.first_run_seconds,
+                )
+            else:
+                self._reader.configure(
+                    wait_seconds=settings.wait_seconds,
+                    fresh_seconds=settings.fresh_seconds,
+                    first_run=settings.first_run_seconds,
+                )
+            return self._reader
 
+    def breadth(self, *, as_of: date | None = None) -> BreadthView:
+        """Market breadth within ``[breadth] wait_seconds``: the last known
+        value with its age while a refresh runs, ``computing`` before the
+        first value, ``failed`` with the reason. Never waits longer (P49)."""
+        return self.breadth_reader.get(as_of)
+
+    def refresh_breadth(self) -> None:
+        """Prices changed (an ingest finished): measure the latest day
+        again in the background, so the next view is warm. Never raises."""
+        try:
+            self.breadth_reader.refresh()
+        except Exception as exc:  # display only: an ingest must never fail on it
+            _log.warning("breadth.refresh_failed", error=str(exc))
+
+    def compute_breadth(self, *, as_of: date | None = None) -> BreadthResult:
+        """Measure breadth now, on the last day with bars on or before
+        ``as_of``: advances and declines, the share above the 50 and 200 day
+        averages, new highs and lows and distribution days on the index.
+        Display only. Can take seconds: the route serves it through
+        :attr:`breadth_reader`."""
         from stonks.breadth import market_breadth
 
+        started = time.perf_counter()
         settings = self._ctx.settings.breadth
         with self._ctx.lake() as lake:
             end = as_of or _last_price_day(lake)
             if end is None:
                 empty = pd.DataFrame(columns=["ticker", "date", "close", "volume"])
-                return BreadthView(
-                    universe=_universe_label(settings.universe_id),
+                return BreadthResult(
+                    universe=_empty_label(settings),
                     breadth=market_breadth(empty, None, settings=settings),
+                    seconds=time.perf_counter() - started,
                 )
             start = end - timedelta(days=settings.lookback_days)
-            members = self._breadth_members(lake, settings, end)
-            bars = (
-                lake.sql(
-                    "SELECT ticker, date, COALESCE(adj_close, close) AS close"
-                    f" FROM {prices_relation(lake, members)}"
-                    " WHERE ticker = ANY(?) AND date > ? AND date <= ?",
-                    [members, start, end],
-                )
-                if members
-                else pd.DataFrame(columns=["ticker", "date", "close"])
-            )
-            index = (
-                lake.sql(
-                    "SELECT date, COALESCE(adj_close, close) AS close, volume"
-                    f" FROM {prices_relation(lake, [settings.index])}"
-                    " WHERE ticker = ? AND date > ? AND date <= ? ORDER BY date",
-                    [settings.index, start, end],
-                )
-                if settings.index
-                else None
-            )
-        return BreadthView(
-            universe=_universe_label(settings.universe_id),
+            members, universe = breadth_members(lake, settings, end)
+            bars = read_closes(lake, members, start, end)
+            index = read_closes(lake, [settings.index], start, end) if settings.index else None
+        return BreadthResult(
+            universe=universe,
             breadth=market_breadth(bars, index, settings=settings, as_of=end),
+            seconds=time.perf_counter() - started,
         )
-
-    @staticmethod
-    def _breadth_members(lake: Any, settings: Any, day: date) -> list[str]:
-        """The stored universe's members on ``day``, else every equity in
-        the lake. Funds with a holdings list and the index are left out."""
-        if settings.universe_id:
-            return sorted(lake.members_as_of(settings.universe_id, day))
-        df = lake.sql(
-            "SELECT id FROM instruments WHERE asset_class = 'equity'"
-            " AND id NOT IN (SELECT DISTINCT fund FROM fund_holdings)"
-            " AND id IS DISTINCT FROM ?",
-            [settings.index],
-        )
-        return sorted(str(t) for t in df["id"])
 
 
 _PRICE_COLS = ("open", "high", "low", "close", "adj_close", "volume")
@@ -335,13 +353,8 @@ def _clean(record: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-class BreadthView(BaseModel):
-    universe: str = Field(description="What was measured, in words.")
-    breadth: Breadth
-
-
-def _universe_label(universe_id: str | None) -> str:
-    return f"universe {universe_id}" if universe_id else "every stock in the lake"
+def _empty_label(settings: Any) -> str:
+    return f"universe {settings.universe_id}" if settings.universe_id else STOCK_RULE_LABEL
 
 
 def _coverage_rows(df: pd.DataFrame) -> list[CoverageRow]:

@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
-import { unwrap } from './api-call';
+import { unwrap, withTimeout } from './api-call';
 import {
   getBars,
   getDataCoverage,
@@ -30,6 +30,9 @@ export type MarketIndex = IndexView;
 export type MarketIndexMembers = IndexMembersView;
 
 /** Market data in the lake: bars, instruments, and coverage/freshness. */
+/** How long the breadth card waits for an answer (the server answers within 1 s). */
+export const BREADTH_TIMEOUT_MS = 20_000;
+
 @Injectable({ providedIn: 'root' })
 export class MarketService {
   bars(query: GetBarsData['query']) {
@@ -44,9 +47,17 @@ export class MarketService {
     return unwrap(listCoverage({ query }));
   }
 
-  /** Market breadth from the lake (roadmap 23.14). Display only. */
+  /**
+   * Market breadth from the lake (roadmap 23.14). Display only. The server
+   * answers within a second (the last value, or "computing"), so a request
+   * still open after `BREADTH_TIMEOUT_MS` fails instead of loading forever.
+   */
   breadth(asOf?: string) {
-    return unwrap(getMarketBreadth({ query: asOf ? { as_of: asOf } : undefined }));
+    return withTimeout(
+      unwrap(getMarketBreadth({ query: asOf ? { as_of: asOf } : undefined })),
+      BREADTH_TIMEOUT_MS,
+      'Market breadth did not answer in time. Try again in a moment.',
+    );
   }
 
   /**
