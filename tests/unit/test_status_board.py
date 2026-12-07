@@ -687,8 +687,13 @@ def test_freshness_probe(checks, state):
 
 
 def _schedule(*actions: str) -> SimpleNamespace:
-    jobs = [SimpleNamespace(action=a, off_reason=None) for a in actions]
-    return SimpleNamespace(overview=lambda limit=50: SimpleNamespace(jobs=jobs))
+    def overview(limit: int = 50) -> SimpleNamespace:
+        # The full schedule works out every next fire time (exchange
+        # calendars): the ingest and backups probes only ask whether a job
+        # runs here, so a status poll never pays for the whole page.
+        raise AssertionError("the probe built the whole schedule")
+
+    return SimpleNamespace(overview=overview, runs_here=lambda action: action in actions)
 
 
 def _ingest_services(runs: list[tuple[str, float]], *, scheduled: bool = True) -> SimpleNamespace:

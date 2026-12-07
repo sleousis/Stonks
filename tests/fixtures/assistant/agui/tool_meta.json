@@ -1,0 +1,43 @@
+{
+  "name": "tool_meta",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "tool_meta",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "toolCallId": "call_1",
+        "tool": "get_portfolio",
+        "label": "Read portfolio",
+        "badge": "reads",
+        "status": "done",
+        "durationMs": 140,
+        "trimmed": {
+          "shownChars": 8000,
+          "totalChars": 23000
+        }
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.tool_meta",
+      "value": {
+        "toolCallId": "call_1",
+        "tool": "get_portfolio",
+        "label": "Read portfolio",
+        "badge": "reads",
+        "status": "done",
+        "durationMs": 140,
+        "trimmed": {
+          "shownChars": 8000,
+          "totalChars": 23000
+        }
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

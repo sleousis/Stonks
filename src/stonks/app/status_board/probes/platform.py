@@ -38,8 +38,7 @@ def state_db(env: ProbeEnv) -> ProbeResult:
 def backups(env: ProbeEnv) -> ProbeResult:
     """The newest backup under the configured folder."""
 
-    jobs = env.services.schedule.overview(limit=1).jobs
-    if not any(j.action == "backup" and not j.off_reason for j in jobs):
+    if not env.services.schedule.runs_here("backup"):
         return ProbeResult("off", "Scheduled backups are off.")
     refs = backup_store.configured_target(env.settings).list()
     newest = parse_time(refs[0].created_at) if refs else None

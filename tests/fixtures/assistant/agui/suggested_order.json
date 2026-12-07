@@ -1,0 +1,115 @@
+{
+  "name": "suggested_order",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "suggested_order",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "draftId": "odr_5f2a",
+        "toolCallId": "call_3",
+        "stamp": "PAPER",
+        "side": "buy",
+        "quantity": 10,
+        "ticker": "AAPL.US",
+        "instrumentName": "Apple Inc",
+        "orderType": "limit",
+        "limit": 190.5,
+        "lastClose": 191.2,
+        "distancePct": -0.37,
+        "quoteAsOf": 1764996400000,
+        "notional": 1905.0,
+        "instrumentCurrency": "USD",
+        "baseCurrency": "EUR",
+        "convertedNotional": 1752.6,
+        "fxRateDate": "2026-12-04",
+        "capCurrency": "EUR",
+        "maxOrderNotional": 5000.0,
+        "remainingDayNotional": 18247.4,
+        "portfolioId": "pf_default",
+        "portfolioName": "Paper book",
+        "expiresAt": 1765086400000,
+        "firstExecution": {
+          "exchangeTime": "2026-12-07T09:30:00-05:00",
+          "localTime": "2026-12-07T15:30:00+01:00",
+          "extendedHours": false
+        },
+        "risk": {
+          "passed": true,
+          "checks": [
+            {
+              "name": "max_order_notional",
+              "ok": true
+            }
+          ]
+        },
+        "haltStatus": "none",
+        "sessionWarning": null,
+        "waitingForTradingRun": false,
+        "submitWindowOpensAt": null,
+        "status": "pending",
+        "sources": [
+          "call_1",
+          "call_2"
+        ]
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.suggested_order",
+      "value": {
+        "draftId": "odr_5f2a",
+        "toolCallId": "call_3",
+        "stamp": "PAPER",
+        "side": "buy",
+        "quantity": 10,
+        "ticker": "AAPL.US",
+        "instrumentName": "Apple Inc",
+        "orderType": "limit",
+        "limit": 190.5,
+        "lastClose": 191.2,
+        "distancePct": -0.37,
+        "quoteAsOf": 1764996400000,
+        "notional": 1905.0,
+        "instrumentCurrency": "USD",
+        "baseCurrency": "EUR",
+        "convertedNotional": 1752.6,
+        "fxRateDate": "2026-12-04",
+        "capCurrency": "EUR",
+        "maxOrderNotional": 5000.0,
+        "remainingDayNotional": 18247.4,
+        "portfolioId": "pf_default",
+        "portfolioName": "Paper book",
+        "expiresAt": 1765086400000,
+        "firstExecution": {
+          "exchangeTime": "2026-12-07T09:30:00-05:00",
+          "localTime": "2026-12-07T15:30:00+01:00",
+          "extendedHours": false
+        },
+        "risk": {
+          "passed": true,
+          "checks": [
+            {
+              "name": "max_order_notional",
+              "ok": true
+            }
+          ]
+        },
+        "haltStatus": "none",
+        "sessionWarning": null,
+        "waitingForTradingRun": false,
+        "submitWindowOpensAt": null,
+        "status": "pending",
+        "sources": [
+          "call_1",
+          "call_2"
+        ]
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

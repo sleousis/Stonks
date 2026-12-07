@@ -563,12 +563,12 @@ docker compose --profile ibkr-live up -d
 
 ## AI model server
 
-The optional `ai` profile runs an [Ollama](https://ollama.com) model server for the AI assistant (roadmap 20.4). It serves an OpenAI-compatible API on the default network only, with no port on the host.
+The optional `ai` profile runs an [Ollama](https://ollama.com) model server for the AI assistant (roadmap 20.4). It listens on the default network only, with no port on the host. Stonks talks to it natively (`/api/chat`), so use the base URL without `/v1`.
 
 ```bash
 # in deploy/.env
 COMPOSE_PROFILES=scheduler,ai
-STONKS_AI_BASE_URL=http://model-server:11434/v1
+STONKS_AI_BASE_URL=http://model-server:11434
 ```
 
 ```bash
@@ -579,7 +579,11 @@ docker compose exec model-server ollama pull <model>
 - Models live in the `models` volume, several GB each.
 - `STONKS_AI_MEMORY` sets the memory limit (default 8 GB).
 - With an NVIDIA GPU and the NVIDIA container toolkit, add `gpus: all` to the service.
-- Any other OpenAI-compatible endpoint (vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it.
+- The chat needs a 32k context. `qwen3.5:9b-q4_K_M` fits that in about 8 GB of VRAM; the status line warns when part of the model runs on the CPU.
+- Ollama 0.12.6 or newer parses tool calls of current models well; older versions get a warning.
+- Any other OpenAI-compatible endpoint (vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it, ending in `/v1`.
+- A host outside your LAN must be accepted by an admin before any chat text goes to it.
+- Chat attachments live under `data/assistant/attachments` next to the state file. Back up the `data` volume as usual.
 
 ## Public mode (no Tailscale)
 

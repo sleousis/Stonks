@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections.abc import MutableMapping
+from typing import Any
 
 import structlog
 
@@ -29,6 +31,7 @@ def configure_logging(level: str = "INFO") -> None:
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
+            _redact_chat,
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(numeric),
@@ -37,7 +40,22 @@ def configure_logging(level: str = "INFO") -> None:
     _CONFIGURED = True
 
 
+#: Loggers whose lines may carry chat content: it is redacted (CHAT-PRIV).
+_CHAT_LOGGERS = ("stonks.assistant", "stonks.app.assistant")
+
+
+def _redact_chat(logger: Any, method: str, event_dict: MutableMapping[str, Any]) -> Any:
+    if event_dict.pop("_chat", False):
+        from stonks.assistant.privacy import redact_event
+
+        return redact_event(logger, method, event_dict)
+    return event_dict
+
+
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
     if not _CONFIGURED:
         configure_logging()
-    return structlog.get_logger(name)
+    logger = structlog.get_logger(name)
+    if name.startswith(_CHAT_LOGGERS):
+        return logger.bind(_chat=True)
+    return logger
