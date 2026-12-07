@@ -283,3 +283,132 @@ def test_conversions_stay_out_of_the_stock_ledger():
     assert broker.fetch_portfolio().positions == {}
     assert all(e.ticker != "EUR" for e in broker.executions(T0.replace(year=2000)))
     assert all(o.ticker != "EUR" for o in broker.open_orders())
+
+
+GBPUSD = IbContractDetails(
+    contract=IbContract(
+        con_id=12087797, symbol="GBP", sec_type="CASH", currency="USD", exchange="IDEALPRO"
+    ),
+    min_tick=0.00005,
+)
+
+
+def test_a_usd_account_buys_pounds_on_the_pair_the_market_quotes():
+    from tests.fakes.ib_gateway import VOD
+
+    gw = FakeIbGateway(contracts=(VOD, GBPUSD))
+    gw.values_by_account[ACCOUNT] = [
+        IbAccountValue(ACCOUNT, "NetLiquidation", "10000", "USD"),
+        IbAccountValue(ACCOUNT, "CashBalance", "10000", "USD"),
+    ]
+    gw.cash_fill_price = 1.25
+    records: list = []
+    funding = FxFunding(
+        base_currency="USD",
+        settings=FxConversionSettings(),
+        fallback_rate=lambda first, second: 1.25 if (first, second) == ("GBP", "USD") else None,
+        record=records.append,
+    )
+    broker = IbkrBroker(gw, mode="paper", fx_funding=funding, sleep=lambda _s: None)
+    broker.place_order(stock_buy("t1-VOD", ticker="VOD.LSE", qty=100.0, price=0.7))
+    (fx_contract, fx_order), _ = gw.sent
+    # 70 GBP plus 1%: buy 71 GBP (rounded up), at the lake's rate (no IBKR quote)
+    assert (fx_contract.symbol, fx_order.action, fx_order.total_quantity) == ("GBP", "BUY", 71)
+    assert records[0]["rate"] == pytest.approx(1.25)
+
+
+def test_no_quote_and_no_fallback_refuses_the_buy():
+    gw = eur_gateway()
+    gw.snapshot_data.clear()
+    with pytest.raises(OrderRejectedError, match=r"no EUR.USD rate"):
+        eur_broker(gw, []).place_order(stock_buy("t1-AAPL"))
+    assert gw.sent == []
+
+
+def test_a_pair_ibkr_does_not_list_refuses_the_buy():
+    gw = eur_gateway()
+    gw.contracts = [AAPL, MSFT]
+    with pytest.raises(OrderRejectedError, match=r"no EUR.USD pair"):
+        eur_broker(gw, []).place_order(stock_buy("t1-AAPL"))
+
+
+def test_a_refused_conversion_refuses_the_buy_and_is_recorded():
+    gw = eur_gateway()
+    gw.reject_next = (201, "Order rejected - reason: no trading permissions for forex")
+    records: list = []
+    with pytest.raises(OrderRejectedError, match="not placed"):
+        eur_broker(gw, records).place_order(stock_buy("t1-AAPL"))
+    assert records[0]["status"] == "refused"
+    assert [c.sec_type for c, _ in gw.sent] == ["CASH"]
+
+
+def _earlier_conversion(gw: FakeIbGateway, client_id: str) -> None:
+    """A conversion an earlier process sent for ``client_id``."""
+    from stonks.execution.brokers.ibkr.client import IbOrderRequest
+
+    ref = IbkrBroker(gw, mode="paper").broker_ref(client_id + "/fx")
+    gw.connect()
+    gw.place_order(
+        EURUSD.contract,
+        IbOrderRequest("SELL", 1837, "MKT", "DAY", order_ref=ref, account=ACCOUNT),
+    )
+
+
+def test_a_conversion_filled_earlier_is_not_made_again():
+    gw = eur_gateway()
+    _earlier_conversion(gw, "t1-AAPL")
+    eur_broker(gw, []).place_order(stock_buy("t1-AAPL"))
+    assert [c.sec_type for c, _ in gw.sent] == ["CASH", "STK"]
+
+
+def test_a_conversion_left_unfilled_earlier_refuses_the_buy():
+    gw = eur_gateway(fill_price=None)
+    _earlier_conversion(gw, "t1-AAPL")
+    with pytest.raises(OrderRejectedError, match="did not fill earlier"):
+        eur_broker(gw, []).place_order(stock_buy("t1-AAPL"))
+
+
+def test_the_broker_waits_for_a_slow_conversion_to_fill():
+    gw = eur_gateway(fill_price=None)
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        trade = next(t for c, t in gw.sent if c.sec_type == "CASH")
+        if len(waits) == 2:
+            gw.fill(trade.order_ref, trade.total_quantity, 1.1)
+
+    funding = FxFunding(base_currency="EUR", record=None)
+    broker = IbkrBroker(gw, mode="paper", fx_funding=funding, sleep=sleep)
+    broker.place_order(stock_buy("t1-AAPL"))
+    assert len(waits) == 2
+    assert [c.sec_type for c, _ in gw.sent] == ["CASH", "STK"]
+
+
+def test_a_failing_record_never_changes_the_order():
+    gw = eur_gateway()
+
+    def broken(_facts) -> None:
+        raise RuntimeError("audit log down")
+
+    funding = FxFunding(base_currency="EUR", record=broken)
+    IbkrBroker(gw, mode="paper", fx_funding=funding, sleep=lambda _s: None).place_order(
+        stock_buy("t1-AAPL")
+    )
+    assert [c.sec_type for c, _ in gw.sent] == ["CASH", "STK"]
+
+
+def test_a_plan_rejects_a_bad_rate_and_a_pair_needs_two_currencies():
+    with pytest.raises(ValueError):
+        plan_conversion(10.0, base="EUR", foreign="USD", rate=0.0, settings=FX)
+    assert max_foreign_for(100.0, rate=float("nan"), settings=FX) == 0.0
+    assert plan_conversion(0.0, base="EUR", foreign="USD", rate=0.9, settings=FX).cost == 0.0
+
+
+def test_no_base_cash_for_the_conversion_drops_the_buy():
+    kept, verdicts = run_account_rules(
+        [buy("AAPL.US", 10.0)], eur_inputs(eur_account(eur=1.0)), SETTINGS, PRICES, {}
+    )
+    assert kept == []
+    (v,) = fx_verdicts(verdicts)
+    assert v.action == "drop" and "cannot pay a conversion" in v.reason
