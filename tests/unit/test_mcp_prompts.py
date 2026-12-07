@@ -1,0 +1,69 @@
+"""MCP prompts for the common flows, built only from read tools (REQ-API-MCP-19)."""
+
+from __future__ import annotations
+
+import re
+
+import anyio
+import pytest
+from mcp import Client
+
+from stonks.mcp.client import ApiClient
+from stonks.mcp.prompts import PROMPTS
+from stonks.mcp.server import build_server
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def _server(toolsets=None):
+    api = ApiClient("http://127.0.0.1:1", token=None)
+    return build_server(api, toolsets=toolsets)
+
+
+def test_three_common_flows_are_offered():
+    names = {p.name for p in PROMPTS}
+    assert {"morning_check", "why_did_it_trade", "compare_strategies"} <= names
+
+
+def test_every_prompt_uses_only_read_tools_that_exist():
+    async def run():
+        return await _server().list_tools()
+
+    tools = {t.name: t for t in anyio.run(run)}
+    for prompt in PROMPTS:
+        assert prompt.tools, prompt.name
+        for name in prompt.tools:
+            assert name in tools, (prompt.name, name)
+            hints = tools[name].annotations
+            assert hints is not None and hints.read_only_hint, (prompt.name, name)
+
+
+def test_prompt_text_names_only_its_declared_tools():
+    for prompt in PROMPTS:
+        text = prompt.render({a.name: "X" for a in prompt.arguments})
+        mentioned = set(re.findall(r"\b((?:get|list|compare)_[a-z_]+)\b", text))
+        assert mentioned <= set(prompt.tools), (prompt.name, mentioned - set(prompt.tools))
+        assert "never" in text.lower()
+
+
+@pytest.mark.anyio
+async def test_prompts_are_listed_and_rendered_over_mcp():
+    async with Client(_server()) as client:
+        listed = {p.name: p for p in (await client.list_prompts()).prompts}
+        assert "why_did_it_trade" in listed
+        args = {a.name: a.required for a in listed["why_did_it_trade"].arguments or []}
+        assert args["ticker"] is True
+        got = await client.get_prompt("why_did_it_trade", {"ticker": "AAPL.US"})
+        text = got.messages[0].content.text  # type: ignore[union-attr]
+        assert "AAPL.US" in text
+        assert "list_trade_decisions" in text
+
+
+@pytest.mark.anyio
+async def test_a_limited_token_gets_only_prompts_whose_tools_it_has():
+    async with Client(_server(toolsets={"decisions"})) as client:
+        names = {p.name for p in (await client.list_prompts()).prompts}
+    assert "morning_check" not in names

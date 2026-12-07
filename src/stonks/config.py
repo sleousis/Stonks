@@ -36,6 +36,7 @@ from stonks.lab.parallel import ParallelSettings
 from stonks.lab.survival.walk_forward import WalkForwardConfig
 from stonks.lab.verify_settings import LabVerifySettings
 from stonks.lifecycle.settings import ModelLifecycleSettings
+from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.portfolio.lots import LotSettings
@@ -595,6 +596,9 @@ class McpConfig(BaseModel):
     timeout_seconds: float = Field(default=30.0, gt=0)
     # Upper bound for the wait_for_job tool's timeout argument.
     max_wait_seconds: float = Field(default=600.0, gt=0)
+    #: ``[mcp.remote]``: ``stonks mcp --remote`` (Streamable HTTP with OAuth,
+    #: loopback and the tailnet only).
+    remote: McpRemoteSettings = McpRemoteSettings()
 
 
 class BacktestSettings(BaseModel):
