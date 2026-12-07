@@ -195,9 +195,18 @@ def test_a_chart_has_bars_your_fills_and_signals(client, settings, people):
             "kind": "entry",
             "strength": 0.5,
             "reason": "trend is up",
+            "target_weight": None,
             "strategy_name": None,
         }
     ]
+    # The model book's weight after that day's run, when the strategy has one.
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT OR REPLACE INTO signals (as_of, strategy_id, ticker, tick_id, score, rank,"
+            " model_weight) VALUES ('2026-03-20', 'bah_active', 'UP.US', 't', 0.5, 1, 0.25)"
+        )
+    weighted = client.get("/api/charts/UP.US", headers=LEGACY).json()
+    assert weighted["signals"][0]["target_weight"] == 0.25
     # Fills and signals carry the strategy's plain title next to its id.
     assert "strategy_name" in body["fills"][0]
     limited = client.get("/api/charts/UP.US", params={"limit": 10}, headers=LEGACY).json()

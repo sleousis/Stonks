@@ -51,15 +51,55 @@ const STATUS_LABELS: Record<string, string> = {
   skipped: 'Skipped',
 };
 
+const STATUS_TONES: Record<string, 'positive' | 'neutral' | 'warn'> = {
+  new: 'positive',
+  duplicate: 'neutral',
+  skipped: 'warn',
+};
+
+/** "dividend" reads "Dividend", "cash_in" reads "Cash in". */
+function kindLabel(kind: string | null | undefined): string | null {
+  if (!kind) return null;
+  const words = kind.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * What each row becomes: its status first, then the trade. Status and Kind
+ * filter a long file; why a row was skipped sits in its detail.
+ */
 const ROW_COLUMNS: TableColumn<StatementRowView>[] = [
-  { key: 'line', label: 'Line', format: 'number', mobile: 'title' },
-  { key: 'status', label: 'Status', display: (r) => STATUS_LABELS[r.status] ?? r.status },
-  { key: 'kind', label: 'Kind' },
-  { key: 'day', label: 'Date', format: 'date' },
-  { key: 'symbol', label: 'Symbol', ticker: true, value: (r) => r.ticker ?? r.symbol ?? null },
-  { key: 'quantity', label: 'Quantity', format: 'number' },
-  { key: 'amount', label: 'Amount', format: 'signedMoney', currency: (r) => r.currency },
-  { key: 'reason', label: 'Why skipped', mobile: 'hide' },
+  { key: 'line', label: 'Line', format: 'integer', mobile: 'title', hoist: 'never', help: false },
+  {
+    key: 'status',
+    label: 'Status',
+    format: 'status',
+    value: (r) => STATUS_LABELS[r.status] ?? r.status,
+    status: (r) => ({ word: STATUS_LABELS[r.status] ?? r.status, tone: STATUS_TONES[r.status] }),
+    facet: true,
+    mobile: 'inline',
+    help: false,
+  },
+  { key: 'kind', label: 'Kind', value: (r) => kindLabel(r.kind), facet: true, help: false },
+  { key: 'day', label: 'Date', format: 'date', help: false },
+  {
+    key: 'symbol',
+    label: 'Symbol',
+    ticker: true,
+    value: (r) => r.ticker ?? r.symbol ?? null,
+    help: false,
+  },
+  { key: 'quantity', label: 'Quantity', format: 'number', help: false },
+  {
+    key: 'amount',
+    label: 'Amount',
+    format: 'signedMoney',
+    currency: (r) => r.currency,
+    tone: true,
+    mobile: 'figure',
+    help: false,
+  },
+  { key: 'reason', label: 'Why skipped', priority: 3, group: 'Why', help: false },
 ];
 
 /** The file's language, as the preview names it. */

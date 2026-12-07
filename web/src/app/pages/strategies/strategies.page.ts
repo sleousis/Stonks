@@ -33,7 +33,7 @@ import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { DaysRing } from '../../shared/ui/days-ring';
 import { Sparkline } from '../../shared/chart/sparkline';
-import { type Decision, decisionOf } from './decision';
+import { DECISION_ORDER, type Decision, decisionOf } from './decision';
 import { DecisionPill } from './decision-pill';
 import { STATUS_FILTERS, asStatus, strategyDisplayName, strategyKindName } from './strategy-format';
 import { OnTrialView } from './views/on-trial-view';
@@ -60,6 +60,12 @@ export interface Following {
 }
 
 /** A registry row with its trial result, when it has a test book. */
+/** The change over a trend line, for sorting by it; null without two points. */
+export function curveReturn(curve: readonly number[] | null | undefined): number | null {
+  if (!curve || curve.length < 2 || !curve[0]) return null;
+  return curve[curve.length - 1] / curve[0] - 1;
+}
+
 export interface StrategyRow extends StrategySummary {
   /** The name to show (UX-27): a starter's title, else from the id. */
   name: string;
@@ -469,25 +475,36 @@ export class StrategiesPage {
       label: 'Status',
       mobile: 'inline',
       help: false,
-      value: (s) => s.decision.label,
+      hoist: 'never',
+      value: (s) => DECISION_ORDER[s.decision.id],
     },
     {
       key: 'paper_return',
       label: 'Trial return',
       format: 'signedPercent',
+      digits: 2,
       tone: true,
+      hoist: 'never',
       mobile: 'show',
     },
     {
       key: 'curve',
       label: 'Last 60 days',
-      sortable: false,
       mobile: 'figure',
       help: false,
-      value: (s) => (s.curve ? s.curve.length : null),
+      hoist: 'never',
+      // Sorts by the change over the line it draws.
+      value: (s) => curveReturn(s.curve),
     },
-    { key: 'max_drawdown', label: 'Worst drop', format: 'percent', tone: true },
-    { key: 'paper_days', label: 'Days on trial', format: 'number' },
+    {
+      key: 'max_drawdown',
+      label: 'Worst drop',
+      format: 'percent',
+      digits: 2,
+      tone: true,
+      mobile: 'show',
+    },
+    { key: 'paper_days', label: 'Days on trial', format: 'integer' },
     {
       key: 'following',
       label: 'Following',
@@ -495,9 +512,17 @@ export class StrategiesPage {
       help: false,
       value: (s) => s.following?.words ?? null,
     },
-    { key: 'kind', label: 'Kind', mobile: 'hide', help: false },
+    // Shown under the name already: here only so the filter finds it.
+    { key: 'kind', label: 'Kind', priority: 3, group: 'About', help: false, searchable: true },
     { key: 'created_at', label: 'Added', format: 'date', mobile: 'hide' },
-    { key: 'open', label: 'Open', sortable: false, mobile: 'hide', help: false },
+    {
+      key: 'summary',
+      label: 'About',
+      priority: 3,
+      group: 'About',
+      help: false,
+      value: (s) => s.summary,
+    },
   ];
   protected readonly strategyKey = (s: StrategyRow) => s.id;
 
