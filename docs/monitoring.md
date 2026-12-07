@@ -29,8 +29,8 @@ Each source is one module in `platform_monitor/sources/` behind the `ResourceSou
 |---|---|---|
 | `host` | CPU, RAM available, swap, free space per disk, the WSL VM process (`VmmemWSL` or `vmmem`), named native programs, the monitor's own memory | never |
 | `gpu` | use, VRAM, temperature and power per card (NVML, else `nvidia-smi` with no window) | `gpu = "off"`, or no NVIDIA driver with `gpu = "auto"` |
-| `containers` | per compose service: state, health, CPU, RAM against its limit, network and disk rates, restarts, crash loops (exit 75 is a drained restart, never a crash), OOM kills | no `bridge_url` |
-| `clock` | VM time minus Windows time, from the bridge's `/health` | no `bridge_url` |
+| `containers` | per container of the `stonks` compose project: state, health, CPU, RAM against its limit, network and disk rates, restarts, crash loops (an exit with code 0 or 75, a drained restart, is never a crash), OOM kills | no `bridge_url` |
+| `clock` | VM time minus Windows time, from the `Date` header of the bridge's `/health` (good to about half a second) | no `bridge_url` |
 | `logs` | ERROR and WARNING counts over 5 minutes and a redacted tail of the last 200 lines, per native log file | no `log_files` |
 | `deploy` | the auto deployer's phase: draining, backing up, swapping, gate or rolling back counts as "updating" | no `deploy_state_path` |
 
@@ -49,20 +49,22 @@ All on `127.0.0.1:8096`. Only GET. Everything but `/health` needs `Authorization
 | `GET /detail` | every reading, and why each part has its state |
 | `GET /history?key=host.cpu_pct&hours=24` | up to 500 averaged points; without `key`, the list of keys |
 | `GET /logs?file=app&level=error&limit=200` | the redacted tail of a native log file |
-| `GET /logs?service=api&limit=200` | the redacted tail of a container, through the bridge |
+
+Container logs are not served here: Dozzle shows them to tailnet admins.
 
 ### The board
 
-Four parts, all in group `platform`. Each is `up`, `degraded`, `down`, `off` or `unknown`, with a fixed sentence per state. The board never carries a figure, a service name, a host, a path or log text (a test bans them).
+The status page (`deploy/status`, [status-page.md](status-page.md)) reads `/board`. It has the app board's shape plus a top-level `updating` flag, true while the deployer drains, backs up, swaps, gates or rolls back. Each part is `up`, `degraded`, `down`, `off` or `unknown`, in group `platform`, with a fixed sentence per state. The board never carries a figure, a service name, a host, a path or log text (a test bans them).
 
 | Key | Name | Down when |
 |---|---|---|
-| `containers` | Containers | an expected service is missing, stopped or unhealthy for 3 minutes, a crash loop (3 crashes in 10 minutes), an OOM kill in the last 10 minutes, the bridge silent for 3 minutes, or the VM gone once `vm_expected` is set |
+| `containers` | Containers | an expected service has no running, healthy container for 3 minutes, a crash loop (3 crashes in 10 minutes), an OOM kill in the last 10 minutes, the bridge silent for 3 minutes, or the VM gone once `vm_expected` is set |
 | `resources` | Server resources | free disk under 10% for 5 minutes, RAM available under 0.3 GB for 5 minutes, or clock skew over 30 s for 2 minutes |
-| `gpu` | AI model server GPU | the GPU does not answer three reads in a row, or is over 95 C for a minute |
+| `model_server` | AI model server | the model server (`model_server_process` natively or `model_server_service` in compose) runs nowhere for 3 minutes, the GPU does not answer three reads in a row, or is over 95 C for a minute |
+| `updates` | Updates | the deployer's phase is `failed_down`; paused, deferred or rolling back is degraded |
 | `monitoring` | Monitoring | no collection pass finished in the last 2 minutes |
 
-While the deployer is updating, a container problem shows `degraded` ("being updated"), never `down`.
+While the deployer is updating, a container or model server problem shows `degraded`, never `down`.
 
 ## Alert levels
 
@@ -82,13 +84,7 @@ Calibrate the RAM levels on a week of history before relying on them: the owner 
 
 ## monitor-bridge
 
-The bridge runs inside the WSL VM in the compose `monitoring` profile (`python -m stonks.platform_monitor bridge`). It reads Docker through the socket proxy and serves only the container list, stats, health and lifecycle events. It never calls `docker inspect` and copies every field from an allow list, so no environment, command line, mount or label leaves it (a test feeds it a fake secret in each). Container logs need its own token, `STONKS_MONITOR_BRIDGE_TOKEN`, and are redacted before they leave.
-
-| Setting (environment) | Default |
-|---|---|
-| `STONKS_BRIDGE_PROXY_URL` | `http://socket-proxy:2375` |
-| `STONKS_BRIDGE_PROJECT` | `stonks` |
-| `STONKS_BRIDGE_BIND`, `STONKS_BRIDGE_PORT` | `0.0.0.0`, `8097` (publish it on the host's 127.0.0.1 only) |
+The bridge is `stonks.ops.monitor_bridge`, in the compose `monitoring` profile ([deploy.md](deploy.md)). It reads Docker through the read-only socket proxy and never calls `docker inspect`. The monitor uses its `GET /containers` (list, health and start, exit and OOM counters) and `GET /stats`, and the `Date` header of `GET /health` for the clock. The bridge counts events since it started; the monitor turns the increase between two reads into dated events. When the bridge has `MONITOR_BRIDGE_TOKEN_FILE` set, put the same value in `STONKS_MONITOR_BRIDGE_TOKEN` (environment or `.env`).
 
 ## Install on Windows
 
@@ -119,3 +115,4 @@ Measured on the owner PC: about 78 MB working set and 54 MB private memory, unde
 - Per-container VRAM is not measured: on WSL2 the GPU is read for the whole card.
 - Whether psutil can read the memory of `VmmemWSL` without admin is not proven; when it cannot, the VM shows as found but unread.
 - Before the VM and the bridge exist, the Containers part is `off` and the clock skew is not read.
+- The bridge's event counters start at zero when it restarts, so a crash loop that spans a bridge restart is counted from the restart on.

@@ -23,7 +23,7 @@ def test_the_monitor_imports_no_app_or_heavy_library():
     code = (
         "import sys, json\n"
         "import stonks.platform_monitor.__main__\n"
-        "import stonks.platform_monitor.server, stonks.platform_monitor.bridge\n"
+        "import stonks.platform_monitor.server\n"
         "from stonks.platform_monitor.sources import discover_sources\n"
         "discover_sources()\n"
         "print(json.dumps(sorted(sys.modules)))\n"
@@ -108,7 +108,7 @@ def test_child_processes_get_create_no_window_on_windows(monkeypatch):
 
 def test_no_route_handler_writes_or_restarts_anything():
     """Read only: the servers define GET handlers and refuse the rest."""
-    for name in ("server.py", "bridge.py"):
+    for name in ("server.py",):
         text = (PACKAGE / name).read_text(encoding="utf-8")
         assert "do_POST = do_PUT = do_PATCH = do_DELETE = _refuse" in text
         for word in ("restart", "/stop", "/start", "/kill"):

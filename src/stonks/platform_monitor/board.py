@@ -1,5 +1,11 @@
-"""The coarse board: four platform parts in the shape of the app's
-``GET /api/status/components``, for the public status page.
+"""The coarse board: the platform parts in the shape of the app's
+``GET /api/status/components``, for the public status page
+(``deploy/status``, docs/status-page.md, docs/monitoring.md).
+
+Parts: ``containers``, ``resources``, ``model_server``, ``updates`` and the
+monitor's own ``monitoring``. A top-level ``updating`` flag is true while the
+auto deployer drains, backs up, swaps, gates or rolls back, so the page can
+say "updating", not "down".
 
 Public-safe by construction: a state, a fixed sentence per state and
 timestamps. Never a figure, a service name, a host, a path or log text (a
@@ -22,6 +28,7 @@ __all__ = [
     "Assessor",
     "PartView",
     "board_json",
+    "is_updating",
     "monitoring_part",
     "overall",
 ]
@@ -29,38 +36,48 @@ __all__ = [
 PART_NAMES: dict[str, str] = {
     "containers": "Containers",
     "resources": "Server resources",
-    "gpu": "AI model server GPU",
+    "model_server": "AI model server",
+    "updates": "Updates",
     "monitoring": "Monitoring",
 }
+
+_NO_READING = "No reading yet."
 
 MESSAGES: dict[str, dict[str, str]] = {
     "containers": {
         "up": "Every service is running and healthy.",
         "degraded": "A service is starting, busy or being updated.",
         "down": "A service is down or keeps restarting.",
-        "off": "No containers run here yet.",
-        "unknown": "No reading yet.",
+        "off": "No containers run on this server yet.",
+        "unknown": _NO_READING,
     },
     "resources": {
-        "up": "Memory, disk, processor and clock are fine.",
+        "up": "Processor, memory, disks and clock are fine.",
         "degraded": "The server is under pressure.",
         "down": "The server is out of room or its clock is wrong.",
         "off": "Not watched here.",
-        "unknown": "No reading yet.",
+        "unknown": _NO_READING,
     },
-    "gpu": {
-        "up": "The GPU answers and has room.",
-        "degraded": "The GPU is nearly full or running hot.",
-        "down": "The GPU does not answer or is too hot.",
-        "off": "No GPU is set up here.",
-        "unknown": "No reading yet.",
+    "model_server": {
+        "up": "The model server and the graphics card are working.",
+        "degraded": "The graphics card is nearly full or running hot.",
+        "down": "The model server or the graphics card is not working.",
+        "off": "No model server is set up here.",
+        "unknown": _NO_READING,
+    },
+    "updates": {
+        "up": "Updates go in as planned.",
+        "degraded": "Updates are paused, waiting or were rolled back.",
+        "down": "An update failed and the app stayed stopped.",
+        "off": "Updates are not automatic here.",
+        "unknown": _NO_READING,
     },
     "monitoring": {
         "up": "Every part is being read.",
         "degraded": "Some readings are missing.",
         "down": "The monitor stopped reading.",
         "off": "Not watched here.",
-        "unknown": "No reading yet.",
+        "unknown": _NO_READING,
     },
 }
 
@@ -106,7 +123,8 @@ class Assessor:
         return {
             "containers": self._containers(readings, now),
             "resources": self._resources(readings, now),
-            "gpu": self._gpu(readings, now),
+            "model_server": self._model_server(readings, now),
+            "updates": self._updates(readings),
         }
 
     # ---- resources ---------------------------------------------------------------
@@ -164,14 +182,70 @@ class Assessor:
             reasons.append(f"temperature: {temp}")
         return PartView(worst("up", vram, temp), at, tuple(reasons))
 
+    # ---- AI model server --------------------------------------------------------------
+    def _model_server(self, readings: dict[str, SourceReading], now: float) -> PartView:
+        s = self.settings
+        gpu = self._gpu(readings, now)
+        states: list[PartState] = [gpu.state]
+        reasons = list(gpu.reasons)
+        at = gpu.measured_at
+        if s.model_server_process or s.model_server_service:
+            seen = False
+            known = False
+            host = readings.get("host")
+            if s.model_server_process and host is not None:
+                known = True
+                at = host.measured_at
+                seen |= any(
+                    p.get("name") == s.model_server_process and p.get("count", 0) > 0
+                    for p in host.detail.get("processes", [])
+                )
+            box = readings.get("containers")
+            if s.model_server_service and box is not None and box.ok:
+                known = True
+                at = box.measured_at
+                seen |= any(
+                    r.get("service") == s.model_server_service and r.get("state") == "running"
+                    for r in box.detail.get("services", [])
+                )
+            if not known:
+                states.append("unknown")
+            elif self._holds.held("model.gone", not seen, at, s.container_down_hold_seconds):
+                states.append("degraded" if is_updating(readings) else "down")
+                reasons.append("the model server is not running")
+            elif not seen:
+                states.append("degraded")
+                reasons.append("the model server is not running (waiting)")
+            else:
+                states.append("up")
+        return PartView(worst(*states), at, tuple(reasons))
+
+    # ---- updates -----------------------------------------------------------------------
+    def _updates(self, readings: dict[str, SourceReading]) -> PartView:
+        if self.settings.deploy_state_path is None:
+            return PartView("off", None)
+        deploy = readings.get("deploy")
+        if deploy is None:
+            return PartView("unknown", None)
+        at = deploy.measured_at
+        if not deploy.available:
+            return PartView("off", at)
+        if not deploy.ok:
+            return PartView("unknown", at, ("state file unreadable",))
+        phase = str(deploy.detail.get("phase") or "idle")
+        if phase == "failed_down":
+            return PartView("down", at, ("an update failed and the app stayed stopped",))
+        if deploy.detail.get("paused") or phase in ("deferred", "rolling_back"):
+            return PartView("degraded", at, (f"deployer {phase}",))
+        return PartView("up", at, (f"deployer {phase}",) if phase != "idle" else ())
+
     # ---- containers ----------------------------------------------------------------
     def _containers(self, readings: dict[str, SourceReading], now: float) -> PartView:
         s = self.settings
         if s.bridge_url is None:
             return PartView("off", None)
         reading = readings.get("containers")
-        deploy = readings.get("deploy")
-        updating = bool(deploy and deploy.detail.get("updating"))
+        updating = is_updating(readings)
         host = readings.get("host")
         hold = s.container_down_hold_seconds
         reasons: list[str] = []
@@ -195,42 +269,40 @@ class Assessor:
         if not reading.ok:
             return PartView(worst("unknown", *states), at, tuple(reasons))
 
-        rows: dict[str, dict[str, Any]] = {
-            str(r["service"]): r for r in reading.detail.get("services", []) if isinstance(r, dict)
-        }
+        rows = [r for r in reading.detail.get("services", []) if isinstance(r, dict)]
         for service in s.expected_services:
-            row = rows.get(service)
-            running = row is not None and row.get("state") == "running"
-            unhealthy = row is not None and row.get("health") == "unhealthy"
-            bad(
-                f"svc.{service}.down",
-                not running or unhealthy,
-                at,
-                f"{service} not running or unhealthy",
-            )
-            if row is not None and row.get("health") == "starting":
+            mine = [r for r in rows if r.get("service") == service]
+            healthy = [
+                r for r in mine if r.get("state") == "running" and r.get("health") != "unhealthy"
+            ]
+            bad(f"svc.{service}.down", not healthy, at, f"{service} not running or unhealthy")
+            if any(r.get("health") == "starting" for r in healthy):
                 states.append("degraded")
                 reasons.append(f"{service} starting")
-        for service, row in rows.items():
+        for row in rows:
+            name = str(row.get("name") or row.get("service"))
             if int(row.get("crashes_recent") or 0) >= s.restart_loop_count:
                 states.append("degraded" if updating else "down")
-                reasons.append(f"{service} crash loop")
+                reasons.append(f"{name} crash loop")
             if int(row.get("ooms_recent") or 0) > 0:
                 states.append("down")
-                reasons.append(f"{service} out of memory")
+                reasons.append(f"{name} out of memory")
             mem_state = self._rule(
-                f"containers.{service}.mem_pct",
-                s.thresholds.container_mem_pct,
-                row.get("mem_pct"),
-                at,
+                f"containers.{name}.mem_pct", s.thresholds.container_mem_pct, row.get("mem_pct"), at
             )
             if mem_state != "up":
                 states.append(mem_state)
-                reasons.append(f"{service} memory near its limit")
+                reasons.append(f"{name} memory near its limit")
         if updating and not states:
             states.append("degraded")
             reasons.append("update in progress")
         return PartView(worst("up", *states), at, tuple(reasons))
+
+
+def is_updating(readings: dict[str, SourceReading]) -> bool:
+    """True while the deployer is in an updating phase (fresh state only)."""
+    deploy = readings.get("deploy")
+    return bool(deploy is not None and deploy.ok and deploy.detail.get("updating"))
 
 
 def monitoring_part(
@@ -271,8 +343,9 @@ def _iso(ts: float | None) -> str | None:
     return None if ts is None else datetime.fromtimestamp(ts, tz=UTC).isoformat()
 
 
-def board_json(parts: dict[str, PartView], now: float) -> dict[str, Any]:
-    """The public-safe board. Only states, fixed sentences and times."""
+def board_json(parts: dict[str, PartView], now: float, updating: bool = False) -> dict[str, Any]:
+    """The public-safe board. Only states, fixed sentences, times and the
+    ``updating`` flag."""
     components: dict[str, Any] = {}
     for key, part in parts.items():
         components[key] = {
@@ -289,5 +362,6 @@ def board_json(parts: dict[str, PartView], now: float) -> dict[str, Any]:
     return {
         "checked_at": _iso(now),
         "overall": overall([p.state for p in parts.values()]),
+        "updating": bool(updating),
         "components": components,
     }

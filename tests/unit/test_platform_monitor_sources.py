@@ -210,72 +210,109 @@ def test_the_nvml_reader_reads_every_card():
 
 # ---- containers -------------------------------------------------------------------------
 
-
-def _bridge_body(now, **overrides):
-    api = {
-        "service": "api",
-        "state": "running",
-        "health": "healthy",
-        "image": "ghcr.io/x/stonks@sha256:abc",
-        "cpu_pct": 12.5,
-        "mem_bytes": 9 * GB,
-        "mem_limit_bytes": 10 * GB,
-        "net_rx_bytes": 1000,
-        "net_tx_bytes": 2000,
-        "blk_read_bytes": 0,
-        "blk_write_bytes": 0,
-        "pids": 40,
-    } | overrides
-    return {"now": now, "containers": [api], "events": []}
+BRIDGE = "http://127.0.0.1:8097"
 
 
-def test_containers_come_from_the_bridge_with_rates_between_reads(tmp_path):
-    bodies = [_bridge_body(100.0), _bridge_body(130.0, net_rx_bytes=4000, blk_write_bytes=300)]
-    urls = []
+class FakeBridge:
+    """Answers like ``stonks.ops.monitor_bridge``: /containers and /stats."""
 
-    def get(url, timeout):
-        urls.append(url)
-        return bodies.pop(0)
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, str]]] = []
+        self.events = {"starts": 1, "exits": 0, "oom_kills": 0, "last_exit_code": None}
+        self.io = {"net_rx_bytes": 1000, "block_write_bytes": 0}
+        self.containers = [
+            {"id": "a" * 12, "name": "stonks-api-1", "service": "api", "project": "stonks",
+             "image": "ghcr.io/x/stonks:sha-1", "state": "running", "status": "Up (healthy)",
+             "health": "healthy", "created": 1},
+            {"id": "b" * 12, "name": "rehearsal-api-1", "service": "api",
+             "project": "stonks-rehearsal", "state": "running", "health": "healthy"},
+        ]  # fmt: skip
 
-    settings = _settings(tmp_path, bridge_url="http://127.0.0.1:8097")
-    source = ContainersSource(settings, get=get)
+    def __call__(self, url, timeout, headers=None):
+        self.calls.append((url, headers or {}))
+        if url.endswith("/containers"):
+            return {
+                "containers": self.containers,
+                "events": {"stonks-api-1": dict(self.events)},
+                "events_since": 0,
+            }
+        if url.endswith("/stats"):
+            return {
+                "stats": [
+                    {"name": "stonks-api-1", "service": "api", "cpu_pct": 12.5,
+                     "mem_bytes": 9 * GB, "mem_limit_bytes": 10 * GB, "mem_pct": 90.0,
+                     "net_tx_bytes": 0, "block_read_bytes": 0, "pids": 40, **self.io},
+                ]
+            }  # fmt: skip
+        raise AssertionError(url)
+
+
+def _containers(tmp_path, bridge, **kw):
+    settings = _settings(tmp_path, bridge_url=BRIDGE, **kw)
+    return ContainersSource(settings, get=bridge, token="bridge-token-" + "z" * 20)
+
+
+def test_containers_come_from_the_bridge_with_its_token_and_rates_between_reads(tmp_path):
+    bridge = FakeBridge()
+    source = _containers(tmp_path, bridge)
     first = source.collect(100.0)
-    assert urls == ["http://127.0.0.1:8097/containers"]
-    assert first.metrics["containers.api.running"] == 1.0
-    assert first.metrics["containers.api.mem_pct"] == pytest.approx(90.0)
-    assert "containers.api.net_rx_per_s" not in first.metrics
+    assert [u for u, _ in bridge.calls] == [f"{BRIDGE}/containers", f"{BRIDGE}/stats"]
+    assert all(h == {"Authorization": "Bearer bridge-token-" + "z" * 20} for _, h in bridge.calls)
+    assert first.metrics["containers.stonks-api-1.running"] == 1.0
+    assert first.metrics["containers.stonks-api-1.mem_pct"] == pytest.approx(90.0)
+    assert "containers.stonks-api-1.net_rx_per_s" not in first.metrics
+    bridge.io = {"net_rx_bytes": 4000, "block_write_bytes": 300}
     second = source.collect(130.0)
-    assert second.metrics["containers.api.net_rx_per_s"] == pytest.approx(100.0)
-    assert second.metrics["containers.api.blk_write_per_s"] == pytest.approx(10.0)
+    assert second.metrics["containers.stonks-api-1.net_rx_per_s"] == pytest.approx(100.0)
+    assert second.metrics["containers.stonks-api-1.blk_write_per_s"] == pytest.approx(10.0)
 
 
-def test_crash_loops_skip_drained_exits_and_count_ooms(tmp_path):
-    now = 10_000.0
-    body = _bridge_body(now)
-    body["events"] = [
-        {"service": "api", "kind": "die", "exit_code": 137, "at": now - 60},
-        {"service": "api", "kind": "die", "exit_code": 1, "at": now - 120},
-        {"service": "api", "kind": "die", "exit_code": 75, "at": now - 30},  # a drained restart
-        {"service": "api", "kind": "die", "exit_code": 1, "at": now - 5000},  # outside the window
-        {"service": "api", "kind": "oom", "at": now - 60},
-        {"service": "api", "kind": "start", "at": now - 50},
-        {"service": "lab-worker", "kind": "die", "exit_code": 1, "at": now - 10},
-    ]
-    settings = _settings(tmp_path, bridge_url="http://127.0.0.1:8097")
-    reading = ContainersSource(settings, get=lambda u, t: body).collect(now)
-    row = reading.detail["services"][0]
+def test_only_the_compose_project_counts(tmp_path):
+    reading = _containers(tmp_path, FakeBridge()).collect(1.0)
+    assert [r["name"] for r in reading.detail["services"]] == ["stonks-api-1"]
+
+
+def test_counter_increases_become_dated_crashes_and_drained_exits_do_not_count(tmp_path):
+    bridge = FakeBridge()
+    source = _containers(tmp_path, bridge)
+    source.collect(0.0)  # baseline counters
+    bridge.events = {"starts": 2, "exits": 1, "oom_kills": 0, "last_exit_code": 75}
+    row = source.collect(60.0).detail["services"][0]
+    assert row["crashes_recent"] == 0
+    assert row["restarts_24h"] == 1
+    bridge.events = {"starts": 4, "exits": 3, "oom_kills": 1, "last_exit_code": 137}
+    row = source.collect(120.0).detail["services"][0]
     assert row["crashes_recent"] == 2
     assert row["ooms_recent"] == 1
-    assert row["restarts_24h"] == 1
+    # outside the 10 minute window the crashes no longer count
+    row = source.collect(1000.0).detail["services"][0]
+    assert row["crashes_recent"] == 0
+    assert row["restarts_24h"] == 3
+
+
+def test_a_bridge_restart_resets_the_baseline_without_inventing_events(tmp_path):
+    bridge = FakeBridge()
+    bridge.events = {"starts": 9, "exits": 8, "oom_kills": 2, "last_exit_code": 1}
+    source = _containers(tmp_path, bridge)
+    source.collect(0.0)
+    bridge.events = {"starts": 1, "exits": 0, "oom_kills": 0, "last_exit_code": None}
+    row = source.collect(30.0).detail["services"][0]
+    assert (row["crashes_recent"], row["ooms_recent"], row["restarts_24h"]) == (0, 0, 0)
 
 
 def test_an_unreachable_bridge_is_a_failed_reading(tmp_path):
-    def get(url, timeout):
+    def get(url, timeout, headers=None):
         raise OSError("refused")
 
-    settings = _settings(tmp_path, bridge_url="http://127.0.0.1:8097")
-    reading = ContainersSource(settings, get=get).collect(1.0)
+    settings = _settings(tmp_path, bridge_url=BRIDGE)
+    reading = ContainersSource(settings, get=get, token="").collect(1.0)
     assert reading.ok is False
+
+
+def test_no_bridge_token_sends_no_header(tmp_path):
+    bridge = FakeBridge()
+    ContainersSource(_settings(tmp_path, bridge_url=BRIDGE), get=bridge, token="").collect(1.0)
+    assert all(h == {} for _, h in bridge.calls)
 
 
 def test_containers_and_clock_are_off_without_a_bridge(tmp_path):
@@ -287,21 +324,51 @@ def test_containers_and_clock_are_off_without_a_bridge(tmp_path):
 # ---- clock ------------------------------------------------------------------------------
 
 
-def test_clock_skew_is_the_bridge_time_minus_the_middle_of_the_request(tmp_path):
+def test_clock_skew_is_the_vm_date_minus_the_middle_of_the_request(tmp_path):
     ticks = iter([1000.0, 1000.2])
-    settings = _settings(tmp_path, bridge_url="http://127.0.0.1:8097")
+    settings = _settings(tmp_path, bridge_url=BRIDGE)
     source = ClockSource(
-        settings, get=lambda u, t: {"status": "ok", "now": 1003.1}, clock=lambda: next(ticks)
+        settings, get=lambda u, t: ({"ok": True}, 1003.0), clock=lambda: next(ticks)
     )
     reading = source.collect(1000.0)
-    assert reading.metrics["clock.skew_seconds"] == pytest.approx(3.0)
+    # the Date header is whole seconds: half a second is added for its rounding
+    assert reading.metrics["clock.skew_seconds"] == pytest.approx(3.4)
     assert reading.metrics["clock.round_trip_seconds"] == pytest.approx(0.2)
 
 
-def test_a_clock_answer_without_time_is_a_failed_reading(tmp_path):
-    settings = _settings(tmp_path, bridge_url="http://127.0.0.1:8097")
-    reading = ClockSource(settings, get=lambda u, t: {"status": "ok"}).collect(1.0)
+def test_a_clock_answer_without_a_date_is_a_failed_reading(tmp_path):
+    settings = _settings(tmp_path, bridge_url=BRIDGE)
+    reading = ClockSource(settings, get=lambda u, t: ({"ok": True}, None)).collect(1.0)
     assert reading.ok is False
+
+
+def test_the_date_header_is_read_from_a_real_answer(tmp_path):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from stonks.platform_monitor.fetch import get_json_with_date
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b'{"ok": true}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        body, stamp = get_json_with_date(f"http://127.0.0.1:{server.server_address[1]}/health", 5)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert body == {"ok": True}
+    assert stamp is not None
+    assert abs(stamp - datetime.now(UTC).timestamp()) < 5
 
 
 # ---- deploy -----------------------------------------------------------------------------

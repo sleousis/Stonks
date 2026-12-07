@@ -4,9 +4,9 @@
 - ``GET /board``: token. The coarse public-safe board for the status page.
 - ``GET /detail``: token. Every reading and why each part has its state.
 - ``GET /history``: token. ``?key=<metric>&hours=<n>``; no key lists keys.
-- ``GET /logs``: token. ``?file=<name>`` (native) or ``?service=<name>``
-  (a container, through the bridge), ``&level=error|warning&limit=<n>``.
-  Lines are redacted before they leave.
+- ``GET /logs``: token. ``?file=<name>&level=error|warning&limit=<n>``: a
+  native log file's tail, redacted before it leaves. Container logs are
+  Dozzle's job (tailnet admins only), not the monitor's.
 
 With no token configured every route but ``/health`` answers 503: the
 board is never served open. Only GET is allowed: nothing here changes
@@ -21,13 +21,12 @@ import logging
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from stonks.platform_monitor.board import board_json
 from stonks.platform_monitor.collector import Collector
-from stonks.platform_monitor.fetch import get_json
 from stonks.platform_monitor.redact import redact
-from stonks.platform_monitor.sources.logs import LogsSource, line_level
+from stonks.platform_monitor.sources.logs import LogsSource
 from stonks.platform_monitor.store import HistoryStore
 
 __all__ = ["MonitorServer", "make_server", "serve_in_thread"]
@@ -46,27 +45,19 @@ class MonitorServer(ThreadingHTTPServer):
         collector: Collector,
         token: str | None,
         store: HistoryStore | None,
-        get: Any = None,
-        bridge_token: str | None = None,
     ) -> None:
         super().__init__(address, _Handler)
         self.collector = collector
         self.token = token
         self.store = store
-        self.get = get or get_json
-        self.bridge_token = bridge_token
-        self.secrets: tuple[str, ...] = tuple(t for t in (token, bridge_token) if t)
+        self.secrets: tuple[str, ...] = (token,) if token else ()
 
 
 def make_server(
-    collector: Collector,
-    token: str | None,
-    store: HistoryStore | None,
-    get: Any = None,
-    bridge_token: str | None = None,
+    collector: Collector, token: str | None, store: HistoryStore | None
 ) -> MonitorServer:
     s = collector.settings
-    return MonitorServer((s.bind_host, s.port), collector, token, store, get, bridge_token)
+    return MonitorServer((s.bind_host, s.port), collector, token, store)
 
 
 def serve_in_thread(server: MonitorServer) -> threading.Thread:
@@ -127,8 +118,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return
             if route == "/board":
-                collector = self.server.collector
-                self._send(200, board_json(collector.parts_now(), collector.clock()))
+                self._send(200, self.server.collector.board())
             elif route == "/detail":
                 self._send(200, self._detail())
             elif route == "/history":
@@ -144,7 +134,7 @@ class _Handler(BaseHTTPRequestHandler):
         snap = collector.snapshot()
         now = collector.clock()
         parts = collector.parts_now()
-        board = board_json(parts, now)
+        board = board_json(parts, now, collector.updating())
         for key, part in parts.items():
             board["components"][key]["reasons"] = list(part.reasons)
         readings = {}
@@ -183,39 +173,13 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._send(400, {"error": "limit must be a number"})
             return
-        secrets = self.server.secrets
         name = query.get("file")
-        service = query.get("service")
-        if name:
-            source = self.server.collector.sources.get("logs")
-            if not isinstance(source, LogsSource):
-                self._send(404, {"error": "no log files watched"})
-                return
-            lines = source.tail(name, level=level, limit=limit)
-            self._send(200, {"file": name, "lines": [redact(x, secrets) for x in lines]})
+        if not name:
+            self._send(400, {"error": "name a file"})
             return
-        if service:
-            bridge = self.server.collector.settings.bridge_url
-            if bridge is None:
-                self._send(404, {"error": "no containers here"})
-                return
-            url = f"{bridge.rstrip('/')}/logs?service={quote(service)}&tail={limit}"
-            headers = (
-                {"Authorization": f"Bearer {self.server.bridge_token}"}
-                if self.server.bridge_token
-                else {}
-            )
-            try:
-                body = self.server.get(
-                    url, self.server.collector.settings.source_timeout_seconds, headers
-                )
-            except (OSError, ValueError):
-                self._send(502, {"error": "the bridge did not answer"})
-                return
-            raw = body.get("lines", []) if isinstance(body, dict) else []
-            lines = [redact(str(x), secrets) for x in raw if isinstance(x, str)]
-            if level is not None:
-                lines = [x for x in lines if line_level(x) == level]
-            self._send(200, {"service": service, "lines": lines[-limit:]})
+        source = self.server.collector.sources.get("logs")
+        if not isinstance(source, LogsSource):
+            self._send(404, {"error": "no log files watched"})
             return
-        self._send(400, {"error": "name a file or a service"})
+        lines = source.tail(name, level=level, limit=limit)
+        self._send(200, {"file": name, "lines": [redact(x, self.server.secrets) for x in lines]})

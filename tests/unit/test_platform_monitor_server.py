@@ -21,7 +21,6 @@ from stonks.platform_monitor.sources.logs import LogsSource
 from stonks.platform_monitor.store import HistoryStore
 
 TOKEN = "monitor-token-" + "x" * 20
-BRIDGE_TOKEN = "bridge-token-" + "y" * 20
 
 
 class StaticHost(ResourceSource):
@@ -65,16 +64,10 @@ def stack(tmp_path) -> Iterator[dict[str, Any]]:
     logs = LogsSource(settings)
     collector = Collector(settings, [StaticHost(settings), logs], store, clock=clock)
     collector.run_sync()
-    bridge_calls: list[tuple[str, dict[str, str]]] = []
-
-    def fake_get(url, timeout, headers=None):
-        bridge_calls.append((url, headers or {}))
-        return {"lines": ['{"level": "error", "event": "boom token=abc123"}', "plain info line"]}
-
     servers = []
 
     def start(token: str | None = TOKEN) -> str:
-        server = MonitorServer(("127.0.0.1", 0), collector, token, store, fake_get, BRIDGE_TOKEN)
+        server = MonitorServer(("127.0.0.1", 0), collector, token, store)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         servers.append(server)
         return f"http://127.0.0.1:{server.server_address[1]}"
@@ -84,7 +77,6 @@ def stack(tmp_path) -> Iterator[dict[str, Any]]:
         "log": log,
         "collector": collector,
         "clock": clock,
-        "bridge_calls": bridge_calls,
     }
     for server in servers:
         server.shutdown()
@@ -132,9 +124,17 @@ def test_the_board_has_the_four_platform_parts(stack):
     base = stack["start"]()
     status, body = _call(f"{base}/board")
     assert status == 200
-    assert set(body["components"]) == {"containers", "resources", "gpu", "monitoring"}
+    assert set(body["components"]) == {
+        "containers",
+        "resources",
+        "model_server",
+        "updates",
+        "monitoring",
+    }
+    assert body["updating"] is False
     assert body["components"]["resources"]["state"] == "up"
-    assert body["components"]["gpu"]["state"] == "off"
+    assert body["components"]["model_server"]["state"] == "off"
+    assert body["components"]["updates"]["state"] == "off"
     assert body["components"]["containers"]["state"] == "unknown"  # no bridge reading yet
     assert body["components"]["monitoring"]["state"] == "up"
 
@@ -176,16 +176,9 @@ def test_native_log_tails_are_redacted_and_filtered(stack):
     assert _call(f"{base}/logs?file=app&level=debug")[0] == 400
 
 
-def test_container_logs_go_through_the_bridge_with_its_token_and_are_redacted(stack):
+def test_logs_need_a_file_name(stack):
     base = stack["start"]()
-    status, body = _call(f"{base}/logs?service=api&limit=50")
-    assert status == 200
-    assert body["lines"][0].endswith('token=***"}')
-    url, headers = stack["bridge_calls"][-1]
-    assert url == "http://127.0.0.1:9/logs?service=api&tail=50"
-    assert headers == {"Authorization": f"Bearer {BRIDGE_TOKEN}"}
-    status, body = _call(f"{base}/logs?service=api&level=error")
-    assert len(body["lines"]) == 1
+    assert _call(f"{base}/logs?service=api")[0] == 400
 
 
 def test_an_unknown_route_is_not_found(stack):

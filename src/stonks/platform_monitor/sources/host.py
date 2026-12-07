@@ -92,7 +92,11 @@ class HostSource(ResourceSource):
 
         vm_names = {n.lower() for n in self.settings.vm_process_names}
         vm_names |= {f"{n}.exe" for n in vm_names}
-        watch = {n.lower(): n for n in self.settings.watch_processes}
+        names = list(self.settings.watch_processes)
+        model = self.settings.model_server_process
+        if model and model not in names:
+            names.append(model)
+        watch = {n.lower(): n for n in names}
         vm_rss: float | None = None
         vm_found = False
         vm_unreadable = False
@@ -126,8 +130,7 @@ class HostSource(ResourceSource):
         if vm_rss is not None:
             metrics["host.vm_rss_gb"] = vm_rss / GB
         detail["processes"] = [
-            found.get(name, {"name": name, "count": 0, "rss_mb": 0.0})
-            for name in self.settings.watch_processes
+            found.get(name, {"name": name, "count": 0, "rss_mb": 0.0}) for name in names
         ]
         with contextlib.suppress(OSError, RuntimeError):
             metrics["host.monitor_rss_mb"] = self._self.memory_info().rss / MB

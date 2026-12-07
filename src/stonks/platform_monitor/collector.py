@@ -11,8 +11,15 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import Any
 
-from stonks.platform_monitor.board import Assessor, PartView, monitoring_part
+from stonks.platform_monitor.board import (
+    Assessor,
+    PartView,
+    board_json,
+    is_updating,
+    monitoring_part,
+)
 from stonks.platform_monitor.readings import SourceReading
 from stonks.platform_monitor.redact import redact
 from stonks.platform_monitor.settings import MonitorSettings
@@ -143,12 +150,19 @@ class Collector:
         """Every part, the monitor's own judged at this moment."""
         snap = self.snapshot()
         parts = dict(snap.parts)
-        for key in ("containers", "resources", "gpu"):
+        for key in ("containers", "resources", "model_server", "updates"):
             parts.setdefault(key, PartView("unknown", None))
         parts["monitoring"] = monitoring_part(
             self.settings, snap.readings, snap.enabled, snap.heartbeat, self.clock()
         )
         return parts
+
+    def updating(self) -> bool:
+        return is_updating(self.snapshot().readings)
+
+    def board(self) -> dict[str, Any]:
+        """The public-safe board as served on ``/board``."""
+        return board_json(self.parts_now(), self.clock(), self.updating())
 
     # ---- the loop ----------------------------------------------------------------------
     def run_forever(self) -> None:

@@ -14,12 +14,17 @@ disks = ['C:\']
 # Native programs to report by name (no .exe).
 watch_processes = ["gatus", "ollama", "tailscaled"]
 
-# "auto": no NVIDIA driver means the GPU part is off.
+# "auto": no NVIDIA driver means the GPU is not judged.
 gpu = "auto"
+
+# The AI model server: native Ollama now; after P6 the compose service.
+model_server_process = "ollama"
+# model_server_service = "model-server"
 
 # Turn these on once the stonks WSL distro and monitor-bridge run (P2).
 # vm_expected = true
 # bridge_url = "http://127.0.0.1:8097"
+# (its token, if the bridge has one: STONKS_MONITOR_BRIDGE_TOKEN in .env)
 # expected_services = ["api"]
 
 # The auto deployer's state, so a deploy reads "updating", not "down".

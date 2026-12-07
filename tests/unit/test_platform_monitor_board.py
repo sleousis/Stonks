@@ -45,11 +45,21 @@ def _containers(at, services, ok=True):
 
 
 def _api(**kw):
-    return {"service": "api", "state": "running", "health": "healthy", "mem_pct": 50.0} | kw
+    return {
+        "name": "stonks-api-1",
+        "service": "api",
+        "state": "running",
+        "health": "healthy",
+        "mem_pct": 50.0,
+    } | kw
 
 
-def _deploy(at, updating):
-    return SourceReading(source="deploy", measured_at=at, detail={"updating": updating})
+def _deploy(at, updating, phase="swapping", paused=False):
+    return SourceReading(
+        source="deploy",
+        measured_at=at,
+        detail={"updating": updating, "phase": phase, "paused": paused},
+    )
 
 
 def _settings(**kw):
@@ -173,17 +183,17 @@ def test_a_gone_vm_is_down_once_the_vm_is_expected():
 
 def test_gpu_is_off_when_none_is_found_in_auto_mode():
     reading = SourceReading(source="gpu", measured_at=0, available=False)
-    assert Assessor(_settings()).assess({"gpu": reading}, 0)["gpu"].state == "off"
-    assert Assessor(_settings(gpu="on")).assess({"gpu": reading}, 0)["gpu"].state == "down"
-    assert Assessor(_settings(gpu="off")).assess({"gpu": reading}, 0)["gpu"].state == "off"
+    assert Assessor(_settings()).assess({"gpu": reading}, 0)["model_server"].state == "off"
+    assert Assessor(_settings(gpu="on")).assess({"gpu": reading}, 0)["model_server"].state == "down"
+    assert Assessor(_settings(gpu="off")).assess({"gpu": reading}, 0)["model_server"].state == "off"
 
 
 def test_a_failing_gpu_turns_down_after_three_missed_reads():
     assessor = Assessor(_settings())
     bad = SourceReading(source="gpu", measured_at=0, ok=False, error="OSError")
-    assert assessor.assess({"gpu": bad}, 0)["gpu"].state == "unknown"
+    assert assessor.assess({"gpu": bad}, 0)["model_server"].state == "unknown"
     bad = SourceReading(source="gpu", measured_at=45, ok=False, error="OSError")
-    assert assessor.assess({"gpu": bad}, 45)["gpu"].state == "down"
+    assert assessor.assess({"gpu": bad}, 45)["model_server"].state == "down"
 
 
 def test_a_hot_gpu_is_down_after_its_short_hold():
@@ -195,7 +205,7 @@ def test_a_hot_gpu_is_down_after_its_short_hold():
     hot = SourceReading(
         source="gpu", measured_at=60, metrics={"gpu.temp_c": 97.0, "gpu.vram_used_pct": 10.0}
     )
-    assert assessor.assess({"gpu": hot}, 60)["gpu"].state == "down"
+    assert assessor.assess({"gpu": hot}, 60)["model_server"].state == "down"
 
 
 # ---- monitoring --------------------------------------------------------------------------
@@ -229,15 +239,21 @@ def test_the_board_holds_states_and_fixed_sentences_only(state):
         for key in PART_NAMES
     }
     board = board_json(parts, 1_796_000_010.0)
-    assert set(board) == {"checked_at", "overall", "components"}
-    assert set(board["components"]) == {"containers", "resources", "gpu", "monitoring"}
+    assert set(board) == {"checked_at", "overall", "updating", "components"}
+    assert set(board["components"]) == {
+        "containers",
+        "resources",
+        "model_server",
+        "updates",
+        "monitoring",
+    }
     for key, component in board["components"].items():
         assert set(component) == ALLOWED_KEYS
         assert component["group"] == "platform"
         assert component["name"] == PART_NAMES[key]
         assert component["message"] == MESSAGES[key][state]
     text = str(board)
-    assert "api" not in text.replace("platform", "")
+    assert "api" not in text.replace("platform", "").replace("rapid", "")
     assert "out of memory" not in text
 
 
@@ -255,3 +271,57 @@ def test_overall_follows_the_app_board_rules():
     assert board_json(parts("up", "up", "off", "up"), 0)["overall"] == "up"
     assert board_json(parts("up", "unknown", "off", "up"), 0)["overall"] == "degraded"
     assert board_json(parts("down", "up", "up", "up"), 0)["overall"] == "down"
+
+
+# ---- AI model server and updates --------------------------------------------------------
+
+
+def _procs(at, count):
+    return SourceReading(
+        source="host",
+        measured_at=at,
+        metrics={"host.ram_available_gb": 8.0},
+        detail={"processes": [{"name": "ollama", "count": count, "rss_mb": 1.0}]},
+    )
+
+
+def test_a_missing_native_model_server_waits_then_goes_down():
+    assessor = Assessor(_settings(gpu="off", model_server_process="ollama"))
+    assert assessor.assess({"host": _procs(0, 1)}, 0)["model_server"].state == "up"
+    assert assessor.assess({"host": _procs(10, 0)}, 10)["model_server"].state == "degraded"
+    assert assessor.assess({"host": _procs(190, 0)}, 190)["model_server"].state == "down"
+
+
+def test_the_model_server_container_counts_too():
+    assessor = Assessor(
+        _settings(gpu="off", bridge_url=BRIDGE, model_server_service="model-server")
+    )
+    row = {"name": "stonks-model-server-1", "service": "model-server", "state": "running"}
+    part = assessor.assess({"containers": _containers(0, [_api(), row])}, 0)["model_server"]
+    assert part.state == "up"
+
+
+def test_no_gpu_and_no_model_server_is_off():
+    assert Assessor(_settings(gpu="off")).assess({}, 0)["model_server"].state == "off"
+
+
+def test_updates_follow_the_deployer_phase():
+    settings = _settings(deploy_state_path="state.json")
+    assessor = Assessor(settings)
+    assert assessor.assess({}, 0)["updates"].state == "unknown"
+    assert assessor.assess({"deploy": _deploy(0, False, "idle")}, 0)["updates"].state == "up"
+    assert assessor.assess({"deploy": _deploy(0, True, "swapping")}, 0)["updates"].state == "up"
+    assert (
+        assessor.assess({"deploy": _deploy(0, False, "deferred")}, 0)["updates"].state == "degraded"
+    )
+    paused = _deploy(0, False, "idle", paused=True)
+    assert assessor.assess({"deploy": paused}, 0)["updates"].state == "degraded"
+    failed = _deploy(0, False, "failed_down")
+    assert assessor.assess({"deploy": failed}, 0)["updates"].state == "down"
+    assert Assessor(_settings()).assess({}, 0)["updates"].state == "off"
+
+
+def test_the_board_carries_the_updating_flag():
+    parts = {k: PartView("up", None) for k in PART_NAMES}
+    assert board_json(parts, 0, updating=True)["updating"] is True
+    assert board_json(parts, 0)["updating"] is False

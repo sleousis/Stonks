@@ -35,7 +35,8 @@ __all__ = [
 
 #: The environment variable that holds the monitor's bearer token.
 TOKEN_ENV = "STONKS_MONITOR_TOKEN"
-#: The token the monitor sends to ``monitor-bridge`` for container logs.
+#: The token the monitor sends to ``monitor-bridge`` (when the bridge has
+#: ``MONITOR_BRIDGE_TOKEN_FILE`` set; the same value).
 BRIDGE_TOKEN_ENV = "STONKS_MONITOR_BRIDGE_TOKEN"
 
 #: The smallest token accepted, so a placeholder never guards the board.
@@ -190,13 +191,23 @@ class MonitorSettings(_Model):
     #: The monitor's own memory above this shows Monitoring degraded.
     self_rss_cap_mb: float = Field(default=150.0, gt=0)
 
+    # ---- AI model server -------------------------------------------------------
+    #: The native model server's program name (``ollama``), or ``None``.
+    model_server_process: str | None = Field(default=None, max_length=64)
+    #: The model server's compose service (``model-server``), or ``None``.
+    #: With either set, the part is down when neither runs.
+    model_server_service: str | None = Field(default=None, max_length=64)
+
     # ---- GPU -------------------------------------------------------------------
     #: ``auto``: off when no NVIDIA driver is found. ``on``: missing is down.
     gpu: Literal["auto", "on", "off"] = "auto"
 
     # ---- containers ------------------------------------------------------------
     #: ``monitor-bridge``'s address. ``None``: no containers yet, part off.
+    #: Its token, when it needs one, is ``STONKS_MONITOR_BRIDGE_TOKEN``.
     bridge_url: str | None = Field(default=None, pattern=r"^https?://\S+$")
+    #: Only containers of this compose project count (not a rehearsal).
+    compose_project: str | None = Field(default="stonks", max_length=64)
     #: Compose services that must run. A missing one is down.
     expected_services: list[str] = Field(default_factory=lambda: ["api"], max_length=64)
     container_down_hold_seconds: float = Field(default=180.0, ge=0, le=3600)
