@@ -96,7 +96,7 @@ def test_a_running_job_carries_its_tree_and_steps(client, blocking):
     assert [c["key"] for c in tree["root"]["children"]] == ["load", "work"]
     assert body["cancellable"] is True and body["cancel_requested"] is False
     assert body["server_time"] and body["alive_at"] and body["updated_at"]
-    assert body["message"] == "Working: item 2 of 4"
+    assert body["message"] == "Working: 1 of 4 items"
     listed = client.get("/api/jobs", headers=AUTH).json()["items"]
     row = next(j for j in listed if j["id"] == job.id)
     assert row["progress_tree"] is None

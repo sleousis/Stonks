@@ -107,5 +107,6 @@ def test_build_notifier_skips_store_without_state_path():
     assert notifier.children == []
 
 
-def test_store_is_a_default_backend():
-    assert NotifyConfig().backends == ["log", "store"]
+def test_store_and_outbox_are_default_backends():
+    """REQ-OPS-HLT-11 (Owner OPS6): ops alerts reach every admin's channels."""
+    assert NotifyConfig().backends == ["log", "store", "outbox"]

@@ -157,7 +157,13 @@
         <!-- The one live region of the panel: the start and the verdict, never the percentage. -->
         <p class="visually-hidden" aria-live="polite">{{ announcement() }}</p>
         @if (followed(); as f) {
-          <app-live-progress [handle]="f.handle" [label]="kindLabel(f.kind)" [plain]="jobError">
+          <app-live-progress
+            [handle]="f.handle"
+            [label]="kindLabel(f.kind)"
+            [plain]="jobError"
+            [canRerun]="f.kind === 'lab_run' && !!f.params && followedCancellable()"
+            (rerun)="restartStalled()"
+          >
             @if (followedCancellable()) {
               <button
                 jobActions

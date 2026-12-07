@@ -1,0 +1,49 @@
+<!--
+  The Stonks app as a Windows service under WinSW 2.12 (REQ-OPS-DEP-26,
+  docs/deploy.md "Run it as a Windows service"). install-service.ps1 copies
+  this file next to StonksApp.exe in the service folder; %BASE% is that
+  folder. No account or password is stored here: the installer asks for the
+  Windows account the service runs as, and Windows keeps the password.
+
+  - Starts at boot, nobody needs to sign in. Session 0: no window.
+  - service-host.ps1 runs the release the deployer marks current
+    (bin\run-app.ps1 with current.json), else the fallback run-app.ps1.
+  - Every crash restarts it: Windows repeats the last failure action, so
+    restarts never run out. The failure count resets after an hour quiet.
+  - A stop goes through the app's drain (stop-app.ps1). WinSW waits for the
+    stop script and the host without a time limit, so nothing is cut off.
+  - The wrapper's own logs roll at 10 MB, 8 files kept. The host rolls the
+    app log at each start.
+-->
+<service>
+  <id>StonksApp</id>
+  <name>Stonks app</name>
+  <description>Stonks (stonks serve) on 127.0.0.1. Stop it from the console (Operations, Restart) or with Stop-Service: a stop drains running work first.</description>
+
+  <executable>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</executable>
+  <arguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%BASE%\service-host.ps1"</arguments>
+
+  <stopexecutable>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</stopexecutable>
+  <stoparguments>-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%BASE%\stop-app.ps1"</stoparguments>
+  <stoptimeout>15 min</stoptimeout>
+  <waithint>30 sec</waithint>
+  <sleeptime>2 sec</sleeptime>
+
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+  <depend>Tcpip</depend>
+
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+
+  <env name="PYTHONUNBUFFERED" value="1"/>
+  <env name="PYTHONIOENCODING" value="utf-8"/>
+</service>
