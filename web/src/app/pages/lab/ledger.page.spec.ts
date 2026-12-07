@@ -8,7 +8,7 @@ import { CATALOG, MOMENTUM } from '../../../testing/lab-fixtures';
 import type { LedgerRunDetail, LedgerRunView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { LedgerRunPage, paramsText, searchName } from './ledger-run.page';
+import { LedgerRunPage, searchName } from './ledger-run.page';
 import { LedgerPage, className, scoreText } from './ledger.page';
 import { LAB_OBJECTIVES } from './lab-test-fixtures';
 
@@ -45,8 +45,6 @@ describe('ledger helpers', () => {
     expect(className('a.b.momentum:Momentum')).toBe('Momentum');
     expect(scoreText(null)).toBe('–');
     expect(scoreText(0.8123)).toBe('0.81');
-    expect(paramsText({ lookback_days: 20, mode: 'fast' })).toBe('Lookback days 20, mode "fast"');
-    expect(paramsText({})).toBe('No settings');
     expect(searchName('random')).toBe('Random');
     expect(searchName('optuna')).toBe('Bayesian');
   });
@@ -89,9 +87,20 @@ describe('LedgerPage', () => {
       offset: 0,
     });
     await settle();
+    await labelsFrom(http, fixture);
     expect(el.textContent).toContain('60 runs');
-    expect(el.textContent).toContain('Trends persist for a few weeks.');
     expect(el.textContent).toContain('0.81');
+    // The idea waits behind Details; the score names its objective.
+    expect(el.querySelector('tbody')?.textContent).not.toContain('Trends persist for a few weeks.');
+    el.querySelector<HTMLButtonElement>('button.row-toggle')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('tr.detail-row')?.textContent).toContain(
+      'Trends persist for a few weeks.',
+    );
+    const score = [...el.querySelectorAll('thead th')].find((th) =>
+      th.textContent?.includes('Best score'),
+    )!;
+    expect(score.querySelector('.th-sub')?.textContent?.trim()).toBeTruthy();
     // The run's status is its robustness, in the Lab's words.
     expect(el.textContent).toContain('Did not hold up');
     expect(el.textContent).toContain('Running');
@@ -111,6 +120,7 @@ describe('LedgerPage', () => {
     expect(req.request.urlWithParams).toContain('strategy_class=');
     req.flush({ items: [], total: 0, limit: 25, offset: 0 });
     await settle();
+    http.match('/api/lab/objectives').forEach((r) => r.flush([]));
     expect(el.textContent).toContain('No runs of this strategy yet');
   });
 });
@@ -137,6 +147,7 @@ describe('LedgerRunPage', () => {
     const detail: LedgerRunDetail = {
       ...run(1, { universe_id: 'sp500', tickers: 500 }),
       n_trials_class: 140,
+      tuned: ['lookback_days'],
       trials: [
         {
           trial_index: 0,
@@ -165,12 +176,11 @@ describe('LedgerRunPage', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('.tiles')!.textContent).toContain('140');
     expect(el.textContent).toContain('the sp500 universe (500 tickers), 2025-10-01 to 2026-04-01');
-    expect(el.textContent).toContain('Lookback days 60');
+    // the setting the search varied gets its own column
+    expect(el.querySelector('thead')!.textContent).toContain('Lookback days');
     // "Trial" is kept for On trial: here they are settings tried, and each one Ran.
-    const pills = [...el.querySelectorAll('tbody app-status-pill')].map((p) =>
-      p.textContent!.trim(),
-    );
-    expect(pills).toEqual(['Done', 'Error']);
+    const ran = [...el.querySelectorAll('tbody td.c-outcome')].map((c) => c.textContent!.trim());
+    expect(ran).toEqual(['Done', 'Error']);
     expect(el.textContent).not.toMatch(/\btrials?\b/i);
     expect(el.textContent).toContain('Random search, up to 20 settings');
     expect(el.textContent).not.toContain('seed');

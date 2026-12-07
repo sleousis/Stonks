@@ -4,6 +4,7 @@ import {
   AssistantConversationsService,
   type ChatPatch,
 } from '../../../api/assistant-conversations.service';
+import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
 import { COPY } from './copy';
@@ -32,6 +33,7 @@ interface TabMessage {
 export class ChatListStore {
   private readonly api = inject(AssistantConversationsService);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
 
   private readonly rows = signal<readonly ChatSummary[]>([]);
   readonly chats = this.rows.asReadonly();
@@ -220,6 +222,28 @@ export class ChatListStore {
       this.toasts.error(errorMessage(err), 'Could not restore the chat');
       return null;
     }
+  }
+
+  /**
+   * Delete forever now (CHAT-LIST-14): asks once, then the server purges the
+   * chat at once instead of after 7 days. True when it is gone.
+   */
+  async purgeNow(c: ChatSummary): Promise<boolean> {
+    const ok = await this.confirm.confirm({
+      title: `Delete "${c.title || 'Untitled chat'}" forever?`,
+      message: COPY['C-LIST-14-ASK'],
+      confirmLabel: COPY['C-LIST-14'],
+      tone: 'danger',
+    });
+    if (!ok) return false;
+    try {
+      await this.api.purge(c.id);
+    } catch (err) {
+      this.toasts.error(errorMessage(err), 'Could not delete the chat forever');
+      return false;
+    }
+    this.deleted.update((list) => list.filter((d) => d.id !== c.id));
+    return true;
   }
 
   async loadDeleted(): Promise<void> {

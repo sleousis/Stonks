@@ -67,6 +67,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/conversations/{conversation_id}/export` | Export Conversation | sign-in |  | object |
 | POST | `/api/assistant/conversations/{conversation_id}/legacy-messages` | Send Message | `data.read` | [MessageCreate](#messagecreate) | SSE of [AssistantEventView](#assistanteventview) |
 | POST | `/api/assistant/conversations/{conversation_id}/messages` | Send Message | `data.read` | [MessageSend](#messagesend) | [SendResult](#sendresult) |
+| POST | `/api/assistant/conversations/{conversation_id}/purge` | Purge Conversation | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/queue` | List Queue | sign-in |  | [QueueSnapshotView](#queuesnapshotview) |
 | POST | `/api/assistant/conversations/{conversation_id}/queue/release` | Release Queue | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/queue/return` | Return Queue | `data.read` |  | list[[QueueItemView](#queueitemview)] |
@@ -1046,7 +1047,6 @@ What the chat page needs to know before the first send.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `capabilities` | [CapabilitiesView](#capabilitiesview) | no |  |
-| `caps` | [CapsView](#capsview) | yes |  |
 | `configured` | boolean | yes | True when a model endpoint is configured. |
 | `contextFloorOk` | boolean | no |  |
 | `contextTokens` | integer \| null | no |  |
@@ -1239,6 +1239,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `bars` | list[[BarView](#barview)] | yes |  |
+| `currency` | string \| null | no |  |
 | `interval` | string | yes |  |
 | `ticker` | string | yes |  |
 | `truncated` | boolean | yes |  |
@@ -1567,14 +1568,6 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 |-------|------|----------|-------------|
 | `enabled` | boolean | no |  |
 
-### CapsView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `resetsAt` | date-time \| null | no |  |
-| `turnsLeftToday` | integer \| null | no |  |
-| `turnsPerMinute` | integer | yes |  |
-
 ### CaptchaConfigView
 
 | Field | Type | Required | Description |
@@ -1642,6 +1635,7 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `strategy_id` | string | yes |  |
 | `strategy_name` | string \| null | no | The strategy's plain title (a starter's), or null: the console names it from the id. |
 | `strength` | number \| null | yes |  |
+| `target_weight` | number \| null | no |  |
 
 ### ChartView
 
@@ -3635,11 +3629,17 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `best_index` | integer \| null | no |  |
+| `fixed` | object | no | Settings every trial that ran shared and the search did not tune. |
 | `job_id` | string | yes |  |
+| `objective` | string \| null | no | The objective the scores are in. |
+| `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `run_id` | string \| null | no |  |
+| `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
 | `total_planned` | integer \| null | no |  |
 | `trials` | list[[LabTrialView](#labtrialview)] | no |  |
+| `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |
 
 ### LabRunView
 
@@ -3667,6 +3667,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 |-------|------|----------|-------------|
 | `finish_order` | integer \| null | no |  |
 | `n_bars` | integer \| null | no |  |
+| `n_trades` | integer \| null | no | Round trips the trial made in the train window; null when not counted. |
 | `params` | object | yes |  |
 | `score` | number \| null | yes | Objective score, null for a failed trial. |
 | `seed` | integer \| null | no |  |
@@ -3741,6 +3742,7 @@ Counts of one trading run over every book, for admins only.
 | `error` | string \| null | no | Why the run failed, in plain words. Null unless it failed. |
 | `error_detail` | string \| null | no | The raw error of a failed run, for admins only: null for everyone else. |
 | `finished_at` | date-time \| null | yes |  |
+| `fixed` | object | no | Settings every trial that ran shared and the search did not tune. |
 | `hypothesis` | string \| null | yes |  |
 | `id` | string | yes |  |
 | `interval` | string \| null | no |  |
@@ -3748,8 +3750,11 @@ Counts of one trading run over every book, for admins only.
 | `n_trials` | integer | yes | Trials this run evaluated. |
 | `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
 | `objective` | string \| null | yes |  |
+| `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
+| `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
 | `seed` | integer \| null | yes |  |
 | `start` | string \| null | no |  |
 | `started_at` | date-time | yes |  |
@@ -3758,6 +3763,7 @@ Counts of one trading run over every book, for admins only.
 | `trials` | list[[LedgerTrialView](#ledgertrialview)] | yes |  |
 | `trials_errored` | integer | yes | Trials that ended with no score (same as n_failed). |
 | `trials_ran` | integer | yes | Trials that ran to a score. |
+| `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |
 | `tuner` | string \| null | yes |  |
 | `universe_id` | string \| null | no |  |
 | `verdict` | "pass" \| "fail" \| "error" \| null | yes |  |
@@ -3798,6 +3804,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `n_bars` | integer \| null | yes |  |
+| `n_trades` | integer \| null | no | Round trips the trial made in the train window; null when not counted. |
 | `outcome` | "ran" \| "error" | yes | How the trial ran (ran or error); not a robustness verdict. |
 | `params` | object | yes |  |
 | `score` | number \| null | yes | Objective score, null for a failed trial. |
@@ -3841,8 +3848,6 @@ One recorded lab run: what was tested, why, and how it came out.
 | `maxFrames` | integer | yes |  |
 | `maxImageSide` | integer | yes |  |
 | `maxVideoSeconds` | integer | yes |  |
-| `quotaBytes` | integer | yes |  |
-| `usedBytes` | integer | no |  |
 
 ### LinkAccountRequest
 
@@ -4605,6 +4610,7 @@ An objective a lab request can name in ``objective``.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `currency` | string | no |  |
 | `days_to_expiry` | integer \| null | no |  |
 | `expiries` | list[date] | yes |  |
 | `expiry` | date \| null | no |  |
@@ -5452,9 +5458,11 @@ The model book's result. Every figure is null without two days.
 | `bounds` | list[any] \| null | no |  |
 | `default` | any | no |  |
 | `description` | string | yes |  |
+| `group` | string \| null | no |  |
 | `kind` | string | yes |  |
 | `name` | string | yes |  |
 | `tunable` | boolean | yes |  |
+| `unit` | "fraction" \| "times" \| "sessions" \| "days" \| null | no |  |
 
 ### ParentOrderList
 
@@ -5788,7 +5796,11 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
 | `broker_connection_id` | string \| null | yes |  |
+| `cash` | number \| null | no | Cash at the latest snapshot; null before the first snapshot. |
 | `created_at` | date-time | yes |  |
+| `day_change_pct` | number \| null | no | Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history. |
+| `following` | list[string] | no | Names of the strategies the book follows (enabled follows that trade it). |
+| `holdings` | integer \| null | no | Open positions at the latest snapshot; null before the first snapshot. |
 | `id` | string | yes |  |
 | `initial_cash` | number \| null | yes |  |
 | `is_default` | boolean | no |  |
@@ -5796,7 +5808,9 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
 | `name` | string | yes |  |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
+| `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
 | `trading` | "paper" \| "live" | yes |  |
+| `value` | number \| null | no | The book's value at its latest snapshot, in base_currency; null before the first snapshot. |
 
 ### PortfolioSyncView
 
@@ -6052,12 +6066,14 @@ Change the name, the thresholds or switch the rule on or off. The target and the
 | `created_at` | date-time | yes |  |
 | `enabled` | boolean | yes |  |
 | `id` | string | yes |  |
+| `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
 | `level` | number \| null | yes |  |
 | `name` | string \| null | yes |  |
 | `pct` | number \| null | yes |  |
 | `target_kind` | "ticker" \| "watchlist" | yes |  |
 | `ticker` | string \| null | yes |  |
+| `times_fired` | integer | no |  |
 | `updated_at` | date-time | yes |  |
 | `watchlist_id` | string \| null | yes |  |
 | `window_days` | integer \| null | yes |  |

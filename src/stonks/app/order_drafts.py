@@ -31,6 +31,7 @@ from stonks.app.manual_orders import (
     OrderRefusedError,
 )
 from stonks.assistant.guard import gate_for
+from stonks.assistant.suggested import stamp
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -54,6 +55,12 @@ _KEY = r"^[A-Za-z0-9_.:\-]{1,120}$"
 _TICKER = r"^[A-Za-z0-9][A-Za-z0-9._\-^=]{0,31}$"
 
 _log = get_logger("stonks.app.order_drafts")
+
+#: The refusal of a chat draft for a LIVE portfolio during the soak period.
+SOAK_REFUSAL = (
+    "the assistant drafts orders for paper portfolios only until its first soak period "
+    "ends. Pick a paper portfolio, or place this order yourself."
+)
 
 
 class OrderDraftCreate(BaseModel):
@@ -298,6 +305,7 @@ class OrderDraftService:
                         "the assistant may not draft orders now"
                         + (f": {gate.reason}" if gate.reason else " (research only)")
                     )
+                self._paper_until_soak(state, pid)
             with self._ctx.lake() as lake, state.transaction():
                 try:
                     draft, _ = create_draft(
@@ -407,6 +415,16 @@ class OrderDraftService:
     def _costs(self) -> OrderCostEstimator:
         """The cost model the drafts' estimates come from."""
         return OrderCostEstimator.from_settings(self._ctx.settings)
+
+    def _paper_until_soak(self, state: Any, portfolio_id: str) -> None:
+        """CHAT-SAFE-32: until the chat's first soak period ends (an admin
+        turns ``[assistant.envelope] live_suggestions`` on with a reason),
+        the assistant drafts orders for PAPER portfolios only."""
+        if self._ctx.settings.assistant.envelope.live_suggestions:
+            return
+        rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [portfolio_id])
+        if rows and stamp(rows[0]["live_stage"]) == "LIVE":
+            raise PermissionDenied(SOAK_REFUSAL)
 
     def _portfolio(self, principal: Principal, portfolio_id: str | None) -> str:
         from stonks.app.portfolio import PortfolioService

@@ -17,18 +17,20 @@ import { SessionService } from '../core/auth/session.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
 import { type ThemeMode, ThemeService } from '../core/theme/theme.service';
 import { NAV_ITEMS, type NavItem, navItemVisible, navViewer } from './nav-items';
+import { msg } from '../core/i18n/translate';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 const ROLE_LABEL: Readonly<Record<Role, string>> = {
-  viewer: 'Viewer',
-  trader: 'Trader',
-  admin: 'Admin',
+  viewer: msg('Viewer'),
+  trader: msg('Trader'),
+  admin: msg('Admin'),
 };
 
 /**
  * A viewer reads what the role means, so a hidden action is never a
  * surprise (REQ-UX-ROLE-7, docs/design/vocabulary.md Roles).
  */
-const VIEWER_LINE = 'Viewer: sees everything, changes nothing.';
+const VIEWER_LINE = msg('Viewer: sees everything, changes nothing.');
 
 /**
  * The account menu's pages, in order. Account has no tab row: this menu is
@@ -37,9 +39,9 @@ const VIEWER_LINE = 'Viewer: sees everything, changes nothing.';
 const MENU_PATHS = ['/profile', '/notifications', '/welcome', '/help/glossary'];
 
 const THEMES: readonly { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: msg('System') },
+  { value: 'light', label: msg('Light') },
+  { value: 'dark', label: msg('Dark') },
 ];
 
 /** "AA" from "Ada Admin", "A" from "Ann". */
@@ -59,7 +61,7 @@ export function initials(name: string): string {
 @Component({
   selector: 'app-account-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
@@ -78,19 +80,26 @@ export function initials(name: string): string {
         <!-- The name is hidden text, not aria-label, so it never mismatches the
              visible initials (axe label-content-name-mismatch). -->
         <span class="avatar" aria-hidden="true">{{ letters() }}</span>
-        <span class="visually-hidden">{{ me.display_name }}, {{ role() }}. Account menu</span>
+        <span class="visually-hidden"
+          >{{ me.display_name }}, {{ role() | t }}. {{ 'Account menu' | t }}</span
+        >
       </button>
       @if (open()) {
-        <div id="account-menu" class="chrome-sheet account" role="dialog" aria-label="Account">
+        <div
+          id="account-menu"
+          class="chrome-sheet account"
+          role="dialog"
+          [attr.aria-label]="'Account' | t"
+        >
           <p class="who">
             <span class="who-name">{{ me.display_name }}</span>
-            <span class="who-role">{{ roleLine() }}</span>
+            <span class="who-role">{{ roleLine() | t }}</span>
           </p>
-          <ul aria-label="Account">
+          <ul [attr.aria-label]="'Account' | t">
             @for (item of items(); track item.path) {
               <li>
                 <a [routerLink]="item.path" (click)="close(); navigate.emit()">
-                  <span>{{ item.label }}</span>
+                  <span>{{ item.label | t }}</span>
                   @if (item.key) {
                     <kbd aria-hidden="true">g {{ item.key }}</kbd>
                   }
@@ -105,11 +114,11 @@ export function initials(name: string): string {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Platform status
-              <span class="state">New tab</span>
+              {{ 'Platform status' | t }}
+              <span class="state">{{ 'New tab' | t }}</span>
             </a>
           }
-          <div class="theme" role="radiogroup" aria-label="Theme">
+          <div class="theme" role="radiogroup" [attr.aria-label]="'Theme' | t">
             @for (t of themes; track t.value) {
               <button
                 type="button"
@@ -117,7 +126,7 @@ export function initials(name: string): string {
                 [attr.aria-checked]="theme.mode() === t.value"
                 (click)="theme.setMode(t.value)"
               >
-                {{ t.label }}
+                {{ t.label | t }}
               </button>
             }
           </div>
@@ -128,11 +137,11 @@ export function initials(name: string): string {
             [attr.aria-pressed]="privacy.hidden()"
             (click)="privacy.toggle()"
           >
-            Hide money amounts
-            <span class="state">{{ privacy.hidden() ? 'On' : 'Off' }}</span>
+            {{ 'Hide money amounts' | t }}
+            <span class="state">{{ privacy.hidden() ? ('On' | t) : ('Off' | t) }}</span>
           </button>
           <button type="button" class="row-button sign-out" (click)="close(); signOut.emit()">
-            Sign out
+            {{ 'Sign out' | t }}
           </button>
         </div>
       }

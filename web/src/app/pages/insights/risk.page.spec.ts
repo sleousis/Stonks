@@ -167,7 +167,13 @@ describe('RiskPage', () => {
     };
     await flushAll();
     expect(el.textContent).toContain('Treat these numbers with care');
-    expect(el.textContent).toContain('Fading. live IR 0.1 is under half the backtest IR 0.9');
+    expect(el.textContent).toContain('Fading');
+    // the reason is a sentence: it sits in the row's detail, not the cell
+    const fading = [...el.querySelectorAll('td')].find((td) => td.textContent?.includes('Fading'));
+    const toggle = fading?.closest('tr')?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    toggle!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('live IR 0.1 is under half the backtest IR 0.9');
   });
 
   it('draws the history and pages the readings for the picked portfolio', async () => {

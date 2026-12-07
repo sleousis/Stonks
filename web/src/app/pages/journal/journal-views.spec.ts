@@ -8,6 +8,7 @@ import { nextRequest, tick } from '../../../testing/http';
 import { JournalCalendar } from './journal-calendar';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { bucket, calendar, group, leg } from './journal.fixtures';
 
 async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
@@ -77,6 +78,34 @@ describe('JournalTrades', () => {
     const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent?.trim() ?? '');
     expect(heads.some((h) => h === 'R' || h.startsWith('R '))).toBe(false);
     expect(heads.some((h) => h.startsWith('Exit'))).toBe(false);
+    controller.verify();
+  });
+});
+
+describe('JournalTrades sorting', () => {
+  it('sorts P&L on the server, so the order holds across pages', async () => {
+    const { controller, fixture, el } = setup(JournalTrades);
+    (await nextRequest(controller, '/api/journal/trades')).flush({
+      items: [leg(), leg({ leg_id: '8.1', trade_id: 8, pnl: -5 })],
+      total: 60,
+      limit: 25,
+      offset: 0,
+    });
+    await settle(fixture);
+    const pnl = [...el.querySelectorAll<HTMLButtonElement>('thead th button')].find((b) =>
+      b.textContent?.includes('P&L'),
+    )!;
+    pnl.click();
+    fixture.detectChanges();
+    const req = await nextRequest(controller, '/api/journal/trades');
+    expect(req.request.urlWithParams).toContain('sort=pnl');
+    expect(req.request.urlWithParams).toContain('dir=desc');
+    req.flush({ items: [leg()], total: 60, limit: 25, offset: 0 });
+    await settle(fixture);
+    // plan and tags are review notes: one tap away, not a column of dashes
+    const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent?.trim() ?? '');
+    expect(heads.some((h) => h.startsWith('Plan') || h.startsWith('Tags'))).toBe(false);
+    expect(auditTable(el)).toEqual([]);
     controller.verify();
   });
 });

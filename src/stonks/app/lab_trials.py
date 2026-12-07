@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.jobs import Job, JobStatus
+from stonks.app.trial_settings import TrialsSummary, trials_summary
 from stonks.lab.trials import TrialLedger
 
 #: Job kinds that run the lab (``lab_run``, the Studio's ``studio_lab_run``).
@@ -29,6 +30,10 @@ class LabTrialView(BaseModel):
     params: dict[str, Any]
     score: float | None = Field(description="Objective score, null for a failed trial.")
     n_bars: int | None = None
+    n_trades: int | None = Field(
+        default=None,
+        description="Round trips the trial made in the train window; null when not counted.",
+    )
     status: Literal["ok", "failed"]
     seed: int | None = None
     #: 1 for the first trial recorded, then 2, ... (the order they finished
@@ -36,13 +41,13 @@ class LabTrialView(BaseModel):
     finish_order: int | None = None
 
 
-class LabRunTrials(BaseModel):
+class LabRunTrials(TrialsSummary):
     job_id: str
     #: The ledger run, null until the job pre-registers it.
     run_id: str | None = None
     status: JobStatus
     #: Trials recorded so far, by ``trial_index``.
-    trials: list[LabTrialView] = []
+    trials: list[LabTrialView] = Field(default_factory=list)
     #: The tuning budget: how many trials the run plans.
     total_planned: int | None = None
     #: The best trial so far (the run's winner once it has one).
@@ -68,6 +73,7 @@ def lab_run_trials(context: AppContext, job: Job) -> LabRunTrials:
             params=t.params,
             score=t.score if _finite(t.score) else None,
             n_bars=t.n_bars,
+            n_trades=t.n_trades,
             status=t.status,
             seed=t.seed,
             finish_order=order.get(t.trial_index),
@@ -86,6 +92,7 @@ def lab_run_trials(context: AppContext, job: Job) -> LabRunTrials:
         trials=trials,
         total_planned=int(budget) if budget is not None else planned,
         best_index=None if best is None else int(best),
+        **dict(trials_summary(run.get("strategy_class"), run.get("objective"), records)),
     )
 
 

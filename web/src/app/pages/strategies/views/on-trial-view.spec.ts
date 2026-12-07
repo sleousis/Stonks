@@ -16,6 +16,7 @@ import type {
 import { provideApi } from '../../../api/provide-api';
 import { FakeChartEngine, provideFakeChart } from '../../../../testing/fake-chart';
 import { tick } from '../../../../testing/http';
+import { auditTable } from '../../../shared/ui/data-table/table-audit';
 import { OnTrialView, aheadOrBehind } from './on-trial-view';
 
 function row(day: string, total_value: number, drawdown = 0, days_elapsed?: number): PnlRowView {
@@ -156,8 +157,11 @@ describe('OnTrialView (Strategies > On trial)', () => {
     expect(text).toContain('+10.00%');
     // 10% vs 4.76% for the real portfolio over the same days.
     expect(text).toContain('+5.24%');
-    const goLive = summary?.querySelector<HTMLAnchorElement>('a.go-live');
+    // Review is an icon action named for its row, not a repeated word.
+    const goLive = summary?.querySelector<HTMLAnchorElement>('a.icon-action');
     expect(goLive?.getAttribute('href')).toBe('/strategies/value-v1?tab=review');
+    expect(goLive?.getAttribute('aria-label')).toBe('Review value-v1');
+    expect(auditTable(summary!)).toEqual([]);
 
     // The leader is named in the standfirst, not in a strip of tiles (F100).
     expect(leads.at(-1)).toContain('is 5.24% ahead of your portfolio');
@@ -257,9 +261,12 @@ describe('OnTrialView (Strategies > On trial)', () => {
     await flushAll();
     const decisions = el.querySelector('section[aria-labelledby="decisions-title"]')!;
     expect(decisions.querySelector('app-side-tag')?.textContent).toContain('Buy');
-    expect(decisions.querySelector('a[href="/orders/ticks/t3"]')?.textContent).toContain(
-      'View run',
-    );
+    const run = decisions.querySelector('a[href="/orders/ticks/t3"]');
+    expect(run?.getAttribute('aria-label')).toMatch(/^Open the trading run of \d{4}-\d{2}-\d{2}$/);
+    expect(decisions.textContent).not.toContain('View run');
+    // Order states in the status words, never a raw "working".
+    expect(decisions.textContent).not.toMatch(/\bworking\b/);
+    expect(auditTable(decisions)).toEqual([]);
     expect(el.querySelector('app-updated-ago')?.textContent).toContain('Updated');
   });
 

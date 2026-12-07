@@ -166,7 +166,7 @@
           <ng-template appCell="id" [appCellOf]="visible()" let-s>
             <span class="name-cell">
               <a class="row-link table-link" [routerLink]="['/strategies', s.id]">{{ s.name }}</a>
-              <span class="meta">{{ s.summary || s.kind }}</span>
+              <span class="meta">{{ s.kind }}</span>
             </span>
           </ng-template>
           <ng-template appCell="status" [appCellOf]="visible()" let-s>
@@ -198,20 +198,6 @@
             } @else {
               <span class="muted">Not followed</span>
             }
-          </ng-template>
-          <ng-template appCell="open" [appCellOf]="visible()" let-s>
-            <svg
-              class="chev"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 3.5 4.5 4.5L6 12.5" />
-            </svg>
           </ng-template>
         </app-data-table>
       }
