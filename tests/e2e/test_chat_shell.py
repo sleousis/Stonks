@@ -155,6 +155,8 @@ def test_delete_forever_now_in_recently_deleted(browse, stack, viewport):
     row_more(page, "Purge me")
     page.get_by_role("button", name="Delete", exact=True).click()
     expect(page.get_by_role("button", name=re.compile("^Purge me"))).to_have_count(0)
+    # the toast comes once the server has the delete; the list is read after it
+    expect(page.get_by_text("Chat deleted.")).to_be_visible()
     page.get_by_role("button", name="Recently deleted").click()
     deleted = page.locator("#deleted-list")
     expect(deleted.get_by_text("Purge me")).to_be_visible()
