@@ -16,12 +16,12 @@
 
 DROP TRIGGER IF EXISTS portfolios_live_stage_audited;
 
-ALTER TABLE portfolios ADD COLUMN live_stage_074 TEXT NOT NULL DEFAULT 'sim_paper'
-    CHECK (live_stage_074 IN ('sim_paper', 'gateway_readonly', 'broker_paper', 'live_small',
+ALTER TABLE portfolios ADD COLUMN live_stage_072 TEXT NOT NULL DEFAULT 'sim_paper'
+    CHECK (live_stage_072 IN ('sim_paper', 'gateway_readonly', 'broker_paper', 'live_small',
                               'live_scale'));
-UPDATE portfolios SET live_stage_074 = live_stage;
+UPDATE portfolios SET live_stage_072 = live_stage;
 ALTER TABLE portfolios DROP COLUMN live_stage;
-ALTER TABLE portfolios RENAME COLUMN live_stage_074 TO live_stage;
+ALTER TABLE portfolios RENAME COLUMN live_stage_072 TO live_stage;
 
 -- ---- live_stage_changes --------------------------------------------------------------
 
