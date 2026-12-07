@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from stonks.config import HealthConfig
 from stonks.logging import get_logger
@@ -63,7 +64,11 @@ def check_health(
     universe: Sequence[str],
     config: HealthConfig,
     now: datetime | None = None,
+    *,
+    settings: Any | None = None,
 ) -> HealthReport:
+    """Every check. With ``settings`` it also checks the off-machine backup
+    when ``[backup.offsite]`` is on."""
     now = now or datetime.now(UTC)
     checks: list[HealthCheck] = []
     checks.extend(_guard("freshness", lambda: _freshness(lake, universe, config, now)))
@@ -74,6 +79,8 @@ def check_health(
     checks.extend(_guard("lab_queue", lambda: [_lab_queue(state, config, now)]))
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))
     checks.extend(_guard("price_check", lambda: _price_check(state)))
+    if settings is not None and settings.backup.offsite.enabled:
+        checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
     report = HealthReport(checks=checks, checked_at=now)
     _log.info(
         "health.checked",
@@ -115,6 +122,14 @@ def _price_check(state: SqliteState) -> list[HealthCheck]:
     from stonks.production.price_check import price_check_health
 
     return price_check_health(state)
+
+
+def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
+    """``offsite_backup``: the age of the newest copy in the bucket."""
+    from stonks.ops.offsite.service import offsite_health
+
+    result = offsite_health(settings, now=now)
+    return HealthCheck(name="offsite_backup", ok=result.ok, detail=result.detail)
 
 
 def _guard(name: str, fn: Callable[[], list[HealthCheck]]) -> list[HealthCheck]:
