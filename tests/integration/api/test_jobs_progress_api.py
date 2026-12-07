@@ -45,6 +45,13 @@ def _sse(client: TestClient, url: str, on_event=None) -> list[tuple[str, dict]]:
     return events
 
 
+#: Seconds a blocked job is held while its event stream is read.
+#: ``TestClient`` hands back a stream only once the app has finished it, so
+#: ``on_event`` cannot release the job early: this timer does. The stream
+#: polls every 0.02 s, so it sees the running job many times within it.
+SSE_HOLD_SECONDS = 3.0
+
+
 def _lab_body(**extra) -> dict:
     body = {
         "strategy": {"class_path": "stonks.strategies.examples.momentum:Momentum"},
@@ -111,7 +118,7 @@ def test_the_event_stream_carries_the_tree(client, blocking):
     runner, reached, release = blocking
     job = runner.submit("demo", {})
     assert reached.wait(20)
-    safety = threading.Timer(20, release.set)
+    safety = threading.Timer(SSE_HOLD_SECONDS, release.set)
     safety.start()
 
     def on_event(kind: str, data: dict) -> None:
@@ -137,7 +144,7 @@ def test_a_heartbeat_alone_sends_a_light_beat_event(app, client, blocking):
     runner._writer.beat_seconds = 0.05  # type: ignore[attr-defined]
     job = runner.submit("demo", {})
     assert reached.wait(20)
-    safety = threading.Timer(20, release.set)
+    safety = threading.Timer(SSE_HOLD_SECONDS, release.set)
     safety.start()
 
     def on_event(kind: str, data: dict) -> None:
