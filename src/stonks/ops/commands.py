@@ -40,12 +40,11 @@ _FORCE = typer.Option(
 
 
 def _settings(config: Path | None):
-    from dotenv import load_dotenv
-
     from stonks.config import load_settings
+    from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
 
-    load_dotenv(override=False)
+    load_env()
     settings = load_settings(config)
     configure_logging(level=settings.logging.level)
     return settings

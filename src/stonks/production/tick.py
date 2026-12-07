@@ -114,7 +114,7 @@ from stonks.portfolio.pipeline import (
     build_orders,
     vols_from_history,
 )
-from stonks.processes import process_alive
+from stonks.processes import owner_alive, this_owner
 from stonks.production.auto_pause import (
     broker_error_reason,
     is_short_outage,
@@ -2184,11 +2184,12 @@ _RUNNING: set[str] = set()
 
 
 def tick_owner() -> dict[str, Any]:
-    """The host and process that run a tick (written on its running row)."""
-    return {"host": socket.gethostname(), "pid": os.getpid()}
-
-
-_process_alive = process_alive  # the shared helper (stonks.processes)
+    """The host, process and process start of a tick (on its running row)."""
+    owner: dict[str, Any] = {"host": socket.gethostname(), "pid": os.getpid()}
+    start = this_owner().partition("@")[2]
+    if start:
+        owner["start"] = start
+    return owner
 
 
 def _owner_gone(tick_id: str, summary: str | None, started_at: str, now: datetime) -> bool:
@@ -2204,9 +2205,12 @@ def _owner_gone(tick_id: str, summary: str | None, started_at: str, now: datetim
         return True
     if owner.get("host") == socket.gethostname():
         pid = int(owner.get("pid") or 0)
-        if pid == os.getpid():  # this process: gone unless it runs it now
+        start = owner.get("start")
+        spelled = f"{owner['host']}:{pid}" + (f"@{start}" if start else "")
+        alive = bool(owner_alive(spelled)) if pid > 0 else False
+        if alive and pid == os.getpid():  # this process: gone unless it runs it now
             return tick_id not in _RUNNING
-        return not _process_alive(pid)
+        return not alive
     try:
         started = datetime.fromisoformat(started_at)
     except ValueError:

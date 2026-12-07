@@ -33,12 +33,11 @@ EXIT_OK, EXIT_UNHEALTHY = 0, 1
 
 
 def _settings(config_path: Path | None) -> Any:
-    from dotenv import load_dotenv
-
     from stonks.config import load_settings
+    from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
 
-    load_dotenv(override=False)
+    load_env()
     settings = load_settings(config_path)
     configure_logging(level=settings.logging.level)
     return settings

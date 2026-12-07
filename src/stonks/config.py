@@ -869,6 +869,12 @@ def _overlay_env(data: dict) -> None:
     if webhook_url:
         data.setdefault("notify", {}).setdefault("webhook", {})["url"] = webhook_url
 
+    # The assistant's model endpoint (a container points it at the model
+    # server or the host's Ollama). Wins over [assistant] base_url.
+    ai_base_url = os.environ.get("STONKS_AI_BASE_URL")
+    if ai_base_url is not None and ai_base_url.strip():
+        data.setdefault("assistant", {})["base_url"] = ai_base_url.strip()
+
     # The dev profile: reads from a loopback peer need no credential (the
     # Angular dev server proxies from 127.0.0.1). Never set it on a server.
     if os.environ.get("STONKS_PROFILE", "").strip().lower() == "dev":

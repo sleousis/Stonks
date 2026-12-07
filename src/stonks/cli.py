@@ -127,9 +127,9 @@ def _require_config() -> None:
 def _settings() -> Settings:
     # CLI is the right place to materialize .env into the process env;
     # load_settings itself stays pure so tests can monkeypatch freely.
-    from dotenv import load_dotenv
+    from stonks.env_secrets import load_env
 
-    load_dotenv(override=False)
+    load_env()
     settings = load_settings()
     configure_logging(level=settings.logging.level)
     # the admin's console overrides (stonks.config_overrides) on top of TOML

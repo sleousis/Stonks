@@ -154,6 +154,8 @@ In `.env`, fill in at least `STONKS_IMAGE` (`ghcr.io/<owner>/<repo>`, lower case
 
 Secrets live **only** in these two files. They are never baked into the image and never committed.
 
+A container can also take each secret from a file instead (`<NAME>_FILE`), so no secret value sits in its environment where `docker inspect` shows it. See [container-env.md](container-env.md).
+
 ### Why two files
 
 Compose hands `.env` to every app container (api, scheduler, lab-worker). If one of them were broken into, the attacker could read every value in it. So the backup secrets sit in `backup.env`, which only the `restic` container and the host scripts read. With the restic password and the bucket keys, an attacker could read or delete the off-server backups, the one copy you need after an attack.

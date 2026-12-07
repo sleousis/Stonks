@@ -36,7 +36,7 @@ from stonks.store.bars import (
     ParquetBarStore,
     checksums,
 )
-from stonks.store.duck import registered
+from stonks.store.duck import apply_limits, registered
 from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
@@ -465,6 +465,12 @@ class DuckDBLake:
         # timestamps from EODHD) aren't silently shifted into the host's
         # local time when they land in naive-TIMESTAMP columns.
         self._con.execute("SET TimeZone = 'UTC'")
+        try:
+            # memory, spill folder and threads from the environment (containers)
+            apply_limits(self._con)
+        except BaseException:
+            self.close()
+            raise
         self._column_type_cache: dict[str, dict[str, str]] = {}
         self._requested_bar_backend = bar_backend
         try:
