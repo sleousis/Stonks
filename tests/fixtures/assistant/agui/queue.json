@@ -1,0 +1,74 @@
+{
+  "name": "queue",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "queue",
+      "runId": null,
+      "data": {
+        "conversationId": "cnv_0123456789abcdef",
+        "items": [
+          {
+            "id": "aq_01",
+            "clientMessageId": "c0ffee00-0000-4000-8000-000000000001",
+            "text": "and the risk?",
+            "attachmentIds": [],
+            "contextRefs": [],
+            "state": "queued",
+            "createdAt": 1765000000000
+          },
+          {
+            "id": "aq_02",
+            "clientMessageId": "c0ffee00-0000-4000-8000-000000000002",
+            "text": "other chat waits",
+            "attachmentIds": [],
+            "contextRefs": [],
+            "state": "waiting_other_chat",
+            "otherConversation": {
+              "id": "cnv_other",
+              "title": "Lab runs"
+            },
+            "createdAt": 1765000000001
+          }
+        ],
+        "hold": null
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.queue",
+      "value": {
+        "conversationId": "cnv_0123456789abcdef",
+        "items": [
+          {
+            "id": "aq_01",
+            "clientMessageId": "c0ffee00-0000-4000-8000-000000000001",
+            "text": "and the risk?",
+            "attachmentIds": [],
+            "contextRefs": [],
+            "state": "queued",
+            "createdAt": 1765000000000
+          },
+          {
+            "id": "aq_02",
+            "clientMessageId": "c0ffee00-0000-4000-8000-000000000002",
+            "text": "other chat waits",
+            "attachmentIds": [],
+            "contextRefs": [],
+            "state": "waiting_other_chat",
+            "otherConversation": {
+              "id": "cnv_other",
+              "title": "Lab runs"
+            },
+            "createdAt": 1765000000001
+          }
+        ],
+        "hold": null
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

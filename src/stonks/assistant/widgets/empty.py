@@ -1,0 +1,44 @@
+"""An empty list result: the reason and the next step (CHAT-STATE-6)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from stonks.assistant.widgets._base import Shaped
+
+KIND = "empty"
+TOOLS: tuple[str, ...] = ()
+ORDER = 70
+
+_NEXT: dict[str, tuple[str, str, str | None]] = {
+    "get_bars": ("bars", "Fetch prices for it in Data.", "/data"),
+    "get_portfolio": ("positions", "Positions appear after the first fill.", "/portfolio"),
+    "list_orders": ("orders", "Orders appear when a strategy or you place one.", "/orders"),
+    "list_fills": ("fills", "Fills appear after an order executes.", "/orders"),
+    "list_strategies": ("strategies", "Create one in the Studio.", "/studio"),
+}
+
+
+def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shaped | None:
+    items: Any = result
+    if isinstance(result, dict):
+        lists = [
+            v
+            for k, v in result.items()
+            if k in ("items", "rows", "bars", "positions", "results") and isinstance(v, list)
+        ]
+        if not lists:
+            return None
+        items = lists[0]
+    if not isinstance(items, list) or items:
+        return None
+    thing, step, link = _NEXT.get(tool, ("results", "Try a wider range or another name.", None))
+    subject = str(
+        arguments.get("ticker") or arguments.get("portfolio_id") or arguments.get("q") or ""
+    )
+    return Shaped(
+        data={"thing": thing, "subject": subject, "nextStep": step, "link": link},
+        markdown=f"No {thing}{' for ' + subject if subject else ''}. {step}",
+        total_rows=0,
+        shown_rows=0,
+    )
