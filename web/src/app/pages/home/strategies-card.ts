@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HomeStore } from './home-store';
 import { Sparkline } from '../../shared/chart/sparkline';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 interface Row {
   sub: SubscriptionView;
@@ -43,6 +44,7 @@ interface Row {
   selector: 'app-strategies-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     StatusPill,
     HelpTip,
@@ -58,19 +60,19 @@ interface Row {
     <section class="page-section" aria-labelledby="home-strategies">
       <header class="section-head">
         <h2 id="home-strategies">
-          Strategies I follow
+          {{ 'Strategies I follow' | t }}
           @if (rows().length) {
             <span class="count num">{{ rows().length }}</span>
           }
         </h2>
         @if (!viewer()) {
-          <a routerLink="/strategies" class="text-link">Follow a strategy</a>
+          <a routerLink="/strategies" class="text-link">{{ 'Follow a strategy' | t }}</a>
         }
       </header>
       @if (store.subs.error(); as err) {
         <div class="section-body">
           <app-error-state
-            title="Could not load your strategies"
+            [title]="'Could not load your strategies' | t"
             [error]="err"
             (retry)="store.subs.reload()"
           />
@@ -82,19 +84,19 @@ interface Row {
       } @else if (rows().length === 0 && viewer()) {
         <div class="section-body">
           <app-empty-state
-            title="No strategies followed"
+            [title]="'No strategies followed' | t"
             message="As a viewer you can read every strategy, but you do not follow one."
           >
-            <a routerLink="/strategies" class="btn">See strategies</a>
+            <a routerLink="/strategies" class="btn">{{ 'See strategies' | t }}</a>
           </app-empty-state>
         </div>
       } @else if (rows().length === 0) {
         <div class="section-body">
           <app-empty-state
-            title="You follow no strategies yet"
+            [title]="'You follow no strategies yet' | t"
             message="Open a strategy and press Follow to get its signals here, or trade it on paper."
           >
-            <a routerLink="/strategies" class="btn btn-primary">Follow a strategy</a>
+            <a routerLink="/strategies" class="btn btn-primary">{{ 'Follow a strategy' | t }}</a>
           </app-empty-state>
         </div>
       } @else {
@@ -121,7 +123,7 @@ interface Row {
               }
               @if (row.ret; as r) {
                 <span class="ret num" [class]="row.tone"
-                  ><span class="visually-hidden">Paper return </span>{{ r }}</span
+                  ><span class="visually-hidden">{{ 'Paper return' | t }} </span>{{ r }}</span
                 >
               }
               <button
@@ -138,7 +140,7 @@ interface Row {
           @if (rule(); as r) {
             <p class="rule">{{ r }} <app-help-tip term="Paper" /></p>
           } @else {
-            <p class="rule">Paper trades your paper portfolio. No real money moves.</p>
+            <p class="rule">{{ 'Paper trades your paper portfolio. No real money moves.' | t }}</p>
           }
           <app-permission-note permission="portfolio.manage" />
         </div>
@@ -156,7 +158,9 @@ interface Row {
             (changed)="store.replaceFollow($event)"
           />
           <div class="sheet-actions">
-            <button type="button" class="btn btn-primary" (click)="editing.set(null)">Done</button>
+            <button type="button" class="btn btn-primary" (click)="editing.set(null)">
+              {{ 'Done' | t }}
+            </button>
           </div>
         </div>
       }

@@ -66,7 +66,6 @@ export class StatusStore implements StatusPort {
         text: s.envelope.reason ?? '',
       };
     }
-    if (s.capped) return { reason: s.capped, until: epoch(s.caps.resetsAt) };
     return null;
   });
 
