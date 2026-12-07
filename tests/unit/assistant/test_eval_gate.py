@@ -38,7 +38,7 @@ def test_the_default_model_has_a_live_eval_once_any_is_recorded():
     live = [e for e in entries if e.get("source") == "live"]
     if not live:
         return  # no live eval recorded yet: the owner records the first one
-    model = AssistantConfig().model
+    model = AssistantConfig().model_name
     assert _latest(live, model=model) is not None, (
         f"the default model {model} has no live eval: "
         "run `stonks assistant eval --base-url ... --model ... --record`"

@@ -1,0 +1,11 @@
+# The 1st of each month at 04:00 UTC.
+[Unit]
+Description=Stonks monthly restore test
+
+[Timer]
+OnCalendar=*-*-01 04:00:00 UTC
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
