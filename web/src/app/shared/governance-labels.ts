@@ -1,5 +1,6 @@
 import type { StrategyStatus } from '../api/models';
 import type { SubscriptionMode } from '../api/subscriptions.service';
+import { msg } from '../core/i18n/translate';
 
 /**
  * One vocabulary for a strategy's status, used by Studio, Strategies and
@@ -21,22 +22,22 @@ export interface LifecycleWords {
 
 export const LIFECYCLE: Readonly<Record<LifecycleAction, LifecycleWords>> = {
   paper: {
-    label: 'Put on trial',
+    label: msg('Put on trial'),
     target: 'shadow',
     done: (name) => `${name} is on trial. Its test book starts with the next trading run.`,
   },
   live: {
-    label: 'Approve',
+    label: msg('Approve'),
     target: 'active',
     done: (name) => `${name} is approved. People can follow it.`,
   },
   pause: {
-    label: 'Back on trial',
+    label: msg('Back on trial'),
     target: 'shadow',
     done: (name) => `${name} is back on trial.`,
   },
   stop: {
-    label: 'Retire',
+    label: msg('Retire'),
     target: 'retired',
     done: (name) => `Retired ${name}. It no longer decides.`,
   },
@@ -46,24 +47,32 @@ export const LIFECYCLE: Readonly<Record<LifecycleAction, LifecycleWords>> = {
 export type Stage = 'draft' | 'trial' | 'approved' | 'retired';
 
 export const STAGES: readonly { id: Stage; label: string; detail: string }[] = [
-  { id: 'draft', label: 'Draft', detail: 'Being built. Not tested by the system yet.' },
-  { id: 'trial', label: 'On trial', detail: 'Paper-tested on its own test book every run' },
-  { id: 'approved', label: 'Approved', detail: 'Passed the approval check. People can follow it.' },
-  { id: 'retired', label: 'Retired', detail: 'It no longer decides.' },
+  { id: 'draft', label: msg('Draft'), detail: msg('Being built. Not tested by the system yet.') },
+  {
+    id: 'trial',
+    label: msg('On trial'),
+    detail: msg('Paper-tested on its own test book every run'),
+  },
+  {
+    id: 'approved',
+    label: msg('Approved'),
+    detail: msg('Passed the approval check. People can follow it.'),
+  },
+  { id: 'retired', label: msg('Retired'), detail: msg('It no longer decides.') },
 ];
 
 /** The words people see for an API status. */
 export const STATUS_WORDS: Readonly<Record<StrategyStatus, string>> = {
-  shadow: 'On trial',
-  active: 'Approved',
-  retired: 'Retired',
+  shadow: msg('On trial'),
+  active: msg('Approved'),
+  retired: msg('Retired'),
 };
 
 /** What each status means, in one plain sentence. */
 export const STATUS_MEANING: Readonly<Record<StrategyStatus, string>> = {
-  shadow: 'The system paper-tests it on its own test book every run.',
-  active: 'Approved: people can follow it.',
-  retired: 'It no longer decides.',
+  shadow: msg('The system paper-tests it on its own test book every run.'),
+  active: msg('Approved: people can follow it.'),
+  retired: msg('It no longer decides.'),
 };
 
 /**
@@ -124,14 +133,18 @@ export interface ModeOption {
  * real money depends on the portfolio's stage, never on the mode.
  */
 export const MODES: readonly ModeOption[] = [
-  { value: 'notify', label: 'Alerts only', help: 'You get its signals. Nothing trades.' },
-  { value: 'paper', label: 'Paper', help: 'It trades your paper portfolio. No real money.' },
+  { value: 'notify', label: msg('Alerts only'), help: msg('You get its signals. Nothing trades.') },
+  {
+    value: 'paper',
+    label: msg('Paper'),
+    help: msg('It trades your paper portfolio. No real money.'),
+  },
   {
     value: 'approve',
-    label: 'Approve each trade',
-    help: 'Each trade waits for your approval as a ticket.',
+    label: msg('Approve each trade'),
+    help: msg('Each trade waits for your approval as a ticket.'),
   },
-  { value: 'auto', label: 'Automatic', help: 'Trades go out without asking.' },
+  { value: 'auto', label: msg('Automatic'), help: msg('Trades go out without asking.') },
 ];
 
 /** The words for a mode, or the raw value for one this console does not know. */

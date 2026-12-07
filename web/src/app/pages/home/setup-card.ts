@@ -14,6 +14,7 @@ import { OnboardingService } from '../../api/onboarding.service';
 import { SessionService } from '../../core/auth/session.service';
 import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welcome-steps';
 import { HomeStore } from './home-store';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** Setup has gone far enough to fold to one line: a portfolio and a follow (flow 1). */
 export function setupFolded(steps: readonly OnboardingStepView[]): boolean {
@@ -40,7 +41,7 @@ export function foldedProgress(steps: readonly OnboardingStepView[]): string {
 @Component({
   selector: 'app-setup-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [TranslatePipe, RouterLink],
   template: `
     @if (place() === 'line') {
       @if (folded(); as v) {
@@ -63,7 +64,7 @@ export function foldedProgress(steps: readonly OnboardingStepView[]): string {
       <section class="setup band" aria-labelledby="setup-title">
         <div class="text">
           <div class="title-row">
-            <h2 id="setup-title" class="title">Get set up</h2>
+            <h2 id="setup-title" class="title">{{ 'Get set up' | t }}</h2>
             <span class="progress">{{ progress() }}</span>
           </div>
           <p class="line">Next: {{ next() }}.</p>
@@ -74,10 +75,10 @@ export function foldedProgress(steps: readonly OnboardingStepView[]): string {
           }
         </ol>
         <div class="actions">
-          <a routerLink="/welcome" class="btn btn-primary">Continue setup</a>
-          <a routerLink="/demo" [queryParams]="{ open: 1 }" class="btn">See a demo</a>
+          <a routerLink="/welcome" class="btn btn-primary">{{ 'Continue setup' | t }}</a>
+          <a routerLink="/demo" [queryParams]="{ open: 1 }" class="btn">{{ 'See a demo' | t }}</a>
           <button type="button" class="btn btn-ghost" [disabled]="hiding()" (click)="hide()">
-            Hide
+            {{ 'Hide' | t }}
           </button>
         </div>
       </section>
