@@ -17,10 +17,12 @@ import { formatDate } from '../../core/format/format';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { RowDetail } from '../../shared/ui/data-table/row-detail';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SideTag } from '../../shared/ui/side-tag';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { FillSource } from './fill-source';
 import { tickMode } from './tick-mode';
 
 /** How many recent runs the Trading run filter lists. */
@@ -37,24 +39,33 @@ export function runChoiceLabel(run: TickRun): string {
 
 const PAGE_SIZE = 50;
 
-/** Columns shared with the tick drill-down. */
+/**
+ * Columns shared with the tick drill-down. The ticker opens the fill's
+ * order; the trading run it came from is in the row detail, so no column
+ * repeats "View order" or "View run" on every row.
+ */
 export const FILL_COLUMNS: TableColumn<FillView>[] = [
-  { key: 'ticker', label: 'Ticker', mobile: 'title' },
-  { key: 'side', label: 'Side', mobile: 'inline' },
-  { key: 'quantity', label: 'Qty', format: 'number' },
-  { key: 'price', label: 'Price', format: 'money' },
+  { key: 'ticker', label: 'Ticker', mobile: 'title', priority: 1, hoist: 'never' },
+  { key: 'side', label: 'Side', mobile: 'inline', priority: 1, hoist: 'never', facet: true },
   {
     key: 'value',
     label: 'Value',
     format: 'money',
     mobile: 'figure',
+    priority: 1,
     value: (f) => f.quantity * f.price,
   },
+  { key: 'quantity', label: 'Qty', format: 'number' },
+  { key: 'price', label: 'Price', format: 'money' },
   { key: 'fee', label: 'Fee', format: 'money' },
-  { key: 'tick_id', label: 'Run', sortable: false, mobile: 'hide' },
-  { key: 'order_client_id', label: 'Order', sortable: false, mobile: 'hide' },
   { key: 'filled_at', label: 'Filled', format: 'datetime' },
 ];
+
+/** "Order details: Buy 5 AAA.US", the name of a fill's ticker link. */
+export function fillLinkLabel(f: FillView): string {
+  const side = f.side === 'sell' ? 'Sell' : f.side === 'buy' ? 'Buy' : '';
+  return `Order details: ${[side, f.quantity, f.ticker].filter((x) => x !== '').join(' ')}`;
+}
 
 /**
  * Fills received for orders, filtered from the server; filters live in the
@@ -73,6 +84,8 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
     ErrorState,
     SideTag,
     TickerInput,
+    RowDetail,
+    FillSource,
   ],
   template: `
     <section class="page-section section-flush" aria-labelledby="fills-title">
@@ -204,15 +217,16 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
             <ng-template appCell="side" [appCellOf]="p.items" let-f>
               <app-side-tag [side]="f.side" />
             </ng-template>
-            <ng-template appCell="tick_id" [appCellOf]="p.items" let-f>
-              @if (f.tick_id) {
-                <a class="cell-link" [routerLink]="['/orders/ticks', f.tick_id]">View run</a>
-              } @else {
-                <span class="muted">–</span>
-              }
+            <ng-template appCell="ticker" [appCellOf]="p.items" let-f>
+              <a
+                class="cell-link ticker"
+                [routerLink]="['/orders', f.order_client_id]"
+                [attr.aria-label]="linkLabel(f)"
+                >{{ f.ticker }}</a
+              >
             </ng-template>
-            <ng-template appCell="order_client_id" [appCellOf]="p.items" let-f>
-              <a class="cell-link" [routerLink]="['/orders', f.order_client_id]">View order</a>
+            <ng-template appRowDetail [appRowDetailOf]="p.items" let-f>
+              <app-fill-source [fill]="f" />
             </ng-template>
           </app-data-table>
         }
@@ -233,6 +247,7 @@ export class FillsPage {
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly columns = FILL_COLUMNS;
+  protected readonly linkLabel = fillLinkLabel;
   protected readonly key = (f: FillView) => String(f.id);
 
   private readonly filters = computed(() => ({

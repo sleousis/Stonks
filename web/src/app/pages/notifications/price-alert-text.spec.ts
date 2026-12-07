@@ -1,0 +1,60 @@
+import type { PriceAlertView } from '../../api/models';
+import { distanceToLevel, lastPrice, levelText } from './price-alert-text';
+
+function alert(over: Partial<PriceAlertView> = {}): PriceAlertView {
+  return {
+    id: 'pa_1',
+    name: null,
+    target_kind: 'ticker',
+    ticker: 'AAA.US',
+    watchlist_id: null,
+    condition: 'crosses_above',
+    level: 250,
+    pct: null,
+    window_days: null,
+    enabled: true,
+    created_at: '2026-09-20T10:00:00Z',
+    updated_at: '2026-09-20T10:00:00Z',
+    ...over,
+  };
+}
+
+const SEEN = { 'AAA.US': { price: 200, observed_at: '2026-12-04' } };
+
+describe('price alert figures', () => {
+  it('reads the last price a ticker alert saw', () => {
+    expect(lastPrice(alert({ last_seen: SEEN }))).toBe(200);
+    expect(lastPrice(alert())).toBeNull();
+  });
+
+  it('has no single last price for a watchlist alert', () => {
+    const list = alert({ target_kind: 'watchlist', ticker: null, watchlist_id: 'wl_1' });
+    expect(lastPrice({ ...list, last_seen: SEEN })).toBeNull();
+  });
+
+  it('says how far the price must move to reach the level, as a fraction', () => {
+    expect(distanceToLevel(alert({ last_seen: SEEN }))).toBeCloseTo(0.25);
+    expect(
+      distanceToLevel(alert({ condition: 'crosses_below', level: 150, last_seen: SEEN })),
+    ).toBeCloseTo(-0.25);
+  });
+
+  it('has no distance without a price or for a move alert', () => {
+    expect(distanceToLevel(alert())).toBeNull();
+    expect(
+      distanceToLevel(
+        alert({ condition: 'moves_pct', level: null, pct: 8, window_days: 5, last_seen: SEEN }),
+      ),
+    ).toBeNull();
+  });
+
+  it('writes the level as a price, or the move and its window', () => {
+    expect(levelText(alert())).toBe('250');
+    expect(levelText(alert({ condition: 'moves_pct', level: null, pct: 8, window_days: 5 }))).toBe(
+      '8% in 5 days',
+    );
+    expect(levelText(alert({ condition: 'moves_pct', level: null, pct: 3, window_days: 1 }))).toBe(
+      '3% in 1 day',
+    );
+  });
+});

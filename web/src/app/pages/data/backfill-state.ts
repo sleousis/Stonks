@@ -81,3 +81,54 @@ export function etaLine(v: BackfillStatusView): string | null {
 export function phaseLeft(p: BackfillPhaseView): string {
   return p.listed ? count(p.remaining) : 'Not listed yet';
 }
+
+/** "Identifiers" for "Identifiers (ISIN, CUSIP, CIK, FIGI, LEI)": the words before a comma or bracket. */
+export function shortPhaseTitle(title: string): string {
+  const cut = title.replace(/\s*\([^)]*\)/g, '').split(',')[0];
+  return cut.trim() || title;
+}
+
+/** A phase that reads free sources and spends no vendor calls. */
+export function phaseIsFree(title: string): boolean {
+  return /\(free\)/i.test(title);
+}
+
+/** Share of a phase's parts finished (done or failed), 0 to 1; null before listing. */
+export function phaseProgress(p: BackfillPhaseView): number | null {
+  if (!p.listed) return null;
+  const total = p.done + p.failed + p.retry + p.remaining;
+  return total > 0 ? (p.done + p.failed) / total : 1;
+}
+
+/** Days the phase's calls left take at the daily budget; null without either. */
+export function phaseEtaDays(p: BackfillPhaseView, dailyBudget: number): number | null {
+  if (p.calls_left == null || dailyBudget <= 0) return null;
+  return p.calls_left / dailyBudget;
+}
+
+/** The phase's time left in words: "About 3 days", "Under a day", "Done". */
+export function phaseEta(p: BackfillPhaseView, dailyBudget: number): string {
+  if (!p.listed) return '–';
+  if (p.remaining === 0 && p.retry === 0) return 'Done';
+  const days = phaseEtaDays(p, dailyBudget);
+  if (days == null) return '–';
+  if (days < 1) return 'Under a day';
+  const n = Math.ceil(days);
+  return `About ${n} ${n === 1 ? 'day' : 'days'}`;
+}
+
+/** Why every phase count is zero, said once above the phases. */
+export function phaseZeroNote(v: Pick<BackfillStatusView, 'state'>): string {
+  switch (v.state) {
+    case 'off':
+      // "Turn it on" above says why; the note does not repeat it.
+      return 'Nothing has run here yet.';
+    case 'idle':
+      return 'Not started yet: each phase lists its parts when the backfill first runs.';
+    case 'running':
+    case 'pausing':
+      return 'Starting: each phase lists its parts as the backfill reaches it.';
+    default:
+      return 'No phase has listed its parts yet.';
+  }
+}

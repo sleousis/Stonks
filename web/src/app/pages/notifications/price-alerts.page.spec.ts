@@ -9,6 +9,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { PriceAlertsPage } from './price-alerts.page';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 
 function alert(over: Partial<PriceAlertView> = {}): PriceAlertView {
   return {
@@ -108,11 +109,21 @@ describe('PriceAlertsPage', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  const rows = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.alerts li')];
+  /** The alert rows (not the detail bands under them). */
+  const rows = (el: HTMLElement) =>
+    [
+      ...el.querySelectorAll<HTMLElement>('app-data-table[caption="Your price alerts"] tbody tr'),
+    ].filter((tr) => tr.querySelector('.alert-cell'));
   const button = (row: HTMLElement, text: string) =>
     [...row.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       b.textContent?.trim().startsWith(text),
     )!;
+  /** Opens a row's detail and returns the table, where its actions now are. */
+  function details(el: HTMLElement, row: HTMLElement): HTMLElement {
+    row.querySelector<HTMLButtonElement>('button[aria-label^="Details for"]')!.click();
+    fixture.detectChanges();
+    return el.querySelector<HTMLElement>('app-data-table[caption="Your price alerts"]')!;
+  }
 
   it('lists each alert in plain words with the firings below', async () => {
     const el = await render();
@@ -123,10 +134,56 @@ describe('PriceAlertsPage', () => {
     expect(second.textContent).toContain('Tech swings');
     expect(second.textContent).toContain('Every ticker in Tech');
     expect(second.textContent).toContain('Moves 8% either way in 5 days');
-    expect(second.classList).toContain('off');
+    expect(second.querySelector('.alert-cell')!.classList).toContain('off');
     const events = el.querySelector('app-price-alert-events')!;
     expect(events.textContent).toContain('BBB.US moved 9% in 5 days');
     expect(events.textContent).toContain('Tech swings');
+  });
+
+  it('shows the level, the last price, the distance to go and when it last fired', async () => {
+    const el = await render([
+      alert({
+        last_seen: { 'AAA.US': { price: 200, observed_at: '2026-12-04' } },
+        last_fired_at: '2026-12-04T22:00:00Z',
+        times_fired: 2,
+      }),
+      RULES[1],
+    ]);
+    const heads = [
+      ...el.querySelectorAll('app-data-table[caption="Your price alerts"] thead th'),
+    ].map((th) => th.textContent?.replace(/\s+/g, ' ').trim());
+    expect(heads.slice(0, 6)).toEqual([
+      'Alert',
+      'Level',
+      'Last price',
+      expect.stringMatching(/^Distance\s*to the level$/),
+      'Last fired',
+      'On',
+    ]);
+    const [first, second] = rows(el);
+    expect(first.textContent).toContain('250');
+    expect(first.textContent).toContain('200.00');
+    expect(first.textContent).toContain('+25.00%');
+    expect(first.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-04T22:00:00.000Z');
+    expect(second.textContent).toContain('8% in 5 days');
+    expect(second.textContent).toContain('Never');
+    // The switch is named for its alert, so a screen reader hears which one.
+    const toggle = second.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    expect(toggle.closest('label')?.textContent).toContain('Tech swings on');
+    expect(toggle.checked).toBe(false);
+  });
+
+  it('keeps Change and Delete in the row detail, not in every row', async () => {
+    const el = await render();
+    expect(button(rows(el)[0], 'Delete')).toBeUndefined();
+    const table = details(el, rows(el)[0]);
+    expect(button(table, 'Change')).toBeDefined();
+    expect(table.textContent).toContain('Fires when');
+  });
+
+  it('meets the table bar', async () => {
+    const el = await render([...RULES, alert({ id: 'pa_3', ticker: 'CCC.US', level: 40 })]);
+    expect(auditTable(el, { table: 'Your price alerts' })).toEqual([]);
   });
 
   it('says how alerts start when there are none', async () => {
@@ -147,7 +204,7 @@ describe('PriceAlertsPage', () => {
 
   it('asks first, then deletes an alert', async () => {
     const el = await render();
-    button(rows(el)[0], 'Delete').click();
+    button(details(el, rows(el)[0]), 'Delete').click();
     const req = await nextRequest(http, '/api/price-alerts/pa_1', 'DELETE');
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Delete the alert AAA.US?', tone: 'danger' }),
@@ -166,7 +223,7 @@ describe('PriceAlertsPage', () => {
 
   it('opens an alert in the editor and saves the change', async () => {
     const el = await render();
-    button(rows(el)[0], 'Change').click();
+    button(details(el, rows(el)[0]), 'Change').click();
     fixture.detectChanges();
     expect(el.querySelector('#alert-editor-title')?.textContent).toContain('Change the alert');
     const level = el.querySelector<HTMLInputElement>('#pa-level')!;

@@ -2230,6 +2230,17 @@
             "title": "Bars",
             "type": "array"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "interval": {
             "title": "Interval",
             "type": "string"
@@ -4329,6 +4340,17 @@
               }
             ],
             "title": "Strength"
+          },
+          "target_weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight"
           }
         },
         "required": [
@@ -19900,6 +19922,11 @@
             "title": "As Of",
             "type": "string"
           },
+          "currency": {
+            "default": "USD",
+            "title": "Currency",
+            "type": "string"
+          },
           "days_to_expiry": {
             "anyOf": [
               {
@@ -25042,10 +25069,54 @@
             ],
             "title": "Broker Connection Id"
           },
+          "cash": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cash at the latest snapshot; null before the first snapshot.",
+            "title": "Cash"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history.",
+            "title": "Day Change Pct"
+          },
+          "following": {
+            "description": "Names of the strategies the book follows (enabled follows that trade it).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Following",
+            "type": "array"
+          },
+          "holdings": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Open positions at the latest snapshot; null before the first snapshot.",
+            "title": "Holdings"
           },
           "id": {
             "title": "Id",
@@ -25100,6 +25171,18 @@
             "title": "Status",
             "type": "string"
           },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.",
+            "title": "Total Return"
+          },
           "trading": {
             "enum": [
               "paper",
@@ -25107,6 +25190,18 @@
             ],
             "title": "Trading",
             "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The book's value at its latest snapshot, in base_currency; null before the first snapshot.",
+            "title": "Value"
           }
         },
         "required": [
@@ -26435,6 +26530,18 @@
             "title": "Id",
             "type": "string"
           },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
           "last_seen": {
             "additionalProperties": {
               "additionalProperties": true,
@@ -26494,6 +26601,11 @@
               }
             ],
             "title": "Ticker"
+          },
+          "times_fired": {
+            "default": 0,
+            "title": "Times Fired",
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -64111,7 +64223,7 @@
     },
     "/api/journal/trades": {
       "get": {
-        "description": "Your round trips built from fills, open first then newest exit\nfirst: P&L, holding time, excursions, R multiple and exit efficiency,\nwith your tags, mistakes and playbook.",
+        "description": "Your round trips built from fills, open first then newest exit\nfirst (or by ``sort``, across every page): P&L, holding time,\nexcursions, R multiple and exit efficiency, with your tags, mistakes\nand playbook.",
         "operationId": "listJournalTrades",
         "parameters": [
           {
@@ -64299,6 +64411,46 @@
               ],
               "description": "followed, broke or not_said",
               "title": "Plan"
+            }
+          },
+          {
+            "description": "pnl, held, entered or r; default: open first, then newest exit",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pnl",
+                    "held",
+                    "entered",
+                    "r"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pnl, held, entered or r; default: open first, then newest exit",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "description": "asc or desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
             }
           },
           {
@@ -67247,7 +67399,7 @@
     },
     "/api/market/coverage": {
       "get": {
-        "description": "First/last bar and row count per (ticker, interval).",
+        "description": "First/last bar and row count per (ticker, interval), times in UTC.\nFilter by part of the ticker and by freshness; sort on any column.",
         "operationId": "listCoverage",
         "parameters": [
           {
@@ -67280,6 +67432,86 @@
                 }
               ],
               "title": "Interval"
+            }
+          },
+          {
+            "description": "Part of the ticker, any case.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the ticker, any case.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Keep series by the age of their last bar.",
+            "in": "query",
+            "name": "freshness",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fresh",
+                    "stale",
+                    "old"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep series by the age of their last bar.",
+              "title": "Freshness"
+            }
+          },
+          {
+            "description": "Sort the whole list.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ticker",
+                    "interval",
+                    "first_bar",
+                    "last_bar",
+                    "rows"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort the whole list.",
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
             }
           },
           {

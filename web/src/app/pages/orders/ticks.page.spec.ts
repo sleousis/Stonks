@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import type { TickRun } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { nextRequest, tick } from '../../../testing/http';
 import { pageThrough } from './server-paging.testing';
 import { TickRunner } from './tick-runner';
@@ -72,9 +73,13 @@ describe('TicksPage', () => {
     fixture.detectChanges();
     (await nextRequest(controller, '/api/ticks')).flush({
       items: [
-        { ...run(1), summary: { dry_run: true, orders_placed: 0 } },
-        { ...run(2), summary: { dry_run: false, broker_mode: 'live', orders_placed: 2 } },
-        { ...run(3), summary: { orders_placed: 0 } },
+        { ...run(1), as_of: '2026-09-23', summary: { dry_run: true, orders_placed: 0 } },
+        {
+          ...run(2),
+          as_of: '2026-09-24',
+          summary: { dry_run: false, broker_mode: 'live', orders_placed: 2 },
+        },
+        { ...run(3), as_of: '2026-09-25', summary: { orders_placed: 0 } },
       ],
       total: 3,
       limit: 25,
@@ -93,9 +98,14 @@ describe('TicksPage', () => {
     expect(rowOf('t3').textContent).not.toContain('Dry run');
     // F69: Result replaces "Winner or exit".
     const heads = [...el.querySelectorAll('thead th')].map((h) => h.textContent?.trim());
-    expect(heads).toContain('Result');
+    // the same result on every run shows once, above the table
+    expect([...heads, el.querySelector('.same')?.textContent ?? ''].join(' ')).toContain('Result');
     expect(heads).not.toContain('Winner or exit');
     expect(rowOf('t3').querySelector('app-mode-stamp')).toBeNull();
+    // a list that fits on one page sorts, and shows what every run shares once
+    expect(el.querySelector('thead th button')).not.toBeNull();
+    expect(el.textContent).toContain('Same for every row');
+    expect(auditTable(el)).toEqual([]);
   });
 
   it('suggests a dry run when nothing has run', async () => {

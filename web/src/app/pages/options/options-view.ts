@@ -5,7 +5,13 @@ import type {
   PayoffLegView,
   PayoffPointView,
 } from '../../api/models';
-import { formatDate, formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import {
+  columnDigits,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+} from '../../core/format/format';
 import { humanize } from '../../shared/ui/param-form/param-spec';
 
 /** Which side of the chain the table shows. */
@@ -17,30 +23,37 @@ type Field = 'bid' | 'ask' | 'iv' | 'delta' | 'gamma' | 'theta' | 'vega' | 'open
 function fixed(v: number | null, digits: number): string {
   return formatNumber(v !== null && Object.is(Math.round(v * 10 ** digits), -0) ? 0 : v, {
     digits,
+    fixed: true,
   });
 }
 
-const FIELDS: readonly {
+interface FieldSpec {
   key: Field;
   label: string;
   /** Glossary key for the column's tip, or false. */
   help: string | false;
-  show: (v: number | null) => string;
-}[] = [
-  { key: 'bid', label: 'Bid', help: false, show: (v) => fixed(v, 2) },
-  { key: 'ask', label: 'Ask', help: false, show: (v) => fixed(v, 2) },
-  {
-    key: 'iv',
-    label: 'IV',
-    help: 'implied_volatility',
-    show: (v) => formatPercent(v, { digits: 1 }),
-  },
-  { key: 'delta', label: 'Delta', help: 'delta', show: (v) => fixed(v, 2) },
-  { key: 'gamma', label: 'Gamma', help: 'gamma', show: (v) => fixed(v, 3) },
-  { key: 'theta', label: 'Theta', help: 'theta', show: (v) => fixed(v, 3) },
-  { key: 'vega', label: 'Vega', help: 'vega', show: (v) => fixed(v, 3) },
-  { key: 'open_interest', label: 'Open interest', help: 'open_interest', show: (v) => fixed(v, 0) },
+  /** Decimals: the fewest in this range that keep the column's values apart. */
+  digits: [number, number];
+  /** A price in the chain's currency (named once in the header). */
+  money?: boolean;
+  percent?: boolean;
+}
+
+const FIELDS: readonly FieldSpec[] = [
+  { key: 'bid', label: 'Bid', help: false, digits: [2, 2], money: true },
+  { key: 'ask', label: 'Ask', help: false, digits: [2, 2], money: true },
+  { key: 'iv', label: 'IV', help: 'implied_volatility', digits: [1, 1], percent: true },
+  { key: 'delta', label: 'Delta', help: 'delta', digits: [2, 2] },
+  { key: 'gamma', label: 'Gamma', help: 'gamma', digits: [2, 4] },
+  { key: 'theta', label: 'Theta', help: 'theta', digits: [2, 4] },
+  { key: 'vega', label: 'Vega', help: 'vega', digits: [2, 4] },
+  { key: 'open_interest', label: 'Open interest', help: 'open_interest', digits: [0, 0] },
 ];
+
+function fieldText(f: FieldSpec, v: number | null, digits: number): string {
+  if (f.percent) return formatPercent(v, { digits });
+  return fixed(v, digits);
+}
 
 /** "Call IV", "Put delta": short forms stay in capitals. */
 function sideLabel(prefix: string, label: string): string {
@@ -63,9 +76,25 @@ export interface ChainCell {
   phone: boolean;
   /** Kept on tablets when both sides show: bid, ask, IV and delta. */
   tablet: boolean;
-  show: (row: OptionChainRow) => string;
+  /** A price in the chain's currency: the header names it once. */
+  money: boolean;
+  /** The decimals range; `chainDigits` picks one precision per column. */
+  digits: [number, number];
+  /** The cell's text at the column's precision (the lowest by default). */
+  show: (row: OptionChainRow, digits?: number) => string;
   /** The raw number, for sorting by this column. */
   value: (row: OptionChainRow) => number | null;
+}
+
+/** One precision per chain column: the fewest decimals that keep its values apart. */
+export function chainDigits(rows: readonly OptionChainRow[], cell: ChainCell): number {
+  const [min, max] = cell.digits;
+  if (min === max) return min;
+  return columnDigits(
+    rows.map((r) => cell.value(r)),
+    min,
+    max,
+  );
 }
 
 const PHONE_FIELDS: readonly Field[] = ['bid', 'ask', 'delta'];
@@ -81,9 +110,11 @@ function chainCells(side: 'call' | 'put', prefix: string): ChainCell[] {
     help: f.help,
     phone: PHONE_FIELDS.includes(f.key),
     tablet: TABLET_FIELDS.includes(f.key),
-    show: (row: OptionChainRow) => {
+    money: !!f.money,
+    digits: f.digits,
+    show: (row: OptionChainRow, digits = f.digits[0]) => {
       const q: OptionQuoteView | null | undefined = row[side];
-      return f.show(q ? (q[f.key] ?? null) : null);
+      return fieldText(f, q ? (q[f.key] ?? null) : null, digits);
     },
     value: (row: OptionChainRow) => {
       const q: OptionQuoteView | null | undefined = row[side];

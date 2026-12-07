@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 
 import type { FillView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { nextRequest, tick } from '../../../testing/http';
 import { TicksService } from '../../api/ticks.service';
 import { FillsPage, runChoiceLabel } from './fills.page';
@@ -87,9 +88,19 @@ describe('FillsPage', () => {
     expect(run.options[1].textContent).toContain('paper');
     expect(el.querySelector('#ff-order')).toBeNull();
     expect(el.textContent).not.toContain('client id');
-    const orderLink = el.querySelector(`a[href="/orders/${fill(0).order_client_id}"]`);
-    expect(orderLink?.textContent?.trim()).toBe('View order');
-    expect(el.querySelector('a[href="/orders/ticks/t1"]')?.textContent?.trim()).toBe('View run');
+    // The ticker opens the order; no column repeats "View order" or "View run".
+    const orderLink = el.querySelector(`td a[href="/orders/${fill(0).order_client_id}"]`);
+    expect(orderLink?.textContent?.trim()).toBe(fill(0).ticker);
+    expect(orderLink?.getAttribute('aria-label')).toContain('Order details:');
+    expect(el.textContent).not.toContain('View order');
+    expect(el.textContent).not.toContain('View run');
+    expect(auditTable(el)).toEqual([]);
+    // The run it came from is one tap away, in the row detail.
+    el.querySelector<HTMLButtonElement>('table button[aria-expanded]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('a[href="/orders/ticks/t1"]')?.textContent?.trim()).toBe(
+      'Open the trading run',
+    );
     expect(el.textContent).not.toContain('2026-09-25:momentum-v3');
     const side = [...el.querySelectorAll('td')].find((td) => td.dataset['label'] === 'Side');
     expect(side?.querySelector('app-side-tag .tag')?.getAttribute('data-side')).toBe('buy');
