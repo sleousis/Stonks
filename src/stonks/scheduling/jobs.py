@@ -70,6 +70,8 @@ class JobSpec:
     deadline: timedelta | None = None
     catch_up: CatchUpPolicy = "latest"
     ping_url: str | None = None
+    #: Tries after a failed one (idempotent jobs only, REQ-OPS-SCHED-18).
+    retries: int = 0
 
 
 @dataclass(frozen=True)
@@ -416,6 +418,7 @@ def build_job_specs(
                 deadline=timedelta(minutes=job.deadline_minutes) if job.deadline_minutes else None,
                 catch_up=job.catch_up or config.catch_up,
                 ping_url=ping,
+                retries=job.retries,
             )
         )
     return specs

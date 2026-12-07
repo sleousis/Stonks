@@ -6043,7 +6043,7 @@ export type Health = {
     /**
      * Version
      */
-    version: string;
+    version?: string | null;
 };
 
 /**
