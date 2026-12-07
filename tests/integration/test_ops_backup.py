@@ -460,7 +460,9 @@ def test_run_backup_refuses_a_backup_without_the_stores_and_keeps_the_old_ones(t
     with pytest.raises(BackupError, match="state DB"):
         run_backup(wrong, target, retention, now=start + timedelta(days=1))
     assert [r.id for r in target.list()] == [good.id]
-    assert [p.name for p in (tmp_path / "backups").iterdir()] == [good.id]
+    # The refused one is renamed ``.deleting`` and removed in the background.
+    names = [p.name for p in (tmp_path / "backups").iterdir()]
+    assert [n for n in names if not n.endswith(".deleting")] == [good.id]
 
 
 def test_backup_folders_and_files_are_owner_only(tmp_path, monkeypatch):

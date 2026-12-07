@@ -53,6 +53,7 @@ import time
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -700,12 +701,14 @@ class ParquetBarStore(BarStore):
         tickers: Iterable[str] | None = None,
         end: date | None = None,
         on_progress: Callable[[int, int], None] | None = None,
+        workers: int = 1,
     ) -> int:
         """Copy partitions (of ``tickers``, all when None) into a new store
         at ``target_root``, keeping only bars before the day after ``end``.
         ``on_progress(done, total)`` is called with the partition files
         listed, then after each series (a backup's progress and cancel
-        checkpoint: it may raise to stop the export).
+        checkpoint: it may raise to stop the export). ``workers`` links
+        that many series at once (not with ``end``, which rewrites files).
 
         Whole partitions are hard-linked when the file system allows it
         (copied otherwise); writers never modify a file in place, so the
@@ -719,11 +722,12 @@ class ParquetBarStore(BarStore):
         for path in self.files(tickers=tickers):
             interval, ticker, _ = _partition_of(path)
             by_series.setdefault((interval, ticker), []).append(path)
-        written = 0
         done, total = 0, sum(len(paths) for paths in by_series.values())
         if on_progress is not None:
             on_progress(0, total)
-        for (interval, ticker), paths in sorted(by_series.items()):
+
+        def export_series(interval: str, ticker: str, paths: list[Path]) -> int:
+            count = 0
             with self._series_lock(interval, ticker, required=False):
                 for path in paths:
                     year = _partition_of(path)[2]
@@ -740,10 +744,44 @@ class ParquetBarStore(BarStore):
                         target._write_file(query, dst)
                     else:
                         _link_or_copy(path, dst)
-                    written += 1
-            done += len(paths)
-            if on_progress is not None:
-                on_progress(done, total)
+                    count += 1
+            return count
+
+        series = sorted(by_series.items())
+        written = 0
+        if end is not None or workers <= 1:
+            # A cut-off rewrites files through the one DuckDB connection.
+            for (interval, ticker), paths in series:
+                written += export_series(interval, ticker, paths)
+                done += len(paths)
+                if on_progress is not None:
+                    on_progress(done, total)
+            return written
+        # Linking is file-system bound: several series at once, a bounded
+        # window of them in flight, progress and cancel on this thread.
+        pending: dict[Future[int], int] = {}
+        todo = iter(series)
+        with ThreadPoolExecutor(workers, thread_name_prefix="bars-export") as pool:
+            try:
+                while True:
+                    while len(pending) < workers * 4:
+                        item = next(todo, None)
+                        if item is None:
+                            break
+                        (interval, ticker), paths = item
+                        pending[pool.submit(export_series, interval, ticker, paths)] = len(paths)
+                    if not pending:
+                        break
+                    finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+                    for future in finished:
+                        done += pending.pop(future)
+                        written += future.result()
+                    if on_progress is not None:
+                        on_progress(done, total)
+            except BaseException:
+                for future in pending:
+                    future.cancel()
+                raise
         return written
 
     # ---- internals ---------------------------------------------------------------

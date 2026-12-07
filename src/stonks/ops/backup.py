@@ -98,6 +98,8 @@ def backup_id_order(backup_id: str) -> tuple[str, int]:
 
 
 _CHUNK = 1 << 20
+#: Bar series hard-linked at once (file-system bound, so threads).
+_LINK_WORKERS = min(8, os.cpu_count() or 1)
 #: Bar files between two progress updates of a walk.
 _PROGRESS_EVERY = 5000
 #: Bar problems verify lists before it only counts the rest.
@@ -389,7 +391,9 @@ def _backup_lake(
                     linking.update(done=done, total=total)
                     cancel()
 
-                store.export_partitions(dst.parent / "bars", on_progress=on_progress)
+                store.export_partitions(
+                    dst.parent / "bars", on_progress=on_progress, workers=_LINK_WORKERS
+                )
         finally:
             reader.close()
     cancel()
@@ -881,6 +885,11 @@ def run_configured_backup(
 # ---- removal ----------------------------------------------------------------------------
 
 
+#: Background removals started by :func:`discard`, by folder.
+_discarding: dict[str, threading.Thread] = {}
+_discarding_guard = threading.Lock()
+
+
 def discard(path: Path) -> None:
     """Take a half-made or failed backup out of the way at once: rename it
     ``<id>.deleting`` and remove it on a background thread, so a cancel is
@@ -900,7 +909,10 @@ def discard(path: Path) -> None:
     except OSError as exc:
         _log.warning("backup.discard_rename_failed", path=str(path), error=str(exc))
         gone = path
-    threading.Thread(target=_remove_tree, args=(gone,), name="backup-discard", daemon=True).start()
+    thread = threading.Thread(target=_remove_tree, args=(gone,), name="backup-discard", daemon=True)
+    with _discarding_guard:
+        _discarding[os.path.normcase(str(gone))] = thread
+    thread.start()
 
 
 def sweep_deleted(root: Path, cancel: Cancel | None = None) -> list[str]:
@@ -912,6 +924,14 @@ def sweep_deleted(root: Path, cancel: Cancel | None = None) -> list[str]:
     swept = []
     for path in sorted(root.iterdir()):
         if path.name.endswith(DELETING_SUFFIX) and path.is_dir() and not path.is_symlink():
+            # Let a discard thread of this process finish first: two
+            # removers of one folder trip over each other on Windows.
+            with _discarding_guard:
+                thread = _discarding.pop(os.path.normcase(str(path)), None)
+            while thread is not None and thread.is_alive():
+                if cancel is not None:
+                    cancel()
+                thread.join(1.0)
             _remove_tree(path, cancel)
             swept.append(path.name)
     if swept:
