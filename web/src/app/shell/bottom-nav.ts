@@ -15,6 +15,8 @@ import { PrivacyService } from '../core/privacy/privacy.service';
 import { type ThemeMode, ThemeService } from '../core/theme/theme.service';
 import { Nav, NavState, ticketWords } from './nav';
 import type { TabWorkspace } from './nav-items';
+import { msg } from '../core/i18n/translate';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 interface Tab {
   path: string;
@@ -29,26 +31,26 @@ interface Tab {
  * (with the tickets that wait, F1), Strategies and Portfolio.
  */
 export const BOTTOM_TABS: readonly Tab[] = [
-  { path: '/', label: 'Today', icon: 'M3 4h14v13H3zM3 8h14M7 2.5v3M13 2.5v3' },
-  { path: '/orders', label: 'Orders', icon: 'M4 5h12M4 10h12M4 15h7' },
+  { path: '/', label: msg('Today'), icon: 'M3 4h14v13H3zM3 8h14M7 2.5v3M13 2.5v3' },
+  { path: '/orders', label: msg('Orders'), icon: 'M4 5h12M4 10h12M4 15h7' },
   {
     path: '/strategies',
-    label: 'Strategies',
+    label: msg('Strategies'),
     icon: 'M3 14.5 7.5 10l3 3L17 6.5',
     workspace: 'Strategies',
   },
   {
     path: '/insights',
-    label: 'Portfolio',
+    label: msg('Portfolio'),
     icon: 'M2.5 5h15v11h-15zM2.5 8.5h15M13 12h1.5',
     workspace: 'Portfolio',
   },
 ];
 
 const THEMES: readonly { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: msg('System') },
+  { value: 'light', label: msg('Light') },
+  { value: 'dark', label: msg('Dark') },
 ];
 
 /**
@@ -62,9 +64,9 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
 @Component({
   selector: 'app-bottom-nav',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Nav],
+  imports: [TranslatePipe, RouterLink, Nav],
   template: `
-    <nav class="bottom-nav" aria-label="Main">
+    <nav class="bottom-nav" [attr.aria-label]="'Main' | t">
       @for (t of tabs; track t.path) {
         <a
           class="tab"
@@ -79,7 +81,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
               <b class="tab-badge" aria-hidden="true">{{ n }}</b>
             }
           </span>
-          {{ t.label }}
+          {{ t.label | t }}
           @if (t.path === '/orders' && state.waiting(); as n) {
             <!-- spoken after the label, so the name starts with the visible text -->
             <span class="visually-hidden">, {{ waitingWords(n) }}</span>
@@ -102,7 +104,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
           <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2" />
           <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.2" />
         </svg>
-        More
+        {{ 'More' | t }}
       </button>
     </nav>
 
@@ -117,19 +119,19 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
       (click)="onBackdrop($event)"
     >
       <div class="more-head">
-        <h2 id="more-title">All pages</h2>
+        <h2 id="more-title">{{ 'All pages' | t }}</h2>
         <button type="button" class="btn btn-ghost btn-icon" (click)="hide()">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
-          <span class="visually-hidden">Close</span>
+          <span class="visually-hidden">{{ 'Close' | t }}</span>
         </button>
       </div>
       <div class="more-body">
         <app-nav (navigate)="hide()" />
         @if (session.me()) {
           <section class="account" aria-labelledby="more-account">
-            <h3 id="more-account" class="group-title">Account</h3>
+            <h3 id="more-account" class="group-title">{{ 'Account' | t }}</h3>
             <ul>
               @for (item of state.accountItems(); track item.path) {
                 <li>
@@ -137,12 +139,12 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
                     [routerLink]="item.path"
                     [attr.aria-current]="state.isActive(item) ? 'page' : null"
                     (click)="hide()"
-                    >{{ item.label }}</a
+                    >{{ item.label | t }}</a
                   >
                 </li>
               }
             </ul>
-            <div class="theme" role="radiogroup" aria-label="Theme">
+            <div class="theme" role="radiogroup" [attr.aria-label]="'Theme' | t">
               @for (t of themes; track t.value) {
                 <button
                   type="button"
@@ -150,7 +152,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
                   [attr.aria-checked]="theme.mode() === t.value"
                   (click)="theme.setMode(t.value)"
                 >
-                  {{ t.label }}
+                  {{ t.label | t }}
                 </button>
               }
             </div>
@@ -160,10 +162,12 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
               [attr.aria-pressed]="privacy.hidden()"
               (click)="privacy.toggle()"
             >
-              Hide money amounts
-              <span class="muted">{{ privacy.hidden() ? 'On' : 'Off' }}</span>
+              {{ 'Hide money amounts' | t }}
+              <span class="muted">{{ privacy.hidden() ? ('On' | t) : ('Off' | t) }}</span>
             </button>
-            <button type="button" class="row-button" (click)="signOut()">Sign out</button>
+            <button type="button" class="row-button" (click)="signOut()">
+              {{ 'Sign out' | t }}
+            </button>
           </section>
         }
       </div>

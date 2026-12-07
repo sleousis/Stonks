@@ -5,6 +5,7 @@ import type {
   FilingEvent,
   SentimentDay,
 } from '../../api/models';
+import { t } from '../../core/i18n/translate';
 import {
   MISSING,
   formatDate,
@@ -399,8 +400,8 @@ export function agendaDayLabel(day: string): string {
 /** "Today", "Tomorrow", "Yesterday" or null, beside the day row. */
 export function relativeDay(day: string, today = isoDay()): string | null {
   const span = daysBetween(today, day);
-  if (span === 0) return 'Today';
-  if (span === 1) return 'Tomorrow';
-  if (span === -1) return 'Yesterday';
+  if (span === 0) return t('Today');
+  if (span === 1) return t('Tomorrow');
+  if (span === -1) return t('Yesterday');
   return null;
 }
