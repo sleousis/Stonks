@@ -20,6 +20,8 @@ from stonks.app.backfill_topup import BackfillTopupService
 from stonks.app.backups import BackupService
 from stonks.app.briefings import BriefingService
 from stonks.app.brokers import BrokerConnector, BrokerService
+from stonks.app.calendar_feeds import CalendarFeedService
+from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
 from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
 from stonks.app.connections import ConnectionsAppService
@@ -30,6 +32,7 @@ from stonks.app.factors import FactorService
 from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
+from stonks.app.instrument import InstrumentService
 from stonks.app.jobs import Job, JobRunner, JobStore
 from stonks.app.lab import LabService, lab_objectives
 from stonks.app.lab_verify import LabVerifyService
@@ -283,6 +286,12 @@ class Services:
     factors: FactorService
     options: OptionsService
     calendars: CalendarService
+    #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
+    calendar_feeds: CalendarFeedService
+    #: The Google Calendar push (REQ-UNIV-CAL-24).
+    calendar_push: CalendarPushService
+    #: The instrument page's facts next to the chart (REQ-UNIV-MKT-9).
+    instrument: InstrumentService
     screener: ScreenerService
     briefings: BriefingService
     #: The backfill's daily top-up on the lake-writer lane (``backfill_topup``).
@@ -335,6 +344,8 @@ class Services:
         auth = _auth_service(context)
         quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
         backfill = BackfillJobService(context, runner)
+        calendar_feeds = CalendarFeedService(context)
+        calendar_push = CalendarPushService(context, calendar_feeds, runner)
         degraded = DegradedService(
             context, jobs=runner.store, backfill=backfill, assistant=assistant
         )
@@ -403,7 +414,10 @@ class Services:
             briefings=BriefingService(context, assistant),
             factors=FactorService(context, runner),
             options=OptionsService(context, runner),
-            calendars=CalendarService(context, runner),
+            calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
+            calendar_feeds=calendar_feeds,
+            calendar_push=calendar_push,
+            instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
             screener=ScreenerService(context, universes, runner),
             backfill_topup=BackfillTopupService(context, runner),
             backfill=backfill,
