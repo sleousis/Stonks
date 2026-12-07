@@ -20,6 +20,8 @@ import { provideApi } from './api/provide-api';
 import { routes } from './app.routes';
 import { protectRoutes } from './core/auth/auth.guards';
 import { FormatService } from './core/format/format.service';
+import { LanguageService } from './core/i18n/language.service';
+import { t } from './core/i18n/translate';
 
 /** "Dashboard – Stonks" */
 @Injectable({ providedIn: 'root' })
@@ -27,7 +29,8 @@ export class StonksTitleStrategy extends TitleStrategy {
   private readonly title = inject(Title);
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
-    const page = this.buildTitle(snapshot);
+    const found = this.buildTitle(snapshot);
+    const page = found ? t(found) : found;
     this.title.setTitle(page ? `${page} – Stonks` : 'Stonks');
   }
 }
@@ -44,6 +47,8 @@ export const appConfig: ApplicationConfig = {
     ...provideApi(),
     // Apply the stored locale / time zone before the first page renders.
     provideAppInitializer(() => void inject(FormatService)),
+    // Apply the console language (Profile) before the first page renders.
+    provideAppInitializer(() => void inject(LanguageService)),
     // Caches the app shell only (ngsw-config.json has no data groups: API
     // responses are never cached). Also the Web Push endpoint for SwPush.
     provideServiceWorker('ngsw-worker.js', {

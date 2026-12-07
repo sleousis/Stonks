@@ -10,6 +10,7 @@ import { WatchlistContextService } from '../../core/watchlists/watchlist-context
 import { TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, setUnresolved, tickerChips } from '../../../testing/ticker-field';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { WatchlistsPage, labLink, quoteFrom } from './watchlists.page';
 
 const TECH: WatchlistView = {
@@ -126,6 +127,12 @@ describe('WatchlistsPage', () => {
     expect(row.querySelector('app-sparkline svg')).not.toBeNull();
     expect(el.querySelector('[role="tab"]')?.textContent).toContain('Tech');
     expect(el.textContent).toContain('2 of 2 rose');
+    // A captioned table with money in its currency and a sortable day change.
+    expect(el.querySelector('caption')?.textContent).toContain('Tickers in Tech');
+    expect(row.textContent).toContain('$102.00');
+    const day = [...el.querySelectorAll('thead th')].find((th) => th.textContent?.includes('Day'))!;
+    expect(day.querySelector('button.sort')).not.toBeNull();
+    expect(auditTable(el)).toEqual([]);
   });
 
   it('reads a quote from daily bars', () => {
@@ -134,8 +141,15 @@ describe('WatchlistsPage', () => {
       last: 11,
       change: expect.closeTo(0.1, 6),
       closes: [10, 11],
+      currency: null,
     });
-    expect(quoteFrom('A', [])).toEqual({ ticker: 'A', last: null, change: null, closes: [] });
+    expect(quoteFrom('A', [], 'EUR')).toEqual({
+      ticker: 'A',
+      last: null,
+      change: null,
+      closes: [],
+      currency: 'EUR',
+    });
   });
 
   it('creates a list from the ticker field', async () => {

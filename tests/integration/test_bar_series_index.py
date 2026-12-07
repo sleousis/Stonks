@@ -6,7 +6,7 @@ market coverage page never expand the Parquet glob."""
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import duckdb
@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from stonks.app.errors import ValidationError
 from stonks.app.market import MarketDataService, _last_price_day
 from stonks.core.interval import Interval
 from stonks.store import bar_series, bars_migrate
@@ -332,3 +333,41 @@ def test_a_key_clash_with_another_connection_is_retried(parquet_lake, monkeypatc
     parquet_lake.upsert_prices(_daily("A.US", date(2024, 1, 1), 5))
     assert calls["n"] == 2
     _assert_index_matches(parquet_lake)
+
+
+# ---- coverage filters and sort (the Data page's Coverage list) ------------------
+
+_NOW = datetime(2025, 1, 3, tzinfo=UTC)
+
+
+def _cov(lake: DuckDBLake, **kw) -> tuple[int, list[tuple[str, str]]]:
+    page = _market(lake).coverage(limit=kw.pop("limit", 50), offset=0, now=_NOW, **kw)
+    return page.total, [(r.ticker, r.interval) for r in page.items]
+
+
+@pytest.mark.parametrize("backend", ["duckdb", "parquet"])
+def test_coverage_filters_sorts_and_sends_utc_times(tmp_path, backend):
+    with DuckDBLake(tmp_path / "lake.duckdb", bar_backend=backend) as lk:
+        lk.migrate()
+        _fill(lk)
+        # the text filter matches part of the ticker, any case
+        assert _cov(lk, q="a.") == (3, [("A.US", "1d"), ("A.US", "1h"), ("A.US", "5m")])
+        # freshness by the age of the last bar, the same limits as the console
+        assert _cov(lk, freshness="fresh") == (3, [("A.US", "1h"), ("A.US", "5m"), ("ES=F", "5m")])
+        assert _cov(lk, freshness="old") == (2, [("A.US", "1d"), ("B.US", "1d")])
+        assert _cov(lk, freshness="stale") == (0, [])
+        # sort on a column, then ticker and interval; the total is unchanged
+        total, rows = _cov(lk, sort="rows", dir="asc")
+        assert total == 5
+        assert rows[:2] == [("A.US", "1h"), ("ES=F", "5m")]
+        assert _cov(lk, sort="last_bar", dir="desc", limit=1) == (5, [("A.US", "5m")])
+        assert _cov(lk, sort="ticker", dir="desc", limit=1) == (5, [("ES=F", "5m")])
+        # bar times are naive UTC in the lake; the view says so
+        item = _market(lk).coverage(limit=1, offset=0).items[0]
+        assert item.first_bar.tzinfo is UTC
+        assert item.last_bar.tzinfo is UTC
+
+
+def test_coverage_refuses_an_unknown_sort(parquet_lake):
+    with pytest.raises(ValidationError):
+        _market(parquet_lake).coverage(limit=5, offset=0, sort="rows; DROP TABLE bars")

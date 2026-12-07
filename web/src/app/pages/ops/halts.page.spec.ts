@@ -181,12 +181,14 @@ describe('HaltsPage', () => {
 
       const past = el.querySelector('[aria-labelledby="past-title"]')!;
       expect(past.textContent).toContain('Operational');
+      // Kind, when and how long in the row; who and why in its detail.
+      const heads = [...past.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+      expect(heads.slice(0, 4)).toEqual(['Kind', 'Started', 'Lasted', 'Scope']);
+      past.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+      fixture.detectChanges();
       expect(past.textContent).toContain('Automatic, ');
       expect(past.textContent).not.toContain('service:health');
       expect(past.textContent).toContain('health passed');
-      // Started and Ended each one cell: six columns, not eight.
-      const heads = [...past.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
-      expect(heads).toHaveLength(6);
     });
 
     it('folds Stop trading to a small link while a kill switch covers everything (AO-18)', () => {

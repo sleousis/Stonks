@@ -262,17 +262,18 @@ def test_in_approval_mode_an_admin_approves_the_new_account(browse, stack, viewp
 
     # The admin allows real money for them from People (REQ-ACCT-REG-20).
     apage = admin.go("/admin/users")
-    row = apage.locator("tbody tr", has_text=name)
+    row = apage.locator("tbody tr", has=apage.locator(".who"), has_text=name)
     expect(row).to_contain_text("Paper only")
-    row.get_by_role("button", name=f"Actions for {name}").click()
-    row.get_by_role("button", name="Allow real money").click()
+    row.get_by_role("button", name=f"Details for {name}").click()
+    actions = apage.get_by_role("group", name=f"Actions for {name}")
+    actions.get_by_role("button", name="Allow real money").click()
     sheet = apage.locator("#real-money-form")
     sheet.get_by_label("Reason").fill("family member, checked")
     admin.check_page("people-allow-real-money")
     shot(apage, "approval-05-allow-real-money", viewport)
     sheet.get_by_role("button", name="Allow real money").click()
     answer_step_up_if_asked(admin, stack.admin, toast(apage, f"Real money allowed for {name}."))
-    expect(apage.locator("tbody tr", has_text=name)).not_to_contain_text("Paper only")
+    expect(row).not_to_contain_text("Paper only")
 
 
 def test_in_closed_mode_strangers_are_sent_to_an_admin(browse, stack, viewport, signup_mode):

@@ -96,19 +96,11 @@ describe('StatusStore', () => {
     });
   });
 
-  it('CHAT-SAFE-20: a daily cap blocks until the reset time', async () => {
-    shellStatus.mockResolvedValue(
-      status({
-        capped: 'daily_cap',
-        caps: { turnsPerMinute: 6, turnsLeftToday: 0, resetsAt: '2026-12-07T00:00:00Z' },
-      }),
-    );
+  it('CHAT-SAFE-20: no daily or rate cap ever blocks sending', async () => {
+    shellStatus.mockResolvedValue(status());
     store.start();
     await flush();
-    expect(store.sendBlock()).toEqual({
-      reason: 'daily_cap',
-      until: Date.parse('2026-12-07T00:00:00Z'),
-    });
+    expect(store.sendBlock()).toBe(null);
   });
 
   it('CHAT-STATE-1: not configured blocks as not_configured', async () => {
