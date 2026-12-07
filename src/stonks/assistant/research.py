@@ -366,7 +366,7 @@ class ResearchLoop:
         async for chunk in self._model.stream(
             messages,
             tools,
-            max_tokens=self._config.max_tokens,
+            max_tokens=self._config.call_max_tokens,
             temperature=self._config.temperature,
         ):
             if isinstance(chunk, ModelTurn):
