@@ -46,6 +46,8 @@ def model(app) -> FakeChatModel:
     settings.lab.parallel = ParallelSettings(max_workers=1)
     fake = FakeChatModel()
     services.assistant.model_factory = lambda cfg: fake
+    services.assistant.stop()  # no model server: no model slot either
+    services.assistant.slot = None
     return fake
 
 
@@ -71,7 +73,9 @@ def test_off_without_a_model_endpoint(client, people):
 
 
 def test_off_without_the_model_cutoff(client, people, app):
+    """Qwen states no training cutoff, so the loop is off for it (Gemma has one)."""
     app.state.services.context.settings.assistant.base_url = BASE_URL
+    app.state.services.context.settings.assistant.model = "qwen"
     resp = _start(client, people["alice"]["headers"])
     assert resp.status_code == 503
     assert "model_cutoff" in resp.json()["detail"]

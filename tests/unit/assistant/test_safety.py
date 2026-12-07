@@ -207,7 +207,7 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     turns = store.turns(conv.id)
     assert turns[-1]["draft_ids"] and turns[-1]["prompt_version"] == PROMPT_VERSION
     assert (
-        turns[-1]["model"] == AssistantConfig(base_url="http://x").model
+        turns[-1]["model"] == AssistantConfig(base_url="http://x").model_name
         and turns[-1]["status"] == "done"
     )
     assert [t["tool"] for t in turns[-1]["trace"]] == [
