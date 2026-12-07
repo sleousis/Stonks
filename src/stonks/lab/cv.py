@@ -287,6 +287,7 @@ class CVObjective:
         positions = np.arange(len(dates))
         splits = PurgedKFold(self.folds, self.embargo_pct).split(positions, positions + horizon)
         scores: list[float] = []
+        n_trades = 0
         returns: list[np.ndarray] = []
         index: list[np.ndarray] = []
         for train, test in splits:
@@ -296,6 +297,7 @@ class CVObjective:
             fitted = refit(strategy, dataset.with_train_segments(segments))
             report = run_backtest(fitted, dataset, (dates[test[0]], dates[test[-1]]))
             scores.append(float(self.inner.metric(report)))
+            n_trades += len(report.trades)
             fold_returns, fold_index = per_bar_returns(report)
             returns.append(fold_returns)
             index.append(fold_index)
@@ -305,6 +307,7 @@ class CVObjective:
             score=float(np.mean(finite)) if finite else float("nan"),
             returns=np.concatenate(returns) if returns else np.empty(0),
             index=np.concatenate(index) if index else np.empty(0, dtype="datetime64[ns]"),
+            n_trades=n_trades,
         )
 
     def score(self, strategy: Strategy, dataset: Any) -> float:

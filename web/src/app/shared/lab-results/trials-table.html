@@ -1,0 +1,260 @@
+@if (canScatter()) {
+  <div class="view-switch">
+    <app-segmented label="Show the trials as" [options]="viewOptions" [(value)]="view" />
+  </div>
+}
+
+@if (note(); as n) {
+  <div class="callout note" role="note" [attr.data-tone]="n.tone === 'warn' ? 'warn' : null">
+    <p>{{ n.text }}</p>
+    <p>
+      <a [href]="scoreHelpUrl" (click)="openHelp($event)">How scores work</a>
+    </p>
+  </div>
+}
+
+@if (fixedCount() > 0) {
+  <details class="fixed">
+    <summary>
+      <svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" />
+      </svg>
+      <span>Same for {{ words().every }}: {{ fixedCount() }} settings</span>
+    </summary>
+    <div class="groups">
+      @for (g of fixedGroups(); track g.label) {
+        <section class="group" [attr.aria-label]="g.label">
+          <h4>{{ g.label }}</h4>
+          <dl>
+            @for (item of g.items; track item.name) {
+              <div>
+                <dt>{{ item.label }}</dt>
+                <dd>
+                  <ng-container *ngTemplateOutlet="valueTpl; context: { $implicit: item.value }" />
+                </dd>
+              </div>
+            }
+          </dl>
+        </section>
+      }
+    </div>
+  </details>
+}
+
+@if (shownView() === 'scatter') {
+  <app-trial-scatter
+    [trials]="data().trials"
+    [columns]="tuned()"
+    [best]="best()"
+    [objectiveLabel]="objectiveLabel()"
+    [many]="words().many"
+    (showTable)="view.set('table')"
+  />
+} @else {
+  <div
+    class="table-wrap"
+    role="region"
+    tabindex="0"
+    [attr.aria-label]="caption() + ', scrollable table'"
+  >
+    <table>
+      <caption class="visually-hidden">
+        {{
+          caption()
+        }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col" class="c-trial" [attr.aria-sort]="ariaSort('trial')">
+            <button type="button" class="sort" (click)="toggleSort('trial', words().head)">
+              <span>{{ words().head }}</span>
+              <span class="arrow" aria-hidden="true" [attr.data-dir]="ariaSort('trial')"></span>
+            </button>
+          </th>
+          <th scope="col" class="c-score end" [attr.aria-sort]="ariaSort('score')">
+            <span class="th-inner">
+              <button type="button" class="sort" (click)="toggleSort('score', 'score')">
+                <span class="head-text">
+                  <span>Score</span>
+                  @if (objectiveLabel(); as o) {
+                    <span class="sub">{{ o }}</span>
+                  }
+                </span>
+                <span class="arrow" aria-hidden="true" [attr.data-dir]="ariaSort('score')"></span>
+              </button>
+              <app-help-tip heading="Score" [text]="scoreHelp()" />
+            </span>
+          </th>
+          <th scope="col" class="c-trades end" [attr.aria-sort]="ariaSort('trades')">
+            <span class="th-inner">
+              <button type="button" class="sort" (click)="toggleSort('trades', 'trades')">
+                <span>Trades</span>
+                <span class="arrow" aria-hidden="true" [attr.data-dir]="ariaSort('trades')"></span>
+              </button>
+              <app-help-tip heading="Trades" [text]="tradesHelp()" />
+            </span>
+          </th>
+          @for (c of tuned(); track c.name) {
+            <th scope="col" class="c-set end" [attr.aria-sort]="ariaSort(c.name)">
+              <span class="th-inner">
+                <button type="button" class="sort" (click)="toggleSort(c.name, c.label)">
+                  <span class="head-text">{{ c.label }}</span>
+                  <span class="arrow" aria-hidden="true" [attr.data-dir]="ariaSort(c.name)"></span>
+                </button>
+                @if (c.help) {
+                  <app-help-tip [heading]="c.label" [text]="c.help" />
+                }
+              </span>
+            </th>
+          }
+          <th scope="col" class="c-outcome">{{ words().outcome }}</th>
+          <th scope="col" class="c-toggle"><span class="visually-hidden">All settings</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.key) {
+          <tr
+            class="trial"
+            [class.is-best]="row.best"
+            [class.is-open]="open() === row.key"
+            [class.is-error]="row.outcome === 'Error'"
+          >
+            <th scope="row" class="c-trial">
+              <span class="trial-name">
+                <span class="num-text">{{ row.name }}</span>
+                @if (row.best) {
+                  <span class="best-tag">{{ bestLabel() }}</span>
+                }
+              </span>
+            </th>
+            <td class="c-score num end">
+              <span class="figure">{{ row.score }}</span>
+              @if (objectiveLabel(); as o) {
+                <span class="phone-only sub">{{ o }}</span>
+              }
+              @if (row.bar; as bar) {
+                <span class="bar" aria-hidden="true">
+                  <span
+                    class="fill"
+                    [class.neg]="bar.negative"
+                    [style.left.%]="bar.start"
+                    [style.width.%]="bar.width"
+                  ></span>
+                </span>
+              }
+            </td>
+            <td class="c-trades num end">
+              <span class="desk-only">{{ row.trades }}</span>
+              <span class="phone-only">{{ row.meta }}</span>
+            </td>
+            @for (cell of row.cells; track cell.name; let i = $index) {
+              <td
+                class="c-set num end"
+                [class.first]="i === 0"
+                [attr.data-label]="tuned()[i].label"
+              >
+                <span class="set-value">
+                  <ng-container *ngTemplateOutlet="valueTpl; context: { $implicit: cell.value }" />
+                  @if (cell.words) {
+                    <span class="visually-hidden">, {{ cell.words }}</span>
+                  }
+                </span>
+                @if (cell.position !== null) {
+                  <span class="mark" aria-hidden="true">
+                    <span class="dot" [style.left.%]="cell.position * 100"></span>
+                  </span>
+                }
+              </td>
+            }
+            <td class="c-outcome">{{ row.outcome }}</td>
+            <td class="c-toggle">
+              <button
+                #toggle
+                type="button"
+                class="toggle"
+                [attr.data-key]="row.key"
+                [attr.aria-expanded]="open() === row.key"
+                [attr.aria-controls]="detailId(row)"
+                [attr.aria-label]="'All settings for ' + words().ref(row.trial.trial_index + 1)"
+                (click)="toggleRow(row)"
+                (keydown.escape)="close(row, $event)"
+              >
+                <span class="toggle-text" aria-hidden="true">All settings</span>
+                <svg class="chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+              </button>
+            </td>
+          </tr>
+          @if (open() === row.key) {
+            <tr class="detail" [id]="detailId(row)" (keydown.escape)="close(row, $event)">
+              <td [attr.colspan]="tuned().length + 5">
+                <h4 class="detail-title">{{ row.name }} settings</h4>
+                <div class="groups">
+                  @for (g of detailGroups(row); track g.label) {
+                    <section class="group" [attr.aria-label]="g.label">
+                      <h5>{{ g.label }}</h5>
+                      <dl>
+                        @for (item of g.items; track item.name) {
+                          <div [class.tuned]="item.tuned">
+                            <dt>{{ item.label }}</dt>
+                            <dd>
+                              <ng-container
+                                *ngTemplateOutlet="valueTpl; context: { $implicit: item.value }"
+                              />
+                            </dd>
+                          </div>
+                        }
+                      </dl>
+                    </section>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (paged()) {
+    <nav class="pager" [attr.aria-label]="caption() + ' pages'">
+      <span class="range num">{{ rangeLabel() }}</span>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        [disabled]="page() === 0"
+        (click)="goTo(page() - 1)"
+      >
+        Previous
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        [disabled]="page() >= pageCount() - 1"
+        (click)="goTo(page() + 1)"
+      >
+        Next
+      </button>
+    </nav>
+  }
+}
+
+<span class="visually-hidden" aria-live="polite">{{ sortMessage() }}</span>
+<span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
+
+<ng-template #valueTpl let-v>
+  @if (v.empty) {
+    <span class="empty" aria-hidden="true">–</span><span class="visually-hidden">Not set</span>
+  } @else if (v.tags) {
+    <span class="tags">
+      @for (tag of v.tags; track tag) {
+        <span class="tag" [class.ticker]="v.ticker">{{ tag }}</span>
+      }
+    </span>
+  } @else if (v.ticker) {
+    <span class="ticker">{{ v.text }}</span>
+  } @else {
+    {{ v.text }}
+  }
+</ng-template>

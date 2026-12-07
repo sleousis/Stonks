@@ -13,9 +13,9 @@ import { RouterLink } from '@angular/router';
 
 import { LabChoices } from '../../api/lab-choices.service';
 import { LabService } from '../../api/lab.service';
-import type { LedgerTrialView } from '../../api/models';
 import { formatDateTime, formatNumber } from '../../core/format/format';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { TrialsTable } from '../../shared/lab-results/trials-table';
+import { TRIED_WORDS } from '../../shared/lab-results/trial-settings';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -24,23 +24,12 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { robustnessWords } from '../../shared/lab-results/robustness';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { SystemService } from '../../api/system.service';
-import { humanize } from '../../shared/ui/param-form/param-spec';
 import { LabNav } from './lab-nav';
 import { className, scoreText } from './ledger.page';
 import { strategyTitle } from './lab-requests';
 import { FAILED_RUN_TEXT } from '../../shared/lab-results/job-error';
 import { ApiError } from '../../core/http/api-error';
 import { JobFailure } from '../../shared/ui/job-failure';
-
-/** `{lookback_days: 20, threshold: 0}` -> "Lookback days 20, threshold 0". */
-export function paramsText(params: Record<string, unknown>): string {
-  const parts = Object.entries(params).map(([k, v], i) => {
-    const words = humanize(k);
-    const name = i === 0 ? words : words.charAt(0).toLowerCase() + words.slice(1);
-    return `${name} ${typeof v === 'number' ? formatNumber(v) : JSON.stringify(v)}`;
-  });
-  return parts.length ? parts.join(', ') : 'No settings';
-}
 
 const SEARCH_NAMES: Readonly<Record<string, string>> = {
   random: 'Random',
@@ -62,8 +51,7 @@ export function searchName(tuner: string): string {
     PageHeader,
     ExportButton,
     LabNav,
-    DataTable,
-    TableCell,
+    TrialsTable,
     HelpTip,
     StatTile,
     StatusPill,
@@ -177,24 +165,11 @@ export function searchName(tuner: string): string {
             message="The run stopped before its first setting finished."
           />
         } @else {
-          <app-data-table
-            caption="Every setting this run tried"
-            [rows]="r.trials"
-            [columns]="columns"
-            [rowKey]="trialKey"
-            [pageSize]="50"
-            [initialSort]="{ key: 'trial_index', dir: 'asc' }"
-          >
-            <ng-template appCell="params" [appCellOf]="r.trials" let-t>
-              <span class="params">{{ params(t.params) }}</span>
-            </ng-template>
-            <ng-template appCell="status" [appCellOf]="r.trials" let-t>
-              <app-status-pill
-                [status]="t.status === 'ok' ? 'ok' : 'error'"
-                [label]="t.status === 'ok' ? 'Done' : 'Error'"
-              />
-            </ng-template>
-          </app-data-table>
+          <app-trials-table
+            caption="Every setting this run tried, best first"
+            [data]="r"
+            [words]="triedWords"
+          />
         }
       </section>
     }
@@ -283,22 +258,8 @@ export class LedgerRunPage {
     return parts.filter(Boolean).join(', ') || 'Not recorded';
   });
 
-  protected readonly trialKey = (t: LedgerTrialView) => String(t.trial_index);
+  /** "Trial" is kept for On trial: here each row is a setting tried. */
+  protected readonly triedWords = TRIED_WORDS;
   protected readonly when = (iso: string) => formatDateTime(iso);
   protected readonly count = (n: number | null | undefined) => formatNumber(n ?? 0);
-  protected readonly params = paramsText;
-
-  protected readonly columns: TableColumn<LedgerTrialView>[] = [
-    { key: 'trial_index', label: 'No.', format: 'number', mobile: 'title', help: false },
-    { key: 'params', label: 'Settings', sortable: false, value: (t) => paramsText(t.params) },
-    {
-      key: 'score',
-      label: 'Score',
-      value: (t) => t.score ?? null,
-      display: (t) => scoreText(t.score),
-      align: 'end',
-    },
-    { key: 'n_bars', label: 'Days of data', format: 'number', mobile: 'hide' },
-    { key: 'status', label: 'Ran', help: false },
-  ];
 }
