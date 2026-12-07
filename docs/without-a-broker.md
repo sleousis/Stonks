@@ -33,12 +33,22 @@ flowchart LR
 
 ### 1. Install and load prices
 
+Follow [Get started](../README.md#get-started) in the README. It clones the repo, builds the console, sets the secret key that sign-in needs, creates the first admin and loads Yahoo prices. In short:
+
 ```bash
+git clone https://github.com/sleousis/Stonks.git
+cd Stonks
 uv sync
+(cd web && npm ci && npm run build)
+cp .env.example .env
+echo "STONKS_SECRET_KEYS=$(uv run python -m stonks.security keygen)" >> .env
 uv run stonks db init
 uv run stonks users bootstrap --email you@example.com
-uv run stonks ingest prices --source yahoo --tickers SPY.US,QQQ.US,AAPL.US --since 2024-01-01
+uv run stonks ingest prices --source yahoo --since 2025-01-01   --tickers SPY.US,QQQ.US,IWM.US,EFA.US,EEM.US,TLT.US,IEF.US,GLD.US,VNQ.US,XLE.US
+uv run stonks serve
 ```
+
+Then open http://127.0.0.1:8000, sign in and set up your authenticator app.
 
 Yahoo needs no key. Prices are enough. A trading run skips a ticker whose asset class it does not know, so each price ingest records a small profile for a ticker that has none: the ticker, its exchange and currency from the suffix (`.US` is USD), and its asset class (crypto for a pair like `BTC-USD.CC`, otherwise equity). London tickers (`.LSE`) get no currency, because their lines quote in pence, pounds or dollars. Run `stonks ingest metadata` for them before you trade them. The ingest never changes a profile that exists. The scheduled price update and the Lab's on-demand fetch do the same.
 

@@ -476,3 +476,142 @@ def test_a_held_scheduler_starts_nothing_and_runs_the_due_fire_after_release(sto
     [result] = s.run_pending()
     assert result.status == "succeeded"
     assert calls == [("ingest", date(2026, 9, 25))]
+
+
+# ---- retries (REQ-OPS-SCHED-18, Owner OPS4) -------------------------------------------
+
+
+def _retry_sched(store, spec, clock, notifier, waits, **cfg):
+    def sleep(seconds: float) -> bool:
+        waits.append(seconds)
+        clock.advance(seconds=seconds)
+        return False  # not stopped
+
+    s = Scheduler(
+        [spec],
+        store,
+        settings=None,
+        notifier=notifier,
+        config=SchedulerConfig(**cfg),
+        clock=clock,
+        sleep=sleep,
+    )
+    s.start()
+    return s
+
+
+def test_a_retrying_job_that_recovers_succeeds_without_an_alert(store):
+    notifier, waits = Recorder(), []
+    tries = iter([RuntimeError("vendor 503"), RuntimeError("vendor 503")])
+
+    def flaky(ctx):
+        exc = next(tries, None)
+        if exc is not None:
+            raise exc
+        return JobOutcome("succeeded", {"rows": 5})
+
+    behaviour["ingest"] = flaky
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(store, _close_job(retries=3), clock, notifier, waits)
+    clock.advance(hours=1)
+    [r] = s.run_pending()
+    assert r.status == "succeeded"
+    assert len(calls) == 3
+    assert waits == [30.0, 120.0]  # the default backoff
+    assert notifier.sent == []
+    run = store.get("ingest", "2026-09-25")
+    assert run.status == "succeeded" and run.detail["attempts"] == 3
+
+
+def test_a_retrying_job_alerts_once_after_its_last_try(store):
+    notifier, waits = Recorder(), []
+    behaviour["ingest"] = RuntimeError("vendor down")
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(store, _close_job(retries=3), clock, notifier, waits)
+    clock.advance(hours=1)
+    [r] = s.run_pending()
+    assert r.status == "failed"
+    assert len(calls) == 4  # the first try and 3 retries
+    assert waits == [30.0, 120.0, 300.0]
+    [alert] = notifier.sent
+    assert "ingest" in alert.title and "4 tries" in alert.message
+    assert store.get("ingest", "2026-09-25").detail["attempts"] == 4
+
+
+def test_a_failed_outcome_is_retried_too(store):
+    notifier, waits = Recorder(), []
+    outcomes = iter([JobOutcome("failed", {"error": "3 tickers failed"})])
+    behaviour["ingest"] = lambda ctx: next(outcomes, JobOutcome("succeeded"))
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(store, _close_job(retries=3), clock, notifier, waits)
+    clock.advance(hours=1)
+    assert s.run_pending()[0].status == "succeeded"
+    assert len(calls) == 2 and notifier.sent == []
+
+
+def test_an_action_that_alerted_itself_is_not_retried(store):
+    notifier, waits = Recorder(), []
+    behaviour["ingest"] = JobOutcome("failed", {"error": "quarantine"}, alerted=True)
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(store, _close_job(retries=3), clock, notifier, waits)
+    clock.advance(hours=1)
+    assert s.run_pending()[0].status == "failed"
+    assert len(calls) == 1 and waits == [] and notifier.sent == []
+
+
+def test_retries_stop_when_the_deadline_cannot_be_met(store):
+    notifier, waits = Recorder(), []
+    behaviour["ingest"] = RuntimeError("vendor down")
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    # Fire 20:30, deadline 20:35: started at 20:33, a 30 s wait plus a try
+    # still fits; then the 120 s wait would end past the deadline.
+    spec = _close_job(retries=3, deadline=timedelta(minutes=5))
+    s = _retry_sched(store, spec, clock, notifier, waits)
+    clock.advance(minutes=33)
+    [r] = s.run_pending()
+    assert r.status == "failed"
+    assert waits == [30.0]
+    assert len(calls) == 2
+    [alert] = notifier.sent
+    assert "deadline" in alert.message
+
+
+def test_a_stop_during_the_backoff_ends_the_retries(store):
+    notifier = Recorder()
+    behaviour["ingest"] = RuntimeError("vendor down")
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = Scheduler(
+        [_close_job(retries=3)],
+        store,
+        settings=None,
+        notifier=notifier,
+        clock=clock,
+        sleep=lambda seconds: True,  # the stop event was set while waiting
+    )
+    s.start()
+    clock.advance(hours=1)
+    assert s.run_pending()[0].status == "failed"
+    assert len(calls) == 1
+    assert len(notifier.sent) == 1
+
+
+def test_jobs_without_retries_run_once(store):
+    notifier, waits = Recorder(), []
+    behaviour["ingest"] = RuntimeError("vendor down")
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(store, _close_job(), clock, notifier, waits)
+    clock.advance(hours=1)
+    assert s.run_pending()[0].status == "failed"
+    assert len(calls) == 1 and waits == []
+
+
+def test_the_backoff_is_configurable(store):
+    notifier, waits = Recorder(), []
+    behaviour["ingest"] = RuntimeError("vendor down")
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _retry_sched(
+        store, _close_job(retries=3), clock, notifier, waits, retry_backoff_seconds=[5, 10]
+    )
+    clock.advance(hours=1)
+    s.run_pending()
+    assert waits == [5.0, 10.0, 10.0]  # the last step repeats
