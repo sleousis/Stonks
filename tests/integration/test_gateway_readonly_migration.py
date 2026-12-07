@@ -1,4 +1,4 @@
-"""Migration 072: the read-only gateway stage (REQ-EXEC-STAGE-14) and
+"""Migration 074: the read-only gateway stage (REQ-EXEC-STAGE-14) and
 execution history that is never deleted (REQ-EXEC-ORD-11)."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 from stonks.store import state as state_mod
 from stonks.store.state import SqliteState
 
-VERSION = 72
+VERSION = 74
 PF = "pf_default"
 
 
