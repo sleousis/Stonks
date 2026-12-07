@@ -299,7 +299,7 @@ services:
   # on the host. Pull a model once:
   #   docker compose exec model-server ollama pull <model>
   model-server:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.21
     profiles: ["ai"]
     restart: unless-stopped
     expose:
