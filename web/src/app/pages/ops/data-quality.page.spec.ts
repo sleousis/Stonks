@@ -56,6 +56,9 @@ describe('DataQualityPage', () => {
     await settle();
     expect(el.textContent).toContain('1 report period has figures that do not add up');
     expect(el.textContent).toContain('Balance identity');
+    // What does not add up sits in the flag's detail.
+    el.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+    await settle();
     expect(el.textContent).toContain('assets differ');
     const link = el.querySelector<HTMLAnchorElement>('app-data-table a')!;
     expect(link.getAttribute('href')).toBe('/data?instrument=AAPL.US');
