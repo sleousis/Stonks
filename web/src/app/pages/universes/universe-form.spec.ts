@@ -56,6 +56,8 @@ describe('universe form', () => {
       end: null,
       min_adv: 1000000,
       asset_classes: ['equity', 'crypto'],
+      // Stocks without funds: funds are equities with their own kind
+      security_types: ['common_stock', 'adr'],
     });
     // The rule's screen takes the screener's metric filters, in percent for percent metrics.
     const filters = [filterRow('dividend_yield', '3', '')];
