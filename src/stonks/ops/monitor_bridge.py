@@ -236,7 +236,7 @@ class EventCounter:
             row["last_event_at"] = self._clock()
             if action == "die":
                 try:
-                    row["last_exit_code"] = int(attrs.get("exitCode"))
+                    row["last_exit_code"] = int(str(attrs.get("exitCode")))
                 except (TypeError, ValueError):
                     row["last_exit_code"] = None
 
