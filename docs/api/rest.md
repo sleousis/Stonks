@@ -1388,8 +1388,14 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `breadth` | [Breadth](#breadth) | yes |  |
-| `universe` | string | yes | What was measured, in words. |
+| `age_seconds` | number \| null | yes | Seconds since the value was measured. |
+| `breadth` | [Breadth](#breadth) \| null | yes | Null until the first value is measured. |
+| `error` | string \| null | yes | Why the last measurement failed, when it did. |
+| `expected_seconds` | number | yes | How long a measurement takes: the last one, or an estimate before any. |
+| `refreshing` | boolean | yes | A newer value is being measured. |
+| `running_seconds` | number \| null | yes | Seconds the running measurement has taken so far. |
+| `status` | "ready" \| "computing" \| "failed" | yes | ready: breadth holds a value (maybe refreshing). computing: the first value is being measured. failed: it could not be measured, see error. |
+| `universe` | string \| null | yes | What was measured, in words; null until measured. |
 
 ### BreakdownView
 

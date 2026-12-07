@@ -30,6 +30,7 @@ from stonks.store import bar_series
 from stonks.store.bars import (
     BAR_COLUMNS,
     BAR_KEY,
+    PART_FILE,
     BarBackend,
     BarStore,
     DuckDBTableBarStore,
@@ -588,6 +589,40 @@ class DuckDBLake:
         return (
             "(SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low, close, "
             f"adj_close, volume FROM {self.bars_for(tickers, '1d')} WHERE interval = '1d')"
+        )
+
+    def prices_window(self, tickers: Iterable[str], start: date, end: date) -> str:
+        """Like :meth:`prices_for`, for reads of ``tickers`` between
+        ``start`` and ``end`` only. On a Parquet lake with a ready
+        ``bar_series`` index it names just the partition files of those
+        years that hold bars in the window (from ``bar_partitions``), so a
+        read of thousands of tickers lists no folder and opens no other
+        year. Callers keep their own date filter. A file the index names
+        but the disk lost fails the read (``duckdb.IOException``)."""
+        store = self._bars
+        if not isinstance(store, ParquetBarStore) or not self.bar_series_ready():
+            return self.prices_for(tickers)
+        wanted = list(dict.fromkeys(str(t) for t in tickers))
+        rows = (
+            self.con.execute(
+                "SELECT ticker, year FROM bar_partitions WHERE interval = '1d'"
+                " AND ticker = ANY(?) AND year BETWEEN ? AND ?"
+                " AND last_bar >= ? AND first_bar < ? ORDER BY ticker, year",
+                [
+                    wanted,
+                    start.year,
+                    end.year,
+                    datetime(start.year, start.month, start.day),
+                    datetime(end.year, end.month, end.day) + timedelta(days=1),
+                ],
+            ).fetchall()
+            if wanted
+            else []
+        )
+        files = [store.partition_dir("1d", str(t), int(y)) / PART_FILE for t, y in rows]
+        return (
+            "(SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low, close, "
+            f"adj_close, volume FROM {store.files_relation(files)} WHERE interval = '1d')"
         )
 
     def bar_series_ready(self) -> bool:

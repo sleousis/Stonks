@@ -351,6 +351,7 @@ class Services:
         auth = _auth_service(context)
         quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
         backfill = BackfillJobService(context, runner)
+        market = MarketDataService(context)
         calendar_feeds = CalendarFeedService(context)
         calendar_push = CalendarPushService(context, calendar_feeds, runner)
         degraded = DegradedService(
@@ -367,7 +368,7 @@ class Services:
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
             lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),
-            market=MarketDataService(context),
+            market=market,
             indices=IndexService(context, runner),
             orders=orders,
             manual_orders=manual_orders,
@@ -377,7 +378,7 @@ class Services:
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context),
             retirement_choices=RetirementChoiceService(context),
-            ingest=IngestService(context, runner),
+            ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
             lab=lab,
             # Roadmap 14.9: the lab queue over the API for remote workers.
