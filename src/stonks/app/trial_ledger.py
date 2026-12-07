@@ -20,6 +20,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
+from stonks.app.trial_settings import TrialsSummary, trials_summary
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.lab.trials import TrialLedger
@@ -91,13 +92,17 @@ class LedgerTrialView(BaseModel):
     params: dict[str, Any]
     score: float | None = Field(description="Objective score, null for a failed trial.")
     n_bars: int | None
+    n_trades: int | None = Field(
+        default=None,
+        description="Round trips the trial made in the train window; null when not counted.",
+    )
     status: Literal["ok", "failed"]
     outcome: TrialOutcome = Field(
         description="How the trial ran (ran or error); not a robustness verdict."
     )
 
 
-class LedgerRunDetail(LedgerRunView):
+class LedgerRunDetail(LedgerRunView, TrialsSummary):
     trials: list[LedgerTrialView]
     n_trials_class: int = Field(
         description="Trials of this strategy class across every recorded run (what P2 counts)."
@@ -160,14 +165,16 @@ class TrialLedgerService:
             trials = ledger.trials(run_id)
             n_class = ledger.n_trials(rows[0]["strategy_class"])
         view = _run_view(dict(rows[0]), sees_all(principal))
+        summary = trials_summary(view.strategy_class, view.objective, trials)
         return LedgerRunDetail(
-            **view.model_dump(),
+            **{**dict(summary), **view.model_dump()},
             trials=[
                 LedgerTrialView(
                     trial_index=t.trial_index,
                     params=t.params,
                     score=t.score if math.isfinite(t.score) else None,
                     n_bars=t.n_bars,
+                    n_trades=t.n_trades,
                     status=t.status,
                     outcome="ran" if t.status == "ok" else "error",
                 )

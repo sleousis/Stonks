@@ -68,6 +68,11 @@ def test_one_run_shows_every_trial_and_the_class_count(client, settings, people)
         (1, None, "failed"),
     ]
     assert body["n_trials_class"] == 3
+    # the trials view's frame: the objective, the spec, tuned and fixed
+    assert body["objective_label"] == "Sharpe"
+    assert "lookback_days" in body["tuned"]
+    assert body["parameters"][0]["name"] == "lookback_days"
+    assert body["trials"][0]["n_trades"] is None  # recorded without a count
     missing = client.get("/api/lab/ledger/lab_missing", headers=people["bob"]["headers"])
     assert missing.status_code == 404
 
