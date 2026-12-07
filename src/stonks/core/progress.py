@@ -1221,10 +1221,24 @@ def _task_index(key: str) -> int | None:
 # ---- words -----------------------------------------------------------------
 
 
+def _plural(unit: str, n: int) -> str:
+    """``unit`` for ``n`` things, as the console says it (``plural`` in
+    ``web/src/app/shared/progress-words.ts``)."""
+    if n == 1:
+        return unit
+    if len(unit) > 1 and unit.endswith("y") and unit[-2] not in "aeiou":
+        return f"{unit[:-1]}ies"
+    if unit.endswith(("s", "x", "z", "ch", "sh")):
+        return f"{unit}es"
+    return f"{unit}s"
+
+
 def progress_sentence(doc: dict[str, Any] | None) -> str | None:
-    """The active path as one sentence ("Tuning: trial 7 of 20, fold 3 of
-    5"), or the root's detail when no step runs. Written to the old
-    ``jobs.progress_message`` column."""
+    """The active path as one sentence ("Tuning: 6 of 20 trials, 2 of 5
+    folds"), or the root's detail when no step runs. Written to the old
+    ``jobs.progress_message`` column. Counts are units done, the same
+    words as the console's progress lines, so the sentence and the bar
+    never disagree (a stuck first day reads "0 of 14 days", not "day 1")."""
     if not doc:
         return None
     path = cast(list[Doc], doc.get("active_path") or [])
@@ -1241,7 +1255,7 @@ def progress_sentence(doc: dict[str, Any] | None) -> str | None:
         if total:
             done = int(entry.get("done") or 0)
             unit = str(entry.get("unit") or "step")
-            parts.append(f"{unit} {min(done + 1, int(total)):,} of {int(total):,}")
+            parts.append(f"{min(done, int(total)):,} of {int(total):,} {_plural(unit, int(total))}")
         if entry.get("detail"):
             parts.append(str(entry["detail"]))
         counted_before = bool(total)
