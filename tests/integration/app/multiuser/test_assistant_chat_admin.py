@@ -1,0 +1,145 @@
+"""Export, the remote-model acceptance, metrics, shared cases, the default
+model gate, the @ picker and the purge (CHAT-PRIV-1, CHAT-OBS-5,
+CHAT-OBS-6, CHAT-OBS-8, CHAT-CONV-11, CHAT-DATA-*). Scripted model."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from stonks.assistant.fake import FakeChatModel, Script
+from stonks.store.state import SqliteState
+from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
+from tests.integration.app.stepup import allow_step_up
+from tests.unit.assistant.chat_support import FakeBridge
+
+API = "/api/assistant"
+
+
+@pytest.fixture
+def admin_headers(app, people) -> dict[str, str]:
+    allow_step_up(app)  # admin settings need a fresh second factor
+    return people["ada"]["headers"]
+
+
+@pytest.fixture
+def model(app, tmp_path) -> FakeChatModel:
+    services = app.state.services
+    cfg = services.context.settings.assistant
+    cfg.base_url = "http://model.local/v1"
+    cfg.auto_titles = False
+    cfg.attachments.dir = tmp_path / "attachments"
+    fake = FakeChatModel()
+    services.assistant.model_factory = lambda c: fake
+    services.assistant.bridge_factory = lambda a, p: FakeBridge()
+    return fake
+
+
+def _answered(app, client, headers, model, text="Account U12345678 holds 3 AAPL.") -> str:
+    model.turns = [Script(text=text)]
+    cid = _chat(client, headers)
+    tid = _send(client, headers, cid, "what do I hold", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    return cid
+
+
+def test_export_one_chat_and_everything(app, client, people, model):
+    alice = people["alice"]["headers"]
+    cid = _answered(app, client, alice, model)
+    md = client.get(f"{API}/conversations/{cid}/export?format=md", headers=alice)
+    assert md.status_code == 200 and "*****5678" in md.text and "U12345678" not in md.text
+    js = client.get(f"{API}/conversations/{cid}/export?format=json", headers=alice).json()
+    assert [m["role"] for m in js["messages"]][:2] == ["user", "assistant"]
+    assert (
+        client.get(
+            f"{API}/conversations/{cid}/export", headers=people["bob"]["headers"]
+        ).status_code
+        == 404
+    )
+    whole = client.get(f"{API}/export", headers=alice)
+    assert whole.status_code == 200
+    names = zipfile.ZipFile(io.BytesIO(whole.content)).namelist()
+    assert f"chats/{cid}.json" in names and "prefs.json" in names
+
+
+def test_a_remote_model_waits_for_an_admin(app, client, people, model, admin_headers):
+    services = app.state.services
+    services.context.settings.assistant.base_url = "http://8.8.8.8:11434/v1"
+    alice = people["alice"]["headers"]
+    status = client.get(f"{API}/status", headers=alice).json()
+    assert status["remoteModel"] == {"host": "8.8.8.8", "accepted": False}
+    cid = _chat(client, alice)
+    refused = _send(client, alice, cid, "hi", "c-00000001")
+    assert refused.status_code == 409 and refused.json()["code"] == "remote_model"
+    denied = client.post(
+        f"{API}/admin/remote-model/accept", json={"host": "8.8.8.8"}, headers=alice
+    )
+    assert denied.status_code == 403
+    ok = client.post(
+        f"{API}/admin/remote-model/accept", json={"host": "8.8.8.8"}, headers=admin_headers
+    )
+    assert ok.status_code in (200, 204), ok.text
+    assert client.get(f"{API}/status", headers=alice).json()["remoteModel"]["accepted"] is True
+
+
+def test_metrics_cases_and_promotion(app, client, people, model, admin_headers, settings):
+    alice = people["alice"]["headers"]
+    cid = _answered(app, client, alice, model)
+    answer = client.get(f"{API}/conversations/{cid}", headers=alice).json()["messages"][-1]
+    put = client.put(
+        f"{API}/messages/{answer['id']}/feedback",
+        json={"rating": "down", "note": "wrong", "shareForReview": True},
+        headers=alice,
+    )
+    assert put.status_code == 200, put.text
+    rows = client.get(f"{API}/admin/metrics", headers=admin_headers).json()["rows"]
+    assert rows and rows[0]["turns"] >= 1 and rows[0]["thumbsDownRate"] == 1.0
+    cases = client.get(f"{API}/admin/cases", headers=admin_headers).json()
+    assert len(cases) == 1 and cases[0]["status"] == "new"
+    promoted = client.post(f"{API}/admin/cases/{cases[0]['id']}/promote", headers=admin_headers)
+    assert promoted.status_code == 200 and promoted.json()["status"] == "promoted"
+    from pathlib import Path
+
+    saved = (
+        Path(settings.state.path).parent / "assistant" / "evals_cases" / f"{cases[0]['id']}.json"
+    )
+    assert "*****5678" in saved.read_text() and "U12345678" not in saved.read_text()
+    assert client.get(f"{API}/admin/cases", headers=alice).status_code == 403
+
+
+def test_the_default_model_needs_an_eval(client, admin_headers, model):
+    resp = client.post(
+        f"{API}/admin/default-model", json={"model": "nope:1b"}, headers=admin_headers
+    )
+    assert resp.status_code == 409 and resp.json()["code"] == "eval_gate"
+
+
+def test_mentions_find_your_things_only(client, people, model):
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    made = client.post("/api/watchlists", json={"name": "Tech names", "tickers": []}, headers=alice)
+    assert made.status_code in (200, 201), made.text
+    found = client.get(f"{API}/mentions?q=tech&kinds=watchlist", headers=alice).json()
+    assert [(i["kind"], i["label"]) for i in found["items"]] == [("watchlist", "Tech names")]
+    assert client.get(f"{API}/mentions?q=tech&kinds=watchlist", headers=bob).json()["items"] == []
+    every = client.get(f"{API}/mentions?q=", headers=alice).json()
+    assert set(every) == {"items", "skipped"}
+
+
+def test_the_purge_removes_old_deleted_chats_with_a_tombstone(app, client, people, model, settings):
+    alice = people["alice"]["headers"]
+    cid = _answered(app, client, alice, model)
+    assert client.delete(f"{API}/conversations/{cid}", headers=alice).status_code in (200, 204)
+    old = (datetime.now(UTC) - timedelta(days=30)).isoformat(timespec="seconds")
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE assistant_conversations SET deleted_at = ? WHERE id = ?", [old, cid])
+    assert app.state.services.assistant_chat.purge() == 1
+    with SqliteState(settings.state.path) as state:
+        assert not state.sql("SELECT 1 FROM assistant_conversations WHERE id = ?", [cid])
+        tomb = state.sql(
+            "SELECT counts_json FROM assistant_purges WHERE conversation_id = ?", [cid]
+        )
+    assert json.loads(tomb[0]["counts_json"])["messages"] >= 2

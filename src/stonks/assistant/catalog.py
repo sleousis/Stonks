@@ -19,8 +19,11 @@ confirmation in the chat.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping
 from typing import Any
+
+from stonks.assistant.model import ToolSpec
 
 #: Tools every conversation starts with.
 DEFAULT_TOOLS: frozenset[str] = frozenset(
@@ -234,3 +237,369 @@ def offered(categories: Iterable[str], *, order_tools: bool) -> frozenset[str]:
     if order_tools:
         names |= ORDER_TOOLS
     return frozenset(names - NEVER)
+
+
+# ---- agentic chat helpers (design section 6.3) -------------------------------------
+
+#: Plain labels per tool (moved from the console's tool-labels.ts, so server and console agree).
+LABELS: dict[str, str] = {
+    "whoami": "Check who you are",
+    "list_tool_categories": "Look at what else it can use",
+    "enable_tool_category": "Turn on more tools",
+    "get_portfolio": "Read your portfolio",
+    "list_portfolios": "List your portfolios",
+    "get_pnl": "Read your profit and loss",
+    "get_insights": "Read portfolio insights",
+    "list_portfolio_snapshots": "Read portfolio history",
+    "get_strategy_agreement": "Check which strategies agree",
+    "list_trading_modes": "Read trading modes",
+    "get_tca_summary": "Read trade costs",
+    "list_trade_journal": "Read the trade journal",
+    "get_order_tca": "Read the costs of an order",
+    "list_round_trips": "Read your round trips",
+    "get_round_trip": "Read one trade",
+    "get_pnl_calendar": "Read the P&L calendar",
+    "get_journal_breakdown": "Read results by group",
+    "list_playbooks": "Read your playbooks",
+    "list_cash_flows": "Read deposits and withdrawals",
+    "get_tax_settings": "Read tax settings",
+    "get_fx_rate": "Look up an exchange rate",
+    "list_orders": "List orders",
+    "list_fills": "List fills",
+    "search_instruments": "Search tickers",
+    "get_bars": "Read prices",
+    "get_coverage": "Check data coverage",
+    "get_catalog": "Read the data catalog",
+    "get_chart": "Read a chart",
+    "list_watchlists": "List your watchlists",
+    "get_watchlist": "Read a watchlist",
+    "list_sources": "List data providers",
+    "list_strategies": "List strategies",
+    "get_strategy": "Read a strategy",
+    "get_strategy_history": "Read strategy history",
+    "get_golive_report": "Read the approval checks",
+    "get_leaderboard": "Read the leaderboard",
+    "get_tear_sheet": "Read a tear sheet",
+    "list_subscriptions": "List the strategies you follow",
+    "list_shadow_decisions": "Read test book decisions",
+    "list_shadow_pnl": "Read trial results",
+    "get_shadow_pnl": "Read trial results",
+    "list_halts": "Check whether trading is stopped",
+    "get_live_risk": "Read live risk",
+    "get_risk_policy": "Read the risk limits",
+    "get_my_risk_limits": "Read your risk limits",
+    "list_risk_snapshots": "Read risk history",
+    "engage_kill_switch": "Stop trading",
+    "list_notifications": "Read your notifications",
+    "mark_notifications_read": "Mark notifications read",
+    "list_alerts": "Read system alerts",
+    "list_price_alerts": "List your price alerts",
+    "list_price_alert_events": "Read when price alerts fired",
+    "create_price_alert": "Create a price alert",
+    "update_price_alert": "Change a price alert",
+    "delete_price_alert": "Delete a price alert",
+    "get_rule_schema": "Read the rule format",
+    "validate_rule_spec": "Check a rule strategy",
+    "list_studio_templates": "List Studio templates",
+    "get_studio_capabilities": "Read what Studio can build",
+    "create_draft": "Create a strategy draft",
+    "list_drafts": "List strategy drafts",
+    "get_draft": "Read a strategy draft",
+    "update_draft": "Change a strategy draft",
+    "validate_draft": "Check a strategy draft",
+    "run_draft_backtest": "Backtest a draft",
+    "run_draft_lab": "Test a draft in the lab",
+    "run_backtest": "Start a backtest",
+    "run_lab": "Start a lab run",
+    "run_sweep": "Start a sweep",
+    "run_signal_ic": "Start a signal study",
+    "get_job": "Check a job",
+    "list_jobs": "List your jobs",
+    "wait_for_job": "Wait for a job",
+    "cancel_job": "Cancel a job",
+    "list_survival_tests": "List lab tests",
+    "list_survival_presets": "List lab suites",
+    "list_cost_models": "List cost models",
+    "list_ledger_runs": "Read the trial ledger",
+    "get_ledger_run": "Read a lab run",
+    "draft_order": "Draft an order for you to approve",
+    "list_order_drafts": "List order drafts",
+    "find_tools": "Search the tools",
+    "ask_user": "Ask you a question",
+    "load_skill": "Read a skill",
+    "compute_figure": "Compute a figure",
+}
+
+#: Tools whose results carry text written outside Stonks (news, filings).
+#: Once one ran in a turn, writes are withheld for the rest of it (CHAT-SAFE-5).
+EXTERNAL_TOOLS: frozenset[str] = frozenset(
+    {"get_news", "list_news", "get_filings", "list_filings", "get_statement_text"}
+)
+
+#: Words in a question field that ask for a secret (CHAT-TOOL-8).
+_SECRET_WORDS = (
+    "password",
+    "passwort",
+    "secret",
+    "token",
+    "api key",
+    "apikey",
+    "api_key",
+    "pin",
+    "otp",
+    "one-time",
+    "code",
+    "2fa",
+    "totp",
+    "seed",
+    "iban",
+    "mnemonic",
+    "private key",
+)
+
+
+def label(name: str) -> str:
+    """The plain label of a tool ("get_thing" reads "Get thing")."""
+    if name in LABELS:
+        return LABELS[name]
+    words = name.replace("_", " ").strip()
+    return words[:1].upper() + words[1:]
+
+
+def is_external(name: str) -> bool:
+    return name in EXTERNAL_TOOLS
+
+
+def meta_specs() -> tuple[ToolSpec, ...]:
+    """The meta tools every chat request carries."""
+    return (
+        ToolSpec(
+            LIST_CATEGORIES,
+            "List the tool categories you can turn on, with the tools in each.",
+            {"type": "object", "properties": {}},
+        ),
+        ToolSpec(
+            ENABLE_CATEGORY,
+            "Turn on one tool category for the rest of this conversation.",
+            {
+                "type": "object",
+                "properties": {"category": {"type": "string", "enum": sorted(CATEGORIES)}},
+                "required": ["category"],
+            },
+        ),
+        ToolSpec(
+            "find_tools",
+            "Search every tool you could turn on by a few words; says which category holds it.",
+            {
+                "type": "object",
+                "properties": {"query": {"type": "string", "maxLength": 100}},
+                "required": ["query"],
+            },
+        ),
+        ToolSpec(
+            "ask_user",
+            "Ask the person one structured question (choices or a short form) when you need "
+            "a choice only they can make. Never ask for a password, code or key.",
+            {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "maxLength": 300},
+                    "kind": {"type": "string", "enum": ["choices", "form"]},
+                    "choices": {
+                        "type": "array",
+                        "maxItems": 8,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string"},
+                                "label": {"type": "string"},
+                                "detail": {"type": "string"},
+                            },
+                            "required": ["id", "label"],
+                        },
+                    },
+                    "fields": {
+                        "type": "array",
+                        "maxItems": 6,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string"},
+                                "label": {"type": "string"},
+                                "type": {"type": "string", "enum": ["number", "text", "select"]},
+                                "options": {"type": "array", "items": {"type": "string"}},
+                                "required": {"type": "boolean"},
+                            },
+                            "required": ["id", "label", "type"],
+                        },
+                    },
+                },
+                "required": ["prompt", "kind"],
+            },
+        ),
+    )
+
+
+def find_tools(query: str) -> dict[str, Any]:
+    """Tools whose name or label matches the query, with their category."""
+    words = [w for w in query.lower().split() if w]
+    hits: list[dict[str, str]] = []
+    for category, (_about, tools) in sorted(CATEGORIES.items()):
+        for tool in sorted(tools - NEVER):
+            text = f"{tool} {label(tool)}".lower().replace("_", " ")
+            if words and all(w in text for w in words):
+                hits.append({"tool": tool, "label": label(tool), "category": category})
+    return {"matches": hits[:20], "hint": "Turn a category on with enable_tool_category."}
+
+
+def question_problem(arguments: Mapping[str, Any]) -> str | None:
+    """Why a structured question is refused (it asks for a secret), or None."""
+    parts: list[str] = [str(arguments.get("prompt", ""))]
+    for field in arguments.get("fields") or []:
+        if isinstance(field, Mapping):
+            parts.append(f"{field.get('id', '')} {field.get('label', '')} {field.get('type', '')}")
+    text = " ".join(parts).lower().replace("_", " ")
+    for word in _SECRET_WORDS:
+        if re_word(word, text):
+            return (
+                "Not asked: a question may never ask for a password, code, key or account number."
+            )
+    kind = arguments.get("kind")
+    if kind == "choices" and not arguments.get("choices"):
+        return "Not asked: a choices question needs at least one choice."
+    if kind == "form" and not arguments.get("fields"):
+        return "Not asked: a form question needs at least one field."
+    return None
+
+
+def re_word(word: str, text: str) -> bool:
+    import re as _re
+
+    return _re.search(rf"(?<![a-z]){_re.escape(word)}(?![a-z])", text) is not None
+
+
+def question_payload(arguments: Mapping[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "prompt": str(arguments.get("prompt", ""))[:300],
+        "kind": arguments.get("kind", "choices"),
+    }
+    if arguments.get("choices"):
+        out["choices"] = [
+            {k: str(v)[:120] for k, v in c.items() if k in ("id", "label", "detail")}
+            for c in arguments["choices"][:8]
+            if isinstance(c, Mapping)
+        ]
+    if arguments.get("fields"):
+        out["fields"] = [
+            {
+                "id": str(f.get("id", ""))[:40],
+                "label": str(f.get("label", ""))[:120],
+                "type": f.get("type", "text")
+                if f.get("type") in ("number", "text", "select")
+                else "text",
+                "options": [str(o)[:80] for o in (f.get("options") or [])][:20],
+                "required": bool(f.get("required", False)),
+            }
+            for f in arguments["fields"][:6]
+            if isinstance(f, Mapping)
+        ]
+    return out
+
+
+#: Confirm card kinds per tool (CHAT-TOOL-18, CHAT-TOOL-19, CHAT-GENUI-15).
+_CONFIRM_KINDS: dict[str, str] = {
+    "create_price_alert": "price_alert",
+    "update_price_alert": "price_alert",
+    "run_lab": "heavy_job",
+    "run_sweep": "heavy_job",
+    "start_research": "heavy_job",
+    "run_draft_lab": "heavy_job",
+}
+
+#: Verbs for the confirm button.
+_VERBS: dict[str, str] = {
+    "create_price_alert": "Create alert",
+    "update_price_alert": "Change alert",
+    "delete_price_alert": "Delete alert",
+    "engage_kill_switch": "Stop trading",
+    "set_event_alerts": "Change alerts",
+    "set_screen_alert": "Set screen alert",
+    "mark_notifications_read": "Mark read",
+    "update_draft": "Change draft",
+    "cancel_job": "Cancel job",
+}
+
+
+def confirm_payload(name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+    """The confirm card: kind, label, verb and the argument lines."""
+    lines = [
+        {"label": str(k).replace("_", " ").capitalize(), "value": _short(v), "mono": _mono(v)}
+        for k, v in arguments.items()
+        if k not in ("confirm", "retry_key")
+    ]
+    return {
+        "kind": _CONFIRM_KINDS.get(name, "generic"),
+        "tool": name,
+        "label": label(name),
+        "verb": _VERBS.get(name, label(name)),
+        "lines": lines[:12],
+    }
+
+
+def _short(value: Any) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, default=str)
+    return text if len(text) <= 120 else text[:117] + "..."
+
+
+def _mono(value: Any) -> bool:
+    return isinstance(value, (int, float)) or (
+        isinstance(value, str) and value.replace(".", "").isupper()
+    )
+
+
+#: Change line templates for writes (CHAT-TOOL-15): filled from the
+#: arguments and the result, never from model text.
+_CHANGES: dict[str, tuple[str, str | None, str | None]] = {
+    "create_price_alert": ("Created price alert for {ticker}", "/alerts", "delete_price_alert"),
+    "update_price_alert": ("Changed a price alert", "/alerts", None),
+    "delete_price_alert": ("Deleted a price alert", "/alerts", None),
+    "create_draft": ("Created strategy draft {name}", "/studio", None),
+    "update_draft": ("Changed strategy draft", "/studio", None),
+    "run_backtest": ("Started a backtest", "/jobs", "cancel_job"),
+    "run_lab": ("Started a lab run", "/lab", "cancel_job"),
+    "run_sweep": ("Started a sweep", "/lab", "cancel_job"),
+    "run_signal_ic": ("Started a signal study", "/lab", "cancel_job"),
+    "run_draft_backtest": ("Started a draft backtest", "/studio", None),
+    "run_draft_lab": ("Started a draft lab run", "/studio", None),
+    "validate_draft": ("Checked a strategy draft", "/studio", None),
+    "start_research": ("Started a research session", "/assistant", None),
+    "engage_kill_switch": ("Stopped trading ({scope})", "/risk", None),
+    "set_event_alerts": ("Changed event alerts", "/alerts", None),
+    "set_screen_alert": ("Set a screen alert", "/screener", None),
+    "mark_notifications_read": ("Marked notifications read", "/alerts", None),
+    "draft_order": ("Suggested an order for {ticker}", "/tickets", None),
+}
+
+
+def change_summary(name: str, arguments: Mapping[str, Any], result: Any) -> dict[str, Any] | None:
+    entry = _CHANGES.get(name)
+    if entry is None:
+        return None
+    template, link, inverse = entry
+    values = {k: _short(v) for k, v in arguments.items()}
+    if isinstance(result, Mapping):
+        for key in ("name", "ticker", "scope"):
+            if key in result and key not in values:
+                values[key] = _short(result[key])
+
+    class _Blank(dict[str, str]):
+        def __missing__(self, key: str) -> str:
+            return "?"
+
+    out: dict[str, Any] = {
+        "summary": template.format_map(_Blank(values)),
+        "undo": inverse is not None,
+    }
+    if link:
+        out["link"] = link
+    return out

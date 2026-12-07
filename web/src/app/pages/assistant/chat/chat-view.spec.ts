@@ -1,0 +1,190 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { provideFakeChart } from '../../../../testing/fake-chart';
+import { SessionService } from '../../../core/auth/session.service';
+import { ConfirmService } from '../../../core/confirm/confirm.service';
+import { ANNOUNCER, ATTACHMENTS_PORT, STATUS_PORT } from '../contracts';
+import { ChatSession } from './chat-session';
+import { ChatView, recallScroll, rememberScroll } from './chat-view';
+import { newMessage } from './chat-state';
+import { COPY } from './copy';
+import { order } from './testing';
+import { fakeAttachments, fakeSession, fakeStatus } from './testing';
+
+@Component({
+  imports: [ChatView],
+  template: `<stk-chat-view [conversationId]="id()" draftKey="cnv_1"
+    ><p stkEmptyState>Ask anything</p></stk-chat-view
+  >`,
+})
+class Host {
+  readonly id = signal<string | null>('cnv_1');
+}
+
+// Component provider overrides are compiled once per run, so the fake is read through a factory.
+let current: ReturnType<typeof fakeSession>;
+
+let said: string[] = [];
+
+function setup() {
+  said = [];
+  const session = fakeSession();
+  current = session;
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      provideFakeChart(),
+      { provide: ATTACHMENTS_PORT, useValue: fakeAttachments() },
+      { provide: STATUS_PORT, useValue: fakeStatus() },
+      { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
+      { provide: ConfirmService, useValue: { confirm: vi.fn(async () => true) } },
+      { provide: SessionService, useValue: { me: signal({ user_id: 'u1' }) } },
+    ],
+  });
+  TestBed.overrideComponent(ChatView, {
+    set: { providers: [{ provide: ChatSession, useFactory: () => current }] },
+  });
+  const f = TestBed.createComponent(Host);
+  f.detectChanges();
+  return { f, el: f.nativeElement as HTMLElement, session, said };
+}
+
+describe('stk-chat-view', () => {
+  it('CHAT-A11Y-4: opening a chat puts focus in the composer', async () => {
+    const { el, f } = setup();
+    await f.whenStable();
+    expect(document.activeElement).toBe(el.querySelector('app-composer textarea'));
+  });
+
+  it('spec 9.8: on a touch screen opening a chat leaves the keyboard closed and the bottom nav in place', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) =>
+      ({
+        matches: q.includes('coarse'),
+        media: q,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    try {
+      (document.activeElement as HTMLElement | null)?.blur();
+      const { el, f } = setup();
+      await f.whenStable();
+      expect(document.activeElement).not.toBe(el.querySelector('app-composer textarea'));
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
+  it('CHAT-CONV-19: opens the chat, shows the empty state slot and the check-figures line', async () => {
+    const { el, session } = setup();
+    expect(session.open).toHaveBeenCalledWith('cnv_1', 'cnv_1', null);
+    expect(el.textContent).toContain('Ask anything');
+    expect(el.textContent).toContain(COPY['C-NOTICE-2']);
+    expect(el.querySelector('app-composer textarea')).toBeTruthy();
+  });
+
+  it('CHAT-QUEUE-16: Escape in the transcript stops the running turn', () => {
+    const { f, el, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      run: { runId: 'r', kind: 'message', startedAt: 0, userMessageId: 1, answerKey: 'r:r' },
+    }));
+    f.detectChanges();
+    el.querySelector('app-transcript')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(session.stop).toHaveBeenCalledWith('elsewhere');
+  });
+
+  it('CHAT-CONV-21: scroll positions are kept per chat', () => {
+    rememberScroll('cnv_a', 420);
+    expect(recallScroll('cnv_a')).toBe(420);
+    expect(recallScroll('cnv_b')).toBeNull();
+  });
+
+  it('CHAT-FAIL: a load error shows inline with Retry, never a blank page', () => {
+    const { f, el, session } = setup();
+    session.loadError.set('Cannot open this chat.');
+    f.detectChanges();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Cannot open this chat.');
+    (el.querySelector('[role="alert"] button') as HTMLButtonElement).click();
+    expect(session.open).toHaveBeenCalledTimes(2);
+  });
+
+  const run = { runId: 'r', kind: 'message', startedAt: 0, userMessageId: 1, answerKey: 'r:r' };
+
+  it('CHAT-QUEUE-16: Escape with focus on the page body (after an edit closed) still stops the turn', () => {
+    const { f, session } = setup();
+    session.state.update((s) => ({ ...s, run }));
+    f.detectChanges();
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(session.stop).toHaveBeenCalledWith('elsewhere');
+  });
+
+  it('CHAT-QUEUE-16: Escape inside an open dialog is left to the dialog', () => {
+    const { f, session } = setup();
+    session.state.update((s) => ({ ...s, run }));
+    f.detectChanges();
+    const dlg = document.createElement('div');
+    dlg.setAttribute('role', 'dialog');
+    const b = document.createElement('button');
+    dlg.appendChild(b);
+    document.body.appendChild(dlg);
+    b.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    dlg.remove();
+    expect(session.stop).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-A11Y-4: after a Stop from outside the composer focus lands on the Retry of the stopped answer', async () => {
+    const { f, el, session } = setup();
+    const ending = (key: string, id: number) =>
+      newMessage({
+        key,
+        role: 'assistant',
+        id,
+        runId: key,
+        ending: 'stopped',
+        parts: [{ kind: 'text', messageId: id, text: 'part', streaming: false }],
+      });
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        ending('r:old', 2),
+        newMessage({ key: 'c:2', role: 'user', id: 3, text: 'again' }),
+        ending('r:r', 4),
+      ],
+      run,
+    }));
+    f.detectChanges();
+    session.lastStopKey.set('r:r');
+    session.lastStopFrom.set('elsewhere');
+    session.state.update((s) => ({ ...s, run: null }));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.closest('[data-key]')?.getAttribute('data-key')).toBe('r:r');
+    void el;
+  });
+
+  it('CHAT-A11Y-6: a draft made during the turn is announced when the turn ends with text in the composer', async () => {
+    const { f, el, session, said } = setup();
+    const box = el.querySelector('app-composer textarea') as HTMLTextAreaElement;
+    box.value = 'typing';
+    box.dispatchEvent(new Event('input'));
+    session.state.update((s) => ({ ...s, run }));
+    f.detectChanges();
+    session.state.update((s) => ({ ...s, orders: { drf_1: order() } }));
+    f.detectChanges();
+    session.state.update((s) => ({ ...s, run: null }));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(said).toContain(COPY['C-A11Y-4']);
+  });
+});

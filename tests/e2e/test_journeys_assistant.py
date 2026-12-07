@@ -1,9 +1,8 @@
 """Phase 20 console journeys: the AI assistant, cash flows and tax.
 
 - A trader asks the assistant about their portfolio (a read step and a
-  streamed answer), asks it to stop trading (the write waits for their yes)
-  and rejects it, reads the trace, then starts a research-only conversation
-  where the same ask changes nothing. The stack serves the assistant from
+  streamed answer), asks it to stop trading in a research-only chat (the
+  write is refused and nothing changes), then reads the trace. The stack serves the assistant from
   :mod:`tests.e2e.fake_assistant`, never a model server.
 - A trader records a deposit on their paper book as a ticket, then switches
   their tax lot method and downloads the realized gains file.
@@ -26,7 +25,7 @@ from stonks.accounts import PortfolioRepository, Scope
 from stonks.accounts.users import UserRepository
 from stonks.store.state import SqliteState
 from tests.e2e.conftest import Visit
-from tests.e2e.fake_assistant import DECLINED_ANSWER, READ_ANSWER, REFUSED_ANSWER
+from tests.e2e.fake_assistant import READ_ANSWER, REFUSED_ANSWER, TITLE
 from tests.e2e.stack import Person, Stack
 
 pytestmark = pytest.mark.e2e
@@ -89,42 +88,28 @@ def test_a_trader_asks_the_assistant_and_approves_nothing_by_accident(browse, st
 
     # A read runs at once, shown as a step, and the answer streams in.
     _send(v, "How is my portfolio doing?")
-    transcript = page.locator(".transcript")
+    transcript = page.locator("stk-chat-view")
     expect(transcript).to_contain_text("Read your portfolio")
     expect(transcript).to_contain_text(READ_ANSWER)
-    expect(page).to_have_url(re.compile(r"/assistant\?c="))
-    expect(page.locator("#chat-title")).to_have_text("How is my portfolio doing?")
+    expect(page).to_have_url(re.compile(r"/assistant/cnv_"))
+    expect(page.locator("#chat-title")).to_have_text(TITLE)
 
-    # A write waits for a yes: nothing runs, and saying no keeps it that way.
+    # The chat starts research only (CHAT-SAFE-6): a write is refused, nothing
+    # waits for an approval and no halt is made.
+    expect(page.get_by_role("button", name=re.compile("Research only"))).to_be_visible()
     _send(v, "Please stop trading")
-    confirm = page.locator("app-confirm-step")
-    expect(confirm).to_contain_text("Stop trading")
-    expect(confirm).to_contain_text("Nothing runs until you approve it.")
-    v.check_page("assistant-confirm")
-    confirm.get_by_role("button", name="Reject").click()
-    expect(confirm).to_contain_text("Rejected")
-    expect(transcript).to_contain_text(DECLINED_ANSWER)
+    expect(transcript).to_contain_text(REFUSED_ANSWER)
+    expect(transcript.get_by_role("button", name=re.compile("^Approve"))).to_have_count(0)
     halts = v.api("GET", "/api/halts").json()
     assert not [h for h in halts["items"] if h.get("user_id") == v.person.user_id]
+    v.check_page("assistant", live=True)
 
-    # The trace names the model and every tool call of each turn.
-    page.get_by_role("button", name="Trace", exact=True).click()
-    trace = page.get_by_role("dialog")
-    expect(trace).to_contain_text("How the assistant got there")
+    # The trace names the model of each turn.
+    page.get_by_role("button", name="More chat settings").click()
+    page.get_by_role("button", name="How the assistant got there").click()
+    trace = page.get_by_role("dialog", name="How the assistant got there")
     expect(trace).to_contain_text("Model e2e-keyword")
-    expect(trace).to_contain_text("Asked for your yes")
-    v.check_page("assistant-trace")
-    trace.get_by_role("button", name="Close").click()
-
-    # Research only: the same ask cannot change anything.
-    page.get_by_role("button", name="New conversation").click()
-    expect(page.locator("#chat-title")).to_have_text("New conversation")
-    page.get_by_label("Research only").check()
-    _send(v, "stop trading now")
-    expect(page.locator(".transcript")).to_contain_text(REFUSED_ANSWER)
-    expect(page.locator("app-confirm-step")).to_have_count(0)
-    expect(page.locator(".chat-head .tag")).to_have_text("Research only")
-    v.check_page("assistant")
+    v.check_page("assistant-trace", live=True)
 
 
 def test_a_trader_records_a_deposit_and_sets_up_tax(browse, stack, viewport):

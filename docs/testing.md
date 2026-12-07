@@ -189,3 +189,5 @@ uv run python -m tools.ci_shards 2 4 tests/e2e
 A pull request that only changes docs (files under `docs/` or `*.md`) skips the console and the shards. A push to main always runs them.
 
 The job `e2e` waits for every shard and fails if any shard failed. It passes when a docs-only change skipped the shards. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count, edit the `shard` list and `E2E_SHARDS` together.
+
+The CI workflow does the same for a docs-only pull request: lint, the test shards, the Python 3.12 check, the audits, the image and the deploy lint are skipped, and the required `test` and `ui` jobs still report success. A newer push to a pull request cancels its older CI and E2E runs; runs on main always finish. CodeQL runs on each push to main, nightly and by hand, not on pull requests.

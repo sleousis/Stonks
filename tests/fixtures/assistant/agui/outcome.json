@@ -1,0 +1,45 @@
+{
+  "name": "outcome",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "outcome",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "runId": "trn_00112233aabbccdd",
+        "changes": [
+          {
+            "summary": "Created watchlist Tech",
+            "toolCallId": "call_5",
+            "link": "/watchlists",
+            "undo": true
+          }
+        ],
+        "suggestedOrders": 1,
+        "ordersPlaced": 0
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.outcome",
+      "value": {
+        "runId": "trn_00112233aabbccdd",
+        "changes": [
+          {
+            "summary": "Created watchlist Tech",
+            "toolCallId": "call_5",
+            "link": "/watchlists",
+            "undo": true
+          }
+        ],
+        "suggestedOrders": 1,
+        "ordersPlaced": 0
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}
