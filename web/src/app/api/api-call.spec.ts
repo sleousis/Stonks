@@ -1,4 +1,4 @@
-import { allItems } from './api-call';
+import { allItems, withTimeout } from './api-call';
 
 describe('allItems', () => {
   it('reads page after page until the total is reached', async () => {
@@ -23,5 +23,18 @@ describe('allItems', () => {
     });
     expect(items).toEqual([]);
     expect(calls).toBe(1);
+  });
+});
+
+describe('withTimeout', () => {
+  it('passes an answer through', async () => {
+    await expect(withTimeout(Promise.resolve(7), 1000, 'slow')).resolves.toBe(7);
+  });
+
+  it('fails with the message when no answer comes in time', async () => {
+    const never = new Promise<number>(() => undefined);
+    await expect(withTimeout(never, 5, 'Did not answer in time.')).rejects.toThrow(
+      'Did not answer in time.',
+    );
   });
 });
