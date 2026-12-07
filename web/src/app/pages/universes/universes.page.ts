@@ -68,10 +68,18 @@ export class UniversesPage {
 
   protected readonly columns: TableColumn<UniverseView>[] = [
     { key: 'name', label: 'Universe', value: (u) => u.name || u.id, mobile: 'title' },
-    { key: 'id', label: 'Id', mobile: 'hide', help: false },
     { key: 'kind', label: 'Kind', value: (u) => KIND_LABEL[u.kind], mobile: 'inline' },
-    { key: 'member_count', label: 'Members', format: 'number', mobile: 'figure' },
-    { key: 'refreshed_at', label: 'Last refresh', format: 'datetime' },
+    { key: 'member_count', label: 'Members', format: 'integer', mobile: 'figure' },
+    { key: 'refreshed_at', label: 'Last refresh', format: 'ago' },
+    // The id, sortable (as before the redesign), only where it says
+    // something the name does not; a column of repeats drops away.
+    {
+      key: 'id',
+      label: 'Id',
+      value: (u) => (u.name && u.name !== u.id ? u.id : null),
+      mobile: 'hide',
+      help: false,
+    },
   ];
 
   protected readonly kindLabel = KIND_LABEL;

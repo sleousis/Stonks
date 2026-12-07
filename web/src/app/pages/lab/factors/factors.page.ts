@@ -33,7 +33,7 @@ import {
 type Kind = 'expression' | 'fundamental';
 
 const COLUMNS: readonly TableColumn<FactorView>[] = [
-  // The human name leads, the id sits muted under it (F59).
+  // The human name leads; the id waits in the row detail (F59).
   { key: 'id', label: 'Factor', mobile: 'title', value: (f) => factorName(f), help: false },
   {
     key: 'family',
@@ -52,10 +52,15 @@ const COLUMNS: readonly TableColumn<FactorView>[] = [
   {
     key: 'lookback_bars',
     label: 'Needs',
-    value: (f) => historyText(f.lookback_bars),
+    // Sorts by the bars it needs; reads as history in plain words.
+    value: (f) => f.lookback_bars,
+    display: (f) => historyText(f.lookback_bars),
+    align: 'start',
     mobile: 'hide',
     help: false,
   },
+  // The raw id, for formulas and the CLI: only in the row detail (F59).
+  { key: 'factor_id', label: 'ID', value: (f) => f.id, priority: 3, group: 'For formulas' },
 ];
 
 /** True while the media query matches; follows resizes and rotations. */
@@ -227,13 +232,14 @@ function mediaSignal(query: string): Signal<boolean> {
             [rowKey]="key"
             [pageSize]="50"
             [busy]="catalog.isLoading()"
+            density="compact"
+            [filter]="'off'"
           >
             <ng-template appCell="id" [appCellOf]="shown()" let-f>
               <span class="name-cell">
                 <a class="table-link cell-link" [routerLink]="['/lab/factors', f.id]">{{
                   name(f)
                 }}</a>
-                <span class="factor-id mono">{{ f.id }}</span>
               </span>
             </ng-template>
           </app-data-table>
