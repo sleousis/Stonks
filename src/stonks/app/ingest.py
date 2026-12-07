@@ -4,11 +4,11 @@ through :class:`IngestPipeline` with the configured data source."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
 
 import pandas as pd
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
@@ -81,6 +81,15 @@ class IngestRunView(BaseModel):
     tickers_failed: int | None
     status: str | None
     error: str | None
+
+    @field_validator("started_at", "finished_at")
+    @classmethod
+    def _utc(cls, value: datetime | None) -> datetime | None:
+        # ``ingest_runs`` stores naive UTC times. Without a zone the JSON
+        # reads as local time in a browser, so every time is sent with ``Z``.
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 class IngestResultView(BaseModel):

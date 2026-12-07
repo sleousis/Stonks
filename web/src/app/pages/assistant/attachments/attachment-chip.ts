@@ -14,11 +14,12 @@ export function reasonText(reason: string | undefined, chip: AttachmentChip): st
       return COPY['C-ATT-3'];
     case 'video_too_long':
       return copy.videoTooLong(Number(value) || 61);
-    case 'storage_full':
     case 'disk_low':
       return COPY['C-ATT-6'];
-    case 'pdf_unsupported':
+    case 'scan_unreadable':
       return COPY['C-ATT-15'];
+    case 'pdf_locked':
+      return COPY['C-ATT-19'];
     case 'heic_unsupported':
       return COPY['C-ATT-11'];
     case 'video_unreadable':

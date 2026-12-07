@@ -12,6 +12,10 @@ from numbers import Integral, Real
 from typing import Any, Literal
 
 ParamKind = Literal["float", "int", "categorical", "bool"]
+#: How a value reads to a person: ``fraction`` as a percent (0.05 is 5%),
+#: ``times`` as a multiple (1.5x), ``sessions`` and ``days`` as a count of
+#: them. Display only; tuners and validation ignore it.
+ParamUnit = Literal["fraction", "times", "sessions", "days"]
 
 
 @dataclass(frozen=True)
@@ -22,6 +26,10 @@ class ParameterSpec:
     bounds: tuple[Any, Any] | list[Any] | None = None
     tunable: bool = True
     description: str = ""
+    #: The area the setting belongs to ("Breakout", "Exits"), for grouping
+    #: long settings lists. Display only.
+    group: str | None = None
+    unit: ParamUnit | None = None
 
 
 Params = Mapping[str, Any]

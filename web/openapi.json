@@ -1150,9 +1150,6 @@
           "capabilities": {
             "$ref": "#/components/schemas/CapabilitiesView"
           },
-          "caps": {
-            "$ref": "#/components/schemas/CapsView"
-          },
           "configured": {
             "description": "True when a model endpoint is configured.",
             "title": "Configured",
@@ -1293,7 +1290,6 @@
         "required": [
           "configured",
           "envelope",
-          "caps",
           "limits",
           "role"
         ],
@@ -2229,6 +2225,17 @@
             },
             "title": "Bars",
             "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "interval": {
             "title": "Interval",
@@ -3976,42 +3983,6 @@
         "title": "CapitalRampSettings",
         "type": "object"
       },
-      "CapsView": {
-        "properties": {
-          "resetsAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resetsat"
-          },
-          "turnsLeftToday": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Turnslefttoday"
-          },
-          "turnsPerMinute": {
-            "title": "Turnsperminute",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "turnsPerMinute"
-        ],
-        "title": "CapsView",
-        "type": "object"
-      },
       "CaptchaConfigView": {
         "properties": {
           "provider": {
@@ -4329,6 +4300,17 @@
               }
             ],
             "title": "Strength"
+          },
+          "target_weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Weight"
           }
         },
         "required": [
@@ -14928,9 +14910,49 @@
             ],
             "title": "Best Index"
           },
+          "fixed": {
+            "additionalProperties": true,
+            "default": {},
+            "description": "Settings every trial that ran shared and the search did not tune.",
+            "title": "Fixed",
+            "type": "object"
+          },
           "job_id": {
             "title": "Job Id",
             "type": "string"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The objective the scores are in.",
+            "title": "Objective"
+          },
+          "objective_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The objective in words (\"Sharpe\"); null when unknown.",
+            "title": "Objective Label"
+          },
+          "parameters": {
+            "default": [],
+            "description": "The strategy's parameter spec; empty when its class cannot be loaded.",
+            "items": {
+              "$ref": "#/components/schemas/ParameterInfo"
+            },
+            "title": "Parameters",
+            "type": "array"
           },
           "run_id": {
             "anyOf": [
@@ -14942,6 +14964,24 @@
               }
             ],
             "title": "Run Id"
+          },
+          "score_note": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_trades",
+                  "some_no_trades",
+                  "all_zero",
+                  "all_equal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).",
+            "title": "Score Note"
           },
           "status": {
             "enum": [
@@ -14966,11 +15006,19 @@
             "title": "Total Planned"
           },
           "trials": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/LabTrialView"
             },
             "title": "Trials",
+            "type": "array"
+          },
+          "tuned": {
+            "default": [],
+            "description": "Settings the search varied: tunable in the spec or different between trials, in spec order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tuned",
             "type": "array"
           }
         },
@@ -15134,6 +15182,18 @@
               }
             ],
             "title": "N Bars"
+          },
+          "n_trades": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Round trips the trial made in the train window; null when not counted.",
+            "title": "N Trades"
           },
           "params": {
             "additionalProperties": true,
@@ -15545,6 +15605,13 @@
             ],
             "title": "Finished At"
           },
+          "fixed": {
+            "additionalProperties": true,
+            "default": {},
+            "description": "Settings every trial that ran shared and the search did not tune.",
+            "title": "Fixed",
+            "type": "object"
+          },
           "hypothesis": {
             "anyOf": [
               {
@@ -15597,6 +15664,27 @@
             ],
             "title": "Objective"
           },
+          "objective_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The objective in words (\"Sharpe\"); null when unknown.",
+            "title": "Objective Label"
+          },
+          "parameters": {
+            "default": [],
+            "description": "The strategy's parameter spec; empty when its class cannot be loaded.",
+            "items": {
+              "$ref": "#/components/schemas/ParameterInfo"
+            },
+            "title": "Parameters",
+            "type": "array"
+          },
           "premortem": {
             "anyOf": [
               {
@@ -15619,6 +15707,24 @@
             ],
             "title": "Robustness",
             "type": "string"
+          },
+          "score_note": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_trades",
+                  "some_no_trades",
+                  "all_zero",
+                  "all_equal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).",
+            "title": "Score Note"
           },
           "seed": {
             "anyOf": [
@@ -15674,6 +15780,15 @@
             "title": "Trials Ran",
             "type": "integer"
           },
+          "tuned": {
+            "default": [],
+            "description": "Settings the search varied: tunable in the spec or different between trials, in spec order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tuned",
+            "type": "array"
+          },
           "tuner": {
             "anyOf": [
               {
@@ -15714,12 +15829,12 @@
           }
         },
         "required": [
+          "objective",
           "id",
           "strategy_class",
           "hypothesis",
           "premortem",
           "tuner",
-          "objective",
           "budget",
           "seed",
           "started_at",
@@ -16001,6 +16116,18 @@
             ],
             "title": "N Bars"
           },
+          "n_trades": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Round trips the trial made in the train window; null when not counted.",
+            "title": "N Trades"
+          },
           "outcome": {
             "description": "How the trial ran (ran or error); not a robustness verdict.",
             "enum": [
@@ -16182,15 +16309,6 @@
           "maxVideoSeconds": {
             "title": "Maxvideoseconds",
             "type": "integer"
-          },
-          "quotaBytes": {
-            "title": "Quotabytes",
-            "type": "integer"
-          },
-          "usedBytes": {
-            "default": 0,
-            "title": "Usedbytes",
-            "type": "integer"
           }
         },
         "required": [
@@ -16198,8 +16316,7 @@
           "maxFiles",
           "maxImageSide",
           "maxVideoSeconds",
-          "maxFrames",
-          "quotaBytes"
+          "maxFrames"
         ],
         "title": "LimitsView",
         "type": "object"
@@ -19900,6 +20017,11 @@
             "title": "As Of",
             "type": "string"
           },
+          "currency": {
+            "default": "USD",
+            "title": "Currency",
+            "type": "string"
+          },
           "days_to_expiry": {
             "anyOf": [
               {
@@ -23474,6 +23596,17 @@
             "title": "Description",
             "type": "string"
           },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -23485,6 +23618,23 @@
           "tunable": {
             "title": "Tunable",
             "type": "boolean"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fraction",
+                  "times",
+                  "sessions",
+                  "days"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
           }
         },
         "required": [
@@ -25042,10 +25192,54 @@
             ],
             "title": "Broker Connection Id"
           },
+          "cash": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cash at the latest snapshot; null before the first snapshot.",
+            "title": "Cash"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "day_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history.",
+            "title": "Day Change Pct"
+          },
+          "following": {
+            "description": "Names of the strategies the book follows (enabled follows that trade it).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Following",
+            "type": "array"
+          },
+          "holdings": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Open positions at the latest snapshot; null before the first snapshot.",
+            "title": "Holdings"
           },
           "id": {
             "title": "Id",
@@ -25100,6 +25294,18 @@
             "title": "Status",
             "type": "string"
           },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.",
+            "title": "Total Return"
+          },
           "trading": {
             "enum": [
               "paper",
@@ -25107,6 +25313,18 @@
             ],
             "title": "Trading",
             "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The book's value at its latest snapshot, in base_currency; null before the first snapshot.",
+            "title": "Value"
           }
         },
         "required": [
@@ -26435,6 +26653,18 @@
             "title": "Id",
             "type": "string"
           },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
           "last_seen": {
             "additionalProperties": {
               "additionalProperties": true,
@@ -26494,6 +26724,11 @@
               }
             ],
             "title": "Ticker"
+          },
+          "times_fired": {
+            "default": 0,
+            "title": "Times Fired",
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -45624,6 +45859,88 @@
         "x-permission": "data.read"
       }
     },
+    "/api/assistant/conversations/{conversation_id}/purge": {
+      "post": {
+        "description": "Delete forever now (CHAT-LIST-14): the hard purge of a chat in\nRecently deleted, at once instead of after the retention window. A chat\nnot in Recently deleted gets 409 ``not_deleted``.",
+        "operationId": "purgeAssistantConversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Purge Conversation",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/assistant/conversations/{conversation_id}/queue": {
       "get": {
         "operationId": "listAssistantQueue",
@@ -64111,7 +64428,7 @@
     },
     "/api/journal/trades": {
       "get": {
-        "description": "Your round trips built from fills, open first then newest exit\nfirst: P&L, holding time, excursions, R multiple and exit efficiency,\nwith your tags, mistakes and playbook.",
+        "description": "Your round trips built from fills, open first then newest exit\nfirst (or by ``sort``, across every page): P&L, holding time,\nexcursions, R multiple and exit efficiency, with your tags, mistakes\nand playbook.",
         "operationId": "listJournalTrades",
         "parameters": [
           {
@@ -64299,6 +64616,46 @@
               ],
               "description": "followed, broke or not_said",
               "title": "Plan"
+            }
+          },
+          {
+            "description": "pnl, held, entered or r; default: open first, then newest exit",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pnl",
+                    "held",
+                    "entered",
+                    "r"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pnl, held, entered or r; default: open first, then newest exit",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "asc or desc",
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "description": "asc or desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
             }
           },
           {
@@ -67247,7 +67604,7 @@
     },
     "/api/market/coverage": {
       "get": {
-        "description": "First/last bar and row count per (ticker, interval).",
+        "description": "First/last bar and row count per (ticker, interval), times in UTC.\nFilter by part of the ticker and by freshness; sort on any column.",
         "operationId": "listCoverage",
         "parameters": [
           {
@@ -67280,6 +67637,86 @@
                 }
               ],
               "title": "Interval"
+            }
+          },
+          {
+            "description": "Part of the ticker, any case.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the ticker, any case.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Keep series by the age of their last bar.",
+            "in": "query",
+            "name": "freshness",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fresh",
+                    "stale",
+                    "old"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep series by the age of their last bar.",
+              "title": "Freshness"
+            }
+          },
+          {
+            "description": "Sort the whole list.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ticker",
+                    "interval",
+                    "first_bar",
+                    "last_bar",
+                    "rows"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort the whole list.",
+              "title": "Sort"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
             }
           },
           {

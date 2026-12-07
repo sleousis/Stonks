@@ -115,12 +115,12 @@
         </ng-template>
         <ng-template appCell="go_live" [appCellOf]="rows()" let-r>
           <a
-            class="btn btn-ghost btn-compact go-live"
+            class="icon-action"
             [routerLink]="['/strategies', r.strategy_id]"
             [queryParams]="{ tab: 'review' }"
             [attr.aria-label]="'Review ' + r.name"
-            >Review
-            <svg
+            [attr.title]="'Review ' + r.name"
+            ><svg
               viewBox="0 0 16 16"
               fill="none"
               stroke="currentColor"
@@ -203,14 +203,23 @@
             [initialSort]="{ key: 'as_of', dir: 'desc' }"
             (pageChange)="decisionOffset.set($event.offset)"
           >
-            <ng-template appCell="side" [appCellOf]="dp.items" let-d>
-              <app-side-tag [side]="d.side" />
-            </ng-template>
-            <ng-template appCell="status" [appCellOf]="dp.items" let-d>
-              <app-status-pill [status]="d.status" />
-            </ng-template>
             <ng-template appCell="tick_id" [appCellOf]="dp.items" let-d>
-              <a class="cell-link" [routerLink]="['/orders/ticks', d.tick_id]">View run</a>
+              <a
+                class="icon-action"
+                [routerLink]="['/orders/ticks', d.tick_id]"
+                [attr.aria-label]="'Open the trading run of ' + date(d.as_of)"
+                [attr.title]="'Open the trading run of ' + date(d.as_of)"
+                ><svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 3.5 4.5 4.5L6 12.5" /></svg
+              ></a>
             </ng-template>
           </app-data-table>
         }

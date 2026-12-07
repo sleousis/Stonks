@@ -199,23 +199,11 @@
                 @if (t.trials.length === 0) {
                   <p class="muted trials-empty">{{ words.trialsEmpty }}</p>
                 } @else {
-                  <app-data-table
-                    caption="Trials finished so far, with the best marked"
-                    [rows]="t.trials"
-                    [columns]="trialColumns"
-                    [rowKey]="trialKey"
-                    [initialSort]="{ key: 'trial', dir: 'asc' }"
-                    [pageSize]="10"
-                  >
-                    <ng-template appCell="trial" [appCellOf]="t.trials" let-trial>
-                      <span class="trial-name">
-                        <span class="num-text">Trial {{ trial.trial_index + 1 }}</span>
-                        @if (trial.trial_index === t.best_index) {
-                          <span class="best">Best so far</span>
-                        }
-                      </span>
-                    </ng-template>
-                  </app-data-table>
+                  <app-trials-table
+                    caption="Trials finished so far, best first"
+                    [data]="t"
+                    [live]="t.status === 'running' || t.status === 'queued'"
+                  />
                 }
               } @else {
                 <app-loading-state label="Loading the trials" [rows]="3" />

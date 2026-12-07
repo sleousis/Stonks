@@ -107,11 +107,9 @@
             [rowKey]="sleeveKey"
           >
             <ng-template appCell="decayed" [appCellOf]="live.value().strategies" let-s>
-              @if (s.decayed) {
-                <span class="decay">Fading. {{ s.decay_reason }}</span>
-              } @else {
-                <span class="decay muted">Holding up</span>
-              }
+              <span class="decay" [class.muted]="!s.decayed">{{
+                s.decayed ? 'Fading' : 'Holding up'
+              }}</span>
             </ng-template>
           </app-data-table>
         }
@@ -245,21 +243,13 @@
           [rows]="hp.items"
           [columns]="historyColumns"
           [rowKey]="historyKey"
-          [total]="hp.total"
+          [total]="hp.total > hp.items.length ? hp.total : null"
           [offset]="hp.offset"
           [pageSize]="historyPageSize"
           [busy]="history.isLoading()"
+          [initialSort]="{ key: 'as_of', dir: 'desc' }"
           (pageChange)="historyOffset.set($event.offset)"
-        >
-          <ng-template appCell="violation_95" [appCellOf]="hp.items" let-r>
-            @if (r.violation_95 === null) {
-              <span class="muted" aria-hidden="true">–</span
-              ><span class="visually-hidden">Not available</span>
-            } @else {
-              {{ r.violation_95 ? 'Yes' : 'No' }}
-            }
-          </ng-template>
-        </app-data-table>
+        />
       }
     </section>
   </div>

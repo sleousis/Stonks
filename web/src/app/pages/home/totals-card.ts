@@ -4,6 +4,7 @@ import { PortfolioService } from '../../api/portfolio.service';
 import { formatMoney, formatNumber } from '../../core/format/format';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { ErrorState } from '../../shared/ui/states';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * Admins: totals across every trader, under their own portfolio on Today.
@@ -14,21 +15,25 @@ import { ErrorState } from '../../shared/ui/states';
 @Component({
   selector: 'app-totals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatTile, ErrorState],
+  imports: [TranslatePipe, StatTile, ErrorState],
   template: `
     @if (suppressed()) {
       <!-- Held back: Today stays quiet, Insights explains. -->
     } @else if (totals.error(); as err) {
       <section class="panel" aria-labelledby="home-totals">
         <div class="panel-head">
-          <h2 id="home-totals">All traders</h2>
+          <h2 id="home-totals">{{ 'All traders' | t }}</h2>
         </div>
-        <app-error-state title="Could not load totals" [error]="err" (retry)="totals.reload()" />
+        <app-error-state
+          [title]="'Could not load totals' | t"
+          [error]="err"
+          (retry)="totals.reload()"
+        />
       </section>
     } @else if (totals.hasValue()) {
       <section class="panel" aria-labelledby="home-totals">
         <div class="panel-head">
-          <h2 id="home-totals">All traders</h2>
+          <h2 id="home-totals">{{ 'All traders' | t }}</h2>
         </div>
         <div class="stat-strip tiles">
           <app-stat-tile
@@ -44,7 +49,7 @@ import { ErrorState } from '../../shared/ui/states';
           <app-stat-tile bare label="Traders" [value]="owners()" [help]="false" />
         </div>
         <div class="panel-body">
-          <p class="hint">Sums only. Admins never see anyone's holdings.</p>
+          <p class="hint">{{ "Sums only. Admins never see anyone's holdings." | t }}</p>
         </div>
       </section>
     }

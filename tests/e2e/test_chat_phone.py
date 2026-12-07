@@ -92,7 +92,7 @@ def test_attach_menu_rows(browse, stack, viewport, phone_only):
     sheet = page.get_by_role("dialog", name="Add to your message")
     for row in ("Camera", "Photos", "Files", "Tools"):
         expect(sheet.get_by_role("button", name=row, exact=True)).to_be_visible()
-    expect(sheet.get_by_text("Up to 5 files, 20 MB each. Video up to 60 s.")).to_be_visible()
+    expect(sheet.get_by_text("Up to 5 files, 50 MB each. Video up to 60 s.")).to_be_visible()
 
 
 def test_bottom_nav_steps_aside_while_typing(browse, stack, viewport, phone_only):

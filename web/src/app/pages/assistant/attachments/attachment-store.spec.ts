@@ -111,7 +111,7 @@ describe('AttachmentStore', () => {
   });
 
   it('CHAT-ATT-9: a refused file shows its reason on the chip and the rest still sends', async () => {
-    store.addFiles('c1', [png('big.png', 30 * 1024 * 1024), txt()]);
+    store.addFiles('c1', [png('big.png', 60 * 1024 * 1024), txt()]);
     await settle();
     const [big, ok] = store.chips('c1')();
     expect(big).toMatchObject({ state: 'refused', reasonCode: 'too_large' });
@@ -131,20 +131,27 @@ describe('AttachmentStore', () => {
   });
 
   it('CHAT-ATT-9: a refusal from the server keeps its reason code', async () => {
-    upload.mockRejectedValueOnce(new UploadRefused('storage_full', 507));
+    upload.mockRejectedValueOnce(new UploadRefused('disk_low', 507));
     store.addFiles('c1', [txt()]);
     await settle();
-    expect(store.chips('c1')()[0]).toMatchObject({ state: 'refused', reasonCode: 'storage_full' });
+    expect(store.chips('c1')()[0]).toMatchObject({ state: 'refused', reasonCode: 'disk_low' });
   });
 
-  it('CHAT-ATT-18: a PDF is refused on its chip', async () => {
+  it('CHAT-ATT-18: a PDF uploads as a text chip', async () => {
     store.addFiles('c1', [new File([new TextEncoder().encode('%PDF-1.7')], 'a.pdf')]);
+    await settle();
+    expect(store.chips('c1')()[0]).toMatchObject({ kind: 'text' });
+    expect(upload).toHaveBeenCalled();
+  });
+
+  it('CHAT-ATT-18: a scan the server could not read keeps its reason on the chip', async () => {
+    upload.mockRejectedValueOnce(new UploadRefused('scan_unreadable', 422));
+    store.addFiles('c1', [new File([new TextEncoder().encode('%PDF-1.7')], 'scan.pdf')]);
     await settle();
     expect(store.chips('c1')()[0]).toMatchObject({
       state: 'refused',
-      reasonCode: 'pdf_unsupported',
+      reasonCode: 'scan_unreadable',
     });
-    expect(upload).not.toHaveBeenCalled();
   });
 
   it('CHAT-FAIL-27: a failed upload shows Retry, and Retry uploads again', async () => {

@@ -42,3 +42,33 @@ export function targetText(
 export function alertTitle(a: PriceAlertView, watchlists: readonly WatchlistView[]): string {
   return a.name?.trim() || targetText(a, watchlists);
 }
+
+/** The price a ticker alert last checked; a watchlist alert has one per ticker, so none. */
+export function lastPrice(
+  a: Pick<PriceAlertView, 'target_kind' | 'ticker' | 'last_seen'>,
+): number | null {
+  if (a.target_kind !== 'ticker' || !a.ticker) return null;
+  const price = (a.last_seen?.[a.ticker] as { price?: unknown } | undefined)?.price;
+  return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+}
+
+/**
+ * How far the price must move to reach the level, as a fraction of the last
+ * price: +0.25 means the level is 25% above it. None for a move alert.
+ */
+export function distanceToLevel(
+  a: Pick<PriceAlertView, 'target_kind' | 'ticker' | 'last_seen' | 'condition' | 'level'>,
+): number | null {
+  if (a.condition === 'moves_pct' || a.level === null || a.level === undefined) return null;
+  const price = lastPrice(a);
+  return price === null ? null : (a.level - price) / price;
+}
+
+/** The Level column: "250", or "8% in 5 days" for a move alert. */
+export function levelText(
+  a: Pick<PriceAlertView, 'condition' | 'level' | 'pct' | 'window_days'>,
+): string {
+  if (a.condition !== 'moves_pct') return formatNumber(a.level);
+  const days = a.window_days ?? 1;
+  return `${formatNumber(a.pct)}% in ${days} ${days === 1 ? 'day' : 'days'}`;
+}

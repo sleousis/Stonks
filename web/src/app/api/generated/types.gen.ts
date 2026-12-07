@@ -739,7 +739,6 @@ export type AssistantResumeRequest = {
  */
 export type AssistantStatusView = {
     capabilities?: CapabilitiesView;
-    caps: CapsView;
     /**
      * Configured
      *
@@ -1290,6 +1289,10 @@ export type BarSeries = {
      * Bars
      */
     bars: Array<BarView>;
+    /**
+     * Currency
+     */
+    currency?: string | null;
     /**
      * Interval
      */
@@ -2219,24 +2222,6 @@ export type CapitalRampSettings = {
 };
 
 /**
- * CapsView
- */
-export type CapsView = {
-    /**
-     * Resetsat
-     */
-    resetsAt?: string | null;
-    /**
-     * Turnslefttoday
-     */
-    turnsLeftToday?: number | null;
-    /**
-     * Turnsperminute
-     */
-    turnsPerMinute: number;
-};
-
-/**
  * CaptchaConfigView
  */
 export type CaptchaConfigView = {
@@ -2416,6 +2401,10 @@ export type ChartSignalView = {
      * Strength
      */
     strength: number | null;
+    /**
+     * Target Weight
+     */
+    target_weight?: number | null;
 };
 
 /**
@@ -7951,13 +7940,45 @@ export type LabRunTrials = {
      */
     best_index?: number | null;
     /**
+     * Fixed
+     *
+     * Settings every trial that ran shared and the search did not tune.
+     */
+    fixed?: {
+        [key: string]: unknown;
+    };
+    /**
      * Job Id
      */
     job_id: string;
     /**
+     * Objective
+     *
+     * The objective the scores are in.
+     */
+    objective?: string | null;
+    /**
+     * Objective Label
+     *
+     * The objective in words ("Sharpe"); null when unknown.
+     */
+    objective_label?: string | null;
+    /**
+     * Parameters
+     *
+     * The strategy's parameter spec; empty when its class cannot be loaded.
+     */
+    parameters?: Array<ParameterInfo>;
+    /**
      * Run Id
      */
     run_id?: string | null;
+    /**
+     * Score Note
+     *
+     * Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).
+     */
+    score_note?: 'no_trades' | 'some_no_trades' | 'all_zero' | 'all_equal' | null;
     /**
      * Status
      */
@@ -7970,6 +7991,12 @@ export type LabRunTrials = {
      * Trials
      */
     trials?: Array<LabTrialView>;
+    /**
+     * Tuned
+     *
+     * Settings the search varied: tunable in the spec or different between trials, in spec order.
+     */
+    tuned?: Array<string>;
 };
 
 /**
@@ -8043,6 +8070,12 @@ export type LabTrialView = {
      * N Bars
      */
     n_bars?: number | null;
+    /**
+     * N Trades
+     *
+     * Round trips the trial made in the train window; null when not counted.
+     */
+    n_trades?: number | null;
     /**
      * Params
      */
@@ -8264,6 +8297,14 @@ export type LedgerRunDetail = {
      */
     finished_at: string | null;
     /**
+     * Fixed
+     *
+     * Settings every trial that ran shared and the search did not tune.
+     */
+    fixed?: {
+        [key: string]: unknown;
+    };
+    /**
      * Hypothesis
      */
     hypothesis: string | null;
@@ -8298,6 +8339,18 @@ export type LedgerRunDetail = {
      */
     objective: string | null;
     /**
+     * Objective Label
+     *
+     * The objective in words ("Sharpe"); null when unknown.
+     */
+    objective_label?: string | null;
+    /**
+     * Parameters
+     *
+     * The strategy's parameter spec; empty when its class cannot be loaded.
+     */
+    parameters?: Array<ParameterInfo>;
+    /**
      * Premortem
      */
     premortem: string | null;
@@ -8307,6 +8360,12 @@ export type LedgerRunDetail = {
      * The run's status: did the strategy survive the robustness tests. Independent of the trial counts.
      */
     robustness: 'running' | 'survived' | 'did_not_survive' | 'error' | 'stopped';
+    /**
+     * Score Note
+     *
+     * Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).
+     */
+    score_note?: 'no_trades' | 'some_no_trades' | 'all_zero' | 'all_equal' | null;
     /**
      * Seed
      */
@@ -8345,6 +8404,12 @@ export type LedgerRunDetail = {
      * Trials that ran to a score.
      */
     trials_ran: number;
+    /**
+     * Tuned
+     *
+     * Settings the search varied: tunable in the spec or different between trials, in spec order.
+     */
+    tuned?: Array<string>;
     /**
      * Tuner
      */
@@ -8490,6 +8555,12 @@ export type LedgerTrialView = {
      */
     n_bars: number | null;
     /**
+     * N Trades
+     *
+     * Round trips the trial made in the train window; null when not counted.
+     */
+    n_trades?: number | null;
+    /**
      * Outcome
      *
      * How the trial ran (ran or error); not a robustness verdict.
@@ -8611,14 +8682,6 @@ export type LimitsView = {
      * Maxvideoseconds
      */
     maxVideoSeconds: number;
-    /**
-     * Quotabytes
-     */
-    quotaBytes: number;
-    /**
-     * Usedbytes
-     */
-    usedBytes?: number;
 };
 
 /**
@@ -10654,6 +10717,10 @@ export type OptionChainView = {
      * As Of
      */
     as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string;
     /**
      * Days To Expiry
      */
@@ -12846,6 +12913,10 @@ export type ParameterInfo = {
      */
     description: string;
     /**
+     * Group
+     */
+    group?: string | null;
+    /**
      * Kind
      */
     kind: string;
@@ -12857,6 +12928,10 @@ export type ParameterInfo = {
      * Tunable
      */
     tunable: boolean;
+    /**
+     * Unit
+     */
+    unit?: 'fraction' | 'times' | 'sessions' | 'days' | null;
 };
 
 /**
@@ -13727,9 +13802,33 @@ export type PortfolioSummaryView = {
      */
     broker_connection_id: string | null;
     /**
+     * Cash
+     *
+     * Cash at the latest snapshot; null before the first snapshot.
+     */
+    cash?: number | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Day Change Pct
+     *
+     * Change on the latest trading day (0.01 = +1%), the same figure as the Portfolio page's day change; null with one day of history.
+     */
+    day_change_pct?: number | null;
+    /**
+     * Following
+     *
+     * Names of the strategies the book follows (enabled follows that trade it).
+     */
+    following?: Array<string>;
+    /**
+     * Holdings
+     *
+     * Open positions at the latest snapshot; null before the first snapshot.
+     */
+    holdings?: number | null;
     /**
      * Id
      */
@@ -13759,9 +13858,21 @@ export type PortfolioSummaryView = {
      */
     status: 'active' | 'paused' | 'archived';
     /**
+     * Total Return
+     *
+     * Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate.
+     */
+    total_return?: number | null;
+    /**
      * Trading
      */
     trading: 'paper' | 'live';
+    /**
+     * Value
+     *
+     * The book's value at its latest snapshot, in base_currency; null before the first snapshot.
+     */
+    value?: number | null;
 };
 
 /**
@@ -14506,6 +14617,10 @@ export type PriceAlertView = {
      */
     id: string;
     /**
+     * Last Fired At
+     */
+    last_fired_at?: string | null;
+    /**
      * Last Seen
      */
     last_seen?: {
@@ -14533,6 +14648,10 @@ export type PriceAlertView = {
      * Ticker
      */
     ticker: string | null;
+    /**
+     * Times Fired
+     */
+    times_fired?: number;
     /**
      * Updated At
      */
@@ -24637,6 +24756,52 @@ export type SendAssistantMessageResponses = {
 
 export type SendAssistantMessageResponse = SendAssistantMessageResponses[keyof SendAssistantMessageResponses];
 
+export type PurgeAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/purge';
+};
+
+export type PurgeAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PurgeAssistantConversationError = PurgeAssistantConversationErrors[keyof PurgeAssistantConversationErrors];
+
+export type PurgeAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type PurgeAssistantConversationResponse = PurgeAssistantConversationResponses[keyof PurgeAssistantConversationResponses];
+
 export type ListAssistantQueueData = {
     body?: never;
     path: {
@@ -33746,6 +33911,18 @@ export type ListJournalTradesData = {
          */
         plan?: 'followed' | 'broke' | 'not_said' | null;
         /**
+         * Sort
+         *
+         * pnl, held, entered or r; default: open first, then newest exit
+         */
+        sort?: 'pnl' | 'held' | 'entered' | 'r' | null;
+        /**
+         * Dir
+         *
+         * asc or desc
+         */
+        dir?: 'asc' | 'desc';
+        /**
          * Limit
          *
          * page size
@@ -35187,6 +35364,28 @@ export type ListCoverageData = {
          * Interval
          */
         interval?: string | null;
+        /**
+         * Q
+         *
+         * Part of the ticker, any case.
+         */
+        q?: string | null;
+        /**
+         * Freshness
+         *
+         * Keep series by the age of their last bar.
+         */
+        freshness?: 'fresh' | 'stale' | 'old' | null;
+        /**
+         * Sort
+         *
+         * Sort the whole list.
+         */
+        sort?: 'ticker' | 'interval' | 'first_bar' | 'last_bar' | 'rows' | null;
+        /**
+         * Dir
+         */
+        dir?: 'asc' | 'desc';
         /**
          * Limit
          *

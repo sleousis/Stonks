@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 
 import { NavState } from './nav';
 import { WorkspaceIcon } from './workspace-icon';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /**
  * The workspace switcher in the chrome bar: a button with the current
@@ -24,7 +25,7 @@ import { WorkspaceIcon } from './workspace-icon';
 @Component({
   selector: 'app-workspace-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, WorkspaceIcon],
+  imports: [RouterLink, TranslatePipe, WorkspaceIcon],
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
@@ -41,8 +42,8 @@ import { WorkspaceIcon } from './workspace-icon';
       (click)="toggle()"
     >
       <span class="ws-glyph"><app-workspace-icon /></span>
-      <span class="ws-name">{{ state.label() }}</span>
-      <span class="visually-hidden">, switch workspace</span>
+      <span class="ws-name">{{ state.label() | t }}</span>
+      <span class="visually-hidden">{{ ', switch workspace' | t }}</span>
       <svg class="caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6">
         <path d="m3 4.5 3 3 3-3" />
       </svg>
@@ -52,7 +53,7 @@ import { WorkspaceIcon } from './workspace-icon';
         id="workspace-menu"
         class="chrome-sheet ws-menu"
         role="dialog"
-        aria-label="Workspaces"
+        [attr.aria-label]="'Workspaces' | t"
         (keydown)="onKey($event)"
       >
         @for (ws of state.workspaces(); track ws.name) {
@@ -65,8 +66,8 @@ import { WorkspaceIcon } from './workspace-icon';
             >
               <span class="icon"><app-workspace-icon [name]="ws.name" /></span>
               <span class="words">
-                <span class="name">{{ ws.name }}</span>
-                <span class="blurb">{{ ws.blurb }}</span>
+                <span class="name">{{ ws.name | t }}</span>
+                <span class="blurb">{{ ws.blurb | t }}</span>
               </span>
             </a>
             <ul class="pages" [attr.aria-label]="ws.name + ' pages'">
@@ -78,7 +79,7 @@ import { WorkspaceIcon } from './workspace-icon';
                     [attr.aria-label]="state.spoken(item)"
                     (click)="close()"
                   >
-                    {{ item.label }}
+                    {{ item.label | t }}
                     @if (state.hint(item); as hint) {
                       <kbd aria-hidden="true">{{ hint }}</kbd>
                     }

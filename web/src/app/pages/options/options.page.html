@@ -135,33 +135,9 @@
               <thead>
                 @if (layout().calls.length) {
                   <tr class="group">
-                    <th
-                      scope="colgroup"
-                      class="calls desk-only"
-                      [attr.colspan]="layout().calls.length"
-                    >
-                      Calls
-                    </th>
-                    <th scope="colgroup" class="calls tablet-only" [attr.colspan]="tabletCount()">
-                      Calls
-                    </th>
-                    <th scope="colgroup" class="calls phone-only" [attr.colspan]="phoneCount()">
-                      Calls
-                    </th>
+                    <th scope="colgroup" class="calls" [attr.colspan]="groupSpan()">Calls</th>
                     <td class="strike-gap"></td>
-                    <th
-                      scope="colgroup"
-                      class="puts desk-only"
-                      [attr.colspan]="layout().puts.length"
-                    >
-                      Puts
-                    </th>
-                    <th scope="colgroup" class="puts tablet-only" [attr.colspan]="tabletCount()">
-                      Puts
-                    </th>
-                    <th scope="colgroup" class="puts phone-only" [attr.colspan]="phoneCount()">
-                      Puts
-                    </th>
+                    <th scope="colgroup" class="puts" [attr.colspan]="groupSpan()">Puts</th>
                   </tr>
                 }
                 <tr>
@@ -179,6 +155,9 @@
                             class="short"
                             >{{ shortLabel(col) }}</span
                           >
+                          @if (col.money && currencySub()) {
+                            {{ ' ' }}<span class="sub">{{ currencySub() }}</span>
+                          }
                           <span
                             class="arrow"
                             aria-hidden="true"
@@ -213,6 +192,9 @@
                             <span class="visually-hidden">{{ col.prefix }} </span>
                           }
                           <span class="short">{{ shortLabel(col) }}</span>
+                          @if (col.money && currencySub()) {
+                            {{ ' ' }}<span class="sub">{{ currencySub() }}</span>
+                          }
                           <span
                             class="arrow"
                             aria-hidden="true"
@@ -252,7 +234,7 @@
                         [class.hide-phone]="!col.phone"
                         [class.hide-tablet]="!col.tablet"
                       >
-                        {{ col.show(r.row) }}
+                        {{ col.show(r.row, digits().get(col.key)) }}
                       </td>
                     }
                     <th scope="row" class="strike num">{{ strikeText(r.row.strike) }}</th>
@@ -263,7 +245,7 @@
                         [class.hide-phone]="!col.phone"
                         [class.hide-tablet]="!col.tablet"
                       >
-                        {{ col.show(r.row) }}
+                        {{ col.show(r.row, digits().get(col.key)) }}
                       </td>
                     }
                   </tr>

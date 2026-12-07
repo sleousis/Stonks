@@ -3,13 +3,24 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { PortfoliosPanel } from './portfolios-panel';
 
-const MAIN = book({ id: 'pf_1', name: 'Main', is_default: true });
+const MAIN = book({
+  id: 'pf_1',
+  name: 'Main',
+  is_default: true,
+  value: 10_500,
+  cash: 2_000,
+  holdings: 2,
+  day_change_pct: 0.012,
+  total_return: 0.05,
+  following: ['Momentum'],
+});
 const LIVE = book({ id: 'pf_2', name: 'Broker', kind: 'broker', trading: 'live' });
 
 describe('PortfoliosPanel', () => {
@@ -52,6 +63,19 @@ describe('PortfoliosPanel', () => {
     return [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
   }
 
+  function rows(root: Element) {
+    return [...root.querySelectorAll('tbody tr')].filter((r) => !r.querySelector('td[colspan]'));
+  }
+
+  /** Opens a row's detail band, where Rename and the real-money settings live. */
+  function openDetail(root: HTMLElement, name: string) {
+    const toggle = [...root.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
+      (b) => b.getAttribute('aria-label')?.includes(name),
+    )!;
+    toggle.click();
+    fixture.detectChanges();
+  }
+
   function type(el: HTMLElement, selector: string, value: string) {
     const input = el.querySelector<HTMLInputElement>(selector)!;
     input.value = value;
@@ -60,17 +84,50 @@ describe('PortfoliosPanel', () => {
 
   it('lists your portfolios with a paper or live stamp', async () => {
     const el = await render();
-    const rows = [...el.querySelectorAll('.books li')];
-    expect(rows[0].textContent).toContain('Main');
-    expect(rows[0].textContent).toContain('PAPER');
-    expect(rows[0].textContent).toContain('Default');
-    expect(rows[1].textContent).toContain('LIVE');
+    const list = rows(el);
+    expect(list[0].textContent).toContain('Main');
+    expect(list[0].textContent).toContain('PAPER');
+    // "Default" once, as a tag on its own row (not a column)
+    expect(list[0].querySelector('.tag')?.textContent?.trim()).toBe('Default');
+    expect(list[1].querySelector('.tag')).toBeNull();
+    expect(list[1].textContent).toContain('LIVE');
+  });
+
+  it("shows each book's figures in its own currency", async () => {
+    const el = await render();
+    const text = rows(el)[0].textContent ?? '';
+    expect(text).toContain('$10,500.00');
+    expect(text).toContain('+1.2');
+    expect(text).toContain('+5');
+    expect(text).toContain('$2,000.00');
+    // a book before its first snapshot shows the one empty mark, never 0
+    expect(rows(el)[1].querySelector('.num')?.textContent?.trim()).toBe('–');
+    expect(auditTable(el)).toEqual([]);
+  });
+
+  it('keeps real-money figures brass and paper ones plain', async () => {
+    const live = { ...LIVE, value: 5_000 };
+    const el = await render([MAIN, live]);
+    expect(rows(el)[0].querySelector('.brass')).toBeNull();
+    expect(rows(el)[1].querySelector('.brass')?.textContent).toContain('$5,000.00');
+  });
+
+  it('names the strategies a book follows in its detail', async () => {
+    const el = await render();
+    openDetail(el, 'Main');
+    expect(el.textContent).toContain('Momentum');
+    expect(el.textContent).toContain('Paper, simulated fills');
   });
 
   it('links a live portfolio, and only a live one, to its live settings', async () => {
     const el = await render();
-    const links = [...el.querySelectorAll<HTMLAnchorElement>('.books li a')];
-    expect(links.map((a) => a.textContent?.trim())).toEqual(['Real-money settings']);
+    openDetail(el, 'Main');
+    expect(el.textContent).not.toContain('Real-money settings');
+    openDetail(el, 'Broker');
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('a')].filter(
+      (a) => a.textContent?.trim() === 'Real-money settings',
+    );
+    expect(links.length).toBe(1);
     // Straight to its Going live page, not through the old address (F3).
     expect(links[0].getAttribute('href')).toBe('/going-live?portfolio=pf_2');
   });
@@ -84,7 +141,7 @@ describe('PortfoliosPanel', () => {
     expect(req.request.body).toEqual({ name: 'Swing', initial_cash: 25000 });
     req.flush(book({ id: 'pf_3', name: 'Swing', initial_cash: 25000 }));
     await flushLists([MAIN, LIVE, book({ id: 'pf_3', name: 'Swing' })]);
-    expect(el.querySelectorAll('.books li').length).toBe(3);
+    expect(rows(el).length).toBe(3);
   });
 
   it('checks the name before sending', async () => {
@@ -97,6 +154,7 @@ describe('PortfoliosPanel', () => {
 
   it('renames a portfolio', async () => {
     const el = await render();
+    openDetail(el, 'Main');
     button(el, 'Rename').click();
     fixture.detectChanges();
     const sheet = el.querySelector('#rename-portfolio-form')!;
@@ -115,6 +173,7 @@ describe('PortfoliosPanel', () => {
   it('locks the actions without portfolio.manage', async () => {
     allowed = false;
     const el = await render();
+    openDetail(el, 'Main');
     expect(button(el, 'Rename').disabled).toBe(true);
     expect(button(el, 'Open portfolio').disabled).toBe(true);
     expect(el.textContent).toContain('Traders and admins only.');
