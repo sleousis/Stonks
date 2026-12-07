@@ -329,6 +329,13 @@ _ASSISTANT = "assistant"
 #: base_url still needs an admin's acceptance before any chat runs.
 _ASSISTANT_SETTINGS: tuple[EditableSetting, ...] = (
     EditableSetting(
+        f"{_ASSISTANT}.envelope.live_suggestions",
+        "assistant",
+        "Chat drafts for live portfolios",
+        "Off until the chat's first soak period ends: it drafts orders for paper "
+        "portfolios only. Turning it on ends the soak period; the reason is audited.",
+    ),
+    EditableSetting(
         f"{_ASSISTANT}.base_url",
         "assistant",
         "Model server address",

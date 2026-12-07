@@ -28,6 +28,7 @@ import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type EquityPoint, EquityArea } from '../../shared/chart/equity-area';
 import { HomeStore } from './home-store';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** A yearly rate means little before about three months of history (NB-14). */
 const YEARLY_AFTER_DAYS = 90;
@@ -72,6 +73,7 @@ export { splitMoney } from '../../core/format/format';
   selector: 'app-portfolio-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     BrandMark,
     FlapFigure,
@@ -87,17 +89,17 @@ export { splitMoney } from '../../core/format/format';
     <section class="overview" aria-labelledby="home-portfolio">
       <div class="main">
         <header class="head">
-          <h2 id="home-portfolio">My portfolio</h2>
+          <h2 id="home-portfolio">{{ 'My portfolio' | t }}</h2>
           @if (mode(); as m) {
             <app-mode-stamp [live]="m === 'live'" [stage]="stage()" [readOnly]="readOnly()" />
           }
           @if (hasBook()) {
-            <a routerLink="/insights" class="text-link details">Details</a>
+            <a routerLink="/insights" class="text-link details">{{ 'Details' | t }}</a>
           }
         </header>
         @if (store.portfolio.error(); as err) {
           <app-error-state
-            title="Could not load your portfolio"
+            [title]="'Could not load your portfolio' | t"
             [error]="err"
             (retry)="store.portfolio.reload()"
           />
@@ -108,7 +110,7 @@ export { splitMoney } from '../../core/format/format';
             <!-- Read only: viewers hold paper.manage (open sign-up), so this is
                  a credential without the paper scope. -->
             <app-empty-state
-              title="No portfolio"
+              [title]="'No portfolio' | t"
               message="As a viewer you can read every page, but you do not hold a portfolio."
             />
           } @else {
@@ -135,7 +137,7 @@ export { splitMoney } from '../../core/format/format';
               }
               <span class="when">{{ dayPhrase() }}</span>
             } @else {
-              <span class="when">No change yet</span>
+              <span class="when">{{ 'No change yet' | t }}</span>
             }
           </p>
           @if (returnsLine(); as line) {
@@ -156,29 +158,31 @@ export { splitMoney } from '../../core/format/format';
             <!-- Holds the curve's place so the page does not jump when the second day lands. -->
             <div class="curve-empty">
               <app-brand-mark mode="line" [size]="24" />
-              <p class="hint">The value curve starts once the portfolio has two days of history.</p>
+              <p class="hint">
+                {{ 'The value curve starts once the portfolio has two days of history.' | t }}
+              </p>
             </div>
           }
         }
       </div>
 
       @if (hasBook()) {
-        <aside class="facts" aria-label="Portfolio facts">
+        <aside class="facts" [attr.aria-label]="'Portfolio facts' | t">
           <dl class="fact-list">
             <div>
-              <dt>Cash</dt>
+              <dt>{{ 'Cash' | t }}</dt>
               <dd>{{ cash() }}</dd>
             </div>
             <div>
-              <dt>Invested</dt>
+              <dt>{{ 'Invested' | t }}</dt>
               <dd>{{ invested() }}</dd>
             </div>
             <div>
-              <dt>Open orders</dt>
+              <dt>{{ 'Open orders' | t }}</dt>
               <dd>{{ openOrders() }}</dd>
             </div>
             <div>
-              <dt>Worst drop</dt>
+              <dt>{{ 'Worst drop' | t }}</dt>
               <dd [class.loss]="worstDropValue() < 0">{{ worstDrop() }}</dd>
             </div>
           </dl>
@@ -186,7 +190,7 @@ export { splitMoney } from '../../core/format/format';
             <div class="meter">
               <!-- The one place Today says it (F41), in the vocabulary's words (F102). -->
               <p class="meter-head">
-                <span>Your paper days</span>
+                <span>{{ 'Your paper days' | t }}</span>
                 <span class="num-text">{{ m.done }} of {{ m.required }}</span>
               </p>
               @if (m.ticks.length) {
@@ -198,7 +202,7 @@ export { splitMoney } from '../../core/format/format';
               }
               <p class="meter-text">
                 {{ m.text }}
-                <a class="text-link" routerLink="/going-live">Going live</a>
+                <a class="text-link" routerLink="/going-live">{{ 'Going live' | t }}</a>
               </p>
             </div>
           }

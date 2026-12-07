@@ -67,6 +67,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/conversations/{conversation_id}/export` | Export Conversation | sign-in |  | object |
 | POST | `/api/assistant/conversations/{conversation_id}/legacy-messages` | Send Message | `data.read` | [MessageCreate](#messagecreate) | SSE of [AssistantEventView](#assistanteventview) |
 | POST | `/api/assistant/conversations/{conversation_id}/messages` | Send Message | `data.read` | [MessageSend](#messagesend) | [SendResult](#sendresult) |
+| POST | `/api/assistant/conversations/{conversation_id}/purge` | Purge Conversation | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/queue` | List Queue | sign-in |  | [QueueSnapshotView](#queuesnapshotview) |
 | POST | `/api/assistant/conversations/{conversation_id}/queue/release` | Release Queue | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/queue/return` | Return Queue | `data.read` |  | list[[QueueItemView](#queueitemview)] |
@@ -1075,7 +1076,6 @@ What the chat page needs to know before the first send.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `capabilities` | [CapabilitiesView](#capabilitiesview) | no |  |
-| `caps` | [CapsView](#capsview) | yes |  |
 | `configured` | boolean | yes | True when a model endpoint is configured. |
 | `contextFloorOk` | boolean | no |  |
 | `contextTokens` | integer \| null | no |  |
@@ -1623,14 +1623,6 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `enabled` | boolean | no |  |
-
-### CapsView
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `resetsAt` | date-time \| null | no |  |
-| `turnsLeftToday` | integer \| null | no |  |
-| `turnsPerMinute` | integer | yes |  |
 
 ### CaptchaConfigView
 
@@ -4106,8 +4098,6 @@ One recorded lab run: what was tested, why, and how it came out.
 | `maxFrames` | integer | yes |  |
 | `maxImageSide` | integer | yes |  |
 | `maxVideoSeconds` | integer | yes |  |
-| `quotaBytes` | integer | yes |  |
-| `usedBytes` | integer | no |  |
 
 ### LinkAccountRequest
 

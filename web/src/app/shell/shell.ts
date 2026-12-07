@@ -43,6 +43,7 @@ import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
 import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /**
  * App frame: an ink chrome bar across the top (the brand, the workspace
@@ -60,6 +61,7 @@ import { WorkspaceTabs } from './workspace-tabs';
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterOutlet,
     RouterLink,
     BrandMark,

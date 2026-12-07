@@ -38,6 +38,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { HomeStore } from './home-store';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FEED_LIMIT = 100;
@@ -223,11 +224,11 @@ function weekdayOf(at: string | number, now: number): string | null {
 @Component({
   selector: 'app-signals-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SideTag, LoadingState, EmptyState, ErrorState, StatusPill],
+  imports: [TranslatePipe, RouterLink, SideTag, LoadingState, EmptyState, ErrorState, StatusPill],
   template: `
     <section class="page-section" aria-labelledby="home-tape">
       <header class="section-head">
-        <h2 id="home-tape">Today's tape</h2>
+        <h2 id="home-tape">{{ "Today's tape" | t }}</h2>
         <span class="head-links">
           @if (unread().length) {
             <button
@@ -236,15 +237,19 @@ function weekdayOf(at: string | number, now: number): string | null {
               [disabled]="marking()"
               (click)="markRead()"
             >
-              Mark all read
+              {{ 'Mark all read' | t }}
             </button>
           }
-          <a routerLink="/notifications" class="text-link">All signals</a>
+          <a routerLink="/notifications" class="text-link">{{ 'All signals' | t }}</a>
         </span>
       </header>
       @if (feed.error(); as err) {
         <div class="section-body">
-          <app-error-state title="Could not load signals" [error]="err" (retry)="feed.reload()" />
+          <app-error-state
+            [title]="'Could not load signals' | t"
+            [error]="err"
+            (retry)="feed.reload()"
+          />
         </div>
       } @else if (!feed.hasValue() || !day.settled()) {
         <!-- Waits for the schedule too, so the next run does not push the list down. -->
@@ -254,14 +259,14 @@ function weekdayOf(at: string | number, now: number): string | null {
       } @else if (rows().length === 0 && !next()) {
         <div class="section-body">
           <app-empty-state
-            title="No signals today"
+            [title]="'No signals today' | t"
             message="Signals from the strategies you follow show here after each daily run."
           >
-            <a routerLink="/strategies" class="btn">Find strategies to follow</a>
+            <a routerLink="/strategies" class="btn">{{ 'Find strategies to follow' | t }}</a>
           </app-empty-state>
         </div>
       } @else {
-        <ol class="tape" aria-label="Today, in time order">
+        <ol class="tape" [attr.aria-label]="'Today, in time order' | t">
           @for (r of tape(); track r.key) {
             <li
               class="row"
@@ -279,7 +284,7 @@ function weekdayOf(at: string | number, now: number): string | null {
               >
               <span class="event">
                 @if (r.unread) {
-                  <span class="visually-hidden">New.</span>
+                  <span class="visually-hidden">{{ 'New.' | t }}</span>
                 }
                 @if (r.link; as href) {
                   <a [routerLink]="href" class="title">{{ r.title }}</a>
@@ -301,7 +306,7 @@ function weekdayOf(at: string | number, now: number): string | null {
               <span class="figs">
                 @if (r.qty) {
                   <span class="num">{{ r.qty }}</span>
-                  <span class="at">at</span>
+                  <span class="at">{{ 'at' | t }}</span>
                   <span class="num">{{ r.price }}</span>
                 }
               </span>

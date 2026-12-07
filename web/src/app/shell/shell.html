@@ -1,4 +1,4 @@
-<a class="skip-link" href="#main">Skip to content</a>
+<a class="skip-link" href="#main">{{ 'Skip to content' | t }}</a>
 
 @if (bare()) {
   <main id="main" class="bare" tabindex="-1">
@@ -12,7 +12,7 @@
     [attr.data-halted]="halts.summary() ? '' : null"
   >
     <div #bar class="chrome-bar">
-      <a routerLink="/" class="chrome-brand" aria-label="Stonks, Today">
+      <a routerLink="/" class="chrome-brand" [attr.aria-label]="'Stonks, Today' | t">
         <!-- The Ticket alone below desktop, the lockup from desktop up. -->
         <app-brand-mark class="brand-mark" [size]="32" />
         <app-brand-lockup class="brand-lockup" [height]="22" />
@@ -39,7 +39,7 @@
           <circle cx="7" cy="7" r="4.5" />
           <path d="m10.5 10.5 3 3" stroke-linecap="round" />
         </svg>
-        <span class="search-label">Search or jump to</span>
+        <span class="search-label">{{ 'Search or jump to' | t }}</span>
         <kbd aria-hidden="true">{{ modKey }} K</kbd>
       </button>
       @if (session.me()) {
