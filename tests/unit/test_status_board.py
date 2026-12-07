@@ -311,6 +311,7 @@ def test_every_component_the_status_page_checks_is_registered():
         "assistant",
         "state_db",
         "backups",
+        "offsite_backups",
     ]
 
 
@@ -739,6 +740,37 @@ def test_backups_before_the_first_one_are_degraded_not_down(monkeypatch):
     old = SimpleNamespace(created_at=(NOW - timedelta(days=5)).isoformat())
     target.list = lambda: [old]
     assert platform.backups(_env(services)).state == "down"
+
+
+@pytest.mark.parametrize(
+    ("hours_ago", "error", "state"),
+    [
+        (None, None, "degraded"),
+        (3, None, "up"),
+        (3, "bucket down", "degraded"),
+        (30, None, "degraded"),
+        (50, None, "down"),
+    ],
+)
+def test_offsite_backups_probe(monkeypatch, hours_ago, error, state):
+    import stonks.ops.offsite.service as offsite
+    from stonks.app.status_board.probes import platform
+    from stonks.ops.config import OffsiteConfig
+
+    newest = None if hours_ago is None else (NOW - timedelta(hours=hours_ago)).isoformat()
+    status = offsite.OffsiteStatus(newest_created_at=newest, last_error=error)
+    monkeypatch.setattr(offsite, "read_status", lambda settings: status)
+    settings = Settings()
+    settings.backup = settings.backup.model_copy(
+        update={"offsite": OffsiteConfig(enabled=True, store="folder", path=Path("b"))}
+    )
+    assert platform.offsite_backups(_env(SimpleNamespace(), settings)).state == state
+
+
+def test_offsite_backups_probe_is_off_until_set_up():
+    from stonks.app.status_board.probes import platform
+
+    assert platform.offsite_backups(_env(SimpleNamespace())).state == "off"
 
 
 @pytest.mark.parametrize(
