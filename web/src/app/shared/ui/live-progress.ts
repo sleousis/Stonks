@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   booleanAttribute,
   Component,
+  output,
   DestroyRef,
   computed,
   effect,
@@ -39,6 +40,7 @@ import {
   plural,
   prunedText,
   queuedText,
+  serverStalledText,
   stalledText,
   stepEtaText,
   stepLine,
@@ -138,6 +140,10 @@ let nextId = 0;
         <div class="overall">
           <div class="figures">
             <span class="num pct">{{ percent() }}</span>
+            <span class="pct-of muted">{{ words.overall }}</span>
+            @if (serverStalled()) {
+              <span class="stall-tag" data-tag="stalled">{{ words.stalled }}</span>
+            }
             @if (etaLine(); as eta) {
               <span class="eta num-text">{{ eta }}</span>
             }
@@ -195,6 +201,15 @@ let nextId = 0;
           </div>
         } @else if (gone(); as g) {
           <p class="note" data-note="gone" role="status">{{ g }}</p>
+        } @else if (serverStalled(); as s) {
+          <div class="note" data-note="server-stalled" role="status">
+            <span>{{ s }}</span>
+            @if (canRerun() && !v.cancelRequested) {
+              <button type="button" class="btn btn-compact" (click)="rerun.emit()">
+                {{ words.runAgain }}
+              </button>
+            }
+          </div>
         } @else if (stalled(); as s) {
           <p class="note" data-note="stalled" role="status">{{ s }}</p>
         }
@@ -353,6 +368,19 @@ let nextId = 0;
     .eta {
       font-size: var(--text-sm);
       color: var(--ink-2);
+    }
+    .pct-of {
+      margin-left: calc(-1 * var(--space-2));
+      font-size: var(--text-sm);
+    }
+    .stall-tag {
+      padding: 0 var(--space-2);
+      border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+      border-radius: var(--r-sheet);
+      background: var(--warn-soft);
+      color: var(--ink);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
     }
     .track {
       position: relative;
@@ -610,6 +638,10 @@ export class LiveProgress {
   readonly open = input(false, { transform: booleanAttribute });
   /** Turns a raw failure into plain words (the lab's `jobErrorText`). */
   readonly plain = input<PlainError>(plainAsIs);
+  /** Offer "Cancel and run again" on a stalled job (the page handles `rerun`). */
+  readonly canRerun = input(false, { transform: booleanAttribute });
+  /** Asked to cancel a stalled job and start it again. */
+  readonly rerun = output<void>();
 
   protected readonly words = PROGRESS_WORDS;
   protected readonly barId = `live-progress-${nextId}`;
@@ -640,6 +672,8 @@ export class LiveProgress {
         skew: h.skewMs?.() ?? 0,
         cancellable: h.cancellable?.() ?? null,
         cancelRequested: h.cancelRequested?.() ?? false,
+        stalledSince: h.stalledSince?.() ?? null,
+        stalledStep: h.stalledStep?.() ?? null,
         contactLost: h.contactLost?.() ?? false,
         lane: (h.event() as { lane?: string | null } | null)?.lane ?? null,
       };
@@ -663,6 +697,8 @@ export class LiveProgress {
       skew: 0,
       cancellable: null as boolean | null,
       cancelRequested: false,
+      stalledSince: null as string | null,
+      stalledStep: null as string | null,
       contactLost: false,
       lane: null,
     };
@@ -690,6 +726,7 @@ export class LiveProgress {
   });
 
   protected readonly etaLine = computed(() => {
+    if (this.serverStalled()) return null; // counted from units that stopped moving
     const eta = this.view().eta;
     return eta != null && eta >= 0 ? overallEtaText(eta) : null;
   });
@@ -742,6 +779,14 @@ export class LiveProgress {
     const v = this.view();
     const quiet = silentFor(v.aliveAt, this.serverNow());
     return quiet === null ? null : goneText(quiet);
+  });
+
+  /** The server's stall mark (P49): it outlives a reload and names the step. */
+  protected readonly serverStalled = computed(() => {
+    const v = this.view();
+    const since = ms(v.stalledSince);
+    if (!v.running || since === null) return null;
+    return serverStalledText((this.serverNow() - since) / 1000, v.stalledStep);
   });
 
   protected readonly stalled = computed(() => {

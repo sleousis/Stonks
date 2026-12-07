@@ -329,6 +329,11 @@ class Services:
                 open_lake=context.lake,
             ),
         )
+        # P49: a lab job whose progress stops for the health check's limit
+        # reads as stalled on every job read (REQ-LAB-RUN-13)
+        runner.store.stall_after_seconds = lambda: (
+            60.0 * context.settings.production.health.stalled_lab_job_minutes
+        )
         catalog = CatalogService(
             sources=list(strategy_sources)
             if strategy_sources is not None
