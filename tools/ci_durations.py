@@ -9,6 +9,10 @@ rewrites the durations file that ``tools/ci_shards.py`` balances by.
     uv run python -m tools.ci_durations refresh                # latest green main runs
     uv run python -m tools.ci_durations refresh --run 123 --run 456
 
+Each Python test also adds ``PER_TEST_SECONDS["python"]``: a shard pays a
+fixed cost per test (xdist hand-off, coverage tracing) that junit does not
+time, so a module of many quick tests costs more wall time than its sum.
+
 Files under ``tests/e2e`` take their time from the ``e2e`` suite only: the
 Python shards collect and skip them. Files with no new number keep their old
 one; files that no longer exist are dropped. Needs ``gh`` signed in.
@@ -29,6 +33,13 @@ from tools.ci_shards import DURATIONS_FILE, OPT_IN_DIRS, find_test_files, load_d
 
 #: The workflows whose shards upload junit reports.
 WORKFLOWS = ("CI", "E2E")
+
+#: Seconds added per test case, by suite, on top of its junit time. Fitted
+#: on 2026-12-06 from six CI shards (4-core runners, ``-n auto``, coverage):
+#: shard wall = 0.241 * summed junit seconds + 0.039 * test cases, so one
+#: case costs about 0.16 junit-seconds that junit does not report. The e2e
+#: journeys are long and few, so they need none.
+PER_TEST_SECONDS: dict[str, float] = {"python": 0.16}
 
 
 def module_file(classname: str, known: set[str]) -> str | None:
@@ -55,19 +66,27 @@ def _opt_in(name: str) -> bool:
     return any(name.startswith(folder + "/") for folder in OPT_IN_DIRS)
 
 
-def file_seconds(reports: list[Path], known: set[str]) -> dict[str, float]:
+def file_seconds(
+    reports: list[Path],
+    known: set[str],
+    overhead: dict[str, float] | None = None,
+) -> dict[str, float]:
     """Seconds per test module summed over ``reports``.
 
+    ``overhead`` adds seconds per test case, by suite (``python``, ``e2e``).
     Opt-in files (``tests/e2e``) count only from the ``e2e`` suite's reports.
     """
+    per_case = overhead or {}
     totals: dict[str, float] = defaultdict(float)
     for report in reports:
-        from_e2e = _suite(report) == "e2e"
+        suite = _suite(report)
+        from_e2e = suite == "e2e"
+        extra = per_case.get(suite, 0.0)
         for case in ET.parse(report).getroot().iter("testcase"):
             name = module_file(case.get("classname", ""), known)
             if name is None or _opt_in(name) != from_e2e:
                 continue
-            totals[name] += float(case.get("time") or 0.0)
+            totals[name] += float(case.get("time") or 0.0) + extra
     return dict(totals)
 
 
@@ -130,7 +149,7 @@ def refresh(root: Path, run_ids: list[str]) -> int:
         if not reports:
             print(f"no junit reports in runs {', '.join(run_ids) or '(none)'}", file=sys.stderr)
             return 1
-        new = file_seconds(reports, known)
+        new = file_seconds(reports, known, overhead=PER_TEST_SECONDS)
     merged = merge(load_durations(root), new, known)
     write(root / DURATIONS_FILE, merged)
     print(
