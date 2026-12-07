@@ -62,6 +62,9 @@ class ChartSignalView(StrategyNamed):
     strength: float | None
     #: The strategy's plain reason, when it gave one.
     reason: str | None
+    #: The ticker's weight in the strategy's model book after that day's
+    #: run (a fraction); null when the strategy keeps no model book.
+    target_weight: float | None = None
 
 
 class ChartView(BaseModel):
@@ -155,12 +158,15 @@ class ChartService:
                         )
                         for r in rows
                     ]
-                clause = " AND strategy_id = ?" if strategy_id else ""
+                clause = " AND e.strategy_id = ?" if strategy_id else ""
                 extra = [strategy_id] if strategy_id else []
                 rows = state.sql(
-                    "SELECT as_of, strategy_id, kind, strength, reason_json FROM signal_events"
-                    f" WHERE ticker = ? AND as_of BETWEEN ? AND ?{clause}"
-                    " ORDER BY as_of, id LIMIT ?",
+                    "SELECT e.as_of, e.strategy_id, e.kind, e.strength, e.reason_json,"
+                    " s.model_weight FROM signal_events e LEFT JOIN signals s"
+                    " ON s.as_of = e.as_of AND s.strategy_id = e.strategy_id"
+                    " AND s.ticker = e.ticker"
+                    f" WHERE e.ticker = ? AND e.as_of BETWEEN ? AND ?{clause}"
+                    " ORDER BY e.as_of, e.id LIMIT ?",
                     [ticker, lo, hi, *extra, MAX_MARKERS],
                 )
                 signals = [
@@ -170,6 +176,7 @@ class ChartService:
                         kind=r["kind"],
                         strength=finite(r["strength"]),
                         reason=_reason_text(r["reason_json"]),
+                        target_weight=finite(r["model_weight"]),
                     )
                     for r in rows
                 ]

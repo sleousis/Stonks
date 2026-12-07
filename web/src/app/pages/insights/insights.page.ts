@@ -300,17 +300,36 @@ export class InsightsPage {
   protected readonly snapshotDay = (s: SnapshotView) => formatDate(s.as_of ?? s.taken_at);
 
   protected readonly historyColumns: TableColumn<SnapshotView>[] = [
-    { key: 'as_of', label: 'Trading day', mobile: 'title', value: (s) => s.as_of ?? s.taken_at },
-    { key: 'taken_at', label: 'Saved at', format: 'datetime', mobile: 'hide' },
-    { key: 'total_value', label: 'Value', format: 'money', currency: () => this.currency() },
+    {
+      key: 'as_of',
+      label: 'Trading day',
+      mobile: 'title',
+      priority: 1,
+      hoist: 'never',
+      value: (s) => s.as_of ?? s.taken_at,
+    },
+    {
+      key: 'total_value',
+      label: 'Value',
+      format: 'money',
+      mobile: 'figure',
+      priority: 1,
+      currency: () => this.currency(),
+    },
     { key: 'cash', label: 'Cash', format: 'money', currency: () => this.currency() },
     {
       key: 'positions',
       label: 'Positions',
-      format: 'number',
+      format: 'integer',
       value: (s) => Object.keys(s.positions).length,
     },
+    // When the snapshot was written: an audit time, in the row detail.
+    { key: 'taken_at', label: 'Saved at', format: 'datetime', priority: 3, group: 'Audit' },
   ];
+  /** What the allocation rows are, for screen readers. */
+  protected readonly allocationCaption = computed(
+    () => `Allocation by ${this.dimension() === 'ticker' ? 'holding' : 'group'}: value and weight`,
+  );
   protected readonly snapshotKey = (s: SnapshotView) => String(s.id);
   protected readonly sliceKey = (s: AllocationSlice) => s.key;
   protected readonly sliceLabel = (s: AllocationSlice) =>

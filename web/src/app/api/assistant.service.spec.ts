@@ -19,15 +19,12 @@ export const STATUS_JSON = {
     researchWrites: [{ tool: 'create_price_alert', label: 'Create a price alert' }],
   },
   halts: [{ scope: 'Main', reason: 'Kill switch', since: null }],
-  caps: { turnsPerMinute: 6, turnsLeftToday: 0, resetsAt: '2026-12-07T00:00:00Z' },
   limits: {
     maxFileBytes: 1,
     maxFiles: 5,
     maxImageSide: 4096,
     maxVideoSeconds: 60,
     maxFrames: 8,
-    quotaBytes: 9,
-    usedBytes: 2,
   },
   remoteModel: { host: 'gpu.example', accepted: false },
   role: 'trader',
@@ -60,7 +57,7 @@ describe('AssistantService', () => {
     const s = await done;
     expect(s.envelope).toMatchObject({ mode: 'frozen', reason: 'Many changes in a short time' });
     expect(s.envelope.researchWrites).toEqual(['Create a price alert']);
-    expect(s.capped).toBe('daily_cap');
+    expect(s.limits.maxFileBytes).toBe(1);
     expect(s.remoteModel).toBe('gpu.example');
     expect(s.capabilities.vision).toBe(false);
     expect(s.visionModelsInstalled).toEqual(['llava:7b']);

@@ -832,9 +832,6 @@ vision = "auto"                   # auto | true | false (same for tools, thinkin
 tools = "auto"
 thinking = "auto"
 min_ollama_version = "0.12.6"
-turns_per_minute = 6
-max_tokens_per_day = 1500000      # provisional: replace from the first week of data
-max_attachment_bytes_per_day = 209715200
 queue_cap = 10
 max_streams_per_user = 8
 deleted_retention_days = 7        # Recently deleted
@@ -843,13 +840,15 @@ retention_days = 180              # 0 keeps chats forever; people may shorten it
 
 [assistant.attachments]
 dir = "data/assistant/attachments"
-max_file_bytes = 20971520         # 20 MB
+max_file_bytes = 52428800         # 50 MB, the only chat cap (no per-person totals)
 max_files = 5
 max_image_side = 4096
 max_video_seconds = 60
 max_frames = 8
-quota_bytes = 524288000           # 500 MB per person
 min_free_disk_mb = 2048
+max_pdf_pages = 50                # PDF pages read as text
+ocr = "auto"                      # auto: OCR scanned PDF pages when Tesseract is installed; off
+ocr_timeout_seconds = 30.0
 
 [assistant.profiles."qwen3.5"]
 thinking = { temperature = 0.6, top_p = 0.95, top_k = 20 }
@@ -889,7 +888,9 @@ max_writes_per_minute = 5         # a burst freezes the assistant
 max_writes_per_hour = 40
 freeze_minutes = 60.0
 cap_currency = "EUR"              # the caps above are in this currency
-live_suggestions = true           # false: chat suggests orders for PAPER books only
+# Off until the chat's first soak period ends: drafts for PAPER portfolios
+# only. An admin ends the soak period in Settings with a reason (audited).
+live_suggestions = false
 
 [assistant.research]
 # The AI research loop (roadmap 22.9): the assistant proposes hypotheses and
@@ -909,14 +910,21 @@ min_premortem_chars = 20
 
 [breadth]
 # The market breadth card on Today (roadmap 23.14). Display only. Without a
-# universe_id it measures every equity with daily bars in the lake.
-# universe_id = "sp500"
+# universe_id it measures the stored members_index on the day, else the
+# common stocks on stock_exchanges with a bar in the last recent_days.
+# universe_id = "my_universe"
+members_index = "sp500"
+# stock_exchanges = ["US", "NYSE", "NASDAQ", "NYSE ARCA", "NYSE MKT", "NYSE AMERICAN", "AMEX", "BATS"]
+recent_days = 10
 index = "SPY.US"                  # distribution days are counted on it
 min_history = 60                  # sessions before a stock counts for highs and lows
 high_low_window = 252             # about one year
 distribution_window = 25          # sessions
 distribution_drop = 0.002         # an index fall of 0.2 % or more on higher volume
 lookback_days = 400
+wait_seconds = 1.0                # the route answers within this, with the last value (P49)
+fresh_seconds = 900               # served without a new measurement; an ingest makes it stale
+first_run_seconds = 20            # what the card says a first run takes before one is timed
 
 # Estimated tax rates for the pre-trade tax preview and the tax owed this
 # year (roadmap 23.5). A guide, not tax advice: set the rates that apply to

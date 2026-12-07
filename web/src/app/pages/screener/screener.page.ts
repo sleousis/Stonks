@@ -160,7 +160,7 @@ export class ScreenerPage {
     const r = this.result();
     const cols: TableColumn<ScreenRow>[] = [
       { key: 'ticker', label: 'Ticker', mobile: 'title' },
-      { key: 'name', label: 'Name' },
+      { key: 'name', label: 'Name', wrap: true },
       { key: 'sector', label: 'Sector', mobile: 'hide' },
       {
         key: 'exchange',

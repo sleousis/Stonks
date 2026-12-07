@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { BarSeries, CoverageRow, IngestRunView, InstrumentView, Page } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers } from '../../../testing/ticker-field';
 import { DataPage } from './data.page';
@@ -157,12 +158,12 @@ describe('DataPage', () => {
       (td) => (td as HTMLElement).dataset['label'] === 'Prices',
     )!;
     expect(prices.classList).not.toContain('hide-phone');
-    // Charts is the price viewer: each row opens there (F64).
-    const open = [...coverage.querySelectorAll('a')].find(
-      (a) => a.textContent?.replace(/\s+/g, ' ').trim() === 'Open AAPL.US in Charts',
+    // Charts is the price viewer: the ticker opens there (F64).
+    const open = [...coverage.querySelectorAll('a')].find((a) =>
+      a.textContent?.replace(/\s+/g, ' ').includes('AAPL.US, Daily, open in Charts'),
     );
     expect(open?.getAttribute('href')).toBe('/charts/AAPL.US');
-    expect(open?.getAttribute('aria-label')).toBeNull();
+    expect(auditTable(coverage)).toEqual([]);
   });
 
   it('shows data updates with status and error text in trader words', () => {
@@ -171,7 +172,12 @@ describe('DataPage', () => {
     expect(runs.textContent).toContain('Daily prices');
     expect(runs.textContent).toContain('EODHD');
     expect(runs.textContent).not.toMatch(/\b(partial|eodhd)\b/);
+    // The provider's error text sits in the row's detail, not in a cell.
+    expect(runs.querySelector('tbody')?.textContent).not.toContain('MSFT.US: HTTP 404');
+    runs.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+    fixture.detectChanges();
     expect(runs.textContent).toContain('MSFT.US: HTTP 404');
+    expect(auditTable(runs)).toEqual([]);
   });
 
   it('ingest is absent from the Data page', () => {
