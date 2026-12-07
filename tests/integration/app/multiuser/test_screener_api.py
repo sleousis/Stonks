@@ -3,6 +3,7 @@ that stay with their owner, and a screen stored as a universe."""
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -278,26 +279,26 @@ def test_screens_default_to_the_first_portfolio_currency(client, people, market)
     assert vic["base_currency"] is None
 
 
-def test_the_first_portfolio_wins_a_same_second_tie(client, settings, people, market):
-    """Two portfolios made in the same second: the one made first still sets
-    the screen currency, whatever their random ids (REQ-UNIV-SCR-9)."""
-    import sqlite3
-    from contextlib import closing
-
-    alice = people["alice"]
-    client.post(
-        "/api/portfolios", json={"name": "Euro", "base_currency": "EUR"}, headers=alice["headers"]
-    )
-    client.post(
-        "/api/portfolios", json={"name": "Dollar", "base_currency": "USD"}, headers=alice["headers"]
-    )
-    with closing(sqlite3.connect(settings.state.path)) as con, con:
-        con.execute(
-            "UPDATE portfolios SET created_at = '2026-01-01T00:00:00+00:00',"
-            " id = CASE base_currency WHEN 'EUR' THEN 'pf_zzzzzzzzzzzz' ELSE 'pf_000000000000' END"
-            " WHERE owner_id = ?",
-            [alice["id"]],
+def test_the_first_portfolio_wins_a_same_second_tie(client, people, market, settings):
+    """created_at has one-second resolution, so two portfolios made in the
+    same second tie; the one made first still sets the currency, whatever
+    their random ids sort to (REQ-UNIV-SCR-9)."""
+    alice = people["alice"]["headers"]
+    for name, currency in (("Euro", "EUR"), ("Dollar", "USD")):
+        res = client.post(
+            "/api/portfolios", json={"name": name, "base_currency": currency}, headers=alice
         )
+        assert res.status_code == 201, res.text
+    con = sqlite3.connect(settings.state.path)
+    try:
+        # the same second for both, and ids that sort the later one first
+        con.execute("UPDATE portfolios SET created_at = '2026-01-02T03:04:05+00:00'")
+        con.execute("UPDATE portfolios SET id = 'pf_zz' WHERE name = 'Euro'")
+        con.execute("UPDATE portfolios SET id = 'pf_aa' WHERE name = 'Dollar'")
+        con.commit()
+    finally:
+        con.close()
     body = {"spec": {"sectors": ["Tech"], "columns": ["price"]}, "as_of": AS_OF}
-    mine = client.post("/api/screener/run", json=body, headers=alice["headers"]).json()
-    assert mine["base_currency"] == "EUR"
+    assert client.post("/api/screener/run", json=body, headers=alice).json()["base_currency"] == (
+        "EUR"
+    )
