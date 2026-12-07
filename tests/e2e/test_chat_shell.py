@@ -144,6 +144,29 @@ def test_delete_undo_and_recently_deleted(browse, stack, viewport):
     expect(page).to_have_url(re.compile(r"/assistant/[^/?]+"))
 
 
+def test_delete_forever_now_in_recently_deleted(browse, stack, viewport):
+    """CHAT-LIST-14: Delete forever now asks once, then the chat is gone."""
+    person = chat_person(stack, viewport, "shell-purge")
+    visit = browse(person)
+    seed_chat(visit, "Purge me")
+    page = open_assistant(visit)
+    show_list(visit)
+
+    row_more(page, "Purge me")
+    page.get_by_role("button", name="Delete", exact=True).click()
+    expect(page.get_by_role("button", name=re.compile("^Purge me"))).to_have_count(0)
+    # the toast comes once the server has the delete; the list is read after it
+    expect(page.get_by_text("Chat deleted.")).to_be_visible()
+    page.get_by_role("button", name="Recently deleted").click()
+    deleted = page.locator("#deleted-list")
+    expect(deleted.get_by_text("Purge me")).to_be_visible()
+    deleted.get_by_role("button", name="Delete forever now").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_text("cannot be restored")).to_be_visible()
+    dialog.get_by_role("button", name="Delete forever now").click()
+    expect(deleted.get_by_text("Purge me")).to_have_count(0)
+
+
 def test_message_search_opens_the_chat(browse, stack, viewport):
     """CHAT-LIST-13 and CHAT-LIST-6: no title match offers Search message text."""
     person = chat_person(stack, viewport, "shell-search")

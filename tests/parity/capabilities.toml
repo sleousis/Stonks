@@ -1978,6 +1978,7 @@ routes = [
   "PATCH /api/assistant/conversations/{conversation_id}",
   "DELETE /api/assistant/conversations/{conversation_id}",
   "POST /api/assistant/conversations/{conversation_id}/restore",
+  "POST /api/assistant/conversations/{conversation_id}/purge",
   "PUT /api/assistant/conversations/{conversation_id}/seen",
   "GET /api/assistant/search",
   "POST /api/assistant/conversations/{conversation_id}/messages",

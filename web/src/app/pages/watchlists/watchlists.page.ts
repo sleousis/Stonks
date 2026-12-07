@@ -19,7 +19,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
-import { NumPipe, PctPipe } from '../../shared/format.pipes';
+import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -34,12 +34,15 @@ export interface TickerQuote {
   last: number | null;
   change: number | null;
   closes: number[];
+  /** The prices' currency; null when the lake does not say (shown as US dollars). */
+  currency: string | null;
 }
 
 /** The quote of one ticker from its recent daily bars (oldest first). */
 export function quoteFrom(
   ticker: string,
   bars: readonly { close: number | null; adj_close?: number | null }[],
+  currency: string | null = null,
 ): TickerQuote {
   const closes = bars
     .map((b) => b.adj_close ?? b.close)
@@ -47,7 +50,7 @@ export function quoteFrom(
   const last = closes.at(-1) ?? null;
   const prev = closes.length > 1 ? closes[closes.length - 2] : null;
   const change = last != null && prev ? last / prev - 1 : null;
-  return { ticker, last, change, closes };
+  return { ticker, last, change, closes, currency };
 }
 
 /** The message that holds a save while typed codes match no instrument. */
@@ -88,9 +91,9 @@ export const LIST_MAX = 5000;
     EmptyState,
     ErrorState,
     Sparkline,
-    NumPipe,
-    PctPipe,
     TickerInput,
+    DataTable,
+    TableCell,
   ],
   templateUrl: './watchlists.page.html',
   styleUrl: './watchlists.page.scss',
@@ -138,7 +141,7 @@ export class WatchlistsPage {
       // Six reads at a time: a list may hold hundreds of tickers.
       const settled = await mapSettledLimit(tickers, QUOTE_CONCURRENCY, async (t) => {
         const series = await this.market.bars({ ticker: t, interval: '1d', limit: 60 });
-        return quoteFrom(t, series.bars);
+        return quoteFrom(t, series.bars, series.currency ?? null);
       });
       const rows = settled.map((r, i) =>
         r.status === 'fulfilled' ? r.value : quoteFrom(tickers[i], []),
@@ -150,6 +153,57 @@ export class WatchlistsPage {
   /** Loads quotes for every ticker in the picked list. */
   protected showAllQuotes(): void {
     this.quoteLimit.set(this.selected()?.tickers.length ?? QUOTE_MAX);
+  }
+
+  /** One row per ticker of the list, quoted or not yet. */
+  protected readonly quoteRows = computed<TickerQuote[]>(() =>
+    (this.selected()?.tickers ?? []).map(
+      (t) => this.quote(t) ?? { ticker: t, last: null, change: null, closes: [], currency: null },
+    ),
+  );
+  protected readonly quoteKey = (q: TickerQuote) => q.ticker;
+  protected readonly quoteColumns: TableColumn<TickerQuote>[] = [
+    { key: 'ticker', label: 'Ticker', format: 'ticker', mobile: 'title', help: false },
+    {
+      key: 'last',
+      label: 'Last',
+      format: 'money',
+      currency: (q) => q.currency,
+      mobile: 'figure',
+      // A live market figure: one row moving must not move the column.
+      hoist: 'never',
+      help: false,
+      missing: (q) => this.missingPrice(q),
+    },
+    {
+      key: 'change',
+      label: 'Day',
+      format: 'signedPercent',
+      digits: 2,
+      tone: true,
+      mobile: 'figure',
+      hoist: 'never',
+      help: false,
+    },
+    {
+      key: 'spark',
+      label: 'Last 60 days',
+      // Sorts by the change over the line it draws.
+      value: (q) =>
+        q.closes.length > 1 && q.closes[0] ? q.closes[q.closes.length - 1] / q.closes[0] - 1 : null,
+      mobile: 'hide',
+      hoist: 'never',
+      help: false,
+    },
+  ];
+
+  /**
+   * Why a row has no price: past the quote limit ("Not loaded", press Show
+   * all) or read with no data ("No price"). Null while the quotes load.
+   */
+  protected missingPrice(q: TickerQuote): string | null {
+    if (!this.quotes.hasValue()) return null;
+    return this.quotes.value().has(q.ticker) ? 'No price' : 'Not loaded';
   }
 
   protected quote(ticker: string): TickerQuote | null {

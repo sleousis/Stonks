@@ -1,3 +1,4 @@
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
@@ -245,7 +246,14 @@ describe('SchedulePage', () => {
         'The scheduler is running',
       );
       // Run now is grouped above the table (F94), never a button per row.
-      expect(jobs.querySelectorAll('tbody button').length).toBe(0);
+      expect(jobs.querySelectorAll('tbody button:not(.row-toggle)').length).toBe(0);
+      // When in a few words; the full sentence is in the row's detail.
+      expect(jobs.textContent).toContain('45 min after US close');
+      const tradingToggle = [...jobs.querySelectorAll<HTMLButtonElement>('.row-toggle')].find((b) =>
+        b.getAttribute('aria-label')?.includes('Trading run'),
+      )!;
+      tradingToggle.click();
+      fixture.detectChanges();
       expect(jobs.textContent).toContain('45 minutes after the New York market closes');
       expect(jobs.textContent).not.toContain('XNYS close +45m');
       expect(jobs.textContent).toContain('Never');
@@ -257,7 +265,15 @@ describe('SchedulePage', () => {
       expect(jobs.querySelector('.until')!.textContent).toMatch(/in |due now/);
       expect(jobs.textContent).not.toContain('in_process');
       const runs = el.querySelector('[aria-labelledby="runs-title"]')!;
+      // The error text sits in the run's detail.
+      expect(runs.querySelector('tbody')!.textContent).not.toContain('broker down');
+      for (const toggle of runs.querySelectorAll<HTMLButtonElement>('.row-toggle')) {
+        toggle.click();
+        fixture.detectChanges();
+        if (runs.textContent?.includes('broker down')) break;
+      }
       expect(runs.textContent).toContain('broker down');
+      expect(auditTable(jobs)).toEqual([]);
       const backups = el.querySelector('[aria-labelledby="backups-title"]')!;
       expect(backups.textContent).toContain('5 MB');
       expect(backups.querySelector('button[aria-label^="Verify the backup from"]')).not.toBeNull();
