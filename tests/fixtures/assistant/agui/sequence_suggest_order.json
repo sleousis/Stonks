@@ -1,0 +1,326 @@
+{
+  "name": "sequence_suggest_order",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "run_started",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "userMessageId": 11,
+        "kind": "message"
+      }
+    },
+    {
+      "kind": "tool_call",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "toolCallId": "call_3",
+        "toolCallName": "draft_order",
+        "parentMessageId": 12,
+        "arguments": {
+          "ticker": "AAPL.US",
+          "side": "buy",
+          "quantity": 10,
+          "limit": 190.5
+        }
+      }
+    },
+    {
+      "kind": "tool_result",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 13,
+        "toolCallId": "call_3",
+        "content": "{\"ok\":true,\"result\":{\"id\":\"odr_5f2a\"}}"
+      }
+    },
+    {
+      "kind": "suggested_order",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "draftId": "odr_5f2a",
+        "toolCallId": "call_3",
+        "stamp": "PAPER",
+        "side": "buy",
+        "quantity": 10,
+        "ticker": "AAPL.US",
+        "instrumentName": "Apple Inc",
+        "orderType": "limit",
+        "limit": 190.5,
+        "lastClose": 191.2,
+        "distancePct": -0.37,
+        "quoteAsOf": 1764996400000,
+        "notional": 1905.0,
+        "instrumentCurrency": "USD",
+        "baseCurrency": "EUR",
+        "convertedNotional": 1752.6,
+        "fxRateDate": "2026-12-04",
+        "capCurrency": "EUR",
+        "maxOrderNotional": 5000.0,
+        "remainingDayNotional": 18247.4,
+        "portfolioId": "pf_default",
+        "portfolioName": "Paper book",
+        "expiresAt": 1765086400000,
+        "firstExecution": {
+          "exchangeTime": "2026-12-07T09:30:00-05:00",
+          "localTime": "2026-12-07T15:30:00+01:00",
+          "extendedHours": false
+        },
+        "risk": {
+          "passed": true,
+          "checks": [
+            {
+              "name": "max_order_notional",
+              "ok": true
+            }
+          ]
+        },
+        "haltStatus": "none",
+        "sessionWarning": null,
+        "waitingForTradingRun": false,
+        "submitWindowOpensAt": null,
+        "status": "pending",
+        "sources": [
+          "call_1",
+          "call_2"
+        ]
+      }
+    },
+    {
+      "kind": "tool_meta",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "toolCallId": "call_3",
+        "tool": "draft_order",
+        "label": "Suggest order",
+        "badge": "changes",
+        "status": "done"
+      }
+    },
+    {
+      "kind": "text_start",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 14
+      }
+    },
+    {
+      "kind": "text_delta",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 14,
+        "delta": "I drafted the order for your review."
+      }
+    },
+    {
+      "kind": "text_end",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 14
+      }
+    },
+    {
+      "kind": "notice",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "kind": "disclaimer",
+        "messageId": 14,
+        "data": {}
+      }
+    },
+    {
+      "kind": "outcome",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "runId": "trn_00112233aabbccdd",
+        "changes": [],
+        "suggestedOrders": 1,
+        "ordersPlaced": 0
+      }
+    },
+    {
+      "kind": "done",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "ending": "answered",
+        "assistantMessageId": 14
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_STARTED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "input": {
+        "userMessageId": 11,
+        "kind": "message"
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    },
+    {
+      "type": "TOOL_CALL_START",
+      "toolCallId": "call_3",
+      "toolCallName": "draft_order",
+      "parentMessageId": 12,
+      "runId": "trn_00112233aabbccdd",
+      "seq": 2,
+      "timestamp": 1765000000020
+    },
+    {
+      "type": "TOOL_CALL_ARGS",
+      "toolCallId": "call_3",
+      "delta": "{\"limit\": 190.5, \"quantity\": 10, \"side\": \"buy\", \"ticker\": \"AAPL.US\"}",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 3,
+      "timestamp": 1765000000030
+    },
+    {
+      "type": "TOOL_CALL_END",
+      "toolCallId": "call_3",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 4,
+      "timestamp": 1765000000040
+    },
+    {
+      "type": "TOOL_CALL_RESULT",
+      "messageId": 13,
+      "toolCallId": "call_3",
+      "content": "{\"ok\":true,\"result\":{\"id\":\"odr_5f2a\"}}",
+      "role": "tool",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 5,
+      "timestamp": 1765000000050
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.suggested_order",
+      "value": {
+        "draftId": "odr_5f2a",
+        "toolCallId": "call_3",
+        "stamp": "PAPER",
+        "side": "buy",
+        "quantity": 10,
+        "ticker": "AAPL.US",
+        "instrumentName": "Apple Inc",
+        "orderType": "limit",
+        "limit": 190.5,
+        "lastClose": 191.2,
+        "distancePct": -0.37,
+        "quoteAsOf": 1764996400000,
+        "notional": 1905.0,
+        "instrumentCurrency": "USD",
+        "baseCurrency": "EUR",
+        "convertedNotional": 1752.6,
+        "fxRateDate": "2026-12-04",
+        "capCurrency": "EUR",
+        "maxOrderNotional": 5000.0,
+        "remainingDayNotional": 18247.4,
+        "portfolioId": "pf_default",
+        "portfolioName": "Paper book",
+        "expiresAt": 1765086400000,
+        "firstExecution": {
+          "exchangeTime": "2026-12-07T09:30:00-05:00",
+          "localTime": "2026-12-07T15:30:00+01:00",
+          "extendedHours": false
+        },
+        "risk": {
+          "passed": true,
+          "checks": [
+            {
+              "name": "max_order_notional",
+              "ok": true
+            }
+          ]
+        },
+        "haltStatus": "none",
+        "sessionWarning": null,
+        "waitingForTradingRun": false,
+        "submitWindowOpensAt": null,
+        "status": "pending",
+        "sources": [
+          "call_1",
+          "call_2"
+        ]
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 6,
+      "timestamp": 1765000000060
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.tool_meta",
+      "value": {
+        "toolCallId": "call_3",
+        "tool": "draft_order",
+        "label": "Suggest order",
+        "badge": "changes",
+        "status": "done"
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 7,
+      "timestamp": 1765000000070
+    },
+    {
+      "type": "TEXT_MESSAGE_START",
+      "messageId": 14,
+      "role": "assistant",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 8,
+      "timestamp": 1765000000080
+    },
+    {
+      "type": "TEXT_MESSAGE_CONTENT",
+      "messageId": 14,
+      "delta": "I drafted the order for your review.",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 9,
+      "timestamp": 1765000000090
+    },
+    {
+      "type": "TEXT_MESSAGE_END",
+      "messageId": 14,
+      "runId": "trn_00112233aabbccdd",
+      "seq": 10,
+      "timestamp": 1765000000100
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.notice",
+      "value": {
+        "kind": "disclaimer",
+        "messageId": 14,
+        "data": {}
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 11,
+      "timestamp": 1765000000110
+    },
+    {
+      "type": "CUSTOM",
+      "name": "stonks.outcome",
+      "value": {
+        "runId": "trn_00112233aabbccdd",
+        "changes": [],
+        "suggestedOrders": 1,
+        "ordersPlaced": 0
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 12,
+      "timestamp": 1765000000120
+    },
+    {
+      "type": "RUN_FINISHED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "outcome": "success",
+      "result": {
+        "ending": "answered",
+        "assistantMessageId": 14
+      },
+      "seq": 13,
+      "timestamp": 1765000000130
+    }
+  ]
+}
