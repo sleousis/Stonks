@@ -34,6 +34,18 @@ def test_health_is_open_even_remotely(remote):
     assert resp.json()["status"] == "ok"
 
 
+def test_health_hides_the_version_from_callers_not_signed_in(remote, client):
+    """REQ-OPS-HLT-6 (Owner OPS9): the version is for signed-in callers."""
+    assert remote.get("/api/health").json()["version"] is None
+    # A loopback read without a credential is not signed in either.
+    assert client.get("/api/health").json()["version"] is None
+    # A bad credential still gets the probe, without the version.
+    bad = remote.get("/api/health", headers={"Authorization": "Bearer nope"})
+    assert bad.status_code == 200 and bad.json()["version"] is None
+    signed_in = remote.get("/api/health", headers=AUTH).json()
+    assert isinstance(signed_in["version"], str) and signed_in["version"]
+
+
 def test_reads_open_on_loopback(client):
     assert client.get("/api/strategies").status_code == 200
 
