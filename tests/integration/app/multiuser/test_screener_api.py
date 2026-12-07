@@ -255,3 +255,24 @@ def test_a_repeat_run_comes_from_the_cache(client, people, market):
         "/api/screener/run", json={**body, "as_of": "2024-12-30"}, headers=vic
     ).json()
     assert other_day["cached"] is False
+
+
+def test_screens_default_to_the_first_portfolio_currency(client, people, market):
+    """Owner UNIV3: money metrics compare in the person's first portfolio
+    currency unless the screen names another (REQ-UNIV-SCR-9)."""
+    alice = people["alice"]["headers"]
+    first = client.post(
+        "/api/portfolios", json={"name": "Euro", "base_currency": "EUR"}, headers=alice
+    )
+    assert first.status_code == 201, first.text
+    client.post("/api/portfolios", json={"name": "Dollar", "base_currency": "USD"}, headers=alice)
+    body = {"spec": {"sectors": ["Tech"], "columns": ["price"]}, "as_of": AS_OF}
+    mine = client.post("/api/screener/run", json=body, headers=alice).json()
+    assert mine["base_currency"] == "EUR"
+    named = {"spec": {**body["spec"], "base_currency": "USD"}, "as_of": AS_OF}
+    assert client.post("/api/screener/run", json=named, headers=alice).json()["base_currency"] == (
+        "USD"
+    )
+    # no portfolio: each row keeps its own currency
+    vic = client.post("/api/screener/run", json=body, headers=people["vic"]["headers"]).json()
+    assert vic["base_currency"] is None

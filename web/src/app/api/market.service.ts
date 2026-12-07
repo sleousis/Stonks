@@ -9,6 +9,7 @@ import {
   getMarketBreadth,
   listCoverage,
   listIndices,
+  getInstrumentOverview,
   listInstruments,
 } from './generated/sdk.gen';
 import type {
@@ -85,5 +86,10 @@ export class MarketService {
   /** Which paid data kinds (fundamentals, calendars, news, options) are stored at all. */
   dataCoverage() {
     return unwrap(getDataCoverage());
+  }
+
+  /** The instrument page's facts next to the chart (REQ-UNIV-MKT-9). */
+  instrumentOverview(ticker: string) {
+    return unwrap(getInstrumentOverview({ path: { ticker } }));
   }
 }

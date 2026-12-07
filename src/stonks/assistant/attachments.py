@@ -33,6 +33,20 @@ TEXT_TYPES = {
 }
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".py", ".yaml", ".yml", ".log", ".tsv"}
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+#: The only formats Pillow may open (no EPS, PSD, BMP, ...: fewer decoders).
+PIL_FORMATS = ("PNG", "JPEG", "WEBP", "GIF")
+#: Types a browser would render as a page or a script: refused (spec 6.5).
+ACTIVE_TYPES = {
+    "text/html",
+    "application/xhtml+xml",
+    "image/svg+xml",
+    "text/xml",
+    "application/xml",
+    "text/javascript",
+    "application/javascript",
+}
+ACTIVE_SUFFIXES = {".html", ".htm", ".xhtml", ".svg", ".svgz", ".xml", ".js", ".mjs"}
+ACTIVE_PREFIXES = (b"<!doctype html", b"<html", b"<svg", b"<?xml", b"<script")
 #: Characters of one text attachment sent to the model.
 MAX_TEXT_CHARS = 60_000
 THUMB_SIDE = 256
@@ -130,12 +144,16 @@ class AttachmentStore:
             )
         return _row(rows[0]) if rows else None
 
-    def many(self, ids: list[str]) -> list[Attachment]:
+    def many(self, owner_id: str, ids: list[str]) -> list[Attachment]:
+        """The owner's attachments among ``ids``, in that order (others' are skipped)."""
         if not ids:
             return []
         marks = ", ".join("?" * len(ids))
         with self._open() as state:
-            rows = state.sql(f"SELECT * FROM assistant_attachments WHERE id IN ({marks})", ids)
+            rows = state.sql(
+                f"SELECT * FROM assistant_attachments WHERE owner_id = ? AND id IN ({marks})",
+                [owner_id, *ids],
+            )
         by_id = {r["id"]: _row(r) for r in rows}
         return [by_id[i] for i in ids if i in by_id]
 
@@ -170,14 +188,19 @@ class AttachmentStore:
             return self._image(owner_id, conversation_id, name, data)
         if mime in IMAGE_TYPES:
             raise AttachmentError("That image could not be read.")
+        head = data[:512].removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+        if mime in ACTIVE_TYPES or suffix in ACTIVE_SUFFIXES or head.startswith(ACTIVE_PREFIXES):
+            raise AttachmentError(
+                "Web pages, SVG and XML files cannot be attached.", code="unsupported", status=415
+            )
         if mime in TEXT_TYPES or mime.startswith("text/") or suffix in TEXT_SUFFIXES:
             try:
                 data.decode("utf-8")
             except UnicodeDecodeError:
                 raise AttachmentError("Text files must be UTF-8.") from None
-            return self._store(
-                owner_id, conversation_id, "text", name, mime or "text/plain", data, ".txt"
-            )
+            # only a known text type is kept; anything else is served as plain text
+            stored = mime if mime in TEXT_TYPES else "text/plain"
+            return self._store(owner_id, conversation_id, "text", name, stored, data, ".txt")
         raise AttachmentError(
             "Attach text files or images (PNG, JPEG, WebP, GIF).", code="unsupported", status=415
         )
@@ -232,13 +255,16 @@ class AttachmentStore:
 
         Image.MAX_IMAGE_PIXELS = self.settings.max_pixels
         try:
-            with Image.open(io.BytesIO(data)) as img:
-                img.load()
+            with Image.open(io.BytesIO(data), formats=PIL_FORMATS) as img:
+                # the header gives the size: refuse before decoding a single pixel
                 width, height = img.size
                 if max(width, height) > self.settings.max_image_side:
                     raise AttachmentError(
                         f"Images may be at most {self.settings.max_image_side} px on a side."
                     )
+                if width * height > self.settings.max_pixels:
+                    raise AttachmentError("That image has too many pixels.")
+                img.load()
                 frame = img.convert("RGB")
         except AttachmentError:
             raise
@@ -284,7 +310,10 @@ class AttachmentStore:
         s = self.settings
         if not frames or len(frames) > s.max_frames:
             raise AttachmentError(f"Send between 1 and {s.max_frames} frames.")
-        seconds = float(meta.get("durationSeconds") or 0)
+        try:
+            seconds = float(meta.get("durationSeconds") or 0)
+        except (TypeError, ValueError):
+            raise AttachmentError("durationSeconds must be a number.") from None
         if seconds > s.max_video_seconds:
             raise AttachmentError(f"Videos may be at most {s.max_video_seconds} s long.")
         self._check_room(owner_id, sum(len(f) for f in frames))
@@ -317,11 +346,14 @@ class AttachmentStore:
             state.execute("DELETE FROM assistant_attachments WHERE id = ?", [attachment_id])
         return True
 
-    def for_model(self, ids: list[str], *, vision: bool) -> tuple[list[str], tuple[bytes, ...]]:
-        """Text parts and images of a message's attachments, for the prompt."""
+    def for_model(
+        self, owner_id: str, ids: list[str], *, vision: bool
+    ) -> tuple[list[str], tuple[bytes, ...]]:
+        """Text parts and images of a message's attachments, for the prompt.
+        Only the owner's files: an id of someone else's file is skipped."""
         parts: list[str] = []
         images: list[bytes] = []
-        for att in self.many(ids):
+        for att in self.many(owner_id, ids):
             name = att.name.replace('"', "'")
             if att.kind == "text":
                 text = self.path(att.rel_path).read_text(encoding="utf-8", errors="replace")

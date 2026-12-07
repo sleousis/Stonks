@@ -1910,6 +1910,88 @@ export type CalendarBucketView = {
 };
 
 /**
+ * CalendarFeedCreated
+ */
+export type CalendarFeedCreated = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Url
+     */
+    url?: string | null;
+};
+
+/**
+ * CalendarFeedView
+ */
+export type CalendarFeedView = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Last Read At
+     */
+    last_read_at?: string | null;
+};
+
+/**
+ * CalendarPushStatus
+ */
+export type CalendarPushStatus = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Calendar Id
+     */
+    calendar_id?: string | null;
+    /**
+     * Calendar Name
+     */
+    calendar_name?: string | null;
+    /**
+     * Connected
+     */
+    connected?: boolean;
+    /**
+     * Connected At
+     */
+    connected_at?: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Last Error
+     */
+    last_error?: string | null;
+    /**
+     * Last Push At
+     */
+    last_push_at?: string | null;
+    /**
+     * Provider
+     */
+    provider: string;
+    /**
+     * Unavailable Reason
+     */
+    unavailable_reason?: string | null;
+};
+
+/**
  * CalendarRefreshRequest
  */
 export type CalendarRefreshRequest = {
@@ -2358,6 +2440,20 @@ export type ChoiceOption = {
 };
 
 /**
+ * ChoosePushCalendar
+ */
+export type ChoosePushCalendar = {
+    /**
+     * Calendar Id
+     */
+    calendar_id: string;
+    /**
+     * Calendar Name
+     */
+    calendar_name?: string | null;
+};
+
+/**
  * CircuitBreakerSettings
  */
 export type CircuitBreakerSettings = {
@@ -2718,6 +2814,16 @@ export type ConsentAcceptRequest = {
      * Kinds
      */
     kinds: Array<'terms' | 'privacy' | 'risk'>;
+};
+
+/**
+ * ConsentStarted
+ */
+export type ConsentStarted = {
+    /**
+     * Url
+     */
+    url: string;
 };
 
 /**
@@ -5036,6 +5142,24 @@ export type FailingCheck = {
 };
 
 /**
+ * FanStepView
+ */
+export type FanStepView = {
+    /**
+     * Quantiles
+     */
+    quantiles: Array<number>;
+    /**
+     * Step
+     */
+    step: number;
+    /**
+     * Time
+     */
+    time: string;
+};
+
+/**
  * FeedItemView
  */
 export type FeedItemView = {
@@ -5181,6 +5305,66 @@ export type FillView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * ForecastFanView
+ */
+export type ForecastFanView = {
+    /**
+     * Cutoff
+     */
+    cutoff: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Horizon
+     */
+    horizon: number;
+    /**
+     * Last Close
+     */
+    last_close: number;
+    /**
+     * Last Time
+     */
+    last_time: string;
+    /**
+     * Levels
+     */
+    levels: Array<number>;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Research Only
+     */
+    research_only?: true;
+    /**
+     * Steps
+     */
+    steps: Array<FanStepView>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * ForecastModelView
+ */
+export type ForecastModelView = {
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -6218,6 +6402,10 @@ export type IndexHistoryImport = {
      * Index Id
      */
     index_id: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 /**
@@ -6531,6 +6719,89 @@ export type InsightsView = {
      * Holdings without a price, left out of the numbers.
      */
     unpriced: Array<string>;
+};
+
+/**
+ * InstrumentOverview
+ */
+export type InstrumentOverview = {
+    /**
+     * Filings
+     */
+    filings?: Array<FilingEvent>;
+    /**
+     * News
+     */
+    news?: Array<NewsItem>;
+    next_dividend?: DividendEvent | null;
+    next_earnings?: EarningsEvent | null;
+    profile: InstrumentProfileView;
+    /**
+     * Screens
+     */
+    screens?: Array<ScreenLink>;
+    /**
+     * Universes
+     */
+    universes?: Array<UniverseLink>;
+};
+
+/**
+ * InstrumentProfileView
+ */
+export type InstrumentProfileView = {
+    /**
+     * Asset Class
+     */
+    asset_class?: string | null;
+    /**
+     * Country
+     */
+    country?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Exchange
+     */
+    exchange?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Industry
+     */
+    industry?: string | null;
+    /**
+     * Ipo Date
+     */
+    ipo_date?: string | null;
+    /**
+     * Is Delisted
+     */
+    is_delisted?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Sector
+     */
+    sector?: string | null;
+    /**
+     * Security Type
+     */
+    security_type?: string | null;
+    /**
+     * Web Url
+     */
+    web_url?: string | null;
 };
 
 /**
@@ -14479,6 +14750,24 @@ export type PurgeResult = {
 };
 
 /**
+ * PushCalendarView
+ */
+export type PushCalendarView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Primary
+     */
+    primary?: boolean;
+};
+
+/**
  * PushDeviceView
  *
  * A registered browser or installed app: no endpoint, no keys.
@@ -16348,6 +16637,24 @@ export type ScreenAlertView = {
 };
 
 /**
+ * ScreenLink
+ */
+export type ScreenLink = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Since
+     */
+    since: string;
+};
+
+/**
  * ScreenResult
  */
 export type ScreenResult = {
@@ -16356,6 +16663,10 @@ export type ScreenResult = {
      */
     as_of: string;
     /**
+     * Base Currency
+     */
+    base_currency?: string | null;
+    /**
      * Cached
      */
     cached?: boolean;
@@ -16363,6 +16674,10 @@ export type ScreenResult = {
      * Candidates
      */
     candidates: number;
+    /**
+     * Fx Missing
+     */
+    fx_missing?: Array<string>;
     /**
      * Matched
      */
@@ -16474,6 +16789,10 @@ export type ScreenSpec = {
      * Asset Classes
      */
     asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Base Currency
+     */
+    base_currency?: string | null;
     /**
      * Columns
      */
@@ -21024,11 +21343,29 @@ export type UniverseCreate = {
      */
     name?: string | null;
     /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
      * Spec
      */
     spec?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * UniverseLink
+ */
+export type UniverseLink = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name?: string | null;
 };
 
 /**
@@ -21088,6 +21425,18 @@ export type UniverseRefreshView = {
 };
 
 /**
+ * UniverseSharing
+ *
+ * The one "shared with everyone" switch (Owner UNIV1).
+ */
+export type UniverseSharing = {
+    /**
+     * Shared
+     */
+    shared: boolean;
+};
+
+/**
  * UniverseUpdate
  *
  * A universe's new definition. The members stay as they are until the
@@ -21110,6 +21459,10 @@ export type UniverseUpdate = {
      * Name
      */
     name?: string | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
     /**
      * Spec
      */
@@ -21143,19 +21496,35 @@ export type UniverseView = {
      */
     member_count?: number | null;
     /**
+     * Mine
+     */
+    mine?: boolean;
+    /**
      * Name
      */
     name?: string | null;
     /**
+     * Owner Id
+     */
+    owner_id?: string | null;
+    /**
      * Refreshed At
      */
     refreshed_at?: string | null;
+    /**
+     * Shared
+     */
+    shared?: boolean;
     /**
      * Spec
      */
     spec: {
         [key: string]: unknown;
     };
+    /**
+     * Trading
+     */
+    trading?: boolean;
     /**
      * Updated At
      */
@@ -27788,6 +28157,52 @@ export type GetBrokerGatewaysResponses = {
 
 export type GetBrokerGatewaysResponse = GetBrokerGatewaysResponses[keyof GetBrokerGatewaysResponses];
 
+export type ReadCalendarFeedData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/calendar-feed/{token}.ics';
+};
+
+export type ReadCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReadCalendarFeedError = ReadCalendarFeedErrors[keyof ReadCalendarFeedErrors];
+
+export type ReadCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    200: string;
+};
+
+export type ReadCalendarFeedResponse = ReadCalendarFeedResponses[keyof ReadCalendarFeedResponses];
+
 export type GetCalendarData = {
     body?: never;
     path?: never;
@@ -27959,6 +28374,129 @@ export type GetEarningsWarningsResponses = {
 
 export type GetEarningsWarningsResponse = GetEarningsWarningsResponses[keyof GetEarningsWarningsResponses];
 
+export type RevokeCalendarFeedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/feed';
+};
+
+export type RevokeCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RevokeCalendarFeedError = RevokeCalendarFeedErrors[keyof RevokeCalendarFeedErrors];
+
+export type RevokeCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeCalendarFeedResponse = RevokeCalendarFeedResponses[keyof RevokeCalendarFeedResponses];
+
+export type GetCalendarFeedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/feed';
+};
+
+export type GetCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCalendarFeedError = GetCalendarFeedErrors[keyof GetCalendarFeedErrors];
+
+export type GetCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    200: CalendarFeedView;
+};
+
+export type GetCalendarFeedResponse = GetCalendarFeedResponses[keyof GetCalendarFeedResponses];
+
+export type CreateCalendarFeedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/feed';
+};
+
+export type CreateCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateCalendarFeedError = CreateCalendarFeedErrors[keyof CreateCalendarFeedErrors];
+
+export type CreateCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    201: CalendarFeedCreated;
+};
+
+export type CreateCalendarFeedResponse = CreateCalendarFeedResponses[keyof CreateCalendarFeedResponses];
+
 export type GetNewsData = {
     body?: never;
     path?: never;
@@ -28028,6 +28566,261 @@ export type GetNewsResponses = {
 };
 
 export type GetNewsResponse = GetNewsResponses[keyof GetNewsResponses];
+
+export type DisconnectCalendarPushData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push';
+};
+
+export type DisconnectCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DisconnectCalendarPushError = DisconnectCalendarPushErrors[keyof DisconnectCalendarPushErrors];
+
+export type DisconnectCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DisconnectCalendarPushResponse = DisconnectCalendarPushResponses[keyof DisconnectCalendarPushResponses];
+
+export type ListCalendarPushData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push';
+};
+
+export type ListCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListCalendarPushError = ListCalendarPushErrors[keyof ListCalendarPushErrors];
+
+export type ListCalendarPushResponses = {
+    /**
+     * Response Listcalendarpush
+     *
+     * Successful Response
+     */
+    200: Array<CalendarPushStatus>;
+};
+
+export type ListCalendarPushResponse = ListCalendarPushResponses[keyof ListCalendarPushResponses];
+
+export type ChooseCalendarPushData = {
+    body: ChoosePushCalendar;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push/calendar';
+};
+
+export type ChooseCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChooseCalendarPushError = ChooseCalendarPushErrors[keyof ChooseCalendarPushErrors];
+
+export type ChooseCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    200: CalendarPushStatus;
+};
+
+export type ChooseCalendarPushResponse = ChooseCalendarPushResponses[keyof ChooseCalendarPushResponses];
+
+export type ListPushCalendarsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push/calendars';
+};
+
+export type ListPushCalendarsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPushCalendarsError = ListPushCalendarsErrors[keyof ListPushCalendarsErrors];
+
+export type ListPushCalendarsResponses = {
+    /**
+     * Response Listpushcalendars
+     *
+     * Successful Response
+     */
+    200: Array<PushCalendarView>;
+};
+
+export type ListPushCalendarsResponse = ListPushCalendarsResponses[keyof ListPushCalendarsResponses];
+
+export type RunCalendarPushData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push/run';
+};
+
+export type RunCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunCalendarPushError = RunCalendarPushErrors[keyof RunCalendarPushErrors];
+
+export type RunCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type RunCalendarPushResponse = RunCalendarPushResponses[keyof RunCalendarPushResponses];
+
+export type StartCalendarPushData = {
+    body?: never;
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/calendars/push/{provider}/connect';
+};
+
+export type StartCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartCalendarPushError = StartCalendarPushErrors[keyof StartCalendarPushErrors];
+
+export type StartCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConsentStarted;
+};
+
+export type StartCalendarPushResponse = StartCalendarPushResponses[keyof StartCalendarPushResponses];
 
 export type RefreshCalendarsData = {
     body: CalendarRefreshRequest;
@@ -28311,6 +29104,49 @@ export type CompareChartsResponses = {
 
 export type CompareChartsResponse = CompareChartsResponses[keyof CompareChartsResponses];
 
+export type ListFanModelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/charts/forecast-models';
+};
+
+export type ListFanModelsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListFanModelsError = ListFanModelsErrors[keyof ListFanModelsErrors];
+
+export type ListFanModelsResponses = {
+    /**
+     * Response Listfanmodels
+     *
+     * Successful Response
+     */
+    200: Array<ForecastModelView>;
+};
+
+export type ListFanModelsResponse = ListFanModelsResponses[keyof ListFanModelsResponses];
+
 export type GetChartData = {
     body?: never;
     path: {
@@ -28387,6 +29223,63 @@ export type GetChartResponses = {
 };
 
 export type GetChartResponse = GetChartResponses[keyof GetChartResponses];
+
+export type GetForecastFanData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Model
+         */
+        model?: string;
+        /**
+         * Horizon
+         */
+        horizon?: number;
+    };
+    url: '/api/charts/{ticker}/forecast';
+};
+
+export type GetForecastFanErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetForecastFanError = GetForecastFanErrors[keyof GetForecastFanErrors];
+
+export type GetForecastFanResponses = {
+    /**
+     * Successful Response
+     */
+    200: ForecastFanView;
+};
+
+export type GetForecastFanResponse = GetForecastFanResponses[keyof GetForecastFanResponses];
 
 export type ListConnectionsData = {
     body?: never;
@@ -33484,6 +34377,54 @@ export type ListInstrumentsResponses = {
 };
 
 export type ListInstrumentsResponse = ListInstrumentsResponses[keyof ListInstrumentsResponses];
+
+export type GetInstrumentOverviewData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: never;
+    url: '/api/market/instruments/{ticker}';
+};
+
+export type GetInstrumentOverviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetInstrumentOverviewError = GetInstrumentOverviewErrors[keyof GetInstrumentOverviewErrors];
+
+export type GetInstrumentOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: InstrumentOverview;
+};
+
+export type GetInstrumentOverviewResponse = GetInstrumentOverviewResponses[keyof GetInstrumentOverviewResponses];
 
 export type ListModelCandidatesData = {
     body?: never;
@@ -42539,7 +43480,14 @@ export type DeleteUniverseData = {
          */
         universe_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Reason
+         *
+         * why; needed for the trading universe
+         */
+        reason?: string | null;
+    };
     url: '/api/universes/{universe_id}';
 };
 
@@ -42874,6 +43822,52 @@ export type RefreshUniverseResponses = {
 };
 
 export type RefreshUniverseResponse = RefreshUniverseResponses[keyof RefreshUniverseResponses];
+
+export type ShareUniverseData = {
+    body: UniverseSharing;
+    path: {
+        /**
+         * Universe Id
+         */
+        universe_id: string;
+    };
+    query?: never;
+    url: '/api/universes/{universe_id}/sharing';
+};
+
+export type ShareUniverseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ShareUniverseError = ShareUniverseErrors[keyof ShareUniverseErrors];
+
+export type ShareUniverseResponses = {
+    /**
+     * Successful Response
+     */
+    200: UniverseView;
+};
+
+export type ShareUniverseResponse = ShareUniverseResponses[keyof ShareUniverseResponses];
 
 export type ListWatchlistsData = {
     body?: never;
