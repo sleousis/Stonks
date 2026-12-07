@@ -172,12 +172,12 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=READ)
-    async def list_indices() -> list[dict[str, Any]]:
+    async def list_indices() -> dict[str, Any]:
         """Market indices to take tickers from: every index stored in the
         lake with its member count today (stored true), then the indices a
         source can fetch (stored false: reading their members uses vendor
         calls once)."""
-        return await t.get("/api/market/indices")
+        return items(await t.get("/api/market/indices"))
 
     @server.tool(annotations=READ)
     async def get_index_members(

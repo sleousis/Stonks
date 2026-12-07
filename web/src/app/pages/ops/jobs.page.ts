@@ -17,7 +17,12 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatAgo } from '../../core/format/format';
 import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.service';
-import { type ProgressStep, progressFields } from '../../core/jobs/progress';
+import {
+  type ProgressFields,
+  type ProgressStep,
+  ms,
+  progressFields,
+} from '../../core/jobs/progress';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import {
@@ -26,6 +31,7 @@ import {
   overallEtaText,
   percentText,
   queuedText,
+  serverStalledText,
   stepLine,
 } from '../../shared/progress-words';
 import { LiveProgress } from '../../shared/ui/live-progress';
@@ -47,6 +53,8 @@ interface Row {
   line: string | null;
   eta: string | null;
   when: string;
+  /** The server marks the job stalled (P49). */
+  stalled: boolean;
 }
 
 /**
@@ -98,7 +106,10 @@ interface Row {
                       <span class="row-label">{{ row.label }}</span>
                       <span class="row-when muted num-text">{{ row.when }}</span>
                       @if (row.active && row.job.status === 'running') {
-                        <span class="row-pct num">{{ pct(row.fraction) }}</span>
+                        <span class="row-pct num">{{ pct(row.fraction) }} overall</span>
+                      }
+                      @if (row.stalled) {
+                        <span class="row-stalled" data-tag="stalled">Stalled</span>
                       }
                     </span>
                     @if (row.active && row.job.status === 'running') {
@@ -200,6 +211,15 @@ interface Row {
       margin-left: auto;
       font-size: var(--text-md);
       color: var(--ink);
+    }
+    .row-stalled {
+      padding: 0 var(--space-2);
+      border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+      border-radius: var(--r-sheet);
+      background: var(--warn-soft);
+      color: var(--ink);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
     }
     .row-track {
       position: relative;
@@ -383,11 +403,13 @@ function toRow(job: Job, active: boolean): Row {
   const f = progressFields(job);
   const steps: ProgressStep[] = f.steps ?? [];
   let line: string | null = null;
+  const stalled = active && job.status === 'running' && !!f.stalled_since;
   if (job.status === 'queued') line = queuedText(f.lane);
-  else if (steps.length) line = stepLine(steps[steps.length - 1], steps[steps.length - 2]);
+  else if (stalled) line = serverStalledText(stalledSeconds(job, f), f.stalled_step ?? null);
+  else if (steps.length) line = pathLine(steps);
   else if (active) line = job.message ?? null;
   else if (job.status === 'failed') line = job.error ?? null;
-  const eta = active && f.eta_seconds != null ? overallEtaText(f.eta_seconds) : null;
+  const eta = active && !stalled && f.eta_seconds != null ? overallEtaText(f.eta_seconds) : null;
   const started = job.started_at ?? job.created_at;
   const when = active
     ? `Started ${formatAgo(started)}`
@@ -400,5 +422,22 @@ function toRow(job: Job, active: boolean): Row {
     line,
     eta,
     when,
+    stalled,
   };
+}
+
+/**
+ * The deepest step with the step it belongs to, so a step's own count is
+ * never read as the overall percent: "Out-of-sample test, Simulating: 0 of 14 days".
+ */
+function pathLine(steps: readonly ProgressStep[]): string {
+  const leaf = stepLine(steps[steps.length - 1], steps[steps.length - 2]);
+  const owner = steps.length > 1 ? steps[steps.length - 2] : null;
+  return owner && owner.total == null ? `${owner.label}, ${leaf}` : leaf;
+}
+
+function stalledSeconds(job: Job, f: ProgressFields): number {
+  const since = ms(f.stalled_since);
+  const now = ms(f.server_time) ?? Date.now();
+  return since === null ? 0 : Math.max(0, (now - since) / 1000);
 }

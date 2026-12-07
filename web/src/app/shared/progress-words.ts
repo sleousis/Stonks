@@ -14,6 +14,10 @@ export const PROGRESS_WORDS = {
   hide: 'Hide steps',
   timeWent: 'Where the time went',
   trialsEmpty: 'No trial has finished yet. The first one usually takes the longest.',
+  /** Next to the overall percent, so a step's own count never reads as the bar's. */
+  overall: 'overall',
+  stalled: 'Stalled',
+  runAgain: 'Cancel and run again',
   status: {
     done: 'Done',
     running: 'Running',
@@ -160,6 +164,16 @@ export function stalledText(seconds: number, leaf: ProgressStep | null): string 
   let unit = leaf?.label ?? 'The current step';
   if (leaf?.total != null && leaf.unit) unit = `${capital(leaf.unit)} ${count(leaf.done + 1)}`;
   return `Nothing has moved for ${minutes(seconds)} min. ${unit} is still running.`;
+}
+
+/**
+ * The server marked the job stalled (P49):
+ * "Stalled for 31 min in Robustness tests: Out-of-sample test, Simulating: 0 of 14 days.
+ *  Cancel it, or run it again."
+ */
+export function serverStalledText(seconds: number, step: string | null): string {
+  const where = step ? ` in ${step.replace(/\.$/, '')}` : '';
+  return `Stalled for ${minutes(seconds)} min${where}. Cancel it, or run it again.`;
 }
 
 /** The heartbeat stopped: the process running the job may be gone. */
