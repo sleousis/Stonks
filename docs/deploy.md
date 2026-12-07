@@ -6,6 +6,8 @@ How to run Stonks on one small always-on machine for several traders: create the
 
 Two choices, one stack. Both use the same image and the same `deploy/compose.yaml`. A third, the simplest, runs `stonks serve` straight from a checkout on a Windows PC with no Docker: see [Local PC without Docker](#local-pc-without-docker). Stonks 1.0.0 runs that way on the owner's PC.
 
+The owner's PC moves to Compose inside a WSL distro (owner decision 2026-12-07, CTR1 in [requirements/decisions.md](requirements/decisions.md)): see [Home PC with Compose](#home-pc-with-compose). Until the cutover the native app keeps running as it does today.
+
 | | Cloud VM | Home server |
 |---|---|---|
 | Machine | A rented VM (Hetzner, DigitalOcean and others) | A mini PC or your own PC |
@@ -51,7 +53,9 @@ flowchart LR
 | File | Purpose |
 |------|---------|
 | `Dockerfile`, `.dockerignore` | Multi-stage build: Node builds the console, uv installs the package, slim runtime with a healthcheck on `/api/health/live`. Compose waits for `/api/health/ready` before Caddy and the scheduler start. |
-| `deploy/compose.yaml` | `api` and `caddy`, plus profiles for `scheduler`, `lab-worker`, `restic` (backup), the IB Gateways and the model server. |
+| `deploy/compose.yaml` | `api` and `caddy`, plus profiles for `scheduler`, `lab-worker`, `restic` (backup), the IB Gateways, the model server, `migrate`, `monitoring` and `dozzle`. |
+| `deploy/compose.pc.yaml` | The owner's PC overlay: loopback port 8001, Berlin time, init, limits, no Caddy and no scheduler service, the GPU for the model server. [Home PC with Compose](#home-pc-with-compose). |
+| `deploy/pc/` | The PC's `.wslconfig` and Compose settings examples, and the systemd timers for the nightly backup and the monthly restore test. |
 | `deploy/ibkr/` | The IB Gateway guide and the folder for its secret files (never committed). |
 | `deploy/compose.tailscale.yaml` | Lets Caddy get its `*.ts.net` certificate from Tailscale. |
 | `deploy/Caddyfile` | HTTPS, security headers (the Content-Security-Policy too, see [security.md](security.md#content-security-policy)), reverse proxy to the API. It passes the real `Host`, and the API answers only `STONKS_DOMAIN` (Compose sets `STONKS_API_ALLOWED_HOSTS`, see [security.md](security.md#allowed-hosts)). |
@@ -79,6 +83,9 @@ A plain `docker compose up -d` starts only the core. Profiles add the rest. Turn
 | `ibkr-paper` | `ib-gateway-paper` | 1 GB | [IB Gateway](#ib-gateway) |
 | `ibkr-live` | `ib-gateway-live` | 1 GB | [IB Gateway](#ib-gateway) |
 | `ai` | `model-server` (Ollama) | 8 GB limit (`STONKS_AI_MEMORY`) | [AI model server](#ai-model-server) |
+| `migrate` | `migrate` | one-shot | `docker compose run --rm migrate` runs `stonks db init` |
+| `monitoring` | `socket-proxy`, `monitor-bridge` | 64 MB each | Container state for the status page, on `127.0.0.1:8097`. [Monitoring the containers](#monitoring-the-containers) |
+| `dozzle` | `dozzle` | 96 MB | Optional raw log viewer on `127.0.0.1:8095`, tailnet admins only |
 
 `compose.tailscale.yaml` is not a profile. It is an overlay file that lets Caddy get its `*.ts.net` certificate from the host's Tailscale. Add it with `COMPOSE_FILE=compose.yaml:compose.tailscale.yaml`.
 
@@ -578,7 +585,8 @@ docker compose exec model-server ollama pull <model>
 
 - Models live in the `models` volume, several GB each.
 - `STONKS_AI_MEMORY` sets the memory limit (default 8 GB).
-- With an NVIDIA GPU and the NVIDIA container toolkit, add `gpus: all` to the service.
+- With an NVIDIA GPU and the NVIDIA container toolkit, add `gpus: all` to the service. On the owner's PC `compose.pc.yaml` does it, and publishes the server on `127.0.0.1:11434`. Stop native Ollama first: never run both with a model loaded.
+- The image is pinned by tag and digest to the version the PC runs natively (0.40.21). Update both on purpose.
 - The chat needs a 32k context. `qwen3.5:9b-q4_K_M` fits that in about 8 GB of VRAM; the status line warns when part of the model runs on the CPU.
 - Ollama 0.12.6 or newer parses tool calls of current models well; older versions get a warning.
 - Any other OpenAI-compatible endpoint (vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it, ending in `/v1`.
@@ -594,9 +602,125 @@ docker compose exec model-server ollama pull <model>
 
 Caddy then gets a Let's Encrypt certificate by itself. Everyone on the internet can reach the login surface, so keep `STONKS_API_TOKEN` long and rotated.
 
+## Home PC with Compose
+
+The owner's Windows PC runs the same image as the cloud, in Docker Compose inside a dedicated WSL distro named `stonks` (Ubuntu 24.04 with systemd and docker-ce, no Docker Desktop). The owner chose this on 2026-12-07 (CTR1). It replaces the native app and its WinSW service. Until the cutover, the native app in [Local PC without Docker](#local-pc-without-docker) keeps running. At the cutover, stop and disable the service (or the `Stonks app` task, whichever runs the app) instead of the task alone.
+
+```mermaid
+flowchart LR
+  subgraph win["Windows 11 (native)"]
+    TS["Tailscale serve<br/>https://pc.tailnet.ts.net"]
+    G[Gatus status page]
+    M[stonks-monitor]
+    D[Auto deployer]
+  end
+  subgraph wsl["WSL distro 'stonks'"]
+    A["api 127.0.0.1:8001<br/>scheduler in process"]
+    W[lab-worker, optional]
+    O[model-server, GPU<br/>profile ai]
+    B[monitor-bridge :8097]
+    P[socket-proxy<br/>internal network]
+    V[("/srv/stonks/data<br/>ext4")]
+    R[restic timer]
+  end
+  TS --> A
+  G --> A
+  M --> B --> P
+  D --> A
+  A --- V
+  W --- V
+  R --> V
+  R --> E[(E: restic repository)]
+```
+
+### Why a distro and not a Windows folder
+
+- **Speed.** A Windows folder mounted into Linux goes through the 9p bridge. Listing, reading and checking small files is 100 to 1000 times slower than ext4 inside the distro (measured with a scratch benchmark of 20,000 files).
+- **Safety.** SQLite and DuckDB file locks are not safe over that bridge.
+- So the data lives at `/srv/stonks/data` inside the distro's own disk (a VHDX on `C:`), owned by uid 10001, the user the image runs as.
+
+### What the PC overlay changes
+
+`deploy/compose.pc.yaml` sits on top of `compose.yaml`. Set `COMPOSE_FILE=compose.yaml:compose.pc.yaml` in `deploy/.env` (see `deploy/pc/env.pc.example`).
+
+| Setting | Value | Why |
+|---|---|---|
+| api port | `127.0.0.1:8001` | The port the native app used: Tailscale serve, Gatus and bookmarks need no change. |
+| Scheduler | in the api (`STONKS_SCHEDULER_BACKEND=in_process`) | The `scheduler` service and Caddy get the profile `cloud` and never start here. Two schedulers would fire every job twice. |
+| `TZ` | `Europe/Berlin` | Same local time as the native app. |
+| `init: true` | api, migrate, lab-worker | Reaps child processes and passes signals on. |
+| `hostname` | `stonks-api` | Owner rows in the state DB keep one stable host name. |
+| `stop_grace_period` | 12 minutes | The drain waits up to 9 minutes for running work. Docker must not kill it first. |
+| Memory and CPU | api 14 GB and 12 CPUs, lab worker 6 GB and 8 CPUs | Start values. The rehearsal measures the peak; set `STONKS_API_MEMORY` to it plus 25 %. |
+| DuckDB | `STONKS_DUCKDB_MEMORY_LIMIT` (6 GB), temp files under `/data/tmp/duckdb` | DuckDB stays well under the container limit. |
+| `TMPDIR` | `/data/tmp` | `/tmp` is in memory and counts against the limit. |
+| Docker logs | api 50 MB x 5 | More history than the 10 MB default. |
+| model-server | `gpus: all`, `127.0.0.1:11434`, one model loaded | Only after native Ollama is stopped. |
+| restic | repository at `/mnt/e/stonks-restic` | The second disk. Not off-site. |
+
+### WSL settings
+
+The owner approved this `%UserProfile%\.wslconfig` (copy `deploy/pc/wslconfig.example`). It applies to every distro and needs `wsl --shutdown`, which stops any other running distro too.
+
+| Key | Value | Why |
+|---|---|---|
+| `[wsl2] memory` | `18GB` | Start value. Windows keeps the rest. |
+| `[wsl2] swap` | `8GB` | Room for a short peak. |
+| `[wsl2] networkingMode` | `mirrored` | `127.0.0.1` inside the distro is `127.0.0.1` on Windows. |
+| `[general] instanceIdleTimeout` | `-1` | The distro never stops when idle. |
+| `[experimental] hostAddressLoopback` | `true` | Containers reach native Ollama on the host. |
+| `[experimental] autoMemoryReclaim` | `gradual` | Linux page cache goes back to Windows slowly. |
+| `[experimental] sparseVhd` | `true` | The distro's disk can shrink again. |
+
+The PC never sleeps (power plan "Never"), and Windows Update has active hours set, so it does not restart during the trading day. A Windows restart stops the distro without a drain. Before a planned restart, stop the api first: `docker compose stop api` sends SIGTERM, and the app drains (finishes or parks running work) within the 12 minute grace. The backfill crash guard is the net when that is skipped.
+
+There is no pre-logon start and no shutdown script: the stack starts after the owner signs in, as the native app does today. A hidden keep-alive task holds the distro up.
+
+### Setup
+
+The engine setup (distro, docker-ce, NVIDIA container toolkit, time sync, the keep-alive task) is its own step and needs no admin prompt. Then, inside the distro:
+
+```bash
+git clone https://github.com/OWNER/stonks.git /opt/stonks
+cd /opt/stonks/deploy
+cp .env.example .env && chmod 600 .env          # secrets, as in section 2
+cat pc/env.pc.example >> .env                   # then edit the PC lines
+cp backup.env.example backup.env && chmod 600 backup.env   # RESTIC_REPOSITORY=/repo
+sudo mkdir -p /srv/stonks/data/tmp
+sudo chown -R 10001:10001 /srv/stonks/data
+docker compose run --rm migrate
+docker compose up -d --wait api
+sudo ./pc/install-timers.sh "$USER"             # nightly backup, monthly restore test
+```
+
+- Never point `STONKS_DATA_PATH` at `/mnt/c` or another Windows drive.
+- The image comes from GHCR as `sha-<full sha>`, public, pinned to the sha the deployer verified.
+- Moving the real data in is the cutover: [runbooks/pc-compose-cutover.md](runbooks/pc-compose-cutover.md). Going back: [runbooks/pc-compose-rollback.md](runbooks/pc-compose-rollback.md).
+
+### Backups on the PC
+
+- The app's nightly backup lands in `/srv/stonks/data/backups`, on the same ext4 disk, because it hard-links bar partitions.
+- The systemd timer `stonks-backup.timer` runs `deploy/backup/backup.sh` at 02:30 UTC: the api takes its online backup, then restic copies it to the repository on `E:`. `stonks-restore-test.timer` runs `restore-test.sh` on the 1st of each month. Both catch up once after the distro was down (`Persistent=true`). Cron is not running in WSL by default, so these are timers.
+- `E:` is a second disk in the same PC, not an off-site copy. The app's own `offsite_backup` job sends an encrypted copy to a bucket once `[backup.offsite]` is on ([operations.md](operations.md#backups-off-the-machine)); an off-site restic repository can come later.
+
+| Do | Command (inside the distro, in `/opt/stonks/deploy`) |
+|---|---|
+| Timers | `systemctl list-timers 'stonks-*'` |
+| Last backup log | `journalctl -u stonks-backup --since yesterday` |
+| Run a backup now | `sudo systemctl start stonks-backup` |
+
+### Monitoring the containers
+
+The `monitoring` profile adds two small services. Turn it on only after the app reads its secrets from files (`*_FILE`), not env: anything that can inspect a container sees its env.
+
+- **socket-proxy** serves the Docker API read only (no POST, no exec) on an internal network. No host port reaches it.
+- **monitor-bridge** (`python -m stonks.ops.monitor_bridge`) is the only way in from Windows, on `127.0.0.1:8097`. It answers `/health`, `/containers` (state, health, image, and OOM kills, exits and starts counted since it started) and `/stats` (CPU, memory against the limit, network and disk IO). It never calls inspect, so no env leaves Docker. Set `MONITOR_BRIDGE_TOKEN_FILE` to require a token on everything but `/health`.
+- The native `stonks-monitor` reads the bridge and feeds the status page and the console.
+- **Dozzle** (profile `dozzle`, optional) shows raw container logs on `127.0.0.1:8095`. Share it to tailnet admins with `tailscale serve`, never Funnel. Its restart and shell actions stay off: a restart there would skip the drain.
+
 ## Local PC without Docker
 
-One Windows PC, one person, no Docker and no cloud server. This is how the owner runs Stonks 1.0.0: `stonks serve` from a checkout, started hidden by a scheduled task, on the full EODHD lake with the backfill running inside the app. Nothing is deployed from GitHub, so the Deploy workflow skips (no `DEPLOY_HOST`).
+One Windows PC, one person, no Docker and no cloud server. This is how the owner runs Stonks 1.0.0 until the move to [Home PC with Compose](#home-pc-with-compose): `stonks serve` from a checkout, started hidden by a scheduled task, on the full EODHD lake with the backfill running inside the app. Nothing is deployed from GitHub, so the Deploy workflow skips (no `DEPLOY_HOST`).
 
 ```mermaid
 flowchart LR
@@ -795,6 +919,8 @@ Good to know:
 The app runs the scheduler itself when the start script sets `STONKS_SCHEDULER_BACKEND = 'in_process'` (or `[scheduler] backend = "in_process"` in a local config), and the jobs (tick, health, backup, `backfill_topup` once the backfill is done) run inside `stonks serve`. See [operations.md](operations.md#local-pc). Backups then use `stonks backup` and any file-sync tool for an off-machine copy.
 
 The Windows service runs the same app, so in-process jobs run while nobody is signed in. See [Run it as a Windows service](#run-it-as-a-windows-service).
+
+The owner's PC moves on from the service to [Home PC with Compose](#home-pc-with-compose) (CTR1). Until the cutover the service stays the way the app runs.
 
 ### 8. Automatic deploys: install the deployer
 
