@@ -42,9 +42,9 @@ describe('AttachmentChipView', () => {
 
   it('CHAT-ATT-9: a refused chip shows its reason', () => {
     const { el } = render(
-      chip({ state: 'refused', reasonCode: 'too_large', sizeBytes: 31 * 1024 * 1024 }),
+      chip({ state: 'refused', reasonCode: 'too_large', sizeBytes: 61 * 1024 * 1024 }),
     );
-    expect(el.textContent).toContain('Too large: 31.0 MB. The limit is 20 MB.');
+    expect(el.textContent).toContain('Too large: 61.0 MB. The limit is 50 MB.');
     expect(el.querySelector('[data-state="refused"]')).not.toBeNull();
   });
 
@@ -52,8 +52,9 @@ describe('AttachmentChipView', () => {
     const c = chip();
     expect(reasonText('too_many', c)).toBe(COPY['C-ATT-3']);
     expect(reasonText('unsupported_type', c)).toBe(COPY['C-ATT-5']);
-    expect(reasonText('storage_full', c)).toBe(COPY['C-ATT-6']);
-    expect(reasonText('pdf_unsupported', c)).toBe(COPY['C-ATT-15']);
+    expect(reasonText('disk_low', c)).toBe(COPY['C-ATT-6']);
+    expect(reasonText('scan_unreadable', c)).toBe(COPY['C-ATT-15']);
+    expect(reasonText('pdf_locked', c)).toBe(COPY['C-ATT-19']);
     expect(reasonText('heic_unsupported', c)).toBe(COPY['C-ATT-11']);
     expect(reasonText('video_unreadable', c)).toBe(COPY['C-ATT-10']);
     expect(reasonText('video_reload', c)).toBe(COPY['C-ATT-18']);

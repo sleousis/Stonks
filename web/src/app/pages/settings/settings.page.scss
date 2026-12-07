@@ -203,3 +203,11 @@
     font-size: var(--text-sm);
   }
 }
+
+// A column's unit, on a second header line (bps, US$).
+.presets th .th-sub {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}

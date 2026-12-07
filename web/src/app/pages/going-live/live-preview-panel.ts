@@ -62,13 +62,21 @@ export class LivePreviewPanel {
   );
 
   protected readonly columns: readonly TableColumn<PreviewOrderView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'side', label: 'Side' },
-    { key: 'quantity', label: 'Quantity', format: 'number' },
-    { key: 'limit_price', label: 'Limit', format: 'number', help: false },
+    { key: 'ticker', label: 'Ticker', mobile: 'title', priority: 1, hoist: 'never' },
+    { key: 'side', label: 'Side', mobile: 'inline', priority: 1, hoist: 'never' },
     {
       key: 'notional',
       label: 'Value',
+      format: 'money',
+      help: false,
+      mobile: 'figure',
+      priority: 1,
+      currency: () => this.result()?.account?.currency ?? 'USD',
+    },
+    { key: 'quantity', label: 'Quantity', format: 'number' },
+    {
+      key: 'limit_price',
+      label: 'Limit',
       format: 'money',
       help: false,
       currency: () => this.result()?.account?.currency ?? 'USD',
@@ -78,14 +86,16 @@ export class LivePreviewPanel {
       key: 'margin',
       label: 'Margin change',
       value: (o) => o.what_if?.initial_margin_change ?? null,
-      format: 'number',
+      format: 'signedMoney',
+      currency: () => this.result()?.account?.currency ?? 'USD',
       help: false,
     },
     {
       key: 'rules',
       label: 'Rules that changed it',
+      format: 'tags',
+      tags: (o) => [...new Set(o.adjustments.map((a) => a.rule))],
       value: (o) => [...new Set(o.adjustments.map((a) => a.rule))].join(', ') || 'None',
-      sortable: false,
       help: false,
     },
   ];

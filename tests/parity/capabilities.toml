@@ -1987,6 +1987,7 @@ routes = [
   "PATCH /api/assistant/conversations/{conversation_id}",
   "DELETE /api/assistant/conversations/{conversation_id}",
   "POST /api/assistant/conversations/{conversation_id}/restore",
+  "POST /api/assistant/conversations/{conversation_id}/purge",
   "PUT /api/assistant/conversations/{conversation_id}/seen",
   "GET /api/assistant/search",
   "POST /api/assistant/conversations/{conversation_id}/messages",
@@ -2308,6 +2309,35 @@ routes = ["GET /api/assistant/conversations/{conversation_id}/turns", "DELETE /a
 console = ["listAssistantTurns", "clearAssistantFreeze"]
 cli = { limited = "the trace and the freeze belong to the in-app chat" }
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.model"
+domain = "assistant"
+title = "Pick the assistant's model and thinking per chat, follow a model switch, cancel or retry it, answer now"
+routes = [
+  "GET /api/assistant/model",
+  "GET /api/assistant/model/events",
+  "GET /api/assistant/model/switches",
+  "GET /api/assistant/model/switches/{switch_id}",
+  "POST /api/assistant/model/switches",
+  "POST /api/assistant/model/switches/{switch_id}/cancel",
+  "POST /api/assistant/model/switches/{switch_id}/retry",
+  "POST /api/assistant/model/warm",
+  "PUT /api/assistant/conversations/{conversation_id}/choice",
+  "POST /api/assistant/conversations/{conversation_id}/answer-now",
+]
+console = { limited = "the chat's model strip and picker ship in the console change that follows this API" }
+cli = { limited = "a chat's model belongs to the in-app chat; the CLI chat takes --model and --thinking" }
+mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.model.admin"
+domain = "assistant"
+title = "Act on the model server as an admin: load the default, unload all, lock every chat to the default, clear failed loads"
+routes = ["POST /api/assistant/model/admin"]
+console = { limited = "the Health page's model block ships in the console change that follows this API" }
+cli = { limited = "an audited admin action with a fresh second factor, in the web app" }
+mcp = { limited = "an audited admin action with a fresh second factor, in the web app" }
 
 [[capability]]
 id = "assistant.eval"

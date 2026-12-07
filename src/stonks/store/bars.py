@@ -494,6 +494,15 @@ class ParquetBarStore(BarStore):
             return f"({_EMPTY_BARS_SQL})"
         return f"({self._select_from(_list(globs))})"
 
+    def files_relation(self, paths: Iterable[Path]) -> str:
+        """A parenthesised SELECT with the ``bars`` columns over exactly
+        ``paths`` (partition files the caller knows exist, such as the ones
+        the ``bar_partitions`` index names), with no folder listing."""
+        paths = list(paths)
+        if not paths:
+            return f"({_EMPTY_BARS_SQL})"
+        return f"({self._select_from(_list(paths))})"
+
     def series_globs(
         self, tickers: Iterable[str], interval: str | Interval | None = None
     ) -> list[Path]:

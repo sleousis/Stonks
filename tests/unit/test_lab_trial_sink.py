@@ -167,3 +167,20 @@ def test_tuning_trials_survive_a_heatmap_that_crashes(ledger, monkeypatch):
             NoisyParamStrategy, _ds()
         )
     assert ledger.n_trials(CLASS_PATH) == 4
+
+
+def test_the_sink_writes_each_trials_trade_count(ledger):
+    from stonks.lab.runner import _TrialCollector
+    from stonks.lab.trials import LabRunSpec
+
+    run_id = ledger.start_run(LabRunSpec(strategy_class=CLASS_PATH))
+    sink = _TrialCollector(ledger, run_id)
+    sink(
+        [
+            TrialOutcome(params={"a": 1}, score=0.0, n_trades=0),
+            TrialOutcome(params={"a": 2}, score=0.4, n_trades=12),
+            TrialOutcome(params={"a": 3}, score=0.1),
+        ],
+        [1, 2, 3],
+    )
+    assert [t.n_trades for t in ledger.trials(run_id)] == [0, 12, None]

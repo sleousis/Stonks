@@ -24,7 +24,13 @@ import {
   backfillSentence,
   budgetLine,
   etaLine,
+  phaseEta,
+  phaseEtaDays,
+  phaseIsFree,
   phaseLeft,
+  phaseProgress,
+  phaseZeroNote,
+  shortPhaseTitle,
   vendorLine,
 } from './backfill-state';
 import { DataTabs } from './data-tabs';
@@ -182,10 +188,17 @@ const LIVE_MS = 3_000;
         <app-data-table
           caption="Each phase of the backfill: parts done, failed, to retry and left"
           [rows]="v.phases"
-          [columns]="columns"
+          [columns]="columns()"
           [rowKey]="phaseKey"
           [pageSize]="0"
-          emptyMessage="No phases to run."
+          [initialSort]="null"
+          [zeroNote]="zeroNote()"
+          [hoist]="counted()"
+          density="compact"
+          [empty]="{
+            title: 'No phases to run',
+            message: 'This server lists no backfill phases for its data plan.',
+          }"
         />
       </section>
     } @else if (status.error(); as err) {
@@ -339,8 +352,11 @@ export class BackfillPage {
     const v = this.shown();
     return v ? backfillSentence(v) : '';
   });
-  protected readonly standfirst = computed(
-    () => this.sentence() || 'The full vendor backfill that runs inside the app.',
+  // Off: the "Turn it on" section says why, once; the standfirst stays general.
+  protected readonly standfirst = computed(() =>
+    this.shown()?.state === 'off'
+      ? 'The full vendor backfill that runs inside the app.'
+      : this.sentence() || 'The full vendor backfill that runs inside the app.',
   );
   protected readonly startedLine = computed(() => {
     const v = this.shown();
@@ -366,20 +382,98 @@ export class BackfillPage {
     return v ? etaLine(v) : null;
   });
 
-  protected readonly columns: TableColumn<BackfillPhaseView>[] = [
-    { key: 'title', label: 'Phase', mobile: 'title', sortable: false },
-    { key: 'done', label: 'Done', format: 'number', sortable: false },
-    { key: 'failed', label: 'Failed', format: 'number', sortable: false },
-    { key: 'retry', label: 'To retry', format: 'number', sortable: false },
-    {
-      key: 'remaining',
-      label: 'Left',
-      format: 'number',
-      sortable: false,
-      display: phaseLeft,
-    },
-    { key: 'calls', label: 'Calls', format: 'number', sortable: false },
-  ];
+  /**
+   * How far each phase is and how long it has left lead; the raw counts
+   * sit in the row's detail. When nothing is counted yet, the counts hide
+   * and one line says why (`zeroNote`).
+   */
+  protected readonly columns = computed<TableColumn<BackfillPhaseView>[]>(() => {
+    const budget = this.shown()?.daily_budget ?? 0;
+    // Before any phase lists its parts there is nothing to count: the
+    // phases and the note that says why (one zero count keeps it on).
+    const cols: TableColumn<BackfillPhaseView>[] = [
+      {
+        key: 'title',
+        label: 'Phase',
+        value: (p) => shortPhaseTitle(p.title),
+        mobile: 'title',
+        priority: 1,
+      },
+      {
+        key: 'progress',
+        label: 'Progress',
+        format: 'percent',
+        digits: 0,
+        value: (p) => phaseProgress(p),
+        mobile: 'figure',
+        priority: 1,
+      },
+      {
+        key: 'remaining',
+        label: 'Left',
+        format: 'integer',
+        display: phaseLeft,
+        measure: true,
+      },
+      { key: 'failed', label: 'Failed', format: 'integer', measure: true },
+      {
+        key: 'eta',
+        label: 'Time left',
+        sub: 'at the budget',
+        value: (p) => phaseEtaDays(p, budget),
+        display: (p) => phaseEta(p, budget),
+        align: 'end',
+      },
+      {
+        key: 'source',
+        label: 'Cost',
+        value: (p) => (phaseIsFree(p.title) ? 'Free' : 'Vendor calls'),
+        priority: 3,
+        group: 'Phase',
+      },
+      { key: 'name', label: 'Full name', value: (p) => p.title, priority: 3, group: 'Phase' },
+      { key: 'done', label: 'Done', format: 'integer', measure: true, priority: 3, group: 'Parts' },
+      {
+        key: 'retry',
+        label: 'To retry',
+        format: 'integer',
+        measure: true,
+        priority: 3,
+        group: 'Parts',
+      },
+      {
+        key: 'calls',
+        label: 'Calls',
+        format: 'integer',
+        measure: true,
+        priority: 3,
+        group: 'Calls and rows',
+      },
+      {
+        key: 'calls_left',
+        label: 'Calls left',
+        format: 'integer',
+        priority: 3,
+        group: 'Calls and rows',
+      },
+      {
+        key: 'rows',
+        label: 'Rows stored',
+        format: 'integer',
+        priority: 3,
+        group: 'Calls and rows',
+      },
+    ];
+    return this.counted()
+      ? cols
+      : cols.filter((c) => ['title', 'source', 'name', 'done'].includes(c.key));
+  });
+  /** Some phase has listed its parts, so the counts mean something. */
+  protected readonly counted = computed(() => (this.shown()?.phases ?? []).some((p) => p.listed));
+  protected readonly zeroNote = computed(() => {
+    const v = this.shown();
+    return v ? phaseZeroNote(v) : '';
+  });
   protected readonly phaseKey = (p: BackfillPhaseView) => p.phase;
 
   protected num(n: number): string {

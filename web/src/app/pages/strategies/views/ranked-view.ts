@@ -18,7 +18,7 @@ import { STATUS_WORDS } from '../../../shared/governance-labels';
 import { rowStrategyName, strategyKindName } from '../../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
-import { type Decision, decisionOf } from '../decision';
+import { DECISION_ORDER, type Decision, decisionOf } from '../decision';
 import { DecisionPill } from '../decision-pill';
 
 type SortKey = NonNullable<NonNullable<GetLeaderboardData['query']>['sort']>;
@@ -293,8 +293,8 @@ export class RankedView {
     {
       key: 'decision',
       label: 'Status',
-      value: (r) => rowDecision(r).label,
-      sortable: false,
+      value: (r) => DECISION_ORDER[rowDecision(r).id],
+      hoist: 'never',
       mobile: 'inline',
       help: false,
     },
@@ -303,7 +303,9 @@ export class RankedView {
       label: 'Trial return',
       value: (r) => (hasTrialResult(r) ? r.paper.total_return : null),
       format: 'signedPercent',
+      digits: 2,
       tone: true,
+      hoist: 'never',
       mobile: 'figure',
       help: 'total_return',
     },
@@ -312,6 +314,7 @@ export class RankedView {
       label: 'Worst drop',
       value: (r) => (hasTrialResult(r) ? r.paper.max_drawdown : null),
       format: 'percent',
+      digits: 2,
       help: 'max_drawdown',
     },
     {
@@ -319,28 +322,30 @@ export class RankedView {
       label: 'Sharpe',
       value: (r) => (hasTrialResult(r) ? r.paper.sharpe : null),
       format: 'number',
+      digits: 2,
       help: 'sharpe',
     },
     {
       key: 'days',
       label: 'Days on trial',
       value: (r) => r.paper.days,
-      format: 'number',
+      format: 'integer',
       help: false,
     },
     {
       key: 'trades',
       label: 'Trades',
       value: (r) => r.paper.trades + r.book_trades,
-      format: 'number',
+      format: 'integer',
       mobile: 'hide',
       help: false,
     },
     {
       key: 'tests',
       label: 'Tests passed',
-      value: (r) => (r.survival_total ? `${r.survival_passed} of ${r.survival_total}` : null),
-      sortable: false,
+      value: (r) => (r.survival_total ? r.survival_passed / r.survival_total : null),
+      display: (r) => `${r.survival_passed} of ${r.survival_total}`,
+      format: 'number',
       mobile: 'hide',
       help: false,
     },

@@ -35,7 +35,6 @@ export const ASSISTANT_FETCH = new InjectionToken<typeof fetch>('ASSISTANT_FETCH
 /** The server's status view as the page shell reads it (spec 6.11). */
 export function toStatus(v: AssistantStatusView): AssistantStatus {
   const env = v.envelope;
-  const caps = v.caps;
   const limits = v.limits;
   const role = v.role === 'viewer' || v.role === 'trader' || v.role === 'admin' ? v.role : null;
   return {
@@ -60,25 +59,17 @@ export function toStatus(v: AssistantStatusView): AssistantStatus {
       reason: h.reason ?? null,
       since: h.since ?? null,
     })),
-    caps: {
-      turnsPerMinute: caps.turnsPerMinute,
-      turnsLeftToday: caps.turnsLeftToday ?? null,
-      resetsAt: caps.resetsAt ?? null,
-    },
     limits: {
       maxFileBytes: limits.maxFileBytes ?? DEFAULT_LIMITS.maxFileBytes,
       maxFiles: limits.maxFiles ?? DEFAULT_LIMITS.maxFiles,
       maxVideoSeconds: limits.maxVideoSeconds ?? DEFAULT_LIMITS.maxVideoSeconds,
       maxFrames: limits.maxFrames ?? DEFAULT_LIMITS.maxFrames,
-      quotaBytes: limits.quotaBytes ?? DEFAULT_LIMITS.quotaBytes,
-      usedBytes: limits.usedBytes ?? 0,
     },
     remoteModel: v.remoteModel && !v.remoteModel.accepted ? v.remoteModel.host : null,
     role,
     isAdmin: v.isAdmin ?? role === 'admin',
     maxSteps: v.maxSteps ?? 8,
     retryInS: null,
-    capped: caps.turnsLeftToday === 0 ? 'daily_cap' : null,
   };
 }
 

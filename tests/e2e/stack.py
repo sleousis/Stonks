@@ -244,6 +244,9 @@ catch_up = "none"
 base_url = "http://127.0.0.1:9/v1"
 provider = "openai"
 model = "e2e-keyword"
+
+[assistant.slot]
+mode = "off"                      # nothing to load: the fake answers at once
 """.lstrip()
 
 
