@@ -1,5 +1,5 @@
 """ScreenerService: run screens, keep your saved ones, and turn a screen
-into a stored universe for the lab (roadmap 20.8).
+into a stored universe for the lab (roadmap 20.8, see docs/universes.md).
 
 - Running a screen and reading saved screens need ``data.read``. A screen
   over ``[screener] max_candidates`` is a 422 that says how to narrow it.
