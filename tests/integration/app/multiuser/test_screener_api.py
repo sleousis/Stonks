@@ -276,3 +276,27 @@ def test_screens_default_to_the_first_portfolio_currency(client, people, market)
     # no portfolio: each row keeps its own currency
     vic = client.post("/api/screener/run", json=body, headers=people["vic"]["headers"]).json()
     assert vic["base_currency"] is None
+
+
+def test_the_first_portfolio_wins_a_same_second_tie(client, settings, people, market):
+    """Two portfolios made in the same second: the one made first still sets
+    the screen currency, whatever their random ids (REQ-UNIV-SCR-9)."""
+    import sqlite3
+
+    alice = people["alice"]
+    client.post(
+        "/api/portfolios", json={"name": "Euro", "base_currency": "EUR"}, headers=alice["headers"]
+    )
+    client.post(
+        "/api/portfolios", json={"name": "Dollar", "base_currency": "USD"}, headers=alice["headers"]
+    )
+    with sqlite3.connect(settings.state.path) as con:
+        con.execute(
+            "UPDATE portfolios SET created_at = '2026-01-01T00:00:00+00:00',"
+            " id = CASE base_currency WHEN 'EUR' THEN 'pf_zzzzzzzzzzzz' ELSE 'pf_000000000000' END"
+            " WHERE owner_id = ?",
+            [alice["id"]],
+        )
+    body = {"spec": {"sectors": ["Tech"], "columns": ["price"]}, "as_of": AS_OF}
+    mine = client.post("/api/screener/run", json=body, headers=alice["headers"]).json()
+    assert mine["base_currency"] == "EUR"
