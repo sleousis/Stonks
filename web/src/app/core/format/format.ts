@@ -103,6 +103,8 @@ export interface NumberOptions {
   digits?: number;
   /** ISO 4217 code from the API (`PortfolioView.currency`); defaults to USD. */
   currency?: string | null;
+  /** formatNumber: always show `digits` decimals (one precision for a column). */
+  fixed?: boolean;
 }
 
 // Intl formatters are costly to build; keep one per locale and option set.
@@ -188,6 +190,9 @@ export function formatNumber(value: Num, opts: NumberOptions = {}): string {
       ? { maximumSignificantDigits: 2 }
       : {
           notation: opts.compact ? 'compact' : 'standard',
+          ...(opts.fixed && opts.digits !== undefined
+            ? { minimumFractionDigits: opts.digits }
+            : {}),
           maximumFractionDigits: opts.digits ?? (opts.compact ? 1 : 2),
         },
   );
@@ -213,8 +218,8 @@ export function formatDate(value: string | null | undefined): string {
   const { timeZone, dateStyle } = activeFormat();
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   if (dateOnly && dateStyle === 'iso') return value;
-  const d = new Date(dateOnly ? `${value}T00:00:00Z` : value);
-  if (Number.isNaN(d.getTime())) return value;
+  const d = dateOnly ? new Date(`${value}T00:00:00Z`) : parseInstant(value);
+  if (!d) return value;
   const zone = dateOnly ? 'UTC' : timeZone;
   if (dateStyle === 'iso') return isoDate(d, zone);
   return dateFormat(wordsLocale(), { dateStyle: 'medium', timeZone: zone }).format(d);
@@ -223,8 +228,8 @@ export function formatDate(value: string | null | undefined): string {
 /** Date and time in the preferred zone: "2026-09-26 14:05" or the locale's style. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return MISSING;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
+  const d = parseInstant(value);
+  if (!d) return value;
   const { timeZone, dateStyle } = activeFormat();
   if (dateStyle === 'locale') {
     return dateFormat(wordsLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
@@ -243,8 +248,8 @@ export function formatDateTime(value: string | null | undefined): string {
 /** Clock time in the preferred zone, 24-hour: "14:05". For the tape and the session strip. */
 export function formatTime(value: string | null | undefined): string {
   if (!value) return MISSING;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
+  const d = parseInstant(value);
+  if (!d) return value;
   return dateFormat('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
@@ -269,8 +274,8 @@ export function formatLongDay(value: Date | string): string {
 /** Short weekday in the preferred zone, in the console's language: "Mon". */
 export function formatWeekday(value: string | null | undefined): string {
   if (!value) return MISSING;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
+  const d = parseInstant(value);
+  if (!d) return value;
   return dateFormat(wordsLocale(), { weekday: 'short', timeZone: activeFormat().timeZone }).format(
     d,
   );
@@ -294,8 +299,8 @@ function isoDate(d: Date, timeZone: string): string {
 /** "3m", "2h", "4d" ago; for recency columns. */
 export function formatAgo(value: string | null | undefined, now: Date = new Date()): string {
   if (!value) return MISSING;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
+  const d = parseInstant(value);
+  if (!d) return value;
   const s = Math.max(0, Math.round((now.getTime() - d.getTime()) / 1000));
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
@@ -303,17 +308,181 @@ export function formatAgo(value: string | null | undefined, now: Date = new Date
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-/** Duration between two timestamps: "850 ms", "12 s", "3 min". */
+export interface AgoText {
+  /** "1m ago", or the date once older than 7 days. */
+  text: string;
+  /** The full date and time in the preferred zone. */
+  full: string;
+  /** ISO instant for a `<time datetime>` attribute; empty when missing. */
+  datetime: string;
+  /** What a screen reader hears: "1 minute ago, 2026-12-06 18:22". */
+  label: string;
+}
+
+const AGO_UNITS: readonly [number, string][] = [
+  [86400, 'day'],
+  [3600, 'hour'],
+  [60, 'minute'],
+];
+
+/** Time ago for a table cell, with the full time beside it for `<time>` and readers. */
+export function formatAgoFull(value: string | null | undefined, now: Date = new Date()): AgoText {
+  const d = value ? parseInstant(value) : null;
+  if (!value || !d) {
+    const text = value || MISSING;
+    return { text, full: text, datetime: '', label: value || 'Not available' };
+  }
+  const full = formatDateTime(value);
+  const s = Math.max(0, Math.round((now.getTime() - d.getTime()) / 1000));
+  if (s >= 7 * 86400) {
+    return { text: formatDate(d.toISOString()), full, datetime: d.toISOString(), label: full };
+  }
+  let spoken = 'Just now';
+  for (const [size, unit] of AGO_UNITS) {
+    if (s >= size) {
+      const n = Math.floor(s / size);
+      spoken = `${n} ${unit}${n === 1 ? '' : 's'} ago`;
+      break;
+    }
+  }
+  return {
+    text: formatAgo(value, now),
+    full,
+    datetime: d.toISOString(),
+    label: `${spoken}, ${full}`,
+  };
+}
+
+/** Duration between two timestamps: "Under 1 s", "12 s", "3 min". */
 export function formatDuration(
   start: string | null | undefined,
   end: string | null | undefined,
 ): string {
-  if (!start || !end) return MISSING;
-  const ms = new Date(end).getTime() - new Date(start).getTime();
-  if (!Number.isFinite(ms) || ms < 0) return MISSING;
-  if (ms < 1000) return `${ms} ms`;
+  const a = parseInstant(start);
+  const b = parseInstant(end);
+  if (!a || !b) return MISSING;
+  return formatMs(b.getTime() - a.getTime());
+}
+
+/**
+ * A length of time in milliseconds: "Under 1 s", "12 s", "3 min",
+ * "1 h 5 min", "1 d 2 h". Never "0 ms": a job that took no time took
+ * under a second.
+ */
+export function formatMs(ms: Num): string {
+  if (!isNum(ms) || ms < 0) return MISSING;
+  if (ms < 1000) return 'Under 1 s';
   if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
-  return `${Math.round(ms / 60_000)} min`;
+  const min = Math.round(ms / 60_000);
+  if (min < 60) return `${min} min`;
+  const totalMin = Math.round(ms / 60_000);
+  if (totalMin < 24 * 60) {
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return m ? `${h} h ${m} min` : `${h} h`;
+  }
+  const totalH = Math.round(ms / 3_600_000);
+  const d = Math.floor(totalH / 24);
+  const h = totalH % 24;
+  return h ? `${d} d ${h} h` : `${d} d`;
+}
+
+/**
+ * A timestamp as an instant. One with no zone ("2026-12-06T18:23:00", as
+ * SQLite stores it) is UTC, never the browser's local time. Null when
+ * missing or unreadable.
+ */
+export function parseInstant(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  let text = value.trim();
+  const naive = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.exec(text);
+  if (naive) {
+    // Keep milliseconds only: some engines refuse microseconds.
+    text = text.replace(' ', 'T').replace(/(\.\d{3})\d+$/, '$1') + 'Z';
+  }
+  const d = new Date(text);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** At most `sig` significant digits, trailing zeros dropped; large values as integers. */
+export function formatSignificant(value: Num, sig = 3): string {
+  if (!isNum(value)) return MISSING;
+  const { locale } = activeFormat();
+  const options: Intl.NumberFormatOptions =
+    Math.abs(value) >= 10 ** (sig - 1)
+      ? { maximumFractionDigits: 0 }
+      : { maximumSignificantDigits: sig };
+  return signedText(numberFormat(locale, options), value, false);
+}
+
+/** A multiple: 2.78049 → "2.78x". */
+export function formatRatio(value: Num): string {
+  if (!isNum(value)) return MISSING;
+  return `${formatSignificant(value, 3)}x`;
+}
+
+/**
+ * One precision for a whole column: the fewest decimals between `min` and
+ * `max` that keep every distinct value distinct. With `exact` (default) it
+ * also keeps up to 2 decimals a value really has, so 2.1, 2.02 and 0.8 read
+ * 2.10, 2.02 and 0.80, not 2.1, 2.0 and 0.8.
+ */
+export function columnDigits(values: readonly Num[], min = 0, max = 4, exact = true): number {
+  const nums = values.filter(isNum);
+  const distinct = new Set(nums.map((v) => v.toFixed(max))).size;
+  let d = max;
+  for (let i = min; i < max; i++) {
+    if (new Set(nums.map((v) => v.toFixed(i))).size === distinct) {
+      d = i;
+      break;
+    }
+  }
+  if (!exact) return d;
+  const needed = Math.max(
+    0,
+    ...nums.map((v) => (v.toFixed(max).split('.')[1] ?? '').replace(/0+$/, '').length),
+  );
+  return Math.max(d, Math.min(needed, Math.max(min, 2), max));
+}
+
+/** Words written in capitals, and the ones with their own spelling. */
+const TAG_WORDS: Readonly<Record<string, string>> = {
+  etf: 'ETF',
+  atr: 'ATR',
+  rs: 'RS',
+  rr: 'R:R',
+  ema: 'EMA',
+  sma: 'SMA',
+  vix: 'VIX',
+  rsi: 'RSI',
+  macd: 'MACD',
+  iv: 'IV',
+  ic: 'IC',
+  us: 'US',
+  eu: 'EU',
+  uk: 'UK',
+  usd: 'USD',
+  eur: 'EUR',
+  gbp: 'GBP',
+  pnl: 'P&L',
+  tca: 'TCA',
+  api: 'API',
+  id: 'ID',
+};
+
+/** A system word as a label: "range_breakout" → "Range breakout", "min_rr" → "Min R:R". */
+export function humanizeTag(raw: string): string {
+  const words = raw
+    .trim()
+    .split(/[\s_-]+/)
+    .filter(Boolean);
+  return words
+    .map((w, i) => {
+      const lower = w.toLowerCase();
+      if (TAG_WORDS[lower]) return TAG_WORDS[lower];
+      return i === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+    })
+    .join(' ');
 }
 
 /** CSS class for a signed figure: "gain" / "loss" / "". */

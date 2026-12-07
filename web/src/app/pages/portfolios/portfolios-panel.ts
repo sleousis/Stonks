@@ -5,6 +5,9 @@ import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.servi
 import { atBroker } from '../../shared/live-stages';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney } from '../../core/format/format';
+import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
+import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
+import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -15,14 +18,28 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 const NAME_MAX = 80;
 
 /**
- * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp, Rename, and a
- * form that opens a new paper portfolio. The list is the portfolio context's
+ * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp and
+ * headline figures (value, day, return, cash, holdings, strategies followed),
+ * Rename and the real-money settings in each row's detail, and a form that
+ * opens a new paper portfolio. The list is the portfolio context's
  * (the same one the picker shows), read again after each change.
  */
 @Component({
   selector: 'app-portfolios-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ModeStamp, PermissionNote, Sheet, EmptyState, ErrorState, LoadingState],
+  imports: [
+    RouterLink,
+    DataTable,
+    TableCell,
+    RowDetail,
+    DetailGroups,
+    ModeStamp,
+    PermissionNote,
+    Sheet,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+  ],
   template: `
     <section class="page-section" aria-labelledby="portfolios-title">
       <div class="section-head">
@@ -49,39 +66,57 @@ const NAME_MAX = 80;
             message="Open a paper portfolio below, then follow a strategy on it."
           />
         } @else {
-          <ul class="books">
-            @for (p of books(); track p.id) {
-              <li>
-                <app-mode-stamp [live]="p.trading === 'live'" [stage]="p.live_stage" />
-                <span class="name">
-                  {{ p.name }}
-                  @if (p.is_default) {
-                    <span class="muted default">Default</span>
-                  }
-                </span>
-                <span class="book-actions">
-                  @if (atBroker(p)) {
-                    <a
-                      class="btn btn-compact"
-                      routerLink="/going-live"
-                      [queryParams]="{ portfolio: p.id }"
-                      [attr.aria-label]="'Real-money settings of ' + p.name"
-                      >Real-money settings</a
-                    >
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-compact"
-                    [disabled]="!canManage()"
-                    [attr.aria-label]="'Rename ' + p.name"
-                    (click)="openRename(p)"
+          <app-data-table
+            caption="Your portfolios: value, day change and return"
+            [rows]="books()"
+            [columns]="columns"
+            [rowKey]="key"
+            [pageSize]="0"
+          >
+            <ng-template appCell="name" [appCellOf]="books()" let-p>
+              <span class="name-cell">
+                <app-mode-stamp size="sm" [live]="p.trading === 'live'" [stage]="p.live_stage" />
+                <span class="name">{{ p.name }}</span>
+                @if (p.is_default) {
+                  <span class="tag">Default</span>
+                }
+              </span>
+            </ng-template>
+            <ng-template appCell="value" [appCellOf]="books()" let-p>
+              <!-- Brass only where the money is real (DESIGN.md). -->
+              <span class="num" [class.brass]="p.trading === 'live'">{{ money(p.value, p) }}</span>
+            </ng-template>
+            <ng-template appRowDetail [appRowDetailOf]="books()" let-p>
+              <app-detail-groups [groups]="detail(p)" />
+              <div class="book-actions">
+                @if (atBroker(p)) {
+                  <a
+                    class="btn btn-compact"
+                    routerLink="/going-live"
+                    [queryParams]="{ portfolio: p.id }"
+                    [attr.aria-label]="'Real-money settings of ' + p.name"
+                    >Real-money settings</a
                   >
-                    Rename
-                  </button>
-                </span>
-              </li>
-            }
-          </ul>
+                }
+                <a
+                  class="btn btn-compact"
+                  routerLink="/insights"
+                  [queryParams]="{ portfolio: p.id }"
+                  [attr.aria-label]="'Overview of ' + p.name"
+                  >Overview</a
+                >
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
+                  [disabled]="!canManage()"
+                  [attr.aria-label]="'Rename ' + p.name"
+                  (click)="openRename(p)"
+                >
+                  Rename
+                </button>
+              </div>
+            </ng-template>
+          </app-data-table>
         }
 
         <form
@@ -191,38 +226,34 @@ const NAME_MAX = 80;
     :host {
       display: block;
     }
-    .books {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .books li {
-      display: flex;
+    .name-cell {
+      display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-2) var(--space-3);
-      min-height: var(--row-h);
-      padding: var(--space-2) 0;
-      border-bottom: 1px solid var(--rule);
+      gap: var(--space-1) var(--space-2);
+      min-width: 0;
     }
     .name {
-      display: inline-flex;
-      align-items: baseline;
-      gap: var(--space-2);
-      min-width: 0;
-      font-size: var(--text-body);
       font-weight: var(--weight-semibold);
       overflow-wrap: anywhere;
     }
-    .default {
+    /* "Default" once, as an outlined tag on its own row (not a column). */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 var(--space-2);
+      border: 1px solid var(--rule-strong, var(--rule));
+      border-radius: var(--r-tag, 4px);
+      color: var(--ink-2);
       font-size: var(--text-xs);
       font-weight: var(--weight-medium);
     }
     .book-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--space-1);
-      margin-left: auto;
+      gap: var(--space-2);
+      margin-top: var(--space-3);
     }
     /* The new portfolio: what it is on the left, the fields on the right. */
     .new {
@@ -272,6 +303,11 @@ export class PortfoliosPanel {
   private readonly toasts = inject(ToastService);
 
   protected readonly nameMax = NAME_MAX;
+  protected readonly columns = PORTFOLIO_COLUMNS;
+  protected readonly detail = portfolioDetail;
+  protected readonly key = (p: PortfolioRef) => p.id;
+  protected readonly money = (value: number | null | undefined, p: PortfolioRef) =>
+    formatMoney(value, { currency: p.base_currency });
   protected readonly atBroker = atBroker;
   protected readonly books = this.ctx.options;
   protected readonly loadError = new Error(
