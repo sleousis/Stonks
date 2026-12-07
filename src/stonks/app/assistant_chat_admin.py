@@ -202,7 +202,7 @@ class ChatAdminMixin:
     # ---- remote model ---------------------------------------------------------------------
 
     def remote_model(self) -> RemoteModelView | None:
-        host = remote_host(self.config.base_url, self.config.model)
+        host = remote_host(self.config.base_url, self.config.model_name)
         if host is None:
             return None
         with self._ctx.state() as state:
@@ -222,7 +222,7 @@ class ChatAdminMixin:
 
     def accept_remote_model(self, principal: Principal, host: str) -> None:
         require(principal, Permission.SETTINGS_MANAGE)
-        current = remote_host(self.config.base_url, self.config.model)
+        current = remote_host(self.config.base_url, self.config.model_name)
         if current is None or host != current:
             raise ChatError("That is not the configured model host.", code="invalid", status=422)
         with self._ctx.state() as state:
@@ -297,7 +297,7 @@ class ChatAdminMixin:
                 }
                 for m in path
             ],
-            "model": getattr(turn, "model", None) or self.config.model,
+            "model": getattr(turn, "model", None) or self.config.model_name,
             "promptVersion": getattr(turn, "prompt_version", None),
             "skill": [conv_skill, None],
         }
@@ -383,7 +383,7 @@ class ChatAdminMixin:
 
     def set_default_model(self, principal: Principal, model: str) -> None:
         require(principal, Permission.SETTINGS_MANAGE)
-        problem = baseline_allows(load_baseline(), model, self.config.model)
+        problem = baseline_allows(load_baseline(), model, self.config.model_name)
         if problem:
             raise ChatError(problem, code="eval_gate", status=409)
         target = self._default_model_file()
@@ -436,6 +436,29 @@ class ChatAdminMixin:
             self._purge_one(cid, owner, now)
             purged += 1
         return purged
+
+    def purge_now(self, principal: Principal, conversation_id: str) -> None:
+        """Delete forever now (CHAT-LIST-14): purge one of your chats in
+        Recently deleted at once. The tombstone is written as for the
+        scheduled purge."""
+        conv = self._owned(principal, conversation_id, live=False)
+        if conv.deleted_at is None:
+            raise ChatError(
+                "Only a chat in Recently deleted can be deleted forever. Delete it first.",
+                code="not_deleted",
+                status=409,
+            )
+        with self._ctx.state() as state:
+            busy = state.sql(
+                "SELECT 1 FROM assistant_turns WHERE conversation_id = ?"
+                " AND status = 'running' LIMIT 1",
+                [conv.id],
+            )
+        if busy:
+            raise ChatError(
+                "This chat is still stopping. Try again in a moment.", code="busy", status=409
+            )
+        self._purge_one(conv.id, conv.owner_id, datetime.now(UTC))
 
     def _purge_one(self, cid: str, owner: str, now: datetime) -> None:
         with self._ctx.state() as state:

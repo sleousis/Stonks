@@ -239,6 +239,7 @@ The assistant chat uses these words. Each has a glossary entry under "The assist
 | Research only | The assistant can read and research but cannot suggest orders now. |
 | Context | How much of the model's memory a chat fills, shown as "Context 62%". |
 | Not run | A step the assistant planned but did not run. |
+| Soak period | The first weeks of the chat, when it suggests orders for paper portfolios only. An admin ends it with a reason. |
 | Suggested order | An order the assistant proposed. It waits in Approvals; only you approve it, with your code. Never "placed by the assistant". |
 
 The assistant never "trades", "buys" or "places". It suggests, and you approve.

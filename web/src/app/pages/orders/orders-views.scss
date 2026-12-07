@@ -315,3 +315,16 @@
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+
+// Links under a row detail (the trading run an order came from): 44px targets.
+.detail-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-3);
+}
+.detail-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

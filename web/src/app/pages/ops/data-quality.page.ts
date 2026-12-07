@@ -214,12 +214,17 @@ export class DataQualityPage {
 
   protected readonly columns: TableColumn<StatementFlagView>[] = [
     { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'period_end', label: 'Period end', format: 'date' },
+    { key: 'check_id', label: 'Check', value: (f) => humanize(f.check_id), priority: 1 },
+    {
+      key: 'severity',
+      label: 'Severity',
+      value: (f) => (f.severity === 'error' ? 'Error' : 'Warning'),
+      mobile: 'inline',
+    },
+    { key: 'period_end', label: 'Period end', format: 'date', mobile: 'figure' },
     { key: 'frequency', label: 'Frequency', value: (f) => humanize(f.frequency) },
-    { key: 'check_id', label: 'Check', value: (f) => humanize(f.check_id) },
-    { key: 'severity', label: 'Severity' },
-    { key: 'detail', label: 'Detail', sortable: false },
-    { key: 'flagged_at', label: 'Flagged', format: 'datetime', mobile: 'hide' },
+    { key: 'detail', label: 'Detail', priority: 3, group: 'What does not add up' },
+    { key: 'flagged_at', label: 'Flagged', format: 'datetime', priority: 3, group: 'When' },
   ];
 
   protected apply(ticker: string): void {

@@ -8,6 +8,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
+import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { tick } from '../../../testing/http';
@@ -110,6 +111,8 @@ describe('InsightsPage', () => {
     expect(text).not.toContain('n/a');
     expect(text).toContain('Beta covers 90% of the holdings.');
     expect(el.querySelector('.tile-value .live, .tile-value.live')).toBeNull();
+    // The allocation grid names its rows for screen readers.
+    expect(el.querySelector('table.slices caption')?.textContent).toContain('Allocation by');
   });
 
   it('shows time and money weighted returns with deposits left out', async () => {
@@ -280,6 +283,10 @@ describe('InsightsPage', () => {
     expect(table.querySelector('a[href="/orders/ticks/t7"]')?.textContent?.trim()).toBe(
       '2026-09-25',
     );
+    // The save time is an audit detail: in each row's detail, not a column.
+    const heads = [...table.querySelectorAll('thead th')].map((h) => h.textContent?.trim());
+    expect(heads.some((h) => h?.startsWith('Saved at'))).toBe(false);
+    expect(auditTable(table.closest('section')!)).toEqual([]);
   });
 
   it('shows totals across every book to admins only', async () => {

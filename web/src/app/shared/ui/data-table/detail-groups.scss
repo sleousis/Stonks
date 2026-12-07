@@ -1,0 +1,64 @@
+@use 'breakpoints' as bp;
+
+// A row's detail: groups of label and value pairs, 3 columns on desktop,
+// 2 on tablets, 1 on phones. Long text spans the row at body size.
+
+:host {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.heading {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+
+  @include bp.below-desktop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include bp.phone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+
+  &.long {
+    grid-column: 1 / -1;
+
+    dd {
+      max-width: 68ch;
+      font-size: var(--text-body);
+      white-space: pre-line;
+    }
+  }
+}
+
+dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+
+  &.num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+}

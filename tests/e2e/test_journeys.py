@@ -62,6 +62,11 @@ def test_first_sign_in_enrols_totp_then_signs_in_with_a_code(browse, stack, view
     if not_now.is_visible():
         not_now.click()
     expect(heading).to_have_text("Today")
+    # Breadth loads late (@defer on idle). Let it finish before signing out,
+    # or its request lands after the session ends and comes back 401.
+    breadth = page.locator("app-breadth-card")
+    expect(breadth.get_by_role("heading", name="Market breadth")).to_be_visible()
+    expect(breadth.locator("app-loading-state")).to_have_count(0)
 
     sign_out(v)
     expect(page).to_have_url(re.compile(r"/login"))
@@ -635,6 +640,8 @@ def test_admin_backs_up_now_and_lists_backups(browse, stack, viewport):
     backups = page.locator("section", has=page.get_by_role("heading", name="Backups"))
     # R17: job pills read in words ("Done"), and the new backup is listed.
     expect(backups).to_contain_text("Done", timeout=120_000)
+    # The file name sits in the backup's row detail.
+    backups.locator("tbody .row-toggle").first.click()
     expect(backups).to_contain_text(re.compile(r"stonks-\d{8}T\d{6}Z"))
     v.check_page("schedule-backups")
 

@@ -5,6 +5,7 @@ import {
   inject,
   input,
   linkedSignal,
+  signal,
   output,
   resource,
 } from '@angular/core';
@@ -14,15 +15,21 @@ import { RouterLink } from '@angular/router';
 import type { CoverageRow } from '../../api/models';
 import { MarketService } from '../../api/market.service';
 import { formatDateTime } from '../../core/format/format';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import {
+  DataTable,
+  RowDetail,
+  type SortState,
+  TableCell,
+  type TableColumn,
+} from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { intervalLabel } from './data-labels';
 import { FRESHNESS_LABEL, FRESHNESS_TONE, type Freshness, freshnessOf } from './freshness';
 
 const PAGE_SIZE = 25;
 const INTRADAY = /^\d+(m|h)$/;
-const RANK: Record<Freshness, number> = { fresh: 0, stale: 1, old: 2 };
 
 export interface CoveragePick {
   ticker: string;
@@ -38,11 +45,35 @@ export function barTime(timestamp: string, interval: string): string {
   return INTRADAY.test(interval) ? formatDateTime(timestamp) : timestamp.slice(0, 10);
 }
 
-/** First/last bar and row count per interval, with a freshness pill. */
+/** The coverage list's sort columns the server takes. */
+const SERVER_SORT: Readonly<Record<string, string>> = {
+  ticker: 'ticker',
+  interval: 'interval',
+  first_bar: 'first_bar',
+  last_bar: 'last_bar',
+  rows: 'rows',
+};
+const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
+
+/**
+ * First and last price and the count per ticker and interval, with how
+ * fresh the series is. The ticker opens it in Charts; the row's detail
+ * shows its prices here. A list that fits on one page sorts and hoists in
+ * the browser; a longer one sorts and filters on the server.
+ */
 @Component({
   selector: 'app-coverage-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, StatusPill, LoadingState, EmptyState, ErrorState, RouterLink],
+  imports: [
+    DataTable,
+    TableCell,
+    RowDetail,
+    StatusPill,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    RouterLink,
+  ],
   styleUrls: ['./data-shared.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="coverage-title">
@@ -61,46 +92,85 @@ export function barTime(timestamp: string, interval: string): string {
           </button>
         }
       </div>
+      @if (!ticker()) {
+        <div class="filters">
+          <div class="field">
+            <label for="coverage-q">Ticker</label>
+            <input
+              id="coverage-q"
+              class="input"
+              type="search"
+              placeholder="Part of a ticker"
+              autocomplete="off"
+              spellcheck="false"
+              [value]="q()"
+              (input)="q.set($any($event.target).value)"
+            />
+          </div>
+          <div class="field">
+            <label for="coverage-freshness">Freshness</label>
+            <select
+              id="coverage-freshness"
+              class="input"
+              [value]="freshness()"
+              (change)="freshness.set($any($event.target).value)"
+            >
+              <option value="">Any</option>
+              @for (f of freshnessValues; track f) {
+                <option [value]="f">{{ label[f] }}</option>
+              }
+            </select>
+          </div>
+        </div>
+      }
       @if (list.error(); as err) {
         <app-error-state title="Could not load coverage" [error]="err" (retry)="list.reload()" />
       } @else if (!page()) {
         <app-loading-state label="Loading coverage" [rows]="5" />
       } @else if (rows().length === 0) {
-        <app-empty-state
-          [title]="ticker() ? 'No price data for ' + ticker() : 'No price data yet'"
-          message="Use Update data below to fetch daily or intraday prices."
-        />
+        @if (filtered()) {
+          <app-empty-state
+            title="No series match"
+            message="No stored prices match this ticker and freshness."
+          >
+            <button type="button" class="btn" (click)="clearFilters()">Clear filters</button>
+          </app-empty-state>
+        } @else {
+          <app-empty-state
+            [title]="ticker() ? 'No price data for ' + ticker() : 'No price data yet'"
+            message="Use Update data below to fetch daily or intraday prices."
+          />
+        }
       } @else {
         <app-data-table
           [caption]="
             ticker()
-              ? 'Bars stored for ' + ticker() + ' per interval'
-              : 'Bars stored per ticker and interval'
+              ? 'Prices stored for ' + ticker() + ' per interval'
+              : 'Prices stored per ticker and interval'
           "
           [rows]="rows()"
           [columns]="columns"
           [rowKey]="key"
-          [total]="ticker() ? null : (page()?.total ?? null)"
-          [offset]="ticker() ? null : (page()?.offset ?? null)"
+          [rowLabel]="rowLabel"
+          [total]="clientMode() ? null : (page()?.total ?? null)"
+          [offset]="clientMode() ? null : (page()?.offset ?? null)"
+          [serverSort]="!clientMode()"
+          [hoist]="clientMode() && !filtered()"
+          filter="off"
+          density="compact"
           [busy]="list.isLoading()"
-          [pageSize]="ticker() ? 0 : pageSize"
-          [initialSort]="ticker() ? { key: 'interval', dir: 'asc' } : null"
+          [pageSize]="clientMode() ? 0 : pageSize"
+          [initialSort]="ticker() ? { key: 'interval', dir: 'asc' } : sort()"
+          (sortChange)="sortBy($event)"
           (pageChange)="offset.set($event.offset)"
         >
           <ng-template appCell="ticker" [appCellOf]="rows()" let-row>
-            <button
-              type="button"
-              class="pick ticker"
-              [attr.aria-label]="'Chart ' + row.ticker + ' ' + row.interval"
-              (click)="picked.emit({ ticker: row.ticker, interval: row.interval })"
-            >
-              {{ row.ticker }}
-            </button>
-          </ng-template>
-          <ng-template appCell="open" [appCellOf]="rows()" let-row>
             <!-- Charts is the price viewer; Data keeps the raw rows (F64). -->
-            <a class="table-link" [routerLink]="['/charts', row.ticker]"
-              >Open<span class="visually-hidden"> {{ row.ticker }}</span> in Charts</a
+            <a class="table-link ticker" [routerLink]="['/charts', row.ticker]"
+              >{{ row.ticker
+              }}<span class="visually-hidden"
+                >, {{ intervalText(row.interval) }}, open in Charts</span
+              ></a
             >
           </ng-template>
           <ng-template appCell="freshness" [appCellOf]="rows()" let-row>
@@ -110,9 +180,46 @@ export function barTime(timestamp: string, interval: string): string {
               [label]="label[row.freshness]"
             />
           </ng-template>
+          <ng-template appRowDetail [appRowDetailOf]="rows()" let-row>
+            <dl class="detail-facts">
+              <div>
+                <dt>First price</dt>
+                <dd class="num">{{ bar(row.first_bar, row.interval) }}</dd>
+              </div>
+              <div>
+                <dt>Last price</dt>
+                <dd class="num">{{ bar(row.last_bar, row.interval) }}</dd>
+              </div>
+            </dl>
+            <button
+              type="button"
+              class="btn"
+              (click)="picked.emit({ ticker: row.ticker, interval: row.interval })"
+            >
+              Show the prices of {{ row.ticker }} here
+            </button>
+          </ng-template>
         </app-data-table>
       }
     </section>
+  `,
+  styles: `
+    .detail-facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3) var(--space-6);
+      margin: 0 0 var(--space-3);
+    }
+    .detail-facts dt {
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .detail-facts dd {
+      margin: 0;
+    }
+    .btn {
+      min-height: var(--touch-min);
+    }
   `,
 })
 export class CoveragePanel {
@@ -127,21 +234,44 @@ export class CoveragePanel {
   protected readonly pageSize = PAGE_SIZE;
   protected readonly tone = FRESHNESS_TONE;
   protected readonly label = FRESHNESS_LABEL;
-  /** Back to the first page whenever the ticker changes. */
-  protected readonly offset = linkedSignal({ source: this.ticker, computation: () => 0 });
+  protected readonly freshnessValues = FRESHNESS;
+  protected readonly intervalText = intervalLabel;
+  protected readonly bar = barTime;
+  protected readonly q = signal('');
+  protected readonly freshness = signal<Freshness | ''>('');
+  protected readonly sort = signal<SortState | null>(null);
+  /** Back to the first page whenever the ticker, a filter or the sort changes. */
+  protected readonly offset = linkedSignal({
+    source: () => [this.ticker(), this.q(), this.freshness(), this.sort()],
+    computation: () => 0,
+  });
+  protected readonly filtered = computed(() => !!this.q().trim() || !!this.freshness());
 
   protected readonly list = resource({
     params: () => {
       const ticker = this.ticker();
       this.refresh();
-      return ticker
-        ? { ticker, limit: 100, offset: 0 }
-        : { limit: PAGE_SIZE, offset: this.offset() };
+      if (ticker) return { ticker, limit: 100, offset: 0 };
+      const sort = this.sort();
+      return {
+        limit: PAGE_SIZE,
+        offset: this.offset(),
+        q: this.q().trim() || undefined,
+        freshness: this.freshness() || undefined,
+        sort: sort ? (SERVER_SORT[sort.key] as 'ticker') : undefined,
+        dir: sort?.dir,
+      };
     },
     loader: ({ params }) => this.market.coverage(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepLatest(this.list);
+
+  /** Every series fits on one page: the browser sorts and finds what is the same in every row. */
+  protected readonly clientMode = computed(() => {
+    const page = this.page();
+    return !!this.ticker() || (!!page && page.offset === 0 && page.total <= PAGE_SIZE);
+  });
 
   protected readonly rows = computed<CoverageView[]>(() => {
     const page = this.page();
@@ -151,34 +281,51 @@ export class CoveragePanel {
   });
 
   protected readonly columns: TableColumn<CoverageView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title' },
-    { key: 'interval', label: 'Interval', mobile: 'inline' },
+    { key: 'ticker', label: 'Ticker', mobile: 'title', format: 'ticker', hoist: 'never' },
     {
-      key: 'first_bar',
-      label: 'First price',
-      // A date format sets the cell in mono; the text stays the bar time.
-      format: 'date',
-      value: (r) => barTime(r.first_bar, r.interval),
-      display: (r) => barTime(r.first_bar, r.interval),
-      mobile: 'hide',
+      key: 'freshness',
+      label: 'Freshness',
+      // Old first when sorted high to low; the server sorts by the last price.
+      value: (r) => FRESHNESS.indexOf(r.freshness),
+      mobile: 'inline',
+      priority: 1,
     },
     {
       key: 'last_bar',
       label: 'Last price',
+      // A date format sets the cell in mono; the text stays the bar time.
       format: 'date',
-      value: (r) => barTime(r.last_bar, r.interval),
+      value: (r) => r.last_bar,
       display: (r) => barTime(r.last_bar, r.interval),
+      mobile: 'figure',
     },
-    { key: 'rows', label: 'Prices', format: 'number' },
-    { key: 'freshness', label: 'Freshness', mobile: 'inline', value: (r) => RANK[r.freshness] },
     {
-      key: 'open',
-      label: 'Chart',
-      sortable: false,
-      help: false,
+      key: 'interval',
+      label: 'Interval',
+      value: (r) => intervalLabel(r.interval),
       mobile: 'inline',
-      value: () => '',
+    },
+    { key: 'rows', label: 'Prices', format: 'integer' },
+    {
+      key: 'first_bar',
+      label: 'First price',
+      format: 'date',
+      value: (r) => r.first_bar,
+      display: (r) => barTime(r.first_bar, r.interval),
     },
   ];
   protected readonly key = (r: CoverageView) => `${r.ticker}|${r.interval}`;
+  protected readonly rowLabel = (r: CoverageView) => `${r.ticker} ${intervalLabel(r.interval)}`;
+
+  protected sortBy(sort: SortState): void {
+    // The server has no freshness column: the age of the last price orders the same way.
+    const key = sort.key === 'freshness' ? 'last_bar' : sort.key;
+    const dir = sort.key === 'freshness' ? (sort.dir === 'asc' ? 'desc' : 'asc') : sort.dir;
+    this.sort.set({ key, dir });
+  }
+
+  protected clearFilters(): void {
+    this.q.set('');
+    this.freshness.set('');
+  }
 }
