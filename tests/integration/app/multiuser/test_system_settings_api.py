@@ -23,7 +23,8 @@ def test_only_admins_read_the_system_settings(client, people):
     assert items["production.model_books"]["choices"] == ["all", "shadow"]
     assert isinstance(items["production.universe"]["choices"], list)  # stored universe ids
     assert cap["choices"] is None
-    text = body.text.lower()
+    # assistant.max_tokens counts model text units, it is not a secret
+    text = body.text.lower().replace("max_tokens", "")
     for secret in ("api_key", "webhook.url", "secret", "password", "token", "state.path"):
         assert secret not in text, secret
 

@@ -44,6 +44,8 @@ def model(app) -> FakeChatModel:
     services.context.settings.assistant.base_url = BASE_URL
     fake = FakeChatModel()
     services.assistant.model_factory = lambda cfg: fake
+    services.assistant.stop()  # no model server: no model slot either
+    services.assistant.slot = None
     return fake
 
 
@@ -127,7 +129,8 @@ def test_write_tool_waits_for_the_person_and_a_viewer_is_refused(client, people,
     )
     assert resp.status_code == 200, resp.text
     events = _events(resp.text)
-    result = events[0]["data"]
+    assert events[0]["kind"] == "model"  # every turn names its model first
+    result = next(e for e in events if e["kind"] == "tool_result")["data"]
     assert result["ok"] is False and result["error"] == FORBIDDEN_MESSAGE
     again = client.post(
         f"/api/assistant/conversations/{cid}/actions/{confirm['action_id']}",
@@ -152,7 +155,7 @@ def test_trader_approves_the_kill_switch(client, people, model):
         json={"approve": True},
         headers=alice,
     )
-    result = _events(resp.text)[0]["data"]
+    result = next(e for e in _events(resp.text) if e["kind"] == "tool_result")["data"]
     assert result["ok"] is True and result["result"]["applied"] is True
     halts = client.get("/api/halts", headers=alice).json()["items"]
     assert [h["kind"] for h in halts] == ["kill"]
