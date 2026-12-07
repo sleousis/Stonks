@@ -164,5 +164,7 @@ def get_breadth(
     """How many stocks take part in the market's move: advances and
     declines, the share above the 50 and 200 day averages, new one year
     highs and lows, and distribution days on the index, with plain words.
-    Display only."""
+    Display only. Answers within ``[breadth] wait_seconds``: the last known
+    value with its age while a refresh runs, ``status: computing`` before
+    the first value, ``failed`` with the reason (P49)."""
     return services.market.breadth(as_of=as_of)

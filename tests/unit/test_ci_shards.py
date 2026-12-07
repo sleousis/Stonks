@@ -77,18 +77,27 @@ SHARDED_JOBS = [
 ]
 
 
-def _shard_count(workflow: str, job: str, var: str) -> tuple[int, list[int]]:
+def _shard_count(workflow: str, job: str, var: str) -> tuple[int, list[int] | str]:
     data = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))
     spec = data["jobs"][job]
     env = {**data.get("env", {}), **spec.get("env", {})}
-    return int(env[var]), list(spec["strategy"]["matrix"]["shard"])
+    return int(env[var]), spec["strategy"]["matrix"]["shard"]
 
 
 @pytest.mark.parametrize(("workflow", "job", "var"), SHARDED_JOBS)
 def test_each_workflow_matrix_matches_its_shard_count(workflow, job, var):
     """A matrix shorter than the count would silently skip test modules."""
     count, matrix = _shard_count(workflow, job, var)
-    assert matrix == list(range(1, count + 1))
+    if workflow != "ci.yml":
+        assert matrix == list(range(1, count + 1))
+        return
+    # In CI the changes job picks the shards: every one of CI_SHARDS for the
+    # whole suite, fewer for a pull request's selection.
+    assert matrix == "${{ fromJSON(needs.changes.outputs.shards) }}"
+    jobs = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"]
+    script = "\n".join(step.get("run", "") for step in jobs["changes"]["steps"])
+    assert '--max-shards "$CI_SHARDS"' in script
+    assert 'seq -s, 1 "$CI_SHARDS"' in script
 
 
 def test_python_3_12_uses_the_ci_split():
@@ -242,3 +251,24 @@ def test_the_committed_durations_file_is_valid():
     assert all(k.startswith("tests/") and k.endswith(".py") for k in data)
     assert all(isinstance(v, float | int) and v >= 0 for v in data.values())
     assert list(data) == sorted(data)
+
+
+# ---- A pull request's selection (tools/affected_tests.py) -------------------
+
+
+def test_only_splits_the_selected_modules(tmp_path):
+    files = {f"tests/test_{i}.py": 10 * (i + 1) for i in range(6)}
+    root = _tree(tmp_path, files)
+    only = {"tests/test_1.py", "tests/test_4.py", "tests/test_5.py"}
+    shards = [ci_shards.shard(root / "tests", root, k, 2, {}, only=only) for k in (1, 2)]
+    flat = [f for s in shards for f in s]
+    assert sorted(flat) == sorted(only)
+    assert ["tests/test_5.py"] in shards
+
+
+def test_main_reads_the_selection_from_a_file(tmp_path, capsys, monkeypatch):
+    root = _tree(tmp_path, {"tests/test_a.py": 5, "tests/test_b.py": 3, "tests/test_c.py": 4})
+    (root / "selected.json").write_text('["tests/test_b.py", "tests/test_c.py"]')
+    monkeypatch.chdir(root)
+    assert ci_shards.main(["1", "1", "--only", "selected.json"]) == 0
+    assert capsys.readouterr().out.split() == ["tests/test_b.py", "tests/test_c.py"]
