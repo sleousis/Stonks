@@ -291,7 +291,7 @@ class ScreenerService:
         with self._ctx.state() as state:
             rows = state.sql(
                 "SELECT base_currency FROM portfolios WHERE owner_id = ?"
-                " AND status != 'archived' ORDER BY created_at, id LIMIT 1",
+                " AND status != 'archived' ORDER BY created_at, rowid LIMIT 1",  # rowid: insert order breaks ties
                 [principal.user_id],
             )
         code = str(rows[0]["base_currency"] or "").strip().upper() if rows else ""
