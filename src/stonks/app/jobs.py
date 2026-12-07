@@ -39,8 +39,11 @@ Concurrency model
   runs). A ``running`` job can be cancelled only when its kind was
   registered ``cancellable`` (lab runs): cancellation is cooperative — the
   handler checks :meth:`JobContext.check_cancelled` between tuning trials
-  and survival tests. Ticks and ingests are never interrupted mid-way (a
-  half-applied tick is worse than a finished one).
+  and survival tests. A handler may also name calls to make on cancel
+  (:meth:`JobContext.interrupting`, the lab run's ``lake.interrupt``), so
+  one long lake query cannot hold the worker; whatever the interrupted call
+  raises then ends the job ``cancelled``. Ticks and ingests are never
+  interrupted mid-way (a half-applied tick is worse than a finished one).
 - **Shutdown** cancels queued jobs and asks cancellable running jobs to
   stop; other running jobs finish. See :meth:`JobRunner.shutdown` for why
   ``wait=False`` does not make the process exit earlier.
@@ -62,9 +65,10 @@ import threading
 import time
 import traceback
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -105,6 +109,10 @@ StepStatus = Literal["pending", "running", "done", "failed", "cancelled", "skipp
 
 #: What a job says while a cancel it was asked for is on its way.
 CANCEL_REQUESTED_MESSAGE = "cancellation requested"
+#: A running cancellable job whose progress has not moved for this long
+#: reads as stalled (``Job.stalled_since``) unless the app sets its own
+#: limit (``[production.health] stalled_lab_job_minutes``, REQ-LAB-RUN-13).
+DEFAULT_STALL_SECONDS = 30 * 60.0
 
 
 class ProgressStep(BaseModel):
@@ -205,6 +213,13 @@ class Job(BaseModel):
     cancellable: bool = False
     #: A cancel was asked and the job has not stopped yet.
     cancel_requested: bool = False
+    #: Set on a running, cancellable job whose progress has not moved for
+    #: the stall limit (``[production.health] stalled_lab_job_minutes``,
+    #: P49): when it last moved. ``eta_seconds`` is then ``null``.
+    stalled_since: datetime | None = None
+    #: The step a stalled job is in, in words ("Robustness tests:
+    #: Out-of-sample test, Simulating: 0 of 14 days").
+    stalled_step: str | None = None
     #: The server's clock at this read, to count "updated N s ago" against.
     server_time: datetime | None = None
 
@@ -238,6 +253,10 @@ class JobStore:
         #: Whether a running job of a kind can be cancelled; the job runner
         #: that owns this store sets it, so reads fill ``Job.cancellable``.
         self.cancellable_kind: Callable[[str], bool] | None = None
+        #: Seconds without progress after which a running cancellable job
+        #: reads as stalled (``Job.stalled_since``); the app reads it from
+        #: its settings on every read.
+        self.stall_after_seconds: Callable[[], float] = lambda: DEFAULT_STALL_SECONDS
 
     def _state(self) -> SqliteState:
         return SqliteState(self._path)
@@ -428,7 +447,14 @@ class JobStore:
         return len(ids)
 
     def _job(self, row: Any, *, tree: bool = False) -> Job:
-        return _row_to_job(row, tree=tree, cancellable_kind=self.cancellable_kind)
+        try:
+            stall_after: float | None = float(self.stall_after_seconds())
+        except Exception as exc:  # settings unreadable: no stall marks, never a failed read
+            _log.warning("job.stall_limit_unreadable", error=str(exc))
+            stall_after = None
+        return _row_to_job(
+            row, tree=tree, cancellable_kind=self.cancellable_kind, stall_after=stall_after
+        )
 
     def executor_of(self, job_id: str) -> str:
         """Who runs the job: ``"local"`` (this process) or ``"worker"``."""
@@ -528,6 +554,9 @@ class JobContext:
     tracker: ProgressTracker = field(default_factory=ProgressTracker)
     #: Set while a :class:`ProgressWriter` stores this job's progress.
     _writer: ProgressWriter | None = field(default=None, repr=False)
+    #: Called by :meth:`request_cancel` (see :meth:`interrupting`).
+    _interrupters: list[Callable[[], None]] = field(default_factory=list, repr=False)
+    _interrupt_guard: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def progress(self, fraction: float, message: str | None = None) -> None:
         """The legacy call: the overall fraction is at least ``fraction``
@@ -569,7 +598,31 @@ class JobContext:
         return self.tracker.root
 
     def request_cancel(self) -> None:
+        """Flag the cancel and run every :meth:`interrupting` callback, so
+        a handler stuck in one long call (a lake query) stops now instead
+        of at its next checkpoint (P49). A failing callback is logged."""
         self._cancel.set()
+        with self._interrupt_guard:
+            callbacks = list(self._interrupters)
+        for callback in callbacks:
+            try:
+                callback()
+            except Exception as exc:
+                _log.warning("job.interrupt_failed", job_id=self.job_id, error=str(exc))
+
+    @contextmanager
+    def interrupting(self, callback: Callable[[], None]) -> Iterator[None]:
+        """Within the block, a cancel also calls ``callback`` (for example
+        ``lake.interrupt``); it runs at once when the cancel came first."""
+        with self._interrupt_guard:
+            self._interrupters.append(callback)
+        try:
+            if self._cancel.is_set():
+                callback()
+            yield
+        finally:
+            with self._interrupt_guard:
+                self._interrupters.remove(callback)
 
     @property
     def cancel_requested(self) -> bool:
@@ -1077,6 +1130,22 @@ class JobRunner:
             _log.warning("job.progress_freeze_failed", job_id=ctx.job_id, error=str(exc))
             return None
 
+    def _fail(self, job_id: str, ctx: JobContext, log: Any, exc: Exception) -> None:
+        """End a job whose handler raised: ``failed`` with the plain reason
+        of an :class:`AppError`, a crash (with its traceback logged) for
+        anything else."""
+        if isinstance(exc, AppError):
+            message = redact_secrets(str(exc), self.secrets())
+            log.warning("job.failed", error=message, error_type=type(exc).__name__)
+            self._finish_safely(
+                job_id, "failed", error=message, progress_json=self._frozen(ctx, "failed")
+            )
+            return
+        message = format_exception(exc, self.secrets())
+        trace = redact_secrets("".join(traceback.format_exception(exc)), self.secrets())
+        log.error("job.crashed", error=message, error_type=type(exc).__name__, traceback=trace)
+        self._finish_crashed(job_id, message, self._frozen(ctx, "failed"))
+
     def _run(self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext) -> None:
         log = _log.bind(job_id=job_id, kind=kind)
         try:
@@ -1120,18 +1189,18 @@ class JobRunner:
                 progress_json=self._frozen(ctx, "cancelled"),
             )
             return
-        except AppError as exc:
-            message = redact_secrets(str(exc), self.secrets())
-            log.warning("job.failed", error=message, error_type=type(exc).__name__)
-            self._finish_safely(
-                job_id, "failed", error=message, progress_json=self._frozen(ctx, "failed")
-            )
-            return
         except Exception as exc:
-            message = format_exception(exc, self.secrets())
-            trace = redact_secrets("".join(traceback.format_exception(exc)), self.secrets())
-            log.error("job.crashed", error=message, error_type=type(exc).__name__, traceback=trace)
-            self._finish_crashed(job_id, message, self._frozen(ctx, "failed"))
+            if not ctx.cancel_requested:
+                self._fail(job_id, ctx, log, exc)
+                return
+            # the cancel interrupted a running call (a lake query, P49)
+            log.info("job.cancelled_while_running", interrupted=type(exc).__name__)
+            self._finish_safely(
+                job_id,
+                "cancelled",
+                error="cancelled while running",
+                progress_json=self._frozen(ctx, "cancelled"),
+            )
             return
         except BaseException:
             self._writer.remove(job_id)
@@ -1162,6 +1231,7 @@ def _row_to_job(
     *,
     tree: bool = False,
     cancellable_kind: Callable[[str], bool] | None = None,
+    stall_after: float | None = None,
 ) -> Job:
     keys = row.keys()
     status = row["status"]
@@ -1190,6 +1260,19 @@ def _row_to_job(
     else:
         cancellable = False
     cancel_at = row["cancel_requested_at"] if "cancel_requested_at" in keys else None
+    now = datetime.now(UTC)
+    updated_at = None if doc is None else _parse_ts(doc.get("updated_at"))
+    eta_seconds = None if doc is None else doc.get("eta_seconds")
+    stalled_since: datetime | None = None
+    stalled_step: str | None = None
+    if status == "running" and cancellable and stall_after is not None:
+        moved = updated_at or _progress_moved_at(row)
+        if moved is not None and moved.tzinfo is None:
+            moved = moved.replace(tzinfo=UTC)
+        if moved is not None and (now - moved).total_seconds() >= stall_after:
+            stalled_since = moved
+            stalled_step = progress_sentence(doc) or row["progress_message"]
+            eta_seconds = None  # counted from units that stopped moving
     return Job(
         id=row["id"],
         kind=kind,
@@ -1206,13 +1289,25 @@ def _row_to_job(
         owner_id=row["owner_id"],
         progress_tree=progress_tree,
         steps=steps,
-        eta_seconds=None if doc is None else doc.get("eta_seconds"),
-        updated_at=None if doc is None else _parse_ts(doc.get("updated_at")),
+        eta_seconds=eta_seconds,
+        updated_at=updated_at,
         alive_at=None if doc is None else _parse_ts(doc.get("alive_at")),
         cancellable=cancellable,
         cancel_requested=status == "running" and cancel_at is not None,
-        server_time=datetime.now(UTC),
+        stalled_since=stalled_since,
+        stalled_step=stalled_step,
+        server_time=now,
     )
+
+
+def _progress_moved_at(row: Any) -> datetime | None:
+    """When a job with no progress tree last changed its progress, else
+    when it started."""
+    keys = row.keys()
+    for column in ("progress_at", "started_at"):
+        if column in keys and row[column]:
+            return _parse_ts(row[column])
+    return None
 
 
 def _has_live_nodes(doc: dict[str, Any]) -> bool:

@@ -2824,17 +2824,25 @@ def report(
 
 
 @app.command("mcp")
-def mcp_server() -> None:
+def mcp_server(
+    remote: bool = typer.Option(
+        False,
+        "--remote",
+        help="Serve over Streamable HTTP with OAuth on loopback or the tailnet "
+        "(\\[mcp.remote]) instead of stdio.",
+    ),
+) -> None:
     """Run the MCP server over stdio for Claude Code / Claude Desktop.
 
     A client of the running REST API (\\[mcp].api_url, start it with
     `stonks serve`); it never opens the lake. Write and job tools send
-    STONKS_API_TOKEN. See docs/mcp.md.
+    STONKS_API_TOKEN. With --remote, people sign in with their own personal
+    API token instead (docs/mcp.md).
     """
-    from stonks.mcp.entry import McpConfigError, run
+    from stonks.mcp.entry import McpConfigError, run, run_remote
 
     try:
-        run(_settings())
+        (run_remote if remote else run)(_settings())
     except McpConfigError as exc:
         # stdout belongs to the MCP protocol; report on stderr.
         typer.echo(f"stonks mcp: {exc}", err=True)
