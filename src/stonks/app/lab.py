@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self
@@ -1431,17 +1431,21 @@ class LabService:
         not resolved here) on this context's lake and state. ``family`` and
         ``fixed_params``: see :func:`execute_lab_run`."""
         with self._ctx.lake() as lake, self._ctx.state() as state:
-            execution = execute_lab_run(
-                self._ctx.settings,
-                cls,
-                request,
-                lake=lake,
-                state=state,
-                progress=progress,
-                register=register,
-                fixed_params=fixed_params,
-                family=family,
-            )
+            # a cancel stops the lake query the run is in, not only the
+            # next trial or test (P49)
+            interrupt = progress.interrupting(lake.interrupt) if progress else nullcontext()
+            with interrupt:
+                execution = execute_lab_run(
+                    self._ctx.settings,
+                    cls,
+                    request,
+                    lake=lake,
+                    state=state,
+                    progress=progress,
+                    register=register,
+                    fixed_params=fixed_params,
+                    family=family,
+                )
         return execution.view()
 
     # ---- job handlers ------------------------------------------------------
