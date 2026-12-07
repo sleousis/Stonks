@@ -36,7 +36,7 @@ function refusal(err: unknown): Error {
     if (code && code !== 'assistant') return new UploadRefused(code, err.status);
     if (err.status === 413) return new UploadRefused('too_large', 413);
     if (err.status === 415) return new UploadRefused('unsupported_type', 415);
-    if (err.status === 507) return new UploadRefused('storage_full', 507);
+    if (err.status === 507) return new UploadRefused('disk_low', 507);
     return new UploadRefused('upload_failed', err.status);
   }
   return err instanceof Error ? err : new Error(String(err));

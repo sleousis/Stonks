@@ -103,9 +103,11 @@ class AssistantEnvelope(BaseModel):
     #: The currency the notional caps are in; a draft in another currency is
     #: converted at a dated FX rate (CHAT-SAFE-23).
     cap_currency: str = Field(default="EUR", min_length=3, max_length=3)
-    #: Suggested orders for LIVE portfolios (only where the live stage
-    #: allows orders). False keeps chat suggestions to PAPER books.
-    live_suggestions: bool = True
+    #: Suggested orders for LIVE portfolios (CHAT-SAFE-32). Off until the
+    #: chat's first soak period ends: drafts go to PAPER portfolios only. An
+    #: admin ends the soak period by turning this on with a reason (a console
+    #: settings override, so the change and its reason are audited).
+    live_suggestions: bool = False
 
 
 #: Survival tests the research loop may run. Each judges only the validation
@@ -245,19 +247,24 @@ class AttachmentSettings(BaseModel):
     #: Where files are stored, outside every served path. Relative paths
     #: are under the state file's folder.
     dir: Path = Path("data/assistant/attachments")
-    max_file_bytes: int = Field(default=20 * 1024 * 1024, ge=1024)
+    #: The only attachment cap (CHAT-SAFE-20): no per-person totals.
+    max_file_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
     max_files: int = Field(default=5, ge=1, le=20)
     max_image_side: int = Field(default=4096, ge=256, le=16384)
     max_video_seconds: int = Field(default=60, ge=1, le=3600)
     max_frames: int = Field(default=8, ge=1, le=32)
-    #: Bytes stored per person.
-    quota_bytes: int = Field(default=500 * 1024 * 1024, ge=1024)
     #: Uploads stop while free disk is below this (text still sends).
     min_free_disk_mb: int = Field(default=2048, ge=0)
     #: Longest side of the copy the model sees.
     model_image_side: int = Field(default=1280, ge=256, le=4096)
     #: Decoding images larger than this is refused (pixels).
     max_pixels: int = Field(default=50_000_000, ge=1_000_000)
+    #: PDF pages read as text (CHAT-ATT-18); later pages are left out with a note.
+    max_pdf_pages: int = Field(default=50, ge=1, le=1000)
+    #: OCR for scanned PDF pages: auto uses Tesseract when it is installed.
+    ocr: Literal["auto", "off"] = "auto"
+    #: How long OCR may take for one page.
+    ocr_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
 
 
 class SamplingProfile(BaseModel):
@@ -330,10 +337,6 @@ class AssistantConfig(BaseModel):
     thinking: Capability = "auto"
     #: Older Ollama servers parse tool calls of new models badly.
     min_ollama_version: str = "0.12.6"
-    turns_per_minute: int = Field(default=6, ge=1, le=600)
-    #: Provisional: replace from the first week of usage data.
-    max_tokens_per_day: int = Field(default=1_500_000, ge=1000)
-    max_attachment_bytes_per_day: int = Field(default=200 * 1024 * 1024, ge=1024)
     #: Messages waiting per conversation.
     queue_cap: int = Field(default=10, ge=1, le=100)
     #: Event streams one person may hold open.

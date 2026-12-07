@@ -20,6 +20,7 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { RejectSheet } from '../tickets/reject-sheet';
 import { TicketActions, type TicketRun, ticketRuns, ticketsWhat } from '../tickets/ticket-actions';
 import { HomeStore } from './home-store';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** Today lists this many tickets; the rest are on Approvals. */
 export const WAITING_SHOWN = 3;
@@ -69,7 +70,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
 @Component({
   selector: 'app-waiting-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SideTag, ModeStamp, RejectSheet],
+  imports: [TranslatePipe, RouterLink, SideTag, ModeStamp, RejectSheet],
   template: `
     @if (count() > 0) {
       <section class="waiting band" aria-labelledby="home-waiting">
@@ -77,7 +78,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
           <h2 id="home-waiting">
             Waiting for you <span class="count-badge">{{ count() }}</span>
           </h2>
-          <a class="text-link" routerLink="/orders/approvals">Open Approvals</a>
+          <a class="text-link" routerLink="/orders/approvals">{{ 'Open Approvals' | t }}</a>
         </header>
         <p class="line">{{ line() }} Nothing goes to your broker until you approve it.</p>
         @for (r of runs(); track r.run.key) {
@@ -111,7 +112,7 @@ export function shownRuns(runs: readonly TicketRun[], limit = WAITING_SHOWN): Sh
                       <strong class="ticker">{{ t.ticker }}</strong>
                     </span>
                     <span class="about num" [class.brass]="r.run.live">
-                      <span class="visually-hidden">About </span>{{ money(t, r.run) }}
+                      <span class="visually-hidden">{{ 'About' | t }} </span>{{ money(t, r.run) }}
                     </span>
                     @if (canApprove() || canReject()) {
                       <span class="actions">

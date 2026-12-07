@@ -139,9 +139,16 @@ describe('OptionsPage', () => {
     expect(chain.textContent).toContain('Generated chains, not market quotes');
     expect(chain.textContent).toContain('Expiry 2026-04-17, 17 days');
     expect(chain.querySelector('caption')!.textContent).toContain('Option chain by strike');
-    const headers = [...chain.querySelectorAll('th')].map((th) => th.textContent!.trim());
-    expect(headers).toContain('Call bid');
+    const headers = [...chain.querySelectorAll('th')].map((th) =>
+      th.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    // Prices are in one currency: it shows once, under the price headers.
+    expect(headers).toContain('Call bid US$');
     expect(headers).toContain('Put delta');
+    // One Calls and one Puts header over their halves, never a word per column.
+    const groups = [...chain.querySelectorAll('th[scope="colgroup"]')];
+    expect(groups.map((g) => g.textContent!.trim())).toEqual(['Calls', 'Puts']);
+    expect(groups[0].getAttribute('colspan')).toBe('4');
     // F74: bid, ask, IV and delta first; More columns adds the Greeks and open interest.
     expect(headers).not.toContain('Put vega');
     const more = [...chain.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -157,8 +164,8 @@ describe('OptionsPage', () => {
     // Every header sorts the chain; the strike order comes first.
     const strikeHead = chain.querySelector('th.strike')!;
     expect(strikeHead.getAttribute('aria-sort')).toBe('ascending');
-    const bid = [...chain.querySelectorAll('thead th')].find(
-      (th) => th.textContent!.trim() === 'Call bid',
+    const bid = [...chain.querySelectorAll('thead th')].find((th) =>
+      th.textContent!.trim().startsWith('Call bid'),
     )!;
     bid.querySelector<HTMLButtonElement>('button.sort')!.click();
     fixture.detectChanges();
@@ -189,7 +196,7 @@ describe('OptionsPage', () => {
     fixture.detectChanges();
     const headers = [...chain.querySelectorAll('th')].map((th) => th.textContent!.trim());
     expect(headers).toContain('Delta');
-    expect(headers).not.toContain('Call bid');
+    expect(headers.some((h) => h.startsWith('Call bid'))).toBe(false);
   });
 
   it('draws a payoff with the structure parameters', async () => {

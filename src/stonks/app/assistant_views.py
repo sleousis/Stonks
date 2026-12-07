@@ -120,20 +120,12 @@ class AssistantHaltView(Camel):
     since: datetime | None = None
 
 
-class CapsView(Camel):
-    turns_per_minute: int
-    turns_left_today: int | None = None
-    resets_at: datetime | None = None
-
-
 class LimitsView(Camel):
     max_file_bytes: int
     max_files: int
     max_image_side: int
     max_video_seconds: int
     max_frames: int
-    quota_bytes: int
-    used_bytes: int = 0
 
 
 class RemoteModelView(Camel):
@@ -164,7 +156,6 @@ class AssistantStatusView(Camel):
     warnings: list[StatusWarningView] = Field(default_factory=list[StatusWarningView])
     envelope: EnvelopeView
     halts: list[AssistantHaltView] = Field(default_factory=list[AssistantHaltView])
-    caps: CapsView
     limits: LimitsView
     remote_model: RemoteModelView | None = None
     eval: EvalStatusView = Field(default_factory=lambda: EvalStatusView(verified=False))
