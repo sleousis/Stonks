@@ -1,0 +1,28 @@
+{
+  "name": "error_rate_limited",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "error",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "message": "Too many messages this minute.",
+        "code": "rate_limited",
+        "retryAfterMs": 20000,
+        "partialKept": false
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_ERROR",
+      "message": "Too many messages this minute.",
+      "code": "rate_limited",
+      "partialKept": false,
+      "retryAfterMs": 20000,
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

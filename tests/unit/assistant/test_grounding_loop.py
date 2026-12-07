@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from stonks.assistant.fake import Script, call
 from stonks.assistant.grounding import GroundingSettings
+from stonks.assistant.settings import AssistantConfig
 from tests.unit.assistant.test_loop import OWNER, _loop, _run, kinds, store  # noqa: F401
 
 
@@ -81,11 +84,7 @@ def test_rewrite_that_still_invents_is_flagged(store):  # noqa: F811
     assert _answer(store, conv.id).startswith("Sharpe 1.9.")
 
 
-def test_off_mode_skips_the_check(store):  # noqa: F811
-    conv = store.create(OWNER)
-    loop, _, _ = _loop(
-        store, [Script(text="Sharpe 1.87.")], grounding=GroundingSettings(mode="off")
-    )
-    events = _run(loop.send(conv.id, "sharpe?"))
-    assert "grounding" not in kinds(events)
-    assert _answer(store, conv.id) == "Sharpe 1.87."
+def test_off_mode_is_refused():
+    """CHAT-GRND-3: grounding can never be turned off."""
+    with pytest.raises(ValueError, match="not allowed"):
+        AssistantConfig(base_url="http://x", grounding=GroundingSettings(mode="off"))
