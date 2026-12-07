@@ -1309,18 +1309,30 @@ def serve(
         console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
     if bind_host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("serve.non_loopback_bind", host=bind_host)
-    uvicorn.run(
-        "stonks.api.server:app_factory",
-        factory=True,
-        host=bind_host,
-        port=bind_port,
-        reload=reload,
-        log_config=None,
+    options: dict[str, Any] = {
+        "factory": True,
+        "host": bind_host,
+        "port": bind_port,
+        "log_config": None,
         # The client IP feeds the login limit and the audit log: believe a
         # forwarded header only from the reverse proxy.
-        proxy_headers=True,
-        forwarded_allow_ips=",".join(settings.api.trusted_proxies),
+        "proxy_headers": True,
+        "forwarded_allow_ips": ",".join(settings.api.trusted_proxies),
+    }
+    if reload:
+        uvicorn.run("stonks.api.server:app_factory", reload=True, **options)
+        return
+    from stonks.api.draining_server import DrainingServer
+
+    # SIGTERM (docker stop, a service stop) drains first ([api].signal_drain_seconds).
+    server = DrainingServer(
+        uvicorn.Config("stonks.api.server:app_factory", **options),
+        drain_seconds=settings.api.signal_drain_seconds,
     )
+    server.run()
+    if not server.started:
+        # As uvicorn.run does: a server that never started is a failed start.
+        raise typer.Exit(3)
 
 
 def _choice(flag: str, choices: tuple[str, ...]):
