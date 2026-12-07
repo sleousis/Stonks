@@ -210,7 +210,9 @@ class Assessor:
                 )
             if not known:
                 states.append("unknown")
-            elif self._holds.held("model.gone", not seen, at, s.container_down_hold_seconds):
+            elif self._holds.held(
+                "model.gone", not seen, at if at is not None else now, s.container_down_hold_seconds
+            ):
                 states.append("degraded" if is_updating(readings) else "down")
                 reasons.append("the model server is not running")
             elif not seen:

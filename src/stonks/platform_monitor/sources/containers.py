@@ -102,7 +102,8 @@ class ContainersSource(ResourceSource):
         if not isinstance(listing, dict) or not isinstance(listing.get("containers"), list):
             return SourceReading(source=self.key, measured_at=now, ok=False, error="bad answer")
         project = self.settings.compose_project
-        events = listing.get("events") if isinstance(listing.get("events"), dict) else {}
+        raw_events = listing.get("events")
+        events: dict[str, Any] = raw_events if isinstance(raw_events, dict) else {}
         stats_rows = stats_body.get("stats") if isinstance(stats_body, dict) else None
         stats = {
             str(r.get("name")): r

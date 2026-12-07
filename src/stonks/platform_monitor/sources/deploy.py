@@ -40,6 +40,8 @@ class DeploySource(ResourceSource):
 
     def collect(self, now: float) -> SourceReading:
         path = self.settings.deploy_state_path
+        if path is None:
+            return SourceReading(source=self.key, measured_at=now, available=False)
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
