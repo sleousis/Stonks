@@ -59,6 +59,28 @@ def test_e2e_files_take_their_time_from_the_e2e_suite_only(tmp_path):
     }
 
 
+def test_per_test_overhead_is_added_for_each_case_of_its_suite(tmp_path):
+    """A shard's wall time also pays a fixed cost per test (xdist hand-off,
+    coverage) that junit does not time, so a file of many quick tests weighs
+    more than its summed time."""
+    py = _junit(
+        tmp_path / "junit-python-1.xml",
+        [("tests.unit.test_a", 1.0), ("tests.unit.test_a", 0.0), ("tests.unit.test_b", 2.0)],
+    )
+    e2e = _junit(tmp_path / "junit-e2e-1.xml", [("tests.e2e.test_journeys", 10.0)])
+    got = ci_durations.file_seconds([py, e2e], KNOWN, overhead={"python": 0.5})
+    assert got == {
+        "tests/unit/test_a.py": 2.0,
+        "tests/unit/test_b.py": 2.5,
+        "tests/e2e/test_journeys.py": 10.0,
+    }
+
+
+def test_refresh_weighs_python_tests_with_the_measured_overhead():
+    assert ci_durations.PER_TEST_SECONDS["python"] > 0
+    assert "e2e" not in ci_durations.PER_TEST_SECONDS
+
+
 def test_python_suite_without_e2e_report_drops_skipped_journeys(tmp_path):
     py = _junit(
         tmp_path / "junit-python-1.xml",
@@ -105,8 +127,9 @@ def test_refresh_from_downloaded_reports(tmp_path, monkeypatch):
     monkeypatch.setattr(ci_durations, "latest_main_runs", lambda: ["111", "222"])
     assert ci_durations.main(["refresh"], root=root) == 0
     assert calls == [["111", "222"]]
+    expected = round(2.0 + ci_durations.PER_TEST_SECONDS["python"], 1)
     assert json.loads((root / "tools" / "test_durations.json").read_text()) == {
-        "tests/unit/test_a.py": 2.0
+        "tests/unit/test_a.py": expected
     }
 
     assert ci_durations.main(["refresh", "--run", "333"], root=root) == 0

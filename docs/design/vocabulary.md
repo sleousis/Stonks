@@ -285,3 +285,16 @@ Rules for Greek text:
 - "Live" stays real money only. Paper is always Εικονικά, never "ζωντανά".
 - Weekday and month names follow the console language, never the browser. Digits, separators and currency follow the region format the person picked.
 - Tickers, product names (Stonks, Telegram) and the typed words stay in English.
+
+## Calendar, universe and ticker page words
+
+| Thing | Words people see |
+|---|---|
+| The iCalendar feed URL behind a token | Feed URL. Buttons: Make a feed URL, Make a new URL, Stop the URL |
+| Subscribing to it in Google | Add to Google Calendar |
+| The Google Calendar API push | Push to Google Calendar. Buttons: Connect Google Calendar, Push now, Disconnect |
+| A universe's visibility switch | Shared with everyone (on), private (off). Others see "Shared with you, read only" |
+| The universe `[production].universe` names | The universe the daily trading run trades (never "production universe" or "tick") |
+| The facts next to a chart | About TICKER (the instrument page) |
+| A forecaster's quantile bands | Forecast fan, always stamped Research only |
+| The currency a screen compares money in | "Prices, dollar volume and market cap in EUR" |
