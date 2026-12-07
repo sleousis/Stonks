@@ -183,7 +183,12 @@ def test_viewers_cannot_change_universes(settings, seeded, listing_source):
         assert c.delete("/api/universes/mine", headers=viewer).status_code == 403
         change = {"kind": "list", "spec": {"tickers": ["DOWN.US"]}}
         assert c.put("/api/universes/mine", json=change, headers=viewer).status_code == 403
+        # private to its creator until shared (REQ-UNIV-SET-23), then read only
+        assert c.get("/api/universes/mine/history", headers=viewer).status_code == 404
+        share = c.put("/api/universes/mine/sharing", json={"shared": True}, headers=AUTH)
+        assert share.status_code == 200, share.text
         assert c.get("/api/universes/mine/history", headers=viewer).status_code == 200
+        assert c.put("/api/universes/mine", json=change, headers=viewer).status_code == 403
         assert c.get("/api/universes/exchanges", headers=viewer).status_code == 200
 
 

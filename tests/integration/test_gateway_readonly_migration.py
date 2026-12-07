@@ -1,4 +1,4 @@
-"""Migration 074: the read-only gateway stage (REQ-EXEC-STAGE-14) and
+"""Migration 072: the read-only gateway stage (REQ-EXEC-STAGE-14) and
 execution history that is never deleted (REQ-EXEC-ORD-11)."""
 
 from __future__ import annotations
