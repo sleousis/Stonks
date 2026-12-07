@@ -155,12 +155,15 @@ STREAM_ROUTERS: list[APIRouter] = [
 ]
 
 #: Routers that stay open (liveness and readiness probes, sign-in, which
-#: checks its own credentials, and the market hours the landing page shows).
+#: checks its own credentials, the market hours the landing page shows, and
+#: the calendar feed behind its token).
 PUBLIC_ROUTERS: list[APIRouter] = [
     health.router,
     schedule.probes_router,
     schedule.public_router,
     auth.public_router,
+    # the iCalendar feed: its path token is the only credential (REQ-UNIV-CAL-17)
+    calendars.feed_router,
 ]
 
 #: ``GET /metrics``: the scrape token or a loopback peer (``authorize_metrics``).

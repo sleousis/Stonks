@@ -328,24 +328,58 @@ export class UniverseDetailPage {
     }
   }
 
+  // ---- sharing (Owner UNIV1) ---------------------------------------------
+  /** The owner or an admin flips the one "shared with everyone" switch. */
+  protected readonly canShare = computed(
+    () =>
+      this.canRefresh() &&
+      this.universe.hasValue() &&
+      (this.universe.value().mine || this.isAdmin()),
+  );
+  protected readonly sharing = signal(false);
+
+  async toggleShared(shared: boolean): Promise<void> {
+    this.sharing.set(true);
+    try {
+      await this.api.share(this.id(), shared);
+      this.toasts.success(
+        shared ? 'Shared with everyone, read only.' : 'Private again: only you and admins see it.',
+      );
+      this.universe.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
   // ---- delete -------------------------------------------------------------
   protected readonly deleting = signal(false);
 
   async remove(): Promise<void> {
     if (!this.canDelete()) return;
     const id = this.id();
-    const ok = await this.confirm.confirm({
+    const options = {
       title: `Delete ${this.name()}?`,
       message:
         'Removes the definition and its membership rows. Strategies and lab runs that name it stop working.',
       confirmLabel: 'Delete universe',
-      tone: 'danger',
+      tone: 'danger' as const,
       typedConfirmation: id,
-    });
-    if (!ok) return;
+    };
+    // Owner UNIV2: only the universe the daily tick trades asks why.
+    const trading = this.universe.hasValue() && this.universe.value().trading;
+    let reason: string | undefined;
+    if (trading) {
+      const why = await this.confirm.confirmWithReason({ ...options, reason: { label: 'Why' } });
+      if (why === null) return;
+      reason = why;
+    } else if (!(await this.confirm.confirm(options))) {
+      return;
+    }
     this.deleting.set(true);
     try {
-      await this.api.delete(id);
+      await this.api.delete(id, reason);
       this.toasts.success(`Deleted ${this.name()}.`);
       await this.router.navigate(['/universes']);
     } catch {
