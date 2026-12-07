@@ -2938,7 +2938,7 @@ Results of one group of closed legs, money in the base currency.
 |-------|------|----------|-------------|
 | `degraded` | boolean | no |  |
 | `status` | string | yes |  |
-| `version` | string | yes |  |
+| `version` | string \| null | no |  |
 
 ### HealthCheckView
 
