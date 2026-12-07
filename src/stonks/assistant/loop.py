@@ -55,19 +55,31 @@ from stonks.assistant.model import (
     ModelChunk,
     ModelError,
     ModelTurn,
+    ThinkingDelta,
     ToolCall,
     ToolSpec,
 )
 from stonks.assistant.prompt import PROMPT_VERSION, system_prompt
 from stonks.assistant.settings import AssistantConfig
-from stonks.assistant.store import ConversationStore, PendingAction, WriteCheck
+from stonks.assistant.store import ConversationStore, PendingAction, ThinkingRecord, WriteCheck
 from stonks.assistant.tools import ToolBridge, ToolInfo, ToolOutcome
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.assistant.loop")
 
 EventKind = Literal[
-    "text", "tool_call", "tool_result", "confirm_required", "grounding", "done", "error"
+    "model",
+    "model_switch",
+    "model_wait",
+    "notice",
+    "thinking",
+    "text",
+    "tool_call",
+    "tool_result",
+    "confirm_required",
+    "grounding",
+    "done",
+    "error",
 ]
 
 DECLINED = "The person declined this action. It was not run."
@@ -79,6 +91,29 @@ UNRESOLVED = (
     "instrument that tool returned in this conversation."
 )
 TITLE_CHARS = 60
+
+#: The chat's lines for the thinking limits (CHAT-THINK-4, -5, -6) and a
+#: dropped answer (CHAT-MODEL-21).
+EMPTY_RETRY = "Thinking used all its room, so this answer was written without thinking"
+EMPTY_AGAIN = "The model gave an empty answer, so it was asked again"
+NO_ANSWER = "The model gave no answer. Try again, or ask a shorter question"
+RESTARTED = "The model server restarted during this answer"
+ANSWER_NOW = "Thinking stopped: you asked for the answer now"
+#: Reasoning kept per turn for the trace.
+_MAX_REASONING_CHARS = 20_000
+
+
+def think_limit_message(seconds: float) -> str:
+    return f"Thinking stopped at the {seconds:g} s limit"
+
+
+class _Dropped(Exception):
+    """The endpoint failed after the answer had started (it restarted)."""
+
+    def __init__(self, partial: str, cause: ModelError) -> None:
+        super().__init__(str(cause))
+        self.partial = partial
+
 
 _META_SPECS = (
     ToolSpec(
@@ -127,6 +162,9 @@ class AgentLoop:
         gate: Gate | None = None,
         write_check: WriteCheck | None = None,
         owner_id: str = "",
+        answer_now: Callable[[], bool] | None = None,
+        model_id: str | None = None,
+        switch_id: str | None = None,
     ) -> None:
         self._model = model
         self._bridge = bridge
@@ -139,6 +177,22 @@ class AgentLoop:
         self._trace: list[dict[str, Any]] = []
         self._draft_ids: list[str] = []
         self._final_text = ""
+        #: "Answer now" was pressed (CHAT-THINK-5).
+        self._answer_now = answer_now or (lambda: False)
+        self._model_id = model_id
+        self._switch_id = switch_id
+        self._reset_thinking()
+
+    def _reset_thinking(self) -> None:
+        self._reasoning: list[str] = []
+        self._reasoning_chars = 0
+        self._reasoning_tokens = 0
+        self._reasoning_seconds = 0.0
+        self._thought_while_off = False
+        self._empty_retry = False
+        self._think_limit = False
+        self._first_answer: float | None = None
+        self._turn_started = self._clock()
 
     # ---- entry points ------------------------------------------------------
 
@@ -229,13 +283,24 @@ class AgentLoop:
             specs = [*(i.spec() for i in infos.values()), *_META_SPECS]
             turn: ModelTurn | None = None
             try:
-                async for chunk in self._model_chunks(conversation_id, specs, deadline):
-                    if isinstance(chunk, ModelTurn):
-                        turn = chunk
-                    elif isinstance(chunk, str):
-                        yield AssistantEvent("text", {"delta": chunk})
+                async for item in self._model_call(conversation_id, specs, deadline, step):
+                    if isinstance(item, ModelTurn):
+                        turn = item
+                    else:
+                        yield item
             except TimeoutError:
                 yield self._stop(conversation_id, "timeout", "The assistant ran out of time.")
+                yield self._done(conversation_id, step)
+                return
+            except _Dropped as exc:
+                # keep what was written; never resend by itself (CHAT-MODEL-21)
+                if exc.partial.strip():
+                    self._store.add_message(
+                        conversation_id, ChatMessage(role="assistant", content=exc.partial)
+                    )
+                yield AssistantEvent(
+                    "error", {"code": "model_restarted", "message": RESTARTED, "detail": str(exc)}
+                )
                 yield self._done(conversation_id, step)
                 return
             except ModelError as exc:
@@ -243,6 +308,11 @@ class AgentLoop:
                 yield self._done(conversation_id, step)
                 return
             assert turn is not None
+            if not turn.tool_calls and not turn.text.strip():
+                # never an empty bubble (CHAT-THINK-6)
+                yield AssistantEvent("error", {"code": "empty_answer", "message": NO_ANSWER})
+                yield self._done(conversation_id, step)
+                return
             if not turn.tool_calls:
                 self._final_text = turn.text
                 async for event in self._grounded(conversation_id, turn.text, step, deadline):
@@ -283,22 +353,102 @@ class AgentLoop:
         )
         yield self._done(conversation_id, cfg.max_steps)
 
+    async def _model_call(
+        self, conversation_id: str, specs: list[Any], deadline: float, step: int
+    ) -> AsyncIterator[AssistantEvent | ModelTurn]:
+        """One model call under the thinking rules, then its :class:`ModelTurn`.
+
+        Thinking streams as ``thinking`` events, never as the answer
+        (CHAT-THINK-2). Past the reasoning budget, the think time limit or
+        "Answer now", the reasoning ends and the same turn asks for the
+        answer without thinking (CHAT-THINK-4, -5). An empty answer is asked
+        for once more without thinking (CHAT-THINK-6)."""
+        cfg = self._config
+        model = self._model
+        for attempt in (1, 2):
+            thinking = model.thinking and model.supports_thinking
+            budget = cfg.reasoning_budget
+            turn: ModelTurn | None = None
+            partial: list[str] = []
+            think_started: float | None = None
+            chunks = 0
+            stopped: str | None = None
+            try:
+                async for chunk in self._model_chunks(
+                    conversation_id, specs, deadline, model=model
+                ):
+                    if isinstance(chunk, ModelTurn):
+                        turn = chunk
+                    elif isinstance(chunk, ThinkingDelta):
+                        now = self._clock()
+                        think_started = now if think_started is None else think_started
+                        chunks += 1
+                        self._note_reasoning(chunk.text, thinking)
+                        yield AssistantEvent("thinking", {"delta": chunk.text, "step": step})
+                        if not thinking or partial:
+                            continue
+                        if self._answer_now():
+                            stopped = ANSWER_NOW
+                        elif chunks >= budget or now - think_started >= cfg.think_timeout_seconds:
+                            stopped = think_limit_message(cfg.think_timeout_seconds)
+                        if stopped is not None:
+                            break
+                    else:
+                        if self._first_answer is None:
+                            self._first_answer = self._clock() - self._turn_started
+                        partial.append(chunk)
+                        yield AssistantEvent("text", {"delta": chunk})
+            except ModelError as exc:
+                if partial or chunks:
+                    raise _Dropped("".join(partial), exc) from None
+                raise
+            finally:
+                if think_started is not None:
+                    self._reasoning_seconds += self._clock() - think_started
+                self._reasoning_tokens += chunks
+            if stopped is not None and attempt == 1:
+                self._think_limit = True
+                code = "answer_now" if stopped == ANSWER_NOW else "think_limit"
+                yield AssistantEvent("notice", {"code": code, "message": stopped})
+                model = model.with_thinking(False)
+                continue
+            assert turn is not None
+            if not turn.text.strip() and not turn.tool_calls and attempt == 1:
+                self._empty_retry = True
+                message = EMPTY_RETRY if thinking or chunks else EMPTY_AGAIN
+                yield AssistantEvent("notice", {"code": "empty_answer_retry", "message": message})
+                model = model.with_thinking(False)
+                continue
+            yield turn
+            return
+
+    def _note_reasoning(self, text: str, thinking: bool) -> None:
+        if not thinking:
+            self._thought_while_off = True
+        if self._reasoning_chars < _MAX_REASONING_CHARS:
+            self._reasoning.append(text)
+            self._reasoning_chars += len(text)
+
     async def _model_chunks(
         self,
         conversation_id: str,
         specs: list[Any],
         deadline: float,
         extra: tuple[ChatMessage, ...] = (),
+        *,
+        model: ChatModel | None = None,
     ) -> AsyncIterator[ModelChunk]:
         messages = [
             ChatMessage(role="system", content=system_prompt()),
             *self._history(conversation_id),
             *extra,
         ]
-        stream = self._model.stream(
+        model = model or self._model
+        thinking = model.thinking and model.supports_thinking
+        stream = model.stream(
             messages,
             specs,
-            max_tokens=self._config.max_tokens,
+            max_tokens=self._config.call_max_tokens if thinking else self._config.max_tokens,
             temperature=self._config.temperature,
         ).__aiter__()
         try:
@@ -427,7 +577,10 @@ class AgentLoop:
                 async for chunk in self._model_chunks(conversation_id, [], deadline, extra):
                     if isinstance(chunk, ModelTurn):
                         second = chunk
-                    elif isinstance(chunk, str):
+                    elif isinstance(chunk, ThinkingDelta):
+                        self._note_reasoning(chunk.text, self._model.thinking)
+                        yield AssistantEvent("thinking", {"delta": chunk.text, "step": step})
+                    else:
                         yield AssistantEvent("text", {"delta": chunk})
             except (TimeoutError, ModelError) as exc:
                 _log.warning("assistant.grounding_rewrite_failed", error=type(exc).__name__)
@@ -540,9 +693,16 @@ class AgentLoop:
         self, conversation_id: str, events: AsyncIterator[AssistantEvent]
     ) -> AsyncIterator[AssistantEvent]:
         """Record the turn: model, prompt version, tool calls, drafts."""
+        self._reset_thinking()
         try:
             turn_id = self._store.start_turn(
-                conversation_id, self._owner_id, self._config.model, PROMPT_VERSION
+                conversation_id,
+                self._owner_id,
+                self._config.model_name,
+                PROMPT_VERSION,
+                model_id=self._model_id,
+                thinking=self._model.thinking and self._model.supports_thinking,
+                switch_id=self._switch_id,
             )
         except sqlite3.IntegrityError:
             # one running turn per person (migration 073), shared with the chat
@@ -568,6 +728,17 @@ class AgentLoop:
                 steps=steps,
                 trace=self._trace,
                 draft_ids=self._draft_ids,
+                thinking=ThinkingRecord(
+                    reasoning_tokens=self._reasoning_tokens,
+                    reasoning_seconds=round(self._reasoning_seconds, 2),
+                    reasoning_text="".join(self._reasoning)[:_MAX_REASONING_CHARS],
+                    thought_while_off=self._thought_while_off,
+                    empty_retry=self._empty_retry,
+                    think_limit=self._think_limit,
+                    first_answer_seconds=None
+                    if self._first_answer is None
+                    else round(self._first_answer, 2),
+                ),
             )
             self._trace, self._draft_ids = [], []
 
