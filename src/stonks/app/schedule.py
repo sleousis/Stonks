@@ -662,7 +662,19 @@ class ScheduleService:
             except Exception as exc:  # data age is optional; the rest still renders
                 _log.warning("metrics.data_age_failed", error_type=type(exc).__name__)
         text = metrics_text(settings.state.path, now=self._clock(), specs=specs, latest_bars=bars)
-        return text + self._lab_queue_metrics() + self._engine_metrics()
+        return text + self._lab_queue_metrics() + self._engine_metrics() + self._assistant_metrics()
+
+    def _assistant_metrics(self) -> str:
+        """The assistant's model switches (CHAT-MODEL-36), when the slot runs."""
+        services = getattr(self, "_services", None)
+        slot = getattr(getattr(services, "assistant", None), "slot", None)
+        if slot is None:
+            return ""
+        try:
+            return slot.metrics_text()
+        except Exception as exc:
+            _log.warning("metrics.assistant_failed", error_type=type(exc).__name__)
+            return ""
 
     def _engine_metrics(self) -> str:
         """Roadmap 21.3.4: stream and engine families from the engine's
