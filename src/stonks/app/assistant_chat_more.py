@@ -1,0 +1,515 @@
+"""Skills, prefs, attachments and titles of the agentic chat (design 6.4, 6.5,
+6.8). A mixin of :class:`~stonks.app.assistant_chat.AssistantChatService`,
+kept apart so each file reads in one sitting."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from stonks.app.assistant_views import (
+    AttachmentView,
+    ChatError,
+    MentionPage,
+    MentionView,
+    PrefsUpdate,
+    PrefsView,
+    SkillVersionView,
+    SkillView,
+    SkillWrite,
+)
+from stonks.assistant import skills as skills_mod
+from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
+from stonks.assistant.events import ChatEvent
+from stonks.assistant.skills import Skill, SkillError, SkillStore
+from stonks.auth.policy import Permission, require
+from stonks.auth.principal import Principal
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.app.assistant_chat")
+
+TITLE_PROMPT = (
+    "Give this chat a title of at most six plain words, no quotes, no punctuation at the end. "
+    "Answer with the title only."
+)
+
+
+def _dt(iso: str | None) -> datetime | None:
+    return datetime.fromisoformat(iso) if iso else None
+
+
+def skill_view(s: Skill, *, with_body: bool = True) -> SkillView:
+    return SkillView(
+        id=s.id,
+        source=s.source,  # type: ignore[arg-type]
+        name=s.name,
+        description=s.description,
+        body=s.body if with_body else None,
+        allowed_tools=list(s.allowed_tools) if s.allowed_tools else None,
+        version=s.version,
+        read_only=s.read_only,
+        deleted=s.deleted,
+        updated_at=_dt(s.updated_at),
+    )
+
+
+def attachment_view(a: Attachment) -> AttachmentView:
+    created = _dt(a.created_at)
+    assert created is not None
+    return AttachmentView(
+        id=a.id,
+        kind=a.kind,  # type: ignore[arg-type]
+        name=a.name,
+        mime=a.mime,
+        size_bytes=a.size_bytes,
+        width=a.width,
+        height=a.height,
+        meta=a.meta,
+        created_at=created,
+    )
+
+
+def _skill_error(exc: SkillError) -> ChatError:
+    status = {"not_found": 404, "skill_conflict": 409, "skill_exists": 409, "quota": 409}.get(
+        exc.code, 422
+    )
+    return ChatError(str(exc), code=exc.code, status=status, extensions=exc.extra)
+
+
+def _attachment_error(exc: AttachmentError) -> ChatError:
+    return ChatError(str(exc), code=exc.code, status=exc.status)
+
+
+class ChatExtrasMixin:
+    if TYPE_CHECKING:
+        # The host is AssistantChatService: its attributes, typed loosely here.
+        def __getattr__(self, name: str) -> Any: ...
+
+    # ---- skills -------------------------------------------------------------------------
+
+    @property
+    def skill_store(self) -> SkillStore:
+        return SkillStore(self.store)
+
+    def skills(self, principal: Principal) -> list[SkillView]:
+        require(principal, Permission.READ)
+        return [skill_view(s, with_body=False) for s in self.skill_store.list(principal.user_id)]
+
+    def create_skill(
+        self,
+        principal: Principal,
+        body: SkillWrite,
+    ) -> SkillView:
+        require(principal, Permission.READ)
+        try:
+            skill = self.skill_store.create(
+                principal.user_id, body.name, body.description, body.body, body.allowed_tools
+            )
+        except SkillError as exc:
+            raise _skill_error(exc) from None
+        return skill_view(skill)
+
+    def import_skill(self, principal: Principal, text: str) -> SkillView:
+        require(principal, Permission.READ)
+        try:
+            name, description, body, tools = skills_mod.parse_markdown(text)
+            skill = self.skill_store.create(principal.user_id, name, description, body, tools)
+        except SkillError as exc:
+            raise _skill_error(exc) from None
+        return skill_view(skill)
+
+    def _skill(self, principal: Principal, skill_id: str) -> Skill:
+        require(principal, Permission.READ)
+        skill = self.skill_store.get(principal.user_id, skill_id)
+        if skill is None:
+            raise ChatError("No such skill.", code="not_found", status=404)
+        return skill
+
+    def skill(self, principal: Principal, skill_id: str) -> SkillView:
+        return skill_view(self._skill(principal, skill_id))
+
+    def update_skill(
+        self,
+        principal: Principal,
+        skill_id: str,
+        body: SkillWrite,
+    ) -> SkillView:
+        require(principal, Permission.READ)
+        try:
+            skill = self.skill_store.update(
+                principal.user_id,
+                skill_id,
+                body.name,
+                body.description,
+                body.body,
+                body.allowed_tools,
+                body.base_version,
+            )
+        except SkillError as exc:
+            raise _skill_error(exc) from None
+        return skill_view(skill)
+
+    def delete_skill(self, principal: Principal, skill_id: str) -> None:
+        skill = self._skill(principal, skill_id)
+        if skill.read_only:
+            raise ChatError("Built-in skills cannot be deleted.", code="read_only", status=409)
+        self.skill_store.delete(principal.user_id, skill_id)
+
+    def skill_versions(
+        self,
+        principal: Principal,
+        skill_id: str,
+    ) -> list[SkillVersionView]:
+        self._skill(principal, skill_id)
+        return [
+            SkillVersionView(version=v, description=d, created_at=datetime.fromisoformat(c))
+            for v, d, c in self.skill_store.versions(principal.user_id, skill_id)
+        ]
+
+    def export_skill(
+        self,
+        principal: Principal,
+        skill_id: str,
+    ) -> tuple[str, str]:
+        skill = self._skill(principal, skill_id)
+        return skills_mod.to_markdown(skill), f"{skill.name}.md"
+
+    # ---- prefs ---------------------------------------------------------------------------
+
+    def _prefs_view(self, user_id: str) -> PrefsView:
+        p = self.store.prefs(user_id)
+        return PrefsView(
+            instructions=p["instructions"],
+            instructions_version=p["instructions_version"],
+            first_visit_done=p["first_visit_done"],
+            single_key_shortcuts=p["single_key_shortcuts"],
+            notify_on_ready=p["notify_on_ready"],
+            retention_days=p["retention_days"],
+            time_zone=p["time_zone"] or self._user_time_zone(user_id),
+        )
+
+    def _user_time_zone(self, user_id: str) -> str:
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT timezone FROM users WHERE id = ?", [user_id])
+        zone = rows[0]["timezone"] if rows else None
+        return zone if zone and zone != "UTC" else "Europe/Berlin"
+
+    def prefs(self, principal: Principal) -> PrefsView:
+        require(principal, Permission.READ)
+        return self._prefs_view(principal.user_id)
+
+    def update_prefs(
+        self,
+        principal: Principal,
+        body: PrefsUpdate,
+    ) -> PrefsView:
+        require(principal, Permission.READ)
+        current = self.store.prefs(principal.user_id)
+        values: dict[str, Any] = {}
+        if body.instructions is not None:
+            base = body.base_instructions_version
+            if base is not None and base != current["instructions_version"]:
+                raise ChatError(
+                    "Your instructions changed on another device.",
+                    code="instructions_conflict",
+                    status=409,
+                    extensions={"current": current["instructions_version"]},
+                )
+            if body.instructions != current["instructions"]:
+                values["instructions"] = body.instructions
+                values["instructions_version"] = current["instructions_version"] + 1
+        if body.time_zone is not None:
+            try:
+                ZoneInfo(body.time_zone)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ChatError("Unknown time zone.", code="invalid", status=422) from None
+            values["time_zone"] = body.time_zone
+        for key in (
+            "first_visit_done",
+            "single_key_shortcuts",
+            "notify_on_ready",
+            "retention_days",
+        ):
+            value = getattr(body, key)
+            if value is not None:
+                values[key] = value
+        if values:
+            self.store.save_prefs(principal.user_id, values)
+        return self._prefs_view(principal.user_id)
+
+    # ---- attachments --------------------------------------------------------------------------
+
+    @property
+    def attachments(self) -> AttachmentStore:
+        root = Path(self._ctx.settings.state.path).parent
+        return AttachmentStore(self.store, self.config.attachments, root)
+
+    async def upload(
+        self,
+        principal: Principal,
+        file: Any,
+        conversation_id: str | None,
+    ) -> AttachmentView:
+        require(principal, Permission.READ)
+        if conversation_id:
+            self._owned(principal, conversation_id)
+        limit = self.config.attachments.max_file_bytes
+        data = await file.read(limit + 1)
+        try:
+            from anyio import to_thread
+
+            att = await to_thread.run_sync(
+                lambda: self.attachments.add(
+                    principal.user_id,
+                    conversation_id,
+                    file.filename or "file",
+                    file.content_type or "",
+                    data,
+                )
+            )
+        except AttachmentError as exc:
+            raise _attachment_error(exc) from None
+        return attachment_view(att)
+
+    async def upload_video(
+        self,
+        principal: Principal,
+        frames: list[Any],
+        meta: str,
+        conversation_id: str | None,
+    ) -> AttachmentView:
+        require(principal, Permission.READ)
+        settings = self.config.attachments
+        # count first, then read at most max_file_bytes in total: a request
+        # with a thousand frames never lands in memory
+        if not frames or len(frames) > settings.max_frames:
+            raise ChatError(
+                f"Send between 1 and {settings.max_frames} frames.", code="invalid", status=422
+            )
+        if conversation_id:
+            self._owned(principal, conversation_id)
+        try:
+            info = json.loads(meta or "{}")
+        except ValueError:
+            raise ChatError("meta must be JSON.", code="invalid", status=422) from None
+        if not isinstance(info, dict):
+            raise ChatError("meta must be a JSON object.", code="invalid", status=422)
+        limit = settings.max_file_bytes
+        raw: list[bytes] = []
+        total = 0
+        for f in frames:
+            chunk = await f.read(limit + 1 - total)
+            total += len(chunk)
+            if total > limit:
+                raise ChatError(
+                    f"The frames are larger than {limit // (1024 * 1024)} MB.",
+                    code="too_large",
+                    status=413,
+                )
+            raw.append(chunk)
+        try:
+            from anyio import to_thread
+
+            att = await to_thread.run_sync(
+                lambda: self.attachments.add_video(principal.user_id, conversation_id, raw, info)
+            )
+        except AttachmentError as exc:
+            raise _attachment_error(exc) from None
+        return attachment_view(att)
+
+    def attachment_content(
+        self,
+        principal: Principal,
+        attachment_id: str,
+        variant: str,
+    ) -> tuple[bytes, str, str]:
+        require(principal, Permission.READ)
+        att = self.attachments.get(principal.user_id, attachment_id)
+        if att is None:
+            raise ChatError("No such attachment.", code="not_found", status=404)
+        rel = att.thumb_rel_path if variant == "thumb" and att.thumb_rel_path else att.rel_path
+        if att.kind == "video":
+            frames = self.attachments.frames(att)
+            return frames[0], "image/jpeg", f"{att.name}.jpg"
+        return self.attachments.path(rel).read_bytes(), att.mime, att.name
+
+    def delete_attachment(
+        self,
+        principal: Principal,
+        attachment_id: str,
+    ) -> None:
+        require(principal, Permission.READ)
+        if not self.attachments.delete(principal.user_id, attachment_id):
+            raise ChatError("No such attachment.", code="not_found", status=404)
+
+    # ---- per-turn context ----------------------------------------------------------------------
+
+    def turn_context(
+        self,
+        owner_id: str,
+        skill_id: str | None,
+    ) -> tuple[str, Skill | None]:
+        """The system prompt's per-turn part: date and time zone, the person's
+        instructions and the chat's skill, each marked as the person's words."""
+        prefs = self._prefs_view(owner_id)
+        zone = prefs.time_zone
+        try:
+            now = datetime.now(ZoneInfo(zone))
+        except (ZoneInfoNotFoundError, ValueError):
+            now = datetime.now(UTC)
+        lines = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        if prefs.instructions.strip():
+            body = prefs.instructions.replace("</instructions", "&lt;/instructions")
+            lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
+        skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
+        if skill is not None:
+            lines.append(skills_mod.prompt_block(skill))
+        return "\n".join(lines), skill
+
+    # ---- titles ------------------------------------------------------------------------------
+
+    def maybe_title(self, conversation_id: str, owner_id: str) -> None:
+        """After the first answer, a short model title (lowest priority)."""
+        conv = self.store.conversation(conversation_id)
+        if (
+            not self.config.auto_titles
+            or conv is None
+            or conv.title_source != "fallback"
+            or not self.runtime.started
+        ):
+            return
+
+        @asynccontextmanager
+        async def slot() -> AsyncIterator[None]:
+            async with self.runtime.scheduler.slot("title", owner=owner_id):
+                yield
+
+        async def job() -> None:
+            import anyio
+
+            from stonks.assistant.model import ChatMessage, ModelTurn
+
+            path = self.store.path(conversation_id, conv.active_leaf_id)
+            text = "\n".join(
+                f"{m.role}: {m.content[:500]}" for m in path if m.role in ("user", "assistant")
+            )
+            model = await self._model(False)
+            parts: list[str] = []
+            with anyio.fail_after(60):
+                async with slot():
+                    async for chunk in model.stream(
+                        [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
+                        [],
+                        max_tokens=24,
+                        temperature=0.2,
+                    ):
+                        if isinstance(chunk, str):
+                            parts.append(chunk)
+                        elif isinstance(chunk, ModelTurn) and not parts:
+                            parts.append(chunk.text)
+            title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
+            fresh = self.store.conversation(conversation_id)
+            if not title or fresh is None or fresh.title_source != "fallback":
+                return  # the person renamed it meanwhile: theirs wins
+            self.store.update(conversation_id, title=title, title_source="auto")
+            self.events.append(conversation_id, ChatEvent("conversation", {"title": title}))
+
+        self.runtime.spawn(job, "title")
+
+
+#: What the @ picker finds (CHAT-CONV-11).
+MENTION_KINDS = ("ticker", "portfolio", "strategy", "watchlist", "universe", "lab_run", "screen")
+
+
+class MentionsMixin:
+    if TYPE_CHECKING:
+        # The host is AssistantChatService: its attributes, typed loosely here.
+        def __getattr__(self, name: str) -> Any: ...
+
+    def mentions(
+        self,
+        principal: Principal,
+        q: str,
+        kinds: list[str] | None = None,
+        limit: int = 5,
+    ) -> MentionPage:
+        """Things the person can name in a message, each lookup bounded and
+        failing alone (a lake that is busy still lets portfolios answer)."""
+        require(principal, Permission.READ)
+        text = q.strip()
+        wanted = [k for k in (kinds or MENTION_KINDS) if k in MENTION_KINDS]
+        like = f"%{text.replace('!', '!!').replace('%', '!%').replace('_', '!_')}%"
+        items: list[MentionView] = []
+        skipped: list[str] = []
+        for kind in wanted:
+            try:
+                found = self._mention_lookup(principal, kind, text, like, limit)
+            except Exception as exc:  # one source failing never fails the picker
+                _log.warning("assistant_chat.mention_failed", kind=kind, error=str(exc))
+                skipped.append(kind)
+                continue
+            items.extend(MentionView(kind=kind, id=i, label=label) for i, label in found)  # type: ignore[arg-type]
+        return MentionPage(items=items, skipped=skipped)
+
+    def _mention_lookup(
+        self,
+        principal: Principal,
+        kind: str,
+        text: str,
+        like: str,
+        limit: int,
+    ) -> list[tuple[str, str]]:
+        uid = principal.user_id
+        state_queries = {
+            "portfolio": (
+                "SELECT id, name FROM portfolios WHERE owner_id = ? AND status != 'archived'"
+                " AND (name LIKE ? ESCAPE '!' OR id LIKE ? ESCAPE '!') ORDER BY name LIMIT ?",
+                [uid, like, like, limit],
+            ),
+            "watchlist": (
+                "SELECT id, name FROM watchlists WHERE owner_id = ?"
+                " AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
+                [uid, like, limit],
+            ),
+            "screen": (
+                "SELECT id, name FROM screens WHERE owner_id = ?"
+                " AND name LIKE ? ESCAPE '!' ORDER BY name LIMIT ?",
+                [uid, like, limit],
+            ),
+            "strategy": (
+                "SELECT id, id || ' (' || status || ')' FROM strategies"
+                " WHERE id LIKE ? ESCAPE '!' ORDER BY id LIMIT ?",
+                [like, limit],
+            ),
+            "lab_run": (
+                "SELECT id, strategy_class FROM lab_runs WHERE id LIKE ? ESCAPE '!'"
+                " OR strategy_class LIKE ? ESCAPE '!' ORDER BY id DESC LIMIT ?",
+                [like, like, limit],
+            ),
+        }
+        if kind in state_queries:
+            sql, args = state_queries[kind]
+            with self._ctx.state() as state:
+                return [(str(r[0]), str(r[1])) for r in state.sql(sql, args)]
+        if kind == "ticker":
+            from stonks.app.market import MarketDataService
+
+            page = MarketDataService(self._ctx).instruments(q=text or None, limit=limit, offset=0)
+            return [(i.id, f"{i.id} {i.name or ''}".strip()) for i in page.items]
+        if kind == "universe":
+            from stonks.universes.store import UniverseStore
+
+            needle = text.lower()
+            with self._ctx.lake() as lake:
+                found = [
+                    (d.id, d.name or d.id)
+                    for d in UniverseStore(lake).list()
+                    if needle in d.id.lower() or needle in (d.name or "").lower()
+                ]
+            return found[:limit]
+        return []

@@ -1,0 +1,29 @@
+{
+  "name": "status_queued",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "status",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "phase": "queued",
+        "startedAt": 1765000000000,
+        "ahead": 2
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.status",
+      "value": {
+        "phase": "queued",
+        "startedAt": 1765000000000,
+        "ahead": 2
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

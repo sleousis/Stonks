@@ -104,4 +104,19 @@ describe('StepUpDialog', () => {
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     expect(service.cancel).toHaveBeenCalled();
   });
+
+  it('CHAT-A11Y-18: the code field takes one-time codes and a pasted code with spaces or a dash', async () => {
+    const fixture = render();
+    request.set({ reason: 'Approve the order for AAPL.US.' });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const input = el.querySelector<HTMLInputElement>('#step-up-code')!;
+    expect(input.getAttribute('autocomplete')).toBe('one-time-code');
+    const paste = new Event('paste', { cancelable: true }) as Event & { clipboardData: unknown };
+    paste.clipboardData = { getData: () => ' 123-456 ' };
+    input.dispatchEvent(paste);
+    fixture.detectChanges();
+    expect(paste.defaultPrevented).toBe(true);
+    expect(input.value).toBe('123456');
+  });
 });

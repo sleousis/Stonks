@@ -59,6 +59,7 @@ describe('GlossaryPage', () => {
       'Core words',
       'Trading words',
       'Your money and alerts',
+      'The assistant',
       'Figures',
       'Research words',
     ]);
