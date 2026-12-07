@@ -699,9 +699,13 @@ class ParquetBarStore(BarStore):
         *,
         tickers: Iterable[str] | None = None,
         end: date | None = None,
+        on_progress: Callable[[int, int], None] | None = None,
     ) -> int:
         """Copy partitions (of ``tickers``, all when None) into a new store
         at ``target_root``, keeping only bars before the day after ``end``.
+        ``on_progress(done, total)`` is called with the partition files
+        listed, then after each series (a backup's progress and cancel
+        checkpoint: it may raise to stop the export).
 
         Whole partitions are hard-linked when the file system allows it
         (copied otherwise); writers never modify a file in place, so the
@@ -716,6 +720,9 @@ class ParquetBarStore(BarStore):
             interval, ticker, _ = _partition_of(path)
             by_series.setdefault((interval, ticker), []).append(path)
         written = 0
+        done, total = 0, sum(len(paths) for paths in by_series.values())
+        if on_progress is not None:
+            on_progress(0, total)
         for (interval, ticker), paths in sorted(by_series.items()):
             with self._series_lock(interval, ticker, required=False):
                 for path in paths:
@@ -734,6 +741,9 @@ class ParquetBarStore(BarStore):
                     else:
                         _link_or_copy(path, dst)
                     written += 1
+            done += len(paths)
+            if on_progress is not None:
+                on_progress(done, total)
         return written
 
     # ---- internals ---------------------------------------------------------------

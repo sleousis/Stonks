@@ -96,7 +96,7 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
-| REQ-OPS-BAK-1 | A backup is one folder with the state DB, the lake, Parquet bars, artifacts and a manifest of hashes and row counts. | must | existing | `src/stonks/ops/backup.py:213-286`; `tests/integration/test_ops_backup.py:80` |
+| REQ-OPS-BAK-1 | A backup is one folder with the state DB, the lake, Parquet bars, artifacts and a manifest of hashes and row counts (Parquet bars by size in a hashed index, see BAK-25). | must | existing | `src/stonks/ops/backup.py:213-286`; `tests/integration/test_ops_backup.py:80` |
 | REQ-OPS-BAK-2 | A backup taken while the app runs is made by the app itself, with the lake copied in one DuckDB transaction and the state DB through SQLite online backup, so no writer stops. | must | existing | `src/stonks/ops/server_backup.py`; `tests/integration/test_ops_backup.py:107-185`; `tests/unit/test_ops_server_backup.py:49,123,130` |
 | REQ-OPS-BAK-3 | A backup that finds no state DB or no lake fails, and then nothing is pruned. | must | existing | `src/stonks/ops/backup.py:569-616`; `docs/operations.md:321` |
 | REQ-OPS-BAK-4 | Retention keeps the newest backup of each of the last 7 days, 4 weeks and 12 months, and always the newest one. | must | existing | `src/stonks/ops/config.py:11-20`; `tests/unit/test_ops_retention.py:20-46` |
@@ -120,6 +120,7 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 | REQ-OPS-BAK-22 | Only one backup or restore runs at a time; a second request is refused with the id of the one running. | should | new (not found in this read) | OWNER-BAR (never stall) |
 | REQ-OPS-BAK-23 | A failed or missed nightly backup sends one alert to admins on every install, and the Health page shows the age of the newest verified local and off-machine backup. | must | partial: Docker scripts alert (`deploy/backup/backup.sh`); no health check for backup age found in `src/stonks/production/health.py` | CISA-321; SRE-ALERT |
 | REQ-OPS-BAK-24 | The manifest records the moment of the lake copy and of the state copy, and a restore warns when they differ by more than 5 minutes, since orders in state may then point at bars the lake lacks. | should | new | P12; data correctness between the two stores |
+| REQ-OPS-BAK-25 | A backup of a Parquet bar store with millions of files finishes in bounded time: bar files are hard-linked and indexed by size, never hashed or opened by the backup or its verify; the backup job shows progress per step and stops within seconds of a cancel, leaving no backup behind. | must | existing | `src/stonks/ops/backup.py` (`_write_bar_index`, `_check_bars`, `discard`); `tests/integration/test_ops_backup.py` (`test_parquet_bars_are_indexed_by_size_never_hashed_or_read`, `test_a_cancelled_backup_stops_at_once_and_leaves_no_backup`, `test_backup_reports_progress_per_stage`); P49; the 2026-12-07 backup ran over 10 hours |
 
 ## 4. Health and alerting (HLT)
 
