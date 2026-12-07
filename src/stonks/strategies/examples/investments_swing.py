@@ -70,7 +70,7 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
-from stonks.core.params import ParameterSpec
+from stonks.core.params import ParameterSpec, ParamUnit
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.features.swing import (
     detect_base,
@@ -164,6 +164,85 @@ _TUNED = frozenset(
         "max_hold_bars",
     }
 )
+#: The area of each setting, as the lab's trials view groups them.
+_GROUPS: dict[str, tuple[str, ...]] = {
+    "Setups": ("setups", "universe"),
+    "Market": ("index_ticker", "vix_ticker", "breadth_low", "breadth_high", "vix_stress"),
+    "Entry": ("min_rr", "earnings_blackout_days"),
+    "Breakout": (
+        "require_trend_template",
+        "sma200_rising_bars",
+        "min_above_low",
+        "max_below_high",
+        "min_rs_rank",
+        "base_bars",
+        "max_base_depth",
+        "max_last_contraction",
+        "vol_mult",
+        "vol_window",
+        "max_extension",
+        "require_rs_high",
+    ),
+    "Range breakout": (
+        "range_bars",
+        "max_range_height",
+        "min_touches",
+        "touch_tolerance",
+        "stop_atr_mult",
+    ),
+    "Oversold rebound": ("min_correction", "band_tolerance", "trigger_window", "stop_lookback"),
+    "Exits": (
+        "partial_fraction",
+        "breakeven_at_1r",
+        "trail_ema",
+        "time_stop_bars",
+        "max_hold_bars",
+    ),
+    "Ranking": ("sector_priority", "insider_priority", "insider_days"),
+    "Sizing": ("risk_per_trade", "max_position_weight", "max_positions"),
+}
+_GROUP_OF = {name: group for group, names in _GROUPS.items() for name in names}
+
+
+def _units(unit: ParamUnit, *names: str) -> dict[str, ParamUnit]:
+    return dict.fromkeys(names, unit)
+
+
+#: How each value reads: fractions as percents, multiples with an x, and the
+#: unit of a count. The rest are plain numbers.
+_UNIT_OF: dict[str, ParamUnit] = {
+    **_units(
+        "fraction",
+        "min_above_low",
+        "max_below_high",
+        "max_base_depth",
+        "max_last_contraction",
+        "max_extension",
+        "max_range_height",
+        "touch_tolerance",
+        "min_correction",
+        "band_tolerance",
+        "partial_fraction",
+        "breadth_low",
+        "breadth_high",
+        "risk_per_trade",
+        "max_position_weight",
+    ),
+    **_units("times", "vol_mult", "stop_atr_mult"),
+    **_units(
+        "sessions",
+        "sma200_rising_bars",
+        "base_bars",
+        "vol_window",
+        "range_bars",
+        "trigger_window",
+        "stop_lookback",
+        "earnings_blackout_days",
+        "time_stop_bars",
+        "max_hold_bars",
+    ),
+    **_units("days", "trail_ema", "insider_days"),
+}
 _TEMPLATE_KEYS = (
     "price_above_sma150_sma200",
     "sma150_above_sma200",
@@ -274,13 +353,75 @@ def position_shares(
     return max(0, min(by_risk, by_weight))
 
 
+#: The area of each playbook context module's settings, by the module's
+#: params function, for the lab's trials view.
+_CONTEXT_AREAS: tuple[tuple[str, str, str], ...] = (
+    ("_swing_market", "market_params", "Market"),
+    ("_swing_sectors", "sector_params", "Sectors"),
+    ("_swing_strength", "strength_params", "Ranking"),
+    ("_swing_universe", "universe_params", "Universe"),
+    ("_swing_fundamentals", "fundamentals_params", "Fundamentals"),
+    ("_swing_ownership", "ownership_params", "Ranking"),
+    ("_swing_events", "events_params", "Earnings"),
+    ("_swing_sizing", "sizing_params", "Sizing"),
+    ("_swing_portfolio", "portfolio_params", "Sizing"),
+    ("_swing_rank", "rank_params", "Ranking"),
+    ("_swing_minervini", "minervini_params", "Ranking"),
+)
+#: Playbook settings that are fractions, shown as percents.
+_LANE_FRACTIONS = frozenset(
+    {
+        "max_entry_pct",
+        "retest_band",
+        "flag_thrust_min",
+        "flag_thrust_max",
+        "flag_min_atr_pct",
+        "first_pullback_band",
+        "ramp_step",
+        "max_trade_risk",
+        "liquidity_cap",
+        "monthly_risk_cap",
+    }
+)
+
+
+def _lane_areas() -> dict[str, str]:
+    """The area of every playbook setting: shared discipline under Entry,
+    exits under Exits, each setup's under Setups, and the context modules'
+    by :data:`_CONTEXT_AREAS`."""
+    import importlib
+
+    from stonks.strategies.examples._swing_setups import (
+        EXIT_PARAMS,
+        SHARED_PARAMS,
+        setup_classes,
+    )
+
+    out: dict[str, str] = {}
+    out.update(dict.fromkeys((s.name for s in SHARED_PARAMS), "Entry"))
+    out.update(dict.fromkeys((s.name for s in EXIT_PARAMS), "Exits"))
+    for cls in setup_classes():
+        out.update(dict.fromkeys((s.name for s in cls.params()), "Setups"))
+    package = "stonks.strategies.examples"
+    for module, func, area in _CONTEXT_AREAS:
+        params = getattr(importlib.import_module(f"{package}.{module}"), func)()
+        out.update(dict.fromkeys((s.name for s in params), area))
+    return out
+
+
 def _lane_params() -> list[ParameterSpec]:
     """The parameters the playbook engine's setups and context declare
-    (``_swing_setups.setup_params``, ``_swing_context.context_params``)."""
+    (``_swing_setups.setup_params``, ``_swing_context.context_params``),
+    each with its area and unit for the lab's trials view."""
     from stonks.strategies.examples._swing_context import context_params
     from stonks.strategies.examples._swing_setups import setup_params
 
-    return [*setup_params(), *context_params()]
+    areas = _lane_areas()
+    out: list[ParameterSpec] = []
+    for spec in (*setup_params(), *context_params()):
+        unit = spec.unit or ("fraction" if spec.name in _LANE_FRACTIONS else None)
+        out.append(replace(spec, group=spec.group or areas.get(spec.name), unit=unit))
+    return out
 
 
 def _tuned(spec: ParameterSpec) -> ParameterSpec:
@@ -497,7 +638,16 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
     def parameter_spec(cls):
         def p(name, kind, default, bounds, description, tunable=True):
             tunable = tunable and name in _TUNED
-            return ParameterSpec(name, kind, default, bounds, tunable, description)
+            return ParameterSpec(
+                name,
+                kind,
+                default,
+                bounds,
+                tunable,
+                description,
+                group=_GROUP_OF[name],
+                unit=_UNIT_OF.get(name),
+            )
 
         return [
             p(
@@ -620,6 +770,7 @@ class InvestmentsSwing(PlaybookEngine, BaseStrategy):
                 False,
                 "playbook runs every playbook rule; classic switches the full playbook "
                 "rules off and behaves as before the extension.",
+                group="Setups",
             ),
         ]
 

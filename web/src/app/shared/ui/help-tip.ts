@@ -25,6 +25,12 @@ let nextId = 0;
  *
  *   <dt>{{ m.label }} <app-help-tip [term]="m.key" /></dt>
  *
+ * `text` (with an optional `heading`) gives the help in place instead, for a
+ * label no glossary entry covers (a strategy's own setting); it has no
+ * glossary link.
+ *
+ *   <app-help-tip heading="Base bars" text="Sessions in the base. Searched 15 to 65." />
+ *
  * Opens on click or tap (never on hover alone), closes on Escape, outside
  * click, a second click or when the page scrolls (it would drift away from
  * its button otherwise). Uses the native popover so it sits in the top
@@ -68,7 +74,9 @@ let nextId = 0;
         @if (open()) {
           <span class="term">{{ m.entry.term }}</span>
           <span class="text">{{ m.entry.short }}</span>
-          <a class="more" [href]="href()" (click)="openGlossary($event)">More in the glossary</a>
+          @if (m.key) {
+            <a class="more" [href]="href()" (click)="openGlossary($event)">More in the glossary</a>
+          }
         }
       </span>
     }
@@ -152,10 +160,21 @@ let nextId = 0;
 export class HelpTip {
   /** Glossary key or visible label. */
   readonly term = input<string | null | undefined>(null);
+  /** The help itself, when no glossary entry fits; wins over `term`. */
+  readonly text = input<string | null | undefined>(null);
+  /** The name the `text` explains. */
+  readonly heading = input<string | null | undefined>(null);
 
-  protected readonly match = computed(() => findGlossary(this.term()));
+  protected readonly match = computed<{
+    key: string | null;
+    entry: { term: string; short: string };
+  } | null>(() => {
+    const text = this.text();
+    if (text) return { key: null, entry: { term: this.heading() ?? '', short: text } };
+    return findGlossary(this.term());
+  });
   protected readonly id = `help-tip-${nextId++}`;
-  protected readonly href = computed(() => glossaryUrl(this.match()?.key));
+  protected readonly href = computed(() => glossaryUrl(this.match()?.key ?? undefined));
 
   protected readonly open = signal(false);
 

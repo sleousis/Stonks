@@ -57,3 +57,10 @@ def test_with_params_replaces_only_params():
 def test_tuner_result_trials_default_to_none():
     result = TunerResult(best_params={}, best_score=0.0, history=[])
     assert result.trials is None
+
+
+def test_n_trades_defaults_to_none_and_does_not_change_equality():
+    assert _outcome().n_trades is None
+    assert _outcome(n_trades=3).n_trades == 3
+    # a count is a display figure, not part of the result's identity
+    assert _outcome(n_trades=3) == _outcome()
