@@ -214,3 +214,31 @@ def test_trials_from_tuning_pads_plain_arrays_by_position():
     assert matrix.values.shape == (3, 2)
     assert (matrix.index == np.arange(3)).all()
     assert np.isnan(matrix.values[1:, 1]).all()
+
+
+def test_trade_counts_round_trip_and_old_rows_read_none(ledger):
+    run_id = ledger.start_run(_spec())
+    ledger.record_trials(
+        run_id,
+        [TrialRecord(0, {"a": 1}, 0.0, n_bars=5, n_trades=0), TrialRecord(1, {"a": 2}, 0.3)],
+    )
+    back = ledger.trials(run_id)
+    assert [t.n_trades for t in back] == [0, None]
+
+
+def test_trials_from_tuning_carries_trade_counts():
+    @dataclass
+    class Counted:
+        score: float
+        returns: object
+        n_bars: int
+        n_trades: int
+
+    tuned = _Tuned(
+        best_params={"a": 1},
+        best_score=0.5,
+        history=[({"a": 1}, 0.5), ({"a": 2}, 0.0)],
+        trials=[Counted(0.5, None, 0, 7), Counted(0.0, None, 0, 0)],
+    )
+    records, _ = trials_from_tuning(tuned)
+    assert [r.n_trades for r in records] == [7, 0]
