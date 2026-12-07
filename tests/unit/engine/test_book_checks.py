@@ -39,7 +39,7 @@ def state(tmp_path):
 
 
 def to_real_money(state, pid=PF):
-    for stage in ("broker_paper", "live_small"):
+    for stage in ("gateway_readonly", "broker_paper", "live_small"):
         change_stage(
             state, pid, stage, actor="u", reason="r", gate_report={"target": stage, "passed": True}
         )
