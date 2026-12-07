@@ -159,10 +159,10 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 
 | ID | Requirement | Priority | Status | Evidence / source |
 |---|---|---|---|---|
-| REQ-OPS-CI-1 | CI runs lint, format, a pyright gate, the Python tests in 4 shards with coverage floors, a Python 3.12 run, console lint, tests and build, and a check that the generated API client is current. | must | existing | `.github/workflows/ci.yml:16-190`; CONTRIBUTING.md |
+| REQ-OPS-CI-1 | CI runs lint, format, a pyright gate, the Python tests in 4 shards with coverage floors, a Python 3.12 run (push to main and nightly), console lint, tests and build, and a check that the generated API client is current. | must | existing | `.github/workflows/ci.yml:16-230`; `.github/workflows/python-3-12.yml`; CONTRIBUTING.md |
 | REQ-OPS-CI-2 | CI fails when combined coverage drops below 90 or a package below its floor. | must | existing | `.github/workflows/ci.yml:176-188`; `tools/coverage_gate.py` |
 | REQ-OPS-CI-3 | CI runs `pip-audit` and `npm audit` with an allowlist that carries a reason and a review date, and CodeQL. | must | existing | `.github/workflows/ci.yml:303-336`; `.github/workflows/codeql.yml` (push to main and nightly); CONTRIBUTING.md |
-| REQ-OPS-CI-4 | CI builds the image and smoke-tests it, validates every Compose profile, runs shellcheck and Terraform validate. | must | existing | `.github/workflows/ci.yml:225-281` |
+| REQ-OPS-CI-4 | CI builds the image and smoke-tests it, validates every Compose profile, runs shellcheck and Terraform validate, on every push to main and on pull requests that change their inputs. | must | existing | `.github/workflows/ci.yml:74-90,320-380` |
 | REQ-OPS-CI-5 | Console journeys run headless in sharded e2e on each push to main and on pull requests that touch code. | must | existing | `.github/workflows/e2e.yml:5-6,112` |
 | REQ-OPS-CI-6 | Every console page passes axe on desktop and phone widths with no sideways scroll. | must | existing | `tests/e2e/test_accessibility.py:1-2,130` |
 | REQ-OPS-CI-7 | A weekly soak runs a simulated quarter and a DST switch, and weekly mutation testing runs on the core money code. | should | existing | `.github/workflows/soak.yml:10`; `tests/soak/test_soak.py:20,67`; `.github/workflows/mutation.yml:150` |
