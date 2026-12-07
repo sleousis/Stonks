@@ -113,7 +113,17 @@ describe('ChartPage', () => {
     await loading;
   });
 
-  afterEach(() => http.verify());
+  // The instrument facts and the forecast fan load on their own; their
+  // panels have their own specs.
+  afterEach(() => {
+    http.match(
+      (r) =>
+        r.url.startsWith('/api/market/instruments/') ||
+        r.url.split('?')[0].endsWith('/forecast') ||
+        r.url === '/api/charts/forecast-models',
+    );
+    http.verify();
+  });
 
   async function render(
     ticker?: string,

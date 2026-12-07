@@ -32,6 +32,8 @@ import { NoBook } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
+import { ForecastFan } from './forecast-fan';
+import { InstrumentFacts } from './instrument-facts';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ValueText } from '../../shared/ui/value-text';
 import {
@@ -90,6 +92,8 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
     TickerInput,
     HelpTip,
     ValueText,
+    InstrumentFacts,
+    ForecastFan,
   ],
   templateUrl: './chart.page.html',
   styleUrl: './chart.page.scss',

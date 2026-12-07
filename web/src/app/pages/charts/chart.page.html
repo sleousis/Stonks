@@ -298,6 +298,11 @@
     </section>
   </div>
 
+  <app-instrument-facts [ticker]="symbol()" />
+  @if (session.canTrade()) {
+    <app-forecast-fan [ticker]="symbol()" />
+  }
+
   @if (chart.hasValue()) {
     <div class="lists">
       <section class="page-section section-flush" aria-labelledby="fills-title">

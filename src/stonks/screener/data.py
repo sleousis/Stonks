@@ -83,19 +83,70 @@ def _nan_null(col: str) -> str:
 class ScreenData:
     """Lazy, cached inputs of one screen on one date."""
 
-    def __init__(self, lake: DuckDBLake, tickers: Sequence[str], as_of: date) -> None:
+    def __init__(
+        self,
+        lake: DuckDBLake,
+        tickers: Sequence[str],
+        as_of: date,
+        *,
+        base_currency: str | None = None,
+    ) -> None:
         self.lake = lake
         self.tickers = list(dict.fromkeys(tickers))
         self.as_of = as_of
+        #: Money metrics are converted to this currency (REQ-UNIV-SCR-9);
+        #: ``None`` keeps each instrument's own currency.
+        self.base_currency = base_currency
+        #: Tickers a money metric dropped because no FX rate converts their
+        #: currency on the date (never guessed).
+        self.fx_missing: set[str] = set()
         self._values: dict[str, dict[str, float]] = {}
 
     def metric(self, metric_id: str) -> dict[str, float]:
-        """The values of one registered metric (cached)."""
+        """The values of one registered metric (cached), money metrics in
+        :attr:`base_currency` when one is set."""
         if metric_id not in self._values:
             from stonks.screener.registry import metric_for
 
-            self._values[metric_id] = finite(metric_for(metric_id).compute(self))
+            metric = metric_for(metric_id)
+            values = finite(metric.compute(self))
+            if self.base_currency is not None and metric.unit == "money":
+                values = self._to_base(values)
+            self._values[metric_id] = values
         return self._values[metric_id]
+
+    @cached_property
+    def currencies(self) -> dict[str, str]:
+        """``{ticker: currency}`` as the lake stores it (``GBX`` for pence)."""
+        if not self.tickers:
+            return {}
+        rows = self.lake.con.execute(
+            "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
+            [self.tickers],
+        ).fetchall()
+        return {str(r[0]): str(r[1]) for r in rows if str(r[1]).strip()}
+
+    @cached_property
+    def _fx(self) -> Any:
+        from stonks.fx.rates import load_fx_rates
+
+        wanted = {*self.currencies.values(), self.base_currency or "USD"}
+        return load_fx_rates(self.lake, wanted, end=self.as_of)
+
+    def _to_base(self, values: dict[str, float]) -> dict[str, float]:
+        """``values`` in :attr:`base_currency` at the rate known on the date.
+        Minor units (``GBX``) are scaled to the major unit first. A ticker
+        with no stored currency counts as already in the base currency."""
+        base = cast(str, self.base_currency)
+        out: dict[str, float] = {}
+        for ticker, value in values.items():
+            currency = self.currencies.get(ticker, base)
+            converted = self._fx.convert(value, currency, base, self.as_of)
+            if converted is None:
+                self.fx_missing.add(ticker)
+                continue
+            out[ticker] = converted
+        return out
 
     # ---- bars ------------------------------------------------------------------------
 

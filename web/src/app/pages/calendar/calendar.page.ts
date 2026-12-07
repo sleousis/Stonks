@@ -46,6 +46,7 @@ import {
   timingLabel,
   windowError,
 } from './calendar-view';
+import { CalendarSubscribe } from './calendar-subscribe';
 import { NewsPanel } from './news-panel';
 
 type Tab = 'all' | 'earnings' | 'dividends' | 'economic' | 'filings' | 'news';
@@ -114,6 +115,7 @@ interface DayRange {
     ErrorState,
     EmptyState,
     NewsPanel,
+    CalendarSubscribe,
     DataPlanNote,
     DataTable,
     TableCell,
