@@ -289,6 +289,15 @@ Rules for Greek text:
 - Weekday and month names follow the console language, never the browser. Digits, separators and currency follow the region format the person picked.
 - Tickers, product names (Stonks, Telegram) and the typed words stay in English.
 
+## MCP words
+
+| Words people see | Meaning |
+|---|---|
+| Remote MCP | The MCP tools reached over the tailnet from a phone or laptop (`stonks mcp --remote`), never from the internet. |
+| Sign in with a personal API token | How a person connects a remote MCP client: they paste one of their own `stk_` tokens, so the tools act as them. |
+| Prompt (MCP) | A ready-made request for a common flow (Morning check, Why did it trade?, Compare strategies) that uses only read tools. |
+| Showing N of M rows | The note on a tool result cut at 50 rows or 64 KB, with the offset that fetches the rest. |
+
 ## Calendar, universe and ticker page words
 
 | Thing | Words people see |
