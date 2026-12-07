@@ -6,17 +6,14 @@
     with Tailscale Funnel on port 8443.
 
 .DESCRIPTION
-    Gatus publishes no Windows download, so this script builds the pinned
-    official release from source once:
-
-      1. Downloads the official Go toolchain zip (pinned version) from go.dev
-         and checks its SHA-256 against the value pinned below.
-      2. Downloads the Gatus module at the pinned tag through the Go module
-         proxy, which checks it against the public checksum database
-         (sum.golang.org), and checks the module hash against the value
-         pinned below as well.
-      3. Builds gatus.exe (pure Go, no C compiler) into the install folder,
-         then deletes the toolchain unless -KeepToolchain is given.
+    Gatus publishes no Windows download, so build-gatus.ps1 builds the
+    pinned official release from source: Go and the Gatus module are checked
+    against pinned hashes, Gatus's web/static folder is replaced by the
+    Stonks front end (deploy/status/web plus the console's fonts, licences
+    and icons), and the new binary is smoke-tested on 127.0.0.1:8091 while
+    the running page keeps serving. Only a build that passes replaces
+    gatus.exe; the previous one stays as gatus.prev.exe (-Rollback). The
+    toolchain is deleted afterwards unless -KeepToolchain is given.
 
     Then it copies the config and the start script, writes settings.json,
     registers the hidden scheduled task 'Stonks status' (current user,
@@ -24,7 +21,8 @@
     sign-in like 'Stonks app'), publishes the page
     with tailscale-serve.ps1 (Funnel on 8443, or tailnet only until the owner
     enables Funnel) and starts the task. It is safe to run again: a second
-    run skips the build when the pinned version is in place and refreshes
+    run skips the build when the same version (Gatus tag plus a hash of the
+    front end) is in place and refreshes
     everything else.
 
     It never touches the Stonks app, its task, its 443 route or its data
@@ -42,8 +40,12 @@
     Copy gatus.yaml again and stop there. Gatus reloads the config on
     change, so this is how a new incident or check goes live.
 
+.PARAMETER Rollback
+    Put the previous build (gatus.prev.exe) back and restart the page.
+
 .EXAMPLE
     pwsh -NoProfile -File deploy\status\install.ps1
+    pwsh -NoProfile -File deploy\status\install.ps1 -Rollback
     pwsh -NoProfile -File deploy\status\install.ps1 -ConfigOnly
     pwsh -NoProfile -File deploy\status\install.ps1 -TailnetOnly
 #>
@@ -60,23 +62,15 @@ param(
     [switch]$TailnetOnly,
     [switch]$NoOllama,
     [switch]$NoStart,
-    [switch]$KeepToolchain
+    [switch]$KeepToolchain,
+    [switch]$Rollback
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $ProgressPreference = 'SilentlyContinue'
 
-# --- Pinned versions. Change all four together. --------------------------
-# Go: https://go.dev/dl/?mode=json, file go1.26.11.windows-amd64.zip
-$GoVersion = '1.26.11'
-$GoZipSha256 = '71ae086f0137e665f855a811cc119152b6a783e0bbc1b906e709f46d80141eb0'
-# Gatus: https://github.com/TwiN/gatus/releases/tag/v5.38.0 (Apache-2.0).
-# Module hash from https://sum.golang.org/lookup/github.com/!twi!n/gatus/v5@v5.38.0
-$GatusVersion = 'v5.38.0'
-$GatusModuleSum = 'h1:AdoFN5QkRR+0Z0W6QUuHomNZPuvloJj5lvv2KLz6xNc='
-$GatusModule = 'github.com/TwiN/gatus/v5'
-# ---------------------------------------------------------------------------
+# The pinned Go and Gatus versions live in build-gatus.ps1.
 
 $TaskName = 'Stonks status'
 $GatusPort = 8090
@@ -116,75 +110,68 @@ Write-Step "Copying the config to $Config"
 Copy-Item -LiteralPath (Join-Path $Here 'gatus.yaml') -Destination (Join-Path $Config 'gatus.yaml') -Force
 if ($ConfigOnly) { Write-Host 'Config refreshed. Gatus picks it up within a few seconds.'; exit 0 }
 
-# --- Build gatus.exe from the pinned release --------------------------------
+# --- Build gatus.exe: the pinned release plus the Stonks front end -------
+# build-gatus.ps1 builds gatus.new.exe and smoke-tests it on 127.0.0.1:8091
+# while the running page keeps serving. Only a build that passes replaces
+# gatus.exe; the one it replaces stays as gatus.prev.exe for -Rollback.
 $exe = Join-Path $Bin 'gatus.exe'
+$newExe = Join-Path $Bin 'gatus.new.exe'
+$prevExe = Join-Path $Bin 'gatus.prev.exe'
 $versionFile = Join-Path $Bin 'gatus.version'
+$prevVersionFile = Join-Path $Bin 'gatus.prev.version'
 $installed = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { '' }
+$builder = Join-Path $Here 'build-gatus.ps1'
 
-# Stop a running page first: Windows locks a running gatus.exe, so a rebuild
-# could not replace it, and the start below would join the old run.
-$existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if ($existing -and $existing.State -eq 'Running') {
-    Write-Step "Stopping '$TaskName' to update it"
-    Stop-ScheduledTask -TaskName $TaskName
+function Stop-StatusPage {
+    # Windows locks a running gatus.exe, so a swap could not replace it, and
+    # the start below would join the old run.
+    $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if ($existing -and $existing.State -eq 'Running') {
+        Write-Step "Stopping '$TaskName' to update it"
+        Stop-ScheduledTask -TaskName $TaskName
+    }
+    # Stopping the task ends the wrapper; end its gatus.exe too.
+    Get-Process -Name gatus -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path -ieq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 500
 }
-# Stopping the task ends the wrapper; end its gatus.exe too.
-Get-Process -Name gatus -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path -ieq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
-if ((Test-Path -LiteralPath $exe) -and $installed -eq $GatusVersion) {
-    Write-Step "Gatus $GatusVersion is already built; skipping the build"
+
+if ($Rollback) {
+    if (-not (Test-Path -LiteralPath $prevExe)) { throw "There is no previous build to roll back to ($prevExe)." }
+    Stop-StatusPage
+    Move-Item -LiteralPath $exe -Destination "$exe.rolledback" -Force -ErrorAction SilentlyContinue
+    Move-Item -LiteralPath $prevExe -Destination $exe -Force
+    if (Test-Path -LiteralPath $prevVersionFile) { Move-Item -LiteralPath $prevVersionFile -Destination $versionFile -Force }
+    Remove-Item -LiteralPath "$exe.rolledback" -Force -ErrorAction SilentlyContinue
+    Write-Step "Rolled back to the previous build; starting '$TaskName'"
+    Start-ScheduledTask -TaskName $TaskName
+    exit 0
+}
+
+$wanted = (& $builder -VersionOnly | Select-Object -Last 1)
+$built = $false
+if ((Test-Path -LiteralPath $exe) -and $installed -eq $wanted) {
+    Write-Step "Gatus $wanted is already built; skipping the build"
 } else {
-    $tool = Join-Path $InstallDir 'toolchain'
-    New-Item -ItemType Directory -Force -Path $tool | Out-Null
-    $zip = Join-Path $tool "go$GoVersion.windows-amd64.zip"
-    $goExe = Join-Path $tool 'go\bin\go.exe'
-
-    if (-not (Test-Path -LiteralPath $goExe)) {
-        Write-Step "Downloading Go $GoVersion (about 75 MB)"
-        Invoke-WebRequest -UseBasicParsing -Uri "https://go.dev/dl/go$GoVersion.windows-amd64.zip" -OutFile $zip
-        $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($hash -ne $GoZipSha256) {
-            Remove-Item -LiteralPath $zip -Force
-            throw "Go zip checksum mismatch: got $hash, expected $GoZipSha256. Nothing was installed."
-        }
-        Write-Step 'Go checksum OK; unpacking'
-        Expand-Archive -LiteralPath $zip -DestinationPath $tool -Force
-        Remove-Item -LiteralPath $zip -Force
+    $builderArgs = @{
+        OutFile = $newExe
+        ToolchainDir = (Join-Path $InstallDir 'toolchain')
+        SmokePort = 8091
     }
-
-    # Keep every Go file inside the toolchain folder; never use the network
-    # toolchain switcher; verify modules against sum.golang.org.
-    $env:GOROOT = Join-Path $tool 'go'
-    $env:GOPATH = Join-Path $tool 'gopath'
-    $env:GOMODCACHE = Join-Path $tool 'gopath\pkg\mod'
-    $env:GOCACHE = Join-Path $tool 'gocache'
-    $env:GOBIN = $Bin
-    $env:GOTOOLCHAIN = 'local'
-    $env:CGO_ENABLED = '0'
-    foreach ($v in 'GONOSUMDB', 'GONOSUMCHECK', 'GOINSECURE', 'GOPRIVATE', 'GOPROXY', 'GOFLAGS') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
-    $env:GOSUMDB = 'sum.golang.org'
-
-    Write-Step "Downloading Gatus $GatusVersion source and checking its hash"
-    $info = (& $goExe mod download -json "$GatusModule@$GatusVersion") -join "`n" | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0) { throw "go mod download failed: $($info.Error)" }
-    if ($info.Sum -ne $GatusModuleSum) {
-        throw "Gatus module hash mismatch: got $($info.Sum), expected $GatusModuleSum. Nothing was installed."
+    if ($KeepToolchain) { $builderArgs.KeepToolchain = $true }
+    $version = (& $builder @builderArgs | Select-Object -Last 1)
+    if (-not (Test-Path -LiteralPath $newExe)) { throw "The build reported success but $newExe is missing. The running page was left alone." }
+    $built = $true
+}
+Stop-StatusPage
+if ($built) {
+    if (Test-Path -LiteralPath $exe) {
+        Move-Item -LiteralPath $exe -Destination $prevExe -Force
+        if ($installed) { Set-Content -LiteralPath $prevVersionFile -Value $installed -NoNewline }
     }
-
-    Write-Step 'Building gatus.exe (a few minutes the first time)'
-    & $goExe install -trimpath -ldflags '-s -w' "$GatusModule@$GatusVersion"
-    if ($LASTEXITCODE -ne 0) { throw "go install failed with exit code $LASTEXITCODE" }
-    if (-not (Test-Path -LiteralPath $exe)) { throw "The build finished but $exe is missing." }
-    Set-Content -LiteralPath $versionFile -Value $GatusVersion -NoNewline
-
-    if (-not $KeepToolchain) {
-        Write-Step 'Removing the Go toolchain (pass -KeepToolchain to keep it)'
-        & $goExe clean -modcache 2>$null | Out-Null
-        Remove-Item -LiteralPath $tool -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    foreach ($v in 'GOROOT', 'GOPATH', 'GOMODCACHE', 'GOCACHE', 'GOBIN', 'GOTOOLCHAIN', 'CGO_ENABLED', 'GOFLAGS', 'GOSUMDB') {
-        Remove-Item "Env:$v" -ErrorAction SilentlyContinue
-    }
+    Move-Item -LiteralPath $newExe -Destination $exe -Force
+    Set-Content -LiteralPath $versionFile -Value $version -NoNewline
+    $installed = $version
 }
 Copy-Item -LiteralPath (Join-Path $Here 'run-gatus.ps1') -Destination (Join-Path $Bin 'run-gatus.ps1') -Force
 
@@ -226,7 +213,7 @@ $settings = [ordered]@{
     route_mode      = $routeMode
     https_port      = $HttpsPort
     ollama_enabled  = -not $NoOllama
-    gatus_version   = $GatusVersion
+    gatus_version   = $installed
 }
 $settings | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Config 'settings.json')
 

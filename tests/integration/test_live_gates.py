@@ -69,6 +69,8 @@ def _snapshot(state, day, value, pf=PF):
 
 
 def _promote(state, *targets):
+    if targets and targets[0] != "gateway_readonly":
+        targets = ("gateway_readonly", *targets)  # the ladder's second rung
     for t in targets:
         change_stage(
             state, PF, t, actor="u", reason="r", gate_report={"target": t, "passed": True},
@@ -255,9 +257,74 @@ def test_record_gate_days_alerts_a_dirty_week_and_never_changes_the_stage(state)
 
 def test_gate_one_needs_paper_days_and_a_broker(state):
     report = gate_report(state, PF, facts=GateFacts(broker_linked=False), clock=CLOCK)
-    assert report.target == "broker_paper" and not report.passed
+    assert report.target == "gateway_readonly" and not report.passed
     failed = {c.name for c in report.checks if c.passed is False}
     assert {"broker_linked", "subscriptions", "paper_days"} <= failed
+
+
+def _readonly_days(state, n, *, drift=0, sent=0):
+    for i in range(n):
+        record_gate_day(
+            state,
+            GateDay(
+                portfolio_id=PF,
+                session_date=DAY - timedelta(days=n - 1 - i),
+                stage="gateway_readonly",
+                orders_sent=sent,
+                drift_items=drift,
+                clean=drift == 0,
+                computed_at="x",
+            ),
+        )
+
+
+def test_the_read_only_gate_needs_clean_reconciled_sessions(state):
+    """REQ-EXEC-STAGE-14: moving from gateway_readonly to broker_paper has its
+    own gate report."""
+    _promote(state, "gateway_readonly")
+    facts = GateFacts(broker_linked=True)
+    settings = StageGateSettings(min_gateway_readonly_sessions=3)
+    empty = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
+    assert empty.target == "broker_paper" and not empty.passed
+    assert {c.name for c in empty.checks if c.passed is False} >= {"sessions", "reconciliation"}
+    _readonly_days(state, 3)
+    report = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
+    assert report.passed, [c for c in report.checks if c.passed is False]
+    assert {c.name for c in report.checks} == {
+        "broker_linked", "sessions", "clean_sessions", "reconciliation", "read_only_kept",
+    }  # fmt: skip
+
+
+def test_the_read_only_gate_fails_on_drift_or_a_sent_order(state):
+    _promote(state, "gateway_readonly")
+    facts = GateFacts(broker_linked=True)
+    settings = StageGateSettings(min_gateway_readonly_sessions=2)
+    _readonly_days(state, 2, drift=1)
+    drift = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
+    assert {c.name for c in drift.checks if c.passed is False} == {"clean_sessions"}
+    _readonly_days(state, 2, sent=1)
+    sent = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
+    assert "read_only_kept" in {c.name for c in sent.checks if c.passed is False}
+
+
+def test_the_live_small_report_says_when_paper_could_not_prove_the_auction(state):
+    """REQ-EXEC-BRK-19: never blocking, but the report says it."""
+    from stonks.accounts.audit import AuditLog
+    from stonks.production.live.gates import AUCTION_FALLBACK_ACTION
+
+    _promote(state, "broker_paper")
+    by = {c.name: c for c in gate_report(state, PF, clock=CLOCK).checks}
+    assert by["opening_auction"].passed is None
+    _order(state, "auc1")
+    by = {c.name: c for c in gate_report(state, PF, clock=CLOCK).checks}
+    assert by["opening_auction"].passed is True and by["opening_auction"].value == 1
+    AuditLog(state).record(
+        "system:ibkr", AUCTION_FALLBACK_ACTION, "order", "auc2", portfolio_id=PF,
+        details={"error": "OPG not supported"},
+    )  # fmt: skip
+    by = {c.name: c for c in gate_report(state, PF, clock=CLOCK).checks}
+    assert by["opening_auction"].passed is None
+    assert "could not prove the opening-auction path" in by["opening_auction"].detail
 
 
 def test_gate_two_counts_clean_sessions_in_broker_paper(state):

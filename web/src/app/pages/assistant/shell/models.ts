@@ -1,0 +1,177 @@
+/**
+ * The shapes the page shell reads, in the camelCase the new assistant views
+ * use (spec 5.3 and 6.11). The domain services in `src/app/api/assistant-*`
+ * map the server's JSON into these, so a renamed field changes one mapper,
+ * never a component.
+ */
+
+export type EnvelopeMode = 'research_only' | 'can_suggest' | 'frozen';
+
+export interface StatusHalt {
+  scope: string;
+  reason: string | null;
+  since: string | null;
+}
+
+export interface AssistantStatus {
+  configured: boolean;
+  model: string | null;
+  reachable: boolean;
+  capabilities: { tools: boolean; vision: boolean; thinking: boolean };
+  visionModelsInstalled: readonly string[];
+  envelope: {
+    mode: EnvelopeMode;
+    frozenUntil: string | null;
+    reason: string | null;
+    liveSuggestions: boolean;
+    researchWrites: readonly string[];
+  };
+  halts: readonly StatusHalt[];
+  caps: { turnsPerMinute: number; turnsLeftToday: number | null; resetsAt: string | null };
+  limits: AttachmentLimits;
+  remoteModel: string | null;
+  role: 'viewer' | 'trader' | 'admin' | null;
+  isAdmin: boolean;
+  maxSteps: number;
+  /** Seconds until the server tries the model again, when offline. */
+  retryInS: number | null;
+  /** Rate or daily cap in force right now. */
+  capped: 'rate_limited' | 'daily_cap' | null;
+}
+
+export interface AttachmentLimits {
+  maxFileBytes: number;
+  maxFiles: number;
+  maxVideoSeconds: number;
+  maxFrames: number;
+  quotaBytes: number;
+  usedBytes: number;
+}
+
+export const DEFAULT_LIMITS: AttachmentLimits = {
+  maxFileBytes: 20 * 1024 * 1024,
+  maxFiles: 5,
+  maxVideoSeconds: 60,
+  maxFrames: 8,
+  quotaBytes: 500 * 1024 * 1024,
+  usedBytes: 0,
+};
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  pinned: boolean;
+  archived: boolean;
+  skillId: string | null;
+  skillName: string | null;
+  portfolioId: string | null;
+  portfolioName: string | null;
+  portfolioLive: boolean;
+  /** A turn is running in this chat now (CHAT-LIST-8). */
+  running: boolean;
+  /** Suggested orders still waiting in Approvals (CHAT-LIST-8, CHAT-GENUI-22). */
+  pendingOrders: number;
+  /** A copy shared for review exists (C-DEL-2). */
+  sharedCase: boolean;
+  thinking: boolean;
+  askBeforeChange: boolean;
+  toolCategories: readonly string[] | null;
+  contextPct: number | null;
+  deletedAt: string | null;
+}
+
+export interface ChatPage {
+  items: readonly ChatSummary[];
+  nextCursor: string | null;
+}
+
+export interface SearchHit {
+  conversationId: string;
+  messageId: number;
+  title: string;
+  snippet: string;
+  matchStart: number;
+  matchEnd: number;
+}
+
+export interface Starter {
+  id: string;
+  text: string;
+}
+
+export interface ToolEntry {
+  name: string;
+  label: string;
+  badge: 'reads' | 'changes';
+  researchWrite: boolean;
+}
+
+export interface ToolCategory {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+  tools: readonly ToolEntry[];
+}
+
+export interface ToolCatalog {
+  categories: readonly ToolCategory[];
+  researchWrites: readonly string[];
+  catalogVersion: string;
+}
+
+export interface SkillSummary {
+  id: string;
+  name: string;
+  description: string;
+  builtin: boolean;
+  argumentHint: string | null;
+}
+
+export interface Skill extends SkillSummary {
+  body: string;
+  /** null: any tool this chat may use. */
+  tools: readonly string[] | null;
+  version: number;
+  updatedAt: string | null;
+  /** Tools in the list the role can no longer run (C-SKILL-10). */
+  lostTools: readonly string[];
+}
+
+export interface SkillWrite {
+  name: string;
+  description: string;
+  body: string;
+  tools: readonly string[] | null;
+}
+
+export interface Prefs {
+  customInstructions: string;
+  customInstructionsVersion: number;
+  firstVisitDone: boolean;
+  singleKeyShortcuts: boolean;
+  notifyOnReady: boolean;
+  /** null: the admin default. 0: keep forever. */
+  retentionDays: number | null;
+}
+
+export interface Attachment {
+  id: string;
+  kind: 'text' | 'image' | 'video';
+  name: string;
+  sizeBytes: number;
+}
+
+export interface AssistantMetrics {
+  rows: readonly {
+    model: string;
+    promptVersion: string;
+    turns: number;
+    medianTtftS: number | null;
+    tokensPerS: number | null;
+    thumbsDownRate: number | null;
+    unverifiedShare: number | null;
+  }[];
+}

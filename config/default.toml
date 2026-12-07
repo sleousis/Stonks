@@ -131,11 +131,24 @@ schedule = [[0.10, 0.5], [0.20, 0.0]]
 # reduce_cushion = 0.10            # sell own positions below 10 % ...
 # restore_cushion = 0.20           # ... until the cushion is back at 20 %
 
+# Live caps (REQ-PORT-PRE-4, owner decision PORT1): act only on books that
+# trade real money; paper books and backtests are never touched. Amounts are
+# in the portfolio currency. A portfolio or owner limit can only tighten
+# them, and a live book opens nothing while any of the three is unset
+# (rule live_caps_required).
+[production.risk.rules.live_notional_caps]
+max_order_notional = 5000.0        # largest opening order
+max_day_notional = 25000.0         # opening notional per portfolio per day
+
+[production.risk.rules.price_band]
+band_pct = 0.05                    # a limit within 5% of the reference price
+
 # Circuit breaker (BL-28): halts new buys after a loss. On with the
 # recommended limits (comment a limit out to turn it off). A trip opens a
 # risk_halts row the owner sees and clears (`stonks halts list`,
 # `stonks halts clear ID --reason ...`). Sells and exits always pass.
 [production.risk.rules.circuit_breaker]
+max_day_loss = 0.03                # loss from the last snapshot: no new buys for the rest of the day
 max_month_loss = 0.06              # loss from the month's first snapshot
 max_week_loss = 0.04               # loss over week_sessions snapshots
 max_drawdown_halt = 0.20           # drawdown from the peak, held until cleared
@@ -152,8 +165,20 @@ cooldown = "rest_of_month"         # or "none": lift once the loss is made back
 # strategy's drawdown since promotion passes quit_multiple x its backtest
 # drawdown (or the Monte Carlo p95 when tighter).
 quit_multiple = 1.5
-auto_demote = false                # true: also move it to shadow
+# auto_demote unset (REQ-STRAT-MON-7): a strategy someone follows in auto at a
+# real-money portfolio also moves to shadow; a paper-only one only alerts.
+# auto_demote = true               # always move it to shadow
+# auto_demote = false              # never, alert only
 min_eval_days = 126                # evaluation horizon before a retire needs no override
+
+[production.fat_finger]
+# Fat-finger check (REQ-PORT-PRE-14): a manual order that opens or grows a
+# position and is worth more than equity_share of the portfolio, or more
+# than median_multiple times your median manual order (after min_history
+# orders), needs its amount typed back before it is placed.
+equity_share = 0.10
+median_multiple = 5.0
+min_history = 5
 
 [production.risk_monitor]
 # Live risk (BL-47): after each real tick, store each book's one-day VaR and
@@ -221,6 +246,7 @@ deadline_minutes = 2               # unsent tickets expire at open minus this
 # Stage gates (roadmap 19.9). A promotion needs every check to pass, a
 # fresh second factor and a typed confirmation. A dirty week only alerts.
 min_paper_days = 20                # gate 1: paper days of every live subscription
+min_gateway_readonly_sessions = 5  # read-only gateway: clean, reconciled sessions, no order sent
 min_broker_paper_sessions = 20     # gate 2: sessions in broker_paper
 broker_paper_clean_sessions = 20   # gate 2: the last 4 weeks clean
 min_live_small_sessions = 40       # gate 3: 8 weeks in live_small
@@ -737,18 +763,59 @@ timeout_seconds = 30.0
 max_wait_seconds = 600.0
 
 [assistant]
-# The in-app AI assistant (roadmap 20.4). Off until base_url names an
-# OpenAI-compatible chat endpoint: Ollama "http://127.0.0.1:11434/v1", vLLM
-# "http://127.0.0.1:8001/v1" or a llama.cpp server "http://127.0.0.1:8080/v1".
-# An optional key comes from STONKS_ASSISTANT_API_KEY (env only).
+# The in-app AI assistant (roadmap 20.4, agentic chat in
+# docs/assistant.md). Off until base_url names the model server: Ollama
+# "http://127.0.0.1:11434/v1", vLLM "http://127.0.0.1:8001/v1" or a llama.cpp
+# server "http://127.0.0.1:8080/v1". An optional key comes from
+# STONKS_ASSISTANT_API_KEY (env only). base_url, model and provider are not
+# settable from the console.
 # base_url = "http://127.0.0.1:11434/v1"
-model = "llama3.1"
+provider = "auto"                 # auto | ollama | openai
+model = "qwen3.5:9b-q4_K_M"       # picked by the eval baseline
+num_ctx = 32768                   # sent on every native call; 32k floor
+keep_alive = "30m"
 max_steps = 8                     # model calls per turn
-max_tokens = 1024                 # tokens per model call
-timeout_seconds = 120.0           # one turn, tool calls included
-max_conversation_messages = 40    # recent messages sent to the model
+max_tokens = 4096                 # tokens per answer
+reasoning_budget = 4096           # extra tokens when Thinking is on
+connect_timeout_seconds = 3.0
+first_byte_timeout_seconds = 90.0 # includes a cold model load
+idle_timeout_seconds = 30.0       # between two tokens
+turn_deadline_seconds = 300.0     # one turn, from its first token
+tool_timeout_seconds = 30.0
+structured_wait_seconds = 600.0   # a confirm card or question waits this long
+reattach_window_seconds = 300.0   # a reload replays a finished run this long
+max_conversation_messages = 40    # recent messages sent to the legacy loop
 max_tool_result_chars = 8000      # characters of each tool result fed back
-temperature = 0.2
+# After a chat's first answer the model names it (lowest priority).
+auto_titles = true
+widget_rows = 20
+temperature = 0.2                 # used when no profile names the model
+vision = "auto"                   # auto | true | false (same for tools, thinking)
+tools = "auto"
+thinking = "auto"
+min_ollama_version = "0.12.6"
+turns_per_minute = 6
+max_tokens_per_day = 1500000      # provisional: replace from the first week of data
+max_attachment_bytes_per_day = 209715200
+queue_cap = 10
+max_streams_per_user = 8
+deleted_retention_days = 7        # Recently deleted
+retention_days = 180              # 0 keeps chats forever; people may shorten it
+# model_cutoff = "2025-01-01"     # the model's training cutoff
+
+[assistant.attachments]
+dir = "data/assistant/attachments"
+max_file_bytes = 20971520         # 20 MB
+max_files = 5
+max_image_side = 4096
+max_video_seconds = 60
+max_frames = 8
+quota_bytes = 524288000           # 500 MB per person
+min_free_disk_mb = 2048
+
+[assistant.profiles."qwen3.5"]
+thinking = { temperature = 0.6, top_p = 0.95, top_k = 20 }
+plain = { temperature = 0.7, top_p = 0.8, top_k = 20 }
 
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the
@@ -763,6 +830,8 @@ draft_ttl_minutes = 1440.0
 max_writes_per_minute = 5         # a burst freezes the assistant
 max_writes_per_hour = 40
 freeze_minutes = 60.0
+cap_currency = "EUR"              # the caps above are in this currency
+live_suggestions = true           # false: chat suggests orders for PAPER books only
 
 [assistant.research]
 # The AI research loop (roadmap 22.9): the assistant proposes hypotheses and

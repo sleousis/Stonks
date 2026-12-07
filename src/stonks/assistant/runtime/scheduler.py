@@ -1,0 +1,102 @@
+"""The model scheduler: one model call at a time (design section 6.1).
+
+A local model server serves one request at a time (``OLLAMA_NUM_PARALLEL=1``),
+so calls wait here in priority classes: chat turns first, then briefings
+and research, then titles and summaries (CHAT-FAIL-10, CHAT-FAIL-29).
+First in, first out inside a class. A waiter hears its position every time
+it changes; a cancelled waiter (Stop) leaves the line at once.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from typing import Literal
+
+import anyio
+
+Priority = Literal["interactive", "briefing", "research", "title"]
+RANK: dict[str, int] = {"interactive": 0, "briefing": 1, "research": 1, "title": 2}
+
+#: Called with the number of calls ahead of this one.
+PositionCallback = Callable[[int], None]
+
+
+@dataclass(order=True)
+class _Waiter:
+    rank: int
+    order: int
+    event: anyio.Event = field(compare=False)
+    on_position: PositionCallback | None = field(compare=False, default=None)
+    last_position: int = field(compare=False, default=-1)
+    owner: str = field(compare=False, default="")
+
+
+class ModelScheduler:
+    def __init__(self, slots: int = 1) -> None:
+        self._slots = slots
+        self._busy = 0
+        self._waiting: list[_Waiter] = []
+        self._order = itertools.count()
+        self.running_owners: list[str] = []
+
+    @property
+    def depth(self) -> int:
+        """Calls waiting (for the queue depth metric)."""
+        return len(self._waiting)
+
+    def busy_for_other(self, owner: str) -> bool:
+        """A call of another person runs or waits (warm-up must not cut in)."""
+        return any(o != owner for o in self.running_owners) or any(
+            w.owner != owner for w in self._waiting
+        )
+
+    @asynccontextmanager
+    async def slot(
+        self,
+        priority: Priority = "interactive",
+        *,
+        on_position: PositionCallback | None = None,
+        owner: str = "",
+    ) -> AsyncIterator[None]:
+        waiter = _Waiter(RANK[priority], next(self._order), anyio.Event(), on_position, owner=owner)
+        if self._busy < self._slots and not self._waiting:
+            self._busy += 1
+        else:
+            self._waiting.append(waiter)
+            self._waiting.sort()
+            self._announce()
+            try:
+                await waiter.event.wait()
+            except BaseException:
+                # cancelled while waiting: leave the line, or pass the slot on
+                if waiter in self._waiting:
+                    self._waiting.remove(waiter)
+                    self._announce()
+                else:
+                    self._release()
+                raise
+        self.running_owners.append(owner)
+        try:
+            yield
+        finally:
+            if owner in self.running_owners:
+                self.running_owners.remove(owner)
+            self._release()
+
+    def _release(self) -> None:
+        if self._waiting:
+            nxt = self._waiting.pop(0)
+            nxt.event.set()  # the slot passes on; busy stays the same
+            self._announce()
+        else:
+            self._busy -= 1
+
+    def _announce(self) -> None:
+        for position, waiter in enumerate(self._waiting):
+            ahead = position + self._busy
+            if waiter.on_position is not None and ahead != waiter.last_position:
+                waiter.last_position = ahead
+                waiter.on_position(ahead)

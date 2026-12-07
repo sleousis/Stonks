@@ -1,0 +1,53 @@
+{
+  "name": "text",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "text_start",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12
+      }
+    },
+    {
+      "kind": "text_delta",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12,
+        "delta": "Your **paper** book"
+      }
+    },
+    {
+      "kind": "text_end",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "TEXT_MESSAGE_START",
+      "messageId": 12,
+      "role": "assistant",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    },
+    {
+      "type": "TEXT_MESSAGE_CONTENT",
+      "messageId": 12,
+      "delta": "Your **paper** book",
+      "runId": "trn_00112233aabbccdd",
+      "seq": 2,
+      "timestamp": 1765000000020
+    },
+    {
+      "type": "TEXT_MESSAGE_END",
+      "messageId": 12,
+      "runId": "trn_00112233aabbccdd",
+      "seq": 3,
+      "timestamp": 1765000000030
+    }
+  ]
+}

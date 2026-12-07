@@ -21,8 +21,9 @@ from datetime import timedelta
 from typing import Literal, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.types import Order
 from stonks.execution.borrow import BorrowSource
-from stonks.execution.brokers.base import AccountType, BrokerError
+from stonks.execution.brokers.base import AccountType, BrokerError, LiveTradingRefusedError
 from stonks.execution.brokers.ibkr.borrow import IbkrBorrowSource
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
 from stonks.execution.brokers.ibkr.client import IbClient, IbEndpoint, IbOptionEvent
@@ -159,6 +160,46 @@ def stage_lookup(state: SqliteState, portfolio_id: str) -> Callable[[], str | No
     return lookup
 
 
+def check_gateway_owner(
+    state: SqliteState, name: str, gw: IbkrGatewayConfig, portfolio_id: str | None
+) -> None:
+    """A gateway that names its owner (one person's own IBKR login,
+    REQ-EXEC-CONN-10) serves only that person's portfolios. Raises
+    ``LiveTradingRefusedError`` before any connection is made."""
+    if gw.owner is None:
+        return
+    pids = [portfolio_id] if portfolio_id is not None else list(gw.portfolios)
+    for pid in pids:
+        rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [pid])
+        if rows and rows[0]["owner_id"] != gw.owner:
+            raise LiveTradingRefusedError(
+                f"IB Gateway {name!r} holds another person's IBKR login: it never serves"
+                f" portfolio {pid!r}"
+            )
+
+
+def auction_fallback_recorder(
+    state: SqliteState, portfolio_id: str
+) -> Callable[[Order, str], object]:
+    """Writes an ``audit_log`` row for each opening-auction order a paper
+    gateway refused and that went out as a day order (REQ-EXEC-BRK-19). The
+    ``live_small`` gate report reads them."""
+    from stonks.accounts.audit import AuditLog
+    from stonks.production.live.gates import AUCTION_FALLBACK_ACTION
+
+    def record(order: Order, detail: str) -> int:
+        return AuditLog(state).record(
+            "system:ibkr",
+            AUCTION_FALLBACK_ACTION,
+            "order",
+            order.client_id,
+            portfolio_id=portfolio_id,
+            details={"ticker": order.ticker, "error": detail, "sent_as": "day"},
+        )
+
+    return record
+
+
 def connect_ibkr(
     config: IbkrBrokerConfig,
     *,
@@ -186,6 +227,8 @@ def connect_ibkr(
     gateway_name, gw = pick_gateway(config, gateway=gateway, portfolio_id=portfolio_id)
     kind: AccountType = account_type or gw.account_type
     served = portfolio_id or (gw.portfolios[0] if len(gw.portfolios) == 1 else None)
+    if state is not None:
+        check_gateway_owner(state, gateway_name, gw, served)
     endpoint = endpoint_for(config, gw, role)
     client = client_factory(endpoint)
     if config.journal.enabled:
@@ -231,6 +274,11 @@ def connect_ibkr(
             gate_lookup(state, served) if state is not None and served is not None else None
         ),
         option_event_reader=option_event_reader,
+        on_auction_fallback=(
+            auction_fallback_recorder(state, served)
+            if state is not None and served is not None
+            else None
+        ),
     )
     if kind == "margin":
         broker.borrow = IbkrBorrowSource(broker, fees=borrow_fees)

@@ -4,6 +4,7 @@ change, on a tmp lake and state."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pandas as pd
@@ -662,3 +663,62 @@ def test_a_refused_replacement_keeps_the_original_working(state, lake, tick, por
     assert old["status"] == "pending"
     assert broker.orders[first.client_id].status == "pending"
     assert not state.sql("SELECT 1 FROM orders WHERE client_id = ?", [f"{first.client_id}.r1"])
+
+
+# ---- REQ-PORT-PRE-14: the fat-finger confirmation -----------------------------------
+
+
+def _guarded(portfolio_id: str, owner: str) -> ManualBook:
+    from stonks.production.fat_finger import FatFingerSettings
+
+    return _book(portfolio_id, owner, fat_finger=FatFingerSettings())
+
+
+def test_pre14_a_large_opening_order_needs_the_amount_typed(state, lake, tick, portfolio_id, owner):
+    """REQ-PORT-PRE-14: above 10% of equity, placing needs the typed amount;
+    the preview says so and names the amount."""
+    from stonks.production.manual import LargeOrderUnconfirmed
+
+    book = _guarded(portfolio_id, owner)
+    big = _order(portfolio_id, owner, quantity=15.0)  # 1,500 of a 10,000 book
+    preview = place_manual_order(state, lake, big, book, tick, preview=True, now=NOW)
+    assert preview.large_order is not None
+    assert preview.large_order.notional == pytest.approx(1_500.0)
+    with pytest.raises(LargeOrderUnconfirmed) as refused:
+        place_manual_order(state, lake, big, book, tick, now=NOW)
+    assert refused.value.large.notional == pytest.approx(1_500.0)
+    assert not state.sql("SELECT 1 FROM orders")
+    with pytest.raises(LargeOrderUnconfirmed):  # a wrong amount is no confirmation
+        place_manual_order(state, lake, replace(big, confirm_amount=150.0), book, tick, now=NOW)
+    out = place_manual_order(state, lake, replace(big, confirm_amount=1_500.0), book, tick, now=NOW)
+    assert out.status == "filled"
+
+
+def test_pre14_a_small_order_or_a_sell_needs_no_confirmation(
+    state, lake, tick, portfolio_id, owner
+):
+    book = _guarded(portfolio_id, owner)
+    out = place_manual_order(state, lake, _order(portfolio_id, owner), book, tick, now=NOW)
+    assert out.status == "filled" and out.large_order is None
+    sell = _order(portfolio_id, owner, side="sell", quantity=10.0)
+    assert place_manual_order(state, lake, sell, book, tick, now=NOW).status == "filled"
+
+
+def test_pre14_five_times_the_median_order_is_large(state, lake, tick, portfolio_id, owner):
+    from stonks.production.manual import LargeOrderUnconfirmed
+
+    book = _guarded(portfolio_id, owner)
+    for i in range(5):  # five orders of 100
+        place_manual_order(
+            state, lake, _order(portfolio_id, owner, quantity=1.0, client_key=f"s{i}"), book,
+            tick, now=NOW,
+        )  # fmt: skip
+    with pytest.raises(LargeOrderUnconfirmed, match="median"):
+        place_manual_order(state, lake, _order(portfolio_id, owner, quantity=6.0), book, tick,
+                           now=NOW)  # fmt: skip
+
+
+def test_pre14_off_without_settings(state, lake, tick, portfolio_id, owner):
+    big = _order(portfolio_id, owner, quantity=15.0)
+    out = place_manual_order(state, lake, big, _book(portfolio_id, owner), tick, now=NOW)
+    assert out.status == "filled"

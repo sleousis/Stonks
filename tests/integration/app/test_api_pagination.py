@@ -30,6 +30,12 @@ CATALOGS = {
     "/api/options/structures",
     "/api/statement-imports/presets",
     "/api/market/indices",
+    # assistant: code-set starters, and lists the service caps (skills per
+    # person, newest skill versions, newest eval cases)
+    "/api/assistant/starters",
+    "/api/assistant/skills",
+    "/api/assistant/skills/{skill_id}/versions",
+    "/api/assistant/admin/cases",
     # One row per quota kind and per notice: set by the code, not by use.
     "/api/account/quotas",
     "/api/auth/consents",
@@ -46,6 +52,7 @@ PAGED = [
     "/api/push/subscriptions",
     "/api/portfolios",
     "/api/portfolios/trading-modes",
+    "/api/retirement-choices",
     "/api/subscriptions",
     "/api/universes",
     "/api/universes/exchanges",
