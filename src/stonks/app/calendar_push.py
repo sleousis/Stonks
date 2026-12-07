@@ -1,0 +1,363 @@
+"""CalendarPushService: write a person's earnings and ex-dividend dates into
+a calendar they pick at Google (REQ-UNIV-CAL-24).
+
+The subscribe-by-URL feed (:mod:`stonks.app.calendar_feeds`) is refreshed on
+Google's schedule, often hours late, and Google must reach the URL. The
+push is the other way round: Stonks calls the Google Calendar API after
+each calendar refresh, so a change shows within minutes, and it works on a
+private install that Google cannot reach.
+
+Flow: :meth:`start` returns Google's consent URL with a one-time state;
+Google sends the browser back to :meth:`finish`, which keeps the refresh
+token sealed with ``STONKS_SECRET_KEYS``; the person picks a calendar
+(:meth:`choose`); :meth:`push` writes the events (a background job, also
+run for everyone after each ``calendars_refresh``). :meth:`disconnect`
+revokes the grant at Google and deletes the link.
+
+The provider sits behind :class:`~stonks.calendars.push.base.CalendarPushProvider`.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from pydantic import BaseModel
+
+from stonks.app.calendar_feeds import CalendarFeedService
+from stonks.app.context import AppContext
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.auth.policy import Permission, require
+from stonks.auth.principal import Principal
+from stonks.calendars.ical import calendar_items
+from stonks.calendars.push.base import CalendarPushProvider, PushError
+from stonks.calendars.push.registry import provider_classes
+from stonks.calendars.push.settings import CalendarPushSettings
+from stonks.calendars.tracking import tracked_tickers
+from stonks.logging import get_logger
+from stonks.security import SecretBox
+
+_log = get_logger("stonks.calendar_push")
+
+CALENDAR_PUSH_JOB = "calendar_push"
+#: The path Google sends the browser back to, after the provider name.
+CALLBACK_PATH = "/api/calendars/push/{provider}/callback"
+#: Where the console shows the result of a consent.
+CONSOLE_PATH = "/calendar"
+
+ProviderFactory = Callable[[str, CalendarPushSettings], CalendarPushProvider]
+
+
+class CalendarPushStatus(BaseModel):
+    provider: str
+    label: str
+    #: The operator set the provider up (client id and secret, a public base
+    #: URL and the encryption keys); otherwise the console explains it.
+    available: bool
+    #: Why it is not available, in words.
+    unavailable_reason: str | None = None
+    connected: bool = False
+    calendar_id: str | None = None
+    calendar_name: str | None = None
+    connected_at: datetime | None = None
+    last_push_at: datetime | None = None
+    last_error: str | None = None
+
+
+class ConsentStarted(BaseModel):
+    #: Open this in the browser to give consent at the provider.
+    url: str
+
+
+class PushCalendarView(BaseModel):
+    id: str
+    name: str
+    primary: bool = False
+
+
+class ChoosePushCalendar(BaseModel):
+    calendar_id: str
+    calendar_name: str | None = None
+
+
+class CalendarPushResult(BaseModel):
+    people: int
+    events: int
+    failed: int
+
+
+def _default_factory(name: str, settings: CalendarPushSettings) -> CalendarPushProvider:
+    cls = provider_classes().get(name)
+    if cls is None:
+        raise NotFoundError(f"no calendar provider {name!r}")
+    return cls(settings)  # type: ignore[call-arg]  # providers take their settings
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aad(user_id: str, provider: str) -> str:
+    return f"calendar_push:{provider}:{user_id}"
+
+
+class CalendarPushService:
+    def __init__(
+        self,
+        context: AppContext,
+        feeds: CalendarFeedService,
+        runner: JobRunner | None = None,
+        *,
+        factory: ProviderFactory | None = None,
+        box: Callable[[], SecretBox | None] | None = None,
+        base_url: Callable[[], str | None] | None = None,
+        clock: Callable[[], datetime] = _utcnow,
+    ) -> None:
+        self._ctx = context
+        self._feeds = feeds
+        self._factory = factory or _default_factory
+        self._box = box or _env_box
+        self._base_url = base_url or CalendarFeedService._public_base_url
+        self._clock = clock
+        self._runner = runner
+        if runner is not None:
+            runner.register(CALENDAR_PUSH_JOB, self._handle_push)
+
+    # ---- helpers ------------------------------------------------------------
+
+    def _provider(self, name: str) -> CalendarPushProvider:
+        return self._factory(name, self._ctx.settings.calendar_push)
+
+    def _redirect_uri(self, name: str) -> str | None:
+        base = self._base_url()
+        return f"{base.rstrip('/')}{CALLBACK_PATH.format(provider=name)}" if base else None
+
+    def _why_unavailable(self, provider: CalendarPushProvider) -> str | None:
+        if not provider.configured():
+            return (
+                f"{provider.label} is not set up on this server. An admin adds a Google OAuth "
+                "client (docs/calendars.md)."
+            )
+        if self._redirect_uri(provider.name) is None:
+            return "An admin must set the server's public address (public_base_url) first."
+        if self._box() is None:
+            return "An admin must set STONKS_SECRET_KEYS first, to keep the access sealed."
+        return None
+
+    def _link(self, user_id: str) -> Any:
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT * FROM calendar_push_links WHERE user_id = ?", [user_id])
+        return rows[0] if rows else None
+
+    def _refresh_token(self, link: Any) -> str:
+        box = self._box()
+        if box is None:
+            raise PushError("the encryption keys are not set on this server")
+        return box.open(
+            link["refresh_token_enc"], aad=_aad(link["user_id"], link["provider"])
+        ).decode()
+
+    # ---- reads --------------------------------------------------------------
+
+    def status(self, principal: Principal) -> list[CalendarPushStatus]:
+        require(principal, Permission.READ)
+        link = self._link(principal.user_id)
+        out = []
+        for name in provider_classes():
+            provider = self._provider(name)
+            reason = self._why_unavailable(provider)
+            view = CalendarPushStatus(
+                provider=name,
+                label=provider.label,
+                available=reason is None,
+                unavailable_reason=reason,
+            )
+            if link is not None and link["provider"] == name:
+                view.connected = True
+                view.calendar_id = link["calendar_id"]
+                view.calendar_name = link["calendar_name"]
+                view.connected_at = datetime.fromisoformat(link["connected_at"])
+                if link["last_push_at"]:
+                    view.last_push_at = datetime.fromisoformat(link["last_push_at"])
+                view.last_error = link["last_error"]
+            out.append(view)
+        return out
+
+    # ---- consent ------------------------------------------------------------
+
+    def start(self, principal: Principal, name: str) -> ConsentStarted:
+        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        provider = self._provider(name)
+        reason = self._why_unavailable(provider)
+        if reason is not None:
+            raise ConflictError(reason)
+        state_value = secrets.token_urlsafe(24)
+        now = self._clock()
+        cutoff = now - timedelta(minutes=self._ctx.settings.calendar_push.consent_minutes)
+        with self._ctx.state() as state, state.transaction():
+            state.execute(
+                "DELETE FROM calendar_push_states WHERE created_at < ? OR user_id = ?",
+                [cutoff.isoformat(), principal.user_id],
+            )
+            state.execute(
+                "INSERT INTO calendar_push_states (state, user_id, provider, created_at)"
+                " VALUES (?, ?, ?, ?)",
+                [state_value, principal.user_id, name, now.isoformat()],
+            )
+        redirect = self._redirect_uri(name)
+        assert redirect is not None  # checked by _why_unavailable
+        return ConsentStarted(url=provider.consent_url(state=state_value, redirect_uri=redirect))
+
+    def finish(self, principal: Principal, name: str, *, code: str, state_value: str) -> None:
+        """Keep the grant from a consent this person started."""
+        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        now = self._clock()
+        cutoff = now - timedelta(minutes=self._ctx.settings.calendar_push.consent_minutes)
+        with self._ctx.state() as state, state.transaction():
+            rows = state.sql(
+                "SELECT user_id, provider, created_at FROM calendar_push_states WHERE state = ?",
+                [state_value],
+            )
+            state.execute("DELETE FROM calendar_push_states WHERE state = ?", [state_value])
+        if (
+            not rows
+            or rows[0]["user_id"] != principal.user_id
+            or rows[0]["provider"] != name
+            or datetime.fromisoformat(rows[0]["created_at"]) < cutoff
+        ):
+            raise ValidationError("this consent expired or was not started here; start it again")
+        provider = self._provider(name)
+        redirect = self._redirect_uri(name)
+        box = self._box()
+        if redirect is None or box is None:
+            raise ConflictError(self._why_unavailable(provider) or "not available")
+        try:
+            token = provider.exchange(code=code, redirect_uri=redirect)
+        except PushError as exc:
+            raise ConflictError(str(exc)) from None
+        sealed = box.seal(token.encode(), aad=_aad(principal.user_id, name)).token
+        old = self._link(principal.user_id)
+        with self._ctx.state() as state:
+            state.execute("DELETE FROM calendar_push_links WHERE user_id = ?", [principal.user_id])
+            state.execute(
+                "INSERT INTO calendar_push_links (user_id, provider, refresh_token_enc,"
+                " connected_at) VALUES (?, ?, ?, ?)",
+                [principal.user_id, name, sealed, now.isoformat()],
+            )
+        if old is not None:
+            self._revoke_quietly(old)
+
+    # ---- calendar choice ------------------------------------------------------
+
+    def calendars(self, principal: Principal) -> list[PushCalendarView]:
+        require(principal, Permission.READ)
+        link = self._link(principal.user_id)
+        if link is None:
+            raise NotFoundError("connect a calendar first")
+        try:
+            found = self._provider(link["provider"]).calendars(self._refresh_token(link))
+        except PushError as exc:
+            raise ConflictError(str(exc)) from None
+        return [PushCalendarView(id=c.id, name=c.name, primary=c.primary) for c in found]
+
+    def choose(self, principal: Principal, body: ChoosePushCalendar) -> CalendarPushStatus:
+        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        link = self._link(principal.user_id)
+        if link is None:
+            raise NotFoundError("connect a calendar first")
+        known = {c.id: c for c in self.calendars(principal)}
+        if body.calendar_id not in known:
+            raise ValidationError("pick one of the calendars you can write to")
+        with self._ctx.state() as state:
+            state.execute(
+                "UPDATE calendar_push_links SET calendar_id = ?, calendar_name = ?,"
+                " pushed_json = '[]' WHERE user_id = ?",
+                [body.calendar_id, known[body.calendar_id].name, principal.user_id],
+            )
+        return next(s for s in self.status(principal) if s.provider == link["provider"])
+
+    def disconnect(self, principal: Principal) -> None:
+        """Revoke the grant at the provider and forget it. Always allowed."""
+        require(principal, Permission.READ)
+        link = self._link(principal.user_id)
+        if link is None:
+            return
+        with self._ctx.state() as state:
+            state.execute("DELETE FROM calendar_push_links WHERE user_id = ?", [principal.user_id])
+        self._revoke_quietly(link)
+
+    def _revoke_quietly(self, link: Any) -> None:
+        try:
+            self._provider(link["provider"]).revoke(self._refresh_token(link))
+        except Exception as exc:
+            _log.warning("calendar_push.revoke_failed", error=type(exc).__name__)
+
+    # ---- pushing ------------------------------------------------------------
+
+    def submit_push(self, principal: Principal) -> Job:
+        require(principal, Permission.NOTIFICATIONS_MANAGE)
+        link = self._link(principal.user_id)
+        if link is None or not link["calendar_id"]:
+            raise ConflictError("connect a calendar and pick one first")
+        if self._runner is None:  # pragma: no cover - wiring error
+            raise RuntimeError("CalendarPushService has no job runner")
+        return self._runner.submit(
+            CALENDAR_PUSH_JOB, {"user_id": principal.user_id}, owner_id=principal.user_id
+        )
+
+    def _handle_push(self, params: dict[str, Any], ctx: JobContext) -> CalendarPushResult:
+        return self.push_all(user_ids=[str(params["user_id"])])
+
+    def push_all(self, user_ids: list[str] | None = None) -> CalendarPushResult:
+        """Push every linked person's calendar (or only ``user_ids``). One
+        person's failure is recorded on their link and never stops the rest."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT l.* FROM calendar_push_links l JOIN users u ON u.id = l.user_id"
+                " WHERE l.calendar_id IS NOT NULL AND u.status = 'active'"
+                " AND u.deleted_at IS NULL ORDER BY l.user_id"
+            )
+        links = [r for r in rows if user_ids is None or r["user_id"] in user_ids]
+        events = failed = 0
+        for link in links:
+            try:
+                events += self._push_one(link)
+                error = None
+            except Exception as exc:
+                failed += 1
+                error = str(exc) if isinstance(exc, PushError) else "the push failed"
+                _log.warning("calendar_push.failed", user_id=link["user_id"], error=error)
+            with self._ctx.state() as state:
+                state.execute(
+                    "UPDATE calendar_push_links SET last_error = ?, last_push_at = ?"
+                    " WHERE user_id = ?",
+                    [error, self._clock().isoformat(), link["user_id"]],
+                )
+        return CalendarPushResult(people=len(links), events=events, failed=failed)
+
+    def _push_one(self, link: Any) -> int:
+        with self._ctx.state() as state:
+            tickers = tracked_tickers(state, link["user_id"])
+        earnings, dividends = self._feeds.events(tickers, self._clock())
+        events = calendar_items(earnings, dividends)
+        keys = [e.key for e in events]
+        before = set(json.loads(link["pushed_json"] or "[]"))
+        remove = sorted(before - set(keys))
+        provider = self._provider(link["provider"])
+        provider.push(self._refresh_token(link), link["calendar_id"], events, remove)
+        with self._ctx.state() as state:
+            state.execute(
+                "UPDATE calendar_push_links SET pushed_json = ? WHERE user_id = ?",
+                [json.dumps(sorted(keys)), link["user_id"]],
+            )
+        return len(events)
+
+
+def _env_box() -> SecretBox | None:
+    from stonks.signup.mailer import env_box
+
+    return env_box()

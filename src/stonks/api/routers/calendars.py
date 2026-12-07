@@ -7,14 +7,24 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Path, Query, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
+from stonks.app.calendar_feeds import FEED_PATH, CalendarFeedCreated, CalendarFeedView
+from stonks.app.calendar_push import (
+    CONSOLE_PATH,
+    CalendarPushStatus,
+    ChoosePushCalendar,
+    ConsentStarted,
+    PushCalendarView,
+)
 from stonks.app.calendars import (
     CALENDAR_REFRESH_JOB,
     CalendarFilter,
@@ -25,12 +35,15 @@ from stonks.app.calendars import (
     EarningsWarningsView,
     NewsView,
 )
-from stonks.app.errors import ValidationError
+from stonks.app.errors import AppError, NotFoundError, ValidationError
 from stonks.app.jobs import Job
 from stonks.auth import Permission
 from stonks.calendars.alerts import alert_kinds
 
 router = APIRouter(prefix="/api/calendars", tags=["calendars"], responses=PROBLEM_RESPONSES)
+#: The iCalendar feed: open, because a calendar app cannot sign in; the
+#: token in the path reads this one feed and nothing else (REQ-UNIV-CAL-17).
+feed_router = APIRouter(tags=["calendars"], responses=PROBLEM_RESPONSES)
 
 TickersQuery = Annotated[
     str | None, Query(max_length=8000, description="comma-separated instrument ids")
@@ -170,3 +183,151 @@ def get_refresh_result(
 ) -> CalendarRefreshView:
     """The result of a succeeded refresh job (409 until it has succeeded)."""
     return services.jobs.typed_result(job_id, CALENDAR_REFRESH_JOB, CalendarRefreshView, principal)
+
+
+# ---- iCalendar feed (REQ-UNIV-CAL-17, -23) ---------------------------------------
+
+
+@router.get("/feed", response_model=CalendarFeedView, operation_id="getCalendarFeed")
+def get_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> CalendarFeedView:
+    """Whether your calendar feed URL is live, and when an app last read it."""
+    return services.calendar_feeds.status(principal)
+
+
+@router.post(
+    "/feed",
+    response_model=CalendarFeedCreated,
+    status_code=201,
+    operation_id="createCalendarFeed",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def create_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> CalendarFeedCreated:
+    """A new read-only feed URL of your holdings' and watchlists' earnings
+    and ex-dividend dates, shown once. Any older URL stops working."""
+    return services.calendar_feeds.create(principal)
+
+
+@router.delete(
+    "/feed",
+    status_code=204,
+    response_class=Response,
+    operation_id="revokeCalendarFeed",
+    dependencies=needs(Permission.READ),
+)
+def revoke_calendar_feed(services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Stop your feed URL at once."""
+    services.calendar_feeds.revoke(principal)
+    return Response(status_code=204)
+
+
+@feed_router.get(
+    FEED_PATH + "{token}.ics",
+    response_class=Response,
+    responses={200: {"content": {"text/calendar": {"schema": {"type": "string"}}}}},
+    operation_id="readCalendarFeed",
+)
+def read_calendar_feed(
+    services: ServicesDep,
+    token: Annotated[str, Path(min_length=16, max_length=200)],
+) -> Response:
+    """The iCalendar (RFC 5545) feed behind a feed token: tickers and dates
+    only, never quantities. An unknown or revoked token is a 404."""
+    text = services.calendar_feeds.feed(token)
+    if text is None:
+        raise NotFoundError("no such feed")
+    return Response(
+        content=text,
+        media_type="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": 'inline; filename="stonks.ics"',
+            "Cache-Control": "private, max-age=900",
+        },
+    )
+
+
+# ---- Google Calendar push (REQ-UNIV-CAL-24) --------------------------------------
+
+
+@router.get("/push", response_model=list[CalendarPushStatus], operation_id="listCalendarPush")
+def list_calendar_push(services: ServicesDep, principal: PrincipalDep) -> list[CalendarPushStatus]:
+    """The calendar providers you can push to, and your link to each."""
+    return services.calendar_push.status(principal)
+
+
+@router.post(
+    "/push/{provider}/connect",
+    response_model=ConsentStarted,
+    operation_id="startCalendarPush",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def start_calendar_push(
+    provider: Annotated[str, Path(max_length=32)], services: ServicesDep, principal: PrincipalDep
+) -> ConsentStarted:
+    """Start the provider's consent: open the returned URL in the browser."""
+    return services.calendar_push.start(principal, provider)
+
+
+@router.get("/push/{provider}/callback", include_in_schema=False)
+def finish_calendar_push(
+    provider: Annotated[str, Path(max_length=32)],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    state: Annotated[str, Query(max_length=200)] = "",
+    code: Annotated[str | None, Query(max_length=2000)] = None,
+    error: Annotated[str | None, Query(max_length=200)] = None,
+) -> RedirectResponse:
+    """Where the provider sends the browser back; then on to the calendar page."""
+    if code is None:
+        query = {"push": "declined", "reason": error or "no consent"}
+    else:
+        try:
+            services.calendar_push.finish(principal, provider, code=code, state_value=state)
+            query = {"push": "connected"}
+        except AppError as exc:
+            query = {"push": "failed", "reason": str(exc)[:200]}
+    return RedirectResponse(f"{CONSOLE_PATH}?{urlencode(query)}", status_code=303)
+
+
+@router.get(
+    "/push/calendars", response_model=list[PushCalendarView], operation_id="listPushCalendars"
+)
+def list_push_calendars(services: ServicesDep, principal: PrincipalDep) -> list[PushCalendarView]:
+    """The calendars you can write to at the connected provider."""
+    return services.calendar_push.calendars(principal)
+
+
+@router.put(
+    "/push/calendar",
+    response_model=CalendarPushStatus,
+    operation_id="chooseCalendarPush",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def choose_calendar_push(
+    body: ChoosePushCalendar, services: ServicesDep, principal: PrincipalDep
+) -> CalendarPushStatus:
+    """Pick the calendar the push writes to."""
+    return services.calendar_push.choose(principal, body)
+
+
+@router.post(
+    "/push/run",
+    **JOB_CREATED,
+    operation_id="runCalendarPush",
+    dependencies=needs(Permission.NOTIFICATIONS_MANAGE),
+)
+def run_calendar_push(services: ServicesDep, principal: PrincipalDep, response: Response) -> Job:
+    """Push your events now (it also runs after each calendar refresh)."""
+    return accepted(services.calendar_push.submit_push(principal), response)
+
+
+@router.delete(
+    "/push",
+    status_code=204,
+    response_class=Response,
+    operation_id="disconnectCalendarPush",
+    dependencies=needs(Permission.READ),
+)
+def disconnect_calendar_push(services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Revoke the provider's grant and forget it."""
+    services.calendar_push.disconnect(principal)
+    return Response(status_code=204)

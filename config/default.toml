@@ -471,6 +471,18 @@ job_threshold = 1000
 cache_seconds = 300
 cache_entries = 32
 
+[calendar_push]
+# Push earnings and ex-dividend dates into a Google Calendar the person
+# picks (REQ-UNIV-CAL-24, docs/calendars.md). Off until the operator sets a
+# Google OAuth client: client_id here or STONKS_GOOGLE_CALENDAR_CLIENT_ID,
+# and the secret in STONKS_GOOGLE_CALENDAR_CLIENT_SECRET (env only).
+# Google sends people back to [notify.outbox] public_base_url.
+consent_minutes = 15.0
+
+[calendar_push.google]
+# client_id = "1234-abc.apps.googleusercontent.com"
+timeout_seconds = 10.0
+
 [streaming]
 # Live price streams into 1m bars (roadmap 21.1, docs/design/intraday.md).
 # Off by default. Run with `python -m stonks.streaming run`. The EODHD key
@@ -554,9 +566,11 @@ eodhd = "free"
 [notify]
 # Backends: "log" (structlog), "webhook" (JSON POST), "store" (the state DB's
 # alerts table, read by GET /api/alerts) and/or "outbox" (every active admin's
-# feed and devices: Web Push, email, their own webhook). [] disables alerts.
-# Halt trips and quit-rule alerts always go through the outbox channels.
-backends = ["log", "store"]
+# feed and devices: Web Push, email, Telegram, their own webhook). [] disables
+# alerts. "outbox" is on so ops alerts (a failed job, a missed deadline, a
+# failed backup, a crash loop) reach every admin on their own channels (Owner
+# OPS6). Halt trips and quit-rule alerts always go through the outbox channels.
+backends = ["log", "store", "outbox"]
 # Drop notifications below this level: info | warning | error. "store" keeps
 # every level.
 min_level = "warning"
@@ -570,6 +584,14 @@ deliver_in_serve = "auto"
 [notify.webhook]
 # Set the URL via STONKS_NOTIFY_WEBHOOK_URL in .env; it usually embeds a token.
 timeout_seconds = 5.0
+
+[crash_watch]
+# Alert every admin when stonks serve crashed this many times within the
+# window (REQ-OPS-DEP-26). The Windows service restarts it after every crash
+# without a limit; this makes sure a crash loop is seen (docs/deploy.md).
+enabled = true
+threshold = 3
+window_minutes = 60
 
 [telegram]
 # The Telegram bot (docs/operations.md). The token is env only
