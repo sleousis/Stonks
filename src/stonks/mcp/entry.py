@@ -97,3 +97,34 @@ def run(settings: Settings) -> None:
     from stonks.mcp.server import run_stdio
 
     run_stdio(api, max_wait_seconds=settings.mcp.max_wait_seconds, toolsets=toolsets)
+
+
+def run_remote(settings: Settings) -> None:
+    """``stonks mcp --remote``: Streamable HTTP with OAuth (REQ-API-MCP-22).
+
+    No server token: each person signs in with their own personal API
+    token, so every call acts as them."""
+    from stonks.mcp.remote.api import RemoteApiClient
+
+    try:
+        # Validate the API URL the same way before binding anything.
+        RemoteApiClient(settings.mcp.api_url, lambda: None)
+    except ValueError as exc:
+        raise McpConfigError(str(exc)) from None
+    logs_to_stderr(settings.logging.level)
+    remote = settings.mcp.remote
+    get_logger("stonks.mcp").info(
+        "mcp.remote_started",
+        api_url=settings.mcp.api_url,
+        host=remote.host,
+        port=remote.port,
+        public_url=remote.base_url,
+    )
+    from stonks.mcp.remote.app import run_remote as serve
+
+    serve(
+        remote,
+        api_url=settings.mcp.api_url,
+        timeout=settings.mcp.timeout_seconds,
+        max_wait_seconds=settings.mcp.max_wait_seconds,
+    )
