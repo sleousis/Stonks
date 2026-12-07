@@ -39,6 +39,7 @@ dependencies = [
     "python-multipart>=0.0.32",
     "email-validator>=2.4.0",
     "disposable-email-domains>=0.0.300",
+    "boto3>=1.40",
     "psutil>=7.2",
 ]
 
@@ -75,6 +76,7 @@ dev = [
     "axe-playwright-python>=0.1.10",
     "httpx2>=2.17.0",
     "hypothesis>=6.170.27",
+    "moto[s3]>=5.1",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
     "pytest-cov>=5.0",
