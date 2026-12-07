@@ -122,7 +122,7 @@ def _insiders(lake: Any, ticker: str, as_of: Any, days: int) -> dict[str, Any] |
         "open_market": "unconfirmed",
         "insider_cluster": cluster,
         "purchase_holding_share": _max(bought),
-        "sellers": int(sales["_owner"].nunique()) if not sales.empty else 0,
+        "sellers": len(sales["_owner"].dropna().unique()),
         "sale_holding_share": _max(sold),
     }
 

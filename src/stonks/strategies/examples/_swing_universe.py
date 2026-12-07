@@ -237,7 +237,7 @@ def index_union(lake: Any, as_of: Any, params: Mapping[str, Any]) -> set[str] | 
         except Exception as exc:
             warn_once("index_union_failed", error=str(exc))
             continue
-        out |= {str(t) for t in got or ()}
+        out |= {str(t) for t in cast(list[str], got or [])}
     return out or None
 
 
@@ -264,7 +264,7 @@ def _known(profile: Mapping[str, Any] | None, day: Any) -> bool:
     stamp = (profile or {}).get("updated_at")
     if stamp is None or pd.isna(stamp):
         return False
-    return bool(pd.Timestamp(stamp).normalize() <= pd.Timestamp(day).normalize())
+    return bool(np.datetime64(str(stamp)[:10], "D") <= np.datetime64(str(day)[:10], "D"))
 
 
 def _otc_check(profile: Mapping[str, Any] | None, day: Any) -> GateResult:
@@ -303,8 +303,8 @@ def eligible_series(
     floor = max(float(SPEC.get(params, "min_price")), 1.0)
     with np.errstate(invalid="ignore"):
         ok &= close >= floor
-        mv = pd.Series(vol).shift(1).rolling(20).mean().to_numpy()
-        mdv = pd.Series(close * vol).shift(1).rolling(20).mean().to_numpy()
+        mv = np.asarray(pd.Series(vol).shift(1).rolling(20).mean(), dtype=float)
+        mdv = np.asarray(pd.Series(close * vol).shift(1).rolling(20).mean(), dtype=float)
         ok &= mv >= float(SPEC.get(params, "min_avg_volume"))
         ok &= mdv >= float(SPEC.get(params, "min_dollar_volume"))
     stamps = np.asarray(bars.stamps).astype("datetime64[D]")
@@ -312,7 +312,7 @@ def eligible_series(
     if exchange and (exchange in OTC_EXCHANGES or "OTC" in exchange or "PINK" in exchange):
         stamp = (profile or {}).get("updated_at")
         if stamp is not None and not pd.isna(stamp):
-            known_from = np.datetime64(pd.Timestamp(stamp).date(), "D")
+            known_from = np.datetime64(str(stamp)[:10], "D")
             ok &= stamps < known_from
     ipo = (profile or {}).get("ipo_date")
     if ipo is not None and not pd.isna(ipo):
