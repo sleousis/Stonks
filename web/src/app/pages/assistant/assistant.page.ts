@@ -1,341 +1,613 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
-  input,
-  resource,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, map } from 'rxjs';
 
-import { type AssistantEvent, AssistantService } from '../../api/assistant.service';
-import type { ConversationView, TurnView } from '../../api/models';
+import { AssistantConversationsService } from '../../api/assistant-conversations.service';
+import { AssistantPrefsService } from '../../api/assistant-prefs.service';
+import { AssistantService } from '../../api/assistant.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDateTime } from '../../core/format/format';
 import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
-import { PageHeader } from '../../shared/ui/page-header';
-import { PermissionNote } from '../../shared/ui/permission-note';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { ConnectivityService } from '../../core/pwa/connectivity.service';
+import { saveFile } from '../../shared/ui/export-button';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { AttachMenu, AttachmentTray } from './attachments/attach-menu';
+import { AttachmentStore } from './attachments/attachment-store';
 import {
-  type ChatItem,
-  applyEvent,
-  decideItem,
-  fromHistory,
-  pendingConfirm,
-  rejectPending,
-  userItem,
-} from './chat-model';
-import { ChatStep } from './chat-step';
-import { ConfirmStep } from './confirm-step';
-import { TraceSheet } from './trace-sheet';
+  ANNOUNCER,
+  ATTACHMENTS_PORT,
+  SESSION_PORT,
+  SHEET_STACK,
+  SKILL_PORT,
+  STATUS_PORT,
+} from './contracts';
+import { SkillEditor } from './skills/skill-editor';
+import { SkillMenu } from './skills/skill-menu';
+import { SkillMenuState } from './skills/skill-port';
+import { SkillStore } from './skills/skill-store';
+import { ChatList } from './shell/chat-list';
+import { ChatListStore } from './shell/chat-list-store';
+import { Announcer } from './chat/announcer';
+import { ChatView } from './chat/chat-view';
+import { ContextMeter } from './shell/context-meter';
+import { COPY, copy } from './shell/copy';
+import { EmptyChat } from './shell/empty-chat';
+import { EnvelopeSheet, haltScope } from './shell/envelope-sheet';
+import { type ChipSheet, HeaderChips } from './shell/header-chips';
+import { KeyboardViewport } from './shell/keyboard-viewport';
+import type { ChatSummary, Prefs, SearchHit, Starter } from './shell/models';
+import { NotSetUp } from './shell/not-set-up';
+import { PanelSheet } from './shell/panel-sheet';
+import { SessionGuard, SessionSheet } from './shell/session-guard';
+import { SettingsSheet } from './shell/settings-sheet';
+import { SheetStack } from './shell/sheet-stack';
+import { ShortcutSheet } from './shell/shortcut-sheet';
+import { type PageShortcut, isMac, matchPageShortcut } from './shell/shortcuts';
+import { StatusStore } from './shell/status-store';
+import { type ToolsChange, ToolsSheet } from './shell/tools-sheet';
+import { TraceSheet } from './shell/trace-sheet';
+import type { TurnView } from '../../api/models';
 
-const MESSAGE_MAX = 8000;
+/** Warm the model at most once a minute (CHAT-PERF-6). */
+export const WARM_EVERY_MS = 60_000;
+/** An edge swipe opens the list in the installed app (CHAT-PHONE-8). */
+export const EDGE_PX = 24;
+export const SWIPE_PX = 60;
 
-/** Is the freeze still on at `now`? */
-export function frozenUntil(until: string | null | undefined, now = Date.now()): string | null {
-  if (!until) return null;
-  const at = Date.parse(until);
-  return Number.isFinite(at) && at > now ? until : null;
-}
+type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
 
 /**
- * The AI assistant: a chat over your own model server that reads and acts
- * through the same tools as the rest of Stonks, as you. Answers stream in,
- * each tool it uses shows as a step, and anything that would change
- * something waits for your yes. Conversations are listed on the left (a
- * list of their own on phones), and the trace shows how each answer came
- * about. `?c=<id>` opens a conversation.
+ * The assistant page (spec 9.8 to 9.10): the chat list and the chat, the
+ * header chips and their sheets, banners, skills, attachments and the
+ * page keys. The transcript and composer are CONSOLE-CORE's chat view; this
+ * page provides the ports it reads (contracts.ts). Desktop shows the list
+ * beside the chat; a phone shows one at a time, the list as its own screen.
  */
 @Component({
   selector: 'app-assistant-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    RouterLink,
-    PageHeader,
-    PermissionNote,
-    LoadingState,
-
-    ErrorState,
-    ChatStep,
-    ConfirmStep,
+    ChatList,
+    ChatView,
+    Announcer,
+    EmptyChat,
+    NotSetUp,
+    HeaderChips,
+    ContextMeter,
+    EnvelopeSheet,
+    ToolsSheet,
+    SettingsSheet,
+    ShortcutSheet,
     TraceSheet,
+    PanelSheet,
+    SessionSheet,
+    SkillMenu,
+    SkillEditor,
+    AttachMenu,
+    AttachmentTray,
+    ModeStamp,
+    LoadingState,
+    ErrorState,
   ],
+  providers: [
+    StatusStore,
+    AttachmentStore,
+    ChatListStore,
+    SessionGuard,
+    SheetStack,
+    KeyboardViewport,
+    SkillStore,
+    SkillMenuState,
+    { provide: STATUS_PORT, useExisting: StatusStore },
+    { provide: ATTACHMENTS_PORT, useExisting: AttachmentStore },
+    { provide: SESSION_PORT, useExisting: SessionGuard },
+    { provide: SHEET_STACK, useExisting: SheetStack },
+    { provide: SKILL_PORT, useExisting: SkillMenuState },
+  ],
+  host: { '[attr.data-view]': 'phoneView()' },
   templateUrl: './assistant.page.html',
   styleUrl: './assistant.page.scss',
 })
 export class AssistantPage {
+  protected readonly status = inject(StatusStore);
+  protected readonly list = inject(ChatListStore);
+  protected readonly skillMenu = inject(SkillMenuState);
+  private readonly attachments = inject(AttachmentStore);
+  private readonly keyboard = inject(KeyboardViewport);
+  private readonly sheets = inject(SheetStack);
   private readonly api = inject(AssistantService);
-  private readonly router = inject(Router);
-  private readonly confirm = inject(ConfirmService);
-  private readonly toasts = inject(ToastService);
+  private readonly conversations = inject(AssistantConversationsService);
+  private readonly prefsApi = inject(AssistantPrefsService);
   private readonly session = inject(SessionService);
-  protected readonly isAdmin = computed(() => this.session.isAdmin());
+  private readonly portfolios = inject(PortfolioContextService);
+  private readonly toasts = inject(ToastService);
+  private readonly announcer = inject(ANNOUNCER);
+  protected readonly connectivity = inject(ConnectivityService);
+  private readonly router = inject(Router);
+  private readonly doc = inject(DOCUMENT);
+  private readonly host = inject(ElementRef<HTMLElement>);
 
-  /** The open conversation, from `?c=`. */
-  readonly c = input<string | undefined>();
+  private readonly chatList = viewChild(ChatList);
+  private readonly chatView = viewChild(ChatView);
 
-  protected readonly messageMax = MESSAGE_MAX;
-  /** Questions to start with: a tap puts one in the message box. */
-  protected readonly prompts = [
-    'How is my portfolio doing this month?',
-    'Which strategies agree with my biggest holding?',
-    'Backtest a simple trend strategy on my watchlist.',
-  ];
-  protected readonly status = resource({ loader: () => this.api.status() });
-  protected readonly list = resource({
-    params: () => (this.status.value()?.enabled ? {} : undefined),
-    loader: () => this.api.conversations(),
-  });
-
-  /** The conversation on screen; null for a new one. */
-  protected readonly currentId = signal<string | null>(null);
-  protected readonly items = signal<ChatItem[]>([]);
-  protected readonly historyState = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
-  protected readonly historyError = signal<unknown>(null);
-  protected readonly current = computed<ConversationView | null>(() => {
-    const id = this.currentId();
-    if (!id) return null;
-    return (this.list.value() ?? []).find((c) => c.id === id) ?? this.opened();
-  });
-  private readonly opened = signal<ConversationView | null>(null);
-
-  protected readonly draft = signal('');
-  protected readonly researchOnly = signal(false);
-  protected readonly streaming = signal(false);
-  protected readonly deciding = signal(false);
-  protected readonly announce = signal('');
-  private controller: AbortController | null = null;
-
-  protected readonly pending = computed(() => pendingConfirm(this.items()));
-  protected readonly canSend = computed(
-    () =>
-      !this.streaming() &&
-      !this.deciding() &&
-      this.draft().trim().length > 0 &&
-      this.draft().length <= MESSAGE_MAX,
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map(() => this.router.url),
+    ),
+    { initialValue: this.router.url },
   );
-
-  protected readonly frozen = computed(() => frozenUntil(this.status.value()?.frozen_until));
-  protected readonly frozenText = computed(() => {
-    const until = this.frozen();
-    return until ? formatDateTime(until) : '';
+  private readonly tree = computed(() => this.router.parseUrl(this.url()));
+  /** The open chat from the URL (/assistant/<id>), or null for a new chat. */
+  readonly id = computed(() => {
+    const segs = this.tree().root.children['primary']?.segments ?? [];
+    const at = segs.findIndex((s) => s.path === 'assistant');
+    return at >= 0 ? (segs[at + 1]?.path ?? null) : null;
   });
-  protected readonly canUnfreeze = computed(() => this.session.can('killswitch.resume'));
-  protected readonly unfreezing = signal(false);
-
-  protected readonly traceOpen = signal(false);
-  protected readonly traceTurns = signal<TurnView[] | null>(null);
-  protected readonly traceError = signal<unknown>(null);
-
-  protected readonly title = computed(() => {
-    const c = this.current();
-    if (!this.currentId()) return 'New conversation';
-    return c?.title?.trim() || 'Untitled conversation';
+  /** A message to open at (a search hit, an Approvals link). */
+  readonly focusMessageId = computed(() => {
+    const m = Number(this.tree().queryParams['m']);
+    return Number.isFinite(m) && m > 0 ? m : null;
   });
-  protected readonly when = (c: ConversationView) => formatDateTime(c.updated_at);
 
-  /** One sentence from the assistant's state: its model and how many conversations you have. */
-  protected readonly standfirst = computed(() => {
-    const words =
-      'It uses your tools, as you. Research runs at once, and any other change waits for you.';
-    const st = this.status.value();
-    if (!st?.enabled) return `Ask about your portfolio, strategies and research. ${words}`;
-    const n = this.list.hasValue() ? this.list.value().length : null;
-    const convos = !n ? '' : n === 1 ? ' 1 conversation so far.' : ` ${n} conversations so far.`;
-    return `${words}${convos}`;
+  readonly phoneView = signal<'list' | 'chat'>('chat');
+  readonly sheet = signal<PageSheet>(null);
+  readonly editor = signal<{ open: boolean; skillId: string | null }>({
+    open: false,
+    skillId: null,
   });
+  readonly starters = signal<readonly Starter[]>([]);
+  readonly firstVisit = signal(false);
+  readonly opened = signal<ChatSummary | null>(null);
+  readonly openError = signal<unknown>(null);
+  readonly summarizing = signal(false);
+  readonly traceOpen = signal(false);
+  readonly turns = signal<readonly TurnView[] | null>(null);
+  readonly traceError = signal<unknown>(null);
+  /** A skill picked before the first message; applied when the chat is stored. */
+  readonly pendingSkill = signal<{ id: string; name: string } | null>(null);
+  readonly mac = isMac();
+  private lastWarm = 0;
+
+  readonly keyboardOpen = computed(() => this.keyboard.open());
+  readonly draftKey = computed(() => this.id() ?? 'new');
+  readonly chat = computed<ChatSummary | null>(() => {
+    const id = this.id();
+    if (!id) return null;
+    return this.list.find(id) ?? (this.opened()?.id === id ? this.opened() : null);
+  });
+  /** What the header shows for a new chat: the skill picked so far. */
+  readonly headerChat = computed<ChatSummary | null>(() => {
+    const c = this.chat();
+    if (c || !this.pendingSkill()) return c;
+    const s = this.pendingSkill()!;
+    return { ...BLANK, skillId: s.id, skillName: s.name };
+  });
+  readonly title = computed(() => this.chat()?.title || (this.id() ? 'Untitled chat' : 'New chat'));
+  readonly timeZone = computed(() => this.status.prefs().timeZone);
+  readonly singleKeys = computed(() => this.status.prefs().singleKeyShortcuts);
+  readonly canStop = computed(() => this.session.canTrade());
+  readonly goneHere = computed(() => !!this.id() && this.list.goneElsewhere() === this.id());
+
+  readonly phase = computed<'checking' | 'error' | 'off' | 'ready'>(() => {
+    const s = this.status.status();
+    if (!s) return this.status.unreachable() ? 'error' : 'checking';
+    return s.configured ? 'ready' : 'off';
+  });
+
+  readonly starterBlock = computed(() =>
+    this.status.sendBlock()?.reason === 'model_offline' ? this.status.offlineText() : null,
+  );
+  readonly haltLine = computed(() => {
+    const scope = haltScope(this.status.status());
+    if (!scope) return null;
+    return this.connectivity.online() ? copy.envHalt(scope) : copy.offlineHalt(scope);
+  });
+  readonly remoteHost = computed(() => this.status.status()?.remoteModel ?? null);
+  readonly visionModel = computed(() => this.status.status()?.visionModelsInstalled[0] ?? null);
+
+  protected readonly offlineText = COPY['C-OFF-1'];
+  protected readonly goneText = COPY['C-LIST-8'];
+  protected readonly remoteText = copy.remoteModel;
 
   constructor() {
+    this.status.start();
+    void this.list.load();
+    void this.loadStarters();
+    void this.loadPrefs();
+    this.warm();
+
+    // The open chat: from the list when it is there, else fetched once.
     effect(() => {
-      const id = this.c() ?? null;
-      untracked(() => void this.open(id));
+      const id = this.id();
+      this.attachments.conversationId = id;
+      untracked(() => {
+        this.openError.set(null);
+        if (id && !this.list.find(id)) void this.fetchOpen(id);
+        if (id) this.phoneView.set('chat');
+      });
     });
-    inject(DestroyRef).onDestroy(() => this.controller?.abort());
+
+    const onKey = (e: KeyboardEvent) => this.onKey(e);
+    const onTouchStart = (e: TouchEvent) => this.onTouchStart(e);
+    const onTouchEnd = (e: TouchEvent) => this.onTouchEnd(e);
+    const onFocus = (e: FocusEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName === 'TEXTAREA') this.warm();
+    };
+    // Capture phase: the page's Ctrl+K and "/" win over the console palette.
+    this.doc.addEventListener('keydown', onKey, true);
+    this.doc.addEventListener('touchstart', onTouchStart, { passive: true });
+    this.doc.addEventListener('touchend', onTouchEnd, { passive: true });
+    const el = this.host.nativeElement as HTMLElement;
+    el.addEventListener('focusin', onFocus);
+    queueMicrotask(() => this.keyboard.attach(el));
+    inject(DestroyRef).onDestroy(() => {
+      this.doc.removeEventListener('keydown', onKey, true);
+      this.doc.removeEventListener('touchstart', onTouchStart);
+      this.doc.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('focusin', onFocus);
+      this.keyboard.detach();
+    });
   }
 
-  /** Show a conversation (or a blank new one). Skips the one already on screen. */
-  private async open(id: string | null): Promise<void> {
-    if (id === this.currentId() && this.historyState() !== 'failed') return;
-    this.controller?.abort();
-    this.currentId.set(id);
-    this.traceOpen.set(false);
-    this.traceTurns.set(null);
-    if (!id) {
-      this.items.set([]);
-      this.opened.set(null);
-      this.historyState.set('idle');
+  protected fetchOpenAgain(): void {
+    const id = this.id();
+    this.openError.set(null);
+    if (id) void this.fetchOpen(id);
+  }
+
+  /**
+   * A starter tap fills the message box and sends (CHAT-CONV-9). The chat
+   * view sends with its `send(text)` when it has one (lane request to
+   * CONSOLE-CORE); until then the text goes into the box with focus.
+   */
+  protected sendStarter(text: string): void {
+    const view = this.chatView() as unknown as { send?: (t: string) => void } | undefined;
+    if (view?.send) {
+      view.send(text);
       return;
     }
-    await this.loadHistory(id);
+    const box = (this.host.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>(
+      '.chat textarea',
+    );
+    if (!box) return;
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.focus();
   }
 
-  protected async loadHistory(id = this.currentId()): Promise<void> {
-    if (!id) return;
-    this.historyState.set('loading');
-    this.historyError.set(null);
+  private async fetchOpen(id: string): Promise<void> {
     try {
-      const detail = await this.api.conversation(id);
-      if (this.currentId() !== id) return;
-      this.opened.set(detail);
-      this.items.set(fromHistory(detail));
-      this.historyState.set('ready');
+      this.opened.set(await this.conversations.get(id));
     } catch (err) {
-      if (this.currentId() !== id) return;
-      this.historyError.set(err);
-      this.historyState.set('failed');
+      this.openError.set(err);
     }
   }
 
-  protected newConversation(): void {
-    this.draft.set('');
-    void this.router.navigate(['/assistant']);
-  }
-
-  protected async send(): Promise<void> {
-    if (!this.canSend()) return;
-    const text = this.draft().trim();
-    let id = this.currentId();
-    this.streaming.set(true);
+  private async loadStarters(): Promise<void> {
     try {
-      if (!id) {
-        const made = await this.api.create(undefined, this.researchOnly());
-        id = made.id;
-        this.opened.set(made);
-        this.currentId.set(id);
-        this.historyState.set('ready');
-        void this.router.navigate(['/assistant'], { queryParams: { c: id } });
-      }
-      this.draft.set('');
-      // A new message rejects the action still waiting for a yes (the server
-      // does the same), so its card must not stay clickable.
-      this.items.update((items) => [...rejectPending(items), userItem(text)]);
-      await this.follow((signal) => this.api.send(id!, text, signal));
+      this.starters.set((await this.api.starters()).slice(0, 4));
     } catch {
-      // Creating failed: the error interceptor showed the API's message.
-      this.streaming.set(false);
+      // No starters: the empty chat still has its title and notice.
     }
   }
 
-  protected async decide(actionId: string, approve: boolean): Promise<void> {
-    const id = this.currentId();
-    if (!id || this.deciding() || this.streaming()) return;
-    this.deciding.set(true);
-    this.items.update((items) => decideItem(items, actionId, approve));
+  private async loadPrefs(): Promise<void> {
     try {
-      await this.follow((signal) => this.api.decide(id, actionId, approve, signal));
-    } finally {
-      this.deciding.set(false);
+      this.applyPrefs(await this.prefsApi.get());
+    } catch {
+      // Defaults stand: single keys on, no first-visit card.
     }
   }
 
-  /** Stop following the answer (the server stops the turn when the stream closes). */
-  protected stop(): void {
-    this.controller?.abort();
+  protected applyPrefs(p: Prefs): void {
+    this.status.prefs.update((now) => ({ ...now, singleKeyShortcuts: p.singleKeyShortcuts }));
+    this.firstVisit.set(!p.firstVisitDone);
   }
 
-  private async follow(
-    open: (signal: AbortSignal) => AsyncGenerator<AssistantEvent>,
-  ): Promise<void> {
-    const id = this.currentId();
-    const controller = new AbortController();
-    this.controller = controller;
-    this.streaming.set(true);
-    this.announce.set('The assistant is answering.');
-    let waiting = false;
+  /** Warm the model on open and on composer focus, at most once a minute (CHAT-PERF-6). */
+  warm(now = Date.now()): void {
+    if (now - this.lastWarm < WARM_EVERY_MS) return;
+    this.lastWarm = now;
+    void this.api.warm().catch(() => undefined);
+  }
+
+  protected async dismissFirstVisit(): Promise<void> {
+    this.firstVisit.set(false);
     try {
-      for await (const event of open(controller.signal)) {
-        if (this.currentId() !== id) break;
-        this.items.update((items) => applyEvent(items, event));
-        if (event.kind === 'done') waiting = !!event.data['pending_action_id'];
-      }
-      this.announce.set(
-        controller.signal.aborted
-          ? 'Stopped.'
-          : waiting
-            ? 'The assistant needs your yes to go on.'
-            : 'The answer is complete.',
-      );
-    } catch (err) {
-      if (this.currentId() === id && !controller.signal.aborted) {
-        this.items.update((items) =>
-          applyEvent(items, {
-            kind: 'error',
-            data: { code: 'request', message: errorMessage(err) },
-          }),
-        );
-        this.announce.set('The assistant could not answer.');
-      }
-    } finally {
-      if (this.controller === controller) this.controller = null;
-      this.items.update((items) => applyEvent(items, { kind: 'done', data: {} }));
-      this.streaming.set(false);
-      this.list.reload();
-      this.status.reload();
+      await this.prefsApi.update({ firstVisitDone: true });
+    } catch {
+      // Shown again next visit; nothing is lost.
     }
   }
 
-  protected onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      void this.send();
-    }
+  newChat(): void {
+    this.pendingSkill.set(null);
+    this.phoneView.set('chat');
+    void this.router.navigate(['/assistant']).then(() => this.focusComposer());
   }
 
-  protected async remove(c: ConversationView): Promise<void> {
-    const ok = await this.confirm.confirm({
-      title: `Delete "${c.title || 'Untitled conversation'}"?`,
-      message: 'The messages and their trace go for good.',
-      confirmLabel: 'Delete conversation',
-      tone: 'danger',
+  protected openChat(id: string): void {
+    this.phoneView.set('chat');
+    void this.router.navigate(['/assistant', id]);
+  }
+
+  protected openHit(hit: SearchHit): void {
+    this.phoneView.set('chat');
+    void this.router.navigate(['/assistant', hit.conversationId], {
+      queryParams: { m: hit.messageId },
     });
-    if (!ok) return;
+  }
+
+  protected async onCreated(id: string): Promise<void> {
+    const skill = this.pendingSkill();
+    this.pendingSkill.set(null);
+    await this.router.navigate(['/assistant', id], { replaceUrl: true });
     try {
-      await this.api.delete(c.id);
-      this.toasts.success('Deleted the conversation.');
-      if (this.currentId() === c.id) this.newConversation();
-      this.list.reload();
+      const c = await this.conversations.get(id);
+      this.list.upsert(c);
+      if (skill) await this.list.patch(id, { skillId: skill.id });
     } catch {
-      // The error interceptor already showed the API's message.
+      void this.list.load();
     }
   }
 
-  protected async openTrace(): Promise<void> {
-    const id = this.currentId();
+  protected onTitle(title: string): void {
+    const id = this.id();
+    if (id) this.list.touch(id, { title });
+  }
+
+  /** Thinking as the server confirmed it, so the header chip and the Tools sheet agree (CHAT-CONV-10). */
+  protected onSettings(change: { thinking?: boolean }): void {
+    const id = this.id();
     if (!id) return;
+    this.list.touch(id, change);
+    this.opened.update((c) => (c && c.id === id ? { ...c, ...change } : c));
+  }
+
+  protected openSheet(which: ChipSheet): void {
+    if (which === 'skill') {
+      this.skillMenu.openMenu(this.id(), '');
+      return;
+    }
+    if (which === 'portfolio') void this.portfolios.load();
+    this.sheet.set(which);
+  }
+
+  protected closeSheet(): void {
+    this.sheet.set(null);
+  }
+
+  protected async changeTools(change: ToolsChange): Promise<void> {
+    const id = this.id();
+    if (!id) {
+      this.toasts.info('Send a first message, then change the tools for this chat.');
+      return;
+    }
+    await this.list.patch(id, change);
+  }
+
+  protected async setPortfolio(portfolioId: string | null): Promise<void> {
+    const id = this.id();
+    this.closeSheet();
+    if (id) await this.list.patch(id, { portfolioId });
+  }
+
+  protected async pickSkill(s: { id: string; name: string }): Promise<void> {
+    this.skillMenu.close();
+    const id = this.id();
+    if (!id) {
+      this.pendingSkill.set(s);
+      return;
+    }
+    if (!(await this.list.patch(id, { skillId: s.id })))
+      this.toasts.error('Could not use that skill. Try again.');
+  }
+
+  protected async removeSkill(): Promise<void> {
+    this.skillMenu.close();
+    const id = this.id();
+    if (!id) {
+      this.pendingSkill.set(null);
+      return;
+    }
+    await this.list.patch(id, { skillId: null });
+  }
+
+  protected editSkill(skillId: string | null): void {
+    this.skillMenu.close();
+    this.editor.set({ open: true, skillId });
+  }
+
+  protected async summarize(): Promise<void> {
+    const id = this.id();
+    if (!id || this.summarizing()) return;
+    this.summarizing.set(true);
+    try {
+      await this.conversations.summarize(id);
+    } catch (err) {
+      this.toasts.error(errorMessage(err), 'Could not summarize the chat');
+    } finally {
+      this.summarizing.set(false);
+    }
+  }
+
+  protected async acceptRemote(host: string): Promise<void> {
+    try {
+      await this.api.acceptRemoteModel(host);
+      await this.status.checkNow();
+    } catch (err) {
+      this.toasts.error(errorMessage(err), 'Could not accept the model');
+    }
+  }
+
+  protected async undoGone(): Promise<void> {
+    const id = this.id();
+    if (id) await this.list.restore(id);
+  }
+
+  protected async exportChat(): Promise<void> {
+    const c = this.chat();
+    if (!c) return;
+    try {
+      const blob = await this.conversations.export(c.id, 'md');
+      saveFile(this.doc, { blob, filename: `stonks-chat-${c.id}.md` });
+    } catch (err) {
+      this.toasts.error(errorMessage(err), 'Could not export the chat');
+    }
+  }
+
+  /** How the assistant got there (CHAT-OBS-2): metadata of each turn. */
+  protected async openTrace(): Promise<void> {
+    const id = this.id();
+    if (!id) return;
+    this.closeSheet();
     this.traceOpen.set(true);
-    this.traceTurns.set(null);
+    this.turns.set(null);
     this.traceError.set(null);
     try {
-      const turns = await this.api.turns(id);
-      if (this.currentId() === id) this.traceTurns.set(turns);
+      this.turns.set(await this.api.turns(id));
     } catch (err) {
       this.traceError.set(err);
     }
   }
 
-  protected async unfreeze(): Promise<void> {
-    const ok = await this.confirm.confirm({
-      title: 'Unfreeze the assistant?',
-      message:
-        'It froze itself after many changes in a short time. Unfreeze it only if you asked for those changes.',
-      confirmLabel: 'Unfreeze',
-    });
-    if (!ok) return;
-    this.unfreezing.set(true);
-    try {
-      await this.api.clearFreeze();
-      this.toasts.success('Unfroze the assistant.');
-      this.status.reload();
-    } catch {
-      // The error interceptor (or the cancelled step-up) already said why.
-    } finally {
-      this.unfreezing.set(false);
+  protected showList(): void {
+    this.phoneView.set('list');
+  }
+
+  protected portfolioOptions() {
+    return this.portfolios.options();
+  }
+
+  // Page keys (spec 9.7): capture phase, so they win over the palette.
+  onKey(e: KeyboardEvent): void {
+    const action = matchPageShortcut(e, { singleKeys: this.singleKeys(), mac: this.mac });
+    if (!action) return;
+    // Keys inside an open sheet belong to the sheet, except the sheet of keys itself.
+    if (this.sheets.openCount() > 0 && action !== 'shortcut-sheet') return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.run(action);
+  }
+
+  run(action: PageShortcut): void {
+    switch (action) {
+      case 'new-chat':
+        this.newChat();
+        break;
+      case 'focus-composer':
+        this.focusComposer();
+        break;
+      case 'search':
+        this.phoneView.set('list');
+        queueMicrotask(() => this.chatList()?.focusSearch());
+        break;
+      case 'shortcut-sheet':
+        this.sheet.set(this.sheet() === 'shortcuts' ? null : 'shortcuts');
+        break;
+      case 'copy-last':
+        void this.copyLast();
+        break;
+      case 'next-region':
+      case 'prev-region':
+        this.moveRegion(action === 'next-region' ? 1 : -1);
+        break;
     }
   }
+
+  focusComposer(): void {
+    const el = this.host.nativeElement as HTMLElement;
+    el.querySelector<HTMLTextAreaElement>('.chat textarea')?.focus();
+  }
+
+  /** Copy the last answer as plain text and say so (CHAT-KEY-1). */
+  private async copyLast(): Promise<void> {
+    const el = this.host.nativeElement as HTMLElement;
+    const answers = el.querySelectorAll<HTMLElement>(
+      '.msg[data-role="assistant"], [data-message-role="assistant"]',
+    );
+    const last = answers[answers.length - 1];
+    if (!last) return;
+    try {
+      await navigator.clipboard.writeText(last.innerText.trim());
+      this.announcer.announce(COPY['C-A11Y-19']);
+    } catch {
+      this.toasts.error('Could not copy. Select the text and copy it instead.');
+    }
+  }
+
+  /** F6 and Shift+F6 move between the list, the header, the chat and the message box. */
+  private moveRegion(step: 1 | -1): void {
+    const el = this.host.nativeElement as HTMLElement;
+    const regions = [...el.querySelectorAll<HTMLElement>('[data-region]')].filter(
+      (r) => r.offsetParent !== null || r.getClientRects().length > 0,
+    );
+    if (!regions.length) return;
+    const now = regions.findIndex((r) => r.contains(this.doc.activeElement));
+    const next = regions[(now + step + regions.length) % regions.length];
+    const target = next.matches('[data-region="composer"]')
+      ? next.querySelector<HTMLElement>('textarea')
+      : next;
+    if (target === next) next.setAttribute('tabindex', '-1');
+    (target ?? next).focus();
+  }
+
+  private touchX: number | null = null;
+  private onTouchStart(e: TouchEvent): void {
+    const standalone =
+      this.doc.defaultView?.matchMedia?.('(display-mode: standalone)').matches ?? false;
+    const t = e.touches[0];
+    this.touchX = standalone && t && t.clientX <= EDGE_PX ? t.clientX : null;
+  }
+
+  private onTouchEnd(e: TouchEvent): void {
+    const t = e.changedTouches[0];
+    if (
+      this.touchX !== null &&
+      t &&
+      t.clientX - this.touchX > SWIPE_PX &&
+      this.phoneView() === 'chat'
+    ) {
+      this.phoneView.set('list');
+    }
+    this.touchX = null;
+  }
 }
+
+const BLANK: ChatSummary = {
+  id: '',
+  title: '',
+  createdAt: '',
+  updatedAt: '',
+  pinned: false,
+  archived: false,
+  skillId: null,
+  skillName: null,
+  portfolioId: null,
+  portfolioName: null,
+  portfolioLive: false,
+  running: false,
+  pendingOrders: 0,
+  sharedCase: false,
+  thinking: false,
+  askBeforeChange: false,
+  toolCategories: null,
+  contextPct: null,
+  deletedAt: null,
+};

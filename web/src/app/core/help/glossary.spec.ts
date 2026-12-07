@@ -289,4 +289,19 @@ describe('glossary', () => {
     expect(findGlossary('Net exposure')!.key).toBe('net_exposure');
     expect(findGlossary('Price alerts')!.entry.short).toContain('close');
   });
+
+  it('spec section 10: explains the assistant words', () => {
+    for (const word of [
+      'Skill',
+      'Built-in skill',
+      'Thinking',
+      'Queued',
+      'Version',
+      'Research only',
+      'Context',
+      'Not run',
+    ]) {
+      expect(findGlossary(word), word).not.toBeNull();
+    }
+  });
 });

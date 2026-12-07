@@ -1,0 +1,76 @@
+{
+  "name": "interrupt_question",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "interrupt",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "interrupts": [
+          {
+            "id": "int_bb02",
+            "reason": "question",
+            "toolCallId": "call_4",
+            "expiresAt": 1765000600000,
+            "payload": {
+              "prompt": "Which listing do you mean?",
+              "kind": "choices",
+              "choices": [
+                {
+                  "id": "SAP.XETRA",
+                  "label": "SAP SE",
+                  "detail": "XETRA, EUR"
+                },
+                {
+                  "id": "SAP.US",
+                  "label": "SAP SE ADR",
+                  "detail": "NYSE, USD"
+                }
+              ]
+            }
+          }
+        ],
+        "ending": "awaiting_input",
+        "assistantMessageId": 12
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_FINISHED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "outcome": "interrupt",
+      "interrupts": [
+        {
+          "id": "int_bb02",
+          "reason": "question",
+          "toolCallId": "call_4",
+          "expiresAt": 1765000600000,
+          "payload": {
+            "prompt": "Which listing do you mean?",
+            "kind": "choices",
+            "choices": [
+              {
+                "id": "SAP.XETRA",
+                "label": "SAP SE",
+                "detail": "XETRA, EUR"
+              },
+              {
+                "id": "SAP.US",
+                "label": "SAP SE ADR",
+                "detail": "NYSE, USD"
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "ending": "awaiting_input",
+        "assistantMessageId": 12
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}
