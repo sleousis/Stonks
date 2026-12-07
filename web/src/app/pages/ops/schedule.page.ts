@@ -91,6 +91,7 @@ export const OFF_REASONS: Readonly<Record<string, string>> = {
   no_live_portfolio: 'No portfolio trades at a broker.',
   no_connections: 'No broker is connected.',
   no_learning_strategies: 'No strategy learns from data.',
+  offsite_off: 'Backup off the machine is not set up.',
 };
 
 const DAILY_AT = /\bat (\d{2}):(\d{2}) (\S+)$/;

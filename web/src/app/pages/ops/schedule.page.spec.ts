@@ -150,6 +150,7 @@ describe('schedule helpers', () => {
     expect(OFF_REASONS['no_live_portfolio']).toBe('No portfolio trades at a broker.');
     expect(OFF_REASONS['no_connections']).toBe('No broker is connected.');
     expect(OFF_REASONS['no_learning_strategies']).toBe('No strategy learns from data.');
+    expect(OFF_REASONS['offsite_off']).toBe('Backup off the machine is not set up.');
   });
 
   it('gives a daily time in the viewer zone with the server zone in brackets', () => {

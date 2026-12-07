@@ -7113,6 +7113,14 @@ export type Job = {
      */
     server_time?: string | null;
     /**
+     * Stalled Since
+     */
+    stalled_since?: string | null;
+    /**
+     * Stalled Step
+     */
+    stalled_step?: string | null;
+    /**
      * Started At
      */
     started_at?: string | null;
@@ -7177,6 +7185,14 @@ export type JobEvent = {
      * Server Time
      */
     server_time?: string | null;
+    /**
+     * Stalled Since
+     */
+    stalled_since?: string | null;
+    /**
+     * Stalled Step
+     */
+    stalled_step?: string | null;
     /**
      * Status
      */
@@ -16436,7 +16452,7 @@ export type ScheduledJobView = {
     /**
      * Off Reason
      */
-    off_reason?: 'engine_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | null;
+    off_reason?: 'engine_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'offsite_off' | null;
     /**
      * Trigger
      */

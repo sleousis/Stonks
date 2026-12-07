@@ -20,6 +20,8 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   health: 'Health check',
   report: 'Daily report',
   backup: 'Backup',
+  offsite_backup: 'Backup off the machine',
+  restore_drill: 'Restore drill',
   broker_health: 'Broker gateway check',
   ibkr_reauth_reminder: 'Broker sign-in reminder',
   ingest_borrow: 'Borrow rates update',

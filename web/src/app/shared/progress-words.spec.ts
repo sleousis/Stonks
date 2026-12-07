@@ -11,6 +11,7 @@ import {
   plural,
   prunedText,
   queuedText,
+  serverStalledText,
   stalledText,
   stepEtaText,
   stepLine,
@@ -18,6 +19,13 @@ import {
 } from './progress-words';
 
 describe('progress words', () => {
+  it('says where a stalled job stopped', () => {
+    expect(serverStalledText(31 * 60, 'Tuning: 3 of 20 trials.')).toBe(
+      'Stalled for 31 min in Tuning: 3 of 20 trials. Cancel it, or run it again.',
+    );
+    expect(serverStalledText(10, null)).toBe('Stalled for 1 min. Cancel it, or run it again.');
+  });
+
   it('makes unit plurals', () => {
     expect(plural('trial')).toBe('trials');
     expect(plural('day')).toBe('days');
