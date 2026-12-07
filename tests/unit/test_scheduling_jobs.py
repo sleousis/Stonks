@@ -70,6 +70,7 @@ def test_default_jobs_build():
         "briefing_pre_open",
         "briefing_post_close",
         "algo_slices",
+        "assistant_purge",
         "controls_review",
         "account_cleanup",
         "api_housekeeping",

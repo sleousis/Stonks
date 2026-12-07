@@ -179,10 +179,9 @@ def test_two_turns_at_once_cannot_both_pass_the_write_limit(store, path):
     _run(loop_a.send(conv_a.id, "make a draft"))
     ran = [c for c in bridge_a.calls + bridge_b.calls if c[0] == "create_draft"]
     assert len(ran) == 1
-    refused = next(e for e in bridge_a.second_events if e.kind == "tool_result").data
-    assert refused["error"].startswith("Not run")
-    with SqliteState(path) as state:
-        assert guard.frozen_until(state, OWNER, datetime.now(UTC)) is not None
+    # one running turn per person (migration 072): the second never starts
+    refused = next(e for e in bridge_a.second_events if e.kind == "error").data
+    assert refused["code"] == "busy"
 
 
 # ---- grounding ----------------------------------------------------------------------
@@ -207,7 +206,10 @@ def test_a_draft_needs_a_resolved_ticker_and_gets_a_retry_key(store):
     assert ran == [{**draft.arguments, "retry_key": f"{conv.id}:d2"}]
     turns = store.turns(conv.id)
     assert turns[-1]["draft_ids"] and turns[-1]["prompt_version"] == PROMPT_VERSION
-    assert turns[-1]["model"] == "llama3.1" and turns[-1]["status"] == "done"
+    assert (
+        turns[-1]["model"] == AssistantConfig(base_url="http://x").model
+        and turns[-1]["status"] == "done"
+    )
     assert [t["tool"] for t in turns[-1]["trace"]] == [
         "draft_order",
         "search_instruments",

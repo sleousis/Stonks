@@ -27,7 +27,7 @@ Stonks 1.0.0 is released: the `v1.0.0` tag (2026-12-05, commit `caf9aaa9`), the 
 
 ### Merged on 2026-12-06
 
-After the tag, on the owner's PC with the full lake:
+After the tag, on the owner's PC with the full lake (#100 and #107 are left out: a throwaway and this list):
 
 | Pull request | What it brought |
 |--------------|-----------------|
@@ -43,9 +43,17 @@ After the tag, on the owner's PC with the full lake:
 | #102 | Phone access to the app on the home PC with `tailscale serve` ([deploy.md](deploy.md#local-pc-without-docker), section 6). |
 | #103 | A running-jobs indicator in the top bar with each job's step, percent and time left. The lab step tree stays closed (`docs/design/live-progress.md`). |
 | #104 | The MCP permission tests run as one case per tool, so xdist spreads them. |
-| #105 | The platform requirements in `docs/requirements/` (2738 numbered rows, 158 open owner questions) and `tools/requirements_check.py`. They specify open sign-up, which is not built yet. |
-
-The agentic chat is still being built on branch `feat/agentic-chat`.
+| #105 | The platform requirements in `docs/requirements/` (2738 numbered rows, 158 open owner questions) and `tools/requirements_check.py`. |
+| #106 | The owner's answers to all 158 open questions (`docs/requirements/decisions.md`): a family install on the home PC over Tailscale, sign-up in Open, Approval or Closed mode, new accounts as traders, real money behind the account checks and an admin grant. |
+| #108, #111 | Open sign-up: email confirmation, password reset, terms and privacy consent, a Your data page with export, sign-up modes, account deletion, the per-person real-money grant (`stonks users real-money`) and one global vendor budget (`[ensure.vendor_budget]`). See `docs/signup.md`. The draft legal texts in `config/legal/` need the owner's review before sign-up opens. |
+| #109 | Promotions follow in paper. Finite live caps (per order, per day, a price band), a 3% one-day loss limit, `auto_demote` on for real-money auto follows, retire asks each owner to exit or keep, and large manual orders need their amount typed back. |
+| #110 | Model switching and thinking requirements for the assistant chat. |
+| #112, #117 | A status page outside the app (Gatus, `deploy/status`, `docs/status-page.md`) in the Stonks look, fed by `GET /api/status/components`, public through Tailscale Funnel on port 8443 while the app stays private. |
+| #113 | A fresh second factor for promote, draft enable, model swap and real-money halts. Traders stop one strategy in their own portfolios, and the risk layer cannot be turned off from the console or API. |
+| #115 | The dashboard checks: the scheduler state, runs left `running` by a killed process closed as `interrupted`, and unreadable Parquet partitions soft-fail per ticker. |
+| #116 | The assistant is an agentic chat: server-run turns that stream, a queue, edit and versions, tools with result cards, skills, attachments, suggested orders that still need approval, export and purge ([assistant.md](assistant.md), `docs/design/assistant-chat.md`). |
+| #121 | The `gateway_readonly` live stage between `sim_paper` and `broker_paper`, openings at the opening auction, one gateway container per IBKR login, and orders and fills that can never be deleted. |
+| #134 | CodeQL on main and nightly only, and docs-only pull requests skip the heavy jobs. |
 
 ### Merged on 2026-12-05
 
