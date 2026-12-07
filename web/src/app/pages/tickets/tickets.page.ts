@@ -664,16 +664,25 @@ export class TicketsPage {
   );
 
   protected readonly columns: readonly TableColumn<TicketView>[] = [
-    { key: 'ticker', label: 'Order', mobile: 'title', sortable: false },
-    { key: 'portfolio_name', label: 'Portfolio' },
-    { key: 'quantity', label: 'Quantity', format: 'number' },
+    { key: 'ticker', label: 'Order', mobile: 'title', priority: 1, hoist: 'never' },
+    {
+      key: 'status',
+      label: 'Status',
+      priority: 1,
+      hoist: 'never',
+      facet: true,
+      mobile: 'inline',
+      value: (t) => ticketStatusLook(t.status).label,
+    },
     {
       key: 'notional',
       label: 'About',
       format: 'money',
+      mobile: 'figure',
       currency: (t) => this.currencyOf(t.portfolio_id),
     },
-    { key: 'status', label: 'Status', value: (t) => ticketStatusLook(t.status).label },
+    { key: 'quantity', label: 'Quantity', format: 'number' },
+    { key: 'portfolio_name', label: 'Portfolio' },
     { key: 'decided_by', label: 'Decided by', value: (t) => deciderWords(t.decided_by) },
     { key: 'as_of', label: 'Decided', format: 'date' },
   ];

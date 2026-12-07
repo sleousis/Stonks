@@ -34,7 +34,9 @@ export function decisionDetail(d: TradeDecisionView): string {
     const now = x['current_weight'];
     return `target ${pct(x['target_weight'])}, now ${now == null ? 'not known' : pct(now)}`;
   }
-  if (d.step === 'rank' && x['winner']) return `${x['winner']} won the book`;
+  if (d.step === 'rank' && x['winner']) {
+    return `${strategyDisplayName(String(x['winner']))} won the book`;
+  }
   return '';
 }
 

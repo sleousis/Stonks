@@ -1,0 +1,49 @@
+import type { OrderView } from '../../api/models';
+import { mostlyEmpty, orderDetail } from './order-detail';
+
+function order(over: Partial<OrderView> = {}): OrderView {
+  return {
+    client_id: '2026-09-25:momentum-v3:AAA.US:buy',
+    ticker: 'AAA.US',
+    side: 'buy',
+    quantity: 10,
+    status: 'filled',
+    order_type: 'market',
+    limit_price: null,
+    broker_order_id: null,
+    strategy_id: 'momentum-v3',
+    strategy_name: null,
+    tick_id: 't1',
+    created_at: '2026-09-25T20:45:00Z',
+    updated_at: '2026-09-25T20:45:00Z',
+    ...over,
+  };
+}
+
+describe('order detail', () => {
+  it('calls a column mostly empty when fewer than half its rows have a value', () => {
+    const rows = [order(), order(), order({ limit_price: 10 })];
+    expect(mostlyEmpty(rows, (o) => o.limit_price)).toBe(true);
+    expect(mostlyEmpty([order({ limit_price: 1 }), order()], (o) => o.limit_price)).toBe(false);
+    expect(mostlyEmpty([] as OrderView[], (o) => o.limit_price)).toBe(true);
+  });
+
+  it('groups the order, its costs and where it came from', () => {
+    const groups = orderDetail(order({ limit_price: 97.5 }), 1.25);
+    expect(groups.map((g) => g.title)).toEqual(['Order', 'Costs', 'Source']);
+    const items = Object.fromEntries(groups.flatMap((g) => g.items.map((i) => [i.label, i.text])));
+    expect(items['Type']).toBe('Limit at $97.50');
+    expect(items['Cost']).toBe('$1.25');
+    expect(items['Placed by']).toBe('A trading run');
+  });
+
+  it('says market, stop and by hand in words, and leaves an unknown cost out', () => {
+    const market = orderDetail(order({ origin: 'manual', tick_id: null }), null);
+    const items = Object.fromEntries(market.flatMap((g) => g.items.map((i) => [i.label, i.text])));
+    expect(items['Type']).toBe('Market');
+    expect(items['Placed by']).toBe('By hand');
+    expect(market.map((g) => g.title)).not.toContain('Costs');
+    const stop = orderDetail(order({ stop_price: 90.5 }), undefined);
+    expect(stop[0].items[0].text).toBe('Stop at $90.50');
+  });
+});

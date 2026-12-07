@@ -21,12 +21,13 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { PriceChart } from '../../shared/chart/price-chart';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
-import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { PctPipe } from '../../shared/format.pipes';
 import { PageHeader } from '../../shared/ui/page-header';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { activeFormat, formatDate } from '../../core/format/format';
 import { SideTag } from '../../shared/ui/side-tag';
+import type { PillTone } from '../../shared/ui/status-pill';
 import { NoBook } from '../../shared/ui/no-book';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
@@ -57,12 +58,12 @@ import {
   performanceSummary,
 } from './compare-data';
 
-const SIGNAL_WORDS: Record<string, string> = {
-  entry: 'Entry',
-  exit: 'Exit',
-  increase: 'Add',
-  decrease: 'Trim',
-  risk: 'Risk',
+const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
+  entry: { word: 'Entry', tone: 'positive' },
+  exit: { word: 'Exit', tone: 'neutral' },
+  increase: { word: 'Add', tone: 'positive' },
+  decrease: { word: 'Trim', tone: 'neutral' },
+  risk: { word: 'Risk', tone: 'warn' },
 };
 
 /**
@@ -81,7 +82,6 @@ const SIGNAL_WORDS: Record<string, string> = {
     PriceChart,
     TimeSeriesChart,
     DataTable,
-    TableCell,
     SideTag,
     WatchlistFilter,
     LoadingState,
@@ -276,7 +276,7 @@ export class ChartPage {
 
   protected readonly fillColumns: TableColumn<ChartFillView>[] = [
     { key: 'filled_at', label: 'Date', format: 'date', mobile: 'title' },
-    { key: 'side', label: 'Side', sortable: false },
+    { key: 'side', label: 'Side', format: 'side', hoist: 'never' },
     { key: 'quantity', label: 'Qty', value: (f) => Math.abs(f.quantity), format: 'number' },
     { key: 'price', label: 'Price', format: 'money' },
     {
@@ -288,9 +288,36 @@ export class ChartPage {
   ];
   protected readonly signalColumns: TableColumn<ChartSignalView>[] = [
     { key: 'as_of', label: 'Date', format: 'date', mobile: 'title' },
-    { key: 'kind', label: 'Signal', value: (s) => SIGNAL_WORDS[s.kind] ?? s.kind },
-    { key: 'strategy_id', label: 'Strategy', value: (s) => rowStrategyName(s) ?? '' },
-    { key: 'reason', label: 'Why', value: (s) => s.reason ?? '', sortable: false },
+    {
+      key: 'kind',
+      label: 'Signal',
+      format: 'status',
+      facet: true,
+      hoist: 'never',
+      status: (s) => SIGNAL_WORDS[s.kind] ?? null,
+      mobile: 'inline',
+    },
+    {
+      key: 'strategy_id',
+      label: 'Strategy',
+      value: (s) => rowStrategyName(s) ?? '',
+      wrap: true,
+    },
+    {
+      key: 'target_weight',
+      label: 'Target weight',
+      value: (s) => s.target_weight ?? null,
+      format: 'percent',
+      mobile: 'figure',
+      help: 'Target weight',
+    },
+    {
+      key: 'reason',
+      label: 'Why',
+      value: (s) => s.reason ?? '',
+      priority: 3,
+      group: 'Why',
+    },
   ];
   protected readonly fillKey = (f: ChartFillView) => `${f.order_client_id}-${f.filled_at}`;
   protected readonly signalKey = (s: ChartSignalView) => `${s.as_of}-${s.strategy_id}-${s.kind}`;
