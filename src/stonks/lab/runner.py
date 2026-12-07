@@ -682,6 +682,7 @@ class _TrialCollector:
         for outcome, seed in zip(outcomes, seeds, strict=True):
             self._seeds[id(outcome)] = seed
             n_bars = getattr(outcome, "n_bars", None)
+            n_trades = getattr(outcome, "n_trades", None)
             records.append(
                 TrialRecord(
                     trial_index=self._written + len(records),
@@ -689,6 +690,7 @@ class _TrialCollector:
                     score=float(outcome.score),
                     n_bars=int(n_bars) if n_bars is not None else None,
                     seed=seed,
+                    n_trades=int(n_trades) if n_trades is not None else None,
                 )
             )
         self._written += len(records)
