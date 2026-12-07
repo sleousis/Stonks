@@ -6,4 +6,4 @@
 }
 
 @include rows.name-cell;
-@include rows.stretch('.review-table');
+@include rows.stretch('.review-table', $chevron: false);

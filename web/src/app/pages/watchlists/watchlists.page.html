@@ -97,68 +97,32 @@
             <h2 class="visually-hidden">{{ w.name }}, {{ w.tickers.length }} tickers</h2>
             <div class="list-body">
               @if (w.tickers.length) {
-                <table class="table quotes" [attr.aria-label]="'Tickers in ' + w.name">
-                  <thead>
-                    <tr>
-                      <th scope="col">Ticker</th>
-                      <th scope="col" class="end">Last</th>
-                      <th scope="col" class="end">Day</th>
-                      <th scope="col" class="spark-col">Last 60 days</th>
-                      <th scope="col"><span class="visually-hidden">Open</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (t of w.tickers; track t; let i = $index) {
-                      @let q = quote(t);
-                      @let asked = i < quoteLimit();
-                      <tr>
-                        <th scope="row" class="ticker-cell">
-                          <a
-                            class="ticker-link ticker"
-                            [routerLink]="['/charts', t]"
-                            [attr.aria-label]="'Chart of ' + t"
-                            >{{ t }}</a
-                          >
-                        </th>
-                        <td class="num">
-                          @if ((q?.last ?? null) !== null) {
-                            {{ q!.last | num: { digits: 2 } }}
-                          } @else if (!asked) {
-                            <span class="muted">Not loaded</span>
-                          } @else if (quotes.isLoading()) {
-                            <span class="skeleton-line" aria-hidden="true"></span>
-                          } @else {
-                            <span class="muted">No price</span>
-                          }
-                        </td>
-                        <td
-                          class="num"
-                          [class.gain]="(q?.change ?? 0) > 0"
-                          [class.loss]="(q?.change ?? 0) < 0"
-                        >
-                          @if ((q?.change ?? null) !== null) {
-                            {{ q!.change | pct: { signed: true } }}
-                          }
-                        </td>
-                        <td class="spark-col">
-                          @if (q && q.closes.length > 1) {
-                            <app-sparkline [values]="q.closes" />
-                          }
-                        </td>
-                        <td class="chev-cell" aria-hidden="true">
-                          <svg
-                            viewBox="0 0 16 16"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.6"
-                          >
-                            <path d="m6 3.5 4.5 4.5L6 12.5" />
-                          </svg>
-                        </td>
-                      </tr>
+                <app-data-table
+                  class="quotes"
+                  [caption]="'Tickers in ' + w.name"
+                  [rows]="quoteRows()"
+                  [columns]="quoteColumns"
+                  [rowKey]="quoteKey"
+                  [pageSize]="0"
+                  [busy]="quotes.isLoading()"
+                  [error]="quotes.error()"
+                  errorTitle="Could not load the prices"
+                  (retry)="quotes.reload()"
+                >
+                  <ng-template appCell="ticker" [appCellOf]="quoteRows()" let-q>
+                    <a
+                      class="ticker-link ticker"
+                      [routerLink]="['/charts', q.ticker]"
+                      [attr.aria-label]="'Chart of ' + q.ticker"
+                      >{{ q.ticker }}</a
+                    >
+                  </ng-template>
+                  <ng-template appCell="spark" [appCellOf]="quoteRows()" let-q>
+                    @if (q.closes.length > 1) {
+                      <app-sparkline [values]="q.closes" />
                     }
-                  </tbody>
-                </table>
+                  </ng-template>
+                </app-data-table>
                 @if (w.tickers.length > quoteLimit()) {
                   <p class="more-quotes">
                     <button type="button" class="btn" (click)="showAllQuotes()">

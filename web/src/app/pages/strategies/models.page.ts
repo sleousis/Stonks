@@ -139,7 +139,7 @@ export class ModelsPage {
       value: (v) => strategyDisplayName(v.strategy_id),
     },
     { key: 'version', label: 'Version', value: (v) => v.version },
-    { key: 'status', label: 'Status', value: (v) => versionLook(v.status).label },
+    { key: 'status', label: 'Status', value: (v) => versionLook(v.status).label, facet: true },
     { key: 'train', label: 'Trained on', value: (v) => trainWindow(v), sortable: false },
     { key: 'created_at', label: 'Fitted', format: 'date' },
   ];

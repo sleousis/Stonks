@@ -64,11 +64,11 @@ export const JOURNAL_PAGE_SIZE = 25;
           </app-empty-state>
         } @else {
           <app-data-table
-            caption="What each order cost, newest first. Open an order for its costs and notes."
+            caption="What each order cost, newest first"
             [rows]="page.items"
             [columns]="columns"
             [rowKey]="rowKey"
-            [total]="page.total"
+            [total]="page.total > page.items.length ? page.total : null"
             [offset]="page.offset"
             [pageSize]="pageSize"
             [busy]="journal.isLoading()"
@@ -106,7 +106,28 @@ export class TradeJournal {
   protected readonly latest = keepLatest(this.journal);
 
   protected readonly columns: TableColumn<JournalEntryView>[] = [
-    { key: 'ticker', label: 'Order', mobile: 'title' },
+    { key: 'ticker', label: 'Order', mobile: 'title', priority: 1, hoist: 'never' },
+    {
+      key: 'cost',
+      label: 'Cost',
+      format: 'money',
+      // On phones the money cost is the card's figure: it carries its unit.
+      mobile: 'figure',
+      priority: 1,
+      value: (o) => o.shortfall?.is_cost ?? null,
+    },
+    {
+      key: 'cost_bps',
+      label: 'Cost',
+      sub: 'bps',
+      help: false,
+      format: 'number',
+      digits: 1,
+      mobile: 'show',
+      priority: 1,
+      value: (o) => bps1(o.shortfall?.is_bps),
+    },
+    { key: 'status', label: 'Status', mobile: 'inline', facet: true },
     { key: 'quantity', label: 'Qty', format: 'number' },
     { key: 'decision_price', label: 'Decided at', format: 'money' },
     {
@@ -115,23 +136,7 @@ export class TradeJournal {
       format: 'money',
       value: (o) => o.shortfall?.fill_price ?? null,
     },
-    {
-      key: 'cost_bps',
-      label: 'Cost (bps)',
-      format: 'number',
-      mobile: 'show',
-      value: (o) => bps1(o.shortfall?.is_bps),
-    },
-    {
-      key: 'cost',
-      label: 'Cost',
-      format: 'money',
-      // On phones the money cost is the card's figure: it carries its unit.
-      mobile: 'figure',
-      value: (o) => o.shortfall?.is_cost ?? null,
-    },
-    { key: 'notes', label: 'Notes', format: 'number', value: (o) => o.notes.length },
-    { key: 'status', label: 'Status', mobile: 'inline' },
+    { key: 'notes', label: 'Notes', format: 'integer', value: (o) => o.notes.length },
     {
       key: 'decided_at',
       label: 'Decided',

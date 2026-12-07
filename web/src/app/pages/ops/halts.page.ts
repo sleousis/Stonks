@@ -14,7 +14,7 @@ import { UsersService } from '../../api/users.service';
 import type { HaltView, KillSwitchRequest } from '../../api/models';
 import type { Permission } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
-import { formatDateTime } from '../../core/format/format';
+import { formatDateTime, parseInstant } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
@@ -61,6 +61,13 @@ export function endedText(h: HaltView, meId: string | null, names?: ReadonlyMap<
   const expired = !h.cleared_by || (h.cleared_by === 'system' && h.clear_reason === 'expired');
   const who = expired ? 'Expired' : actorText(h.cleared_by, meId, names);
   return h.cleared_at ? `${who}, ${formatDateTime(h.cleared_at)}` : who;
+}
+
+/** How long a past halt held, in milliseconds; null while it holds. */
+export function haltMs(h: Pick<HaltView, 'tripped_at' | 'cleared_at'>): number | null {
+  const start = parseInstant(h.tripped_at);
+  const end = parseInstant(h.cleared_at);
+  return start && end ? Math.max(0, end.getTime() - start.getTime()) : null;
 }
 
 export type HaltSort = 'newest' | 'oldest' | 'kind' | 'scope' | 'stops';
@@ -240,21 +247,41 @@ export class HaltsPage {
     return `Trading is not halted. ${history[0].toUpperCase()}${history.slice(1)}.`;
   });
 
+  /** Kind, when and how long lead; who and why sit in the row's detail. */
   protected readonly pastColumns: TableColumn<HaltView>[] = [
-    { key: 'kind', label: 'Kind', value: (h) => HALT_KIND_LABEL[h.kind], mobile: 'title' },
-    { key: 'scope', label: 'Scope', value: this.scopeText },
-    { key: 'reason', label: 'Reason' },
     {
-      key: 'tripped_at',
-      label: 'Started',
-      display: (h) => startedText(h, this.meId(), this.names()),
+      key: 'kind',
+      label: 'Kind',
+      value: (h) => HALT_KIND_LABEL[h.kind],
+      mobile: 'title',
+      facet: true,
+    },
+    { key: 'tripped_at', label: 'Started', format: 'datetime', mobile: 'inline' },
+    {
+      key: 'lasted',
+      label: 'Lasted',
+      format: 'duration',
+      value: (h) => haltMs(h),
+      duration: (h) => haltMs(h),
+      mobile: 'figure',
+    },
+    { key: 'scope', label: 'Scope', value: this.scopeText, facet: true },
+    { key: 'reason', label: 'Reason', priority: 3, group: 'Why' },
+    { key: 'clear_reason', label: 'Why it ended', priority: 3, group: 'Why' },
+    {
+      key: 'started_by',
+      label: 'Started by',
+      value: (h) => startedText(h, this.meId(), this.names()),
+      priority: 3,
+      group: 'Who',
     },
     {
-      key: 'cleared_at',
+      key: 'ended_by',
       label: 'Ended',
-      display: (h) => endedText(h, this.meId(), this.names()),
+      value: (h) => endedText(h, this.meId(), this.names()),
+      priority: 3,
+      group: 'Who',
     },
-    { key: 'clear_reason', label: 'Why it ended', mobile: 'hide' },
   ];
 
   constructor() {

@@ -87,9 +87,20 @@ describe('LedgerPage', () => {
       offset: 0,
     });
     await settle();
+    await labelsFrom(http, fixture);
     expect(el.textContent).toContain('60 runs');
-    expect(el.textContent).toContain('Trends persist for a few weeks.');
     expect(el.textContent).toContain('0.81');
+    // The idea waits behind Details; the score names its objective.
+    expect(el.querySelector('tbody')?.textContent).not.toContain('Trends persist for a few weeks.');
+    el.querySelector<HTMLButtonElement>('button.row-toggle')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('tr.detail-row')?.textContent).toContain(
+      'Trends persist for a few weeks.',
+    );
+    const score = [...el.querySelectorAll('thead th')].find((th) =>
+      th.textContent?.includes('Best score'),
+    )!;
+    expect(score.querySelector('.th-sub')?.textContent?.trim()).toBeTruthy();
     // The run's status is its robustness, in the Lab's words.
     expect(el.textContent).toContain('Did not hold up');
     expect(el.textContent).toContain('Running');
@@ -109,6 +120,7 @@ describe('LedgerPage', () => {
     expect(req.request.urlWithParams).toContain('strategy_class=');
     req.flush({ items: [], total: 0, limit: 25, offset: 0 });
     await settle();
+    http.match('/api/lab/objectives').forEach((r) => r.flush([]));
     expect(el.textContent).toContain('No runs of this strategy yet');
   });
 });
