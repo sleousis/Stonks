@@ -6,12 +6,12 @@ CHAT-OBS-6, CHAT-OBS-8). A mixin of
 from __future__ import annotations
 
 import functools
-import io
 import ipaddress
 import json
 import re
 import secrets
 import socket
+import tempfile
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -34,6 +34,8 @@ from stonks.auth.principal import Principal
 
 #: Shared cases the admin list shows, newest first.
 MAX_CASES = 500
+#: Bytes of the export zip kept in memory and sent per chunk.
+EXPORT_CHUNK_BYTES = 1024 * 1024
 #: Days the admin metrics cover.
 METRICS_DAYS = 30
 BASELINE_FILE = Path(__file__).resolve().parents[1] / "assistant" / "eval_baseline.json"
@@ -167,28 +169,35 @@ class ChatAdminMixin:
                     [uid],
                 )
             ]
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for cid in ids:
-                dump = self._conversation_dump(cid)
-                archive.writestr(f"chats/{cid}.json", json.dumps(dump, indent=2))
-                archive.writestr(f"chats/{cid}.md", self._markdown(dump))
-            for skill in self.skill_store.list(uid):
-                if not skill.read_only:
-                    archive.writestr(f"skills/{skill.name}.md", skills_mod.to_markdown(skill))
-            store = self.attachments
-            with self._ctx.state() as state:
-                rows = state.sql(
-                    "SELECT id, name, rel_path FROM assistant_attachments WHERE owner_id = ?", [uid]
-                )
-            for r in rows:
-                try:
-                    data = store.path(r["rel_path"]).read_bytes()
-                except OSError:
-                    continue  # a missing file leaves a gap, not a failed export
-                archive.writestr(f"attachments/{r['id']}-{r['name']}", data)
-            archive.writestr("prefs.json", json.dumps(self.store.prefs(uid), indent=2))
-        yield buffer.getvalue()
+        # The zip goes to a spooled temp file and streams out in chunks: up to
+        # the whole attachment quota per person never sits in memory at once.
+        with tempfile.SpooledTemporaryFile(max_size=EXPORT_CHUNK_BYTES) as buffer:
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                for cid in ids:
+                    dump = self._conversation_dump(cid)
+                    archive.writestr(f"chats/{cid}.json", json.dumps(dump, indent=2))
+                    archive.writestr(f"chats/{cid}.md", self._markdown(dump))
+                for skill in self.skill_store.list(uid):
+                    if not skill.read_only:
+                        archive.writestr(f"skills/{skill.name}.md", skills_mod.to_markdown(skill))
+                store = self.attachments
+                with self._ctx.state() as state:
+                    rows = state.sql(
+                        "SELECT id, name, rel_path FROM assistant_attachments WHERE owner_id = ?",
+                        [uid],
+                    )
+                for r in rows:
+                    try:
+                        # write() copies the file in blocks, never the whole file at once
+                        archive.write(
+                            store.path(r["rel_path"]), arcname=f"attachments/{r['id']}-{r['name']}"
+                        )
+                    except OSError:
+                        continue  # a missing file leaves a gap, not a failed export
+                archive.writestr("prefs.json", json.dumps(self.store.prefs(uid), indent=2))
+            buffer.seek(0)
+            while chunk := buffer.read(EXPORT_CHUNK_BYTES):
+                yield chunk
 
     # ---- remote model ---------------------------------------------------------------------
 

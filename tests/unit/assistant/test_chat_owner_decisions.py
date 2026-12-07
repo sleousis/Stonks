@@ -59,7 +59,7 @@ def test_a_text_pdf_reaches_the_model_as_untrusted_text(tmp_path):
     att = store.add(OWNER, None, "report.pdf", "application/pdf", text_pdf("Revenue grew", "Net"))
     assert att.kind == "text" and att.mime == PDF_TYPE
     assert att.meta["pages"] == 2 and att.meta["unreadPages"] == []
-    parts, images = store.for_model([att.id], vision=False)
+    parts, images = store.for_model(OWNER, [att.id], vision=False)
     (part,) = parts
     assert part.startswith('<attachment trust="untrusted" name="report.pdf">')
     assert "[page 1]\nRevenue grew" in part and "[page 2]\nNet" in part
@@ -71,7 +71,7 @@ def test_a_text_pdf_reaches_the_model_as_untrusted_text(tmp_path):
 def test_pages_past_the_cap_are_left_out_with_a_note(tmp_path):
     store = _store(tmp_path, max_pdf_pages=2)
     att = store.add(OWNER, None, "long.pdf", "", text_pdf("one", "two", "three"))
-    (part,) = store.for_model([att.id], vision=True)[0]
+    (part,) = store.for_model(OWNER, [att.id], vision=True)[0]
     assert "three" not in part and "pages 3 to 3, past the page cap" in part
 
 
@@ -80,7 +80,7 @@ def test_a_scan_goes_through_ocr_when_an_engine_is_installed(tmp_path):
     store = _store(tmp_path, ocr=ocr)
     att = store.add(OWNER, None, "scan.pdf", "application/pdf", scan_pdf(2))
     assert ocr.calls == 2 and att.meta["ocrPages"] == [1, 2]
-    (part,) = store.for_model([att.id], vision=False)[0]
+    (part,) = store.for_model(OWNER, [att.id], vision=False)[0]
     assert "[page 1 (OCR)]\nDividend 0.42" in part
 
 
