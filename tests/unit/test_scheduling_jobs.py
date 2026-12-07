@@ -75,6 +75,8 @@ def test_default_jobs_build():
         "account_cleanup",
         "lab_stalls",
         "strategy_reviews",
+        "offsite_backup",
+        "restore_drill",
     }
     tick = by_name["tick"]
     # 21.2.5: the engine runs from before the open to after the close

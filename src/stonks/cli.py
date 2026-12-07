@@ -1191,7 +1191,9 @@ def health(
     try:
         with _open_lake(settings.lake.path) as lake:
             universe = _production_universe(lake, settings, None, tickers, required=False)
-            report = run_health(state, lake, universe, settings.production.health)
+            report = run_health(
+                state, lake, universe, settings.production.health, settings=settings
+            )
     finally:
         state.close()
 
