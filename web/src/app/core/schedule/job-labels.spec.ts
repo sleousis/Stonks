@@ -30,6 +30,8 @@ describe('job labels', () => {
     expect(jobLabel(job('ingest_borrow', null))).toBe('Borrow rates update');
     expect(jobLabel(job('algo_slices', null))).toBe('Order slicing');
     expect(jobLabel(job('lab_verify', null))).toBe('Recheck lab results');
+    expect(jobLabel(job('offsite_backup', null))).toBe('Backup off the machine');
+    expect(jobLabel(job('restore_drill', null))).toBe('Restore drill');
     expect(jobLabel(job('briefings', null, 'briefing_pre_open'))).toBe('Morning briefing');
     expect(jobLabel(job('briefings', null, 'briefing_post_close'))).toBe('Evening briefing');
     expect(jobLabel(job('screen_alerts', null))).toBe('Screen alerts');
