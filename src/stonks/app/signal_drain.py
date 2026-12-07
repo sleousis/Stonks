@@ -7,7 +7,7 @@ registered, the first SIGTERM instead asks the app's drain (the same one as
 Prepare for restart, ``docs/design/auto-deploy.md`` section 12) to bring
 every block to a safe point, and the app leaves when it is drained.
 
-Rules (REQ-OPS-DEP-27, ``docs/operations.md`` "Stopping the app"):
+Rules (REQ-OPS-DEP-32, ``docs/operations.md`` "Stopping the app"):
 
 - The deadline is ``[api].signal_drain_seconds`` (env
   ``STONKS_SIGNAL_DRAIN_SECONDS``, default 9 minutes, inside Compose's
