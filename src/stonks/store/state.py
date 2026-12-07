@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.logging import get_logger
+from stonks.store.migration_files import migration_files
 
 _log = get_logger(__name__)
 
@@ -114,9 +115,10 @@ class SqliteState:
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
             " version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
         )
+        files = migration_files(MIGRATIONS_DIR)
+        self._reconcile_renumbered_072()
         applied = {row[0] for row in self.con.execute("SELECT version FROM schema_migrations")}
-        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-            version = int(path.stem.split("_", 1)[0])
+        for version, path in files:
             if version in applied:
                 continue
             # executescript() COMMITs any pending transaction before running,
@@ -139,6 +141,56 @@ class SqliteState:
                 if self.con.in_transaction:
                     self.con.execute("ROLLBACK")
                 raise
+
+    def _reconcile_renumbered_072(self) -> None:
+        """Fix the version rows of DBs migrated while two files shared 072.
+
+        PR #121 shipped ``072_gateway_readonly_stage`` and PR #116 shipped
+        ``072_assistant_chat`` plus ``073_assistant_queue_edit_hold``. They
+        are now 072 gateway, 073 chat and 074 edit hold (renamed in #144).
+        Older code recorded 72 (and maybe 73) for whichever of them ran: the
+        gateway stage (#121), the chat and the hold (#116), or the chat alone
+        (main between #116 and #144, where the gateway file failed on the
+        duplicate row and rolled back). After the bare rename such a DB would
+        rerun the chat as 073 or the hold as 074 and fail at startup on a
+        duplicate column, or never get the gateway stage. The chat migration
+        rebuilds tables and adds columns, so it cannot run twice. Instead
+        each of the three rows is set from the schema the migration leaves
+        behind, and the loop then applies whatever is really missing.
+
+        Only a DB whose newest row is 72 to 74 is touched: once a later
+        migration is recorded, the rows are right and later schema changes
+        must not be read as these fingerprints."""
+        applied = {row[0] for row in self.con.execute("SELECT version FROM schema_migrations")}
+        if not applied or max(applied) not in (72, 73, 74):
+            return
+        live_stage_sql = self.con.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='live_stage_changes'"
+        ).fetchone()
+        done = {
+            72: bool(live_stage_sql and "gateway_readonly" in live_stage_sql[0]),
+            73: "active_leaf_id" in self._columns("assistant_conversations"),
+            74: "editing_until" in self._columns("assistant_queue"),
+        }
+        if all((v in applied) == ok for v, ok in done.items()):
+            return
+        applied_at = datetime.now(UTC).isoformat(timespec="seconds")
+        with self.transaction():
+            for version, ok in done.items():
+                if ok and version not in applied:
+                    self.con.execute(
+                        "INSERT INTO schema_migrations VALUES (?, ?)", [version, applied_at]
+                    )
+                elif not ok and version in applied:
+                    self.con.execute("DELETE FROM schema_migrations WHERE version = ?", [version])
+        _log.warning(
+            "state_migrations_renumbered",
+            was=sorted(v for v in done if v in applied),
+            now=sorted(v for v, ok in done.items() if ok),
+        )
+
+    def _columns(self, table: str) -> set[str]:
+        return {row[1] for row in self.con.execute(f"PRAGMA table_info({table})")}
 
     def applied_migrations(self) -> list[int]:
         if not self._has_table("schema_migrations"):

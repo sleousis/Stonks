@@ -66,7 +66,7 @@ The tree is wrapped in a `JobProgress` document:
 | `alive_at` | Last heartbeat of the process running the job (2.4), whether or not anything moved. |
 | `version` | Schema version, `1`. |
 
-`jobs.progress_message` becomes the active path joined into one sentence ("Tuning: trial 7 of 20, fold 3 of 5"), so the old message field stays useful.
+`jobs.progress_message` becomes the active path joined into one sentence ("Tuning: 6 of 20 trials, 2 of 5 folds"), so the old message field stays useful. It counts units done, the same words as the console lines, so the sentence and the bar never disagree.
 
 ### 2.2 Roll-up
 
@@ -297,6 +297,7 @@ The live channel stays SSE with the existing 1 s poll fallback in `JobsService`.
 | Process gone | Any running job | Warning note: "No word from this job for {n} min. The server may have restarted." Bar frozen. | Reload the page, open Jobs | Shown when `alive_at` is older than 60 s. Cleared when a beat arrives. After a restart `recover_interrupted` fails the job and the failed state takes over. | Critical |
 | Stream lost | Any followed job | Nothing changes for the person; the client polls every 1 s. "Updated" keeps counting from `updated_at`. | Nothing needed | Existing SSE to poll fallback. After 3 failed polls: "Lost contact with the server. Retrying." with Try again. | Critical |
 | Stalled but alive | Any running job | Warning note: "Nothing has moved for {n} min. {Unit label} {i} is still running." | Wait, open all steps, cancel when allowed | Shown when `now - updated_at` exceeds the larger of 2 min and 3 times the active leaf's average seconds per unit, while `alive_at` is fresh. Cleared on the next change. | Major |
+| Stalled (server mark) | A running cancellable job (lab runs) | Tag "Stalled" next to the percent and the note "Stalled for {n} min in {step}. Cancel it, or run it again." The ETA is hidden. The Jobs page row says the same. | Cancel, or "Cancel and run again" on the Lab page | The server sets `stalled_since` and `stalled_step` on the job and on every event (beats too) once nothing moved for `[production.health] stalled_lab_job_minutes` (30). It outlives a reload. A cancel also interrupts the lake query the job is in (P49). | Major |
 | Cancel requested | Cancellable running job | "Stopping after the current step." Cancel disabled. | Wait | Clears when the job ends `cancelled`. | Major |
 | Not cancellable | Ticks, ingests, backups | No Cancel button. Under all steps: "This job cannot be stopped part way." | Wait | none | Minor |
 | Queued | Any job | Pill "queued", line "Waiting for a worker" plus the lane when it has one ("Waiting for the lake writer"). No bar. | Cancel (queued jobs can always be cancelled) | First running event replaces it. | Minor |
@@ -338,6 +339,7 @@ Sentence case, no em dashes, figures in mono. Composition is done in one helper 
 | Updated | "Updated {n} s ago", "Updated {n} min ago" |
 | Queued | "Waiting for a worker", "Waiting for the lake writer", "Waiting for the tick lane" |
 | Stalled | "Nothing has moved for {n} min. {Unit} {i} is still running." |
+| Stalled (server mark) | "Stalled for {n} min in {step}. Cancel it, or run it again." |
 | Process gone | "No word from this job for {n} min. The server may have restarted." |
 | Stream lost | "Lost contact with the server. Retrying." |
 | Cancel button | "Stop this run" (lab), "Cancel job" (others) |

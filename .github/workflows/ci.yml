@@ -19,14 +19,19 @@ concurrency:
 # test modules by file, balanced by the measured seconds in
 # tools/test_durations.json, deterministically, and every module lands in
 # exactly one shard. Keep the shard lists below and CI_SHARDS in step.
+#
+# Four shards: the suite is about 36 min of 4-core runner time, so each
+# shard runs about 9 min (3 shards would be about 12). Fewer, bigger shards
+# take fewer runner slots from other pull requests.
 env:
-  CI_SHARDS: 6
+  CI_SHARDS: 4
 
 jobs:
   # Docs-only pull requests skip lint and the test shards; the required
   # "test" check still reports success. Generated docs (docs/api, docs/site)
   # and Markdown under src/ or tests/ count as code, since tests read them.
-  # A push to main never skips.
+  # "image" and "deploy" say whether a pull request touches what the image
+  # build or the deploy lint check. A push to main never skips.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -35,6 +40,8 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      image: ${{ steps.diff.outputs.image }}
+      deploy: ${{ steps.diff.outputs.deploy }}
     steps:
       - name: Does the change touch more than docs?
         id: diff
@@ -44,13 +51,16 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
+          everything() {
+            { echo "code=true"; echo "image=true"; echo "deploy=true"; } >> "$GITHUB_OUTPUT"
+          }
           if [ "$EVENT" != pull_request ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            everything
             exit 0
           fi
           if ! files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')" || [ -z "$files" ]; then
             echo "could not list the changed files, running everything"
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            everything
             exit 0
           fi
           docs_only() {
@@ -60,15 +70,39 @@ jobs:
               *) return 1 ;;
             esac
           }
+          # The image's own recipe and dependency locks. Other changes
+          # (src/, web/src) rarely break the build, and main builds the
+          # image on every push, so a break there still shows within the hour.
+          image_input() {
+            case "$1" in
+              Dockerfile | .dockerignore | deploy/* | pyproject.toml | uv.lock | web/package-lock.json | .github/workflows/ci.yml) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          deploy_input() {
+            case "$1" in
+              deploy/* | infra/* | .github/workflows/ci.yml) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
           code=false
+          image=false
+          deploy=false
           while IFS= read -r file; do
-            if ! docs_only "$file"; then
+            if [ "$code" = false ] && ! docs_only "$file"; then
               echo "code change: $file"
               code=true
-              break
+            fi
+            if [ "$image" = false ] && image_input "$file"; then
+              echo "image input: $file"
+              image=true
+            fi
+            if [ "$deploy" = false ] && deploy_input "$file"; then
+              echo "deploy file: $file"
+              deploy=true
             fi
           done <<< "$files"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "image=$image"; echo "deploy=$deploy"; } >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -100,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -194,60 +228,8 @@ jobs:
           path: coverage.json
           if-no-files-found: ignore
 
-  # TT-12 (BE-48): pyproject says Python 3.12+, so the oldest supported
-  # version runs the whole suite too (no coverage, "test" has it), in the
-  # same shards. The full run is on push to main only; a pull request gets
-  # an import and collection smoke check under the same job name. A
-  # docs-only pull request skips both (not a required check).
-  test-python-3-12-shard:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          python-version: "3.12"
-      - name: Install dependencies
-        run: uv sync --locked --python 3.12
-      - name: Test shard ${{ matrix.shard }}
-        run: |
-          mapfile -t files < <(uv run --python 3.12 python -m tools.ci_shards "${{ matrix.shard }}" "$CI_SHARDS")
-          [ "${#files[@]}" -gt 0 ]
-          uv run --python 3.12 pytest -q -n auto "${files[@]}"
-
-  test-python-3-12:
-    if: always() && needs.changes.outputs.code == 'true'
-    needs: [changes, test-python-3-12-shard]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Every shard passed
-        if: github.event_name == 'push'
-        env:
-          SHARDS: ${{ needs.test-python-3-12-shard.result }}
-        run: |
-          echo "shards: $SHARDS"
-          [ "$SHARDS" = success ]
-      - if: github.event_name != 'push'
-        uses: actions/checkout@v7
-      - if: github.event_name != 'push'
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          python-version: "3.12"
-      - name: Imports and test collection on Python 3.12
-        if: github.event_name != 'push'
-        shell: bash
-        run: |
-          uv sync --locked --python 3.12
-          uv run --python 3.12 python -c "import stonks, stonks.app.services"
-          uv run --python 3.12 pytest -q --co tests/unit -x | tail -1
+  # TT-12 (BE-48): the Python 3.12 run lives in python-3-12.yml. It runs on
+  # push to main, nightly and by hand, not on pull requests.
 
   # Required check: on a docs-only pull request the job still runs and
   # reports success, but every step is skipped.
@@ -336,9 +318,10 @@ jobs:
         run: node ../.github/audit/npm-audit.mjs --level=moderate
 
   # ---- Packaging and deploy files (Phases 12.7, 14) ---------------------------
+  # On main always; on a pull request only when an image input changed.
   image:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -369,9 +352,10 @@ jobs:
       - name: No secret in docker inspect or logs (secret files, REQ-OPS-DEP-27)
         run: python3 tools/secret_leak_check.py run --image stonks:ci
 
+  # On main always; on a pull request only when deploy/ or infra/ changed.
   deploy-lint:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
