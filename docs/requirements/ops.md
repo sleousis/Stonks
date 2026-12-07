@@ -162,7 +162,7 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 | REQ-OPS-CI-1 | CI runs lint, format, a pyright gate, the Python tests in 4 shards with coverage floors, a Python 3.12 run, console lint, tests and build, and a check that the generated API client is current. | must | existing | `.github/workflows/ci.yml:16-190`; CONTRIBUTING.md |
 | REQ-OPS-CI-2 | CI fails when combined coverage drops below 90 or a package below its floor. | must | existing | `.github/workflows/ci.yml:176-188`; `tools/coverage_gate.py` |
 | REQ-OPS-CI-3 | CI runs `pip-audit` and `npm audit` with an allowlist that carries a reason and a review date, and CodeQL. | must | existing | `.github/workflows/ci.yml:303-336`; `.github/workflows/codeql.yml` (push to main and nightly); CONTRIBUTING.md |
-| REQ-OPS-CI-4 | CI builds the image and smoke-tests it, validates every Compose profile, runs shellcheck and Terraform validate. | must | existing | `.github/workflows/ci.yml:225-281` |
+| REQ-OPS-CI-4 | CI builds the image and smoke-tests it, validates every Compose profile, runs shellcheck and Terraform validate. | must | existing | `.github/workflows/ci.yml` jobs `image`, `deploy-lint`; `deploy/scripts/image-smoke.sh` |
 | REQ-OPS-CI-5 | Console journeys run headless in sharded e2e on each push to main and on pull requests that touch code. | must | existing | `.github/workflows/e2e.yml:5-6,112` |
 | REQ-OPS-CI-6 | Every console page passes axe on desktop and phone widths with no sideways scroll. | must | existing | `tests/e2e/test_accessibility.py:1-2,130` |
 | REQ-OPS-CI-7 | A weekly soak runs a simulated quarter and a DST switch, and weekly mutation testing runs on the core money code. | should | existing | `.github/workflows/soak.yml:10`; `tests/soak/test_soak.py:20,67`; `.github/workflows/mutation.yml:150` |
@@ -175,6 +175,10 @@ Note on DEP-15: the owner runs this path every day, but only the Docker path has
 | REQ-OPS-CI-14 | A release whose migrations cannot be undone, or that writes DuckDB 2.0-only files, is marked as such in its CHANGELOG section and release notes. | must | partial: SemVer rule (CONTRIBUTING.md); no marker for one-way migrations | CLAUDE.md (DuckDB 2.0 files unreadable by 1.5); the backup-before-upgrade part lives in DEP-16 |
 | REQ-OPS-CI-15 | Default test runs make no network call outside loopback. | must | existing | CLAUDE.md "Hermetic default runs"; P48 |
 | REQ-OPS-CI-16 | CI runs every migration from an empty DB and from a copy of the previous release's schema, and fails when either path errors. | should | new (not verified) | DEP-4, DEP-16 (upgrade safety) |
+| REQ-OPS-CI-17 | After CI passes on a push to main, an amd64 image tagged `sha-<full sha>` is pushed to GHCR with a provenance attestation, and the pushed bytes are the image the smoke test ran (no rebuild). A pull request never publishes. | must | existing | `.github/workflows/images.yml`; `tests/unit/test_image_workflow.py`; `docs/images.md`; containers plan lane F (2026-12-07) |
+| REQ-OPS-CI-18 | Old `sha-` images are pruned after each publish, keeping the 30 newest, every image younger than 30 days, every release-tagged version and every untagged version. | should | existing | `tools/ghcr_retention.py`; `tests/unit/test_ghcr_retention.py`; containers plan lane F (2026-12-07) |
+| REQ-OPS-CI-19 | CI fails a pull request whose image is larger than 1.5 GB. | should | existing | `deploy/scripts/image-smoke.sh` (`IMAGE_MAX_MB`); containers plan section 8 risk 14 |
+| REQ-OPS-CI-20 | CI runs the image under an init and fails when `docker stop` has to kill it (exit 137 or the full grace period), when it is OOM killed, or when it exits with a code other than 0 or 143. | must | existing | `deploy/scripts/image-smoke.sh`; containers plan fix 6 and CD-55 (SIGTERM must drain) |
 
 ## 7. Performance and capacity (PERF)
 
