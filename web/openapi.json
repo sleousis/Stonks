@@ -14942,9 +14942,49 @@
             ],
             "title": "Best Index"
           },
+          "fixed": {
+            "additionalProperties": true,
+            "default": {},
+            "description": "Settings every trial that ran shared and the search did not tune.",
+            "title": "Fixed",
+            "type": "object"
+          },
           "job_id": {
             "title": "Job Id",
             "type": "string"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The objective the scores are in.",
+            "title": "Objective"
+          },
+          "objective_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The objective in words (\"Sharpe\"); null when unknown.",
+            "title": "Objective Label"
+          },
+          "parameters": {
+            "default": [],
+            "description": "The strategy's parameter spec; empty when its class cannot be loaded.",
+            "items": {
+              "$ref": "#/components/schemas/ParameterInfo"
+            },
+            "title": "Parameters",
+            "type": "array"
           },
           "run_id": {
             "anyOf": [
@@ -14956,6 +14996,24 @@
               }
             ],
             "title": "Run Id"
+          },
+          "score_note": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_trades",
+                  "some_no_trades",
+                  "all_zero",
+                  "all_equal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).",
+            "title": "Score Note"
           },
           "status": {
             "enum": [
@@ -14980,11 +15038,19 @@
             "title": "Total Planned"
           },
           "trials": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/LabTrialView"
             },
             "title": "Trials",
+            "type": "array"
+          },
+          "tuned": {
+            "default": [],
+            "description": "Settings the search varied: tunable in the spec or different between trials, in spec order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tuned",
             "type": "array"
           }
         },
@@ -15148,6 +15214,18 @@
               }
             ],
             "title": "N Bars"
+          },
+          "n_trades": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Round trips the trial made in the train window; null when not counted.",
+            "title": "N Trades"
           },
           "params": {
             "additionalProperties": true,
@@ -15559,6 +15637,13 @@
             ],
             "title": "Finished At"
           },
+          "fixed": {
+            "additionalProperties": true,
+            "default": {},
+            "description": "Settings every trial that ran shared and the search did not tune.",
+            "title": "Fixed",
+            "type": "object"
+          },
           "hypothesis": {
             "anyOf": [
               {
@@ -15611,6 +15696,27 @@
             ],
             "title": "Objective"
           },
+          "objective_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The objective in words (\"Sharpe\"); null when unknown.",
+            "title": "Objective Label"
+          },
+          "parameters": {
+            "default": [],
+            "description": "The strategy's parameter spec; empty when its class cannot be loaded.",
+            "items": {
+              "$ref": "#/components/schemas/ParameterInfo"
+            },
+            "title": "Parameters",
+            "type": "array"
+          },
           "premortem": {
             "anyOf": [
               {
@@ -15633,6 +15739,24 @@
             ],
             "title": "Robustness",
             "type": "string"
+          },
+          "score_note": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_trades",
+                  "some_no_trades",
+                  "all_zero",
+                  "all_equal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).",
+            "title": "Score Note"
           },
           "seed": {
             "anyOf": [
@@ -15688,6 +15812,15 @@
             "title": "Trials Ran",
             "type": "integer"
           },
+          "tuned": {
+            "default": [],
+            "description": "Settings the search varied: tunable in the spec or different between trials, in spec order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Tuned",
+            "type": "array"
+          },
           "tuner": {
             "anyOf": [
               {
@@ -15728,12 +15861,12 @@
           }
         },
         "required": [
+          "objective",
           "id",
           "strategy_class",
           "hypothesis",
           "premortem",
           "tuner",
-          "objective",
           "budget",
           "seed",
           "started_at",
@@ -16014,6 +16147,18 @@
               }
             ],
             "title": "N Bars"
+          },
+          "n_trades": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Round trips the trial made in the train window; null when not counted.",
+            "title": "N Trades"
           },
           "outcome": {
             "description": "How the trial ran (ran or error); not a robustness verdict.",
@@ -23501,6 +23646,17 @@
             "title": "Description",
             "type": "string"
           },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -23512,6 +23668,23 @@
           "tunable": {
             "title": "Tunable",
             "type": "boolean"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fraction",
+                  "times",
+                  "sessions",
+                  "days"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
           }
         },
         "required": [
