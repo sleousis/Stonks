@@ -802,11 +802,14 @@ refresh_token_ttl_seconds = 2592000
 # docs/assistant.md). Off until base_url names the model server: Ollama
 # "http://127.0.0.1:11434/v1", vLLM "http://127.0.0.1:8001/v1" or a llama.cpp
 # server "http://127.0.0.1:8080/v1". An optional key comes from
-# STONKS_ASSISTANT_API_KEY (env only). base_url, model and provider are not
-# settable from the console.
+# STONKS_ASSISTANT_API_KEY (env only). The env vars STONKS_ASSISTANT_BASE_URL,
+# _MODEL, _MAX_TOKENS, _THINKING and _MODEL_CUTOFF override these. An admin
+# can also set base_url and model in the console (a remote host still needs
+# an admin's acceptance before any chat runs).
 # base_url = "http://127.0.0.1:11434/v1"
 provider = "auto"                 # auto | ollama | openai
-model = "qwen3.5:9b-q4_K_M"       # picked by the eval baseline
+model = "gemma"                   # owner decision 2026-12-06; an id or a name from [[assistant.models]]
+thinking_default = "off"          # "on": chats on a model that can think reason first
 num_ctx = 32768                   # sent on every native call; 32k floor
 keep_alive = "30m"
 max_steps = 8                     # model calls per turn
@@ -851,6 +854,26 @@ ocr_timeout_seconds = 30.0
 thinking = { temperature = 0.6, top_p = 0.95, top_k = 20 }
 plain = { temperature = 0.7, top_p = 0.8, top_k = 20 }
 
+# The models a person can pick in the chat, per message. Only one fits a
+# 10 GB GPU at a time: Ollama unloads the other (OLLAMA_MAX_LOADED_MODELS=1).
+# cutoff is the maker's official training cutoff; without one the research
+# loop does not run for that model.
+[[assistant.models]]
+id = "gemma"
+label = "Gemma 4 12B"
+model = "gemma4:12b-it-q4_K_M"
+supports_thinking = true
+supports_vision = true
+cutoff = 2025-01-31               # Gemma 4 model card: pre-training data to January 2025
+
+[[assistant.models]]
+id = "qwen"
+label = "Qwen3.5 9B"
+model = "qwen3.5:9b-q4_K_M"
+supports_thinking = true
+supports_vision = true
+# cutoff: Qwen states no official training cutoff, so no research with Qwen
+
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the
 # assistant may only draft orders, which you approve in the web app with a
@@ -874,8 +897,9 @@ live_suggestions = false
 # runs lab trials under these budgets, each counted in the trial ledger. It
 # never registers or promotes a strategy. Models remember prices from before
 # their training cutoff, so a proposal's validation window must start after
-# model_cutoff. Off until you set it for your model.
-# model_cutoff = "2023-12-31"
+# the model's cutoff: model_cutoff when set (the default model only), else the
+# cutoff of the chosen [[assistant.models]] entry. Off for a model with none.
+# model_cutoff = "2025-01-31"
 max_trials = 200                  # tuning trials per session
 max_proposals = 10                # proposals per session, rejected ones too
 max_cpu_seconds = 3600.0          # lab wall time x lab workers per session

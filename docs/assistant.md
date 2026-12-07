@@ -54,6 +54,12 @@ between tokens. A turn also has a deadline. When one is hit the chat says
 what happened and offers Retry. A tool that hangs is cut off after
 `tool_timeout_seconds` and the model is told it timed out.
 
+Only one model fits the GPU. While the server switches models, a turn waits
+and the chat shows each step: waiting, unloading, loading, warming up. Each
+step has its own time limit, a server that does not answer is retried, and a
+failed switch says why in plain words. See
+[operations.md](operations.md#model-switching) for every failure case.
+
 ## Your data
 
 - Chats, skills, attachments and your instructions are yours. Other people,

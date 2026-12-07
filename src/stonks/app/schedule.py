@@ -88,8 +88,8 @@ class RunNowView(BaseModel):
 
 #: Why a job has nothing to do on this install: the intraday engine is off,
 #: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, or no strategy learns from data.
-#: The job still fires and skips. The console groups it apart and offers no
+#: broker, no broker connection exists, no strategy learns from data, or
+#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
 #: Run now.
 JobOffReason = Literal[
     "engine_off",
@@ -98,7 +98,11 @@ JobOffReason = Literal[
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "offsite_off",
 ]
+
+#: Jobs that need ``[backup.offsite]`` on.
+_OFFSITE_ACTIONS = frozenset({"offsite_backup", "restore_drill"})
 
 #: Jobs that act only on portfolios at a broker or past the simulated stage.
 _LIVE_ACTIONS = frozenset(
@@ -484,6 +488,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
+            return "offsite_off"
         return None
 
     def _outside_runs(self, jobs: list[ScheduledJobView], limit: int) -> list[ScheduledRunView]:
@@ -652,7 +658,19 @@ class ScheduleService:
             except Exception as exc:  # data age is optional; the rest still renders
                 _log.warning("metrics.data_age_failed", error_type=type(exc).__name__)
         text = metrics_text(settings.state.path, now=self._clock(), specs=specs, latest_bars=bars)
-        return text + self._lab_queue_metrics() + self._engine_metrics()
+        return text + self._lab_queue_metrics() + self._engine_metrics() + self._assistant_metrics()
+
+    def _assistant_metrics(self) -> str:
+        """The assistant's model switches (CHAT-MODEL-36), when the slot runs."""
+        services = getattr(self, "_services", None)
+        slot = getattr(getattr(services, "assistant", None), "slot", None)
+        if slot is None:
+            return ""
+        try:
+            return slot.metrics_text()
+        except Exception as exc:
+            _log.warning("metrics.assistant_failed", error_type=type(exc).__name__)
+            return ""
 
     def _engine_metrics(self) -> str:
         """Roadmap 21.3.4: stream and engine families from the engine's

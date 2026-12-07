@@ -4,7 +4,7 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 
 ## Owner context
 
-- **Family install.** Stonks runs on the owner's home PC and the family reaches it over Tailscale. Nothing is public (S8).
+- **Family install.** Stonks runs on the owner's home PC and the family reaches it over Tailscale. Nothing is public (S8). Since 2026-12-07 the PC runs it in Docker Compose in a WSL distro (CTR1).
 - **One data key.** The owner's own EODHD key serves every account. Stonks is an internal project for personal use within the owner's family (S4).
 - **No per-person limits.** There are no per-person quotas and no sign-up rate limits or disposable-email block (S6, S7). Only the global vendor budget and an API safety ceiling of 600 requests a minute against runaway scripts apply (API3).
 - **Sign-up stays.** People can still register: Open, Approval or Closed (S5). A new account is a trader at once, and real money needs a verified email, an authenticator, the terms and an admin grant (S1, S2).
@@ -186,3 +186,4 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 | CHAT3 | Deleted chats stay 7 days in Recently deleted, with a Delete forever now button. | 2026-12-06 | CHAT-LIST-3, new CHAT-LIST-14 |
 | CHAT4 | PDF attachments are extracted as text, with OCR for scans when available. | 2026-12-06 | CHAT-ATT-18 |
 | CHAT5 | No chat caps (the model is local); only a 50 MB cap per file. | 2026-12-06 | CHAT-SAFE-20 |
+| CTR1 | Reverse S8 and OPS7 for the PC itself and REQ-OPS-DEP-26: the home PC runs Stonks in Docker Compose in a WSL distro `stonks`, with `.wslconfig` memory 18 GB, swap 8 GB, no idle stop, gradual memory reclaim and sparse disk; one owner-approved read of the data folder for the rehearsal and one for the cutover; the PC never sleeps and Windows Update keeps active hours; the GHCR image is public; the native folder stays frozen 14 days; cutover not before Saturday 2026-12-19; no pre-logon start, no admin shutdown script, and an off-site restic repository later. | 2026-12-07 | REQ-OPS-DEP-1, -2, -3, -12, retired REQ-OPS-DEP-26, new REQ-OPS-DEP-27 to -31 |
