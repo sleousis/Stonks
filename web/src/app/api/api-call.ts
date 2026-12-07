@@ -21,6 +21,19 @@ export async function unwrap<R extends SdkResult>(
   return result.data as Exclude<R['data'], undefined>;
 }
 
+/**
+ * `request`, or an `Error` with `message` once `ms` pass without an answer,
+ * so a read that never answers shows an error with a retry instead of an
+ * endless skeleton. The request itself is left to finish in the background.
+ */
+export function withTimeout<T>(request: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([request, expired]).finally(() => clearTimeout(timer));
+}
+
 /** The largest page the API serves (`[api].max_page_size`). */
 export const MAX_PAGE_SIZE = 500;
 

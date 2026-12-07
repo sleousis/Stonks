@@ -909,14 +909,21 @@ min_premortem_chars = 20
 
 [breadth]
 # The market breadth card on Today (roadmap 23.14). Display only. Without a
-# universe_id it measures every equity with daily bars in the lake.
-# universe_id = "sp500"
+# universe_id it measures the stored members_index on the day, else the
+# common stocks on stock_exchanges with a bar in the last recent_days.
+# universe_id = "my_universe"
+members_index = "sp500"
+# stock_exchanges = ["US", "NYSE", "NASDAQ", "NYSE ARCA", "NYSE MKT", "NYSE AMERICAN", "AMEX", "BATS"]
+recent_days = 10
 index = "SPY.US"                  # distribution days are counted on it
 min_history = 60                  # sessions before a stock counts for highs and lows
 high_low_window = 252             # about one year
 distribution_window = 25          # sessions
 distribution_drop = 0.002         # an index fall of 0.2 % or more on higher volume
 lookback_days = 400
+wait_seconds = 1.0                # the route answers within this, with the last value (P49)
+fresh_seconds = 900               # served without a new measurement; an ingest makes it stale
+first_run_seconds = 20            # what the card says a first run takes before one is timed
 
 # Estimated tax rates for the pre-trade tax preview and the tax owed this
 # year (roadmap 23.5). A guide, not tax advice: set the rates that apply to
