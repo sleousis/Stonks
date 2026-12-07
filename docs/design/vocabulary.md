@@ -268,3 +268,16 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Sign in with a personal API token | How a person connects a remote MCP client: they paste one of their own `stk_` tokens, so the tools act as them. |
 | Prompt (MCP) | A ready-made request for a common flow (Morning check, Why did it trade?, Compare strategies) that uses only read tools. |
 | Showing N of M rows | The note on a tool result cut at 50 rows or 64 KB, with the offset that fetches the rest. |
+
+## Calendar, universe and ticker page words
+
+| Thing | Words people see |
+|---|---|
+| The iCalendar feed URL behind a token | Feed URL. Buttons: Make a feed URL, Make a new URL, Stop the URL |
+| Subscribing to it in Google | Add to Google Calendar |
+| The Google Calendar API push | Push to Google Calendar. Buttons: Connect Google Calendar, Push now, Disconnect |
+| A universe's visibility switch | Shared with everyone (on), private (off). Others see "Shared with you, read only" |
+| The universe `[production].universe` names | The universe the daily trading run trades (never "production universe" or "tick") |
+| The facts next to a chart | About TICKER (the instrument page) |
+| A forecaster's quantile bands | Forecast fan, always stamped Research only |
+| The currency a screen compares money in | "Prices, dollar volume and market cap in EUR" |

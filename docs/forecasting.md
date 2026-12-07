@@ -91,6 +91,10 @@ uv run stonks lab run forecast_signal --start 2024-01-01 --end 2026-09-01 \
 
 Pass `"model": "chronos_bolt"` in the fixed params to use a pretrained model.
 
+## The forecast fan on a ticker page
+
+A ticker's chart page shows a forecast fan to traders and admins: the 10 to 90 and 30 to 70 percent bands and the median of the next 5 to 60 daily closes, from a statistical baseline (`ets` by default). Viewers do not see it (`GET /api/charts/{ticker}/forecast` needs `lab.run`). It is stamped Research only and names the model and its cutoff. Pretrained models run only in the lab, because they load weights and want the GPU.
+
 ## The cutoff rule
 
 A strategy names the models it runs with `forecast_models(params)`. Before

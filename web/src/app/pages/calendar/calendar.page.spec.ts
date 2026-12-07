@@ -108,7 +108,11 @@ describe('CalendarPage', () => {
     await loading;
   });
 
-  afterEach(() => http.verify());
+  // The subscribe panel loads on its own (calendar-subscribe.spec.ts).
+  afterEach(() => {
+    http.match((r) => r.url === '/api/calendars/feed' || r.url === '/api/calendars/push');
+    http.verify();
+  });
 
   async function render(inputs: Record<string, string> = {}) {
     const fixture = TestBed.createComponent(CalendarPage);
