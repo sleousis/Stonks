@@ -31,6 +31,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError
 from stonks.app.jobs import JobContext, JobRunner
 from stonks.config import Settings
+from stonks.lab.offload.alive import AliveFile
 from stonks.lab.offload.queue import LabQueue
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.offload.snapshot import LakeSnapshots, SnapshotInfo
@@ -116,6 +117,7 @@ class _Heartbeat:
             worker.queue.heartbeat(self._job_id, worker.worker_id)
             worker.queue.beat_worker(worker.worker_id, self._job_id)
             self._touch()
+            worker.touch_alive()
             if worker.queue.cancel_requested(self._job_id):
                 self._ctx.request_cancel()
         except Exception as exc:  # a missed beat is retried on the next one
@@ -133,10 +135,12 @@ class LabWorker:
         worker_id: str | None = None,
         cpus: int | None = None,
         max_running_per_owner: int | None = None,
+        alive: AliveFile | None = None,
     ) -> None:
         self.settings = settings
         #: The fairness cap (REQ-LAB-PAR-5): a person's lab jobs running at once.
         self.max_running_per_owner = max_running_per_owner
+        self.alive = alive
         self.runner = runner
         self.context = context
         self.queue = queue
@@ -150,6 +154,11 @@ class LabWorker:
     def snapshots(self) -> LakeSnapshots:
         return self.context.snapshots
 
+    def touch_alive(self) -> None:
+        """Refresh the alive file the container healthcheck reads."""
+        if self.alive is not None:
+            self.alive.touch()
+
     def register(self) -> None:
         if not self._registered:
             self.queue.register_worker(
@@ -161,6 +170,7 @@ class LabWorker:
     def run_once(self) -> str | None:
         """Reap, then claim and run one job; its id, or ``None`` when idle."""
         self.register()
+        self.touch_alive()
         reaped = self.queue.reap_stale(self.settings.lease_seconds)
         if reaped:
             _log.warning("lab_worker.reaped_lost_jobs", jobs=reaped)
@@ -230,7 +240,9 @@ class LabWorker:
             _log.info("lab_worker.stopped", worker_id=self.worker_id)
 
 
-def build_worker(settings: Settings, *, worker_id: str | None = None) -> LabWorker:
+def build_worker(
+    settings: Settings, *, worker_id: str | None = None, alive: AliveFile | None = None
+) -> LabWorker:
     """A worker over ``settings``' state DB and snapshot folder, with every
     job handler the API registers (one source of truth for what a job does)."""
     from stonks.app.services import Services
@@ -263,4 +275,5 @@ def build_worker(settings: Settings, *, worker_id: str | None = None) -> LabWork
         worker_id=worker_id,
         cpus=cpus,
         max_running_per_owner=settings.lab.fairness.max_running,
+        alive=alive,
     )
