@@ -144,11 +144,12 @@ def test_each_buy_converts_from_what_the_ones_before_left():
         orders, eur_inputs(eur_account(eur=1_000.0)), SETTINGS, PRICES, {}
     )
     assert [o.quantity for o in kept[:2]] == [5.0, 5.0]
-    left = (
-        1_000.0 - 2 * plan_conversion(500.0, base="EUR", foreign="USD", rate=0.9, settings=FX).total
-    )
-    # each conversion's 1% buffer (5 USD) stays as dollars for the next buy
-    most = (2 * 5.0 + max_foreign_for(left, rate=0.9, settings=FX)) / 100.0
+    first = plan_conversion(500.0, base="EUR", foreign="USD", rate=0.9, settings=FX)
+    # the first buffer (5 USD) is spent first by the second buy
+    second = plan_conversion(495.0, base="EUR", foreign="USD", rate=0.9, settings=FX)
+    left = 1_000.0 - first.total - second.total
+    usd_left = second.foreign_amount - 495.0
+    most = (usd_left + max_foreign_for(left, rate=0.9, settings=FX)) / 100.0
     assert kept[2].quantity == pytest.approx(most)
     assert fx_verdicts(verdicts)[-1].action == "clip"
 

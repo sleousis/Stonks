@@ -28,6 +28,7 @@ contract at ``IDEALPRO``).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from stonks.core.types import Order
@@ -37,6 +38,7 @@ from stonks.execution.brokers.ibkr.client import (
     IbApiError,
     IbContractQuery,
     IbOrderRequest,
+    IbSnapshot,
 )
 from stonks.execution.fx_conversion import FxFunding, pair_for, plan_conversion
 from stonks.logging import get_logger
@@ -184,11 +186,12 @@ def _pair_price(
 ) -> float | None:
     """Units of ``second`` per ``first``: IBKR's mid (or last), else the
     fallback rate."""
+    snaps: Sequence[IbSnapshot]
     try:
         snaps = broker.guarded("FX quote", lambda: broker.client.snapshots([contract]))
     except Exception as exc:
         _log.warning("ibkr.fx.quote_unavailable", pair=f"{first}.{second}", error=str(exc))
-        snaps = []
+        snaps = ()
     for s in snaps:
         if s.bid and s.ask and 0 < s.bid <= s.ask and s.ask < 1e300:
             return (s.bid + s.ask) / 2.0
