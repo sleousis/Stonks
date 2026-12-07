@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from stonks.api.deps import OptionalPrincipalDep, ServicesDep
+from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.app.charts import (
     DEFAULT_CHART_BARS,
@@ -22,6 +22,14 @@ from stonks.app.charts import (
     CompareView,
 )
 from stonks.app.errors import NotFoundError
+from stonks.app.forecast_fan import (
+    DEFAULT_HORIZON,
+    DEFAULT_MODEL,
+    MAX_HORIZON,
+    ForecastFanService,
+    ForecastFanView,
+    ForecastModelView,
+)
 
 router = APIRouter(prefix="/api/charts", tags=["charts"], responses=PROBLEM_RESPONSES)
 
@@ -57,6 +65,29 @@ def compare_charts(
     return ChartService(services.context).compare(
         tickers.split(","), start=start, end=end, limit=limit, window=window
     )
+
+
+@router.get(
+    "/forecast-models", response_model=list[ForecastModelView], operation_id="listFanModels"
+)
+def list_fan_models(services: ServicesDep, principal: PrincipalDep) -> list[ForecastModelView]:
+    """The models a ticker page can draw a forecast fan with (traders and
+    admins only, REQ-ADV-FCAST-13)."""
+    return ForecastFanService(services.context).models(principal)
+
+
+@router.get("/{ticker}/forecast", response_model=ForecastFanView, operation_id="getForecastFan")
+def get_forecast_fan(
+    ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    model: Annotated[str, Query(max_length=40)] = DEFAULT_MODEL,
+    horizon: Annotated[int, Query(ge=1, le=MAX_HORIZON)] = DEFAULT_HORIZON,
+) -> ForecastFanView:
+    """A model's quantile bands for the next ``horizon`` daily closes,
+    labelled with the model, its cutoff and "research only". Traders and
+    admins only; viewers get a 403 (Owner ADV7)."""
+    return ForecastFanService(services.context).fan(principal, ticker, model=model, horizon=horizon)
 
 
 @router.get("/{ticker}", response_model=ChartView, operation_id="getChart")

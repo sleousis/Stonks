@@ -19,13 +19,29 @@ cd web && npm ci                  # Node 22+
 
 CI runs tests, lint, `pip-audit`, `npm audit`, CodeQL, an image build, and checks of the deploy files. Accepted audit findings go in `.github/audit/` with a reason and a review date.
 
-The Python tests run in six parallel shards. `tools/ci_shards.py` splits the test modules by file, the same way every run, and each module lands in exactly one shard. It balances the shards by the seconds each file took in CI, from `tools/test_durations.json`, slowest file first. A file missing from that list (a new test) is estimated from its size. To run one shard yourself:
+## How to push
+
+GitHub runs about 20 jobs at once for this repo, and every pull request shares them. To keep the queue short:
+
+- **Open the pull request after the local checks pass**, not to find out whether they pass. Run the tests you touched, ruff and the console checks first.
+- **Push a few times, not many.** Each push to a pull request starts CI and E2E again (the older run is cancelled, but its jobs already took runners). Batch fixes into one push.
+- **Merge main into your branch only when GitHub reports a conflict.** Branches do not have to be up to date with main to merge, so a merge just to catch up only restarts CI.
+
+What a pull request runs:
+
+- The required `test`, `ui` and `e2e` checks always report, also on a docs-only change (they pass at once there).
+- The image build runs on a pull request only when `Dockerfile`, `.dockerignore`, `deploy/`, `pyproject.toml`, `uv.lock`, `web/package-lock.json` or `ci.yml` change; the deploy lint only when `deploy/`, `infra/` or `ci.yml` change. Main runs both on every push.
+- Python 3.12 (`.github/workflows/python-3-12.yml`) and CodeQL run on push to main, nightly and by hand, not on pull requests.
+
+## Test shards
+
+The Python tests run in four parallel shards of about 9 minutes each. `tools/ci_shards.py` splits the test modules by file, the same way every run, and each module lands in exactly one shard. It balances the shards by the seconds each file took in CI, from `tools/test_durations.json`, slowest file first. A file missing from that list (a new test) is estimated from its size. To run one shard yourself:
 
 ```bash
-uv run pytest -n 2 $(uv run python -m tools.ci_shards 1 6)
+uv run pytest -n 2 $(uv run python -m tools.ci_shards 1 4)
 ```
 
-Every shard uploads a junit report (`junit-python-N`, and `junit-e2e-N` from the E2E workflow). When the shards drift apart in run time, refresh the durations from the latest green runs on main and commit the result:
+Every shard uploads a junit report (`junit-python-N`, and `junit-e2e-N` from the E2E workflow). The refresh adds a measured cost per Python test (`PER_TEST_SECONDS` in `tools/ci_durations.py`) to each file, since a shard pays for many quick tests more than their summed time. When the shards drift apart in run time, refresh the durations from the latest green runs on main and commit the result:
 
 ```bash
 uv run python -m tools.ci_durations refresh             # needs gh signed in
@@ -34,7 +50,7 @@ uv run python -m tools.ci_durations refresh --run ID    # or name the runs
 
 The required `test` check waits for lint and every shard. It fails if any of them fails, then combines the shards' coverage and runs the coverage gates (overall `fail_under` and `tools/coverage_gate.py`). A pull request that only changes docs (`docs/` or Markdown files, but not the generated `docs/api` and `docs/site`, and not Markdown under `src/` or `tests/`) skips lint and the shards, and `test` passes at once. A push to main always runs everything.
 
-`test-python-3-12` runs the whole suite on Python 3.12 on push to main only. On a pull request it only checks that the package imports and the unit tests collect on 3.12. A new test file needs no CI change. To change the shard count, edit `CI_SHARDS` and the `shard` lists in `.github/workflows/ci.yml` together.
+The Python 3.12 workflow runs the whole suite in the same shards, without coverage. A new test file needs no CI change. To change the shard count, edit `CI_SHARDS` and the `shard` lists in `.github/workflows/ci.yml` and `.github/workflows/python-3-12.yml` together; `tests/unit/test_ci_shards.py` checks they agree and that the shards stay balanced.
 
 ## Commit messages
 
