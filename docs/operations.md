@@ -345,6 +345,10 @@ Execution history is never pruned (REQ-EXEC-ORD-11, owner decision EXEC10: at le
 
 `stonks serve` holds the lake, so a backup from another process cannot copy it. While the server runs, ask it to take the backup: `uv run stonks backup backup --server http://127.0.0.1:8000` (needs an admin `STONKS_API_TOKEN`). The server copies the lake in one DuckDB transaction and the state DB through SQLite's online backup, so nothing stops. The scheduler's `backup` job does the same on the `api` and `in_process` backends. `[backup]` in the config sets the folder and the retention. Off-server encrypted copies (restic) are covered in [deploy.md](deploy.md#6-backups). Full steps: [runbooks/restore.md](runbooks/restore.md).
 
+## Upgrading an older lake
+
+`stonks db init` refuses a migration that would drop stored data. A lake from before migration 005 that still holds the old `tickers` columns needs `STONKS_ALLOW_DESTRUCTIVE_MIGRATIONS=1`. Back up first (`uv run python -m stonks.ops backup`).
+
 ## Full backfill
 
 On an EODHD All-in-one plan, `uv run stonks ingest backfill run` fills the lake with every exchange, every symbol (delisted too), daily history, splits and dividends, fundamentals, index members, exchange hours and holidays, Treasury rates, IPO and split calendars, identifiers, calendars, macro, FX, news and intraday bars. Free sources (SEC EDGAR, IBKR borrow rates, DefiLlama TVL) run outside the EODHD budget. It runs for days inside a daily call budget and resumes where it stopped. `stonks ingest backfill status` shows the progress. Set `STONKS_EODHD_PLAN=all_in_one` first. Run it as its own process only while `stonks serve` is stopped, or let the app run it (`STONKS_BACKFILL_IN_APP=true`, then `stonks ingest backfill start`), as the [local PC](#local-pc) setup does. Details: [backfill.md](backfill.md#running-it-inside-the-app).
