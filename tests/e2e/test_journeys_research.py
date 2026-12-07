@@ -45,8 +45,9 @@ def test_a_trader_reads_a_factor_and_checks_a_formula(browse, stack, viewport):
 
     # One factor: what it measures, then its values on the last market day.
     page.locator("#factor-search").fill("")
-    # F59: the human name leads the row, the id is muted below it.
-    page.get_by_role("row", name=re.compile(r"\bmom_12_1\b")).get_by_role("link").first.click()
+    # The row's link reads the factor's description; the id sits in the detail.
+    mom_link = re.compile(rf"^\s*{re.escape(mom)}\s*$", re.I)
+    table.get_by_role("link", name=mom_link).first.click()
     # R23: the description is the page title (first letter capitalised), the
     # id a small tag under it in the page header.
     about = v.api("GET", "/api/factors/mom_12_1").json()
