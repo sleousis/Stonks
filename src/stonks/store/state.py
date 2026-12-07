@@ -147,18 +147,20 @@ class SqliteState:
 
         PR #121 shipped ``072_gateway_readonly_stage`` and PR #116 shipped
         ``072_assistant_chat`` plus ``073_assistant_queue_edit_hold``. They
-        are now 072 gateway, 073 chat and 074 edit hold. Older code recorded
-        72 (and maybe 73) for whichever of them ran: the gateway stage
-        (#121), the chat and the hold (#116), or the chat alone (merged main,
-        where the gateway file then failed on the duplicate row and rolled
-        back). The chat migration rebuilds tables and adds columns, so it
-        cannot run twice. Instead each of the three rows is set from the
-        schema the migration leaves behind, and the loop then applies
-        whatever is really missing.
+        are now 072 gateway, 073 chat and 074 edit hold (renamed in #144).
+        Older code recorded 72 (and maybe 73) for whichever of them ran: the
+        gateway stage (#121), the chat and the hold (#116), or the chat alone
+        (main between #116 and #144, where the gateway file failed on the
+        duplicate row and rolled back). After the bare rename such a DB would
+        rerun the chat as 073 or the hold as 074 and fail at startup on a
+        duplicate column, or never get the gateway stage. The chat migration
+        rebuilds tables and adds columns, so it cannot run twice. Instead
+        each of the three rows is set from the schema the migration leaves
+        behind, and the loop then applies whatever is really missing.
 
         Only a DB whose newest row is 72 to 74 is touched: once a later
-        migration is recorded, the rows were written by this code and later
-        schema changes must not be read as these fingerprints."""
+        migration is recorded, the rows are right and later schema changes
+        must not be read as these fingerprints."""
         applied = {row[0] for row in self.con.execute("SELECT version FROM schema_migrations")}
         if not applied or max(applied) not in (72, 73, 74):
             return
