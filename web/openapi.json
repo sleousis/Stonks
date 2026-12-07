@@ -3052,18 +3052,95 @@
       },
       "BreadthView": {
         "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds since the value was measured.",
+            "title": "Age Seconds"
+          },
           "breadth": {
-            "$ref": "#/components/schemas/Breadth"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Breadth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the first value is measured."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last measurement failed, when it did.",
+            "title": "Error"
+          },
+          "expected_seconds": {
+            "description": "How long a measurement takes: the last one, or an estimate before any.",
+            "title": "Expected Seconds",
+            "type": "number"
+          },
+          "refreshing": {
+            "description": "A newer value is being measured.",
+            "title": "Refreshing",
+            "type": "boolean"
+          },
+          "running_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds the running measurement has taken so far.",
+            "title": "Running Seconds"
+          },
+          "status": {
+            "description": "ready: breadth holds a value (maybe refreshing). computing: the first value is being measured. failed: it could not be measured, see error.",
+            "enum": [
+              "ready",
+              "computing",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
           },
           "universe": {
-            "description": "What was measured, in words.",
-            "title": "Universe",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was measured, in words; null until measured.",
+            "title": "Universe"
           }
         },
         "required": [
+          "status",
           "universe",
-          "breadth"
+          "breadth",
+          "age_seconds",
+          "refreshing",
+          "error",
+          "running_seconds",
+          "expected_seconds"
         ],
         "title": "BreadthView",
         "type": "object"
@@ -67103,7 +67180,7 @@
     },
     "/api/market/breadth": {
       "get": {
-        "description": "How many stocks take part in the market's move: advances and\ndeclines, the share above the 50 and 200 day averages, new one year\nhighs and lows, and distribution days on the index, with plain words.\nDisplay only.",
+        "description": "How many stocks take part in the market's move: advances and\ndeclines, the share above the 50 and 200 day averages, new one year\nhighs and lows, and distribution days on the index, with plain words.\nDisplay only. Answers within ``[breadth] wait_seconds``: the last known\nvalue with its age while a refresh runs, ``status: computing`` before\nthe first value, ``failed`` with the reason (P49).",
         "operationId": "getMarketBreadth",
         "parameters": [
           {

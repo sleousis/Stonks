@@ -3,6 +3,7 @@ through :class:`IngestPipeline` with the configured data source."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any, Literal, Self
 
@@ -101,9 +102,18 @@ class DataSourceInfo(BaseModel):
 
 
 class IngestService:
-    def __init__(self, context: AppContext, runner: JobRunner) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        runner: JobRunner,
+        *,
+        after_prices: Callable[[], None] | None = None,
+    ) -> None:
         self._ctx = context
         self._runner = runner
+        #: Called after a daily prices ingest stored bars (the breadth card
+        #: measures again in the background, so its next view is warm).
+        self._after_prices = after_prices
         # DuckDB write-write conflicts: one lake writer at a time.
         runner.register(INGEST_JOB, self._handle, lock="lake_write")
 
@@ -154,6 +164,8 @@ class IngestService:
                     listing.detail(f"{len(tickers)} tickers on {request.exchange}")
             # the pipeline reports "Fetching", one ticker at a time
             result = self._dispatch(pipeline, request, tickers)
+        if request.kind == "prices" and result.tickers_ok and self._after_prices is not None:
+            self._after_prices()
         return IngestResultView(
             run_id=result.run_id,
             kind=result.kind,
