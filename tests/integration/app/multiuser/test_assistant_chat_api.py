@@ -330,6 +330,8 @@ def ollama(app):
 
     services = app.state.services
     services.context.settings.assistant.base_url = "http://ollama.lan:11434"
+    # the fake serves Qwen only; Gemma, the shipped default, is not in it
+    services.context.settings.assistant.model = "qwen"
     fake = FakeOllama()
     services.assistant_chat.transport = fake.transport()
     services.assistant.bridge_factory = lambda app, principal: FakeBridge()

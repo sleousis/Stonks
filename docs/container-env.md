@@ -46,7 +46,7 @@ When `TMPDIR` is set, the app creates that folder at start. Python ignores a `TM
 
 ## The assistant's model endpoint
 
-`STONKS_AI_BASE_URL` sets `[assistant] base_url` and wins over the TOML value (an admin's console override still lays over both). Examples: `http://model-server:11434/v1` with the Compose `ai` profile, `http://host.docker.internal:11434/v1` for Ollama on the host.
+`STONKS_AI_BASE_URL` sets `[assistant] base_url` and wins over the TOML value (`STONKS_ASSISTANT_BASE_URL` wins over both, see [assistant.md](assistant.md)) (an admin's console override still lays over both). Examples: `http://model-server:11434/v1` with the Compose `ai` profile, `http://host.docker.internal:11434/v1` for Ollama on the host.
 
 ## Stored paths across Windows and Linux
 

@@ -877,12 +877,6 @@ def _overlay_env(data: dict) -> None:
     if webhook_url:
         data.setdefault("notify", {}).setdefault("webhook", {})["url"] = webhook_url
 
-    # The assistant's model endpoint (a container points it at the model
-    # server or the host's Ollama). Wins over [assistant] base_url.
-    ai_base_url = os.environ.get("STONKS_AI_BASE_URL")
-    if ai_base_url is not None and ai_base_url.strip():
-        data.setdefault("assistant", {})["base_url"] = ai_base_url.strip()
-
     # The dev profile: reads from a loopback peer need no credential (the
     # Angular dev server proxies from 127.0.0.1). Never set it on a server.
     if os.environ.get("STONKS_PROFILE", "").strip().lower() == "dev":
@@ -910,6 +904,8 @@ def _overlay_env(data: dict) -> None:
             h.strip() for h in hosts.split(",") if h.strip()
         ]
 
+    _overlay_assistant_env(data)
+
     executor = os.environ.get("STONKS_LAB_EXECUTOR")
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
@@ -926,3 +922,30 @@ def _overlay_env(data: dict) -> None:
         data.setdefault("lake", {})["path"] = str(base / "lake.duckdb")
         data.setdefault("state", {})["path"] = str(base / "state.sqlite")
         data.setdefault("registry", {})["artifacts_dir"] = str(base / "artifacts")
+
+
+#: ``[assistant]`` keys an env var sets (docs/assistant.md), so the owner
+#: picks the endpoint and default model without editing the tracked TOML.
+ASSISTANT_ENV: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("STONKS_ASSISTANT_BASE_URL", ("base_url",)),
+    ("STONKS_ASSISTANT_MODEL", ("model",)),
+    ("STONKS_ASSISTANT_MAX_TOKENS", ("max_tokens",)),
+    ("STONKS_ASSISTANT_THINKING", ("thinking_default",)),
+    ("STONKS_ASSISTANT_MODEL_CUTOFF", ("research", "model_cutoff")),
+)
+
+
+def _overlay_assistant_env(data: dict) -> None:
+    """Env beats TOML for the assistant's endpoint, default model (an id
+    from ``[[assistant.models]]``), token limit, thinking switch and the
+    default model's training cutoff. Values are validated by the model."""
+    for env, path in ASSISTANT_ENV:
+        value = os.environ.get(env)
+        if env == "STONKS_ASSISTANT_BASE_URL" and (value is None or not value.strip()):
+            value = os.environ.get("STONKS_AI_BASE_URL")  # the Compose name, kept working
+        if value is None or not value.strip():
+            continue
+        node = data.setdefault("assistant", {})
+        for part in path[:-1]:
+            node = node.setdefault(part, {})
+        node[path[-1]] = value.strip()
