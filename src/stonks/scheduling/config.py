@@ -76,7 +76,7 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
-    #: ``account_cleanup``).
+    #: ``account_cleanup``, ``offsite_backup``, ``restore_drill``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -86,6 +86,11 @@ class JobConfig(BaseModel):
     deadline_minutes: int | None = Field(default=None, gt=0)
     #: Overrides ``[scheduler].catch_up`` for this job.
     catch_up: CatchUpPolicy | None = None
+    #: Tries after a failed one, waiting ``[scheduler].retry_backoff_seconds``
+    #: between them, only while the job can still finish before its deadline
+    #: (REQ-OPS-SCHED-18). Only for idempotent jobs: a retry runs the action
+    #: again from the start. One alert, after the last try.
+    retries: int = Field(default=0, ge=0, le=10)
     #: Dead-man ping URL (healthchecks.io style). URLs embed a token, so
     #: prefer ``ping_url_env`` and keep the URL in ``.env``.
     ping_url: SecretStr | None = None
@@ -96,7 +101,9 @@ def default_jobs() -> list[JobConfig]:
     """The daily loop on the NYSE calendar: refresh stored universes and
     fill their recent bars, ingest metadata (splits, dividends) and prices,
     check price alerts, tick, report after the close; health
-    every four hours; a backup every night; due broker syncs every hour.
+    every four hours; a backup every night, its encrypted copy off the
+    machine at 05:45 and a restore drill once a month (both skip while
+    ``[backup.offsite]`` is off); due broker syncs every hour.
     ``universes_refresh`` skips while no universe is stored. The IB Gateway
     jobs (``broker_health`` every 5 minutes, ``ibkr_reauth_reminder`` on
     Sunday at 18:00 New York time, and the reconciliation checks
@@ -134,6 +141,7 @@ def default_jobs() -> list[JobConfig]:
             name="universes_refresh",
             action="universes_refresh",
             trigger=SessionTriggerConfig(offset_minutes=20),
+            retries=3,
         ),
         # Splits and dividends for the tick (TO-05). The free EODHD plan
         # has no metadata endpoint, so it reads Yahoo; set params.source
@@ -143,6 +151,7 @@ def default_jobs() -> list[JobConfig]:
             action="ingest_metadata",
             trigger=SessionTriggerConfig(offset_minutes=25),
             params={"source": "yahoo"},
+            retries=3,
         ),
         JobConfig(
             name="ingest_prices",
@@ -150,6 +159,7 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=30),
             deadline_minutes=60,
             ping_url_env="HC_PING_INGEST",
+            retries=3,
         ),
         # IBKR's short stock files into borrow_rates, the fee a short book
         # at IBKR pays (roadmap 19.14). Skips while no gateway is set.
@@ -201,6 +211,20 @@ def default_jobs() -> list[JobConfig]:
             action="backup",
             trigger=DailyTriggerConfig(at=time(5, 0)),
             deadline_minutes=120,
+        ),
+        # REQ-OPS-BAK-13 and BAK-17: the encrypted copy off the machine after
+        # the nightly backup, and the restore drill (monthly, checked weekly).
+        # Both skip while [backup.offsite] is off.
+        JobConfig(
+            name="offsite_backup",
+            action="offsite_backup",
+            trigger=DailyTriggerConfig(at=time(5, 45)),
+            deadline_minutes=240,
+        ),
+        JobConfig(
+            name="restore_drill",
+            action="restore_drill",
+            trigger=DailyTriggerConfig(at=time(6, 30), weekdays=[6]),
         ),
         JobConfig(
             name="connections_sync",
@@ -261,6 +285,7 @@ def default_jobs() -> list[JobConfig]:
             name="calendars_refresh",
             action="calendars_refresh",
             trigger=DailyTriggerConfig(at=time(6, 0)),
+            retries=3,
         ),
         # Approved order tickets go out in the window before the open
         # (roadmap 19.8). A missed window is never caught up: unsent
@@ -408,6 +433,11 @@ class SchedulerConfig(BaseModel):
     catch_up_window_hours: float = Field(default=72.0, gt=0)
     #: Longest sleep between wake-ups (the loop also wakes at each fire).
     poll_seconds: float = Field(default=60.0, gt=0)
+    #: Waits between the tries of a job with ``retries`` (REQ-OPS-SCHED-18):
+    #: the n-th retry waits the n-th value, the last value repeats.
+    retry_backoff_seconds: list[float] = Field(
+        default_factory=lambda: [30.0, 120.0, 300.0], min_length=1
+    )
     #: How often the deadline watchdog checks for missed runs.
     watchdog_seconds: float = Field(default=60.0, gt=0)
     #: Single-instance lock file; default ``scheduler.lock`` next to the state DB.
@@ -419,6 +449,12 @@ class SchedulerConfig(BaseModel):
     #: Sleep between delivery passes that found nothing to send.
     delivery_interval_seconds: float = Field(default=5.0, gt=0)
     jobs: list[JobConfig] = Field(default_factory=default_jobs)
+
+    @model_validator(mode="after")
+    def _positive_backoff(self) -> SchedulerConfig:
+        if any(s <= 0 for s in self.retry_backoff_seconds):
+            raise ValueError("retry_backoff_seconds must all be above 0")
+        return self
 
     @model_validator(mode="after")
     def _unique_names(self) -> SchedulerConfig:

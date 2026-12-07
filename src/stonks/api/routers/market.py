@@ -8,6 +8,7 @@ from fastapi import APIRouter, Path, Query
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.app.indices import IndexMembersView, IndexView
+from stonks.app.instrument import InstrumentOverview
 from stonks.app.market import (
     DEFAULT_BAR_LIMIT,
     MAX_BAR_LIMIT,
@@ -49,6 +50,22 @@ def list_instruments(
         limit=page.limit,
         offset=page.offset,
     )
+
+
+@router.get(
+    "/instruments/{ticker}",
+    response_model=InstrumentOverview,
+    operation_id="getInstrumentOverview",
+)
+def get_instrument_overview(
+    ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> InstrumentOverview:
+    """The instrument page next to the chart: profile, next earnings and
+    ex-dividend dates, recent filings and news, the universes it is a
+    member of today and your screens that matched it (REQ-UNIV-MKT-9)."""
+    return services.instrument.overview(principal, ticker)
 
 
 @router.get("/indices", response_model=list[IndexView], operation_id="listIndices")
@@ -131,5 +148,7 @@ def get_breadth(
     """How many stocks take part in the market's move: advances and
     declines, the share above the 50 and 200 day averages, new one year
     highs and lows, and distribution days on the index, with plain words.
-    Display only."""
+    Display only. Answers within ``[breadth] wait_seconds``: the last known
+    value with its age while a refresh runs, ``status: computing`` before
+    the first value, ``failed`` with the reason (P49)."""
     return services.market.breadth(as_of=as_of)

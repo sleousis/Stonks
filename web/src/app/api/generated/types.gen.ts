@@ -188,6 +188,18 @@ export type ActionDecision = {
      * true runs the action, false drops it.
      */
     approve: boolean;
+    /**
+     * Model
+     *
+     * A model id from the status route's models. Null: the default model.
+     */
+    model?: string | null;
+    /**
+     * Thinking
+     *
+     * Think before answering (models that support it). Null: the setting, off unless an admin changed it.
+     */
+    thinking?: boolean | null;
 };
 
 /**
@@ -634,6 +646,20 @@ export type AssetClassCosts = {
  *
  * One server-sent event of a turn. ``kind`` is also the SSE event name.
  *
+ * - ``model``: ``{id, label, model, thinking, supports_thinking}``: the model
+ * of this turn, first
+ * - ``notice``: ``{code, message}``: a line for the transcript, e.g.
+ * ``locked`` (an admin set one model for all chats), ``thinking_off``
+ * (thinking turned off by an admin or not supported), ``think_limit``,
+ * ``answer_now``, ``empty_answer_retry``
+ * - ``model_wait``: ``{position, wait_seconds, others, model, loaded}``: the
+ * turn waits in the model queue (another chat uses the GPU)
+ * - ``model_switch``: a switch view (see the model routes): the model of
+ * this turn is loading, phase by phase. A failed switch ends the turn
+ * with ``error`` and a ``done`` with ``unsent`` true: the message was not
+ * stored
+ * - ``thinking``: ``{delta, step}``, a piece of the model's thinking, never
+ * part of the answer
  * - ``text``: ``{delta}``, a piece of the answer
  * - ``tool_call``: ``{id, name, arguments, needs_confirmation}``
  * - ``tool_result``: ``{id, name, ok, result | error}``
@@ -641,8 +667,9 @@ export type AssetClassCosts = {
  * - ``grounding``: ``{status, ok, checked, ungrounded, ...}``: the numeric
  * grounding check (``rewriting``: the answer so far is replaced by a
  * rewrite, ``restored``: ``{answer}`` is shown again, ``ok`` or ``flagged``)
- * - ``error``: ``{code, message}`` (``model_error``, ``timeout``, ``max_steps``, ...)
- * - ``done``: ``{conversation_id, steps, pending_action_id}``, always last
+ * - ``error``: ``{code, message}`` (``model_error``, ``model_restarted``,
+ * ``empty_answer``, ``timeout``, ``max_steps``, a switch's code, ...)
+ * - ``done``: ``{conversation_id, steps, pending_action_id, unsent}``, always last
  */
 export type AssistantEventView = {
     /**
@@ -654,7 +681,7 @@ export type AssistantEventView = {
     /**
      * Kind
      */
-    kind: 'text' | 'tool_call' | 'tool_result' | 'confirm_required' | 'grounding' | 'done' | 'error';
+    kind: 'model' | 'model_switch' | 'model_wait' | 'notice' | 'thinking' | 'text' | 'tool_call' | 'tool_result' | 'confirm_required' | 'grounding' | 'done' | 'error';
 };
 
 /**
@@ -1691,13 +1718,52 @@ export type BreadthLine = {
  * BreadthView
  */
 export type BreadthView = {
-    breadth: Breadth;
+    /**
+     * Age Seconds
+     *
+     * Seconds since the value was measured.
+     */
+    age_seconds: number | null;
+    /**
+     * Null until the first value is measured.
+     */
+    breadth: Breadth | null;
+    /**
+     * Error
+     *
+     * Why the last measurement failed, when it did.
+     */
+    error: string | null;
+    /**
+     * Expected Seconds
+     *
+     * How long a measurement takes: the last one, or an estimate before any.
+     */
+    expected_seconds: number;
+    /**
+     * Refreshing
+     *
+     * A newer value is being measured.
+     */
+    refreshing: boolean;
+    /**
+     * Running Seconds
+     *
+     * Seconds the running measurement has taken so far.
+     */
+    running_seconds: number | null;
+    /**
+     * Status
+     *
+     * ready: breadth holds a value (maybe refreshing). computing: the first value is being measured. failed: it could not be measured, see error.
+     */
+    status: 'ready' | 'computing' | 'failed';
     /**
      * Universe
      *
-     * What was measured, in words.
+     * What was measured, in words; null until measured.
      */
-    universe: string;
+    universe: string | null;
 };
 
 /**
@@ -1868,6 +1934,88 @@ export type CalendarBucketView = {
      * Wins
      */
     wins: number;
+};
+
+/**
+ * CalendarFeedCreated
+ */
+export type CalendarFeedCreated = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Url
+     */
+    url?: string | null;
+};
+
+/**
+ * CalendarFeedView
+ */
+export type CalendarFeedView = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Last Read At
+     */
+    last_read_at?: string | null;
+};
+
+/**
+ * CalendarPushStatus
+ */
+export type CalendarPushStatus = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Calendar Id
+     */
+    calendar_id?: string | null;
+    /**
+     * Calendar Name
+     */
+    calendar_name?: string | null;
+    /**
+     * Connected
+     */
+    connected?: boolean;
+    /**
+     * Connected At
+     */
+    connected_at?: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Last Error
+     */
+    last_error?: string | null;
+    /**
+     * Last Push At
+     */
+    last_push_at?: string | null;
+    /**
+     * Provider
+     */
+    provider: string;
+    /**
+     * Unavailable Reason
+     */
+    unavailable_reason?: string | null;
 };
 
 /**
@@ -2319,6 +2467,20 @@ export type ChoiceOption = {
 };
 
 /**
+ * ChoosePushCalendar
+ */
+export type ChoosePushCalendar = {
+    /**
+     * Calendar Id
+     */
+    calendar_id: string;
+    /**
+     * Calendar Name
+     */
+    calendar_name?: string | null;
+};
+
+/**
  * CircuitBreakerSettings
  */
 export type CircuitBreakerSettings = {
@@ -2682,6 +2844,16 @@ export type ConsentAcceptRequest = {
 };
 
 /**
+ * ConsentStarted
+ */
+export type ConsentStarted = {
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
  * ConsentView
  */
 export type ConsentView = {
@@ -2789,6 +2961,50 @@ export type ControlsReviewView = {
      * Trips
      */
     trips: Array<TripLineView>;
+};
+
+/**
+ * ConversationChoice
+ *
+ * Set a chat's model and thinking without sending (CHAT-THINK-12).
+ */
+export type ConversationChoice = {
+    /**
+     * Model
+     *
+     * A model id from the status route's models. Null: the default model.
+     */
+    model?: string | null;
+    /**
+     * Thinking
+     *
+     * Think before answering (models that support it). Null: the setting, off unless an admin changed it.
+     */
+    thinking?: boolean | null;
+};
+
+/**
+ * ConversationChoiceView
+ *
+ * A chat's kept model and thinking choice.
+ */
+export type ConversationChoiceView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Model
+     *
+     * The model id this chat chose; null: the default.
+     */
+    model: string | null;
+    /**
+     * Thinking
+     *
+     * Whether this chat thinks before answering.
+     */
+    thinking: boolean;
 };
 
 /**
@@ -4997,6 +5213,24 @@ export type FailingCheck = {
 };
 
 /**
+ * FanStepView
+ */
+export type FanStepView = {
+    /**
+     * Quantiles
+     */
+    quantiles: Array<number>;
+    /**
+     * Step
+     */
+    step: number;
+    /**
+     * Time
+     */
+    time: string;
+};
+
+/**
  * FeedItemView
  */
 export type FeedItemView = {
@@ -5142,6 +5376,66 @@ export type FillView = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * ForecastFanView
+ */
+export type ForecastFanView = {
+    /**
+     * Cutoff
+     */
+    cutoff: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Horizon
+     */
+    horizon: number;
+    /**
+     * Last Close
+     */
+    last_close: number;
+    /**
+     * Last Time
+     */
+    last_time: string;
+    /**
+     * Levels
+     */
+    levels: Array<number>;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Research Only
+     */
+    research_only?: true;
+    /**
+     * Steps
+     */
+    steps: Array<FanStepView>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * ForecastModelView
+ */
+export type ForecastModelView = {
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -5727,7 +6021,7 @@ export type Health = {
     /**
      * Version
      */
-    version: string;
+    version?: string | null;
 };
 
 /**
@@ -5786,6 +6080,20 @@ export type HealthConfig = {
      * Stuck Tick Minutes
      */
     stuck_tick_minutes?: number;
+};
+
+/**
+ * HealthItemView
+ */
+export type HealthItemView = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Message
+     */
+    message: string;
 };
 
 /**
@@ -6179,6 +6487,10 @@ export type IndexHistoryImport = {
      * Index Id
      */
     index_id: string;
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 /**
@@ -6492,6 +6804,89 @@ export type InsightsView = {
      * Holdings without a price, left out of the numbers.
      */
     unpriced: Array<string>;
+};
+
+/**
+ * InstrumentOverview
+ */
+export type InstrumentOverview = {
+    /**
+     * Filings
+     */
+    filings?: Array<FilingEvent>;
+    /**
+     * News
+     */
+    news?: Array<NewsItem>;
+    next_dividend?: DividendEvent | null;
+    next_earnings?: EarningsEvent | null;
+    profile: InstrumentProfileView;
+    /**
+     * Screens
+     */
+    screens?: Array<ScreenLink>;
+    /**
+     * Universes
+     */
+    universes?: Array<UniverseLink>;
+};
+
+/**
+ * InstrumentProfileView
+ */
+export type InstrumentProfileView = {
+    /**
+     * Asset Class
+     */
+    asset_class?: string | null;
+    /**
+     * Country
+     */
+    country?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Exchange
+     */
+    exchange?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Industry
+     */
+    industry?: string | null;
+    /**
+     * Ipo Date
+     */
+    ipo_date?: string | null;
+    /**
+     * Is Delisted
+     */
+    is_delisted?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Sector
+     */
+    sector?: string | null;
+    /**
+     * Security Type
+     */
+    security_type?: string | null;
+    /**
+     * Web Url
+     */
+    web_url?: string | null;
 };
 
 /**
@@ -6834,6 +7229,14 @@ export type Job = {
      */
     server_time?: string | null;
     /**
+     * Stalled Since
+     */
+    stalled_since?: string | null;
+    /**
+     * Stalled Step
+     */
+    stalled_step?: string | null;
+    /**
      * Started At
      */
     started_at?: string | null;
@@ -6898,6 +7301,14 @@ export type JobEvent = {
      * Server Time
      */
     server_time?: string | null;
+    /**
+     * Stalled Since
+     */
+    stalled_since?: string | null;
+    /**
+     * Stalled Step
+     */
+    stalled_step?: string | null;
     /**
      * Status
      */
@@ -9496,6 +9907,18 @@ export type MessageCreate = {
      * Content
      */
     content: string;
+    /**
+     * Model
+     *
+     * A model id from the status route's models. Null: the default model.
+     */
+    model?: string | null;
+    /**
+     * Thinking
+     *
+     * Think before answering (models that support it). Null: the setting, off unless an admin changed it.
+     */
+    thinking?: boolean | null;
 };
 
 /**
@@ -9731,6 +10154,220 @@ export type MfaView = {
      * Recovery Codes Left
      */
     recovery_codes_left: number;
+};
+
+/**
+ * ModelAdminAction
+ */
+export type ModelAdminAction = {
+    /**
+     * Action
+     *
+     * load_default: load the default model now. unload_all: free the GPU. lock / unlock: every chat on the default model. clear_failures: lift a pause and let models that failed to load be tried again.
+     */
+    action: 'load_default' | 'unload_all' | 'lock' | 'unlock' | 'clear_failures';
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+};
+
+/**
+ * ModelSlotAdminView
+ *
+ * The admin's model block (CHAT-MODEL-33).
+ */
+export type ModelSlotAdminView = {
+    /**
+     * Down Seconds
+     */
+    down_seconds: number | null;
+    /**
+     * Gpu Share
+     *
+     * vram / size, 1.0 is all on the GPU.
+     */
+    gpu_share: number | null;
+    /**
+     * Last 24H
+     *
+     * Switches by outcome and failures by reason in the last 24 hours.
+     */
+    last_24h: {
+        [key: string]: unknown;
+    };
+    /**
+     * Median Turn Seconds
+     */
+    median_turn_seconds: number;
+    /**
+     * Size Bytes
+     *
+     * The loaded model's size in memory.
+     */
+    size_bytes: number | null;
+    /**
+     * Stuck
+     */
+    stuck: string | null;
+    /**
+     * Two Models
+     */
+    two_models: boolean;
+    /**
+     * Version
+     *
+     * The Ollama version.
+     */
+    version: string | null;
+    /**
+     * Vram Bytes
+     *
+     * Of which on the GPU.
+     */
+    vram_bytes: number | null;
+};
+
+/**
+ * ModelSlotView
+ */
+export type ModelSlotView = {
+    /**
+     * Admins only.
+     */
+    admin?: ModelSlotAdminView | null;
+    /**
+     * Busy
+     *
+     * Many switches lately: each one makes everyone wait.
+     */
+    busy: boolean;
+    /**
+     * Busy Message
+     */
+    busy_message: string | null;
+    /**
+     * Health
+     */
+    health: Array<HealthItemView>;
+    /**
+     * Loaded
+     *
+     * The catalog id of the loaded model, if known.
+     */
+    loaded: string | null;
+    /**
+     * Loaded Label
+     */
+    loaded_label: string | null;
+    /**
+     * Lock To Default
+     */
+    lock_to_default: boolean;
+    /**
+     * Managed
+     *
+     * The app loads and unloads models (Ollama); false: the server does it.
+     */
+    managed: boolean;
+    /**
+     * Models
+     */
+    models: Array<ModelStateView>;
+    /**
+     * Others Using
+     *
+     * Another chat uses or waits for the model now.
+     */
+    others_using: boolean;
+    /**
+     * Paused Until
+     */
+    paused_until: string | null;
+    /**
+     * Placement
+     */
+    placement: 'gpu' | 'partial' | 'cpu' | null;
+    /**
+     * Queue Length
+     */
+    queue_length: number;
+    /**
+     * Running Turns
+     */
+    running_turns: number;
+    /**
+     * The switch running now.
+     */
+    switching: SwitchView | null;
+    /**
+     * Thinking Allowed
+     */
+    thinking_allowed: boolean;
+};
+
+/**
+ * ModelStateView
+ */
+export type ModelStateView = {
+    /**
+     * Estimate Seconds
+     */
+    estimate_seconds: number | null;
+    /**
+     * Failed Until
+     */
+    failed_until: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Last Load Seconds
+     */
+    last_load_seconds: number | null;
+    /**
+     * Model
+     *
+     * The name the model server serves.
+     */
+    model: string;
+    /**
+     * Research
+     *
+     * The research loop can run with it (it has a cutoff).
+     */
+    research: boolean;
+    /**
+     * State
+     */
+    state: 'loaded' | 'loadable' | 'first_load' | 'not_installed' | 'load_failed' | 'locked';
+    /**
+     * State Text
+     *
+     * What the picker shows: "Loaded", "About 9 s to load", "Not installed", "Load failed, try again at 15:42", "Locked by your admin".
+     */
+    state_text: string;
+    /**
+     * Supports Thinking
+     */
+    supports_thinking: boolean;
+    /**
+     * Supports Vision
+     */
+    supports_vision: boolean;
+    /**
+     * Thinking First Answer Seconds
+     *
+     * Median seconds to the first answer token with thinking on, from recent turns.
+     */
+    thinking_first_answer_seconds: number | null;
 };
 
 /**
@@ -11862,6 +12499,28 @@ export type PageSubscriptionView = {
      * Items
      */
     items: Array<SubscriptionView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Page[SwitchView]
+ */
+export type PageSwitchView = {
+    /**
+     * Items
+     */
+    items: Array<SwitchView>;
     /**
      * Limit
      */
@@ -14440,6 +15099,24 @@ export type PurgeResult = {
 };
 
 /**
+ * PushCalendarView
+ */
+export type PushCalendarView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Primary
+     */
+    primary?: boolean;
+};
+
+/**
  * PushDeviceView
  *
  * A registered browser or installed app: no endpoint, no keys.
@@ -15276,6 +15953,12 @@ export type ResearchStart = {
      */
     max_trials?: number | null;
     /**
+     * Model
+     *
+     * A model id from the assistant's models; it needs a training cutoff. Null: the default model.
+     */
+    model?: string | null;
+    /**
      * Universe
      */
     universe?: Array<string>;
@@ -16091,7 +16774,7 @@ export type ScheduledJobView = {
     /**
      * Off Reason
      */
-    off_reason?: 'engine_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | null;
+    off_reason?: 'engine_off' | 'options_off' | 'no_gateway' | 'no_live_portfolio' | 'no_connections' | 'no_learning_strategies' | 'offsite_off' | null;
     /**
      * Trigger
      */
@@ -16309,6 +16992,24 @@ export type ScreenAlertView = {
 };
 
 /**
+ * ScreenLink
+ */
+export type ScreenLink = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Since
+     */
+    since: string;
+};
+
+/**
  * ScreenResult
  */
 export type ScreenResult = {
@@ -16317,6 +17018,10 @@ export type ScreenResult = {
      */
     as_of: string;
     /**
+     * Base Currency
+     */
+    base_currency?: string | null;
+    /**
      * Cached
      */
     cached?: boolean;
@@ -16324,6 +17029,10 @@ export type ScreenResult = {
      * Candidates
      */
     candidates: number;
+    /**
+     * Fx Missing
+     */
+    fx_missing?: Array<string>;
     /**
      * Matched
      */
@@ -16435,6 +17144,10 @@ export type ScreenSpec = {
      * Asset Classes
      */
     asset_classes?: Array<'equity' | 'crypto' | 'commodity' | 'bond'> | null;
+    /**
+     * Base Currency
+     */
+    base_currency?: string | null;
     /**
      * Columns
      */
@@ -19034,6 +19747,176 @@ export type SweepRowView = {
 };
 
 /**
+ * SwitchRequest
+ */
+export type SwitchRequest = {
+    /**
+     * Model
+     *
+     * A model id from the catalog.
+     */
+    model: string;
+};
+
+/**
+ * SwitchView
+ *
+ * One model switch with the time of each phase (CHAT-MODEL-2).
+ */
+export type SwitchView = {
+    /**
+     * Admin Hint
+     *
+     * The fix (admins only).
+     */
+    admin_hint?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Elapsed Seconds
+     *
+     * Since the switch was asked for.
+     */
+    elapsed_seconds: number;
+    /**
+     * Error
+     *
+     * A plain sentence for the chat.
+     */
+    error: string | null;
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Detail
+     *
+     * The raw cause (admins only).
+     */
+    error_detail?: string | null;
+    /**
+     * Estimate Seconds
+     *
+     * Median of the last loads of this model; null before 3 loads.
+     */
+    estimate_seconds: number | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * First Loads
+     *
+     * Too few loads for an estimate: up to a minute.
+     */
+    first_loads: boolean;
+    /**
+     * From Label
+     */
+    from_label: string | null;
+    /**
+     * From Model
+     *
+     * The catalog id of the model before, if any.
+     */
+    from_model: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Load Elapsed Seconds
+     *
+     * Seconds in the loading phase so far (while loading).
+     */
+    load_elapsed_seconds: number | null;
+    /**
+     * Load Seconds
+     *
+     * How long the load took (when ready).
+     */
+    load_seconds: number | null;
+    /**
+     * Mine
+     *
+     * You asked for this switch.
+     */
+    mine: boolean;
+    /**
+     * Notice
+     *
+     * A line beside the phase, e.g. going back.
+     */
+    notice: string | null;
+    /**
+     * Phase Started At
+     */
+    phase_started_at: string | null;
+    /**
+     * Phases
+     *
+     * When each phase started.
+     */
+    phases: {
+        [key: string]: string;
+    };
+    /**
+     * Placement
+     */
+    placement: 'gpu' | 'partial' | 'cpu' | null;
+    /**
+     * Queue Position
+     *
+     * Place in the model queue while waiting.
+     */
+    queue_position: number | null;
+    /**
+     * Reason
+     */
+    reason: 'pick' | 'turn' | 'warm' | 'fallback' | 'admin' | 'scheduled';
+    /**
+     * Retry At
+     *
+     * When the server retries by itself.
+     */
+    retry_at: string | null;
+    /**
+     * Slow
+     *
+     * The load passed twice the estimate (at least 30 s).
+     */
+    slow: boolean;
+    /**
+     * Status
+     */
+    status: 'waiting' | 'unloading' | 'loading' | 'warming' | 'ready' | 'failed' | 'cancelled' | 'interrupted';
+    /**
+     * To Label
+     */
+    to_label: string;
+    /**
+     * To Model
+     *
+     * The catalog id of the target; null: none (unload).
+     */
+    to_model: string | null;
+    /**
+     * Wait Seconds
+     *
+     * Estimated wait before it starts.
+     */
+    wait_seconds: number | null;
+    /**
+     * Waiting For Other Chat
+     *
+     * Another chat holds the model now.
+     */
+    waiting_for_other_chat: boolean;
+};
+
+/**
  * SyncResultView
  */
 export type SyncResultView = {
@@ -19160,7 +20043,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant';
     /**
      * Help
      */
@@ -20925,9 +21808,21 @@ export type TurnView = {
      */
     draft_ids: Array<string>;
     /**
+     * Empty Retry
+     *
+     * The answer was empty and was asked for again without thinking.
+     */
+    empty_retry?: boolean;
+    /**
      * Finished At
      */
     finished_at: string | null;
+    /**
+     * First Answer Seconds
+     *
+     * Seconds from the turn's start to the first answer token.
+     */
+    first_answer_seconds?: number | null;
     /**
      * Id
      */
@@ -20937,9 +21832,31 @@ export type TurnView = {
      */
     model: string;
     /**
+     * Model Id
+     *
+     * The catalog id of the model.
+     */
+    model_id?: string | null;
+    /**
      * Prompt Version
      */
     prompt_version: string;
+    /**
+     * Reasoning
+     *
+     * The model's thinking, never the answer.
+     */
+    reasoning?: string;
+    /**
+     * Reasoning Seconds
+     */
+    reasoning_seconds?: number;
+    /**
+     * Reasoning Tokens
+     *
+     * Thinking chunks, about one token each.
+     */
+    reasoning_tokens?: number;
     /**
      * Started At
      */
@@ -20952,6 +21869,30 @@ export type TurnView = {
      * Steps
      */
     steps: number;
+    /**
+     * Switch Id
+     *
+     * The model switch this turn waited for.
+     */
+    switch_id?: string | null;
+    /**
+     * Think Limit
+     *
+     * Thinking was stopped by its limit or Answer now.
+     */
+    think_limit?: boolean;
+    /**
+     * Thinking
+     *
+     * The turn ran with thinking on.
+     */
+    thinking?: boolean;
+    /**
+     * Thought While Off
+     *
+     * The model thought although thinking was off.
+     */
+    thought_while_off?: boolean;
     /**
      * Trace
      */
@@ -20985,11 +21926,29 @@ export type UniverseCreate = {
      */
     name?: string | null;
     /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
      * Spec
      */
     spec?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * UniverseLink
+ */
+export type UniverseLink = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name?: string | null;
 };
 
 /**
@@ -21049,6 +22008,18 @@ export type UniverseRefreshView = {
 };
 
 /**
+ * UniverseSharing
+ *
+ * The one "shared with everyone" switch (Owner UNIV1).
+ */
+export type UniverseSharing = {
+    /**
+     * Shared
+     */
+    shared: boolean;
+};
+
+/**
  * UniverseUpdate
  *
  * A universe's new definition. The members stay as they are until the
@@ -21071,6 +22042,10 @@ export type UniverseUpdate = {
      * Name
      */
     name?: string | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
     /**
      * Spec
      */
@@ -21104,19 +22079,35 @@ export type UniverseView = {
      */
     member_count?: number | null;
     /**
+     * Mine
+     */
+    mine?: boolean;
+    /**
      * Name
      */
     name?: string | null;
     /**
+     * Owner Id
+     */
+    owner_id?: string | null;
+    /**
      * Refreshed At
      */
     refreshed_at?: string | null;
+    /**
+     * Shared
+     */
+    shared?: boolean;
     /**
      * Spec
      */
     spec: {
         [key: string]: unknown;
     };
+    /**
+     * Trading
+     */
+    trading?: boolean;
     /**
      * Updated At
      */
@@ -23299,6 +24290,52 @@ export type SetAssistantActiveVersionResponses = {
 
 export type SetAssistantActiveVersionResponse = SetAssistantActiveVersionResponses[keyof SetAssistantActiveVersionResponses];
 
+export type AnswerAssistantNowData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/answer-now';
+};
+
+export type AnswerAssistantNowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AnswerAssistantNowError = AnswerAssistantNowErrors[keyof AnswerAssistantNowErrors];
+
+export type AnswerAssistantNowResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AnswerAssistantNowResponse = AnswerAssistantNowResponses[keyof AnswerAssistantNowResponses];
+
 export type GetAssistantBranchImpactData = {
     body?: never;
     path: {
@@ -23349,6 +24386,52 @@ export type GetAssistantBranchImpactResponses = {
 };
 
 export type GetAssistantBranchImpactResponse = GetAssistantBranchImpactResponses[keyof GetAssistantBranchImpactResponses];
+
+export type SetAssistantConversationChoiceData = {
+    body: ConversationChoice;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/choice';
+};
+
+export type SetAssistantConversationChoiceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAssistantConversationChoiceError = SetAssistantConversationChoiceErrors[keyof SetAssistantConversationChoiceErrors];
+
+export type SetAssistantConversationChoiceResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConversationChoiceView;
+};
+
+export type SetAssistantConversationChoiceResponse = SetAssistantConversationChoiceResponses[keyof SetAssistantConversationChoiceResponses];
 
 export type StreamAssistantEventsData = {
     body?: never;
@@ -24362,6 +25445,407 @@ export type RegenerateAssistantAnswerResponses = {
 };
 
 export type RegenerateAssistantAnswerResponse = RegenerateAssistantAnswerResponses[keyof RegenerateAssistantAnswerResponses];
+
+export type GetAssistantModelSlotData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/model';
+};
+
+export type GetAssistantModelSlotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantModelSlotError = GetAssistantModelSlotErrors[keyof GetAssistantModelSlotErrors];
+
+export type GetAssistantModelSlotResponses = {
+    /**
+     * Successful Response
+     */
+    200: ModelSlotView;
+};
+
+export type GetAssistantModelSlotResponse = GetAssistantModelSlotResponses[keyof GetAssistantModelSlotResponses];
+
+export type AdminAssistantModelData = {
+    body: ModelAdminAction;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/model/admin';
+};
+
+export type AdminAssistantModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AdminAssistantModelError = AdminAssistantModelErrors[keyof AdminAssistantModelErrors];
+
+export type AdminAssistantModelResponses = {
+    /**
+     * Successful Response
+     */
+    200: ModelSlotView;
+};
+
+export type AdminAssistantModelResponse = AdminAssistantModelResponses[keyof AdminAssistantModelResponses];
+
+export type StreamAssistantModelEventsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/model/events';
+};
+
+export type StreamAssistantModelEventsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StreamAssistantModelEventsError = StreamAssistantModelEventsErrors[keyof StreamAssistantModelEventsErrors];
+
+export type StreamAssistantModelEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ListAssistantModelSwitchesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Since
+         *
+         * Only switches asked for since then.
+         */
+        since?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/assistant/model/switches';
+};
+
+export type ListAssistantModelSwitchesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantModelSwitchesError = ListAssistantModelSwitchesErrors[keyof ListAssistantModelSwitchesErrors];
+
+export type ListAssistantModelSwitchesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSwitchView;
+};
+
+export type ListAssistantModelSwitchesResponse = ListAssistantModelSwitchesResponses[keyof ListAssistantModelSwitchesResponses];
+
+export type SwitchAssistantModelData = {
+    body: SwitchRequest;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/model/switches';
+};
+
+export type SwitchAssistantModelErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SwitchAssistantModelError = SwitchAssistantModelErrors[keyof SwitchAssistantModelErrors];
+
+export type SwitchAssistantModelResponses = {
+    /**
+     * Successful Response
+     */
+    202: SwitchView;
+};
+
+export type SwitchAssistantModelResponse = SwitchAssistantModelResponses[keyof SwitchAssistantModelResponses];
+
+export type GetAssistantModelSwitchData = {
+    body?: never;
+    path: {
+        /**
+         * Switch Id
+         */
+        switch_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/model/switches/{switch_id}';
+};
+
+export type GetAssistantModelSwitchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantModelSwitchError = GetAssistantModelSwitchErrors[keyof GetAssistantModelSwitchErrors];
+
+export type GetAssistantModelSwitchResponses = {
+    /**
+     * Successful Response
+     */
+    200: SwitchView;
+};
+
+export type GetAssistantModelSwitchResponse = GetAssistantModelSwitchResponses[keyof GetAssistantModelSwitchResponses];
+
+export type CancelAssistantModelSwitchData = {
+    body?: never;
+    path: {
+        /**
+         * Switch Id
+         */
+        switch_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/model/switches/{switch_id}/cancel';
+};
+
+export type CancelAssistantModelSwitchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CancelAssistantModelSwitchError = CancelAssistantModelSwitchErrors[keyof CancelAssistantModelSwitchErrors];
+
+export type CancelAssistantModelSwitchResponses = {
+    /**
+     * Successful Response
+     */
+    200: SwitchView;
+};
+
+export type CancelAssistantModelSwitchResponse = CancelAssistantModelSwitchResponses[keyof CancelAssistantModelSwitchResponses];
+
+export type RetryAssistantModelSwitchData = {
+    body?: never;
+    path: {
+        /**
+         * Switch Id
+         */
+        switch_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/model/switches/{switch_id}/retry';
+};
+
+export type RetryAssistantModelSwitchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RetryAssistantModelSwitchError = RetryAssistantModelSwitchErrors[keyof RetryAssistantModelSwitchErrors];
+
+export type RetryAssistantModelSwitchResponses = {
+    /**
+     * Successful Response
+     */
+    200: SwitchView;
+};
+
+export type RetryAssistantModelSwitchResponse = RetryAssistantModelSwitchResponses[keyof RetryAssistantModelSwitchResponses];
+
+export type WarmAssistantModelSlotData = {
+    body: SwitchRequest;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/model/warm';
+};
+
+export type WarmAssistantModelSlotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type WarmAssistantModelSlotError = WarmAssistantModelSlotErrors[keyof WarmAssistantModelSlotErrors];
+
+export type WarmAssistantModelSlotResponses = {
+    /**
+     * Response Warmassistantmodelslot
+     *
+     * Successful Response
+     */
+    200: SwitchView | null;
+};
+
+export type WarmAssistantModelSlotResponse = WarmAssistantModelSlotResponses[keyof WarmAssistantModelSlotResponses];
 
 export type GetAssistantPrefsData = {
     body?: never;
@@ -27749,6 +29233,52 @@ export type GetBrokerGatewaysResponses = {
 
 export type GetBrokerGatewaysResponse = GetBrokerGatewaysResponses[keyof GetBrokerGatewaysResponses];
 
+export type ReadCalendarFeedData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/calendar-feed/{token}.ics';
+};
+
+export type ReadCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReadCalendarFeedError = ReadCalendarFeedErrors[keyof ReadCalendarFeedErrors];
+
+export type ReadCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    200: string;
+};
+
+export type ReadCalendarFeedResponse = ReadCalendarFeedResponses[keyof ReadCalendarFeedResponses];
+
 export type GetCalendarData = {
     body?: never;
     path?: never;
@@ -27920,6 +29450,129 @@ export type GetEarningsWarningsResponses = {
 
 export type GetEarningsWarningsResponse = GetEarningsWarningsResponses[keyof GetEarningsWarningsResponses];
 
+export type RevokeCalendarFeedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/feed';
+};
+
+export type RevokeCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RevokeCalendarFeedError = RevokeCalendarFeedErrors[keyof RevokeCalendarFeedErrors];
+
+export type RevokeCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RevokeCalendarFeedResponse = RevokeCalendarFeedResponses[keyof RevokeCalendarFeedResponses];
+
+export type GetCalendarFeedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/feed';
+};
+
+export type GetCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCalendarFeedError = GetCalendarFeedErrors[keyof GetCalendarFeedErrors];
+
+export type GetCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    200: CalendarFeedView;
+};
+
+export type GetCalendarFeedResponse = GetCalendarFeedResponses[keyof GetCalendarFeedResponses];
+
+export type CreateCalendarFeedData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/feed';
+};
+
+export type CreateCalendarFeedErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateCalendarFeedError = CreateCalendarFeedErrors[keyof CreateCalendarFeedErrors];
+
+export type CreateCalendarFeedResponses = {
+    /**
+     * Successful Response
+     */
+    201: CalendarFeedCreated;
+};
+
+export type CreateCalendarFeedResponse = CreateCalendarFeedResponses[keyof CreateCalendarFeedResponses];
+
 export type GetNewsData = {
     body?: never;
     path?: never;
@@ -27989,6 +29642,261 @@ export type GetNewsResponses = {
 };
 
 export type GetNewsResponse = GetNewsResponses[keyof GetNewsResponses];
+
+export type DisconnectCalendarPushData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push';
+};
+
+export type DisconnectCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DisconnectCalendarPushError = DisconnectCalendarPushErrors[keyof DisconnectCalendarPushErrors];
+
+export type DisconnectCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DisconnectCalendarPushResponse = DisconnectCalendarPushResponses[keyof DisconnectCalendarPushResponses];
+
+export type ListCalendarPushData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push';
+};
+
+export type ListCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListCalendarPushError = ListCalendarPushErrors[keyof ListCalendarPushErrors];
+
+export type ListCalendarPushResponses = {
+    /**
+     * Response Listcalendarpush
+     *
+     * Successful Response
+     */
+    200: Array<CalendarPushStatus>;
+};
+
+export type ListCalendarPushResponse = ListCalendarPushResponses[keyof ListCalendarPushResponses];
+
+export type ChooseCalendarPushData = {
+    body: ChoosePushCalendar;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push/calendar';
+};
+
+export type ChooseCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChooseCalendarPushError = ChooseCalendarPushErrors[keyof ChooseCalendarPushErrors];
+
+export type ChooseCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    200: CalendarPushStatus;
+};
+
+export type ChooseCalendarPushResponse = ChooseCalendarPushResponses[keyof ChooseCalendarPushResponses];
+
+export type ListPushCalendarsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push/calendars';
+};
+
+export type ListPushCalendarsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListPushCalendarsError = ListPushCalendarsErrors[keyof ListPushCalendarsErrors];
+
+export type ListPushCalendarsResponses = {
+    /**
+     * Response Listpushcalendars
+     *
+     * Successful Response
+     */
+    200: Array<PushCalendarView>;
+};
+
+export type ListPushCalendarsResponse = ListPushCalendarsResponses[keyof ListPushCalendarsResponses];
+
+export type RunCalendarPushData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/calendars/push/run';
+};
+
+export type RunCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunCalendarPushError = RunCalendarPushErrors[keyof RunCalendarPushErrors];
+
+export type RunCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type RunCalendarPushResponse = RunCalendarPushResponses[keyof RunCalendarPushResponses];
+
+export type StartCalendarPushData = {
+    body?: never;
+    path: {
+        /**
+         * Provider
+         */
+        provider: string;
+    };
+    query?: never;
+    url: '/api/calendars/push/{provider}/connect';
+};
+
+export type StartCalendarPushErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartCalendarPushError = StartCalendarPushErrors[keyof StartCalendarPushErrors];
+
+export type StartCalendarPushResponses = {
+    /**
+     * Successful Response
+     */
+    200: ConsentStarted;
+};
+
+export type StartCalendarPushResponse = StartCalendarPushResponses[keyof StartCalendarPushResponses];
 
 export type RefreshCalendarsData = {
     body: CalendarRefreshRequest;
@@ -28272,6 +30180,49 @@ export type CompareChartsResponses = {
 
 export type CompareChartsResponse = CompareChartsResponses[keyof CompareChartsResponses];
 
+export type ListFanModelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/charts/forecast-models';
+};
+
+export type ListFanModelsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListFanModelsError = ListFanModelsErrors[keyof ListFanModelsErrors];
+
+export type ListFanModelsResponses = {
+    /**
+     * Response Listfanmodels
+     *
+     * Successful Response
+     */
+    200: Array<ForecastModelView>;
+};
+
+export type ListFanModelsResponse = ListFanModelsResponses[keyof ListFanModelsResponses];
+
 export type GetChartData = {
     body?: never;
     path: {
@@ -28348,6 +30299,63 @@ export type GetChartResponses = {
 };
 
 export type GetChartResponse = GetChartResponses[keyof GetChartResponses];
+
+export type GetForecastFanData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Model
+         */
+        model?: string;
+        /**
+         * Horizon
+         */
+        horizon?: number;
+    };
+    url: '/api/charts/{ticker}/forecast';
+};
+
+export type GetForecastFanErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetForecastFanError = GetForecastFanErrors[keyof GetForecastFanErrors];
+
+export type GetForecastFanResponses = {
+    /**
+     * Successful Response
+     */
+    200: ForecastFanView;
+};
+
+export type GetForecastFanResponse = GetForecastFanResponses[keyof GetForecastFanResponses];
 
 export type ListConnectionsData = {
     body?: never;
@@ -33445,6 +35453,54 @@ export type ListInstrumentsResponses = {
 };
 
 export type ListInstrumentsResponse = ListInstrumentsResponses[keyof ListInstrumentsResponses];
+
+export type GetInstrumentOverviewData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: never;
+    url: '/api/market/instruments/{ticker}';
+};
+
+export type GetInstrumentOverviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetInstrumentOverviewError = GetInstrumentOverviewErrors[keyof GetInstrumentOverviewErrors];
+
+export type GetInstrumentOverviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: InstrumentOverview;
+};
+
+export type GetInstrumentOverviewResponse = GetInstrumentOverviewResponses[keyof GetInstrumentOverviewResponses];
 
 export type ListModelCandidatesData = {
     body?: never;
@@ -42500,7 +44556,14 @@ export type DeleteUniverseData = {
          */
         universe_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Reason
+         *
+         * why; needed for the trading universe
+         */
+        reason?: string | null;
+    };
     url: '/api/universes/{universe_id}';
 };
 
@@ -42835,6 +44898,52 @@ export type RefreshUniverseResponses = {
 };
 
 export type RefreshUniverseResponse = RefreshUniverseResponses[keyof RefreshUniverseResponses];
+
+export type ShareUniverseData = {
+    body: UniverseSharing;
+    path: {
+        /**
+         * Universe Id
+         */
+        universe_id: string;
+    };
+    query?: never;
+    url: '/api/universes/{universe_id}/sharing';
+};
+
+export type ShareUniverseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ShareUniverseError = ShareUniverseErrors[keyof ShareUniverseErrors];
+
+export type ShareUniverseResponses = {
+    /**
+     * Successful Response
+     */
+    200: UniverseView;
+};
+
+export type ShareUniverseResponse = ShareUniverseResponses[keyof ShareUniverseResponses];
 
 export type ListWatchlistsData = {
     body?: never;

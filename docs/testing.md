@@ -178,16 +178,18 @@ The long run prints one line, for example `62 sessions, 62 ticks, 61 orders, 61 
 
 ## In CI
 
-`.github/workflows/e2e.yml` builds the console once in the job `console` and uploads `web/dist`. It then runs the journeys in 4 parallel shards. Each shard downloads the built console, caches the Playwright browsers and runs its share of the files headless in Chromium with 3 xdist workers (`-n 3 --dist loadgroup`), each worker on its own stack. Each shard uploads its junit report as `junit-e2e-N`. When a shard fails it also uploads its `test-results/` as `e2e-results-shard-N`.
+`.github/workflows/e2e.yml` builds the console once in the job `console` and uploads `web/dist`. The build is cached by a hash of `web/` and the Node version, so a pull request that leaves `web/` alone skips `npm ci` and the build. It then runs the journeys in 3 parallel shards of about 5 minutes each. Each shard downloads the built console, caches the Playwright browsers and runs its share of the files headless in Chromium with 3 xdist workers (`-n 3 --dist loadgroup`), each worker on its own stack. Each shard uploads its junit report as `junit-e2e-N`. When a shard fails it also uploads its `test-results/` as `e2e-results-shard-N`.
 
 `tools/ci_shards.py` makes the split, the same one the unit shards use. It works by file and is deterministic: it balances the files by their measured time in `tools/test_durations.json`, longest first. A new `tests/e2e/test_*.py` file joins a shard on its own, with no list to edit. So keep each journey file self-contained: never rely on state another file left on the stack. See a shard's files with:
 
 ```bash
-uv run python -m tools.ci_shards 2 4 tests/e2e
+uv run python -m tools.ci_shards 2 3 tests/e2e
 ```
 
 A pull request that only changes docs (files under `docs/` or `*.md`) skips the console and the shards. A push to main always runs them.
 
 The job `e2e` waits for every shard and fails if any shard failed. It passes when a docs-only change skipped the shards. It is the check to require, so its name stays `e2e` when the shard count changes. To change the count, edit the `shard` list and `E2E_SHARDS` together.
 
-The CI workflow does the same for a docs-only pull request: lint, the test shards, the Python 3.12 check, the audits, the image and the deploy lint are skipped, and the required `test` and `ui` jobs still report success. A newer push to a pull request cancels its older CI and E2E runs; runs on main always finish. CodeQL runs on each push to main, nightly and by hand, not on pull requests.
+The CI workflow does the same for a docs-only pull request: lint, the test shards, the audits, the image and the deploy lint are skipped, and the required `test` and `ui` jobs still report success. On a code pull request the image builds only when its inputs change (`Dockerfile`, `.dockerignore`, `deploy/`, `pyproject.toml`, `uv.lock`, `web/package-lock.json`, `ci.yml`), and the deploy lint only when `deploy/`, `infra/` or `ci.yml` change. A newer push to a pull request cancels its older CI and E2E runs; runs on main always finish. CodeQL and the Python 3.12 suite (`.github/workflows/python-3-12.yml`) run on each push to main, nightly and by hand, not on pull requests.
+
+On a code pull request the Python shards run only the test modules the change can reach, picked by `tools/affected_tests.py` from the import graph, on as few shards as they need and without coverage. Shared inputs (conftest files, `pyproject.toml`, `uv.lock`, the workflows, `config/default.toml`, migrations, shared fixtures) run the whole suite with the coverage gates, as main does on every push and every night. CONTRIBUTING.md "Which tests a pull request runs" has the rules. See what a branch would run with `uv run python -m tools.affected_tests --base origin/main`.

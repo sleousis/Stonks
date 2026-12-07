@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { unwrap } from './api-call';
-import { compareCharts, getChart } from './generated/sdk.gen';
+import { compareCharts, getChart, getForecastFan, listFanModels } from './generated/sdk.gen';
 import type { CompareChartsData, GetChartData } from './models';
 
 /**
@@ -20,5 +20,14 @@ export class ChartsService {
 
   compare(tickers: readonly string[], query?: Omit<CompareChartsData['query'], 'tickers'>) {
     return unwrap(compareCharts({ query: { ...query, tickers: tickers.join(',') } }));
+  }
+
+  /** A model's forecast fan for a ticker: traders and admins only (REQ-ADV-FCAST-13). */
+  forecast(ticker: string, model?: string, horizon?: number) {
+    return unwrap(getForecastFan({ path: { ticker }, query: { model, horizon } }));
+  }
+
+  forecastModels() {
+    return unwrap(listFanModels());
   }
 }

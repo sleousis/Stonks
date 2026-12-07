@@ -102,6 +102,21 @@ A job is work Stonks does in the background: a lab run, a backtest, a data updat
 | Waiting for a worker | A job that has not started yet. |
 | All jobs | Opens the Jobs page. |
 | Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
+| Failed after 4 tries | The end of an alert for a data job that retried on its own (a price update, the calendars) and still failed. Only the last try alerts. |
+| Stonks keeps crashing | The alert every admin gets when the app crashed 3 times within an hour and the Windows service restarted it each time. |
+| Windows service | How the home PC runs Stonks: it starts with the PC, nobody needs to sign in, and it opens no window. A stop waits for running work (the drain). |
+
+## Backup words
+
+| Words people see | Meaning |
+|---|---|
+| Backup | The nightly copy of the lake, the state database and the artifacts, on this machine. |
+| Backup off the machine | An encrypted copy of the newest backup in a cloud bucket (B2 or R2) or on another disk. Never "cloud sync" or "offsite". |
+| Backups off the machine (status page) | The age of the newest copy in the bucket: current, more than a day old, or too old. |
+| Restore drill | A practice restore from the bucket into a scratch folder, timed. It never touches the live data. |
+| Backup key | The key that encrypts the copies off the machine (`STONKS_BACKUP_KEYS`). Without it they cannot be opened. |
+| Recovery point (RPO) | How much data a restore may lose: 24 hours. |
+| Recovery time (RTO) | How long a restore after a lost machine may take: 4 hours. |
 
 ## Roles
 
@@ -259,3 +274,25 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Max p-value | Chance it is luck, at most |
 | Default (PSR) | Default: probability the Sharpe ratio is real |
 | A crashed job's error text | "The test stopped because of a problem on our side." The raw error stays under Details for admins. |
+
+## MCP words
+
+| Words people see | Meaning |
+|---|---|
+| Remote MCP | The MCP tools reached over the tailnet from a phone or laptop (`stonks mcp --remote`), never from the internet. |
+| Sign in with a personal API token | How a person connects a remote MCP client: they paste one of their own `stk_` tokens, so the tools act as them. |
+| Prompt (MCP) | A ready-made request for a common flow (Morning check, Why did it trade?, Compare strategies) that uses only read tools. |
+| Showing N of M rows | The note on a tool result cut at 50 rows or 64 KB, with the offset that fetches the rest. |
+
+## Calendar, universe and ticker page words
+
+| Thing | Words people see |
+|---|---|
+| The iCalendar feed URL behind a token | Feed URL. Buttons: Make a feed URL, Make a new URL, Stop the URL |
+| Subscribing to it in Google | Add to Google Calendar |
+| The Google Calendar API push | Push to Google Calendar. Buttons: Connect Google Calendar, Push now, Disconnect |
+| A universe's visibility switch | Shared with everyone (on), private (off). Others see "Shared with you, read only" |
+| The universe `[production].universe` names | The universe the daily trading run trades (never "production universe" or "tick") |
+| The facts next to a chart | About TICKER (the instrument page) |
+| A forecaster's quantile bands | Forecast fan, always stamped Research only |
+| The currency a screen compares money in | "Prices, dollar volume and market cap in EUR" |

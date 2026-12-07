@@ -30,6 +30,7 @@ from stonks.store import bar_series
 from stonks.store.bars import (
     BAR_COLUMNS,
     BAR_KEY,
+    PART_FILE,
     BarBackend,
     BarStore,
     DuckDBTableBarStore,
@@ -38,6 +39,7 @@ from stonks.store.bars import (
 )
 from stonks.store.duck import registered
 from stonks.store.ingest_runs import mark_done, mark_live
+from stonks.store.migration_files import migration_files
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -485,6 +487,19 @@ class DuckDBLake:
             self._con.close()
             self._con = None
 
+    def interrupt(self) -> None:
+        """Stop the query running on this lake's connection, from any
+        thread: it raises ``duckdb.InterruptException`` in the thread that
+        runs it. A job's cancel calls it so a long read cannot hold the
+        worker (P49). Harmless when nothing runs or the lake is closed."""
+        con = self._con
+        if con is None:
+            return
+        try:
+            con.interrupt()
+        except duckdb.Error as exc:  # closed in the meantime
+            get_logger("stonks.store.lake").debug("lake.interrupt_failed", error=str(exc))
+
     @property
     def con(self) -> duckdb.DuckDBPyConnection:
         if self._con is None:
@@ -574,6 +589,40 @@ class DuckDBLake:
         return (
             "(SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low, close, "
             f"adj_close, volume FROM {self.bars_for(tickers, '1d')} WHERE interval = '1d')"
+        )
+
+    def prices_window(self, tickers: Iterable[str], start: date, end: date) -> str:
+        """Like :meth:`prices_for`, for reads of ``tickers`` between
+        ``start`` and ``end`` only. On a Parquet lake with a ready
+        ``bar_series`` index it names just the partition files of those
+        years that hold bars in the window (from ``bar_partitions``), so a
+        read of thousands of tickers lists no folder and opens no other
+        year. Callers keep their own date filter. A file the index names
+        but the disk lost fails the read (``duckdb.IOException``)."""
+        store = self._bars
+        if not isinstance(store, ParquetBarStore) or not self.bar_series_ready():
+            return self.prices_for(tickers)
+        wanted = list(dict.fromkeys(str(t) for t in tickers))
+        rows = (
+            self.con.execute(
+                "SELECT ticker, year FROM bar_partitions WHERE interval = '1d'"
+                " AND ticker = ANY(?) AND year BETWEEN ? AND ?"
+                " AND last_bar >= ? AND first_bar < ? ORDER BY ticker, year",
+                [
+                    wanted,
+                    start.year,
+                    end.year,
+                    datetime(start.year, start.month, start.day),
+                    datetime(end.year, end.month, end.day) + timedelta(days=1),
+                ],
+            ).fetchall()
+            if wanted
+            else []
+        )
+        files = [store.partition_dir("1d", str(t), int(y)) / PART_FILE for t, y in rows]
+        return (
+            "(SELECT ticker, CAST(timestamp AS DATE) AS date, open, high, low, close, "
+            f"adj_close, volume FROM {store.files_relation(files)} WHERE interval = '1d')"
         )
 
     def bar_series_ready(self) -> bool:
@@ -785,8 +834,7 @@ class DuckDBLake:
             row[0] for row in self.con.execute("SELECT version FROM schema_migrations").fetchall()
         }
         log = get_logger("stonks.store.lake.migrate")
-        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
-            version = int(path.stem.split("_", 1)[0])
+        for version, path in migration_files(MIGRATIONS_DIR):
             if version in applied:
                 continue
             sql = path.read_text(encoding="utf-8")
@@ -3057,16 +3105,43 @@ class DuckDBLake:
         ).fetchall()
         return {row[0]: row[1] for row in rows}
 
-    def bar_first_stamps(self, interval: Interval) -> dict[str, datetime]:
+    def bar_first_stamps(
+        self, interval: Interval, *, tickers: Iterable[str] | None = None
+    ) -> dict[str, datetime]:
         """``{ticker: first bar timestamp}`` for every ticker with bars at
-        ``interval`` (the point-in-time lake lists a name only once its
-        first bar exists, BL-49)."""
-        rows = self.sql(
-            "SELECT ticker, MIN(timestamp) AS first FROM bars WHERE interval = ? GROUP BY ticker",
-            [interval.code],
-        )
+        ``interval``, or only for ``tickers`` when given (the point-in-time
+        lake lists a name only once its first bar exists, BL-49).
+
+        On a Parquet lake whose ``bar_series`` index is ready this reads the
+        index, never the store. Otherwise ``tickers`` names only their own
+        files: the ``bars`` view over a full store lists millions of files
+        first (P49, the lab run that never finished on 2026-12-06)."""
+        names = None if tickers is None else list(dict.fromkeys(str(t) for t in tickers))
+        if names is not None and not names:
+            return {}
+        if self.bar_series_ready():
+            query = "SELECT ticker, first_bar AS first FROM bar_series WHERE interval = ?"
+            params: list[Any] = [interval.code]
+            if names is not None:
+                query += " AND ticker = ANY(?)"
+                params.append(names)
+            rows = self.con.execute(query, params).fetchdf()
+        elif names is not None:
+            rows = self.sql(
+                f"SELECT ticker, MIN(timestamp) AS first FROM {self.bars_for(names, interval)} "
+                "WHERE interval = ? AND ticker = ANY(?) GROUP BY ticker",
+                [interval.code, names],
+            )
+        else:
+            rows = self.sql(
+                "SELECT ticker, MIN(timestamp) AS first FROM bars WHERE interval = ? "
+                "GROUP BY ticker",
+                [interval.code],
+            )
         out: dict[str, datetime] = {}
         for t, ts in zip(rows["ticker"], rows["first"], strict=True):
+            if ts is None or pd.isna(ts):
+                continue
             out[str(t)] = cast(datetime, pd.Timestamp(ts).to_pydatetime())
         return out
 

@@ -444,7 +444,7 @@ def test_progress_sentence_edges():
             {"key": "load", "label": "Loading", "total": 3, "done": 3},
         ],
     }
-    assert progress_sentence(doc) == "Tuning: trial 7 of 20, AAPL.US, Loading, step 3 of 3"
+    assert progress_sentence(doc) == "Tuning: 6 of 20 trials, AAPL.US, Loading, 3 of 3 steps"
     assert progress_sentence({"root": {}, "active_path": [{"key": "solo"}]}) == "solo"
 
 

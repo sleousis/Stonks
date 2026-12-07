@@ -63,9 +63,20 @@ It re-hashes every file, runs SQLite's `integrity_check`, opens the lake read-on
 6. Point Stonks at the restored folder (if you used `--data-dir`) and start it. Run `uv run stonks db info` and `uv run stonks health` to check. Strategies load their artifacts from the new folder: the registry stores artifact paths relative to the artifacts folder, and older absolute paths resolve to the same bundle there.
 7. Once you are satisfied, delete the `*.pre-restore-*` files.
 
+## From the bucket after a lost machine
+
+The recovery time objective is 4 hours from a new machine to a running app (see [operations.md](../operations.md#backups-off-the-machine)).
+
+1. Install Stonks on the new machine ([deploy.md](../deploy.md#local-pc-without-docker), steps 1 and 2). Put `STONKS_BACKUP_KEYS`, `STONKS_SECRET_KEYS` and the bucket keys from your password manager in `.env`, and the `[backup.offsite]` block in the local config.
+2. Fetch and verify the newest copy: `uv run stonks backup offsite fetch --to D:\restore`.
+3. Restore it into the data folder: `uv run stonks backup restore D:\restore\<backup id> --data-dir C:/Git/Stonks/data/eodhd`.
+4. Start the app, sign in, and run `uv run stonks health`. Data newer than the backup (at most a day) comes back with the next ingest; the backfill tops up the rest.
+
 ## Monthly drill
 
-Restore the newest backup into a scratch folder and check it:
+With off-machine backup on, the `restore_drill` job does this each month from the bucket and records the time against the RTO. Run it by hand with `uv run stonks backup offsite drill`.
+
+Without it, restore the newest local backup into a scratch folder and check it:
 
 ```bash
 uv run python -m stonks.ops restore <id> --data-dir /tmp/stonks-drill
@@ -74,6 +85,6 @@ STONKS_DATA_DIR=/tmp/stonks-drill uv run stonks db info
 
 Compare row counts with production. Then delete `/tmp/stonks-drill`.
 
-## Later: off the server
+## Off the machine
 
-Backups stay on the same machine for now. Roadmap 14.5 adds encrypted off-server copies (restic to B2 or R2) as another `BackupTarget`. The commands above stay the same.
+The Docker install sends restic snapshots off the server ([deploy.md](../deploy.md#6-backups)). The local PC install sends encrypted copies to a B2 or R2 bucket with `[backup.offsite]` ([operations.md](../operations.md#backups-off-the-machine)).

@@ -52,3 +52,33 @@ def backups(env: ProbeEnv) -> ProbeResult:
     if age > cfg.backup_late_hours * 3600:
         return ProbeResult("degraded", "The newest backup is more than a day old.")
     return ProbeResult("up", "Backups are current.")
+
+
+@status_probe(
+    "offsite_backups",
+    name="Backups off the machine",
+    group="platform",
+    order=72,
+    refresh="backups_refresh_seconds",
+)
+def offsite_backups(env: ProbeEnv) -> ProbeResult:
+    """The newest encrypted copy in the ``[backup.offsite]`` bucket, from
+    the last push's status file (no network)."""
+
+    from stonks.ops.offsite.service import read_status
+
+    cfg = env.settings.backup.offsite
+    if not cfg.enabled:
+        return ProbeResult("off", "Backups off the machine are not set up.")
+    status = read_status(env.settings)
+    newest = status.newest_time
+    if newest is None:
+        return ProbeResult("degraded", "No backup has been sent off the machine yet.")
+    age = max(0.0, (env.now - newest).total_seconds())
+    if age > cfg.stale_hours * 3600:
+        return ProbeResult("down", "The newest backup off the machine is too old.")
+    if status.last_error:
+        return ProbeResult("degraded", "The last copy off the machine failed.")
+    if age > (cfg.rpo_hours + 2) * 3600:
+        return ProbeResult("degraded", "The newest backup off the machine is more than a day old.")
+    return ProbeResult("up", "Backups off the machine are current.")

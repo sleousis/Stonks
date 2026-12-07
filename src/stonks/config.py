@@ -23,6 +23,7 @@ from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
 from stonks.backtest.fills import ExecutionSettings
 from stonks.breadth.settings import BreadthSettings
+from stonks.calendars.push.settings import CalendarPushSettings
 from stonks.core.types import AssetClass
 from stonks.engine.settings import EngineSettings
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
@@ -35,7 +36,8 @@ from stonks.lab.parallel import ParallelSettings
 from stonks.lab.survival.walk_forward import WalkForwardConfig
 from stonks.lab.verify_settings import LabVerifySettings
 from stonks.lifecycle.settings import ModelLifecycleSettings
-from stonks.ops.config import BackupConfig
+from stonks.mcp.remote.settings import McpRemoteSettings
+from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
@@ -453,8 +455,10 @@ class NotifyConfig(BaseModel):
     # notifications. "store" persists every notification (all levels,
     # redacted) to the state DB's ``alerts`` table, which ``GET /api/alerts``
     # reads. "outbox" sends each one to every active admin through the
-    # per-user outbox (Web Push, email, their webhook; see stonks.notify).
-    backends: list[Literal["log", "webhook", "store", "outbox"]] = ["log", "store"]
+    # per-user outbox (Web Push, email, Telegram, their webhook; see
+    # stonks.notify). On by default: ops alerts reach every admin on their
+    # own channels (REQ-OPS-HLT-11, Owner OPS6).
+    backends: list[Literal["log", "webhook", "store", "outbox"]] = ["log", "store", "outbox"]
     # Notifications below this level are dropped (except by "store").
     min_level: Literal["info", "warning", "error"] = "warning"
     webhook: WebhookConfig = WebhookConfig()
@@ -592,6 +596,9 @@ class McpConfig(BaseModel):
     timeout_seconds: float = Field(default=30.0, gt=0)
     # Upper bound for the wait_for_job tool's timeout argument.
     max_wait_seconds: float = Field(default=600.0, gt=0)
+    #: ``[mcp.remote]``: ``stonks mcp --remote`` (Streamable HTTP with OAuth,
+    #: loopback and the tailnet only).
+    remote: McpRemoteSettings = McpRemoteSettings()
 
 
 class BacktestSettings(BaseModel):
@@ -705,6 +712,8 @@ class Settings(BaseSettings):
     # ``[ensure]``: how on-demand bar fetches run (docs/universes.md).
     ensure: EnsureSettings = Field(default_factory=EnsureSettings)
     backup: BackupConfig = BackupConfig()
+    # ``[crash_watch]``: alert the admins when the app keeps crashing (REQ-OPS-DEP-26).
+    crash_watch: CrashWatchConfig = Field(default_factory=CrashWatchConfig)
     scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
     # ``[assistant]``: the in-app AI assistant (roadmap 20.4). The key is env only.
     assistant: AssistantConfig = Field(default_factory=AssistantConfig)
@@ -716,6 +725,9 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
+    # ``[calendar_push]``: write calendar events to Google Calendar
+    # (REQ-UNIV-CAL-24). The client secret is env only.
+    calendar_push: CalendarPushSettings = Field(default_factory=CalendarPushSettings)
     # ``[engine]``: the intraday engine process (roadmap 21.2.5). Off by default.
     engine: EngineSettings = Field(default_factory=EngineSettings)
     # ``[breadth]``: the market breadth card on Today (roadmap 23.14).
@@ -743,6 +755,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "ALPACA_SECRET_KEY",
     "STONKS_IBKR_FLEX_TOKEN",
     "STONKS_CAPTCHA_SECRET",
+    "STONKS_GOOGLE_CALENDAR_CLIENT_SECRET",
 )
 
 
@@ -891,6 +904,8 @@ def _overlay_env(data: dict) -> None:
             h.strip() for h in hosts.split(",") if h.strip()
         ]
 
+    _overlay_assistant_env(data)
+
     executor = os.environ.get("STONKS_LAB_EXECUTOR")
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
@@ -907,3 +922,30 @@ def _overlay_env(data: dict) -> None:
         data.setdefault("lake", {})["path"] = str(base / "lake.duckdb")
         data.setdefault("state", {})["path"] = str(base / "state.sqlite")
         data.setdefault("registry", {})["artifacts_dir"] = str(base / "artifacts")
+
+
+#: ``[assistant]`` keys an env var sets (docs/assistant.md), so the owner
+#: picks the endpoint and default model without editing the tracked TOML.
+ASSISTANT_ENV: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("STONKS_ASSISTANT_BASE_URL", ("base_url",)),
+    ("STONKS_ASSISTANT_MODEL", ("model",)),
+    ("STONKS_ASSISTANT_MAX_TOKENS", ("max_tokens",)),
+    ("STONKS_ASSISTANT_THINKING", ("thinking_default",)),
+    ("STONKS_ASSISTANT_MODEL_CUTOFF", ("research", "model_cutoff")),
+)
+
+
+def _overlay_assistant_env(data: dict) -> None:
+    """Env beats TOML for the assistant's endpoint, default model (an id
+    from ``[[assistant.models]]``), token limit, thinking switch and the
+    default model's training cutoff. Values are validated by the model."""
+    for env, path in ASSISTANT_ENV:
+        value = os.environ.get(env)
+        if env == "STONKS_ASSISTANT_BASE_URL" and (value is None or not value.strip()):
+            value = os.environ.get("STONKS_AI_BASE_URL")  # the Compose name, kept working
+        if value is None or not value.strip():
+            continue
+        node = data.setdefault("assistant", {})
+        for part in path[:-1]:
+            node = node.setdefault(part, {})
+        node[path[-1]] = value.strip()

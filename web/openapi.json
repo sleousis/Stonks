@@ -283,6 +283,31 @@
             "description": "true runs the action, false drops it.",
             "title": "Approve",
             "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model id from the status route's models. Null: the default model.",
+            "title": "Model"
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Think before answering (models that support it). Null: the setting, off unless an admin changed it.",
+            "title": "Thinking"
           }
         },
         "required": [
@@ -1003,7 +1028,7 @@
         "type": "object"
       },
       "AssistantEventView": {
-        "description": "One server-sent event of a turn. ``kind`` is also the SSE event name.\n\n- ``text``: ``{delta}``, a piece of the answer\n- ``tool_call``: ``{id, name, arguments, needs_confirmation}``\n- ``tool_result``: ``{id, name, ok, result | error}``\n- ``confirm_required``: ``{action_id, tool, description, arguments, preview}``\n- ``grounding``: ``{status, ok, checked, ungrounded, ...}``: the numeric\n  grounding check (``rewriting``: the answer so far is replaced by a\n  rewrite, ``restored``: ``{answer}`` is shown again, ``ok`` or ``flagged``)\n- ``error``: ``{code, message}`` (``model_error``, ``timeout``, ``max_steps``, ...)\n- ``done``: ``{conversation_id, steps, pending_action_id}``, always last",
+        "description": "One server-sent event of a turn. ``kind`` is also the SSE event name.\n\n- ``model``: ``{id, label, model, thinking, supports_thinking}``: the model\n  of this turn, first\n- ``notice``: ``{code, message}``: a line for the transcript, e.g.\n  ``locked`` (an admin set one model for all chats), ``thinking_off``\n  (thinking turned off by an admin or not supported), ``think_limit``,\n  ``answer_now``, ``empty_answer_retry``\n- ``model_wait``: ``{position, wait_seconds, others, model, loaded}``: the\n  turn waits in the model queue (another chat uses the GPU)\n- ``model_switch``: a switch view (see the model routes): the model of\n  this turn is loading, phase by phase. A failed switch ends the turn\n  with ``error`` and a ``done`` with ``unsent`` true: the message was not\n  stored\n- ``thinking``: ``{delta, step}``, a piece of the model's thinking, never\n  part of the answer\n- ``text``: ``{delta}``, a piece of the answer\n- ``tool_call``: ``{id, name, arguments, needs_confirmation}``\n- ``tool_result``: ``{id, name, ok, result | error}``\n- ``confirm_required``: ``{action_id, tool, description, arguments, preview}``\n- ``grounding``: ``{status, ok, checked, ungrounded, ...}``: the numeric\n  grounding check (``rewriting``: the answer so far is replaced by a\n  rewrite, ``restored``: ``{answer}`` is shown again, ``ok`` or ``flagged``)\n- ``error``: ``{code, message}`` (``model_error``, ``model_restarted``,\n  ``empty_answer``, ``timeout``, ``max_steps``, a switch's code, ...)\n- ``done``: ``{conversation_id, steps, pending_action_id, unsent}``, always last",
         "properties": {
           "data": {
             "additionalProperties": true,
@@ -1012,6 +1037,11 @@
           },
           "kind": {
             "enum": [
+              "model",
+              "model_switch",
+              "model_wait",
+              "notice",
+              "thinking",
               "text",
               "tool_call",
               "tool_result",
@@ -3026,18 +3056,95 @@
       },
       "BreadthView": {
         "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds since the value was measured.",
+            "title": "Age Seconds"
+          },
           "breadth": {
-            "$ref": "#/components/schemas/Breadth"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Breadth"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the first value is measured."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last measurement failed, when it did.",
+            "title": "Error"
+          },
+          "expected_seconds": {
+            "description": "How long a measurement takes: the last one, or an estimate before any.",
+            "title": "Expected Seconds",
+            "type": "number"
+          },
+          "refreshing": {
+            "description": "A newer value is being measured.",
+            "title": "Refreshing",
+            "type": "boolean"
+          },
+          "running_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds the running measurement has taken so far.",
+            "title": "Running Seconds"
+          },
+          "status": {
+            "description": "ready: breadth holds a value (maybe refreshing). computing: the first value is being measured. failed: it could not be measured, see error.",
+            "enum": [
+              "ready",
+              "computing",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
           },
           "universe": {
-            "description": "What was measured, in words.",
-            "title": "Universe",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was measured, in words; null until measured.",
+            "title": "Universe"
           }
         },
         "required": [
+          "status",
           "universe",
-          "breadth"
+          "breadth",
+          "age_seconds",
+          "refreshing",
+          "error",
+          "running_seconds",
+          "expected_seconds"
         ],
         "title": "BreadthView",
         "type": "object"
@@ -3319,6 +3426,169 @@
           "wins"
         ],
         "title": "CalendarBucketView",
+        "type": "object"
+      },
+      "CalendarFeedCreated": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "path",
+          "created_at"
+        ],
+        "title": "CalendarFeedCreated",
+        "type": "object"
+      },
+      "CalendarFeedView": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "last_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Read At"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "title": "CalendarFeedView",
+        "type": "object"
+      },
+      "CalendarPushStatus": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "calendar_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Id"
+          },
+          "calendar_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Name"
+          },
+          "connected": {
+            "default": false,
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "connected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected At"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_push_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Push At"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          }
+        },
+        "required": [
+          "provider",
+          "label",
+          "available"
+        ],
+        "title": "CalendarPushStatus",
         "type": "object"
       },
       "CalendarRefreshRequest": {
@@ -4148,6 +4418,30 @@
         "title": "ChoiceOption",
         "type": "object"
       },
+      "ChoosePushCalendar": {
+        "properties": {
+          "calendar_id": {
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "calendar_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Name"
+          }
+        },
+        "required": [
+          "calendar_id"
+        ],
+        "title": "ChoosePushCalendar",
+        "type": "object"
+      },
       "CircuitBreakerSettings": {
         "additionalProperties": false,
         "properties": {
@@ -4968,6 +5262,19 @@
         "title": "ConsentAcceptRequest",
         "type": "object"
       },
+      "ConsentStarted": {
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ConsentStarted",
+        "type": "object"
+      },
       "ConsentView": {
         "properties": {
           "accepted_at": {
@@ -5147,6 +5454,72 @@
           "due"
         ],
         "title": "ControlsReviewView",
+        "type": "object"
+      },
+      "ConversationChoice": {
+        "additionalProperties": false,
+        "description": "Set a chat's model and thinking without sending (CHAT-THINK-12).",
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model id from the status route's models. Null: the default model.",
+            "title": "Model"
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Think before answering (models that support it). Null: the setting, off unless an admin changed it.",
+            "title": "Thinking"
+          }
+        },
+        "title": "ConversationChoice",
+        "type": "object"
+      },
+      "ConversationChoiceView": {
+        "description": "A chat's kept model and thinking choice.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model id this chat chose; null: the default.",
+            "title": "Model"
+          },
+          "thinking": {
+            "description": "Whether this chat thinks before answering.",
+            "title": "Thinking",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "thinking"
+        ],
+        "title": "ConversationChoiceView",
         "type": "object"
       },
       "ConversationCreate": {
@@ -9280,6 +9653,33 @@
         "title": "FailingCheck",
         "type": "object"
       },
+      "FanStepView": {
+        "properties": {
+          "quantiles": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Quantiles",
+            "type": "array"
+          },
+          "step": {
+            "title": "Step",
+            "type": "integer"
+          },
+          "time": {
+            "format": "date",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "time",
+          "quantiles"
+        ],
+        "title": "FanStepView",
+        "type": "object"
+      },
       "FeedItemView": {
         "properties": {
           "category": {
@@ -9541,6 +9941,98 @@
           "filled_at"
         ],
         "title": "FillView",
+        "type": "object"
+      },
+      "ForecastFanView": {
+        "properties": {
+          "cutoff": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "horizon": {
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "last_close": {
+            "title": "Last Close",
+            "type": "number"
+          },
+          "last_time": {
+            "format": "date",
+            "title": "Last Time",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "research_only": {
+            "const": true,
+            "default": true,
+            "title": "Research Only",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/FanStepView"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "model",
+          "description",
+          "cutoff",
+          "last_time",
+          "last_close",
+          "horizon",
+          "levels",
+          "steps"
+        ],
+        "title": "ForecastFanView",
+        "type": "object"
+      },
+      "ForecastModelView": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "title": "ForecastModelView",
         "type": "object"
       },
       "FundCoverage": {
@@ -10600,13 +11092,19 @@
             "type": "string"
           },
           "version": {
-            "title": "Version",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "required": [
-          "status",
-          "version"
+          "status"
         ],
         "title": "Health",
         "type": "object"
@@ -10687,6 +11185,24 @@
           }
         },
         "title": "HealthConfig",
+        "type": "object"
+      },
+      "HealthItemView": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "HealthItemView",
         "type": "object"
       },
       "HealthReportView": {
@@ -11396,6 +11912,18 @@
             "pattern": "^[a-z0-9][a-z0-9_]{0,63}$",
             "title": "Index Id",
             "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
@@ -11968,6 +12496,216 @@
           "notes"
         ],
         "title": "InsightsView",
+        "type": "object"
+      },
+      "InstrumentOverview": {
+        "properties": {
+          "filings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FilingEvent"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "news": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NewsItem"
+            },
+            "title": "News",
+            "type": "array"
+          },
+          "next_dividend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DividendEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_earnings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EarningsEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/InstrumentProfileView"
+          },
+          "screens": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScreenLink"
+            },
+            "title": "Screens",
+            "type": "array"
+          },
+          "universes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UniverseLink"
+            },
+            "title": "Universes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "title": "InstrumentOverview",
+        "type": "object"
+      },
+      "InstrumentProfileView": {
+        "properties": {
+          "asset_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Class"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "ipo_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ipo Date"
+          },
+          "is_delisted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Delisted"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
+          },
+          "security_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Type"
+          },
+          "web_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Web Url"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "InstrumentProfileView",
         "type": "object"
       },
       "InstrumentView": {
@@ -12572,6 +13310,29 @@
             ],
             "title": "Server Time"
           },
+          "stalled_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stalled Since"
+          },
+          "stalled_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stalled Step"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -12736,6 +13497,31 @@
             ],
             "default": null,
             "title": "Server Time"
+          },
+          "stalled_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stalled Since"
+          },
+          "stalled_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stalled Step"
           },
           "status": {
             "enum": [
@@ -17732,6 +18518,31 @@
             "minLength": 1,
             "title": "Content",
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model id from the status route's models. Null: the default model.",
+            "title": "Model"
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Think before answering (models that support it). Null: the setting, off unless an admin changed it.",
+            "title": "Thinking"
           }
         },
         "required": [
@@ -18201,6 +19012,399 @@
           "recovery_codes_left"
         ],
         "title": "MfaView",
+        "type": "object"
+      },
+      "ModelAdminAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "load_default: load the default model now. unload_all: free the GPU. lock / unlock: every chat on the default model. clear_failures: lift a pause and let models that failed to load be tried again.",
+            "enum": [
+              "load_default",
+              "unload_all",
+              "lock",
+              "unlock",
+              "clear_failures"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "reason"
+        ],
+        "title": "ModelAdminAction",
+        "type": "object"
+      },
+      "ModelSlotAdminView": {
+        "description": "The admin's model block (CHAT-MODEL-33).",
+        "properties": {
+          "down_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down Seconds"
+          },
+          "gpu_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "vram / size, 1.0 is all on the GPU.",
+            "title": "Gpu Share"
+          },
+          "last_24h": {
+            "additionalProperties": true,
+            "description": "Switches by outcome and failures by reason in the last 24 hours.",
+            "title": "Last 24H",
+            "type": "object"
+          },
+          "median_turn_seconds": {
+            "title": "Median Turn Seconds",
+            "type": "number"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The loaded model's size in memory.",
+            "title": "Size Bytes"
+          },
+          "stuck": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stuck"
+          },
+          "two_models": {
+            "title": "Two Models",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Ollama version.",
+            "title": "Version"
+          },
+          "vram_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of which on the GPU.",
+            "title": "Vram Bytes"
+          }
+        },
+        "required": [
+          "version",
+          "size_bytes",
+          "vram_bytes",
+          "gpu_share",
+          "stuck",
+          "two_models",
+          "down_seconds",
+          "median_turn_seconds",
+          "last_24h"
+        ],
+        "title": "ModelSlotAdminView",
+        "type": "object"
+      },
+      "ModelSlotView": {
+        "properties": {
+          "admin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelSlotAdminView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Admins only."
+          },
+          "busy": {
+            "description": "Many switches lately: each one makes everyone wait.",
+            "title": "Busy",
+            "type": "boolean"
+          },
+          "busy_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Busy Message"
+          },
+          "health": {
+            "items": {
+              "$ref": "#/components/schemas/HealthItemView"
+            },
+            "title": "Health",
+            "type": "array"
+          },
+          "loaded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog id of the loaded model, if known.",
+            "title": "Loaded"
+          },
+          "loaded_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loaded Label"
+          },
+          "lock_to_default": {
+            "title": "Lock To Default",
+            "type": "boolean"
+          },
+          "managed": {
+            "description": "The app loads and unloads models (Ollama); false: the server does it.",
+            "title": "Managed",
+            "type": "boolean"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelStateView"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "others_using": {
+            "description": "Another chat uses or waits for the model now.",
+            "title": "Others Using",
+            "type": "boolean"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "gpu",
+                  "partial",
+                  "cpu"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placement"
+          },
+          "queue_length": {
+            "title": "Queue Length",
+            "type": "integer"
+          },
+          "running_turns": {
+            "title": "Running Turns",
+            "type": "integer"
+          },
+          "switching": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SwitchView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The switch running now."
+          },
+          "thinking_allowed": {
+            "title": "Thinking Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "managed",
+          "loaded",
+          "loaded_label",
+          "placement",
+          "switching",
+          "queue_length",
+          "running_turns",
+          "others_using",
+          "busy",
+          "busy_message",
+          "paused_until",
+          "lock_to_default",
+          "thinking_allowed",
+          "models",
+          "health"
+        ],
+        "title": "ModelSlotView",
+        "type": "object"
+      },
+      "ModelStateView": {
+        "properties": {
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Seconds"
+          },
+          "failed_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Until"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_load_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Load Seconds"
+          },
+          "model": {
+            "description": "The name the model server serves.",
+            "title": "Model",
+            "type": "string"
+          },
+          "research": {
+            "description": "The research loop can run with it (it has a cutoff).",
+            "title": "Research",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "loaded",
+              "loadable",
+              "first_load",
+              "not_installed",
+              "load_failed",
+              "locked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "state_text": {
+            "description": "What the picker shows: \"Loaded\", \"About 9 s to load\", \"Not installed\", \"Load failed, try again at 15:42\", \"Locked by your admin\".",
+            "title": "State Text",
+            "type": "string"
+          },
+          "supports_thinking": {
+            "title": "Supports Thinking",
+            "type": "boolean"
+          },
+          "supports_vision": {
+            "title": "Supports Vision",
+            "type": "boolean"
+          },
+          "thinking_first_answer_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median seconds to the first answer token with thinking on, from recent turns.",
+            "title": "Thinking First Answer Seconds"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "model",
+          "state",
+          "state_text",
+          "estimate_seconds",
+          "last_load_seconds",
+          "failed_until",
+          "supports_thinking",
+          "supports_vision",
+          "research",
+          "thinking_first_answer_seconds"
+        ],
+        "title": "ModelStateView",
         "type": "object"
       },
       "ModelVersionView": {
@@ -21746,6 +22950,37 @@
           "offset"
         ],
         "title": "Page[SubscriptionView]",
+        "type": "object"
+      },
+      "Page_SwitchView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SwitchView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[SwitchView]",
         "type": "object"
       },
       "Page_TickRun_": {
@@ -26360,6 +27595,29 @@
         "title": "PurgeResult",
         "type": "object"
       },
+      "PushCalendarView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "primary": {
+            "default": false,
+            "title": "Primary",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PushCalendarView",
+        "type": "object"
+      },
       "PushDeviceView": {
         "description": "A registered browser or installed app: no endpoint, no keys.",
         "properties": {
@@ -27879,6 +29137,19 @@
             ],
             "description": "At most the setting.",
             "title": "Max Trials"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A model id from the assistant's models; it needs a training cutoff. Null: the default model.",
+            "title": "Model"
           },
           "universe": {
             "items": {
@@ -29659,7 +30930,8 @@
                   "no_gateway",
                   "no_live_portfolio",
                   "no_connections",
-                  "no_learning_strategies"
+                  "no_learning_strategies",
+                  "offsite_off"
                 ],
                 "type": "string"
               },
@@ -30039,12 +31311,47 @@
         "title": "ScreenAlertView",
         "type": "object"
       },
+      "ScreenLink": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "since": {
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "since"
+        ],
+        "title": "ScreenLink",
+        "type": "object"
+      },
       "ScreenResult": {
         "properties": {
           "as_of": {
             "format": "date",
             "title": "As Of",
             "type": "string"
+          },
+          "base_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Currency"
           },
           "cached": {
             "default": false,
@@ -30054,6 +31361,14 @@
           "candidates": {
             "title": "Candidates",
             "type": "integer"
+          },
+          "fx_missing": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Fx Missing",
+            "type": "array"
           },
           "matched": {
             "title": "Matched",
@@ -30272,6 +31587,18 @@
               }
             ],
             "title": "Asset Classes"
+          },
+          "base_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Currency"
           },
           "columns": {
             "items": {
@@ -35136,6 +36463,337 @@
         "title": "SweepRowView",
         "type": "object"
       },
+      "SwitchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "description": "A model id from the catalog.",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,39}$",
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "title": "SwitchRequest",
+        "type": "object"
+      },
+      "SwitchView": {
+        "description": "One model switch with the time of each phase (CHAT-MODEL-2).",
+        "properties": {
+          "admin_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fix (admins only).",
+            "title": "Admin Hint"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "elapsed_seconds": {
+            "description": "Since the switch was asked for.",
+            "title": "Elapsed Seconds",
+            "type": "number"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A plain sentence for the chat.",
+            "title": "Error"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The raw cause (admins only).",
+            "title": "Error Detail"
+          },
+          "estimate_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median of the last loads of this model; null before 3 loads.",
+            "title": "Estimate Seconds"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "first_loads": {
+            "description": "Too few loads for an estimate: up to a minute.",
+            "title": "First Loads",
+            "type": "boolean"
+          },
+          "from_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Label"
+          },
+          "from_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog id of the model before, if any.",
+            "title": "From Model"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "load_elapsed_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds in the loading phase so far (while loading).",
+            "title": "Load Elapsed Seconds"
+          },
+          "load_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How long the load took (when ready).",
+            "title": "Load Seconds"
+          },
+          "mine": {
+            "description": "You asked for this switch.",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A line beside the phase, e.g. going back.",
+            "title": "Notice"
+          },
+          "phase_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase Started At"
+          },
+          "phases": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "description": "When each phase started.",
+            "title": "Phases",
+            "type": "object"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "gpu",
+                  "partial",
+                  "cpu"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placement"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Place in the model queue while waiting.",
+            "title": "Queue Position"
+          },
+          "reason": {
+            "enum": [
+              "pick",
+              "turn",
+              "warm",
+              "fallback",
+              "admin",
+              "scheduled"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "retry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the server retries by itself.",
+            "title": "Retry At"
+          },
+          "slow": {
+            "description": "The load passed twice the estimate (at least 30 s).",
+            "title": "Slow",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "unloading",
+              "loading",
+              "warming",
+              "ready",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "to_label": {
+            "title": "To Label",
+            "type": "string"
+          },
+          "to_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog id of the target; null: none (unload).",
+            "title": "To Model"
+          },
+          "wait_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated wait before it starts.",
+            "title": "Wait Seconds"
+          },
+          "waiting_for_other_chat": {
+            "description": "Another chat holds the model now.",
+            "title": "Waiting For Other Chat",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "mine",
+          "from_model",
+          "from_label",
+          "to_model",
+          "to_label",
+          "status",
+          "phases",
+          "phase_started_at",
+          "created_at",
+          "finished_at",
+          "elapsed_seconds",
+          "load_elapsed_seconds",
+          "load_seconds",
+          "estimate_seconds",
+          "first_loads",
+          "slow",
+          "queue_position",
+          "wait_seconds",
+          "waiting_for_other_chat",
+          "placement",
+          "error_code",
+          "error",
+          "notice",
+          "retry_at"
+        ],
+        "title": "SwitchView",
+        "type": "object"
+      },
       "SyncResultView": {
         "properties": {
           "accounts_seen": {
@@ -35346,7 +37004,8 @@
               "trading",
               "notifications",
               "schedule",
-              "accounts"
+              "accounts",
+              "assistant"
             ],
             "title": "Group",
             "type": "string"
@@ -38518,6 +40177,12 @@
             "title": "Draft Ids",
             "type": "array"
           },
+          "empty_retry": {
+            "default": false,
+            "description": "The answer was empty and was asked for again without thinking.",
+            "title": "Empty Retry",
+            "type": "boolean"
+          },
           "finished_at": {
             "anyOf": [
               {
@@ -38530,6 +40195,18 @@
             ],
             "title": "Finished At"
           },
+          "first_answer_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds from the turn's start to the first answer token.",
+            "title": "First Answer Seconds"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -38538,9 +40215,38 @@
             "title": "Model",
             "type": "string"
           },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog id of the model.",
+            "title": "Model Id"
+          },
           "prompt_version": {
             "title": "Prompt Version",
             "type": "string"
+          },
+          "reasoning": {
+            "default": "",
+            "description": "The model's thinking, never the answer.",
+            "title": "Reasoning",
+            "type": "string"
+          },
+          "reasoning_seconds": {
+            "default": 0.0,
+            "title": "Reasoning Seconds",
+            "type": "number"
+          },
+          "reasoning_tokens": {
+            "default": 0,
+            "description": "Thinking chunks, about one token each.",
+            "title": "Reasoning Tokens",
+            "type": "integer"
           },
           "started_at": {
             "format": "date-time",
@@ -38554,6 +40260,36 @@
           "steps": {
             "title": "Steps",
             "type": "integer"
+          },
+          "switch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model switch this turn waited for.",
+            "title": "Switch Id"
+          },
+          "think_limit": {
+            "default": false,
+            "description": "Thinking was stopped by its limit or Answer now.",
+            "title": "Think Limit",
+            "type": "boolean"
+          },
+          "thinking": {
+            "default": false,
+            "description": "The turn ran with thinking on.",
+            "title": "Thinking",
+            "type": "boolean"
+          },
+          "thought_while_off": {
+            "default": false,
+            "description": "The model thought although thinking was off.",
+            "title": "Thought While Off",
+            "type": "boolean"
           },
           "trace": {
             "items": {
@@ -38631,6 +40367,18 @@
             ],
             "title": "Name"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
           "spec": {
             "additionalProperties": true,
             "title": "Spec",
@@ -38642,6 +40390,30 @@
           "id"
         ],
         "title": "UniverseCreate",
+        "type": "object"
+      },
+      "UniverseLink": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "UniverseLink",
         "type": "object"
       },
       "UniverseMembers": {
@@ -38728,6 +40500,20 @@
         "title": "UniverseRefreshView",
         "type": "object"
       },
+      "UniverseSharing": {
+        "description": "The one \"shared with everyone\" switch (Owner UNIV1).",
+        "properties": {
+          "shared": {
+            "title": "Shared",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shared"
+        ],
+        "title": "UniverseSharing",
+        "type": "object"
+      },
       "UniverseUpdate": {
         "description": "A universe's new definition. The members stay as they are until the\nnext refresh.",
         "properties": {
@@ -38776,6 +40562,18 @@
               }
             ],
             "title": "Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "spec": {
             "additionalProperties": true,
@@ -38839,6 +40637,11 @@
             ],
             "title": "Member Count"
           },
+          "mine": {
+            "default": false,
+            "title": "Mine",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -38849,6 +40652,17 @@
               }
             ],
             "title": "Name"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
           },
           "refreshed_at": {
             "anyOf": [
@@ -38862,10 +40676,20 @@
             ],
             "title": "Refreshed At"
           },
+          "shared": {
+            "default": true,
+            "title": "Shared",
+            "type": "boolean"
+          },
           "spec": {
             "additionalProperties": true,
             "title": "Spec",
             "type": "object"
+          },
+          "trading": {
+            "default": false,
+            "title": "Trading",
+            "type": "boolean"
           },
           "updated_at": {
             "anyOf": [
@@ -43046,6 +44870,88 @@
         "x-permission": "data.read"
       }
     },
+    "/api/assistant/conversations/{conversation_id}/answer-now": {
+      "post": {
+        "description": "Stop the running turn's thinking and ask for the answer at once\n(within about 2 s). Nothing happens when the chat is not thinking.",
+        "operationId": "answerAssistantNow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Now",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/assistant/conversations/{conversation_id}/branch-impact": {
       "get": {
         "description": "Suggested orders and changes after this message on the shown path:\nwhat an edit or a regenerate would leave behind.",
@@ -43142,6 +45048,105 @@
         "tags": [
           "assistant"
         ]
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/choice": {
+      "put": {
+        "description": "Keep this chat's model and thinking choice, so it holds across a\nreload and another device. Null: the defaults.",
+        "operationId": "setAssistantConversationChoice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationChoiceView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Choice",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/assistant/conversations/{conversation_id}/events": {
@@ -45196,6 +47201,848 @@
           }
         ],
         "summary": "Regenerate",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/model": {
+      "get": {
+        "description": "The models a chat may pick with each one's state (\"Loaded\", \"About\n9 s to load\", \"Not installed\", ...), the switch running now, the queue,\nthe model server's health, and for admins the model block.",
+        "operationId": "getAssistantModelSlot",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSlotView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Model Slot",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/model/admin": {
+      "post": {
+        "description": "Load the default model, unload every model, lock or unlock every\nchat to the default model, or clear failed loads. Written to the audit\nlog with the reason.",
+        "operationId": "adminAssistantModel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelAdminAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSlotView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin Model",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "settings.manage"
+      }
+    },
+    "/api/assistant/model/events": {
+      "get": {
+        "description": "Every model switch phase as it starts, for all your open chats:\n``slot`` first (the state now), then ``switch`` events with a switch\nview, and ``keepalive`` every 15 s. Closing the stream never cancels a\nswitch.",
+        "operationId": "streamAssistantModelEvents",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "additionalProperties": true,
+                        "title": "Streamitem Streamassistantmodelevents",
+                        "type": "object"
+                      },
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Model Events",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/model/switches": {
+      "get": {
+        "description": "Your recent switches, newest first: what happened while you were away.",
+        "operationId": "listAssistantModelSwitches",
+        "parameters": [
+          {
+            "description": "Only switches asked for since then.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only switches asked for since then.",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SwitchView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Switches",
+        "tags": [
+          "assistant"
+        ]
+      },
+      "post": {
+        "description": "Load a model. Only one fits the GPU, so this unloads the other. The\nswitch answers at once; follow its phases on the events stream or by\nid. A newer pick of yours replaces a waiting or loading one.",
+        "operationId": "switchAssistantModel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Switch Model",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/model/switches/{switch_id}": {
+      "get": {
+        "description": "One of your switches: its phase now, or how it ended.",
+        "operationId": "getAssistantModelSwitch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "switch_id",
+            "required": true,
+            "schema": {
+              "title": "Switch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Switch",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/model/switches/{switch_id}/cancel": {
+      "post": {
+        "description": "Cancel your switch. If the old model was already unloaded it loads\nback, with its own progress.",
+        "operationId": "cancelAssistantModelSwitch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "switch_id",
+            "required": true,
+            "schema": {
+              "title": "Switch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Switch",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/model/switches/{switch_id}/retry": {
+      "post": {
+        "description": "Retry a failed switch now, as a new switch.",
+        "operationId": "retryAssistantModelSwitch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "switch_id",
+            "required": true,
+            "schema": {
+              "title": "Switch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retry Switch",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/model/warm": {
+      "post": {
+        "description": "Warm a chat's model as it opens, only when the model server is idle.\nNull when skipped.",
+        "operationId": "warmAssistantModelSlot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SwitchView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Warmassistantmodelslot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Warm Model",
         "tags": [
           "assistant"
         ],
@@ -52015,6 +54862,91 @@
         "x-permission": "data.read"
       }
     },
+    "/api/calendar-feed/{token}.ics": {
+      "get": {
+        "description": "The iCalendar (RFC 5545) feed behind a feed token: tickers and dates\nonly, never quantities. An unknown or revoked token is a 404.",
+        "operationId": "readCalendarFeed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 16,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Read Calendar Feed",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
     "/api/calendars": {
       "get": {
         "description": "Earnings, ex-dividend dates and economic releases from ``start``\n(default today) to ``end`` (default two weeks on, at most 120 days).",
@@ -52401,6 +55333,228 @@
         ]
       }
     },
+    "/api/calendars/feed": {
+      "delete": {
+        "description": "Stop your feed URL at once.",
+        "operationId": "revokeCalendarFeed",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Calendar Feed",
+        "tags": [
+          "calendars"
+        ],
+        "x-permission": "data.read"
+      },
+      "get": {
+        "description": "Whether your calendar feed URL is live, and when an app last read it.",
+        "operationId": "getCalendarFeed",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarFeedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Calendar Feed",
+        "tags": [
+          "calendars"
+        ]
+      },
+      "post": {
+        "description": "A new read-only feed URL of your holdings' and watchlists' earnings\nand ex-dividend dates, shown once. Any older URL stops working.",
+        "operationId": "createCalendarFeed",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarFeedCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Calendar Feed",
+        "tags": [
+          "calendars"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
     "/api/calendars/news": {
       "get": {
         "description": "The newest articles on the scope's tickers, and their daily\nsentiment over the last 30 days. Scope ``all`` is refused.",
@@ -52565,6 +55719,493 @@
         "tags": [
           "calendars"
         ]
+      }
+    },
+    "/api/calendars/push": {
+      "delete": {
+        "description": "Revoke the provider's grant and forget it.",
+        "operationId": "disconnectCalendarPush",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Disconnect Calendar Push",
+        "tags": [
+          "calendars"
+        ],
+        "x-permission": "data.read"
+      },
+      "get": {
+        "description": "The calendar providers you can push to, and your link to each.",
+        "operationId": "listCalendarPush",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarPushStatus"
+                  },
+                  "title": "Response Listcalendarpush",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Calendar Push",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/api/calendars/push/calendar": {
+      "put": {
+        "description": "Pick the calendar the push writes to.",
+        "operationId": "chooseCalendarPush",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoosePushCalendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarPushStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Choose Calendar Push",
+        "tags": [
+          "calendars"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/api/calendars/push/calendars": {
+      "get": {
+        "description": "The calendars you can write to at the connected provider.",
+        "operationId": "listPushCalendars",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PushCalendarView"
+                  },
+                  "title": "Response Listpushcalendars",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Push Calendars",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/api/calendars/push/run": {
+      "post": {
+        "description": "Push your events now (it also runs after each calendar refresh).",
+        "operationId": "runCalendarPush",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Calendar Push",
+        "tags": [
+          "calendars"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/api/calendars/push/{provider}/connect": {
+      "post": {
+        "description": "Start the provider's consent: open the returned URL in the browser.",
+        "operationId": "startCalendarPush",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "title": "Provider",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Calendar Push",
+        "tags": [
+          "calendars"
+        ],
+        "x-permission": "notifications.manage"
       }
     },
     "/api/calendars/refresh": {
@@ -53135,6 +56776,87 @@
         ]
       }
     },
+    "/api/charts/forecast-models": {
+      "get": {
+        "description": "The models a ticker page can draw a forecast fan with (traders and\nadmins only, REQ-ADV-FCAST-13).",
+        "operationId": "listFanModels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ForecastModelView"
+                  },
+                  "title": "Response Listfanmodels",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Fan Models",
+        "tags": [
+          "charts"
+        ]
+      }
+    },
     "/api/charts/{ticker}": {
       "get": {
         "description": "Bars of one ticker (the latest ``limit`` in the window), your fills\nof it in one of your portfolios (default your own book; none when you\nhave no portfolio) and every strategy's signal events for it.",
@@ -53315,6 +57037,120 @@
           }
         ],
         "summary": "Get Chart",
+        "tags": [
+          "charts"
+        ]
+      }
+    },
+    "/api/charts/{ticker}/forecast": {
+      "get": {
+        "description": "A model's quantile bands for the next ``horizon`` daily closes,\nlabelled with the model, its cutoff and \"research only\". Traders and\nadmins only; viewers get a 403 (Owner ADV7).",
+        "operationId": "getForecastFan",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "default": "ets",
+              "maxLength": 40,
+              "title": "Model",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "horizon",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 60,
+              "minimum": 1,
+              "title": "Horizon",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastFanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Forecast Fan",
         "tags": [
           "charts"
         ]
@@ -63312,7 +67148,7 @@
     },
     "/api/market/breadth": {
       "get": {
-        "description": "How many stocks take part in the market's move: advances and\ndeclines, the share above the 50 and 200 day averages, new one year\nhighs and lows, and distribution days on the index, with plain words.\nDisplay only.",
+        "description": "How many stocks take part in the market's move: advances and\ndeclines, the share above the 50 and 200 day averages, new one year\nhighs and lows, and distribution days on the index, with plain words.\nDisplay only. Answers within ``[breadth] wait_seconds``: the last known\nvalue with its age while a refresh runs, ``status: computing`` before\nthe first value, ``failed`` with the reason (P49).",
         "operationId": "getMarketBreadth",
         "parameters": [
           {
@@ -64013,6 +67849,97 @@
           }
         ],
         "summary": "List Instruments",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/instruments/{ticker}": {
+      "get": {
+        "description": "The instrument page next to the chart: profile, next earnings and\nex-dividend dates, recent filings and news, the universes it is a\nmember of today and your screens that matched it (REQ-UNIV-MKT-9).",
+        "operationId": "getInstrumentOverview",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Instrument Overview",
         "tags": [
           "market"
         ]
@@ -82394,7 +86321,7 @@
     },
     "/api/universes": {
       "get": {
-        "description": "Every stored universe, by id.",
+        "description": "The stored universes you may see, by id: yours, the ones shared with\neveryone and the one the daily tick trades (REQ-UNIV-SET-23).",
         "operationId": "listUniverses",
         "parameters": [
           {
@@ -82501,7 +86428,7 @@
         ]
       },
       "post": {
-        "description": "Store a universe definition (409 when the id exists). It has no\nmembers until its first refresh.",
+        "description": "Store a universe definition (409 when the id exists). It has no\nmembers until its first refresh. It is private to you until you share it.",
         "operationId": "createUniverse",
         "requestBody": {
           "content": {
@@ -82786,7 +86713,7 @@
     },
     "/api/universes/index-history": {
       "post": {
-        "description": "Import an index's constituents and changes (CSV or JSON) for\n``index`` universes to rebuild membership from. The index the trading\nuniverse follows needs ``strategy.promote``.",
+        "description": "Import an index's constituents and changes (CSV or JSON) for\n``index`` universes to rebuild membership from. The index the trading\nuniverse follows needs ``strategy.promote`` and a reason.",
         "operationId": "importIndexHistory",
         "requestBody": {
           "content": {
@@ -82973,6 +86900,25 @@
               "title": "Universe Id",
               "type": "string"
             }
+          },
+          {
+            "description": "why; needed for the trading universe",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "why; needed for the trading universe",
+              "title": "Reason"
+            }
           }
         ],
         "responses": {
@@ -83134,7 +87080,7 @@
         ]
       },
       "put": {
-        "description": "Replace the definition. The members stay as they are until the next\nrefresh. The trading universe (``[production].universe``) needs\n``strategy.promote``.",
+        "description": "Replace the definition. The members stay as they are until the next\nrefresh. Only its owner or an admin. The trading universe\n(``[production].universe``) needs ``strategy.promote`` and a reason.",
         "operationId": "updateUniverse",
         "parameters": [
           {
@@ -83655,6 +87601,105 @@
           }
         ],
         "summary": "Refresh Universe",
+        "tags": [
+          "universes"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/universes/{universe_id}/sharing": {
+      "put": {
+        "description": "Share the universe with everyone, read only, or make it private\nagain (Owner UNIV1). Only its owner or an admin.",
+        "operationId": "shareUniverse",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "universe_id",
+            "required": true,
+            "schema": {
+              "title": "Universe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UniverseSharing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UniverseView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Share Universe",
         "tags": [
           "universes"
         ],
