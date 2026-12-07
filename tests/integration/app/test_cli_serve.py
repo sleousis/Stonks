@@ -15,7 +15,21 @@ def captured(monkeypatch, tmp_path):
 
     import uvicorn
 
+    # `serve` without --reload builds a uvicorn.Server so a drained exit can
+    # stop it; with --reload it calls uvicorn.run. Both are recorded here and
+    # neither binds a port (a real Server.run would block the test forever).
+    class FakeServer:
+        def __init__(self, config):
+            self.config = config
+            self.should_exit = False
+
+        def run(self):
+            args, kwargs = self.config
+            calls.append((args, {**kwargs, "reload": False}))
+
     monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: calls.append((a, kw)))
+    monkeypatch.setattr(uvicorn, "Config", lambda *a, **kw: (a, kw))
+    monkeypatch.setattr(uvicorn, "Server", FakeServer)
     return calls
 
 
@@ -28,6 +42,8 @@ def test_serve_defaults_to_loopback(captured):
     assert kwargs["host"] == "127.0.0.1"
     assert kwargs["port"] == 8000
     assert kwargs["reload"] is False
+    # Open streams get a bounded time to close after a drained exit.
+    assert kwargs["timeout_graceful_shutdown"] == 30
 
 
 def test_serve_trusts_forwarded_headers_only_from_configured_proxies(captured, monkeypatch):
