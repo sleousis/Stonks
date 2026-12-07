@@ -140,7 +140,12 @@
                 }}</span>
               }
             </div>
-            <table class="table slices" aria-label="Allocation">
+            <table class="table slices">
+              <caption class="visually-hidden">
+                {{
+                  allocationCaption()
+                }}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">{{ dimension() === 'ticker' ? 'Holding' : 'Group' }}</th>
@@ -343,7 +348,7 @@
         [rows]="hp.items"
         [columns]="historyColumns"
         [rowKey]="snapshotKey"
-        [total]="hp.total"
+        [total]="hp.total > hp.items.length ? hp.total : null"
         [offset]="hp.offset"
         [pageSize]="historyPageSize"
         [busy]="history.isLoading()"

@@ -64,14 +64,18 @@ describe('FactorsPage', () => {
     return [...el.querySelectorAll('app-data-table tbody tr')].map((r) => r.textContent!);
   }
 
-  it('lists every factor by its name, the id muted, with its family and direction (F59)', () => {
+  it('lists every factor by its name, the id in its detail, with its family and direction (F59)', async () => {
     expect(queries[0]).toEqual({});
     const r = rows();
     expect(r.length).toBe(3);
     expect(r.join()).toContain('Lower'); // low_vol_60
     const link = el.querySelector<HTMLAnchorElement>('a[href="/lab/factors/mom_12_1"]');
     expect(link?.textContent).not.toContain('mom_12_1');
-    expect(link?.closest('tr')?.querySelector('.factor-id')?.textContent).toBe('mom_12_1');
+    const row = link!.closest('tr')!;
+    expect(row.textContent).not.toContain('mom_12_1');
+    row.querySelector<HTMLButtonElement>('button.row-toggle')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('tr.detail-row')?.textContent).toContain('mom_12_1');
     const headers = [...el.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
     expect(headers.join('|')).not.toMatch(/\bSet\b/);
     expect(el.querySelector('.count')!.textContent).toContain('3');
@@ -85,7 +89,13 @@ describe('FactorsPage', () => {
       ...FACTOR_CATALOG,
       factors: [
         ...FACTOR_CATALOG.factors,
-        { ...FACTOR_CATALOG.factors[0], id: 'KMID', set: 'alpha158', family: 'kbar' },
+        {
+          ...FACTOR_CATALOG.factors[0],
+          id: 'KMID',
+          description: 'K-bar middle',
+          set: 'alpha158',
+          family: 'kbar',
+        },
       ],
       sets: [...FACTOR_CATALOG.sets, { name: 'alpha158', count: 1 }],
       families: [...FACTOR_CATALOG.families, 'kbar'],
@@ -95,7 +105,7 @@ describe('FactorsPage', () => {
     fixture.detectChanges();
     fixture.componentRef.setInput('family', undefined);
     await settle();
-    expect(rows().join()).not.toContain('KMID');
+    expect(rows().join()).not.toContain('K-bar middle');
     expect(el.querySelector('#factor-set')!.textContent).not.toContain('alpha158');
     expect(el.querySelector('#factor-family')!.textContent).not.toContain('kbar');
     const toggle = [...el.querySelectorAll<HTMLLabelElement>('label.check')].find((l) =>
@@ -103,7 +113,7 @@ describe('FactorsPage', () => {
     )!;
     toggle.querySelector('input')!.click();
     fixture.detectChanges();
-    expect(rows().join()).toContain('KMID');
+    expect(rows().join()).toContain('K-bar middle');
     expect(el.querySelector('#factor-set')!.textContent).toContain('alpha158');
   });
 
@@ -113,7 +123,7 @@ describe('FactorsPage', () => {
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(rows().length).toBe(1);
-    expect(rows()[0]).toContain(PIOTROSKI.id);
+    expect(rows()[0]).toContain('Piotroski F-score');
     search.value = 'nothing like it';
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();

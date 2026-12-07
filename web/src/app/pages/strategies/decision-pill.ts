@@ -18,7 +18,7 @@ import type { Decision } from './decision';
     @let d = decision();
     <span class="head">
       <app-status-pill [status]="d.id" [label]="d.label" [tone]="d.tone" />
-      @if (d.tag) {
+      @if (d.tag && tag()) {
         <span class="tag">{{ d.tag }}</span>
       }
     </span>
@@ -53,4 +53,6 @@ export class DecisionPill {
   readonly decision = input.required<Decision>();
   /** Show the evidence line under the pill. */
   readonly evidence = input(false, { transform: (v: boolean | '') => v !== false });
+  /** Show the quiet "by override" tag; a table keeps it in the row detail instead. */
+  readonly tag = input(true);
 }

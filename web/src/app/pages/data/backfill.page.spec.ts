@@ -123,10 +123,16 @@ describe('BackfillPage', () => {
     const rows = [...el.querySelectorAll('.phases tbody tr')].map((r) =>
       r.textContent!.replace(/\s+/g, ' ').trim(),
     );
+    // Progress and what is left lead; the raw counts sit in the detail.
     expect(rows[0]).toContain('Daily prices');
-    expect(rows[0]).toContain('900');
-    expect(rows[0]).toContain('1,200');
+    expect(rows[0]).toContain('90%');
+    expect(rows[0]).toContain('97');
+    expect(rows[0]).toContain('Under a day');
     expect(rows[1]).toContain('Not listed yet');
+    const phases = el.querySelector('.phases')!;
+    phases.querySelector<HTMLButtonElement>('.row-toggle')!.click();
+    fixture.detectChanges();
+    expect(phases.textContent).toContain('1,200');
   });
 
   it('pauses the backfill for an admin and shows the new state', async () => {
@@ -156,6 +162,24 @@ describe('BackfillPage', () => {
     await render();
     expect(button('Pause')).toBeNull();
     expect(el.textContent).toContain('Admins only.');
+  });
+
+  it('says once why every phase count is zero, and hides the zero columns', async () => {
+    const idle = RUNNING.phases.map((p) => ({
+      ...p,
+      listed: false,
+      done: 0,
+      failed: 0,
+      retry: 0,
+      remaining: 0,
+      calls: 0,
+      calls_left: null,
+    }));
+    await render({ ...RUNNING, state: 'idle', running: false, phases: idle });
+    const phases = el.querySelector('.phases')!;
+    expect(phases.querySelector('.zero-note')?.textContent).toContain('Not started yet');
+    const heads = [...phases.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+    expect(heads).not.toContain('Failed');
   });
 
   it('says how to turn it on when the app does not run it', async () => {

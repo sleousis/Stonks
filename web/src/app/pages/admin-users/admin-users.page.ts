@@ -1,7 +1,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   inject,
   input,
@@ -18,9 +17,11 @@ import { PASSWORD_MAX, PASSWORD_MIN, generatePassword } from '../../core/auth/pa
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatAgo } from '../../core/format/format';
+import { formatAgoFull, formatDate } from '../../core/format/format';
 import { type ToastAction, ToastService } from '../../core/notify/toast.service';
 import { CopyButton } from '../../shared/ui/copy-button';
+import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { Sheet } from '../../shared/ui/sheet';
@@ -73,10 +74,13 @@ export function roleLine(help: string): string {
     CopyButton,
     PageTabs,
     SignupsView,
+    DataTable,
+    TableCell,
+    RowDetail,
+    DetailGroups,
   ],
   templateUrl: './admin-users.page.html',
   styleUrl: './admin-users.page.scss',
-  host: { '(document:click)': 'closeMenu()' },
 })
 export class AdminUsersPage {
   private readonly api = inject(UsersService);
@@ -140,36 +144,84 @@ export class AdminUsersPage {
     return `${people}: ${parts.join(', ')}. ${guard}`;
   });
 
-  // Row actions: one overflow panel open at a time --------------------------
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly menuFor = signal<string | null>(null);
+  protected readonly key = (u: UserView) => u.id;
 
-  protected toggleMenu(id: string, event: Event): void {
-    event.stopPropagation();
-    const opening = this.menuFor() !== id;
-    this.menuFor.set(opening ? id : null);
-    if (opening) {
-      // Move focus into the panel, to its first control.
-      queueMicrotask(() =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(
-            `#actions-${CSS.escape(id)} select, #actions-${CSS.escape(id)} button`,
-          )
-          ?.focus(),
-      );
-    }
+  /**
+   * Who, their role and whether their sign-in needs a look, then when they
+   * were last seen. Role and Status filter the list; the row's detail holds
+   * the account facts and every change.
+   */
+  protected readonly columns: TableColumn<UserView>[] = [
+    {
+      key: 'person',
+      label: 'Person',
+      value: (u) => u.display_name,
+      mobile: 'title',
+      priority: 1,
+      hoist: 'never',
+      searchable: true,
+      help: false,
+    },
+    {
+      key: 'email',
+      label: 'Email',
+      value: (u) => u.email,
+      priority: 3,
+      group: 'Account',
+      searchable: true,
+      help: false,
+    },
+    {
+      key: 'role',
+      label: 'Role',
+      value: (u) => this.roleLabel(u.role),
+      facet: true,
+      mobile: 'inline',
+      help: false,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      value: (u) => statusWord(u),
+      facet: true,
+      mobile: 'inline',
+      help: false,
+    },
+    {
+      key: 'last_seen',
+      label: 'Last seen',
+      value: (u) => u.last_login_at,
+      format: 'ago',
+      help: false,
+    },
+  ];
+
+  /**
+   * The account facts the row's detail adds, in one untitled group.
+   */
+  protected detailGroups(u: UserView): DetailGroup[] {
+    return [
+      {
+        title: 'More',
+        items: [
+          { label: 'Joined', text: formatDate(u.created_at), figure: true },
+          { label: 'Made by', text: u.origin === 'self' ? 'Signed up' : 'An admin' },
+          {
+            label: 'Last sign-in',
+            text: u.last_login_at ? formatAgoFull(u.last_login_at).full : 'Never',
+            figure: !!u.last_login_at,
+          },
+          { label: 'Authenticator app', text: u.mfa_enrolled ? 'Set up' : 'Not set up' },
+          ...(u.role === 'trader'
+            ? [{ label: 'Real money', text: u.real_money_granted ? 'Allowed' : 'Paper only' }]
+            : []),
+        ],
+      },
+    ];
   }
 
-  /** Close the open panel; `refocus` puts focus back on its button (Escape). */
-  protected closeMenu(refocus = false): void {
-    const id = this.menuFor();
-    if (id === null) return;
-    this.menuFor.set(null);
-    if (refocus) {
-      this.host.nativeElement
-        .querySelector<HTMLElement>(`[aria-controls="actions-${CSS.escape(id)}"]`)
-        ?.focus();
-    }
+  protected seen(user: UserView) {
+    return user.last_login_at ? formatAgoFull(user.last_login_at) : null;
   }
 
   protected initials(user: UserView): string {
@@ -412,10 +464,6 @@ export class AdminUsersPage {
     return ROLES.find((r) => r.value === role)?.label ?? role;
   }
 
-  protected lastSeen(user: UserView): string {
-    return user.last_login_at ? `Last sign-in ${formatAgo(user.last_login_at)}` : 'Never signed in';
-  }
-
   private async apply(
     user: UserView,
     body: { role?: Role; status?: 'active' | 'disabled' },
@@ -435,6 +483,12 @@ export class AdminUsersPage {
       this.busy.set(null);
     }
   }
+}
+
+/** The Status column's word: what needs a look, else Active. */
+export function statusWord(u: Pick<UserView, 'status' | 'mfa_enrolled'>): string {
+  if (u.status !== 'active') return 'Disabled';
+  return u.mfa_enrolled ? 'Active' : 'No authenticator';
 }
 
 function article(word: string): string {

@@ -119,3 +119,20 @@ def test_the_operator_check_fires_into_the_owners_feed(client, people):
     assert any("UP.US crossed above 199.5" in n["title"] for n in feed["items"])
     seen = client.get(f"/api/price-alerts/{rid}", headers=alice["headers"]).json()["last_seen"]
     assert seen["UP.US"]["observed_at"] == "2026-04-01"
+
+
+def test_a_rule_says_when_it_last_fired(client, people):
+    """The alerts table shows Last fired and how often, without a second read."""
+    alice, ada = people["alice"], people["ada"]
+    rid = client.post(
+        "/api/price-alerts",
+        json={"condition": "crosses_above", "ticker": "UP.US", "level": 199.5},
+        headers=alice["headers"],
+    ).json()["id"]
+    fresh = client.get(f"/api/price-alerts/{rid}", headers=alice["headers"]).json()
+    assert fresh["last_fired_at"] is None and fresh["times_fired"] == 0
+    client.post("/api/price-alerts/evaluate", json={}, headers=ada["headers"])
+    listed = client.get("/api/price-alerts", headers=alice["headers"]).json()["items"][0]
+    assert listed["times_fired"] == 1
+    fired = datetime.fromisoformat(listed["last_fired_at"].replace("Z", "+00:00"))
+    assert fired.tzinfo is not None

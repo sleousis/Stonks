@@ -34,7 +34,7 @@ def test_a_trader_opens_a_portfolio_and_follows_a_strategy(browse, stack, viewpo
     name = f"Swing {viewport}"
     panel.get_by_label("Name").fill(name)
     panel.get_by_role("button", name="Open portfolio").click()
-    expect(panel.locator(".books li", has_text=name)).to_contain_text("PAPER")
+    expect(panel.locator("tbody tr", has_text=name)).to_contain_text("PAPER")
     v.check_page("portfolios")
 
     # Follow an approved strategy from its page.
