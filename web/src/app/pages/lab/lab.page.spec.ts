@@ -763,15 +763,22 @@ describe('LabPage', () => {
       ],
       total_planned: 20,
       best_index: 1,
+      objective: 'sharpe',
+      objective_label: 'Sharpe',
+      parameters: [],
+      tuned: ['lookback'],
+      fixed: {},
     };
     jobStatus['lr-1'] = tuning(2);
     await settle();
     expect(trialReads).toBeGreaterThan(reads);
     expect(live.textContent).toContain('Tuning: 2 of 20 trials');
-    const trialRows = [...trialsSection.querySelectorAll('tbody tr')];
+    const trialRows = [...trialsSection.querySelectorAll('tbody tr.trial')];
     expect(trialRows).toHaveLength(2);
-    expect(trialRows[1].textContent).toContain('Best so far');
-    expect(trialRows[1].textContent).toContain('lookback 60');
+    // best first: trial 2, with its tuned setting in its own column
+    expect(trialRows[0].textContent).toContain('Trial 2');
+    expect(trialRows[0].textContent).toContain('Best so far');
+    expect(trialRows[0].querySelector('td.c-set')!.textContent).toContain('60');
     // The table reloads when the tuning count moves, never on its own timer.
     const settled = trialReads;
     await settle();

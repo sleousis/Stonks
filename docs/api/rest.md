@@ -3892,11 +3892,17 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `best_index` | integer \| null | no |  |
+| `fixed` | object | no | Settings every trial that ran shared and the search did not tune. |
 | `job_id` | string | yes |  |
+| `objective` | string \| null | no | The objective the scores are in. |
+| `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `run_id` | string \| null | no |  |
+| `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" | yes |  |
 | `total_planned` | integer \| null | no |  |
 | `trials` | list[[LabTrialView](#labtrialview)] | no |  |
+| `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |
 
 ### LabRunView
 
@@ -3924,6 +3930,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 |-------|------|----------|-------------|
 | `finish_order` | integer \| null | no |  |
 | `n_bars` | integer \| null | no |  |
+| `n_trades` | integer \| null | no | Round trips the trial made in the train window; null when not counted. |
 | `params` | object | yes |  |
 | `score` | number \| null | yes | Objective score, null for a failed trial. |
 | `seed` | integer \| null | no |  |
@@ -3998,6 +4005,7 @@ Counts of one trading run over every book, for admins only.
 | `error` | string \| null | no | Why the run failed, in plain words. Null unless it failed. |
 | `error_detail` | string \| null | no | The raw error of a failed run, for admins only: null for everyone else. |
 | `finished_at` | date-time \| null | yes |  |
+| `fixed` | object | no | Settings every trial that ran shared and the search did not tune. |
 | `hypothesis` | string \| null | yes |  |
 | `id` | string | yes |  |
 | `interval` | string \| null | no |  |
@@ -4005,8 +4013,11 @@ Counts of one trading run over every book, for admins only.
 | `n_trials` | integer | yes | Trials this run evaluated. |
 | `n_trials_class` | integer | yes | Trials of this strategy class across every recorded run (what P2 counts). |
 | `objective` | string \| null | yes |  |
+| `objective_label` | string \| null | no | The objective in words ("Sharpe"); null when unknown. |
+| `parameters` | list[[ParameterInfo](#parameterinfo)] | no | The strategy's parameter spec; empty when its class cannot be loaded. |
 | `premortem` | string \| null | yes |  |
 | `robustness` | "running" \| "survived" \| "did_not_survive" \| "error" \| "stopped" | yes | The run's status: did the strategy survive the robustness tests. Independent of the trial counts. |
+| `score_note` | "no_trades" \| "some_no_trades" \| "all_zero" \| "all_equal" \| null | no | Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed). |
 | `seed` | integer \| null | yes |  |
 | `start` | string \| null | no |  |
 | `started_at` | date-time | yes |  |
@@ -4015,6 +4026,7 @@ Counts of one trading run over every book, for admins only.
 | `trials` | list[[LedgerTrialView](#ledgertrialview)] | yes |  |
 | `trials_errored` | integer | yes | Trials that ended with no score (same as n_failed). |
 | `trials_ran` | integer | yes | Trials that ran to a score. |
+| `tuned` | list[string] | no | Settings the search varied: tunable in the spec or different between trials, in spec order. |
 | `tuner` | string \| null | yes |  |
 | `universe_id` | string \| null | no |  |
 | `verdict` | "pass" \| "fail" \| "error" \| null | yes |  |
@@ -4055,6 +4067,7 @@ One recorded lab run: what was tested, why, and how it came out.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `n_bars` | integer \| null | yes |  |
+| `n_trades` | integer \| null | no | Round trips the trial made in the train window; null when not counted. |
 | `outcome` | "ran" \| "error" | yes | How the trial ran (ran or error); not a robustness verdict. |
 | `params` | object | yes |  |
 | `score` | number \| null | yes | Objective score, null for a failed trial. |
@@ -5709,9 +5722,11 @@ The model book's result. Every figure is null without two days.
 | `bounds` | list[any] \| null | no |  |
 | `default` | any | no |  |
 | `description` | string | yes |  |
+| `group` | string \| null | no |  |
 | `kind` | string | yes |  |
 | `name` | string | yes |  |
 | `tunable` | boolean | yes |  |
+| `unit` | "fraction" \| "times" \| "sessions" \| "days" \| null | no |  |
 
 ### ParentOrderList
 
