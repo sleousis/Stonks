@@ -20,6 +20,8 @@ interface FakeHandle extends JobHandle {
     aliveAt: WritableSignal<string | null>;
     cancellable: WritableSignal<boolean | null>;
     cancelRequested: WritableSignal<boolean>;
+    stalledSince: WritableSignal<string | null>;
+    stalledStep: WritableSignal<string | null>;
     contactLost: WritableSignal<boolean>;
     error: WritableSignal<string | null>;
     done: WritableSignal<boolean>;
@@ -39,6 +41,8 @@ function fakeHandle(status: JobStatus | null = 'running'): FakeHandle {
     aliveAt: signal<string | null>(null),
     cancellable: signal<boolean | null>(null),
     cancelRequested: signal(false),
+    stalledSince: signal<string | null>(null),
+    stalledStep: signal<string | null>(null),
     contactLost: signal(false),
     error: signal<string | null>(null),
     done: signal(false),
@@ -65,6 +69,8 @@ function fakeHandle(status: JobStatus | null = 'running'): FakeHandle {
     skewMs: signal(0),
     cancellable: set.cancellable,
     cancelRequested: set.cancelRequested,
+    stalledSince: set.stalledSince,
+    stalledStep: set.stalledStep,
     contactLost: set.contactLost,
     retryNow: () => h.retried++,
     stop: () => undefined,
@@ -277,6 +283,49 @@ describe('LiveProgress', () => {
     const note = el.querySelector('[data-note="stalled"]')!;
     expect(note.textContent).toContain('Nothing has moved for 5 min. Fold 4 is still running.');
     expect(el.querySelector('[data-note="gone"]')).toBeNull();
+  });
+
+  it('shows the server stall mark with its step, no ETA, and offers to run again', () => {
+    const h = fakeHandle();
+    const tree = { ...tuningTree(), updated_at: ago(31 * 60), eta_seconds: 709 };
+    running(h, tree);
+    h.set.stalledSince.set(ago(31 * 60));
+    h.set.stalledStep.set('Robustness tests: Out-of-sample test, Simulating: 0 of 14 days');
+    fixture = TestBed.createComponent(LiveProgress);
+    fixture.componentRef.setInput('label', 'Lab run');
+    fixture.componentRef.setInput('handle', h);
+    fixture.componentRef.setInput('canRerun', true);
+    let reruns = 0;
+    fixture.componentInstance.rerun.subscribe(() => reruns++);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    const note = el.querySelector('[data-note="server-stalled"]')!;
+    expect(note.textContent).toContain(
+      'Stalled for 31 min in Robustness tests: Out-of-sample test, Simulating: 0 of 14 days. ' +
+        'Cancel it, or run it again.',
+    );
+    expect(el.querySelector('[data-tag="stalled"]')!.textContent).toContain('Stalled');
+    expect(el.querySelector('.eta')).toBeNull();
+    expect(el.querySelector('[data-note="stalled"]')).toBeNull();
+    note.querySelector('button')!.click();
+    expect(reruns).toBe(1);
+  });
+
+  it('says the percent is the overall one', () => {
+    const h = fakeHandle();
+    running(h);
+    render(h);
+    expect(el.querySelector('.pct-of')!.textContent).toContain('overall');
+  });
+
+  it('offers no rerun when the page does not ask for it', () => {
+    const h = fakeHandle();
+    running(h, { ...tuningTree(), updated_at: ago(40 * 60) });
+    h.set.stalledSince.set(ago(40 * 60));
+    render(h);
+    const note = el.querySelector('[data-note="server-stalled"]')!;
+    expect(note.textContent).toContain('Stalled for 40 min.');
+    expect(note.querySelector('button')).toBeNull();
   });
 
   it('tells a silent server apart from a slow step', () => {
