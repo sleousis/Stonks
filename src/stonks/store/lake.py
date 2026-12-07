@@ -38,7 +38,8 @@ from stonks.store.bars import (
 )
 from stonks.store.duck import registered
 from stonks.store.ingest_runs import mark_done, mark_live
-from stonks.store.migration_names import check_names, files_by_number
+from stonks.store.migration_files import migration_files
+from stonks.store.migration_names import check_names
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -486,6 +487,19 @@ class DuckDBLake:
             self._con.close()
             self._con = None
 
+    def interrupt(self) -> None:
+        """Stop the query running on this lake's connection, from any
+        thread: it raises ``duckdb.InterruptException`` in the thread that
+        runs it. A job's cancel calls it so a long read cannot hold the
+        worker (P49). Harmless when nothing runs or the lake is closed."""
+        con = self._con
+        if con is None:
+            return
+        try:
+            con.interrupt()
+        except duckdb.Error as exc:  # closed in the meantime
+            get_logger("stonks.store.lake").debug("lake.interrupt_failed", error=str(exc))
+
     @property
     def con(self) -> duckdb.DuckDBPyConnection:
         if self._con is None:
@@ -783,18 +797,17 @@ class DuckDBLake:
             " version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL, name VARCHAR)"
         )
         self._ensure_migration_names()
-        paths = sorted(MIGRATIONS_DIR.glob("*.sql"))
+        files = migration_files(MIGRATIONS_DIR)
         applied = self._applied_names()
         # A number applied from another file is refused before anything runs
         # (review finding 5); rows from before names were kept get this
         # release's name.
-        for version, stem in check_names("lake", applied, files_by_number(paths)):
+        for version, stem in check_names("lake", applied, {v: p.stem for v, p in files}):
             self.con.execute(
                 "UPDATE schema_migrations SET name = ? WHERE version = ?", [stem, version]
             )
         log = get_logger("stonks.store.lake.migrate")
-        for path in paths:
-            version = int(path.stem.split("_", 1)[0])
+        for version, path in files:
             if version in applied:
                 continue
             sql = path.read_text(encoding="utf-8")
@@ -3090,16 +3103,43 @@ class DuckDBLake:
         ).fetchall()
         return {row[0]: row[1] for row in rows}
 
-    def bar_first_stamps(self, interval: Interval) -> dict[str, datetime]:
+    def bar_first_stamps(
+        self, interval: Interval, *, tickers: Iterable[str] | None = None
+    ) -> dict[str, datetime]:
         """``{ticker: first bar timestamp}`` for every ticker with bars at
-        ``interval`` (the point-in-time lake lists a name only once its
-        first bar exists, BL-49)."""
-        rows = self.sql(
-            "SELECT ticker, MIN(timestamp) AS first FROM bars WHERE interval = ? GROUP BY ticker",
-            [interval.code],
-        )
+        ``interval``, or only for ``tickers`` when given (the point-in-time
+        lake lists a name only once its first bar exists, BL-49).
+
+        On a Parquet lake whose ``bar_series`` index is ready this reads the
+        index, never the store. Otherwise ``tickers`` names only their own
+        files: the ``bars`` view over a full store lists millions of files
+        first (P49, the lab run that never finished on 2026-12-06)."""
+        names = None if tickers is None else list(dict.fromkeys(str(t) for t in tickers))
+        if names is not None and not names:
+            return {}
+        if self.bar_series_ready():
+            query = "SELECT ticker, first_bar AS first FROM bar_series WHERE interval = ?"
+            params: list[Any] = [interval.code]
+            if names is not None:
+                query += " AND ticker = ANY(?)"
+                params.append(names)
+            rows = self.con.execute(query, params).fetchdf()
+        elif names is not None:
+            rows = self.sql(
+                f"SELECT ticker, MIN(timestamp) AS first FROM {self.bars_for(names, interval)} "
+                "WHERE interval = ? AND ticker = ANY(?) GROUP BY ticker",
+                [interval.code, names],
+            )
+        else:
+            rows = self.sql(
+                "SELECT ticker, MIN(timestamp) AS first FROM bars WHERE interval = ? "
+                "GROUP BY ticker",
+                [interval.code],
+            )
         out: dict[str, datetime] = {}
         for t, ts in zip(rows["ticker"], rows["first"], strict=True):
+            if ts is None or pd.isna(ts):
+                continue
             out[str(t)] = cast(datetime, pd.Timestamp(ts).to_pydatetime())
         return out
 

@@ -128,21 +128,3 @@ def test_a_database_with_main_numbering_is_left_alone(tmp_path, monkeypatch):
         "073_assistant_chat",
         "074_assistant_queue_edit_hold",
     ]
-
-
-def test_renumber_legacy_keeps_unknown_rows_and_never_overwrites_a_named_one():
-    from stonks.store.migration_names import renumber_legacy
-
-    moved = {"005_b": ((4,), "b?"), "006_c": ((), "c?")}
-    files = {4: "004_a", 5: "005_b", 6: "006_c"}
-    # 4 was 005_b under its old number; 006_c never ran.
-    drop, claim = renumber_legacy({4: None}, files, lambda q: q == "b?", moved)
-    # Row 4 may also be the unmoved 004_a, so it stays.
-    assert (drop, claim) == ([], [(5, "005_b")])
-    # No moved file claims the row: nothing changes.
-    assert renumber_legacy({4: None}, files, lambda q: False, moved) == ([], [])
-    # 6 is a moved file whose change is absent: its row stood for another file.
-    assert renumber_legacy({6: None}, files, lambda q: False, moved) == ([6], [])
-    assert renumber_legacy({1: None}, files, lambda q: True, moved) == ([], [])
-    with pytest.raises(MigrationMismatch):
-        renumber_legacy({4: None, 5: "005_x"}, files, lambda q: q == "b?", moved)

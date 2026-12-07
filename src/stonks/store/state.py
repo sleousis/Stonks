@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from stonks.logging import get_logger
-from stonks.store.migration_names import check_names, files_by_number, renumber_legacy
+from stonks.store.migration_files import migration_files
+from stonks.store.migration_names import check_names
 
 _log = get_logger(__name__)
 
@@ -116,32 +117,19 @@ class SqliteState:
             " version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, name TEXT)"
         )
         self._ensure_name_column()
-        paths = sorted(MIGRATIONS_DIR.glob("*.sql"))
+        files = migration_files(MIGRATIONS_DIR)
+        self._reconcile_renumbered_072()
         applied = self._applied_names()
-        # Rows from before names were kept may stand for a file main has
-        # renumbered since; its schema tells which (migration_names.MOVED).
-        drop, claim = renumber_legacy(applied, files_by_number(paths), self._probe)
-        if drop or claim:
-            with self.con:
-                for version in drop:
-                    self.con.execute("DELETE FROM schema_migrations WHERE version = ?", [version])
-                for version, stem in claim:
-                    self.con.execute(
-                        "INSERT INTO schema_migrations (version, applied_at, name) VALUES (?, ?, ?)",
-                        [version, datetime.now(UTC).isoformat(timespec="seconds"), stem],
-                    )
-            _log.warning("state.migrations_renumbered", dropped=drop, recorded=claim)
-            applied = self._applied_names()
         # A number applied from another file is refused before anything runs
         # (review finding 5); rows from before names were kept get this
         # release's name.
-        for version, stem in check_names("state", applied, files_by_number(paths)):
+        stems = {version: path.stem for version, path in files}
+        for version, stem in check_names("state", applied, stems):
             self.con.execute(
                 "UPDATE schema_migrations SET name = ? WHERE version = ?", [stem, version]
             )
         self.con.commit()
-        for path in paths:
-            version = int(path.stem.split("_", 1)[0])
+        for version, path in files:
             if version in applied:
                 continue
             if not path.stem.replace("_", "").isalnum():  # pragma: no cover - our own files
@@ -168,8 +156,61 @@ class SqliteState:
                     self.con.execute("ROLLBACK")
                 raise
 
-    def _probe(self, query: str) -> bool:
-        return self.con.execute(query).fetchone() is not None
+    def _reconcile_renumbered_072(self) -> None:
+        """Fix the version rows of DBs migrated while two files shared 072.
+
+        PR #121 shipped ``072_gateway_readonly_stage`` and PR #116 shipped
+        ``072_assistant_chat`` plus ``073_assistant_queue_edit_hold``. They
+        are now 072 gateway, 073 chat and 074 edit hold (renamed in #144).
+        Older code recorded 72 (and maybe 73) for whichever of them ran: the
+        gateway stage (#121), the chat and the hold (#116), or the chat alone
+        (main between #116 and #144, where the gateway file failed on the
+        duplicate row and rolled back). After the bare rename such a DB would
+        rerun the chat as 073 or the hold as 074 and fail at startup on a
+        duplicate column, or never get the gateway stage. The chat migration
+        rebuilds tables and adds columns, so it cannot run twice. Instead
+        each of the three rows is set from the schema the migration leaves
+        behind, and the loop then applies whatever is really missing.
+
+        Only a DB whose newest row is 72 to 74 is touched: once a later
+        migration is recorded, the rows are right and later schema changes
+        must not be read as these fingerprints."""
+        applied = {row[0] for row in self.con.execute("SELECT version FROM schema_migrations")}
+        if not applied or max(applied) not in (72, 73, 74):
+            return
+        live_stage_sql = self.con.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='live_stage_changes'"
+        ).fetchone()
+        done = {
+            72: bool(live_stage_sql and "gateway_readonly" in live_stage_sql[0]),
+            73: "active_leaf_id" in self._columns("assistant_conversations"),
+            74: "editing_until" in self._columns("assistant_queue"),
+        }
+        # The schema is the truth for these three rows: a name recorded by
+        # a checkout that used the old numbers is cleared, and migrate()
+        # names them after this release's files.
+        if "name" in self._columns("schema_migrations"):
+            with self.transaction():
+                self.con.execute(
+                    "UPDATE schema_migrations SET name = NULL WHERE version IN (72, 73, 74)"
+                )
+        if all((v in applied) == ok for v, ok in done.items()):
+            return
+        applied_at = datetime.now(UTC).isoformat(timespec="seconds")
+        with self.transaction():
+            for version, ok in done.items():
+                if ok and version not in applied:
+                    self.con.execute(
+                        "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+                        [version, applied_at],
+                    )
+                elif not ok and version in applied:
+                    self.con.execute("DELETE FROM schema_migrations WHERE version = ?", [version])
+        _log.warning(
+            "state_migrations_renumbered",
+            was=sorted(v for v in done if v in applied),
+            now=sorted(v for v, ok in done.items() if ok),
+        )
 
     def _columns(self, table: str) -> set[str]:
         return {row[1] for row in self.con.execute(f"PRAGMA table_info({table})")}
