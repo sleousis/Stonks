@@ -7,9 +7,10 @@ route's permission, as the signed-in person, and never passes step-up."""
 from __future__ import annotations
 
 from collections.abc import AsyncIterable, AsyncIterator
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
@@ -18,9 +19,17 @@ from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.app.assistant import (
     ActionDecision,
     AssistantEventView,
+    ConversationChoice,
+    ConversationChoiceView,
     MessageCreate,
     TurnView,
     event_view,
+)
+from stonks.app.assistant_models import (
+    ModelAdminAction,
+    ModelSlotView,
+    SwitchRequest,
+    SwitchView,
 )
 from stonks.app.assistant_research import (
     ResearchSessionDetailView,
@@ -170,6 +179,162 @@ async def decide_action(
     turn then continues as a new event stream."""
     async for item in _sse(events):
         yield item  # type: ignore[misc]
+
+
+@router.post(
+    "/conversations/{conversation_id}/answer-now",
+    status_code=204,
+    response_class=Response,
+    operation_id="answerAssistantNow",
+    dependencies=needs(Permission.READ),
+)
+def answer_now(conversation_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Stop the running turn's thinking and ask for the answer at once
+    (within about 2 s). Nothing happens when the chat is not thinking."""
+    services.assistant.answer_now(principal, conversation_id)
+    return Response(status_code=204)
+
+
+@router.put(
+    "/conversations/{conversation_id}/choice",
+    response_model=ConversationChoiceView,
+    operation_id="setAssistantConversationChoice",
+    dependencies=needs(Permission.READ),
+)
+def set_choice(
+    conversation_id: str, body: ConversationChoice, services: ServicesDep, principal: PrincipalDep
+) -> ConversationChoiceView:
+    """Keep this chat's model and thinking choice, so it holds across a
+    reload and another device. Null: the defaults."""
+    return services.assistant.set_choice(principal, conversation_id, body)
+
+
+# ---- the model slot (model switching) ---------------------------------------------
+
+
+@router.get("/model", response_model=ModelSlotView, operation_id="getAssistantModelSlot")
+def model_slot(services: ServicesDep, principal: PrincipalDep) -> ModelSlotView:
+    """The models a chat may pick with each one's state ("Loaded", "About
+    9 s to load", "Not installed", ...), the switch running now, the queue,
+    the model server's health, and for admins the model block."""
+    return services.assistant_models.status(principal)
+
+
+@router.post(
+    "/model/switches",
+    response_model=SwitchView,
+    status_code=202,
+    operation_id="switchAssistantModel",
+    dependencies=needs(Permission.READ),
+)
+def switch_model(body: SwitchRequest, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """Load a model. Only one fits the GPU, so this unloads the other. The
+    switch answers at once; follow its phases on the events stream or by
+    id. A newer pick of yours replaces a waiting or loading one."""
+    return services.assistant_models.switch(principal, body)
+
+
+@router.post(
+    "/model/warm",
+    response_model=SwitchView | None,
+    operation_id="warmAssistantModelSlot",
+    dependencies=needs(Permission.READ),
+)
+def warm_model(
+    body: SwitchRequest, services: ServicesDep, principal: PrincipalDep
+) -> SwitchView | None:
+    """Warm a chat's model as it opens, only when the model server is idle.
+    Null when skipped."""
+    return services.assistant_models.warm(principal, body)
+
+
+@router.get(
+    "/model/switches",
+    response_model=Page[SwitchView],
+    operation_id="listAssistantModelSwitches",
+)
+def list_switches(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    page: PageDep,
+    since: Annotated[
+        datetime | None, Query(description="Only switches asked for since then.")
+    ] = None,
+) -> Page[SwitchView]:
+    """Your recent switches, newest first: what happened while you were away."""
+    return services.assistant_models.list_switches(principal, since=since, window=page)
+
+
+@router.get(
+    "/model/switches/{switch_id}",
+    response_model=SwitchView,
+    operation_id="getAssistantModelSwitch",
+)
+def get_switch(switch_id: str, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """One of your switches: its phase now, or how it ended."""
+    return services.assistant_models.get_switch(principal, switch_id)
+
+
+@router.post(
+    "/model/switches/{switch_id}/cancel",
+    response_model=SwitchView,
+    operation_id="cancelAssistantModelSwitch",
+    dependencies=needs(Permission.READ),
+)
+def cancel_switch(switch_id: str, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """Cancel your switch. If the old model was already unloaded it loads
+    back, with its own progress."""
+    return services.assistant_models.cancel(principal, switch_id)
+
+
+@router.post(
+    "/model/switches/{switch_id}/retry",
+    response_model=SwitchView,
+    operation_id="retryAssistantModelSwitch",
+    dependencies=needs(Permission.READ),
+)
+def retry_switch(switch_id: str, services: ServicesDep, principal: PrincipalDep) -> SwitchView:
+    """Retry a failed switch now, as a new switch."""
+    return services.assistant_models.retry(principal, switch_id)
+
+
+@router.post(
+    "/model/admin",
+    response_model=ModelSlotView,
+    operation_id="adminAssistantModel",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+def admin_model(
+    body: ModelAdminAction, services: ServicesDep, principal: PrincipalDep
+) -> ModelSlotView:
+    """Load the default model, unload every model, lock or unlock every
+    chat to the default model, or clear failed loads. Written to the audit
+    log with the reason."""
+    return services.assistant_models.admin(principal, body)
+
+
+def _model_events(services: ServicesDep, principal: PrincipalDep) -> AsyncIterator[dict[str, Any]]:
+    # Checked before the stream starts, so a refusal is a normal problem.
+    services.assistant_models._slot()
+    return services.assistant_models.events(principal)
+
+
+@router.get(
+    "/model/events",
+    response_class=EventSourceResponse,
+    operation_id="streamAssistantModelEvents",
+)
+async def model_events(
+    events: Annotated[AsyncIterator[dict[str, Any]], Depends(_model_events)],
+) -> AsyncIterable[dict[str, Any]]:
+    """Every model switch phase as it starts, for all your open chats:
+    ``slot`` first (the state now), then ``switch`` events with a switch
+    view, and ``keepalive`` every 15 s. Closing the stream never cancels a
+    switch."""
+    seq = 0
+    async for item in events:
+        seq += 1
+        yield ServerSentEvent(data=item, event=item["kind"], id=str(seq))  # type: ignore[misc]
 
 
 # ---- the research loop (roadmap 22.9) ---------------------------------------------
