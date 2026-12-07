@@ -26,7 +26,12 @@ def test_a_trader_reads_a_factor_and_checks_a_formula(browse, stack, viewport):
     page = v.go("/lab/factors")
     expect(page.get_by_role("heading", name="Factor library")).to_be_visible()
     table = page.locator("app-data-table")
-    expect(table).to_contain_text("mom_12_1")
+    # The description leads each row; the id sits in the row detail.
+    mom = v.api("GET", "/api/factors/mom_12_1").json()["description"]
+    rev = v.api("GET", "/api/factors/reversal_1m").json()["description"]
+    mom_text = re.compile(re.escape(mom), re.I)
+    rev_text = re.compile(re.escape(rev), re.I)
+    expect(table).to_contain_text(mom_text)
     v.check_page("factors")
 
     # Narrow to the classic set, then search. F59: on phones the filters
@@ -35,8 +40,8 @@ def test_a_trader_reads_a_factor_and_checks_a_formula(browse, stack, viewport):
     page.locator("#factor-set").select_option("classic")
     expect(page).to_have_url(re.compile(r"set=classic"))
     page.locator("#factor-search").fill("reversal")
-    expect(table).to_contain_text("reversal_1m")
-    expect(table).not_to_contain_text("mom_12_1")
+    expect(table).to_contain_text(rev_text)
+    expect(table).not_to_contain_text(mom_text)
 
     # One factor: what it measures, then its values on the last market day.
     page.locator("#factor-search").fill("")
