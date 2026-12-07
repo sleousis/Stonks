@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from stonks.logging import get_logger
-from stonks.store.migration_names import check_names, files_by_number
+from stonks.store.migration_names import check_names, files_by_number, renumber_legacy
 
 _log = get_logger(__name__)
 
@@ -118,6 +118,20 @@ class SqliteState:
         self._ensure_name_column()
         paths = sorted(MIGRATIONS_DIR.glob("*.sql"))
         applied = self._applied_names()
+        # Rows from before names were kept may stand for a file main has
+        # renumbered since; its schema tells which (migration_names.MOVED).
+        drop, claim = renumber_legacy(applied, files_by_number(paths), self._probe)
+        if drop or claim:
+            with self.con:
+                for version in drop:
+                    self.con.execute("DELETE FROM schema_migrations WHERE version = ?", [version])
+                for version, stem in claim:
+                    self.con.execute(
+                        "INSERT INTO schema_migrations (version, applied_at, name) VALUES (?, ?, ?)",
+                        [version, datetime.now(UTC).isoformat(timespec="seconds"), stem],
+                    )
+            _log.warning("state.migrations_renumbered", dropped=drop, recorded=claim)
+            applied = self._applied_names()
         # A number applied from another file is refused before anything runs
         # (review finding 5); rows from before names were kept get this
         # release's name.
@@ -153,6 +167,9 @@ class SqliteState:
                 if self.con.in_transaction:
                     self.con.execute("ROLLBACK")
                 raise
+
+    def _probe(self, query: str) -> bool:
+        return self.con.execute(query).fetchone() is not None
 
     def _columns(self, table: str) -> set[str]:
         return {row[1] for row in self.con.execute(f"PRAGMA table_info({table})")}

@@ -175,6 +175,15 @@ cli = ["stonks universe list", "stonks universe show"]
 mcp = ["list_universes", "get_universe"]
 
 [[capability]]
+id = "universes.share"
+domain = "universes"
+title = "Share a universe with everyone, read only, or make it private (REQ-UNIV-SET-23)"
+routes = ["PUT /api/universes/{universe_id}/sharing"]
+console = "shareUniverse"
+cli = { limited = "the shell is admin and sees every universe; sharing is a console switch" }
+mcp = { limited = "sharing changes who sees a person's work; it stays with the person" }
+
+[[capability]]
 id = "universes.members"
 domain = "universes"
 title = "Members on a date"
@@ -1792,6 +1801,24 @@ cli = { limited = "a chart is visual, research reads live in the console and MCP
 mcp = "get_chart"
 
 [[capability]]
+id = "market.instrument"
+domain = "data"
+title = "The instrument page: profile, next dates, filings, news, universes and screens (REQ-UNIV-MKT-9)"
+routes = ["GET /api/market/instruments/{ticker}"]
+console = "getInstrumentOverview"
+cli = { limited = "research reads live in the console and MCP" }
+mcp = { limited = "get_chart and get_calendar already give an agent these facts" }
+
+[[capability]]
+id = "charts.forecast_fan"
+domain = "data"
+title = "A model's forecast fan on a ticker page, traders only (REQ-ADV-FCAST-13)"
+routes = ["GET /api/charts/{ticker}/forecast", "GET /api/charts/forecast-models"]
+console = ["getForecastFan", "listFanModels"]
+cli = { limited = "a fan is visual; the lab runs forecasters on the shell" }
+mcp = { limited = "research only and drawn for people; agents use the lab" }
+
+[[capability]]
 id = "charts.compare"
 domain = "data"
 title = "Compare tickers on one scale, with drawdown and rolling Sharpe"
@@ -2463,6 +2490,24 @@ routes = ["POST /api/calendars/refresh", "GET /api/calendars/refresh/{job_id}/re
 console = { limited = "an operator job the scheduler runs every morning" }
 cli = "stonks calendars refresh"
 mcp = { limited = "an operator job the scheduler runs every morning" }
+
+[[capability]]
+id = "calendars.feed"
+domain = "notifications"
+title = "Your calendar as an iCalendar feed URL behind a revocable read-only token (REQ-UNIV-CAL-17, -23)"
+routes = ["GET /api/calendars/feed", "POST /api/calendars/feed", "DELETE /api/calendars/feed", "GET /api/calendar-feed/{token}.ics"]
+console = ["getCalendarFeed", "createCalendarFeed", "revokeCalendarFeed"]
+cli = { limited = "a feed URL is made and stopped in the console, where it is shown once" }
+mcp = { limited = "a feed token is a credential; it is never handed to an agent" }
+
+[[capability]]
+id = "calendars.push"
+domain = "notifications"
+title = "Push earnings and ex-dividend dates to a Google Calendar you pick (REQ-UNIV-CAL-24)"
+routes = ["GET /api/calendars/push", "POST /api/calendars/push/{provider}/connect", "GET /api/calendars/push/calendars", "PUT /api/calendars/push/calendar", "POST /api/calendars/push/run", "DELETE /api/calendars/push"]
+console = ["listCalendarPush", "startCalendarPush", "listPushCalendars", "chooseCalendarPush", "runCalendarPush", "disconnectCalendarPush"]
+cli = { limited = "OAuth consent needs a browser" }
+mcp = { limited = "OAuth consent needs a browser" }
 
 # ---- screener (roadmap 20.8) --------------------------------------------------------
 

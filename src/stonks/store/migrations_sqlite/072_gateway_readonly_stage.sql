@@ -1,5 +1,4 @@
--- Migration 074 (first merged as a second 072, which the runner skipped on a
--- fresh store because 072_assistant_chat sorts first). The read-only gateway stage and execution history kept for good
+-- The read-only gateway stage and execution history kept for good
 -- (owner decisions EXEC4 and EXEC10 of 2026-12-06).
 --
 -- REQ-EXEC-STAGE-14  a new live stage, gateway_readonly, between sim_paper

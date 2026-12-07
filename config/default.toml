@@ -489,6 +489,18 @@ job_threshold = 1000
 cache_seconds = 300
 cache_entries = 32
 
+[calendar_push]
+# Push earnings and ex-dividend dates into a Google Calendar the person
+# picks (REQ-UNIV-CAL-24, docs/calendars.md). Off until the operator sets a
+# Google OAuth client: client_id here or STONKS_GOOGLE_CALENDAR_CLIENT_ID,
+# and the secret in STONKS_GOOGLE_CALENDAR_CLIENT_SECRET (env only).
+# Google sends people back to [notify.outbox] public_base_url.
+consent_minutes = 15.0
+
+[calendar_push.google]
+# client_id = "1234-abc.apps.googleusercontent.com"
+timeout_seconds = 10.0
+
 [streaming]
 # Live price streams into 1m bars (roadmap 21.1, docs/design/intraday.md).
 # Off by default. Run with `python -m stonks.streaming run`. The EODHD key

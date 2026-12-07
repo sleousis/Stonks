@@ -270,3 +270,59 @@ def test_a_missing_filing_date_uses_the_lakes_lag(market):
     market.upsert_income_statement(_income("BBB.US", 1e7, None))
     # 60 days after the period end: the lake's 90-day stand-in says not yet
     assert "BBB.US" not in ScreenData(market, ["BBB.US"], date(2024, 2, 29)).metric("net_margin")
+
+
+# ---- base currency (REQ-UNIV-SCR-9, Owner UNIV3) -------------------------------------
+
+
+def _fx(lake, rows):
+    lake.upsert_fx_rates(
+        pd.DataFrame(
+            [
+                {
+                    "base_currency": b,
+                    "quote_currency": q,
+                    "observation_date": d,
+                    "rate": r,
+                    "source": "test",
+                }
+                for b, q, d, r in rows
+            ]
+        )
+    )
+
+
+def test_money_metrics_compare_in_one_base_currency(market):
+    # AAA trades in pence: 20 GBX is 0.20 GBP, 0.25 USD at 1.25
+    market.con.execute("UPDATE instruments SET currency = 'GBX' WHERE id = 'AAA.US'")
+    market.con.execute("UPDATE instruments SET currency = 'USD' WHERE id <> 'AAA.US'")
+    _fx(market, [("GBP", "USD", date(2024, 1, 2), 1.25)])
+    spec = ScreenSpec(sectors=["Tech"], sort_by="price", descending=False, base_currency="USD")
+    result = run_screen(market, spec, END)
+    assert result.base_currency == "USD"
+    assert [r.ticker for r in result.rows] == ["AAA.US", "BBB.US"]
+    assert result.rows[0].values["price"] == pytest.approx(20.0 / 100 * 1.25)
+    assert result.rows[1].values["price"] == pytest.approx(50.0)
+    cheap = ScreenSpec(filters=[{"metric": "price", "max": 1.0}], base_currency="USD")
+    assert [r.ticker for r in run_screen(market, cheap, END).rows] == ["AAA.US"]
+
+
+def test_a_missing_fx_rate_drops_the_value_and_names_the_ticker(market):
+    market.con.execute("UPDATE instruments SET currency = 'JPY' WHERE id = 'AAA.US'")
+    spec = ScreenSpec(sectors=["Tech"], columns=["price"], base_currency="EUR")
+    result = run_screen(market, spec, END)
+    # BBB stores no currency, so it counts as already in the base
+    assert result.fx_missing == ["AAA.US"]
+    assert [r.values["price"] for r in result.rows] == [None, pytest.approx(50.0)]
+
+
+def test_percent_metrics_are_never_converted(market):
+    market.con.execute("UPDATE instruments SET currency = 'GBX'")
+    plain = run_screen(market, ScreenSpec(columns=["return_12m"]), END).rows
+    based = run_screen(market, ScreenSpec(columns=["return_12m"], base_currency="EUR"), END).rows
+    assert [r.values for r in plain] == [r.values for r in based]
+
+
+def test_base_currency_must_be_an_iso_code():
+    with pytest.raises(ValidationError):
+        ScreenSpec(base_currency="usd")
