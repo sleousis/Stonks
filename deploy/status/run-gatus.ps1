@@ -15,7 +15,7 @@
 
     It reads only these keys from .env:
       STONKS_TELEGRAM_BOT_TOKEN, STONKS_STATUS_TELEGRAM_CHAT_ID,
-      STONKS_STATUS_TOKEN
+      STONKS_STATUS_TOKEN, STONKS_MONITOR_TOKEN
     It never reads or writes the Stonks data folder.
 #>
 [CmdletBinding()]
@@ -83,7 +83,7 @@ function ConvertTo-YamlBool { param($Value) if ([bool]$Value) { 'true' } else { 
 
 # Secrets: the process environment wins, then the repo .env. A missing one
 # becomes an empty string, so the YAML always expands.
-$secretKeys = @('STONKS_TELEGRAM_BOT_TOKEN', 'STONKS_STATUS_TELEGRAM_CHAT_ID', 'STONKS_STATUS_TOKEN')
+$secretKeys = @('STONKS_TELEGRAM_BOT_TOKEN', 'STONKS_STATUS_TELEGRAM_CHAT_ID', 'STONKS_STATUS_TOKEN', 'STONKS_MONITOR_TOKEN')
 $dotenv = Read-DotEnvKeys -Path ([string](Get-Setting 'env_file' '')) -Keys $secretKeys
 foreach ($k in $secretKeys) {
     if (-not [Environment]::GetEnvironmentVariable($k, 'Process')) {
@@ -115,6 +115,16 @@ $env:STONKS_STATUS_BOARD_ENABLED = ConvertTo-YamlBool $hasToken
 if (-not $hasToken) {
     Write-WrapperLog 'WARNING: STONKS_STATUS_TOKEN is not set; the in-app component checks are off until it is (docs/status-page.md, Install).'
 }
+# The platform monitor (stonks-monitor) on loopback. Its token is created
+# when the monitor is installed, so no token means no monitor yet: keep the
+# Platform parts it feeds off rather than red.
+$env:STONKS_STATUS_MONITOR_URL = ([string](Get-Setting 'monitor_url' 'http://127.0.0.1:8096')).TrimEnd('/')
+$env:STONKS_STATUS_MONITOR_BOARD_PATH = [string](Get-Setting 'monitor_board_path' '/board')
+$hasMonitorToken = [bool][Environment]::GetEnvironmentVariable('STONKS_MONITOR_TOKEN', 'Process')
+$env:STONKS_STATUS_MONITOR_ENABLED = ConvertTo-YamlBool ($hasMonitorToken -and [bool](Get-Setting 'monitor_enabled' $true))
+if (-not $hasMonitorToken) {
+    Write-WrapperLog 'STONKS_MONITOR_TOKEN is not set; the Platform parts from the monitor are off until it is (docs/status-page.md, Platform parts).'
+}
 $env:GATUS_CONFIG_PATH = $ConfigPath
 # WARN keeps the log small: INFO writes a line per check, about 5 MB a day.
 if (-not $env:GATUS_LOG_LEVEL) { $env:GATUS_LOG_LEVEL = 'WARN' }
@@ -128,7 +138,7 @@ while ($true) {
     foreach ($log in @($outLog, $errLog)) {
         if (Test-Path -LiteralPath $log) { Move-Item -LiteralPath $log -Destination "$log.1" -Force }
     }
-    Write-WrapperLog "starting gatus (board checks $($env:STONKS_STATUS_BOARD_ENABLED), tailnet route $($env:STONKS_STATUS_TAILNET_ENABLED), public route $($env:STONKS_STATUS_PUBLIC_ENABLED))"
+    Write-WrapperLog "starting gatus (board checks $($env:STONKS_STATUS_BOARD_ENABLED), monitor checks $($env:STONKS_STATUS_MONITOR_ENABLED), tailnet route $($env:STONKS_STATUS_TAILNET_ENABLED), public route $($env:STONKS_STATUS_PUBLIC_ENABLED))"
     $started = Get-Date
     $proc = Start-Process -FilePath $Exe -WorkingDirectory $Root -NoNewWindow -PassThru -Wait `
         -RedirectStandardOutput $outLog -RedirectStandardError $errLog

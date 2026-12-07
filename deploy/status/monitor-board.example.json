@@ -1,0 +1,43 @@
+{
+  "checked_at": "2026-12-07T12:00:00Z",
+  "overall": "up",
+  "updating": false,
+  "components": {
+    "containers": {
+      "name": "Containers",
+      "group": "platform",
+      "state": "off",
+      "message": "No containers run on this server yet.",
+      "measured_at": "2026-12-07T12:00:00Z",
+      "age_seconds": 4.0,
+      "refreshing": false
+    },
+    "resources": {
+      "name": "Server resources",
+      "group": "platform",
+      "state": "up",
+      "message": "Processor, memory and disks have room.",
+      "measured_at": "2026-12-07T12:00:00Z",
+      "age_seconds": 4.0,
+      "refreshing": false
+    },
+    "model_server": {
+      "name": "AI model server",
+      "group": "platform",
+      "state": "up",
+      "message": "The model server and the graphics card are working.",
+      "measured_at": "2026-12-07T12:00:00Z",
+      "age_seconds": 4.0,
+      "refreshing": false
+    },
+    "updates": {
+      "name": "Updates",
+      "group": "platform",
+      "state": "up",
+      "message": "The last update went in and none is waiting.",
+      "measured_at": "2026-12-07T12:00:00Z",
+      "age_seconds": 4.0,
+      "refreshing": false
+    }
+  }
+}
