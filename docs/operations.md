@@ -1437,6 +1437,8 @@ cron does not know exchange holidays; on those days the tick finds no new bars a
 - [Broker outage](runbooks/broker-outage.md)
 - [Disk full](runbooks/disk-full.md)
 - [Switch to the backfill lake](runbooks/switch-lake.md)
+- [Move the PC app into Compose](runbooks/pc-compose-cutover.md)
+- [Move the PC app back from Compose](runbooks/pc-compose-rollback.md)
 - [Stuck or unknown order](runbooks/stuck-order.md)
 - [Drift between Stonks and the broker](runbooks/reconcile-drift.md)
 - [Gateway login expired](runbooks/gateway-reauth.md)
