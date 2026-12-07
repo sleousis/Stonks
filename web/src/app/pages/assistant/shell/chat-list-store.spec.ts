@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
+import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ToastService } from '../../../core/notify/toast.service';
 import { CHAT_TABS, ChatListStore } from './chat-list-store';
 import { COPY } from './copy';
@@ -13,6 +14,7 @@ async function flush(): Promise<void> {
 describe('ChatListStore', () => {
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let toasts: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+  let confirm: { confirm: ReturnType<typeof vi.fn> };
   let store: ChatListStore;
   let tabs: EventTarget & { postMessage: ReturnType<typeof vi.fn> };
 
@@ -31,6 +33,7 @@ describe('ChatListStore', () => {
       })),
       delete: vi.fn(async () => undefined),
       restore: vi.fn(async (id: string) => chat(id, '2026-12-06T08:00:00Z')),
+      purge: vi.fn(async () => undefined),
       search: vi.fn(async () => [
         {
           conversationId: 'b',
@@ -43,12 +46,14 @@ describe('ChatListStore', () => {
       ]),
     };
     toasts = { success: vi.fn(() => 1), error: vi.fn() };
+    confirm = { confirm: vi.fn(async () => true) };
     tabs = Object.assign(new EventTarget(), { postMessage: vi.fn() });
     TestBed.configureTestingModule({
       providers: [
         ChatListStore,
         { provide: AssistantConversationsService, useValue: api },
         { provide: ToastService, useValue: toasts },
+        { provide: ConfirmService, useValue: confirm },
         { provide: CHAT_TABS, useValue: tabs },
       ],
     });
@@ -157,6 +162,37 @@ describe('ChatListStore', () => {
     await store.restore('z');
     expect(store.deleted()).toEqual([]);
     expect(store.chats().some((c) => c.id === 'z')).toBe(true);
+  });
+
+  it('CHAT-LIST-14: Delete forever now asks once, then purges at once', async () => {
+    api['page'].mockResolvedValueOnce({
+      items: [
+        chat('y', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' }),
+        chat('z', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' }),
+      ],
+      nextCursor: null,
+    });
+    await store.loadDeleted();
+    confirm.confirm.mockResolvedValueOnce(false);
+    expect(await store.purgeNow(store.deleted()[0])).toBe(false);
+    expect(api['purge']).not.toHaveBeenCalled();
+    expect(store.deleted().map((c) => c.id)).toEqual(['y', 'z']);
+
+    confirm.confirm.mockResolvedValueOnce(true);
+    expect(await store.purgeNow(store.deleted()[0])).toBe(true);
+    expect(confirm.confirm).toHaveBeenCalledTimes(2);
+    expect(confirm.confirm.mock.calls[1][0]).toMatchObject({
+      confirmLabel: COPY['C-LIST-14'],
+      tone: 'danger',
+    });
+    expect(api['purge']).toHaveBeenCalledWith('y');
+    expect(store.deleted().map((c) => c.id)).toEqual(['z']);
+
+    confirm.confirm.mockResolvedValueOnce(true);
+    api['purge'].mockRejectedValueOnce(new Error('x'));
+    expect(await store.purgeNow(store.deleted()[0])).toBe(false);
+    expect(store.deleted().map((c) => c.id)).toEqual(['z']);
+    expect(toasts.error).toHaveBeenCalled();
   });
 
   it('CHAT-LIST-6 and CHAT-LIST-13: message search returns hits', async () => {
