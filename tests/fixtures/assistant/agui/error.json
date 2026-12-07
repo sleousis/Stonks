@@ -1,0 +1,26 @@
+{
+  "name": "error",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "error",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "message": "The model server is not running.",
+        "code": "model_offline",
+        "partialKept": false
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_ERROR",
+      "message": "The model server is not running.",
+      "code": "model_offline",
+      "partialKept": false,
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

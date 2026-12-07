@@ -44,7 +44,7 @@ def _state(home) -> SqliteState:
 def test_stage_show_and_report(runner, home):
     shown = runner.invoke(app, ["live", "stage", "show", "pf_default"])
     assert shown.exit_code == 0, shown.output
-    assert "sim_paper" in shown.output and "broker_paper" in shown.output
+    assert "sim_paper" in shown.output and "gateway_readonly" in shown.output
     report = runner.invoke(app, ["live", "stage", "report", "pf_default"])
     assert report.exit_code == 1  # no subscription, no broker: the gate does not pass
     assert "does not pass" in report.output and "paper_days" in report.output
@@ -52,7 +52,7 @@ def test_stage_show_and_report(runner, home):
 
 def test_promote_refuses_a_failing_gate(runner, home):
     got = runner.invoke(
-        app, ["live", "stage", "promote", "pf_default", "--to", "broker_paper", "--reason", "x"]
+        app, ["live", "stage", "promote", "pf_default", "--to", "gateway_readonly", "--reason", "x"]
     )
     assert got.exit_code == 1
     with _state(home) as state:
@@ -80,20 +80,20 @@ def _broker_portfolio_ready(home) -> str:
 
 def test_promote_asks_for_the_stage_name(runner, home):
     pid = _broker_portfolio_ready(home)
-    args = ["live", "stage", "promote", pid, "--to", "broker_paper", "--reason", "soak"]
+    args = ["live", "stage", "promote", pid, "--to", "gateway_readonly", "--reason", "soak"]
     typo = runner.invoke(app, args, input="live_small\n")
-    assert typo.exit_code == 1 and "type broker_paper" in typo.output
-    got = runner.invoke(app, args, input="broker_paper\n")
+    assert typo.exit_code == 1 and "type gateway_readonly" in typo.output
+    got = runner.invoke(app, args, input="gateway_readonly\n")
     assert got.exit_code == 0, got.output
     with _state(home) as state:
-        assert get_stage(state, pid) == "broker_paper"
+        assert get_stage(state, pid) == "gateway_readonly"
         [change] = stage_history(state, pid)
     assert change.actor.startswith("cli") and change.gate_report["passed"] is True
 
 
 def test_demote_logs_under_the_os_user(runner, home):
     with _state(home) as state:
-        for stage in ("broker_paper", "live_small"):
+        for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(
                 state, "pf_default", stage, actor="t", reason="setup",
                 gate_report={"target": stage, "passed": True},

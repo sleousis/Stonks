@@ -1,10 +1,12 @@
 import type { GateCheckView, GateDayView } from '../api/models';
 
-export type LiveStage = 'sim_paper' | 'broker_paper' | 'live_small' | 'live_scale';
+export type LiveStage =
+  'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
 
 /** The stages in order, lowest first. */
 export const STAGES: readonly LiveStage[] = [
   'sim_paper',
+  'gateway_readonly',
   'broker_paper',
   'live_small',
   'live_scale',
@@ -22,6 +24,11 @@ export const STAGE_WORDS: Record<LiveStage, StageWords> = {
   sim_paper: {
     label: 'Simulated',
     means: 'Stonks fills orders itself. Nothing reaches a broker.',
+    live: false,
+  },
+  gateway_readonly: {
+    label: 'Broker read-only',
+    means: 'Connected to the broker to read holdings, cash and prices. No order is sent.',
     live: false,
   },
   broker_paper: {
@@ -70,7 +77,7 @@ export function stageWords(stage: string): StageWords {
 /** A server sentence with stage ids ("live_small") put in trader words ("Real money, small"). */
 export function stageText(text: string): string {
   return text.replace(
-    /\b(sim_paper|broker_paper|live_small|live_scale)\b/g,
+    /\b(sim_paper|gateway_readonly|broker_paper|live_small|live_scale)\b/g,
     (id) => stageWords(id).label,
   );
 }
@@ -91,6 +98,8 @@ const CHECK_LABELS: Record<string, string> = {
   tracking_error: "Trades like the strategy's test book",
   filled_orders: 'Real-money orders filled',
   tca_gap: 'Costs close to what was expected',
+  read_only_kept: 'No order sent while read-only',
+  opening_auction: 'Orders went in at the opening auction',
   top_stage: 'Top stage',
 };
 

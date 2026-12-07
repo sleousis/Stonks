@@ -51,7 +51,9 @@ flowchart LR
   them). The server reads the token's groups from `/api/auth/me` at start
   and registers only their tools, plus `whoami`. If it cannot ask, it keeps
   only `whoami`. The in-app assistant applies the same limit to a limited
-  token.
+  token. The assistant chat ([assistant.md](assistant.md)) calls these
+  tools in process as the signed-in person; it offers a small set first and
+  turns on more groups when it needs them.
 - Tool groups are a convenience, not a security boundary. They only decide
   which tools the MCP server offers. The REST API does not check them, so
   anyone holding the token can call every route its scopes allow, with or

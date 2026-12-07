@@ -51,7 +51,7 @@ def people(settings, services):
         repo = PortfolioRepository(state)
         paper = repo.create(trader, name="Paper book").id
         live = repo.create(trader, name="Live book", kind="broker").id
-        for stage in ("broker_paper", "live_small"):
+        for stage in ("gateway_readonly", "broker_paper", "live_small"):
             change_stage(
                 state,
                 live,
