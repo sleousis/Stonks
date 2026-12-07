@@ -1503,6 +1503,19 @@ Drop `--server` when no `stonks serve` runs.
 
 cron does not know exchange holidays; on those days the tick finds no new bars and trades nothing.
 
+## Troubleshooting
+
+### Thread dump of a stalled app
+
+When `stonks serve` stops answering, a thread dump shows where each thread waits. `py-spy` is in the dev dependency group, so `uv sync` installs it. Find the process id of `stonks serve`, then run:
+
+```bash
+uv run py-spy dump --pid PID            # every thread's stack, once
+uv run py-spy dump --pid PID --locals   # with each frame's local variables
+```
+
+The dump only reads the process. It does not pause or stop it, so take it before any restart. On Windows run it from an admin shell. In a container it needs the `SYS_PTRACE` capability.
+
 ## Runbooks
 
 - [Tick failed](runbooks/tick-failed.md)

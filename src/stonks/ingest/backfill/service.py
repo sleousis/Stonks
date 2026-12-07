@@ -197,7 +197,18 @@ class BackfillStatus:
 
     @property
     def calls_left(self) -> int:
+        """Calls the whole fill still needs (every listed phase)."""
         return sum(p.calls_left or 0 for p in self.phases)
+
+    @property
+    def calls_used_today(self) -> int:
+        """Today's calls: our own count, or the vendor's when it is higher."""
+        return max(self.today.calls, self.today.vendor_used or 0)
+
+    @property
+    def calls_left_today(self) -> int:
+        """Calls the daily budget still allows today (never below zero)."""
+        return max(0, self.daily_budget - self.calls_used_today)
 
     @property
     def eta_days(self) -> float:

@@ -1,5 +1,5 @@
 """What a screen asks for: the universe rule's filters (listed on the date,
-asset class, sector, exchange, price, dollar volume), an optional stored
+asset class, equity kind, sector, exchange, price, dollar volume), an optional stored
 universe to start from, bounds on registered metrics, and an order."""
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from stonks.ingest.schemas import SecurityType
 from stonks.lab.universe import UniverseRule
 
 #: Most metric filters and extra columns one screen may name.
@@ -53,6 +54,9 @@ class ScreenSpec(BaseModel):
 
     # the universe rule's filters (stonks.lab.universe.UniverseRule)
     asset_classes: list[Literal["equity", "crypto", "commodity", "bond"]] | None = None
+    #: Keep only these equity kinds (other asset classes pass). Funds and
+    #: ETFs are equities too, so ``["common_stock", "adr"]`` means stocks.
+    security_types: list[SecurityType] | None = None
     sectors: list[str] | None = None
     exclude_sectors: list[str] = Field(default_factory=list)
     exchanges: list[str] | None = None
@@ -96,6 +100,9 @@ class ScreenSpec(BaseModel):
             min_price=self.min_price,
             sectors=tuple(self.sectors) if self.sectors is not None else None,
             exchanges=tuple(self.exchanges) if self.exchanges is not None else None,
+            security_types=(
+                tuple(self.security_types) if self.security_types is not None else None
+            ),
         )
 
     def shown_metrics(self) -> list[str]:

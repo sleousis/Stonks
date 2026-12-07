@@ -36,8 +36,9 @@ SCREEN_UNIVERSE = ToolAnnotations(
 Spec = Annotated[
     dict[str, Any] | None,
     Field(
-        description="the screen: rule filters (asset_classes, sectors, exclude_sectors, "
-        "exchanges, min_price, min_adv), universe_id to start from a stored universe, "
+        description="the screen: rule filters (asset_classes, security_types such as "
+        '["common_stock", "adr"] for stocks without funds and ETFs, sectors, '
+        "exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, "
         'filters [{"metric": "pe_ratio", "min": 0, "max": 15}], sort_by, descending, '
         "limit and columns. Metric ids come from list_screen_metrics"
     ),

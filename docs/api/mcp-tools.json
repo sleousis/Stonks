@@ -746,7 +746,7 @@
               }
             ],
             "default": null,
-            "description": "the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
+            "description": "the screen: rule filters (asset_classes, security_types such as [\"common_stock\", \"adr\"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
             "title": "Spec"
           }
         },
@@ -833,7 +833,7 @@
               }
             ],
             "default": null,
-            "description": "kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date}",
+            "description": "kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, security_types, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date}",
             "title": "Spec"
           },
           "universe_id": {
@@ -8753,7 +8753,7 @@
               }
             ],
             "default": null,
-            "description": "the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
+            "description": "the screen: rule filters (asset_classes, security_types such as [\"common_stock\", \"adr\"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
             "title": "Spec"
           }
         },
@@ -9319,7 +9319,7 @@
               }
             ],
             "default": null,
-            "description": "the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
+            "description": "the screen: rule filters (asset_classes, security_types such as [\"common_stock\", \"adr\"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
             "title": "Spec"
           },
           "start": {
@@ -10310,7 +10310,7 @@
               }
             ],
             "default": null,
-            "description": "the screen: rule filters (asset_classes, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
+            "description": "the screen: rule filters (asset_classes, security_types such as [\"common_stock\", \"adr\"] for stocks without funds and ETFs, sectors, exclude_sectors, exchanges, min_price, min_adv), universe_id to start from a stored universe, filters [{\"metric\": \"pe_ratio\", \"min\": 0, \"max\": 15}], sort_by, descending, limit and columns. Metric ids come from list_screen_metrics",
             "title": "Spec"
           }
         },
@@ -10471,7 +10471,7 @@
               }
             ],
             "default": null,
-            "description": "kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date}",
+            "description": "kind settings. list: {tickers, spans}. exchange: {exchange, source, security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, asset_classes, security_types, sectors, exclude_sectors, exchanges}. index: {index_id, source, start_date}",
             "title": "Spec"
           },
           "universe_id": {

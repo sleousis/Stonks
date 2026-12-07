@@ -31805,6 +31805,28 @@
             ],
             "title": "Sectors"
           },
+          "security_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "common_stock",
+                    "preferred_stock",
+                    "adr",
+                    "etf",
+                    "fund",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Types"
+          },
           "sort_by": {
             "anyOf": [
               {

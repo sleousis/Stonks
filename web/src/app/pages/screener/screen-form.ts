@@ -1,10 +1,22 @@
 import type { MetricView, ScreenSpec } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
 
-export type AssetClass = 'equity' | 'crypto' | 'commodity' | 'bond';
+/**
+ * A class the form offers. Funds and ETFs are equities in the API (there
+ * is no fund asset class), so `equity` (Stocks) and `funds` both send
+ * `asset_classes: ['equity']` and tell them apart by `security_types`.
+ */
+export type AssetClass = 'equity' | 'funds' | 'crypto' | 'commodity' | 'bond';
+type SpecClass = NonNullable<ScreenSpec['asset_classes']>[number];
+type SecurityType = NonNullable<ScreenSpec['security_types']>[number];
+
+/** The equity kinds behind each choice (`ingest/schemas.py` STOCK_SECURITY_TYPES). */
+const STOCK_KINDS: readonly SecurityType[] = ['common_stock', 'adr'];
+const FUND_KINDS: readonly SecurityType[] = ['etf', 'fund'];
 
 export const ASSET_CLASSES: readonly { value: AssetClass; label: string }[] = [
   { value: 'equity', label: 'Stocks' },
+  { value: 'funds', label: 'ETFs and funds' },
   { value: 'crypto', label: 'Crypto' },
   { value: 'commodity', label: 'Commodities' },
   { value: 'bond', label: 'Bonds' },
@@ -108,7 +120,13 @@ export function toSpec(form: ScreenForm, metrics: readonly MetricView[]): SpecRe
   const label = (id: string) => metrics.find((m) => m.id === id)?.label ?? id;
   const spec: ScreenSpec = {};
   if (form.universeId) spec.universe_id = form.universeId;
-  if (form.assetClasses.length) spec.asset_classes = [...form.assetClasses];
+  if (form.assetClasses.length) {
+    const stocks = form.assetClasses.includes('equity');
+    const funds = form.assetClasses.includes('funds');
+    const classes = form.assetClasses.map((c): SpecClass => (c === 'funds' ? 'equity' : c));
+    spec.asset_classes = [...new Set(classes)];
+    if (stocks !== funds) spec.security_types = [...(stocks ? STOCK_KINDS : FUND_KINDS)];
+  }
   const sectors = list(form.sectors);
   if (sectors.length) spec.sectors = sectors;
   const exclude = list(form.excludeSectors);
@@ -166,11 +184,27 @@ export function toSpec(form: ScreenForm, metrics: readonly MetricView[]): SpecRe
   return { spec, errors: [...new Set(errors)] };
 }
 
+/** The form's class choices for a saved spec's classes and equity kinds. */
+function classChoices(spec: ScreenSpec): AssetClass[] {
+  const kinds = spec.security_types ?? null;
+  const has = (wanted: readonly SecurityType[]) =>
+    kinds === null || kinds.some((k) => wanted.includes(k));
+  const out: AssetClass[] = [];
+  for (const c of spec.asset_classes ?? []) {
+    if (c !== 'equity') out.push(c);
+    else {
+      if (has(STOCK_KINDS)) out.push('equity');
+      if (has(FUND_KINDS)) out.push('funds');
+    }
+  }
+  return out;
+}
+
 /** A saved spec back in the form. */
 export function fromSpec(spec: ScreenSpec, metrics: readonly MetricView[]): ScreenForm {
   return {
     universeId: spec.universe_id ?? '',
-    assetClasses: [...(spec.asset_classes ?? [])],
+    assetClasses: classChoices(spec),
     sectors: (spec.sectors ?? []).join(', '),
     excludeSectors: (spec.exclude_sectors ?? []).join(', '),
     exchanges: (spec.exchanges ?? []).join(', '),
