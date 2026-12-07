@@ -7105,6 +7105,14 @@ export type Job = {
      */
     server_time?: string | null;
     /**
+     * Stalled Since
+     */
+    stalled_since?: string | null;
+    /**
+     * Stalled Step
+     */
+    stalled_step?: string | null;
+    /**
      * Started At
      */
     started_at?: string | null;
@@ -7169,6 +7177,14 @@ export type JobEvent = {
      * Server Time
      */
     server_time?: string | null;
+    /**
+     * Stalled Since
+     */
+    stalled_since?: string | null;
+    /**
+     * Stalled Step
+     */
+    stalled_step?: string | null;
     /**
      * Status
      */
