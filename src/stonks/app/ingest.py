@@ -3,6 +3,7 @@ through :class:`IngestPipeline` with the configured data source."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any, Literal, Self
 
@@ -101,9 +102,18 @@ class DataSourceInfo(BaseModel):
 
 
 class IngestService:
-    def __init__(self, context: AppContext, runner: JobRunner) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        runner: JobRunner,
+        *,
+        after_prices: Callable[[], None] | None = None,
+    ) -> None:
         self._ctx = context
         self._runner = runner
+        #: Called after a daily prices ingest stored bars (the breadth card
+        #: measures again in the background, so its next view is warm).
+        self._after_prices = after_prices
         # DuckDB write-write conflicts: one lake writer at a time.
         runner.register(INGEST_JOB, self._handle, lock="lake_write", restart="checkpoint")
 
@@ -159,22 +169,28 @@ class IngestService:
             done = cursor or _IngestCursor(tickers_left=[])
             if progress is None:
                 # the pipeline reports "Fetching", one ticker at a time
-                return _view(self._dispatch(pipeline, request, tickers), done)
-            # A safe point between batches: a drain for a restart parks the
-            # job here with the tickers left (REQ-OPS-CD-48).
-            result: IngestRunResult | None = None
-            for start in range(0, len(tickers), CHECKPOINT_BATCH):
-                if start:
-                    rest = tickers[start:]
-                    progress.check_park(lambda rest=rest, done=done: done.left(rest).model_dump())
-                result = self._dispatch(
-                    pipeline, request, tickers[start : start + CHECKPOINT_BATCH]
-                )
-                done = done.add(result)
-            if result is None:
-                result = self._dispatch(pipeline, request, [])
-                done = done.add(result)
-        return _view(result, done)
+                view = _view(self._dispatch(pipeline, request, tickers), done)
+            else:
+                # A safe point between batches: a drain for a restart parks
+                # the job here with the tickers left (REQ-OPS-CD-48).
+                result: IngestRunResult | None = None
+                for start in range(0, len(tickers), CHECKPOINT_BATCH):
+                    if start:
+                        rest = tickers[start:]
+                        progress.check_park(
+                            lambda rest=rest, done=done: done.left(rest).model_dump()
+                        )
+                    result = self._dispatch(
+                        pipeline, request, tickers[start : start + CHECKPOINT_BATCH]
+                    )
+                    done = done.add(result)
+                if result is None:
+                    result = self._dispatch(pipeline, request, [])
+                    done = done.add(result)
+                view = _view(result, done)
+        if request.kind == "prices" and view.tickers_ok and self._after_prices is not None:
+            self._after_prices()
+        return view
 
     def _run_borrow(self, request: IngestRequest) -> IngestResultView:
         from stonks.ingest.sources.ibkr_borrow import IbkrBorrowDataSource, resolve_markets
