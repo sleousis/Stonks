@@ -43,5 +43,7 @@ gate_stable_seconds = 120
 STONKS_EODHD_PLAN = "all_in_one"
 STONKS_BACKFILL_IN_APP = "true"
 STONKS_BACKFILL_AUTO_START = "true"
+# The app runs the scheduler itself (ticks, health, backups).
+STONKS_SCHEDULER_BACKEND = "in_process"
 PYTHONUNBUFFERED = "1"
 PYTHONIOENCODING = "utf-8"

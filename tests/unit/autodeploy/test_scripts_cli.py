@@ -33,6 +33,18 @@ def test_example_settings_load() -> None:
     assert settings.app_env["STONKS_BACKFILL_IN_APP"] == "true"
 
 
+def test_example_app_env_keeps_the_owner_launcher_settings() -> None:
+    """REQ-OPS-CD-13: after the cutover the app gets the same non-secret
+    environment the owner's launcher (data/run-app.ps1) gave it. Without the
+    in-process scheduler no tick, health check or backup would run."""
+    data = tomllib.loads(_text("deploy.example.toml"))
+    env = DeploySettings(**data["deploy"]).app_env
+    assert env["STONKS_SCHEDULER_BACKEND"] == "in_process"
+    assert env["STONKS_EODHD_PLAN"] == "all_in_one"
+    assert env["STONKS_BACKFILL_IN_APP"] == "true"
+    assert env["STONKS_BACKFILL_AUTO_START"] == "true"
+
+
 def test_required_checks_match_the_workflow_job_names() -> None:
     """REQ-OPS-CD-2: a renamed CI job would make every deploy wait 60 min."""
     jobs: set[str] = set()
