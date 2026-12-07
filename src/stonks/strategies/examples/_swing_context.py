@@ -49,10 +49,13 @@ from stonks.strategies.examples._cross_section import is_fresh, session_cutoff
 __all__ = [
     "SECTOR_ETFS",
     "Regime",
+    "context_classic_values",
+    "context_params",
     "context_tickers",
     "earnings_soon",
     "insider_buyers",
     "market_regime",
+    "playbook_context_tickers",
     "sector_leaders",
     "ticker_sectors",
 ]
@@ -490,3 +493,70 @@ def context_tickers(index_ticker: str, vix_ticker: str) -> tuple[str, ...]:
     """The index, the VIX and the 11 sector ETFs (empty names left out),
     for the strategy's ``data_tickers``."""
     return tuple(dict.fromkeys(t for t in (index_ticker, vix_ticker, *_ETFS) if t))
+
+
+# ---- playbook context (design section 6.2) -----------------------------------------------
+#
+# The playbook engine's context lives in the ``_swing_*`` modules next to this
+# one. Each declares its parameters and their classic values; these collect
+# them. The imports are local: those modules import this one.
+
+
+def _context_modules() -> tuple[Any, ...]:
+    from stonks.strategies.examples import (
+        _swing_events,
+        _swing_fundamentals,
+        _swing_market,
+        _swing_minervini,
+        _swing_ownership,
+        _swing_portfolio,
+        _swing_rank,
+        _swing_sectors,
+        _swing_sizing,
+        _swing_strength,
+        _swing_universe,
+    )
+
+    return (
+        (_swing_market.market_params, _swing_market.market_classic_values),
+        (_swing_sectors.sector_params, _swing_sectors.sector_classic_values),
+        (_swing_strength.strength_params, _swing_strength.strength_classic_values),
+        (_swing_universe.universe_params, _swing_universe.universe_classic_values),
+        (_swing_fundamentals.fundamentals_params, _swing_fundamentals.fundamentals_classic_values),
+        (_swing_ownership.ownership_params, _swing_ownership.ownership_classic_values),
+        (_swing_events.events_params, _swing_events.events_classic_values),
+        (_swing_sizing.sizing_params, _swing_sizing.sizing_classic_values),
+        (_swing_portfolio.portfolio_params, _swing_portfolio.portfolio_classic_values),
+        (_swing_rank.rank_params, _swing_rank.rank_classic_values),
+        (_swing_minervini.minervini_params, _swing_minervini.minervini_classic_values),
+    )
+
+
+def context_params() -> list[Any]:
+    """Every playbook context parameter, module by module (none tunable)."""
+    out: list[Any] = []
+    for params, _classic in _context_modules():
+        out.extend(params())
+    return out
+
+
+def context_classic_values() -> dict[str, Any]:
+    """The value of every playbook context parameter that switches its rule
+    off (the ``classic`` preset)."""
+    out: dict[str, Any] = {}
+    for _params, classic in _context_modules():
+        out.update(classic())
+    return out
+
+
+def playbook_context_tickers(params: Mapping[str, Any]) -> tuple[str, ...]:
+    """The extra series the playbook context reads: RSP and QQQ for the
+    exposure layer, TLT, UUP, HYG and GLD for the cross-market evidence."""
+    from stonks.strategies.examples._swing_market import CROSS_MARKET, NASDAQ_TICKER, WIDTH_TICKER
+
+    out: list[str] = []
+    if bool(params.get("regime_layer", True)):
+        out += [WIDTH_TICKER, NASDAQ_TICKER]
+        if bool(params.get("cross_market", True)):
+            out += list(CROSS_MARKET)
+    return tuple(dict.fromkeys(out))
