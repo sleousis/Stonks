@@ -134,6 +134,10 @@ export class Shell {
         // Only into a bare page: leaving one waits for activation as before,
         // so a page that is still finishing (sign-in) is not cut off early.
         if (this.bare() || !isBare(leaf)) return;
+        // Only while no page is mounted (opening the app on /landing). With a
+        // framed page up, a new outlet would build that page again before the
+        // route changes, and it would read data after sign-out.
+        if (this.router.routerState.snapshot.root.firstChild) return;
         this.bare.set(true);
         // Swap the outlet now: the component may load in the same task.
         this.cdr.detectChanges();
