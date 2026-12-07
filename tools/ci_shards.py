@@ -18,6 +18,7 @@ their measured seconds when the folder split is ``tests/e2e`` itself.
 
     uv run python -m tools.ci_shards 1 6             # shard 1 of 6 of tests/
     uv run python -m tools.ci_shards 2 4 tests/e2e   # shard 2 of 4 of the e2e journeys
+    uv run python -m tools.ci_shards 1 2 --only selected.json   # a pull request's selection
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from __future__ import annotations
 import json
 import statistics
 import sys
+from collections.abc import Collection
 from pathlib import Path
 
 #: The module names pytest collects by default (``python_files``).
@@ -97,16 +99,22 @@ def shard(
     index: int,
     total: int,
     durations: dict[str, float] | None = None,
+    only: Collection[str] | None = None,
 ) -> list[str]:
     """The test modules of shard ``index`` (1-based) out of ``total``.
 
     ``durations`` defaults to ``tools/test_durations.json`` under ``root``.
+    ``only`` limits the split to those modules (a pull request's selection
+    from ``tools/affected_tests.py``).
     """
     if total < 1 or not 1 <= index <= total:
         raise ValueError(f"shard {index} of {total} is out of range")
     if durations is None:
         durations = load_durations(root)
     cost = weights(find_test_files(tests, root), root, durations, tests=tests)
+    if only is not None:
+        keep = set(only)
+        cost = {name: c for name, c in cost.items() if name in keep}
     loads = [0.0] * total
     shards: list[list[str]] = [[] for _ in range(total)]
     for name in sorted(cost, key=lambda n: (-cost[n], n)):
@@ -117,17 +125,27 @@ def shard(
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
+    args = list(sys.argv[1:] if argv is None else argv)
     try:
+        only: list[str] | None = None
+        if "--only" in args:
+            at = args.index("--only")
+            if at + 1 >= len(args):
+                raise ValueError("--only needs a file")
+            only = [str(n) for n in json.loads(Path(args[at + 1]).read_text(encoding="utf-8"))]
+            del args[at : at + 2]
         if len(args) not in (2, 3):
             raise ValueError("expected INDEX TOTAL [TESTS_DIR]")
         index, total = int(args[0]), int(args[1])
         tests = Path(args[2] if len(args) == 3 else "tests")
         if not tests.is_dir():
             raise ValueError(f"{tests} is not a folder")
-        files = shard(tests, Path("."), index, total)
-    except ValueError as exc:
-        print(f"usage: python -m tools.ci_shards INDEX TOTAL [TESTS_DIR] ({exc})", file=sys.stderr)
+        files = shard(tests, Path("."), index, total, only=only)
+    except (ValueError, OSError) as exc:
+        print(
+            f"usage: python -m tools.ci_shards INDEX TOTAL [TESTS_DIR] [--only FILE.json] ({exc})",
+            file=sys.stderr,
+        )
         return 2
     print("\n".join(files))
     return 0

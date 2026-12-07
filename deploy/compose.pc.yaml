@@ -1,0 +1,102 @@
+# The owner's Windows PC: Stonks in Docker Compose inside the WSL distro
+# "stonks" (Ubuntu 24.04, systemd, docker-ce). An overlay on compose.yaml:
+#
+#   # deploy/.env inside the distro (see deploy/pc/env.pc.example)
+#   COMPOSE_FILE=compose.yaml:compose.pc.yaml
+#
+# What it changes for the PC (docs/deploy.md, "Home PC with Compose"):
+# - The api publishes 127.0.0.1:8001 only, the port the native app used, so
+#   Tailscale serve, Gatus and bookmarks need no change.
+# - The api runs the scheduler in process. The separate scheduler service
+#   and Caddy never start here (profile "cloud"), whatever COMPOSE_PROFILES
+#   says: two schedulers would fire every job twice.
+# - Berlin time (TZ) like the native app, an init process in every app
+#   container, a fixed hostname, a 12 minute stop grace for the drain.
+# - Memory and CPU limits, DuckDB limits and temp files on the data disk.
+#   Start values: measure the real peak in the rehearsal and set
+#   STONKS_API_MEMORY to that peak plus 25 %.
+# - The model server gets the GPU and a loopback port (profile ai; only
+#   after native Ollama is stopped, never both at once).
+# - restic writes its repository to the second disk (E:).
+#
+# Data lives on ext4 in the distro (/srv/stonks/data), never on a Windows
+# drive: SQLite and DuckDB locks over the 9p bridge are not safe, and small
+# files are 300 to 1000 times slower.
+
+services:
+  api:
+    hostname: stonks-api
+    init: true
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      TZ: Europe/Berlin
+      # Names the api answers: the PC itself and the tailnet name that
+      # `tailscale serve` passes on. Set STONKS_API_ALLOWED_HOSTS in .env.
+      STONKS_API_ALLOWED_HOSTS: ${STONKS_API_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      # One scheduler, inside the api (never the scheduler service).
+      STONKS_SCHEDULER_BACKEND: in_process
+      # Scratch files on the data disk, not the in-memory /tmp, which counts
+      # against the container's memory limit.
+      TMPDIR: /data/tmp
+      STONKS_DUCKDB_MEMORY_LIMIT: ${STONKS_DUCKDB_MEMORY_LIMIT:-6GB}
+      STONKS_DUCKDB_TEMP_DIRECTORY: /data/tmp/duckdb
+    # A drain waits up to 9 minutes for running work (signal drain). Docker
+    # must not kill it before that.
+    stop_grace_period: 12m
+    mem_limit: ${STONKS_API_MEMORY:-14g}
+    cpus: ${STONKS_API_CPUS:-12}
+    healthcheck:
+      # The full lake takes longer to open than a fresh one.
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: 50m
+        max-file: "5"
+
+  migrate:
+    init: true
+    environment:
+      TZ: Europe/Berlin
+      TMPDIR: /data/tmp
+
+  lab-worker:
+    hostname: stonks-lab-worker
+    init: true
+    environment:
+      TZ: Europe/Berlin
+      STONKS_LAB_MAX_WORKERS: ${STONKS_LAB_WORKER_CPUS:-8}
+    cpus: ${STONKS_LAB_WORKER_CPUS:-8}
+    mem_limit: ${STONKS_LAB_WORKER_MEMORY:-6g}
+    # A running lab job checkpoints and goes back to the queue on stop.
+    stop_grace_period: 5m
+
+  # Never on the PC: the api runs the scheduler, and Tailscale serve (not
+  # Caddy) terminates HTTPS. `!override` replaces the base profile list
+  # instead of adding to it (Compose 2.24 or newer), so a stray
+  # COMPOSE_PROFILES=scheduler cannot start a second scheduler.
+  scheduler:
+    profiles: !override ["cloud"]
+  caddy:
+    profiles: !override ["cloud"]
+
+  model-server:
+    gpus: all
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      # 10 GB of VRAM: one model at a time, unloaded soon after use so a
+      # GPU forecaster can run.
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: ${STONKS_OLLAMA_KEEP_ALIVE:-10m}
+
+  restic:
+    environment:
+      TZ: Europe/Berlin
+    # The repository on the second disk. Set RESTIC_REPOSITORY=/repo in
+    # backup.env. A second disk is not off-site: add an off-site repository
+    # too (docs/deploy.md, "Backups off the machine").
+    volumes:
+      - ${STONKS_RESTIC_REPO_PATH:-/mnt/e/stonks-restic}:/repo
+    mem_limit: 1g

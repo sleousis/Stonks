@@ -94,6 +94,7 @@ _CHOICES: dict[str, list[str]] = {
     "production.model_books": ["all", "shadow"],
     "production.risk.rules.circuit_breaker.cooldown": ["rest_of_month", "none"],
     "notify.min_level": ["info", "warning", "error"],
+    "assistant.thinking_default": ["off", "on"],
 }
 
 
@@ -130,7 +131,10 @@ class SystemSettingsService:
         with self._ctx.state() as state:
             rows = {r.key: r for r in OverrideStore(state).rows()}
         effective, problems = apply_overrides(base, {k: r.value for k, r in rows.items()})
-        choices = {**_CHOICES, "production.universe": self._universe_ids()}
+        choices = {
+            **_CHOICES,
+            "production.universe": self._universe_ids(),
+        }
         return SystemSettingsView(
             items=[
                 _view(
