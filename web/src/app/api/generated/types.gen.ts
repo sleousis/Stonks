@@ -7948,13 +7948,45 @@ export type LabRunTrials = {
      */
     best_index?: number | null;
     /**
+     * Fixed
+     *
+     * Settings every trial that ran shared and the search did not tune.
+     */
+    fixed?: {
+        [key: string]: unknown;
+    };
+    /**
      * Job Id
      */
     job_id: string;
     /**
+     * Objective
+     *
+     * The objective the scores are in.
+     */
+    objective?: string | null;
+    /**
+     * Objective Label
+     *
+     * The objective in words ("Sharpe"); null when unknown.
+     */
+    objective_label?: string | null;
+    /**
+     * Parameters
+     *
+     * The strategy's parameter spec; empty when its class cannot be loaded.
+     */
+    parameters?: Array<ParameterInfo>;
+    /**
      * Run Id
      */
     run_id?: string | null;
+    /**
+     * Score Note
+     *
+     * Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).
+     */
+    score_note?: 'no_trades' | 'some_no_trades' | 'all_zero' | 'all_equal' | null;
     /**
      * Status
      */
@@ -7967,6 +7999,12 @@ export type LabRunTrials = {
      * Trials
      */
     trials?: Array<LabTrialView>;
+    /**
+     * Tuned
+     *
+     * Settings the search varied: tunable in the spec or different between trials, in spec order.
+     */
+    tuned?: Array<string>;
 };
 
 /**
@@ -8040,6 +8078,12 @@ export type LabTrialView = {
      * N Bars
      */
     n_bars?: number | null;
+    /**
+     * N Trades
+     *
+     * Round trips the trial made in the train window; null when not counted.
+     */
+    n_trades?: number | null;
     /**
      * Params
      */
@@ -8265,6 +8309,14 @@ export type LedgerRunDetail = {
      */
     finished_at: string | null;
     /**
+     * Fixed
+     *
+     * Settings every trial that ran shared and the search did not tune.
+     */
+    fixed?: {
+        [key: string]: unknown;
+    };
+    /**
      * Hypothesis
      */
     hypothesis: string | null;
@@ -8299,6 +8351,18 @@ export type LedgerRunDetail = {
      */
     objective: string | null;
     /**
+     * Objective Label
+     *
+     * The objective in words ("Sharpe"); null when unknown.
+     */
+    objective_label?: string | null;
+    /**
+     * Parameters
+     *
+     * The strategy's parameter spec; empty when its class cannot be loaded.
+     */
+    parameters?: Array<ParameterInfo>;
+    /**
      * Premortem
      */
     premortem: string | null;
@@ -8308,6 +8372,12 @@ export type LedgerRunDetail = {
      * The run's status: did the strategy survive the robustness tests. Independent of the trial counts.
      */
     robustness: 'running' | 'survived' | 'did_not_survive' | 'error' | 'stopped';
+    /**
+     * Score Note
+     *
+     * Why the scores cannot be told apart, or null when they can (at least two trials that ran are needed).
+     */
+    score_note?: 'no_trades' | 'some_no_trades' | 'all_zero' | 'all_equal' | null;
     /**
      * Seed
      */
@@ -8346,6 +8416,12 @@ export type LedgerRunDetail = {
      * Trials that ran to a score.
      */
     trials_ran: number;
+    /**
+     * Tuned
+     *
+     * Settings the search varied: tunable in the spec or different between trials, in spec order.
+     */
+    tuned?: Array<string>;
     /**
      * Tuner
      */
@@ -8490,6 +8566,12 @@ export type LedgerTrialView = {
      * N Bars
      */
     n_bars: number | null;
+    /**
+     * N Trades
+     *
+     * Round trips the trial made in the train window; null when not counted.
+     */
+    n_trades?: number | null;
     /**
      * Outcome
      *
@@ -12905,6 +12987,10 @@ export type ParameterInfo = {
      */
     description: string;
     /**
+     * Group
+     */
+    group?: string | null;
+    /**
      * Kind
      */
     kind: string;
@@ -12916,6 +13002,10 @@ export type ParameterInfo = {
      * Tunable
      */
     tunable: boolean;
+    /**
+     * Unit
+     */
+    unit?: 'fraction' | 'times' | 'sessions' | 'days' | null;
 };
 
 /**
