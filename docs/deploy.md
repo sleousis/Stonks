@@ -539,6 +539,8 @@ When the power comes back:
 
 A backup on the same disk is not a backup. A dead SSD, a theft or a fire takes both copies.
 
+- Without Docker (the local PC install), turn on `[backup.offsite]`: see [operations.md](operations.md#backups-off-the-machine).
+
 - Use the `backup` profile (restic, encrypted) with a cloud bucket, as in [6. Backups](#6-backups). B2 or R2 cost cents a month at this size.
 - Or back up to another machine, for example `RESTIC_REPOSITORY=sftp:user@nas:/backups/stonks` or a restic REST server.
 - Test a restore now and then: `./backup/restore-test.sh`. The crontab runs it monthly.
@@ -699,7 +701,7 @@ sudo ./pc/install-timers.sh "$USER"             # nightly backup, monthly restor
 
 - The app's nightly backup lands in `/srv/stonks/data/backups`, on the same ext4 disk, because it hard-links bar partitions.
 - The systemd timer `stonks-backup.timer` runs `deploy/backup/backup.sh` at 02:30 UTC: the api takes its online backup, then restic copies it to the repository on `E:`. `stonks-restore-test.timer` runs `restore-test.sh` on the 1st of each month. Both catch up once after the distro was down (`Persistent=true`). Cron is not running in WSL by default, so these are timers.
-- `E:` is a second disk in the same PC, not an off-site copy. An off-site restic repository comes later.
+- `E:` is a second disk in the same PC, not an off-site copy. The app's own `offsite_backup` job sends an encrypted copy to a bucket once `[backup.offsite]` is on ([operations.md](operations.md#backups-off-the-machine)); an off-site restic repository can come later.
 
 | Do | Command (inside the distro, in `/opt/stonks/deploy`) |
 |---|---|
@@ -848,6 +850,10 @@ Start the task again, open `http://127.0.0.1:8001`, sign in and set up the secon
 4. Start the task. The script runs `stonks db init`, which applies new migrations, then starts the app. Then `uv run stonks ingest backfill resume --server http://127.0.0.1:8001`.
 
 DuckDB 2.0 writes files that DuckDB 1.5 cannot open. Keep the backup from before the upgrade until the new version runs well.
+
+### Off-machine copies
+
+The nightly backup lands on the same disk. Turn on the encrypted copy to a B2 or R2 bucket, with its monthly restore drill: [operations.md](operations.md#backups-off-the-machine). Recovery targets: at most 24 hours of data lost, the app back within 4 hours.
 
 ### 6. Phone access with Tailscale
 
