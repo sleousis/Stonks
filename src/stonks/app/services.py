@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -75,6 +76,7 @@ from stonks.auth.service import AuthService
 from stonks.config import configured_secrets
 from stonks.lab.offload.executor import make_lab_executor
 from stonks.logging import get_logger
+from stonks.ops.crash_watch import CrashWatch
 from stonks.production.tick import recover_interrupted_ticks
 from stonks.quotas.service import QuotaService
 from stonks.signup.mailer import mailer_from_env
@@ -435,6 +437,7 @@ class Services:
         when ``api.allow_code_strategies`` is on, let registered code
         strategies be imported by class path (see ``app.user_strategies``)."""
         self.context.start()
+        self._crash_watch().started()
         recovered = self.runner.store.recover_interrupted()
         if recovered:
             _log.warning("jobs.recovered_interrupted", count=recovered)
@@ -463,4 +466,16 @@ class Services:
         if self._user_finder is not None:
             uninstall(self._user_finder)
             self._user_finder = None
+        self._crash_watch().stopped()
         self.context.close()
+
+    def _crash_watch(self) -> CrashWatch:
+        """The crash loop alert (REQ-OPS-DEP-26), its files next to the state DB."""
+        from stonks.notify import notifier_from_settings
+
+        settings = self.context.settings
+        return CrashWatch(
+            Path(settings.state.path).parent,
+            settings.crash_watch,
+            notifier=notifier_from_settings(settings),
+        )

@@ -11,6 +11,7 @@ feed, never in a push payload.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
@@ -21,6 +22,9 @@ from stonks.notify.router import NotificationRouter
 from stonks.notify.settings import OutboxSettings
 from stonks.notify.store import redact_text
 from stonks.store.state import SqliteState
+
+#: The dedupe key prefix of an admin's copy of an ops alert.
+OPS_KEY_PREFIX = "ops:"
 
 
 class OutboxNotifier(Notifier):
@@ -42,6 +46,9 @@ class OutboxNotifier(Notifier):
 
     def _send(self, notification: Notification) -> None:
         key = notification.fields.get("dedupe_key")
+        # Every copy carries the ops prefix, so the operations list can tell
+        # an admin's copy from the global row the store backend wrote.
+        dedupe = f"{OPS_KEY_PREFIX}{key}" if key else f"{OPS_KEY_PREFIX}{uuid.uuid4().hex}"
         with SqliteState(self._path) as state:
             router = NotificationRouter(
                 state, self._channels, self._settings, secrets=self._secrets
@@ -53,7 +60,7 @@ class OutboxNotifier(Notifier):
                     body=notification.message,
                     audience=Audience.admins(),
                     level=notification.level,
-                    dedupe_key=str(key) if key else None,
+                    dedupe_key=dedupe,
                 )
             )
 
