@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -77,6 +77,12 @@ class _Running:
     done: anyio.Event = field(default_factory=anyio.Event)
 
 
+#: A model slot hold for one model call: ``gate(owner_id, emit)``.
+ModelGate = Callable[
+    [str, Callable[[str, dict[str, Any]], None]], AbstractAsyncContextManager[None]
+]
+
+
 class AssistantRuntime:
     def __init__(
         self,
@@ -92,6 +98,9 @@ class AssistantRuntime:
         self.store = store
         self.events = events
         self.scheduler = scheduler or ModelScheduler()
+        #: Set by the service when a model slot manages the server: held
+        #: around every model call, given the owner and the run's emitter.
+        self.gate: ModelGate | None = None
         self._builder = builder
         self._finisher = finisher
         self.on_idle = on_idle
@@ -212,7 +221,11 @@ class AssistantRuntime:
             async with self.scheduler.slot(
                 "interactive", on_position=position, owner=plan.owner_id
             ):
-                yield
+                if self.gate is None:
+                    yield
+                else:  # the model slot: wait for this chat's model to load
+                    async with self.gate(plan.owner_id, run_event):
+                        yield
 
         with running.scope:
             try:
