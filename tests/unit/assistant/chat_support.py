@@ -182,6 +182,7 @@ def harness(
     *,
     bridge: FakeBridge | None = None,
     gate: Gate | None = None,
+    write_check: Callable[[str, str], str | None] | None = None,
     **cfg: Any,
 ) -> Harness:
     factory = make_state(tmp_path)
@@ -218,6 +219,7 @@ def harness(
             gate=the_gate,
             emit=emit,
             slot=slot,
+            write_check=write_check,
         )
         return turn, the_bridge.aclose
 
