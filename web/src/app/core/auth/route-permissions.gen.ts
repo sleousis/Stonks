@@ -131,6 +131,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/assistant/conversations/{conversation_id}/actions/{action_id}': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/legacy-messages': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/messages': 'data.read',
+  'POST /api/assistant/conversations/{conversation_id}/purge': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/queue/{item_id}/hold': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/queue/release': 'data.read',
   'POST /api/assistant/conversations/{conversation_id}/queue/return': 'data.read',

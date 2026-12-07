@@ -223,6 +223,23 @@ async def restore_conversation(
     return services.assistant_chat.restore(principal, conversation_id)
 
 
+@router.post(
+    "/conversations/{conversation_id}/purge",
+    status_code=204,
+    response_class=Response,
+    operation_id="purgeAssistantConversation",
+    dependencies=READ,
+)
+async def purge_conversation(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Delete forever now (CHAT-LIST-14): the hard purge of a chat in
+    Recently deleted, at once instead of after the retention window. A chat
+    not in Recently deleted gets 409 ``not_deleted``."""
+    services.assistant_chat.purge_now(principal, conversation_id)
+    return Response(status_code=204)
+
+
 @router.put(
     "/conversations/{conversation_id}/seen",
     status_code=204,

@@ -429,6 +429,6 @@ function kindFromType(file: File): ChipKind {
 function chipKind(kind: Sniffed, fallback: ChipKind): ChipKind {
   if (kind === 'image' || kind === 'heic') return 'image';
   if (kind === 'video') return 'video';
-  if (kind === 'text') return 'text';
+  if (kind === 'text' || kind === 'pdf') return 'text'; // a PDF reaches the model as text
   return fallback;
 }

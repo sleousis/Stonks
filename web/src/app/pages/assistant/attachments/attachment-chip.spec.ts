@@ -52,8 +52,9 @@ describe('AttachmentChipView', () => {
     const c = chip();
     expect(reasonText('too_many', c)).toBe(COPY['C-ATT-3']);
     expect(reasonText('unsupported_type', c)).toBe(COPY['C-ATT-5']);
-    expect(reasonText('storage_full', c)).toBe(COPY['C-ATT-6']);
-    expect(reasonText('pdf_unsupported', c)).toBe(COPY['C-ATT-15']);
+    expect(reasonText('disk_low', c)).toBe(COPY['C-ATT-6']);
+    expect(reasonText('scan_unreadable', c)).toBe(COPY['C-ATT-15']);
+    expect(reasonText('pdf_locked', c)).toBe(COPY['C-ATT-19']);
     expect(reasonText('heic_unsupported', c)).toBe(COPY['C-ATT-11']);
     expect(reasonText('video_unreadable', c)).toBe(COPY['C-ATT-10']);
     expect(reasonText('video_reload', c)).toBe(COPY['C-ATT-18']);

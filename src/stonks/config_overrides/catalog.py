@@ -141,6 +141,13 @@ _STATIC: tuple[EditableSetting, ...] = (
         "Oldest usable price",
         "Prices older than this many days are not used to buy.",
     ),
+    EditableSetting(
+        "assistant.envelope.live_suggestions",
+        "trading",
+        "Chat drafts for live portfolios",
+        "Off until the chat's first soak period ends: it drafts orders for paper "
+        "portfolios only. Turning it on ends the soak period; the reason is audited.",
+    ),
     # ---- notifications -----------------------------------------------------------
     EditableSetting(
         "notify.min_level",

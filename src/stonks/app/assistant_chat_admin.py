@@ -428,6 +428,29 @@ class ChatAdminMixin:
             purged += 1
         return purged
 
+    def purge_now(self, principal: Principal, conversation_id: str) -> None:
+        """Delete forever now (CHAT-LIST-14): purge one of your chats in
+        Recently deleted at once. The tombstone is written as for the
+        scheduled purge."""
+        conv = self._owned(principal, conversation_id, live=False)
+        if conv.deleted_at is None:
+            raise ChatError(
+                "Only a chat in Recently deleted can be deleted forever. Delete it first.",
+                code="not_deleted",
+                status=409,
+            )
+        with self._ctx.state() as state:
+            busy = state.sql(
+                "SELECT 1 FROM assistant_turns WHERE conversation_id = ?"
+                " AND status = 'running' LIMIT 1",
+                [conv.id],
+            )
+        if busy:
+            raise ChatError(
+                "This chat is still stopping. Try again in a moment.", code="busy", status=409
+            )
+        self._purge_one(conv.id, conv.owner_id, datetime.now(UTC))
+
     def _purge_one(self, cid: str, owner: str, now: datetime) -> None:
         with self._ctx.state() as state:
             files = state.sql(

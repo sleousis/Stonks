@@ -85,7 +85,9 @@ Note on CHAT-CONV-7 and CHAT-CONV-25: the old CHAT-CONV-7 mixed a copy test with
 | CHAT-QUEUE-15 | Editing and branch switching are disabled while a turn streams in that chat, with the reason shown. | should | VR |
 | CHAT-QUEUE-16 | With an empty queue and focus in the composer or transcript, Escape stops the running turn, and an open sheet, menu or dialog takes Escape first. | must | VR (Claude app behaviour, precedence was unstated) |
 
-Note on CHAT-QUEUE-9: the code path in loop.py L146-149 (MOVED_ON) discards the draft today. The fix keeps the draft pending until it expires, so that code changes. The old second-press confirm made discarding the default and keeping the extra step. Owner to confirm (Open question 1).
+Note on CHAT-QUEUE-9: built (2026-12-07). A new message never touches order drafts; the draft stays pending in Approvals and its card keeps Discard. Evidence: `tests/integration/app/multiuser/test_assistant_suggested_orders.py::test_a_new_message_never_discards_a_pending_draft`.
+
+Note on CHAT-QUEUE-9: the old loop.py MOVED_ON path only answered an unconfirmed tool call in the deprecated `legacy-messages` route, which the console no longer uses. In the chat a message sent while a card is open waits in the queue (it never answers the card), and a draft that exists stays pending in Approvals until it expires. The owner confirmed this (CHAT1).
 
 Note on CHAT-QUEUE-13: critic asked for a confirm and an expiry, VR for an automatic withdrawal marked "Replaced by version N". Merged: confirm first, then withdraw on the server with the marker.
 
@@ -252,6 +254,8 @@ Note on CHAT-MCP-1 and CHAT-MCP-2: "loaded by default" means reachable by defaul
 | CHAT-ATT-17 | A CSV attachment is parsed with a row and column cap, the model gets the header row, the row count and the first N rows with a "truncated" note, and a broken encoding is reported, not guessed. | should | critic |
 | CHAT-ATT-18 | PDF attachments are extracted as text with a page cap and reach the model as untrusted fenced text; scanned pages go through OCR when an OCR engine is installed, and otherwise the chat says the scan could not be read. | should | critic (modality not covered); Owner CHAT4 (2026-12-06) |
 
+Note on CHAT-ATT-18: built (2026-12-07). `assistant/pdf.py` reads PDFs with pypdf up to `max_pdf_pages`, OCRs scanned pages with Tesseract when it is installed (`ocr = "auto"`), and refuses an unreadable scan with `scan_unreadable`. Evidence: `tests/unit/assistant/test_chat_owner_decisions.py`, `limits.spec.ts`, `attachment-store.spec.ts`.
+
 Note on CHAT-ATT-4: research.md 2.6 proposed ffmpeg on the server. Browser extraction wins because ffmpeg is not installed and native video decoders are an attack surface.
 
 ## 10. Memory and context (MEM)
@@ -298,6 +302,8 @@ Note on memory: W2-29 (should) asked for standing instructions and memory togeth
 | CHAT-LIST-13 | A title search with no results says so and offers to search message text. | should | VR (empty state) |
 | CHAT-LIST-14 | A deleted chat in Recently deleted offers Delete forever now, which asks once and then runs the hard purge of CHAT-PRIV-3 at once instead of after 7 days. | should | Owner CHAT3 (2026-12-06) |
 
+Note on CHAT-LIST-14: built (2026-12-07). `POST /api/assistant/conversations/{id}/purge` and Delete forever now in Recently deleted. Evidence: `tests/integration/app/multiuser/test_assistant_owner_decisions.py::test_delete_forever_now_purges_a_chat_in_recently_deleted`, `chat-list-store.spec.ts`.
+
 Note on CHAT-LIST-3: critic proposed 30 days in Recently deleted, VR 7 days. 7 days is the default because CHAT-PRIV-3 expects a prompt hard purge. The owner confirmed 7 days and asked for a Delete forever now button (CHAT3).
 
 ## 12. Safety, permissions and envelope (SAFE)
@@ -336,6 +342,10 @@ Note on CHAT-LIST-3: critic proposed 30 days in Recently deleted, VR 7 days. 7 d
 | CHAT-SAFE-30 | The answer's info popover lists everything that shaped it: skill and version, custom instructions, memory items used, attachments and tools. | should | VR (HAX G11) |
 | CHAT-SAFE-31 | draft_order never makes a short in v1: a sell larger than the held position is refused with that reason. | must | critic (OOS-4), product direction (shorts later) |
 | CHAT-SAFE-32 | Until the chat has finished its first soak period, it drafts orders only for PAPER portfolios; a request for a LIVE portfolio is refused with a plain reason naming the soak period, and an admin ends the soak period with a reason that is audited. | must | Owner CHAT2 (2026-12-06) |
+
+Note on CHAT-SAFE-32: built (2026-12-07). `[assistant.envelope] live_suggestions` is false by default; a chat draft for a LIVE portfolio is refused naming the soak period, and an admin ends it with the audited settings override `assistant.envelope.live_suggestions`. Evidence: `tests/integration/app/multiuser/test_assistant_owner_decisions.py`.
+
+Note on CHAT-SAFE-20: built (2026-12-07). The turn rate, daily token, daily byte and per-person storage caps are gone; `[assistant.attachments] max_file_bytes` is 50 MB. Evidence: `tests/unit/assistant/test_chat_owner_decisions.py`, `limits.spec.ts`, `status-store.spec.ts`.
 
 Note on CHAT-SAFE-10 and CHAT-SAFE-24: a role change applies at the next tool call, a disabled account or revoked session stops the turn at the next event.
 

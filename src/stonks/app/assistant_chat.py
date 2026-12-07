@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -36,7 +35,6 @@ from stonks.app.assistant_views import (
     AssistantStatusView,
     BranchImpactView,
     CapabilitiesView,
-    CapsView,
     ChatError,
     ConversationCreate,
     ConversationDetailView,
@@ -146,7 +144,6 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         self._principals: dict[str, Principal] = {}
-        self._recent: dict[str, deque[float]] = {}
         self._streams: dict[str, int] = {}
         #: Tests put a fake model server here (``httpx2.MockTransport``).
         self.transport: Any = None
@@ -267,26 +264,6 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             raise _not_found(conversation_id)
         return conv
 
-    def _rate(self, owner_id: str) -> None:
-        """Turns per minute per person (CHAT-SAFE-17)."""
-        limit = self.config.turns_per_minute
-        if not limit:
-            return
-        now = time.monotonic()
-        recent = self._recent.setdefault(owner_id, deque())
-        while recent and now - recent[0] >= 60:
-            recent.popleft()
-        if len(recent) >= limit:
-            wait = int(60 - (now - recent[0])) + 1
-            raise ChatError(
-                f"Too many messages: wait {wait} s.",
-                code="rate_limited",
-                status=429,
-                extensions={"retryAfterSeconds": wait},
-                headers={"Retry-After": str(wait)},
-            )
-        recent.append(now)
-
     # ---- status, starters, tools ------------------------------------------------------
 
     async def status(self, principal: Principal) -> AssistantStatusView:
@@ -382,14 +359,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             context_tokens=cfg.num_ctx,
             capabilities=caps,
             envelope=envelope,
-            caps=CapsView(turns_per_minute=cfg.turns_per_minute),
             limits=LimitsView(
                 max_file_bytes=att.max_file_bytes,
                 max_files=att.max_files,
                 max_image_side=att.max_image_side,
                 max_video_seconds=att.max_video_seconds,
                 max_frames=att.max_frames,
-                quota_bytes=att.quota_bytes,
             ),
             role=principal.role.value,
             is_admin=is_admin,
@@ -819,7 +794,6 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             )
             self.runtime.emit_queue(conv.id)
             return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
-        self._rate(owner)
         kind = "edit" if body.edit_of is not None else "message"
         message, turn_id = self._start_user_turn(
             principal,

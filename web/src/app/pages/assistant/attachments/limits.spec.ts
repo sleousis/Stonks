@@ -35,9 +35,14 @@ describe('checkFile', () => {
     expect(checkFile(file('a.txt', 10), 'text', 5, DEFAULT_LIMITS)).toEqual({ code: 'too_many' });
   });
 
-  it('CHAT-ATT-18: a PDF is refused in v1 with C-ATT-15', () => {
-    expect(checkFile(file('a.pdf', 10), 'pdf', 0, DEFAULT_LIMITS)).toEqual({
-      code: 'pdf_unsupported',
+  it('CHAT-ATT-18: a PDF uploads; the server reads it as text', () => {
+    expect(checkFile(file('a.pdf', 10), 'pdf', 0, DEFAULT_LIMITS)).toBe(null);
+  });
+
+  it('CHAT-SAFE-20: the only cap is 50 MB per file', () => {
+    expect(DEFAULT_LIMITS.maxFileBytes).toBe(50 * 1024 * 1024);
+    expect(checkFile(file('a.pdf', 50 * 1024 * 1024 + 1), 'pdf', 0, DEFAULT_LIMITS)).toEqual({
+      code: 'too_large',
     });
   });
 
@@ -53,9 +58,10 @@ describe('checkFile', () => {
     });
   });
 
-  it('CHAT-ATT-16: a full file space refuses the upload but not the message', () => {
-    const full = { ...DEFAULT_LIMITS, usedBytes: DEFAULT_LIMITS.quotaBytes - 5 };
-    expect(checkFile(file('a.txt', 10), 'text', 0, full)).toEqual({ code: 'storage_full' });
+  it('CHAT-SAFE-20: no per-person total: many files in a row all pass', () => {
+    for (let i = 0; i < 50; i++) {
+      expect(checkFile(file('a.txt', 40 * 1024 * 1024), 'text', 0, DEFAULT_LIMITS)).toBe(null);
+    }
   });
 
   it('accepts a small text file', () => {
