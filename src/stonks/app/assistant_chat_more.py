@@ -284,14 +284,34 @@ class ChatExtrasMixin:
         conversation_id: str | None,
     ) -> AttachmentView:
         require(principal, Permission.READ)
+        settings = self.config.attachments
+        # count first, then read at most max_file_bytes in total: a request
+        # with a thousand frames never lands in memory
+        if not frames or len(frames) > settings.max_frames:
+            raise ChatError(
+                f"Send between 1 and {settings.max_frames} frames.", code="invalid", status=422
+            )
         if conversation_id:
             self._owned(principal, conversation_id)
         try:
             info = json.loads(meta or "{}")
         except ValueError:
             raise ChatError("meta must be JSON.", code="invalid", status=422) from None
-        limit = self.config.attachments.max_file_bytes
-        raw = [await f.read(limit + 1) for f in frames]
+        if not isinstance(info, dict):
+            raise ChatError("meta must be a JSON object.", code="invalid", status=422)
+        limit = settings.max_file_bytes
+        raw: list[bytes] = []
+        total = 0
+        for f in frames:
+            chunk = await f.read(limit + 1 - total)
+            total += len(chunk)
+            if total > limit:
+                raise ChatError(
+                    f"The frames are larger than {limit // (1024 * 1024)} MB.",
+                    code="too_large",
+                    status=413,
+                )
+            raw.append(chunk)
         try:
             from anyio import to_thread
 

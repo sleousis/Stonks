@@ -22,6 +22,9 @@ from stonks.store.state import SqliteState
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
 
 TITLE_MAX = 80
+#: The ``audit_log`` action the write rate limit counts (same as the first
+#: assistant's, :data:`stonks.assistant.store.WRITE_AUDIT_ACTION`).
+WRITE_AUDIT_ACTION = "assistant.write"
 
 
 class ConversationNotFound(LookupError):
@@ -907,6 +910,39 @@ class ChatStore:
 
     # ---- tool audit and full results --------------------------------------------------
 
+    def reserve_write(
+        self,
+        user_id: str,
+        conversation_id: str,
+        tool_call_id: str,
+        tool: str,
+        check: Callable[[SqliteState], str | None],
+        *,
+        now: datetime | None = None,
+    ) -> str | None:
+        """Count one assistant write against the person's write rate, or
+        refuse it. ``check`` (:func:`stonks.assistant.guard.write_limiter`)
+        and the ``audit_log`` row it counts share one ``BEGIN IMMEDIATE``
+        transaction, so two turns at once cannot both pass the limit. The
+        audit row outlives the chat: deleting a chat never resets the rate.
+        A refusal (and any freeze the check wrote) is committed too."""
+        with self._open() as state, state.transaction():
+            refusal = check(state)
+            if refusal is not None:
+                return refusal
+            state.execute(
+                "INSERT INTO audit_log (actor, action, target_kind, target_id, details_json,"
+                " created_at) VALUES (?, ?, 'assistant_tool_call', ?, ?, ?)",
+                [
+                    f"user:{user_id}",
+                    WRITE_AUDIT_ACTION,
+                    tool_call_id,
+                    _j({"tool": tool, "conversation_id": conversation_id}),
+                    (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds"),
+                ],
+            )
+        return None
+
     def audit(
         self,
         *,
@@ -1047,6 +1083,12 @@ class ChatStore:
         with self._open() as state:
             rows = state.sql("SELECT status FROM users WHERE id = ?", [user_id])
         return bool(rows) and rows[0]["status"] == "active"
+
+    def user_role(self, user_id: str) -> str | None:
+        """The person's role as stored now (None: no such user)."""
+        with self._open() as state:
+            rows = state.sql("SELECT role FROM users WHERE id = ?", [user_id])
+        return str(rows[0]["role"]) if rows else None
 
     # ---- summaries -----------------------------------------------------------------------
 
