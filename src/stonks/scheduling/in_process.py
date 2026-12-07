@@ -201,6 +201,22 @@ def in_process_health(ctx: RunContext) -> JobOutcome:
     return health_view_outcome(ctx, view.model_dump(mode="json"))
 
 
+@IN_PROCESS_ACTIONS.register("offsite_backup")
+def in_process_offsite_backup(ctx: RunContext) -> JobOutcome:
+    """Backup files only: runs here on every backend."""
+    from stonks.scheduling.local import offsite_backup_action
+
+    return offsite_backup_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("restore_drill")
+def in_process_restore_drill(ctx: RunContext) -> JobOutcome:
+    """A scratch restore: runs here on every backend."""
+    from stonks.scheduling.local import restore_drill_action
+
+    return restore_drill_action(ctx)
+
+
 @IN_PROCESS_ACTIONS.register("report")
 def in_process_report(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import report_action

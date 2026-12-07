@@ -150,7 +150,7 @@ class OperationsService:
         p = self._ctx.settings.production
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
-            report = read_health(state, lake, universe, p.health)
+            report = read_health(state, lake, universe, p.health, settings=self._ctx.settings)
         return self._with_warnings(_health_view(report, p.health, self._degraded()))
 
     def run_health(
@@ -163,7 +163,9 @@ class OperationsService:
         p = self._ctx.settings.production
         with self._ctx.state() as state, self._ctx.lake() as lake:
             universe = _health_universe(lake, p.universe, tickers)
-            report = run_health(state, lake, universe, p.health, actor=actor)
+            report = run_health(
+                state, lake, universe, p.health, actor=actor, settings=self._ctx.settings
+            )
         return self._with_warnings(_health_view(report, p.health, self._degraded()))
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:

@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -277,6 +278,11 @@ def test_stop_drains_then_asks_the_app_to_exit(tmp_path):
 
 
 @needs_powershell
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="on Windows the stop ends the process that owns the app's port with "
+    "taskkill, and the fake app is served by this test process",
+)
 def test_stop_of_an_app_without_the_drain_api_ends(tmp_path):
     app = _FakeApp(has_drain=False)
     service = _service(tmp_path, port=app.port)
