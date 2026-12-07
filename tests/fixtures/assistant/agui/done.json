@@ -1,0 +1,28 @@
+{
+  "name": "done",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "done",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "ending": "answered",
+        "assistantMessageId": 12
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "RUN_FINISHED",
+      "threadId": "cnv_0123456789abcdef",
+      "runId": "trn_00112233aabbccdd",
+      "outcome": "success",
+      "result": {
+        "ending": "answered",
+        "assistantMessageId": 12
+      },
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}

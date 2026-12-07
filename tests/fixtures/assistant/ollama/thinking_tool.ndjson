@@ -1,0 +1,4 @@
+{"model":"qwen3.5:9b-q4_K_M","created_at":"2026-12-06T10:00:00Z","message":{"role":"assistant","content":"","thinking":"The person asks about cash."},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","created_at":"2026-12-06T10:00:00Z","message":{"role":"assistant","content":"","thinking":" I should read the portfolio."},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","created_at":"2026-12-06T10:00:01Z","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"get_portfolio","arguments":{"portfolio_id":"pf_default"}}}]},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","created_at":"2026-12-06T10:00:01Z","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","load_duration":2500000000,"prompt_eval_count":1500,"eval_count":42,"eval_duration":900000000}

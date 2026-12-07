@@ -76,7 +76,9 @@ def create_app(
         svc.backfill.start_hosted()
         _log.info("api.started", host=cfg.host, port=cfg.port)
         try:
-            yield
+            # The agentic chat's turns run here, not in the requests (D2).
+            async with svc.assistant_chat.serve():
+                yield
         finally:
             # Stop the loop first (it waits for a running job), so no new
             # job is submitted to a runner that is shutting down.

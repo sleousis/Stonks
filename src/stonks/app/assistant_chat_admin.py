@@ -1,0 +1,451 @@
+"""Export, the remote-model check, metrics, shared cases and the default
+model of the agentic chat (design 6.10, 6.11; CHAT-PRIV-1, CHAT-OBS-5,
+CHAT-OBS-6, CHAT-OBS-8). A mixin of
+:class:`~stonks.app.assistant_chat.AssistantChatService`."""
+
+from __future__ import annotations
+
+import functools
+import io
+import ipaddress
+import json
+import re
+import secrets
+import socket
+import zipfile
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
+
+from stonks.app.assistant_views import (
+    AssistantMetricsView,
+    CaseView,
+    ChatError,
+    MetricsRowView,
+    RemoteModelView,
+)
+from stonks.assistant import skills as skills_mod
+from stonks.assistant.chat_store import now_iso
+from stonks.assistant.privacy import scrub
+from stonks.auth.policy import Permission, require
+from stonks.auth.principal import Principal
+
+#: Shared cases the admin list shows, newest first.
+MAX_CASES = 500
+#: Days the admin metrics cover.
+METRICS_DAYS = 30
+BASELINE_FILE = Path(__file__).resolve().parents[1] / "assistant" / "eval_baseline.json"
+
+_ACCOUNT = re.compile(r"\b([A-Z]{0,3}\d{2,})(\d{4})\b")
+
+
+def mask_accounts(text: str) -> str:
+    """Account-like numbers (six or more digits) keep their last four."""
+    return _ACCOUNT.sub(lambda m: "*" * len(m.group(1)) + m.group(2), text)
+
+
+@functools.lru_cache(maxsize=32)
+def _private(host: str) -> bool:
+    """Loopback or private LAN (RFC 1918, fc00::/7), by literal or by name."""
+    if host in ("localhost", "host.docker.internal") or host.endswith(
+        (".local", ".lan", ".internal", ".home.arpa", ".localhost")
+    ):
+        return True
+    if host and "." not in host and ":" not in host:
+        return True  # a single-label name: a Compose service or a LAN host
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except (OSError, UnicodeError):
+            return False
+        addresses = [ipaddress.ip_address(str(i[4][0]).split("%")[0]) for i in infos]
+    return bool(addresses) and all(a.is_loopback or a.is_private for a in addresses)
+
+
+def remote_host(base_url: str | None, model: str) -> str | None:
+    """The host to accept before chat data leaves this network, or None
+    when the model runs locally (CHAT-PRIV-1)."""
+    if not base_url:
+        return None
+    host = urlparse(base_url).hostname or ""
+    cloud = model.endswith(("-cloud", ":cloud"))
+    if cloud:
+        return host or "cloud"
+    return None if _private(host) else host
+
+
+def load_baseline(path: Path = BASELINE_FILE) -> list[dict[str, Any]]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
+
+
+def baseline_allows(entries: list[dict[str, Any]], model: str, previous: str) -> str | None:
+    """None when ``model`` may become the default, else why not (CHAT-OBS-8):
+    it needs an eval entry whose rates are not lower than the current one's."""
+    mine = [e for e in entries if e.get("model") == model]
+    if not mine:
+        return f"No eval is recorded for {model}. Run: stonks assistant eval --live --record"
+    best = max(mine, key=lambda e: str(e.get("run_at", "")))
+    before = [e for e in entries if e.get("model") == previous]
+    if not before:
+        return None
+    ref = max(before, key=lambda e: str(e.get("run_at", "")))
+    for key in ("pass_rate", "tool_call_validity"):
+        if float(best.get(key, 0)) < float(ref.get(key, 0)):
+            return f"{model} scores lower than {previous} on {key.replace('_', ' ')}."
+    return None
+
+
+class ChatAdminMixin:
+    if TYPE_CHECKING:
+        # The host is AssistantChatService: its attributes, typed loosely here.
+        def __getattr__(self, name: str) -> Any: ...
+
+    # ---- export -----------------------------------------------------------------------------
+
+    def _conversation_dump(self, conversation_id: str) -> dict[str, Any]:
+        conv = self.store.conversation(conversation_id)
+        assert conv is not None
+        messages = [
+            {
+                "id": m.id,
+                "parentId": m.parent_id,
+                "role": m.role,
+                "content": mask_accounts(m.content),
+                "createdAt": m.created_at,
+                "toolCalls": [
+                    {"id": c.id, "name": c.name, "arguments": c.arguments} for c in m.tool_calls
+                ],
+                "attachments": list(m.attachments),
+            }
+            for m in self.store.all_messages(conversation_id)
+        ]
+        return {"id": conv.id, "title": conv.title, "messages": messages}
+
+    @staticmethod
+    def _markdown(dump: dict[str, Any]) -> str:
+        lines = [f"# {dump['title'] or 'Chat'}", ""]
+        for m in dump["messages"]:
+            if m["role"] not in ("user", "assistant") or not m["content"].strip():
+                continue
+            who = "You" if m["role"] == "user" else "Assistant"
+            lines += [f"**{who}** ({m['createdAt']})", "", m["content"], ""]
+        return "\n".join(lines)
+
+    def export(
+        self,
+        principal: Principal,
+        conversation_id: str,
+        fmt: str,
+    ) -> tuple[bytes, str, str]:
+        self._owned(principal, conversation_id, live=False)
+        dump = self._conversation_dump(conversation_id)
+        if fmt == "json":
+            return (
+                json.dumps(dump, indent=2).encode(),
+                "application/json",
+                f"{conversation_id}.json",
+            )
+        return self._markdown(dump).encode(), "text/markdown", f"{conversation_id}.md"
+
+    def export_all(self, principal: Principal) -> Iterator[bytes]:
+        """Every chat, skill and attachment as one zip, one chat at a time."""
+        require(principal, Permission.READ)
+        uid = principal.user_id
+        with self._ctx.state() as state:
+            ids = [
+                r["id"]
+                for r in state.sql(
+                    "SELECT id FROM assistant_conversations WHERE owner_id = ? ORDER BY created_at",
+                    [uid],
+                )
+            ]
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for cid in ids:
+                dump = self._conversation_dump(cid)
+                archive.writestr(f"chats/{cid}.json", json.dumps(dump, indent=2))
+                archive.writestr(f"chats/{cid}.md", self._markdown(dump))
+            for skill in self.skill_store.list(uid):
+                if not skill.read_only:
+                    archive.writestr(f"skills/{skill.name}.md", skills_mod.to_markdown(skill))
+            store = self.attachments
+            with self._ctx.state() as state:
+                rows = state.sql(
+                    "SELECT id, name, rel_path FROM assistant_attachments WHERE owner_id = ?", [uid]
+                )
+            for r in rows:
+                try:
+                    data = store.path(r["rel_path"]).read_bytes()
+                except OSError:
+                    continue  # a missing file leaves a gap, not a failed export
+                archive.writestr(f"attachments/{r['id']}-{r['name']}", data)
+            archive.writestr("prefs.json", json.dumps(self.store.prefs(uid), indent=2))
+        yield buffer.getvalue()
+
+    # ---- remote model ---------------------------------------------------------------------
+
+    def remote_model(self) -> RemoteModelView | None:
+        host = remote_host(self.config.base_url, self.config.model)
+        if host is None:
+            return None
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT 1 FROM assistant_admin_acceptances WHERE host = ?", [host])
+        return RemoteModelView(host=host, accepted=bool(rows))
+
+    def check_remote(self) -> None:
+        remote = self.remote_model()
+        if remote is not None and not remote.accepted:
+            raise ChatError(
+                f"The model runs outside this network ({remote.host}). An admin must accept"
+                " it first.",
+                code="remote_model",
+                status=409,
+                extensions={"host": remote.host},
+            )
+
+    def accept_remote_model(self, principal: Principal, host: str) -> None:
+        require(principal, Permission.SETTINGS_MANAGE)
+        current = remote_host(self.config.base_url, self.config.model)
+        if current is None or host != current:
+            raise ChatError("That is not the configured model host.", code="invalid", status=422)
+        with self._ctx.state() as state:
+            state.execute(
+                "INSERT OR REPLACE INTO assistant_admin_acceptances (host, accepted_by,"
+                " accepted_at) VALUES (?, ?, ?)",
+                [host, principal.actor, now_iso()],
+            )
+
+    # ---- metrics ----------------------------------------------------------------------------
+
+    def metrics(self, principal: Principal) -> AssistantMetricsView:
+        """Per model and prompt version over the last 30 days (CHAT-OBS-5)."""
+        require(principal, Permission.SETTINGS_MANAGE)
+        since = (datetime.now(UTC) - timedelta(days=METRICS_DAYS)).isoformat(timespec="seconds")
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT t.model, t.prompt_version, COUNT(*) AS turns,"
+                " AVG(t.unverified_share) AS unverified, AVG(t.tokens_per_second) AS tps,"
+                " AVG(CASE WHEN t.status = 'failed' THEN 1.0 ELSE 0.0 END) AS failed,"
+                " SUM(CASE WHEN m.feedback = 'down' THEN 1 ELSE 0 END) AS downs,"
+                " SUM(CASE WHEN m.feedback IS NOT NULL THEN 1 ELSE 0 END) AS rated"
+                " FROM assistant_turns t LEFT JOIN assistant_messages m"
+                " ON m.turn_id = t.id AND m.role = 'assistant' AND m.feedback IS NOT NULL"
+                " WHERE t.started_at >= ? GROUP BY t.model, t.prompt_version"
+                " ORDER BY turns DESC",
+                [since],
+            )
+            ttft = {
+                (r["model"], r["prompt_version"]): r["ttft_ms"]
+                for r in state.sql(
+                    "SELECT model, prompt_version, ttft_ms FROM ("
+                    " SELECT model, prompt_version, ttft_ms, ROW_NUMBER() OVER (PARTITION BY"
+                    " model, prompt_version ORDER BY ttft_ms) AS n, COUNT(*) OVER (PARTITION BY"
+                    " model, prompt_version) AS c FROM assistant_turns WHERE ttft_ms IS NOT NULL"
+                    " AND started_at >= ?) WHERE n = (c + 1) / 2",
+                    [since],
+                )
+            }
+        return AssistantMetricsView(
+            rows=[
+                MetricsRowView(
+                    model=r["model"],
+                    prompt_version=r["prompt_version"],
+                    turns=int(r["turns"]),
+                    thumbs_down_rate=(r["downs"] / r["rated"]) if r["rated"] else None,
+                    unverified_share=r["unverified"],
+                    ttft_p50_ms=ttft.get((r["model"], r["prompt_version"])),
+                    tokens_per_second=r["tps"],
+                    failed_share=r["failed"],
+                )
+                for r in rows
+            ]
+        )
+
+    # ---- shared cases ------------------------------------------------------------------------
+
+    def share_case(self, user_id: str, message_id: int) -> str:
+        """Freeze an answer, its path and its tool results for review (CHAT-OBS-6)."""
+        message = self.store.message(message_id)
+        assert message is not None
+        path = self.store.path(message.conversation_id, message_id)
+        turn = self.store.turn(message.turn_id, user_id) if message.turn_id else None
+        conv = self.store.conversation(message.conversation_id)
+        conv_skill = conv.skill_id if conv is not None else None
+        frozen = {
+            "messages": [
+                {
+                    "role": m.role,
+                    "content": scrub(m.content),
+                    "toolCalls": [{"name": c.name, "arguments": c.arguments} for c in m.tool_calls],
+                }
+                for m in path
+            ],
+            "model": getattr(turn, "model", None) or self.config.model,
+            "promptVersion": getattr(turn, "prompt_version", None),
+            "skill": [conv_skill, None],
+        }
+        case_id = f"case_{secrets.token_hex(8)}"
+        with self._ctx.state() as state:
+            state.execute(
+                "INSERT INTO assistant_cases (id, user_id, message_id, frozen_json, status,"
+                " created_at) VALUES (?, ?, ?, ?, 'new', ?)",
+                [case_id, user_id, message_id, json.dumps(frozen), now_iso()],
+            )
+        return case_id
+
+    @staticmethod
+    def _case_view(r: Any) -> CaseView:
+        return CaseView(
+            id=r["id"],
+            message_id=r["message_id"],
+            status=r["status"],
+            created_at=datetime.fromisoformat(r["created_at"]),
+        )
+
+    def cases(self, principal: Principal) -> list[CaseView]:
+        require(principal, Permission.SETTINGS_MANAGE)
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT id, message_id, status, created_at FROM assistant_cases"
+                " ORDER BY created_at DESC LIMIT ?",
+                [MAX_CASES],
+            )
+        return [self._case_view(r) for r in rows]
+
+    def promote_case(self, principal: Principal, case_id: str) -> CaseView:
+        """Strip who sent it and write it to the eval cases folder."""
+        require(principal, Permission.SETTINGS_MANAGE)
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT * FROM assistant_cases WHERE id = ?", [case_id])
+            if not rows:
+                raise ChatError("No such case.", code="not_found", status=404)
+            frozen = json.loads(rows[0]["frozen_json"])
+            folder = Path(self._ctx.settings.state.path).parent / "assistant" / "evals_cases"
+            folder.mkdir(parents=True, exist_ok=True)
+            stripped = {
+                **frozen,
+                "messages": [
+                    {**m, "content": mask_accounts(m["content"])} for m in frozen["messages"]
+                ],
+            }
+            (folder / f"{case_id}.json").write_text(
+                json.dumps(stripped, indent=2), encoding="utf-8"
+            )
+            state.execute(
+                "UPDATE assistant_cases SET status = 'promoted', user_id = '', frozen_json = ?"
+                " WHERE id = ?",
+                [json.dumps(stripped), case_id],
+            )
+            row = state.sql(
+                "SELECT id, message_id, status, created_at FROM assistant_cases WHERE id = ?",
+                [case_id],
+            )[0]
+        return self._case_view(row)
+
+    # ---- default model ------------------------------------------------------------------------
+
+    def _default_model_file(self) -> Path:
+        return Path(self._ctx.settings.state.path).parent / "assistant" / "default_model.json"
+
+    def chosen_model(self) -> str | None:
+        """The model an admin chose through the eval gate, if any."""
+        path = self._default_model_file()
+        try:
+            stamp = path.stat().st_mtime_ns
+        except OSError:
+            return None
+        cached = getattr(self, "_chosen_cache", None)
+        if cached is not None and cached[0] == stamp:
+            return cached[1]
+        try:
+            value: str | None = str(json.loads(path.read_text(encoding="utf-8"))["model"])
+        except (OSError, ValueError, KeyError, TypeError):
+            value = None
+        self._chosen_cache = (stamp, value)  # pyright: ignore[reportAttributeAccessIssue]
+        return value
+
+    def set_default_model(self, principal: Principal, model: str) -> None:
+        require(principal, Permission.SETTINGS_MANAGE)
+        problem = baseline_allows(load_baseline(), model, self.config.model)
+        if problem:
+            raise ChatError(problem, code="eval_gate", status=409)
+        target = self._default_model_file()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps({"model": model, "by": principal.actor, "at": now_iso()}), encoding="utf-8"
+        )
+
+    # ---- purge ------------------------------------------------------------------------------------
+
+    def purge(self, *, now: datetime | None = None) -> int:
+        """Delete chats past Recently deleted, and old chats past retention
+        (the person's own, else the server's). Writes a tombstone each."""
+        now = now or datetime.now(UTC)
+        cfg = self.config
+        deleted_cut = (now - timedelta(days=cfg.deleted_retention_days)).isoformat(
+            timespec="seconds"
+        )
+        with self._ctx.state() as state:
+            ids = [
+                (r["id"], r["owner_id"])
+                for r in state.sql(
+                    "SELECT id, owner_id FROM assistant_conversations"
+                    " WHERE deleted_at IS NOT NULL AND deleted_at <= ?",
+                    [deleted_cut],
+                )
+            ]
+            for r in state.sql(
+                "SELECT c.id, c.owner_id, c.updated_at, p.retention_days FROM"
+                " assistant_conversations c LEFT JOIN assistant_prefs p ON p.user_id = c.owner_id"
+                " WHERE c.deleted_at IS NULL AND c.pinned_at IS NULL"
+            ):
+                days = (
+                    r["retention_days"] if r["retention_days"] is not None else cfg.retention_days
+                )
+                if days and r["updated_at"] <= (now - timedelta(days=days)).isoformat(
+                    timespec="seconds"
+                ):
+                    ids.append((r["id"], r["owner_id"]))
+        purged = 0
+        for cid, owner in ids:
+            with self._ctx.state() as state:
+                busy = state.sql(
+                    "SELECT 1 FROM assistant_turns WHERE conversation_id = ?"
+                    " AND status = 'running' LIMIT 1",
+                    [cid],
+                )
+            if busy:
+                continue  # never under a running turn
+            self._purge_one(cid, owner, now)
+            purged += 1
+        return purged
+
+    def _purge_one(self, cid: str, owner: str, now: datetime) -> None:
+        with self._ctx.state() as state:
+            files = state.sql(
+                "SELECT id FROM assistant_attachments WHERE conversation_id = ?", [cid]
+            )
+            counts = {
+                "messages": state.sql(
+                    "SELECT COUNT(*) FROM assistant_messages WHERE conversation_id = ?", [cid]
+                )[0][0],
+                "attachments": len(files),
+            }
+        for f in files:
+            self.attachments.delete(owner, f["id"])
+        with self._ctx.state() as state, state.transaction():
+            state.execute(
+                "INSERT OR REPLACE INTO assistant_purges (conversation_id, owner_id, purged_at,"
+                " counts_json) VALUES (?, ?, ?, ?)",
+                [cid, owner, now.isoformat(timespec="seconds"), json.dumps(counts)],
+            )
+            state.execute("DELETE FROM assistant_conversations WHERE id = ?", [cid])
+        self.events.close_conversation(cid)
