@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self, cast
 
@@ -215,6 +216,13 @@ class _Checkpoints:
         self._checkpoint()
         if self._job is not None:
             self._job.check_cancelled()
+
+    def interrupting(self, callback: Callable[[], None]) -> AbstractContextManager[None]:
+        """The job's :meth:`JobContext.interrupting`, so a cancel of the
+        research job also stops the lake query a run is in (P49)."""
+        if self._job is None:
+            return nullcontext()
+        return self._job.interrupting(callback)
 
 
 class ServiceLabExecutor(LabExecutor):
