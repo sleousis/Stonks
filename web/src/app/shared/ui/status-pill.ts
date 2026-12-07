@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { msg, t } from '../../core/i18n/translate';
 import { STATUS_WORDS } from '../governance-labels';
 
 export type PillTone = 'positive' | 'negative' | 'info' | 'progress' | 'warn' | 'neutral';
@@ -85,22 +86,22 @@ const FORMS: Record<string, PillForm> = {
  */
 export const PILL_WORDS: Readonly<Record<string, string>> = {
   ...STATUS_WORDS,
-  draft: 'Draft',
-  pass: 'Passed',
-  passed: 'Passed',
-  fail: 'Failed',
-  failed: 'Failed',
-  succeeded: 'Done',
-  filled: 'Filled',
-  running: 'Running',
-  queued: 'Waiting',
-  cancelled: 'Cancelled',
-  done: 'Done',
-  to_do: 'To do',
-  not_yet: 'Not yet',
-  optional: 'Optional',
-  waiting: 'Waiting',
-  waiting_admin: 'Waiting for an admin',
+  draft: msg('Draft'),
+  pass: msg('Passed'),
+  passed: msg('Passed'),
+  fail: msg('Failed'),
+  failed: msg('Failed'),
+  succeeded: msg('Done'),
+  filled: msg('Filled'),
+  running: msg('Running'),
+  queued: msg('Waiting'),
+  cancelled: msg('Cancelled'),
+  done: msg('Done'),
+  to_do: msg('To do'),
+  not_yet: msg('Not yet'),
+  optional: msg('Optional'),
+  waiting: msg('Waiting'),
+  waiting_admin: msg('Waiting for an admin'),
 };
 
 /** The form for a status; outcomes (passed, filled, failed...) are receipts. */
@@ -269,6 +270,6 @@ export class StatusPill {
   );
   protected readonly text = computed(() => {
     const status = this.status();
-    return this.label() ?? PILL_WORDS[(status ?? '').toLowerCase()] ?? status ?? 'unknown';
+    return t(this.label() ?? PILL_WORDS[(status ?? '').toLowerCase()] ?? status ?? 'unknown');
   });
 }

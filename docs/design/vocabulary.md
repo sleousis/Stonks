@@ -276,6 +276,32 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Default (PSR) | Default: probability the Sharpe ratio is real |
 | A crashed job's error text | "The test stopped because of a problem on our side." The raw error stays under Details for admins. |
 
+## Greek words
+
+The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). These are the Greek words for the terms above. Every page uses them and no others. The full catalogue is `web/src/app/core/i18n/el.json`, keyed by the English text.
+
+| English | Greek |
+|---|---|
+| Draft, On trial, Approved, Retired | Πρόχειρο, Σε δοκιμή, Εγκεκριμένη, Αποσυρμένη |
+| Alerts only, Paper, Approve each trade, Automatic | Μόνο ειδοποιήσεις, Εικονικά, Έγκριση κάθε συναλλαγής, Αυτόματα |
+| Put on trial, Approve, Back on trial, Retire | Θέση σε δοκιμή, Έγκριση, Πίσω σε δοκιμή, Απόσυρση |
+| Paper portfolio | Εικονικό χαρτοφυλάκιο |
+| Real money, live portfolio | Πραγματικά χρήματα, χαρτοφυλάκιο με πραγματικά χρήματα |
+| Going live (the checklist page) | Προς πραγματικά χρήματα |
+| Trading run | Κύκλος συναλλαγών |
+| Test book | Δοκιμαστικό βιβλίο |
+| Ticket | Δελτίο |
+| Follow (a strategy) | Ακολουθώ |
+| Orders, Journal, Calendar, Watchlists | Εντολές, Ημερολόγιο, Ατζέντα, Λίστες παρακολούθησης |
+| Done, Partly done, Failed, Running, Waiting | Ολοκληρώθηκε, Μερικώς, Απέτυχε, Εκτελείται, Σε αναμονή |
+| Viewer, Trader, Admin | Θεατής, Επενδυτής, Διαχειριστής |
+
+Rules for Greek text:
+
+- "Live" stays real money only. Paper is always Εικονικά, never "ζωντανά".
+- Weekday and month names follow the console language, never the browser. Digits, separators and currency follow the region format the person picked.
+- Tickers, product names (Stonks, Telegram) and the typed words stay in English.
+
 ## MCP words
 
 | Words people see | Meaning |

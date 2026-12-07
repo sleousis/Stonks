@@ -9,6 +9,9 @@
 
 import { signal } from '@angular/core';
 
+import { type Language, activeLanguage } from '../i18n/language';
+import { t } from '../i18n/translate';
+
 /** Used when the API sends no currency for a figure. */
 export const DEFAULT_CURRENCY = 'USD';
 export const MISSING = '–';
@@ -43,16 +46,17 @@ export function browserFormat(): ActiveFormat {
 export const activeFormat = signal<ActiveFormat>(browserFormat());
 
 /** Languages the console's own text is written in. */
-export type UiLanguage = 'en' | 'el';
+export type UiLanguage = Language;
 
 /**
  * The console's language. Words a formatter spells (weekdays, months) follow
  * it, not the browser: on 2026-12-06 a Chrome profile whose first language
  * was Greek showed "Δευ" for Monday in an English console. Numbers, money
- * and the time zone keep following `activeFormat`. Stays 'en' until the
- * Greek catalogue ships (REQ-QUAL-I18N-9); its service sets it then.
+ * and the time zone keep following `activeFormat`. The same signal t()
+ * reads (core/i18n/language.ts); LanguageService sets it from the person's
+ * choice in Profile (REQ-QUAL-I18N-9).
  */
-export const uiLanguage = signal<UiLanguage>('en');
+export const uiLanguage = activeLanguage;
 
 const wordsCache = new Map<string, string>();
 
@@ -302,10 +306,10 @@ export function formatAgo(value: string | null | undefined, now: Date = new Date
   const d = parseInstant(value);
   if (!d) return value;
   const s = Math.max(0, Math.round((now.getTime() - d.getTime()) / 1000));
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  if (s < 60) return t('just now');
+  if (s < 3600) return t('{n}m ago', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('{n}h ago', { n: Math.floor(s / 3600) });
+  return t('{n}d ago', { n: Math.floor(s / 86400) });
 }
 
 export interface AgoText {
