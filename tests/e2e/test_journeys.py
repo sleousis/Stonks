@@ -62,6 +62,11 @@ def test_first_sign_in_enrols_totp_then_signs_in_with_a_code(browse, stack, view
     if not_now.is_visible():
         not_now.click()
     expect(heading).to_have_text("Today")
+    # Breadth loads late (@defer on idle). Let it finish before signing out,
+    # or its request lands after the session ends and comes back 401.
+    breadth = page.locator("app-breadth-card")
+    expect(breadth.get_by_role("heading", name="Market breadth")).to_be_visible()
+    expect(breadth.locator("app-loading-state")).to_have_count(0)
 
     sign_out(v)
     expect(page).to_have_url(re.compile(r"/login"))
