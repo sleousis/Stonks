@@ -282,6 +282,7 @@ def test_the_first_portfolio_wins_a_same_second_tie(client, settings, people, ma
     """Two portfolios made in the same second: the one made first still sets
     the screen currency, whatever their random ids (REQ-UNIV-SCR-9)."""
     import sqlite3
+    from contextlib import closing
 
     alice = people["alice"]
     client.post(
@@ -290,7 +291,7 @@ def test_the_first_portfolio_wins_a_same_second_tie(client, settings, people, ma
     client.post(
         "/api/portfolios", json={"name": "Dollar", "base_currency": "USD"}, headers=alice["headers"]
     )
-    with sqlite3.connect(settings.state.path) as con:
+    with closing(sqlite3.connect(settings.state.path)) as con, con:
         con.execute(
             "UPDATE portfolios SET created_at = '2026-01-01T00:00:00+00:00',"
             " id = CASE base_currency WHEN 'EUR' THEN 'pf_zzzzzzzzzzzz' ELSE 'pf_000000000000' END"
