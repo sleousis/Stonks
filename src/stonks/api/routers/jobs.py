@@ -51,6 +51,11 @@ class JobEvent(BaseModel):
     server_time: datetime | None = None
     cancellable: bool = False
     cancel_requested: bool = False
+    #: Set while the job is stalled (see ``Job.stalled_since``), on every
+    #: event including ``beat``.
+    stalled_since: datetime | None = None
+    #: The step a stalled job is in, in words.
+    stalled_step: str | None = None
 
 
 @router.get("", response_model=Page[Job], operation_id="listJobs")
@@ -205,6 +210,8 @@ def _event(job: Job, reason: Literal["timeout", "untracked"] | None = None) -> J
         server_time=job.server_time,
         cancellable=job.cancellable,
         cancel_requested=job.cancel_requested,
+        stalled_since=job.stalled_since,
+        stalled_step=job.stalled_step,
     )
 
 
@@ -220,4 +227,6 @@ def _beat(job: Job) -> JobEvent:
         server_time=job.server_time,
         cancellable=job.cancellable,
         cancel_requested=job.cancel_requested,
+        stalled_since=job.stalled_since,
+        stalled_step=job.stalled_step,
     )
