@@ -129,9 +129,22 @@ def parse_markdown(text: str) -> tuple[str, str, str, list[str] | None]:
         tools = [t.strip() for t in tools.replace(",", " ").split() if t.strip()]
     if tools is not None and not isinstance(tools, list):
         raise SkillError("allowed-tools must be a list.")
-    name = str(front.get("name", "")).strip()
-    description = str(front.get("description", "")).strip()
-    return name, description, match.group(2).strip(), [str(t) for t in tools] if tools else None
+    # Plain strings only: str() of a YAML alias tree would expand it (an
+    # alias bomb in 40 KB of text can reach billions of items).
+    if tools and not all(isinstance(t, str) for t in tools):
+        raise SkillError("allowed-tools must be a list of tool names.")
+    if tools and len(tools) > 40:
+        raise SkillError("allowed-tools may list at most 40 tools.")
+    name = front.get("name", "")
+    description = front.get("description", "")
+    if not isinstance(name, str | int) or not isinstance(description, str | int):
+        raise SkillError("name and description must be plain text.")
+    return (
+        str(name).strip(),
+        str(description).strip(),
+        match.group(2).strip(),
+        list(tools) if tools else None,
+    )
 
 
 def to_markdown(skill: Skill) -> str:

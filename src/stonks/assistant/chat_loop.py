@@ -61,6 +61,10 @@ Emit = Callable[[ChatEvent], None]
 SlotFactory = Callable[[], Any]
 #: Raises when the person was disabled or the session revoked (CHAT-SAFE-24).
 SessionCheck = Callable[[], Awaitable[None]]
+#: ``(tool_call_id, tool) -> refusal``: counts one write against the person's
+#: write rate (the envelope's freeze), or refuses it. None means go ahead.
+WriteCheck = Callable[[str, str], str | None]
+WRITE_CHECK_FAILED = "Not run: the safety check failed, so nothing was changed."
 
 CANCELLED = {"ok": False, "error": "cancelled"}
 NOT_OFFERED = "Not run: the tool {name!r} is not available in this chat."
@@ -190,6 +194,7 @@ class ChatTurn:
         vision: bool = False,
         images_for: Callable[[MessageRow], tuple[list[str], tuple[bytes, ...]]] | None = None,
         suggest: Callable[[str, str, int | None], dict[str, Any] | None] | None = None,
+        write_check: WriteCheck | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState(leaf_id=turn.parent_id)
@@ -210,6 +215,7 @@ class ChatTurn:
         self._vision = vision
         self._images_for = images_for
         self._suggest = suggest
+        self._write_check = write_check
         #: Which assistant message made each tool call (its tool metas go there).
         self._call_parent: dict[str, int] = {}
 
@@ -687,6 +693,23 @@ class ChatTurn:
         self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any], *, writes: bool
     ) -> ToolOutcome:
         s = self.state
+        if writes and self._write_check is not None:
+            # the envelope's write rate: a burst refuses and freezes (fails closed)
+            try:
+                refusal = self._write_check(call.id, info.name)
+            except Exception as exc:
+                _log.error("assistant.write_check_failed", error=type(exc).__name__)
+                refusal = WRITE_CHECK_FAILED
+            if refusal is not None:
+                self._answer(
+                    call,
+                    {"ok": False, "error": refusal},
+                    status="not_run",
+                    reason=refusal,
+                    badge="changes",
+                    writes=True,
+                )
+                return ToolOutcome(ok=False, error=refusal)
         self.emit(
             "tool_meta",
             {

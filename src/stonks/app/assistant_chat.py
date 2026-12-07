@@ -532,7 +532,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         base = self._view(conv)
         return ConversationDetailView(
             **base.model_dump(by_alias=False),
-            messages=[self._message_with_files(m) for m in page],
+            messages=[self._message_with_files(m, conv.owner_id) for m in page],
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -565,13 +565,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         except Exception as exc:  # a closed log never fails the approval
             _log.warning("assistant_chat.order_status_failed", error=str(exc))
 
-    def _message_with_files(self, m: MessageRow) -> MessageView:
+    def _message_with_files(self, m: MessageRow, owner_id: str) -> MessageView:
         view = message_view(m)
         if m.attachments:
             from stonks.app.assistant_chat_more import attachment_view
 
             view.attachments = [
-                attachment_view(a) for a in self.attachments.many(list(m.attachments))
+                attachment_view(a) for a in self.attachments.many(owner_id, list(m.attachments))
             ]
         return view
 
@@ -976,10 +976,33 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
 
     # ---- the turn worker --------------------------------------------------------------
 
+    def _current_principal(self, principal: Principal) -> Principal:
+        """The principal with the person's role as stored now. A queued,
+        resumed or follow-up turn starts later than the request that made
+        it, so a role the person lost meanwhile never runs (scopes are
+        clamped to the new role, never widened)."""
+        if principal.kind != "human":
+            return principal
+        role = self.store.user_role(principal.user_id)
+        if role is None or role == principal.role.value:
+            return principal
+        from stonks.accounts import Role
+
+        return Principal.create(
+            user_id=principal.user_id,
+            kind=principal.kind,
+            role=Role(role),
+            scopes=principal.scopes,
+            mfa_fresh=False,
+            via=principal.via,
+            credential_id=principal.credential_id,
+            toolsets=principal.toolsets,
+        )
+
     async def _build_turn(
         self, plan: TurnPlan, emit: Callable[[ChatEvent], None], slot: Callable[[], Any]
     ) -> tuple[ChatTurn, Callable[[], Awaitable[None]]]:
-        principal: Principal = plan.extra["principal"]
+        principal = self._current_principal(plan.extra["principal"])
         conv = self.store.conversation(plan.conversation_id)
         assert conv is not None
         cfg = self.config
@@ -1019,8 +1042,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv
 
+        limiter = guard.write_limiter(
+            principal.user_id, cfg.envelope, clock=lambda: datetime.now(UTC)
+        )
+
+        def write_check(tool_call_id: str, tool: str) -> str | None:
+            """The envelope's write rate (a burst freezes the assistant)."""
+            return self.store.reserve_write(
+                principal.user_id, plan.conversation_id, tool_call_id, tool, limiter
+            )
+
         def images_for(message: Any) -> tuple[list[str], tuple[bytes, ...]]:
-            return attachments.for_model(list(message.attachments), vision=vision)
+            return attachments.for_model(plan.owner_id, list(message.attachments), vision=vision)
 
         def suggest(
             draft_id: str, tool_call_id: str, message_id: int | None
@@ -1072,6 +1105,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
             vision=vision,
             images_for=images_for,
             suggest=suggest,
+            write_check=write_check,
         )
         return turn, bridge.aclose
 
@@ -1458,6 +1492,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin):
     ) -> QueueItemView:
         conv = self._owned(principal, conversation_id)
         self._owned_item(conv, item_id)
+        for att_id in body.attachment_ids or ():
+            if self.attachments.get(principal.user_id, att_id) is None:
+                raise ChatError(
+                    "An attachment is missing; attach it again.", code="invalid", status=422
+                )
         if not self.store.edit_queue_item(
             item_id, text=body.text, attachment_ids=body.attachment_ids
         ):
