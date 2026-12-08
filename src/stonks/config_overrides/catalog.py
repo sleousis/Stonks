@@ -468,7 +468,7 @@ _STUDIO: tuple[EditableSetting, ...] = (
         "studio",
         "Python strategies on",
         "Lets traders and the assistant write strategies in Python. The code runs in a "
-        "locked-down sandbox with no secrets, no network and no access to the data. "
+        "locked-down sandbox without the server's keys, the network or the data. "
         "A code strategy already loaded stays loaded until the next restart.",
     ),
 )

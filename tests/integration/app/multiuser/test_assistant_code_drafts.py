@@ -72,7 +72,10 @@ def test_the_assistant_writes_a_code_draft_the_person_confirms(app, client, peop
     cid = _conversation(client, alice)
     events = _say(client, alice, cid, "write me a python strategy that always buys")
     seen = [e["data"] for e in events if e["kind"] == "tool_result"]
-    assert any(r["ok"] and r["result"]["code_strategies"] is True for r in seen)
+    assert any(
+        r["ok"] and isinstance(r["result"], dict) and r["result"].get("code_strategies") is True
+        for r in seen
+    )
     confirm = next(e for e in events if e["kind"] == "confirm_required")["data"]
     assert confirm["tool"] == "create_draft"
     assert confirm["arguments"]["source_code"] == GOOD_CODE
