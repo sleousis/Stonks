@@ -884,6 +884,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `enabled` | boolean | no |  |
+| `fx_conversion` | [FxConversionSettings](#fxconversionsettings) | no |  |
 | `margin_accounts` | boolean | no |  |
 | `margin_buffer` | number | no |  |
 | `pdt_equity_threshold` | number | no |  |
@@ -3125,6 +3126,18 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `holdings` | integer | yes | Holdings listed for the fund. |
 | `source` | string | yes |  |
 | `value` | number | yes | Market value of the fund in the book. |
+
+### FxConversionSettings
+
+How a conversion before a buy is sized and costed.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `buffer` | number | no |  |
+| `commission_bps` | number | no |  |
+| `commission_min` | number | no |  |
+| `fill_wait_seconds` | number | no |  |
+| `spread_bps` | number | no |  |
 
 ### FxRateView
 

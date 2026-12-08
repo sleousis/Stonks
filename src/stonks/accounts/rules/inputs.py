@@ -195,4 +195,5 @@ def load_account_inputs(
         shortable={} if shortable is None else shortable,
         short_sale_restricted=short_sale_restricted,
         margin_preview=margin_preview if profile.account_type == "margin" else None,
+        fx_rate=(lambda source, target: fx.rate(source, target, as_of)) if fx is not None else None,
     )

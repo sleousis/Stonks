@@ -222,6 +222,9 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "fx_conversion": {
+            "$ref": "#/components/schemas/FxConversionSettings"
+          },
           "margin_accounts": {
             "default": false,
             "title": "Margin Accounts",
@@ -11471,6 +11474,48 @@
           "covered"
         ],
         "title": "FundCoverage",
+        "type": "object"
+      },
+      "FxConversionSettings": {
+        "additionalProperties": false,
+        "description": "How a conversion before a buy is sized and costed.",
+        "properties": {
+          "buffer": {
+            "default": 0.01,
+            "maximum": 0.2,
+            "minimum": 0.0,
+            "title": "Buffer",
+            "type": "number"
+          },
+          "commission_bps": {
+            "default": 0.2,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Commission Bps",
+            "type": "number"
+          },
+          "commission_min": {
+            "default": 2.0,
+            "minimum": 0.0,
+            "title": "Commission Min",
+            "type": "number"
+          },
+          "fill_wait_seconds": {
+            "default": 20.0,
+            "maximum": 300.0,
+            "minimum": 0.0,
+            "title": "Fill Wait Seconds",
+            "type": "number"
+          },
+          "spread_bps": {
+            "default": 1.0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Spread Bps",
+            "type": "number"
+          }
+        },
+        "title": "FxConversionSettings",
         "type": "object"
       },
       "FxRateView": {
@@ -33264,6 +33309,13 @@
             "default": {
               "account_rules": {
                 "enabled": false,
+                "fx_conversion": {
+                  "buffer": 0.01,
+                  "commission_bps": 0.2,
+                  "commission_min": 2.0,
+                  "fill_wait_seconds": 20.0,
+                  "spread_bps": 1.0
+                },
                 "margin_accounts": false,
                 "margin_buffer": 0.1,
                 "pdt_equity_threshold": 25000.0,
@@ -33947,6 +33999,13 @@
             "$ref": "#/components/schemas/AccountRulesSettings",
             "default": {
               "enabled": false,
+              "fx_conversion": {
+                "buffer": 0.01,
+                "commission_bps": 0.2,
+                "commission_min": 2.0,
+                "fill_wait_seconds": 20.0,
+                "spread_bps": 1.0
+              },
               "margin_accounts": false,
               "margin_buffer": 0.1,
               "pdt_equity_threshold": 25000.0,
