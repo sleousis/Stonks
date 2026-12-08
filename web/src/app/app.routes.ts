@@ -3,6 +3,7 @@ import { type Params, type RedirectFunction, Router, type Routes } from '@angula
 
 import { adminGuard } from './core/auth/auth.guards';
 import { consentGuard } from './core/auth/consent.guard';
+import { msg } from './core/i18n/translate';
 
 /**
  * A redirect for a page that moved: to `path` with `extra` query values,
@@ -173,12 +174,12 @@ export const routes: Routes = withConsent([
   { path: 'options', loadChildren: () => import('./pages/options/options.routes') },
   {
     path: 'no-access',
-    title: 'No access',
+    title: msg('No access'),
     loadComponent: () => import('./pages/no-access.page').then((m) => m.NoAccessPage),
   },
   {
     path: '**',
-    title: 'Not found',
+    title: msg('Not found'),
     loadComponent: () => import('./pages/not-found.page').then((m) => m.NotFoundPage),
   },
 ]);

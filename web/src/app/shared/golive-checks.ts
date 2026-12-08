@@ -1,5 +1,6 @@
 import type { GoLiveCheckView, GoLiveReport, PromotionChecklistView } from '../api/models';
 import { MISSING, formatMoney, formatNumber, formatPercent } from '../core/format/format';
+import { msg, t } from '../core/i18n/translate';
 import { toTraderWords } from './governance-labels';
 import { failReason } from './strategy-verdict';
 
@@ -7,34 +8,34 @@ export type GoLiveCheckName = GoLiveCheckView['name'];
 
 /** Plain names for the gate's checks (src/stonks/production/golive.py). */
 export const CHECK_LABELS: Record<GoLiveCheckName, string> = {
-  status: 'Status',
-  min_days: 'Trial days',
-  max_drawdown: 'Trial drawdown',
-  max_drift: 'Drift from backtest',
-  min_trades: 'Trial trades',
-  survival: 'Quick tests',
-  within_mc_band: 'Drops as the backtest expects',
-  quit_rule: 'Stop point not reached',
-  promotion_preset: 'Full test suite',
-  nonzero_costs: 'Realistic costs',
-  hypothesis_recorded: 'Hypothesis',
-  backtest_min_trades: 'Backtest trades',
+  status: msg('Status'),
+  min_days: msg('Trial days'),
+  max_drawdown: msg('Trial drawdown'),
+  max_drift: msg('Drift from backtest'),
+  min_trades: msg('Trial trades'),
+  survival: msg('Quick tests'),
+  within_mc_band: msg('Drops as the backtest expects'),
+  quit_rule: msg('Stop point not reached'),
+  promotion_preset: msg('Full test suite'),
+  nonzero_costs: msg('Realistic costs'),
+  hypothesis_recorded: msg('Hypothesis'),
+  backtest_min_trades: msg('Backtest trades'),
 };
 
 /** What each check measures, in one sentence. */
 export const CHECK_MEASURES: Record<GoLiveCheckName, string> = {
-  status: 'The strategy is on trial or approved, so it has a trial record.',
-  min_days: 'Distinct days with a value on its test book.',
-  max_drawdown: 'Deepest fall from a high during the trial.',
-  max_drift: 'Gap between the trial return and the return its out-of-sample backtest expects.',
-  min_trades: 'Filled trades on its test book during the trial.',
-  survival: 'Every stored robustness test passed.',
-  within_mc_band: 'Trial drawdown stays inside the Monte Carlo band from the backtest.',
-  quit_rule: 'Drawdown stays below 1.5x the backtest worst or the Monte Carlo limit.',
-  promotion_preset: 'The full robustness tests have run.',
-  nonzero_costs: 'The backtest used realistic, non-zero trading costs.',
-  hypothesis_recorded: 'A written hypothesis explains why the strategy should work.',
-  backtest_min_trades: 'The backtest closed enough trades to trust its statistics.',
+  status: msg('The strategy is on trial or approved, so it has a trial record.'),
+  min_days: msg('Distinct days with a value on its test book.'),
+  max_drawdown: msg('Deepest fall from a high during the trial.'),
+  max_drift: msg('Gap between the trial return and the return its out-of-sample backtest expects.'),
+  min_trades: msg('Filled trades on its test book during the trial.'),
+  survival: msg('Every stored robustness test passed.'),
+  within_mc_band: msg('Trial drawdown stays inside the Monte Carlo band from the backtest.'),
+  quit_rule: msg('Drawdown stays below 1.5x the backtest worst or the Monte Carlo limit.'),
+  promotion_preset: msg('The full robustness tests have run.'),
+  nonzero_costs: msg('The backtest used realistic, non-zero trading costs.'),
+  hypothesis_recorded: msg('A written hypothesis explains why the strategy should work.'),
+  backtest_min_trades: msg('The backtest closed enough trades to trust its statistics.'),
 };
 
 export interface CheckRow {
@@ -68,7 +69,12 @@ function drawdown(v: number | null): string {
 }
 
 /** The value of an open check that waits for data, never a red 0.00% (F51). */
-export const NOT_YET = 'Not yet';
+export const NOT_YET = msg('Not yet');
+
+/** A check's plain name in the console language. */
+export function checkName(name: GoLiveCheckName): string {
+  return CHECK_LABELS[name] ? t(CHECK_LABELS[name]) : name;
+}
 
 /** A check's value and limit as the gate compares them. */
 export function checkRow(c: GoLiveCheckView, strategyId?: string): CheckRow {
@@ -95,28 +101,30 @@ export function checkRow(c: GoLiveCheckView, strategyId?: string): CheckRow {
     case 'survival':
     case 'promotion_preset':
       value =
-        c.value == null || c.limit == null ? MISSING : `${count(c.value)} of ${count(c.limit)}`;
-      limit = c.name === 'survival' ? 'all passed' : 'all on record';
+        c.value == null || c.limit == null
+          ? MISSING
+          : t('{value} of {limit}', { value: count(c.value), limit: count(c.limit) });
+      limit = c.name === 'survival' ? t('all passed') : t('all on record');
       break;
     case 'nonzero_costs':
-      value = c.value == null ? MISSING : `${count(c.value)} non-zero`;
-      limit = atLeast(c.limit, ' non-zero');
+      value = c.value == null ? MISSING : t('{n} non-zero', { n: count(c.value) });
+      limit = atLeast(c.limit, ` ${t('non-zero')}`);
       break;
     case 'hypothesis_recorded':
-      value = c.value == null ? MISSING : `${count(c.value)} chars`;
-      limit = atLeast(c.limit, ' chars');
+      value = c.value == null ? MISSING : t('{n} chars', { n: count(c.value) });
+      limit = atLeast(c.limit, ` ${t('chars')}`);
       break;
     case 'status':
       break;
   }
   // A measured check that failed without a measurement: its data is missing.
-  if (!c.passed && !failed && MEASURED_CHECKS.has(c.name)) value = NOT_YET;
+  if (!c.passed && !failed && MEASURED_CHECKS.has(c.name)) value = t(NOT_YET);
   return {
     name: c.name,
-    label: CHECK_LABELS[c.name] ?? c.name,
+    label: checkName(c.name),
     passed: c.passed,
     failed,
-    measures: CHECK_MEASURES[c.name] ?? '',
+    measures: CHECK_MEASURES[c.name] ? t(CHECK_MEASURES[c.name]) : '',
     value,
     limit,
     detail: toTraderWords(c.detail),
@@ -138,56 +146,62 @@ function labFix(strategyId: string, text: string, label: string): CheckFix {
   };
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /** The next step for a failing check, or null when it passes or only time and care help. */
 export function checkFix(c: GoLiveCheckView, strategyId: string): CheckFix | null {
   if (c.passed) return null;
   const short = c.value != null && c.limit != null ? Math.ceil(c.limit - c.value) : null;
   switch (c.name) {
     case 'status':
-      return { text: 'Put it on trial first.' };
+      return { text: t('Put it on trial first.') };
     case 'min_days':
       return short && short > 0
-        ? { text: `About ${plural(short, 'more trading day', 'more trading days')} on trial.` }
-        : { text: 'Keep it on trial for a few more trading days.' };
+        ? {
+            text:
+              short === 1
+                ? t('About 1 more trading day on trial.')
+                : t('About {n} more trading days on trial.', { n: short }),
+          }
+        : { text: t('Keep it on trial for a few more trading days.') };
     case 'min_trades':
       return short && short > 0
         ? {
-            text: `${plural(short, 'more trial trade', 'more trial trades')} needed. Keep it on trial.`,
+            text:
+              short === 1
+                ? t('1 more trial trade needed. Keep it on trial.')
+                : t('{n} more trial trades needed. Keep it on trial.', { n: short }),
           }
-        : { text: 'Keep it on trial until it trades more.' };
+        : { text: t('Keep it on trial until it trades more.') };
     case 'max_drawdown':
     case 'within_mc_band':
     case 'quit_rule':
     case 'max_drift':
-      return { text: 'Keep it on trial and watch it, or retire it if it keeps falling behind.' };
+      return {
+        text: t('Keep it on trial and watch it, or retire it if it keeps falling behind.'),
+      };
     case 'survival':
     case 'promotion_preset':
       return labFix(
         strategyId,
-        'Run the full robustness tests in Lab.',
-        'Run the full tests in Lab',
+        t('Run the full robustness tests in Lab.'),
+        t('Run the full tests in Lab'),
       );
     case 'nonzero_costs':
       return labFix(
         strategyId,
-        'Test it again in Lab with trading costs on.',
-        'Test with costs in Lab',
+        t('Test it again in Lab with trading costs on.'),
+        t('Test with costs in Lab'),
       );
     case 'backtest_min_trades':
       return labFix(
         strategyId,
-        'Test it in Lab over a longer window so it closes more trades.',
-        'Test again in Lab',
+        t('Test it in Lab over a longer window so it closes more trades.'),
+        t('Test again in Lab'),
       );
     case 'hypothesis_recorded':
       return labFix(
         strategyId,
-        'Write why it should work when you run it in Lab.',
-        'Add it in Lab',
+        t('Write why it should work when you run it in Lab.'),
+        t('Add it in Lab'),
       );
   }
   return null;
@@ -223,21 +237,41 @@ export function checklistItems(c: PromotionChecklistView | undefined): Checklist
   ): ChecklistItem => {
     const v = list[key];
     const recorded = typeof v === 'number' && Number.isFinite(v);
-    return { key, label, help, value: recorded ? format(v) : MISSING, text: false, recorded };
+    return {
+      key,
+      label: t(label),
+      help,
+      value: recorded ? format(v) : MISSING,
+      text: false,
+      recorded,
+    };
   };
   const text = (key: 'hypothesis' | 'premortem', label: string): ChecklistItem => {
     const v = (list[key] ?? '').trim();
-    return { key, label, help: key, value: v || 'Not recorded', text: true, recorded: !!v };
+    return {
+      key,
+      label: t(label),
+      help: key,
+      value: v || t('Not recorded'),
+      text: true,
+      recorded: !!v,
+    };
   };
   return [
-    item('n_trials_class', 'Trials of this class', 'trials_class', (v) => count(v)),
-    item('dsr', 'Deflated Sharpe', 'deflated_sharpe', (v) => formatNumber(v, { digits: 3 })),
+    item('n_trials_class', msg('Trials of this class'), 'trials_class', (v) => count(v)),
+    item('dsr', msg('Deflated Sharpe'), 'deflated_sharpe', (v) => formatNumber(v, { digits: 3 })),
     item('pbo', 'PBO', 'pbo', (v) => formatNumber(v, { digits: 3 })),
-    item('excess_cagr', 'Excess CAGR', 'excess_cagr', (v) => formatPercent(v, { signed: true })),
-    item('min_capital', 'Minimum capital', 'min_capital', (v) => formatMoney(v, { compact: true })),
-    item('lot_skipped_share', 'Skipped by whole shares', 'min_capital', (v) => formatPercent(v)),
-    text('hypothesis', 'Hypothesis'),
-    text('premortem', 'Premortem'),
+    item('excess_cagr', msg('Excess CAGR'), 'excess_cagr', (v) =>
+      formatPercent(v, { signed: true }),
+    ),
+    item('min_capital', msg('Minimum capital'), 'min_capital', (v) =>
+      formatMoney(v, { compact: true }),
+    ),
+    item('lot_skipped_share', msg('Skipped by whole shares'), 'min_capital', (v) =>
+      formatPercent(v),
+    ),
+    text('hypothesis', msg('Hypothesis')),
+    text('premortem', msg('Premortem')),
   ];
 }
 
@@ -293,7 +327,7 @@ export function traderChecks(report: GoLiveReport): {
     .filter((c) => !c.passed)
     .map((c) => ({
       name: c.name,
-      label: CHECK_LABELS[c.name] ?? c.name,
+      label: checkName(c.name),
       sentence: failReason(c),
       fix: checkFix(c, report.strategy_id),
       failed: isFailedCheck(c),

@@ -1,4 +1,5 @@
 import type { SubscriptionView } from '../../api/subscriptions.service';
+import { t } from '../../core/i18n/translate';
 import { toTraderWords } from '../governance-labels';
 
 /** Approve each trade and Automatic both pass the auto gate first. */
@@ -22,7 +23,10 @@ function shortOfPaperDays(sub: SubscriptionView): boolean {
 /** "Your paper days: 4 of 20.", or null once the count is met (F4, NB-13). */
 export function paperProgress(sub: SubscriptionView): string | null {
   if (!shortOfPaperDays(sub)) return null;
-  return `Your paper days: ${sub.paper_days_completed} of ${sub.paper_days_required}.`;
+  return t('Your paper days: {done} of {needed}.', {
+    done: sub.paper_days_completed,
+    needed: sub.paper_days_required,
+  });
 }
 
 /** Whatever else the server's auto gate reported, besides paper days and the portfolio. */
@@ -47,10 +51,11 @@ export function lockedModesLine(sub: SubscriptionView): string | null {
   const broker = needsBrokerPortfolio(sub);
   const days = shortOfPaperDays(sub);
   const n = sub.paper_days_required;
-  if (broker && days) return `More modes unlock with a broker portfolio after ${n} paper days.`;
-  if (days) return `More modes unlock after ${n} paper days.`;
-  if (broker) return 'More modes unlock with a broker portfolio.';
-  return 'More modes are closed for now.';
+  if (broker && days)
+    return t('More modes unlock with a broker portfolio after {n} paper days.', { n });
+  if (days) return t('More modes unlock after {n} paper days.', { n });
+  if (broker) return t('More modes unlock with a broker portfolio.');
+  return t('More modes are closed for now.');
 }
 
 /**
@@ -65,7 +70,7 @@ export function blockerDetail(sub: SubscriptionView): string | null {
 }
 
 function sentence(text: string): string {
-  const t = text.trim();
-  const capital = t.charAt(0).toUpperCase() + t.slice(1);
+  const s = text.trim();
+  const capital = s.charAt(0).toUpperCase() + s.slice(1);
   return /[.!?]$/.test(capital) ? capital : `${capital}.`;
 }

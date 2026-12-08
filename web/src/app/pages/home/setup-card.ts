@@ -14,6 +14,7 @@ import { OnboardingService } from '../../api/onboarding.service';
 import { SessionService } from '../../core/auth/session.service';
 import { STEP_COPY, currentStep, progressText, showSetup } from '../welcome/welcome-steps';
 import { HomeStore } from './home-store';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** Setup has gone far enough to fold to one line: a portfolio and a follow (flow 1). */
@@ -26,7 +27,10 @@ export function setupFolded(steps: readonly OnboardingStepView[]): boolean {
 /** "2 of 3 done": the steps that matter, done. */
 export function foldedProgress(steps: readonly OnboardingStepView[]): string {
   const counted = steps.filter((s) => !s.optional);
-  return `${counted.filter((s) => s.state === 'done').length} of ${counted.length} done`;
+  return t('{done} of {total} done', {
+    done: counted.filter((s) => s.state === 'done').length,
+    total: counted.length,
+  });
 }
 
 /**
@@ -47,7 +51,8 @@ export function foldedProgress(steps: readonly OnboardingStepView[]): string {
       @if (folded(); as v) {
         <p class="setup-line">
           <a routerLink="/welcome" class="text-link"
-            >Get set up: {{ foldedText() }}<span class="chev" aria-hidden="true"></span
+            >{{ 'Get set up: {progress}' | t: { progress: foldedText() }
+            }}<span class="chev" aria-hidden="true"></span
           ></a>
         </p>
       }
@@ -67,7 +72,7 @@ export function foldedProgress(steps: readonly OnboardingStepView[]): string {
             <h2 id="setup-title" class="title">{{ 'Get set up' | t }}</h2>
             <span class="progress">{{ progress() }}</span>
           </div>
-          <p class="line">Next: {{ next() }}.</p>
+          <p class="line">{{ 'Next: {step}.' | t: { step: next() } }}</p>
         </div>
         <ol class="ticks" aria-hidden="true">
           @for (s of counted(); track s.id) {
@@ -242,7 +247,7 @@ export class SetupCard {
   protected readonly next = computed(() => {
     const v = this.view();
     const step = v ? currentStep(v) : null;
-    return step ? STEP_COPY[step].title.toLowerCase() : '';
+    return step ? t(STEP_COPY[step].title).toLowerCase() : '';
   });
 
   protected async hide(): Promise<void> {

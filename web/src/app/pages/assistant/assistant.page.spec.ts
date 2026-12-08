@@ -18,6 +18,7 @@ import { COPY, copy } from './shell/copy';
 import type { AssistantStatus } from './shell/models';
 import { chat, status } from './shell/testing';
 import { TYPING_ATTR } from './shell/keyboard-viewport';
+import { activeLanguage } from '../../core/i18n/language';
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -317,5 +318,32 @@ describe('AssistantPage', () => {
     document.documentElement.setAttribute(TYPING_ATTR, '');
     fixture.destroy();
     expect(document.documentElement.hasAttribute(TYPING_ATTR)).toBe(false);
+  });
+  it('QUAL-I18N: in Greek the list, the empty chat and the server starters read in Greek', async () => {
+    activeLanguage.set('el');
+    try {
+      assistant['starters'].mockResolvedValue([
+        { id: 'portfolio', text: 'How is my portfolio doing this month?' },
+        { id: 'learn', text: 'Explain the go-live checks in plain words.' },
+      ]);
+      await mount();
+      const text = el.textContent ?? '';
+      for (const english of [
+        'Chats',
+        'New chat',
+        'Search chats',
+        'Recently deleted',
+        'Research only',
+        'How is my portfolio doing this month?',
+        'gives no financial advice',
+      ]) {
+        expect(text).not.toContain(english);
+      }
+      expect(text).toContain('Συνομιλίες');
+      expect(text).toContain('Νέα συνομιλία');
+      expect(text).toContain('Πώς πάει το χαρτοφυλάκιό μου αυτόν τον μήνα;');
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 });

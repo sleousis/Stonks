@@ -15,6 +15,8 @@ import { ResearchService } from '../../../api/research.service';
 import { ApiError } from '../../../core/http/api-error';
 import { MISSING, formatDate, formatDateTime, formatNumber } from '../../../core/format/format';
 import { autoRefresh } from '../../../shared/auto-refresh';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { testLabel } from '../../../shared/lab-results/survival-tests';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
@@ -51,6 +53,7 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
   selector: 'app-research-session-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     ValueText,
     RouterLink,
     PageHeader,
@@ -64,35 +67,37 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
     <app-page-header
       [title]="heading()"
       backPath="/lab/research"
-      backLabel="Research sessions"
-      description="One research session, its budget and every lab run the assistant proposed."
+      [backLabel]="'Research sessions' | t"
+      [description]="
+        'One research session, its budget and every lab run the assistant proposed.' | t
+      "
     />
     <app-lab-nav />
 
     @if (missing()) {
       <app-empty-state
-        title="No such research session"
-        message="It may have been removed. Open Research sessions to pick another."
+        [title]="'No such research session' | t"
+        [message]="'It may have been removed. Open Research sessions to pick another.' | t"
       >
-        <a class="btn" routerLink="/lab/research">Open Research sessions</a>
+        <a class="btn" routerLink="/lab/research">{{ 'Open Research sessions' | t }}</a>
       </app-empty-state>
     } @else if (session.error(); as err) {
       <app-error-state
-        title="Could not load this research session"
+        [title]="'Could not load this research session' | t"
         [error]="err"
         (retry)="session.reload()"
       />
     } @else if (!session.hasValue()) {
-      <app-loading-state label="Loading the research session" [rows]="6" />
+      <app-loading-state [label]="'Loading the research session' | t" [rows]="6" />
     } @else {
       @let s = session.value();
       <section class="panel" aria-labelledby="session-title">
         <div class="panel-head">
-          <h2 id="session-title">Session</h2>
+          <h2 id="session-title">{{ 'Session' | t }}</h2>
           <app-status-pill [status]="s.status" />
         </div>
         <div class="panel-body">
-          <ul class="budgets tile-grid" aria-label="Budget used">
+          <ul class="budgets tile-grid" [attr.aria-label]="'Budget used' | t">
             @for (b of budgets(); track b.label) {
               <li class="budget">
                 <span class="b-label">{{ b.label }}</span>
@@ -108,30 +113,32 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
           </ul>
           <dl class="facts">
             <div>
-              <dt>Model</dt>
-              <dd>{{ s.model }}, prompt {{ s.prompt_version }}</dd>
+              <dt>{{ 'Model' | t }}</dt>
+              <dd>
+                {{ '{model}, prompt {version}' | t: { model: s.model, version: s.prompt_version } }}
+              </dd>
             </div>
             <div>
-              <dt>Model training cutoff</dt>
-              <dd>{{ day(s.model_cutoff) }}. Tests use only data after it.</dd>
+              <dt>{{ 'Model training cutoff' | t }}</dt>
+              <dd>{{ day(s.model_cutoff) }}. {{ 'Tests use only data after it.' | t }}</dd>
             </div>
             <div>
-              <dt>Data</dt>
+              <dt>{{ 'Data' | t }}</dt>
               <dd>{{ universe() }}</dd>
             </div>
             <div>
-              <dt>Ran</dt>
+              <dt>{{ 'Ran' | t }}</dt>
               <dd>{{ ranText() }}</dd>
             </div>
             @if (s.stop_reason) {
               <div>
-                <dt>Why it stopped</dt>
+                <dt>{{ 'Why it stopped' | t }}</dt>
                 <dd>{{ s.stop_reason }}</dd>
               </div>
             }
             @if (s.summary) {
               <div class="wide">
-                <dt>Summary</dt>
+                <dt>{{ 'Summary' | t }}</dt>
                 <dd>{{ s.summary }}</dd>
               </div>
             }
@@ -142,15 +149,12 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
       <section class="panel" aria-labelledby="proposals-title">
         <div class="panel-head">
           <h2 id="proposals-title">
-            Proposals <span class="count num">{{ s.proposals.length }}</span>
+            {{ 'Proposals' | t }} <span class="count num">{{ s.proposals.length }}</span>
           </h2>
         </div>
         <div class="panel-body">
           @if (proposals().length === 0) {
-            <app-empty-state
-              title="No proposals yet"
-              message="The assistant's proposals show here as it makes them, each with its hypothesis."
-            />
+            <app-empty-state [title]="'No proposals yet' | t" [message]="noProposalsText | t" />
           } @else {
             <ol class="proposals">
               @for (p of proposals(); track p.id) {
@@ -167,32 +171,32 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
                   }
                   <dl class="facts">
                     <div>
-                      <dt>Hypothesis</dt>
-                      <dd>{{ p.hypothesis || 'None written' }}</dd>
+                      <dt>{{ 'Hypothesis' | t }}</dt>
+                      <dd>{{ p.hypothesis || ('None written' | t) }}</dd>
                     </div>
                     <div>
-                      <dt>Premortem</dt>
-                      <dd>{{ p.premortem || 'None written' }}</dd>
+                      <dt>{{ 'Premortem' | t }}</dt>
+                      <dd>{{ p.premortem || ('None written' | t) }}</dd>
                     </div>
                     <div>
-                      <dt>Test window starts</dt>
+                      <dt>{{ 'Test window starts' | t }}</dt>
                       <dd><app-value [text]="p.validation" /></dd>
                     </div>
                     <div>
-                      <dt>Settings tried</dt>
+                      <dt>{{ 'Settings tried' | t }}</dt>
                       <dd class="num">{{ p.trialsText }}</dd>
                     </div>
                     <div>
-                      <dt>Best score</dt>
+                      <dt>{{ 'Best score' | t }}</dt>
                       <dd class="num"><app-value [text]="p.score" /></dd>
                     </div>
                     <div>
-                      <dt>Compute</dt>
+                      <dt>{{ 'Compute' | t }}</dt>
                       <dd class="num"><app-value [text]="p.compute" /></dd>
                     </div>
                   </dl>
                   @if (p.tests.length) {
-                    <ul class="tests" aria-label="Robustness tests">
+                    <ul class="tests" [attr.aria-label]="'Robustness tests' | t">
                       @for (t of p.tests; track t.id) {
                         <li>
                           <app-status-pill [status]="t.passed ? 'pass' : 'fail'" />
@@ -205,15 +209,15 @@ export function outcomeTests(outcome: Record<string, unknown> | null): TestLine[
                     </ul>
                   }
                   @if (p.lab_run_id) {
-                    <a class="cell-link" [routerLink]="['/lab/ledger', p.lab_run_id]"
-                      >Open the lab run in the Lab history</a
-                    >
+                    <a class="cell-link" [routerLink]="['/lab/ledger', p.lab_run_id]">{{
+                      'Open the lab run in the Lab history' | t
+                    }}</a>
                   }
                   @if (p.args.length) {
                     <details>
                       <summary>
-                        <span class="disclosure-chev" aria-hidden="true"></span>What the assistant
-                        proposed ({{ p.args.length }} fields)
+                        <span class="disclosure-chev" aria-hidden="true"></span
+                        >{{ 'What the assistant proposed ({n} fields)' | t: { n: p.args.length } }}
                       </summary>
                       <dl class="args">
                         @for (a of p.args; track a.key) {
@@ -376,7 +380,7 @@ export class ResearchSessionPage {
 
   /** The H1 and the tab title: the session's goal, "Lab" while it loads. */
   protected readonly heading = computed(() =>
-    this.session.hasValue() ? this.session.value().goal : 'Lab',
+    this.session.hasValue() ? this.session.value().goal : t('Lab'),
   );
 
   constructor() {
@@ -389,28 +393,34 @@ export class ResearchSessionPage {
   }
 
   protected readonly day = (d: string) => formatDate(d);
+  protected readonly noProposalsText = msg(
+    "The assistant's proposals show here as it makes them, each with its hypothesis.",
+  );
 
   protected readonly budgets = computed(() => {
     if (!this.session.hasValue()) return [];
     const s = this.session.value();
     return [
       {
-        label: 'Settings tried',
+        label: t('Settings tried'),
         used: s.trials_used,
         max: s.max_trials,
         text: usedOf(s.trials_used, s.max_trials),
       },
       {
-        label: 'Proposals made',
+        label: t('Proposals made'),
         used: s.proposals.length,
         max: s.max_proposals,
         text: usedOf(s.proposals.length, s.max_proposals),
       },
       {
-        label: 'Compute used',
+        label: t('Compute used'),
         used: s.cpu_seconds_used,
         max: s.max_cpu_seconds,
-        text: `${minutesText(s.cpu_seconds_used)} of ${minutesText(s.max_cpu_seconds)}`,
+        text: t('{n} of {total}', {
+          n: minutesText(s.cpu_seconds_used),
+          total: minutesText(s.max_cpu_seconds),
+        }),
       },
     ];
   });
@@ -424,9 +434,12 @@ export class ResearchSessionPage {
   protected readonly ranText = computed(() => {
     if (!this.session.hasValue()) return '';
     const s = this.session.value();
-    if (!s.started_at) return `Queued ${formatDateTime(s.created_at)}, not started yet`;
+    if (!s.started_at)
+      return t('Queued {time}, not started yet', { time: formatDateTime(s.created_at) });
     const start = formatDateTime(s.started_at);
-    return s.finished_at ? `${start} to ${formatDateTime(s.finished_at)}` : `Since ${start}`;
+    return s.finished_at
+      ? t('{start} to {end}', { start, end: formatDateTime(s.finished_at) })
+      : t('Since {start}', { start });
   });
 
   protected readonly proposals = computed(() => {
@@ -439,7 +452,7 @@ export class ResearchSessionPage {
   private view(p: ResearchProposalView) {
     return {
       ...p,
-      name: className(p.class_path) || 'No strategy named',
+      name: className(p.class_path) || t('No strategy named'),
       validation: p.validation_start ? formatDate(p.validation_start) : MISSING,
       trialsText:
         p.budget != null ? usedOf(p.trials, p.budget) : formatNumber(p.trials, { digits: 0 }),

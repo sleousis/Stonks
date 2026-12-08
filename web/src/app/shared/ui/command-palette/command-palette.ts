@@ -18,6 +18,8 @@ import { SearchService } from '../../../api/search.service';
 import { CommandRegistry, commandScore } from '../../../core/commands/command-registry';
 import { ShortcutsService } from '../../../core/commands/shortcuts.service';
 import { formatAgo } from '../../../core/format/format';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { jobLabel } from '../../../core/schedule/job-labels';
 import { strategyKindName } from '../../../pages/strategies/strategy-format';
 import { STATUS_WORDS } from '../../governance-labels';
@@ -49,14 +51,15 @@ export function jobPath(kind: string): string {
 
 /** Background job kinds that are not scheduled actions. */
 const JOB_KIND_LABELS: Readonly<Record<string, string>> = {
-  backtest: 'Backtest',
-  lab_run: 'Lab run',
-  ingest: 'Data update',
+  backtest: msg('Backtest'),
+  lab_run: msg('Lab run'),
+  ingest: msg('Data update'),
 };
 
 /** A background job's kind in trader words (UX-41): "Trading run", never "Tick". */
 export function jobKindLabel(kind: string): string {
-  return JOB_KIND_LABELS[kind] ?? jobLabel({ action: kind, name: kind });
+  const known = JOB_KIND_LABELS[kind];
+  return known ? t(known) : jobLabel({ action: kind, name: kind });
 }
 
 function jobStrategy(job: Job): string | null {
@@ -79,6 +82,7 @@ function kindName(classPath: string): string {
 @Component({
   selector: 'app-command-palette',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
   templateUrl: './command-palette.html',
   styleUrl: './command-palette.scss',
 })
@@ -117,16 +121,16 @@ export class CommandPalette {
     const q = this.query().trim();
     const groups: [string, PaletteItem[]][] = q
       ? [
-          ['Pages', this.commandItems('Pages', q)],
-          ['Actions', this.commandItems('Actions', q)],
-          ['Strategies', this.strategyItems(q)],
-          ['Tickers', this.tickerItems()],
-          ['Recent jobs', this.jobItems(q)],
+          [msg('Pages'), this.commandItems('Pages', q)],
+          [msg('Actions'), this.commandItems('Actions', q)],
+          [msg('Strategies'), this.strategyItems(q)],
+          [msg('Tickers'), this.tickerItems()],
+          [msg('Recent jobs'), this.jobItems(q)],
         ]
       : [
-          ['Actions', this.commandItems('Actions', '')],
-          ['Recent jobs', this.jobItems('')],
-          ['Pages', this.commandItems('Pages', '')],
+          [msg('Actions'), this.commandItems('Actions', '')],
+          [msg('Recent jobs'), this.jobItems('')],
+          [msg('Pages'), this.commandItems('Pages', '')],
         ];
     let index = 0;
     return groups
@@ -147,20 +151,24 @@ export class CommandPalette {
   /** One line under the input: what is still loading or failed. */
   protected readonly status = computed(() => {
     const q = this.query().trim();
-    if (q && (this.tickers.isLoading() || this.debounced().trim() !== q)) return 'Searching…';
+    if (q && (this.tickers.isLoading() || this.debounced().trim() !== q)) return t('Searching…');
     const failed = [
-      this.strategies.error() ? 'strategies' : null,
-      q && this.tickers.error() ? 'tickers' : null,
-      this.jobs.error() ? 'jobs' : null,
+      this.strategies.error() ? t('strategies') : null,
+      q && this.tickers.error() ? t('tickers') : null,
+      this.jobs.error() ? t('jobs') : null,
     ].filter(Boolean);
-    if (failed.length) return `Could not load ${failed.join(' and ')}. Check the API on Health.`;
+    if (failed.length) {
+      return t('Could not load {what}. Check the API on Health.', {
+        what: failed.join(t(' and ')),
+      });
+    }
     return '';
   });
 
   protected readonly announcement = computed(() => {
     const n = this.flat().length;
     if (!this.query().trim()) return '';
-    return n === 0 ? 'No results' : n === 1 ? '1 result' : `${n} results`;
+    return n === 0 ? t('No results') : n === 1 ? t('1 result') : t('{n} results', { n });
   });
 
   constructor() {
@@ -262,20 +270,23 @@ export class CommandPalette {
   }
 
   private commandItems(group: 'Pages' | 'Actions', q: string): PaletteItem[] {
-    return this.registry
-      .available()
-      .filter((c) => c.group === group)
-      .map((c) => ({ c, score: commandScore(q, c.label, c.keywords) }))
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map(({ c }) => ({
-        id: c.id,
-        group,
-        label: c.label,
-        detail: c.detail,
-        hint: c.hint,
-        run: c.run,
-      }));
+    return (
+      this.registry
+        .available()
+        .filter((c) => c.group === group)
+        // Found by the words on screen and by the English ones.
+        .map((c) => ({ c, score: commandScore(q, t(c.label), [c.label, ...(c.keywords ?? [])]) }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map(({ c }) => ({
+          id: c.id,
+          group,
+          label: t(c.label),
+          detail: c.detail ? t(c.detail) : undefined,
+          hint: c.hint,
+          run: c.run,
+        }))
+    );
   }
 
   private strategyItems(q: string): PaletteItem[] {
@@ -284,7 +295,7 @@ export class CommandPalette {
       .value()
       .items.map((s) => ({
         s,
-        score: commandScore(q, s.id, [kindName(s.class_path), STATUS_WORDS[s.status]]),
+        score: commandScore(q, s.id, [kindName(s.class_path), t(STATUS_WORDS[s.status])]),
       }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
@@ -292,7 +303,7 @@ export class CommandPalette {
         id: `strategy.${s.id}`,
         group: 'Strategies',
         label: s.id,
-        detail: `${STATUS_WORDS[s.status]} · ${kindName(s.class_path)}`,
+        detail: `${t(STATUS_WORDS[s.status])} · ${kindName(s.class_path)}`,
         run: () => void this.router.navigate(['/strategies', s.id]),
       }));
   }
@@ -324,7 +335,7 @@ export class CommandPalette {
         id: `job.${j.id}`,
         group: 'Recent jobs',
         label: title,
-        detail: `${capitalize(j.status)} · ${formatAgo(j.created_at)}`,
+        detail: `${t(capitalize(j.status))} · ${formatAgo(j.created_at)}`,
         run: () => void this.router.navigateByUrl(jobPath(j.kind)),
       }));
   }

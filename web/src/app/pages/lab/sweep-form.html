@@ -1,7 +1,7 @@
 <form class="lab-form" novalidate (submit)="$event.preventDefault(); submit()">
   <fieldset class="group">
-    <legend>Tickers to test</legend>
-    <div class="basket" role="radiogroup" aria-label="Tickers to test">
+    <legend>{{ 'Tickers to test' | t }}</legend>
+    <div class="basket" role="radiogroup" [attr.aria-label]="'Tickers to test' | t">
       <label class="check">
         <input
           type="radio"
@@ -9,7 +9,7 @@
           [checked]="form().basket === 'tickers'"
           (change)="patch({ basket: 'tickers' })"
         />
-        Tickers I type
+        {{ 'Tickers I type' | t }}
       </label>
       <label class="check">
         <input
@@ -18,24 +18,24 @@
           [checked]="form().basket === 'universe'"
           (change)="patch({ basket: 'universe' })"
         />
-        A saved universe
+        {{ 'A saved universe' | t }}
       </label>
     </div>
 
     @if (form().basket === 'tickers') {
       <app-ticker-input
         idPrefix="sw-tickers"
-        label="Tickers"
-        placeholder="Ticker or name, e.g. SPY, or paste a list"
+        [label]="'Tickers' | t"
+        [placeholder]="'Ticker or name, e.g. SPY, or paste a list' | t"
         [tickers]="tickerList()"
         [error]="errors()['tickers'] ?? null"
-        [hint]="errors()['tickers'] ? null : 'Each needs price history in our data.'"
+        [hint]="errors()['tickers'] ? null : ('Each needs price history in our data.' | t)"
         (tickersChange)="patch({ tickers: $event.join(', ') })"
         (unresolvedChange)="unresolved.set($event)"
       />
     } @else {
       <div class="field">
-        <label for="sw-universe">Universe</label>
+        <label for="sw-universe">{{ 'Universe' | t }}</label>
         @if (universes().length) {
           <select
             id="sw-universe"
@@ -44,7 +44,9 @@
             [attr.aria-invalid]="!!errors()['universe']"
             (change)="patch({ universeId: $any($event.target).value })"
           >
-            <option value="" [selected]="form().universeId === ''">Pick a universe</option>
+            <option value="" [selected]="form().universeId === ''">
+              {{ 'Pick a universe' | t }}
+            </option>
             @for (u of universes(); track u.id) {
               <option [value]="u.id" [selected]="form().universeId === u.id">
                 {{ u.name || u.id }}
@@ -53,15 +55,17 @@
           </select>
         } @else {
           <p class="muted" id="sw-universe-none">
-            No universes yet. <a class="hint-link" routerLink="/universes">Make one</a>, or type
-            tickers instead.
+            {{ 'No universes yet.' | t }}
+            <a class="hint-link" routerLink="/universes">{{ 'Make one' | t }}</a>{{
+              ', or type tickers instead.' | t
+            }}
           </p>
         }
         @if (errors()['universe']; as e) {
           <span class="error" id="sw-universe-hint">{{ e }}</span>
         } @else {
           <span class="hint" id="sw-universe-hint">
-            Every ticker that was a member during the window, delisted ones included.
+            {{ 'Every ticker that was a member during the window, delisted ones included.' | t }}
           </span>
         }
       </div>
@@ -69,7 +73,7 @@
 
     <div class="grid-3">
       <div class="field">
-        <label for="sw-start">Start</label>
+        <label for="sw-start">{{ 'Start' | t }}</label>
         <input
           id="sw-start"
           class="input num"
@@ -83,7 +87,7 @@
         }
       </div>
       <div class="field">
-        <label for="sw-end">End</label>
+        <label for="sw-end">{{ 'End' | t }}</label>
         <input
           id="sw-end"
           class="input num"
@@ -97,7 +101,7 @@
         }
       </div>
       <div class="field">
-        <label for="sw-interval">Interval</label>
+        <label for="sw-interval">{{ 'Interval' | t }}</label>
         <select
           id="sw-interval"
           class="input"
@@ -105,7 +109,7 @@
         >
           @for (i of intervalOptions(); track i.code) {
             <option [value]="i.code" [selected]="i.code === form().interval">
-              {{ i.code }}{{ i.is_intraday ? ' (intraday)' : '' }}
+              {{ i.code }}{{ i.is_intraday ? (' (intraday)' | t) : '' }}
             </option>
           }
         </select>
@@ -115,14 +119,16 @@
 
   <fieldset class="group">
     <legend>
-      Strategies
+      {{ 'Strategies' | t }}
       <span class="legend-note">{{ strategiesNote() }}</span>
     </legend>
     <p class="strategies-hint">
       {{ strategiesHint() }}
     </p>
     <details class="advanced">
-      <summary><span class="disclosure-chev" aria-hidden="true"></span>Choose strategies</summary>
+      <summary>
+        <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Choose strategies' | t }}
+      </summary>
       <ul class="tests">
         @for (c of classes(); track c.class_path) {
           <li>
@@ -141,15 +147,15 @@
   </fieldset>
 
   <fieldset class="group">
-    <legend>Why this sweep</legend>
+    <legend>{{ 'Why this sweep' | t }}</legend>
     <div class="field">
-      <label for="sw-hypothesis">Hypothesis <app-help-tip term="hypothesis" /></label>
+      <label for="sw-hypothesis">{{ 'Hypothesis' | t }} <app-help-tip term="hypothesis" /></label>
       <textarea
         id="sw-hypothesis"
         class="input textarea"
         rows="3"
         maxlength="4000"
-        placeholder="What are you looking for, and who pays for it?"
+        [placeholder]="'What are you looking for, and who pays for it?' | t"
         aria-describedby="sw-hypothesis-hint"
         aria-required="true"
         [value]="form().hypothesis"
@@ -160,18 +166,22 @@
         <span class="error" id="sw-hypothesis-hint">{{ e }}</span>
       } @else {
         <span class="hint" id="sw-hypothesis-hint">
-          At least 20 characters. A sweep is a search, so it says what it looks for first.
+          {{
+            'At least 20 characters. A sweep is a search, so it says what it looks for first.' | t
+          }}
         </span>
       }
     </div>
     <div class="field">
-      <label for="sw-premortem">What could go wrong <app-help-tip term="premortem" /></label>
+      <label for="sw-premortem"
+        >{{ 'What could go wrong' | t }} <app-help-tip term="premortem"
+      /></label>
       <textarea
         id="sw-premortem"
         class="input textarea"
         rows="2"
         maxlength="4000"
-        placeholder="How will these strategies fail? e.g. they all bet on one trend."
+        [placeholder]="'How will these strategies fail? e.g. they all bet on one trend.' | t"
         aria-describedby="sw-premortem-hint"
         aria-required="true"
         [value]="form().premortem"
@@ -181,16 +191,18 @@
       @if (errors()['premortem']; as e) {
         <span class="error" id="sw-premortem-hint">{{ e }}</span>
       } @else {
-        <span class="hint" id="sw-premortem-hint">Saved with every run of the sweep.</span>
+        <span class="hint" id="sw-premortem-hint">{{
+          'Saved with every run of the sweep.' | t
+        }}</span>
       }
     </div>
   </fieldset>
 
   <fieldset class="group">
-    <legend>Tests</legend>
+    <legend>{{ 'Tests' | t }}</legend>
     <div class="grid-2">
       <div class="field span-2">
-        <label for="sw-suite">Robustness tests</label>
+        <label for="sw-suite">{{ 'Robustness tests' | t }}</label>
         <select
           id="sw-suite"
           class="input"
@@ -198,32 +210,34 @@
           (change)="patch({ suite: $any($event.target).value })"
         >
           @for (s of suites; track s.id) {
-            <option [value]="s.id" [selected]="form().suite === s.id">{{ s.label }}</option>
+            <option [value]="s.id" [selected]="form().suite === s.id">{{ s.label | t }}</option>
           }
         </select>
-        <span class="hint" id="sw-suite-hint">{{ suiteHint() }}</span>
+        <span class="hint" id="sw-suite-hint">{{ suiteHint() | t }}</span>
       </div>
     </div>
     <details class="advanced">
-      <summary><span class="disclosure-chev" aria-hidden="true"></span>Advanced</summary>
+      <summary>
+        <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Advanced' | t }}
+      </summary>
       <div class="grid-2">
         <div class="field">
-          <label for="sw-tuner">Search method</label>
+          <label for="sw-tuner">{{ 'Search method' | t }}</label>
           <select
             id="sw-tuner"
             class="input"
             (change)="patch({ tuner: $any($event.target).value })"
           >
             <option value="random" [selected]="form().tuner === 'random'">
-              Random: samples the space
+              {{ 'Random: samples the space' | t }}
             </option>
             <option value="grid" [selected]="form().tuner === 'grid'">
-              Grid: tries every combination
+              {{ 'Grid: tries every combination' | t }}
             </option>
           </select>
         </div>
         <div class="field">
-          <label for="sw-objective">Pick the best by</label>
+          <label for="sw-objective">{{ 'Pick the best by' | t }}</label>
           <select
             id="sw-objective"
             class="input"
@@ -232,7 +246,7 @@
             <option value="sharpe" [selected]="form().objective === 'sharpe'">Sharpe</option>
             <option value="cagr" [selected]="form().objective === 'cagr'">CAGR</option>
             <option value="final_return" [selected]="form().objective === 'final_return'">
-              Total return
+              {{ 'Total return' | t }}
             </option>
           </select>
         </div>
@@ -240,7 +254,7 @@
     </details>
     <div class="grid-2">
       <div class="field">
-        <label for="sw-budget">Settings tried per strategy</label>
+        <label for="sw-budget">{{ 'Settings tried per strategy' | t }}</label>
         <input
           id="sw-budget"
           class="input num"
@@ -257,7 +271,9 @@
         @if (errors()['budget']; as e) {
           <span class="error" id="sw-budget-hint">{{ e }}</span>
         } @else {
-          <span class="hint" id="sw-budget-hint">How many settings to try for each strategy.</span>
+          <span class="hint" id="sw-budget-hint">{{
+            'How many settings to try for each strategy.' | t
+          }}</span>
         }
       </div>
     </div>
@@ -266,7 +282,11 @@
   <div class="form-actions">
     @if (errorCount(); as n) {
       <p class="error summary" role="alert">
-        Fix {{ n === 1 ? 'the highlighted field' : 'the ' + n + ' highlighted fields' }} to run it.
+        {{
+          n === 1
+            ? ('Fix the highlighted field to run it.' | t)
+            : ('Fix the {n} highlighted fields to run it.' | t: { n })
+        }}
       </p>
     }
     <button
@@ -275,7 +295,7 @@
       [disabled]="busy() || !canRun()"
       [attr.aria-busy]="busy()"
     >
-      {{ busy() ? 'Starting…' : 'Start sweep' }}
+      {{ busy() ? ('Starting…' | t) : ('Start sweep' | t) }}
     </button>
     <app-permission-note permission="lab.run" />
   </div>

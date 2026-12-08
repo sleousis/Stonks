@@ -269,9 +269,9 @@ class StudioService:
         self._ctx = context
         self._lab = lab
         self._runner = runner
-        runner.register(STUDIO_BACKTEST_JOB, self._handle_code_backtest)
+        runner.register(STUDIO_BACKTEST_JOB, self._handle_code_backtest, restart="wait")
         # Cooperative, like API lab runs: stops between trials and tests.
-        runner.register(STUDIO_LAB_RUN_JOB, self._handle_lab_run, cancellable=True)
+        runner.register(STUDIO_LAB_RUN_JOB, self._handle_lab_run, cancellable=True, restart="wait")
 
     # ---- reads -------------------------------------------------------------
 

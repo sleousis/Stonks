@@ -2,10 +2,13 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { AuthService } from '../api/auth.service';
 import { HealthService } from '../api/health.service';
 import type { MeView } from '../api/models';
 import { type Permission, allowed } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
+import { activeLanguage } from '../core/i18n/language';
+import { LANGUAGE_STORAGE_KEY } from '../core/i18n/language.service';
 import { TRADER } from '../../testing/auth-fixtures';
 import { AccountMenu, initials } from './account-menu';
 
@@ -20,6 +23,20 @@ describe('AccountMenu', () => {
 
   let statusUrl: string | null = null;
   const health = { statusPage: () => Promise.resolve({ url: statusUrl }) };
+  const savedLanguages: (string | null)[] = [];
+  const auth = {
+    setLanguage: (language: string | null) => {
+      savedLanguages.push(language);
+      return Promise.resolve({ language });
+    },
+  };
+
+  afterEach(() => {
+    localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+    activeLanguage.set('en');
+    document.documentElement.lang = 'en';
+    savedLanguages.length = 0;
+  });
 
   function render(user: MeView | null) {
     me.set(user);
@@ -28,6 +45,7 @@ describe('AccountMenu', () => {
         provideRouter([]),
         { provide: SessionService, useValue: session },
         { provide: HealthService, useValue: health },
+        { provide: AuthService, useValue: auth },
       ],
     });
     const fixture = TestBed.createComponent(AccountMenu);
@@ -87,9 +105,9 @@ describe('AccountMenu', () => {
     // Account is the avatar menu only: Settings moved to System and Profile (F24).
     expect(items).toEqual(['Profile', 'Notifications', 'Get set up', 'Help']);
     expect(el.querySelector('a[href="/welcome"]')).not.toBeNull();
-    const themes = [...el.querySelectorAll('[role="radiogroup"] [role="radio"]')].map((b) =>
-      b.textContent?.trim(),
-    );
+    const themes = [
+      ...el.querySelectorAll('[role="radiogroup"][aria-label="Theme"] [role="radio"]'),
+    ].map((b) => b.textContent?.trim());
     expect(themes).toEqual(['System', 'Light', 'Dark']);
     expect(el.textContent).toContain('Hide money amounts');
   });
@@ -109,5 +127,26 @@ describe('AccountMenu', () => {
     const el = render(null).nativeElement as HTMLElement;
     expect(el.querySelector('button[data-account-button]')).toBeNull();
     expect(el.querySelector('a[href="/login"]')!.textContent).toContain('Sign in');
+  });
+
+  it('switches English and Greek in one press, in place, and keeps it on the account', () => {
+    const fixture = render(TRADER);
+    const el = open(fixture);
+    const group = el.querySelector('[role="radiogroup"][aria-label="Language"]')!;
+    const options = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(options.map((b) => [b.textContent!.trim(), b.getAttribute('lang')])).toEqual([
+      ['English', 'en'],
+      ['Ελληνικά', 'el'],
+    ]);
+    expect(options[0].getAttribute('aria-checked')).toBe('true');
+    options[1].click();
+    fixture.detectChanges();
+    expect(activeLanguage()).toBe('el');
+    expect(document.documentElement.lang).toBe('el');
+    expect(savedLanguages).toEqual(['el']);
+    // The menu stays open and already reads in Greek.
+    expect(el.querySelector('#account-menu')).not.toBeNull();
+    expect(el.querySelector('button.sign-out')!.textContent!.trim()).toBe('Αποσύνδεση');
+    expect(options[1].getAttribute('aria-checked')).toBe('true');
   });
 });

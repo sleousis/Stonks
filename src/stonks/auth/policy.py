@@ -38,6 +38,10 @@ class Permission(StrEnum):
     #: Clear a halt on a real-money book (REQ-PORT-HALT-19, REQ-EXEC-HALT-5).
     RISK_RESET_LIVE = "risk.reset_live"
     NOTIFICATIONS_MANAGE = "notifications.manage"
+    #: Your own push devices, Telegram link and quiet hours. They touch only
+    #: you, so every role may (owner decision NOTIF1, REQ-NOTIF-ROLE-2).
+    #: Preferences, webhook and alert rules stay ``notifications.manage``.
+    NOTIFICATIONS_SELF = "notifications.self"
     KILLSWITCH_GLOBAL = "killswitch.global"
     STRATEGY_PROMOTE = "strategy.promote"
     #: Approve a strategy (promote to ``active``) or swap in a model version:
@@ -85,6 +89,17 @@ class Permission(StrEnum):
     ACCOUNT_EXPORT = "account.export"
     #: Delete your own account (typed phrase plus a fresh second factor).
     ACCOUNT_DELETE = "account.delete"
+    #: The deployer's machine token (REQ-OPS-CD, docs/design/auto-deploy.md
+    #: section 8): deploy notices and the admin roster, nothing else.
+    DEPLOY_AGENT = "deploy.agent"
+    #: Read the Deploys view and pause, resume or start a deploy (admins).
+    DEPLOY_MANAGE = "deploy.manage"
+    #: Roll back to the previous release. It restarts the app, so it needs a
+    #: fresh second factor like a restore.
+    DEPLOY_ROLLBACK = "deploy.rollback"
+    #: Prepare the app for a restart (the drain), read its readiness and
+    #: let it exit by itself: admins and the deployer's machine token.
+    APP_RESTART = "app.restart"
 
 
 @dataclass(frozen=True)
@@ -108,6 +123,9 @@ POLICY: dict[Permission, Rule] = {
     # Clearing a halt on real money reopens buys with real money.
     Permission.RISK_RESET_LIVE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.NOTIFICATIONS_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
+    Permission.NOTIFICATIONS_SELF: Rule(
+        _ALL, frozenset({ApiScope.READ, ApiScope.PAPER, ApiScope.TRADE})
+    ),
     Permission.KILLSWITCH_GLOBAL: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.STRATEGY_PROMOTE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.STRATEGY_GO_LIVE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
@@ -145,6 +163,11 @@ POLICY: dict[Permission, Rule] = {
     Permission.ACCOUNT_DELETE: Rule(
         _ALL, frozenset({ApiScope.READ}), step_up=True, session_only=True
     ),
+    # Its own confined scope, like the lab worker: only an admin mints one.
+    Permission.DEPLOY_AGENT: Rule(_ADMINS, frozenset({ApiScope.DEPLOY_AGENT})),
+    Permission.DEPLOY_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
+    Permission.DEPLOY_ROLLBACK: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.APP_RESTART: Rule(_ADMINS, frozenset({ApiScope.ADMIN, ApiScope.DEPLOY_AGENT})),
 }
 
 

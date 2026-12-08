@@ -102,6 +102,7 @@ A job is work Stonks does in the background: a lab run, a backtest, a data updat
 | Waiting for a worker | A job that has not started yet. |
 | All jobs | Opens the Jobs page. |
 | Lab run started, Lab run ended | What a screen reader hears when a job starts or ends. Never the percent. |
+| Kept for 30 days | A finished job and its log stay on the Jobs page for 30 days, then are deleted. An old link to it says "This no longer exists". |
 | Failed after 4 tries | The end of an alert for a data job that retried on its own (a price update, the calendars) and still failed. Only the last try alerts. |
 | Stonks keeps crashing | The alert every admin gets when the app crashed 3 times within an hour and the Windows service restarted it each time. |
 | Windows service | How the home PC runs Stonks: it starts with the PC, nobody needs to sign in, and it opens no window. A stop waits for running work (the drain). |
@@ -191,6 +192,8 @@ An error says what happened and what to do. The title comes from the status, nev
 | 403, the code prompt closed | This needs a code from your authenticator app |
 | 404 | This no longer exists |
 | 409 | This was not done |
+| 413 | This is too large |
+| 429 | Too many tries |
 | 503 | Stonks is busy. Try again in a minute |
 | Other 5xx | Something went wrong on the server. Try again |
 | No connection | Cannot reach Stonks |
@@ -224,7 +227,13 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Cash flow, Deposit, Withdrawal, Net deposits | Money put in or taken out. Never profit. |
 | Price alert | A rule on a ticker's daily close. |
 | Alert settings | The one page for what reaches you, where and when. |
-| Quiet hours | Hours when alerts wait for a morning summary. |
+| Quiet hours | Hours when alerts wait for a morning summary. Only halts, rejected orders, drift and failures on a real-money portfolio come through. |
+| Fill alert | "Order filled" on a real-money portfolio. Paper fills never alert; they show in the daily summary. |
+| Briefing | The assistant's morning note. Its own alert kind, apart from system alerts. |
+| Once, Every time | How often a price alert fires. Once (the default) turns the alert off after it fires. Every time waits a cooldown between firings. |
+| Ends on | The date after which a price alert stops checking. |
+| Clear feed | Hide every alert in your feed. Stonks keeps its own copy for the audit trail. |
+| Signing secret | The key Stonks signs each webhook with, so the receiver can prove it came from Stonks. Shown once. |
 | Live caps | The real-money limits: 5,000 per order, 25,000 a day and a price within 5% (the price band), in the portfolio currency. |
 | Large order check | An order above 10% of the portfolio or 5 times your usual order: you type its amount to place it (was "fat-finger check"). |
 | Stop point | The loss since approval at which a strategy counts as broken (was "quit threshold"). |
@@ -309,8 +318,34 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 | Orders, Journal, Calendar, Watchlists | Εντολές, Ημερολόγιο, Ατζέντα, Λίστες παρακολούθησης |
 | Done, Partly done, Failed, Running, Waiting | Ολοκληρώθηκε, Μερικώς, Απέτυχε, Εκτελείται, Σε αναμονή |
 | Viewer, Trader, Admin | Θεατής, Επενδυτής, Διαχειριστής |
+| PAPER, LIVE, READ ONLY, BROKER PAPER (stamps) | ΕΙΚΟΝΙΚΑ, ΠΡΑΓΜΑΤΙΚΑ, ΜΟΝΟ ΑΝΑΓΝΩΣΗ, ΕΙΚΟΝΙΚΑ ΧΡΗΜΑΤΙΣΤΗ |
+| Broker | Χρηματιστής (never μεσίτης) |
+| Halt, Clear halt | Παύση, Άρση παύσης |
+| Stop trading | Διακοπή συναλλαγών |
+| Dry run | Δοκιμαστική εκτέλεση |
+| Backtest, Lab run | Ιστορική δοκιμή, Εκτέλεση εργαστηρίου |
+| Sweep, trial (one setting tried) | Σάρωση, παραλλαγή |
+| Robustness tests | Έλεγχοι αντοχής |
+| Fill | Εκτέλεση |
+| Drawdown | Πτώση από την κορυφή |
+| Benchmark | Δείκτης αναφοράς |
+| Tear sheet | Συνοπτική αναφορά |
+| Factor, Screen, Universe | Παράγοντας, Φίλτρο, Σύμπαν |
+| Ticker | Σύμβολο |
+| Option (the contract) | Δικαίωμα |
+| Lot, Cost basis | Παρτίδα, Κόστος κτήσης |
+| Rebalance | Αναπροσαρμογή |
+| Slippage, Margin, Short sale | Ολίσθηση, Περιθώριο, Ανοιχτή πώληση |
+| Playbook | Σενάριο |
+| Scheduler | Προγραμματιστής |
+| Assistant, Chat, Skill | Βοηθός, Συνομιλία, Δεξιότητα |
+| Authenticator app, Recovery code | Εφαρμογή ταυτοποίησης, Κωδικός ανάκτησης |
+| Market open, Market closed, Pre-market, After hours | Αγορά ανοιχτή, Αγορά κλειστή, Προσυνεδρίαση, Μετά το κλείσιμο |
 
 Rules for Greek text:
+
+- Speak to people with the polite plural (εσείς: "Επιλέξτε", "σας"), never the singular.
+- A text that is not marked for the catalogue fails `npm run lint` (`scripts/check-i18n.mjs`, REQ-QUAL-I18N-6). Code words such as Sharpe, CAGR and exchange codes sit in its allowlist.
 
 - "Live" stays real money only. Paper is always Εικονικά, never "ζωντανά".
 - Weekday and month names follow the console language, never the browser. Digits, separators and currency follow the region format the person picked.

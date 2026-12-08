@@ -59,6 +59,7 @@ Concurrency model
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
@@ -94,6 +95,13 @@ from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+#: What a running job does when the app prepares to restart
+#: (docs/design/auto-deploy.md section 12.2, REQ-OPS-CD-46):
+#: ``wait`` runs to its end and the drain waits for it; ``checkpoint`` stops
+#: at its next safe point, records a cursor and resumes from it after the
+#: start; ``rerun`` is short and idempotent: it is parked and run again.
+RestartPolicy = Literal["wait", "checkpoint", "rerun"]
+RESTART_POLICIES: tuple[str, ...] = ("wait", "checkpoint", "rerun")
 TERMINAL_STATUSES: frozenset[str] = frozenset({"succeeded", "failed", "cancelled"})
 
 #: What everyone reads when a job stopped on an unexpected exception. The
@@ -222,6 +230,12 @@ class Job(BaseModel):
     stalled_step: str | None = None
     #: The server's clock at this read, to count "updated N s ago" against.
     server_time: datetime | None = None
+    #: Asked for while the app prepared to restart: it starts after the
+    #: restart ("Starts after the update"). The job is ``queued``.
+    held: bool = False
+    #: Stopped at a safe point for a restart; it continues by itself from
+    #: where it stopped. The job is ``queued``.
+    parked: bool = False
 
     @property
     def is_terminal(self) -> bool:
@@ -233,6 +247,16 @@ class StalledJob:
     job: Job
     #: When it last started running or changed its progress or message.
     last_progress_at: datetime
+
+
+class JobExpired(NotFoundError):
+    """404 ``job_expired``: the job finished more than ``[api]
+    job_retention_days`` ago and was deleted (REQ-API-JOBS-13)."""
+
+    code = "job_expired"
+
+    def __init__(self, job_id: str) -> None:
+        super().__init__(f"job {job_id!r} finished long ago and its record was deleted")
 
 
 class JobStore:
@@ -260,24 +284,73 @@ class JobStore:
         *,
         owner_id: str | None = None,
         executor: str = "local",
+        held: bool = False,
     ) -> Job:
         """A new ``queued`` row. ``executor="worker"`` leaves it for a lab
-        worker process (roadmap 14.9, ``stonks.lab.offload``)."""
+        worker process (roadmap 14.9, ``stonks.lab.offload``). ``held``: asked
+        for while the app drains; it starts after the restart."""
         job_id = f"job_{uuid.uuid4().hex}"
+        now = _now()
         with self._state() as s:
             s.execute(
                 "INSERT INTO jobs (id, kind, params_json, status, progress, created_at, owner_id,"
-                " executor) VALUES (?, ?, ?, 'queued', 0, ?, ?, ?)",
+                " executor, held_at) VALUES (?, ?, ?, 'queued', 0, ?, ?, ?, ?)",
                 [
                     job_id,
                     kind,
                     json.dumps(to_jsonable(params), sort_keys=True),
-                    _now(),
+                    now,
                     owner_id,
                     executor,
+                    now if held else None,
                 ],
             )
         return self.get(job_id)
+
+    def park(self, job_id: str, resume: Any = None) -> bool:
+        """A running job stopped at a safe point for a restart: back to
+        ``queued`` with its cursor, to resume after the start (CD-48)."""
+        resume_json = None if resume is None else json.dumps(to_jsonable(resume), allow_nan=False)
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE jobs SET status='queued', parked_at=?, resume_json=?, "
+                "cancel_requested_at=NULL WHERE id=? AND status='running'",
+                [_now(), resume_json, job_id],
+            )
+            return cur.rowcount == 1
+
+    def hold_queued(self, job_ids: Iterable[str]) -> int:
+        """Mark queued jobs held (they never started before the restart)."""
+        ids = list(job_ids)
+        if not ids:
+            return 0
+        marks = ", ".join("?" * len(ids))
+        with self._state() as s:
+            cur = s.execute(
+                f"UPDATE jobs SET held_at=COALESCE(held_at, ?) WHERE status='queued' "
+                f"AND id IN ({marks})",
+                [_now(), *ids],
+            )
+            return cur.rowcount
+
+    def resume_of(self, job_id: str) -> Any:
+        """The cursor a parked job left, or ``None``."""
+        with self._state() as s:
+            rows = s.sql("SELECT resume_json FROM jobs WHERE id=?", [job_id])
+        if not rows or rows[0]["resume_json"] is None:
+            return None
+        return json.loads(rows[0]["resume_json"])
+
+    def queued_local(self) -> list[Job]:
+        """Every ``queued`` job this process runs, oldest first: held and
+        parked jobs and those that were waiting for a worker at the last
+        stop."""
+        with self._state() as s:
+            rows = s.sql(
+                "SELECT * FROM jobs WHERE status='queued' AND executor='local' "
+                "ORDER BY created_at, rowid"
+            )
+        return [self._job(r) for r in rows]
 
     def adopt(
         self,
@@ -389,27 +462,67 @@ class JobStore:
             raise ConflictError(f"job {job_id} already finished ({job.status})")
         return job
 
-    def recover_interrupted(self) -> int:
-        """Mark jobs left ``queued``/``running`` by a dead process as failed.
-        Worker jobs are left alone: a lab worker owns them (it fails its
-        own lost jobs through the heartbeat lease)."""
+    def recover_interrupted(self, keep_queued: Callable[[str], bool] | None = None) -> int:
+        """Mark jobs left ``running`` by a dead process as failed (a real
+        crash). Worker jobs are left alone: a lab worker owns them (it fails
+        its own lost jobs through the heartbeat lease).
+
+        ``queued`` jobs (held, parked or waiting for a worker) are kept when
+        ``keep_queued(kind)`` says so, and start again after the start
+        (REQ-OPS-CD-57); without ``keep_queued`` they fail as before."""
+        now = _now()
         with self._state() as s:
             cur = s.execute(
                 "UPDATE jobs SET status='failed', finished_at=?, "
                 "error='interrupted: the server stopped before the job finished' "
-                "WHERE status IN ('queued', 'running') AND executor = 'local'",
-                [_now()],
+                "WHERE status = 'running' AND executor = 'local'",
+                [now],
             )
-            return cur.rowcount
+            count = cur.rowcount
+            rows = s.sql("SELECT id, kind FROM jobs WHERE status='queued' AND executor='local'")
+            drop = [r["id"] for r in rows if keep_queued is None or not keep_queued(r["kind"])]
+            for job_id in drop:
+                s.execute(
+                    "UPDATE jobs SET status='failed', finished_at=?, "
+                    "error='interrupted: the server restarted before the job started' "
+                    "WHERE id=? AND status='queued'",
+                    [now, job_id],
+                )
+            return count + len(drop)
 
     # ---- reads -------------------------------------------------------------
 
     def get(self, job_id: str) -> Job:
         with self._state() as s:
             rows = s.sql("SELECT * FROM jobs WHERE id=?", [job_id])
+            pruned = not rows and bool(s.sql("SELECT 1 FROM pruned_jobs WHERE id=?", [job_id]))
+        if pruned:
+            raise JobExpired(job_id)
         if not rows:
             raise NotFoundError(f"no job with id {job_id!r}")
         return self._job(rows[0], tree=True)
+
+    def prune(self, *, older_than: datetime) -> int:
+        """Delete finished jobs that ended before ``older_than`` and remember
+        their ids (404 ``job_expired``). Queued and running jobs stay."""
+        cutoff = older_than.astimezone(UTC).isoformat(timespec="microseconds")
+        now = _now()
+        with self._state() as s, s.transaction():
+            rows = s.sql(
+                "SELECT id FROM jobs WHERE status IN ('succeeded', 'failed', 'cancelled')"
+                " AND COALESCE(finished_at, created_at) < ?",
+                [cutoff],
+            )
+            ids = [r["id"] for r in rows]
+            for start in range(0, len(ids), 500):
+                chunk = ids[start : start + 500]
+                marks = ", ".join("?" for _ in chunk)
+                s.execute(f"DELETE FROM jobs WHERE id IN ({marks})", chunk)
+                s.con.executemany(
+                    "INSERT OR IGNORE INTO pruned_jobs (id, pruned_at) VALUES (?, ?)",
+                    [(i, now) for i in chunk],
+                )
+        return len(ids)
 
     def _job(self, row: Any, *, tree: bool = False) -> Job:
         try:
@@ -497,6 +610,16 @@ class JobStore:
         )
 
 
+class JobParked(BaseException):  # a signal, not an error
+    """Raised by a handler at a safe point once the app asked it to park for
+    a restart (:attr:`JobContext.park_requested`). ``resume`` is the cursor
+    the job continues from after the start (:attr:`JobContext.resume`)."""
+
+    def __init__(self, resume: Any = None) -> None:
+        super().__init__("parked for a restart")
+        self.resume = resume
+
+
 class JobCancelled(BaseException):  # a signal, not an error
     """Raised by :meth:`JobContext.check_cancelled` once cancellation of a
     running job was requested; the runner records the job ``cancelled``.
@@ -519,6 +642,12 @@ class JobContext:
     tracker: ProgressTracker = field(default_factory=ProgressTracker)
     #: Set while a :class:`ProgressWriter` stores this job's progress.
     _writer: ProgressWriter | None = field(default=None, repr=False)
+    #: The app prepares to restart: stop at the next safe point and raise
+    #: :class:`JobParked` with a cursor (REQ-OPS-CD-48).
+    _park: threading.Event = field(default_factory=threading.Event)
+    #: The cursor this job left when it was parked before a restart, or
+    #: ``None`` for a fresh start.
+    resume: Any = None
     #: Called by :meth:`request_cancel` (see :meth:`interrupting`).
     _interrupters: list[Callable[[], None]] = field(default_factory=list, repr=False)
     _interrupt_guard: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -598,6 +727,19 @@ class JobContext:
         Long handlers call this at safe points (e.g. between tuning trials)."""
         if self._cancel.is_set():
             raise JobCancelled(f"job {self.job_id} was cancelled")
+
+    def request_park(self) -> None:
+        self._park.set()
+
+    @property
+    def park_requested(self) -> bool:
+        return self._park.is_set()
+
+    def check_park(self, cursor: Callable[[], Any]) -> None:
+        """At a safe point: raise :class:`JobParked` with ``cursor()`` when
+        the app asked this job to park for a restart."""
+        if self._park.is_set():
+            raise JobParked(cursor())
 
 
 JobHandler = Callable[[dict[str, Any], JobContext], Any]
@@ -722,6 +864,10 @@ class _Registration:
     lock: str | None
     cancellable: bool
     operation: bool
+    restart: RestartPolicy | None = None
+    #: Kept and started again after a restart. Ticks are not: a late
+    #: trading run is worse than none, and the scheduler catches up.
+    requeue: bool = True
 
 
 #: Back-off between retries of a job-row write that hit a SQLite error
@@ -774,6 +920,8 @@ class JobRunner:
         #: Jobs the start gate held back, waiting for their next try.
         self._deferred: set[str] = set()
         self.gate_retry_seconds = 2.0
+        #: Set while the app drains for a restart: new jobs are held.
+        self._holding = threading.Event()
 
     @property
     def store(self) -> JobStore:
@@ -797,6 +945,8 @@ class JobRunner:
         lock: str | None = None,
         cancellable: bool = False,
         operation: bool | None = None,
+        restart: RestartPolicy | None = None,
+        requeue: bool = True,
     ) -> None:
         """Register ``handler`` for ``kind``. Jobs sharing a ``lock`` name
         run one at a time on that lock's own worker (e.g. every lake writer
@@ -804,13 +954,21 @@ class JobRunner:
         :meth:`JobContext.check_cancelled`, so a running job can be stopped.
         ``operation`` marks operator jobs (ticks, ingests, backups) whose
         cancel needs an admin; it defaults to "holds a lock lane", and
-        research jobs on a lane (universe refresh) pass ``False``."""
+        research jobs on a lane (universe refresh) pass ``False``.
+        ``restart`` says what the job does when the app restarts (see
+        :data:`RestartPolicy`); every kind declares one (a test checks).
+        ``requeue=False`` kinds that were queued at a stop are not started
+        again after it."""
+        if restart is not None and restart not in RESTART_POLICIES:
+            raise ValueError(f"restart must be one of {RESTART_POLICIES}, got {restart!r}")
         with self._guard:
             self._handlers[kind] = _Registration(
                 handler=handler,
                 lock=lock,
                 cancellable=cancellable,
                 operation=lock is not None if operation is None else operation,
+                restart=restart,
+                requeue=requeue,
             )
             if lock is not None and lock not in self._lanes:
                 self._lanes[lock] = ThreadPoolExecutor(
@@ -821,7 +979,108 @@ class JobRunner:
     def kinds(self) -> list[str]:
         return sorted(self._handlers)
 
-    def submit(self, kind: str, params: dict[str, Any], *, owner_id: str | None = None) -> Job:
+    def restart_policy(self, kind: str) -> RestartPolicy | None:
+        reg = self._handlers.get(kind)
+        return reg.restart if reg is not None else None
+
+    def requeues(self, kind: str) -> bool:
+        """Whether a queued job of ``kind`` starts again after a restart."""
+        reg = self._handlers.get(kind)
+        return reg is not None and reg.requeue
+
+    # ---- the drain (docs/design/auto-deploy.md section 12) ---------------------------
+
+    @property
+    def holding(self) -> bool:
+        return self._holding.is_set()
+
+    def hold(self) -> None:
+        """New jobs are stored ``held`` and not started (REQ-OPS-CD-43)."""
+        self._holding.set()
+
+    def running_local(self) -> list[tuple[Job, RestartPolicy | None, bool]]:
+        """``(job, restart policy, cancellable)`` for every job this process
+        runs now."""
+        with self._guard:
+            ids = list(self._contexts)
+        out: list[tuple[Job, RestartPolicy | None, bool]] = []
+        for job_id in ids:
+            try:
+                job = self._store.get(job_id)
+            except Exception:
+                continue
+            if job.status != "running":
+                continue
+            reg = self._handlers.get(job.kind)
+            out.append((job, reg.restart if reg else None, bool(reg and reg.cancellable)))
+        return out
+
+    def request_park(self, *, long_jobs: Literal["wait", "checkpoint"] = "wait") -> list[str]:
+        """Ask running ``checkpoint`` and ``rerun`` jobs (and, with
+        ``long_jobs="checkpoint"``, cancellable ``wait`` jobs such as lab
+        runs) to park at their next safe point. Returns their ids."""
+        asked: list[str] = []
+        with self._guard:
+            contexts = dict(self._contexts)
+        for job_id, ctx in contexts.items():
+            reg = self._registration_for(job_id)
+            if reg is None:
+                continue
+            park = reg.restart in ("checkpoint", "rerun") or (
+                long_jobs == "checkpoint" and reg.restart == "wait" and reg.cancellable
+            )
+            if not park:
+                continue
+            ctx.request_park()
+            if reg.cancellable and reg.restart != "checkpoint":
+                # The handler's own cancel checkpoints are its safe points.
+                ctx.request_cancel()
+            asked.append(job_id)
+        return asked
+
+    def release_held(self, *, paused_only: bool = False) -> list[Job]:
+        """Start every queued local job this runner does not run yet, oldest
+        first: held jobs when a drain is lifted, and held, parked and queued
+        jobs after a start (REQ-OPS-CD-57). A job of a kind this release no
+        longer has fails with a plain sentence. ``paused_only`` (a drain
+        lifted while the app runs) starts only held and parked rows, never a
+        job :meth:`submit` is dispatching right now."""
+        self._holding.clear()
+        started: list[Job] = []
+        for job in self._store.queued_local():
+            if paused_only and not (job.held or job.parked):
+                continue
+            with self._guard:
+                if job.id in self._futures:
+                    continue
+            reg = self._handlers.get(job.kind)
+            if reg is None:
+                self._finish_safely(
+                    job.id,
+                    "failed",
+                    error=f"not resumed: this version has no {job.kind!r} jobs",
+                )
+                continue
+            try:
+                resume = self._store.resume_of(job.id)
+            except Exception:
+                resume = None
+            ctx = JobContext(job_id=job.id, _store=self._store, resume=resume)
+            if self._dispatch(job, reg, ctx):
+                started.append(job)
+        return started
+
+    def submit(
+        self,
+        kind: str,
+        params: dict[str, Any],
+        *,
+        owner_id: str | None = None,
+        during_drain: bool = False,
+    ) -> Job:
+        """Queue ``kind``. While the app drains for a restart the job is
+        stored ``held`` and starts after it, unless ``during_drain`` (the
+        backup a deploy takes before the swap)."""
         if self._stopping.is_set():
             raise ConflictError("job runner is shutting down")
         reg = self._handlers.get(kind)
@@ -829,8 +1088,18 @@ class JobRunner:
             raise ValidationError(f"unknown job kind {kind!r}; known: {self.kinds}")
         if self._lab_executor.offloads(kind, params):
             return self._offload(kind, params, owner_id)
+        if self._holding.is_set() and not during_drain:
+            job = self._store.create(kind, params, owner_id=owner_id, held=True)
+            _log.info("job.held", job_id=job.id, kind=kind)
+            return job
         job = self._store.create(kind, params, owner_id=owner_id)
         ctx = JobContext(job_id=job.id, _store=self._store)
+        if not self._dispatch(job, reg, ctx):
+            raise ConflictError("job runner is shutting down")
+        return job
+
+    def _dispatch(self, job: Job, reg: _Registration, ctx: JobContext) -> bool:
+        kind = job.kind
         executor = self._executor if reg.lock is None else self._lanes[reg.lock]
         try:
             with self._guard:
@@ -839,12 +1108,12 @@ class JobRunner:
                 self._contexts[job.id] = ctx
         except RuntimeError:  # executor shut down between the check and here
             self._finish_safely(job.id, "cancelled", error="server shut down before start")
-            raise ConflictError("job runner is shutting down") from None
+            return False
         # Outside the guard: a future that already finished runs the
         # callback right here, and _forget takes the guard.
         future.add_done_callback(lambda f, jid=job.id: self._forget(jid, f))
         _log.info("job.submitted", job_id=job.id, kind=kind, lane=reg.lock or "general")
-        return job
+        return True
 
     def _offload(self, kind: str, params: dict[str, Any], owner_id: str | None) -> Job:
         """Queue ``kind`` for the lab executor; this process never runs it."""
@@ -1000,7 +1269,7 @@ class JobRunner:
             job = self._store.get(job_id)
         return job
 
-    def shutdown(self, wait: bool = True) -> None:
+    def shutdown(self, wait: bool = True, *, keep_queued: bool = False) -> None:
         """Stop accepting work.
 
         - Jobs that never started are cancelled.
@@ -1014,18 +1283,38 @@ class JobRunner:
         jobs return. A job still running when the process is killed is
         marked failed by :meth:`JobStore.recover_interrupted` at the next
         startup.
+
+        ``keep_queued`` (the app's own stop): jobs that never started stay
+        ``queued`` (held) and start after the next start, and running
+        cancellable or checkpoint jobs park instead of ending cancelled
+        (docs/design/auto-deploy.md section 12).
         """
         self._stopping.set()
         with self._guard:
             pending = dict(self._futures)
             contexts = dict(self._contexts)
+        kept: list[str] = []
         for job_id, future in pending.items():
             if future.cancel():
-                self._finish_safely(job_id, "cancelled", error="server shut down before start")
+                if keep_queued:
+                    kept.append(job_id)
+                else:
+                    self._finish_safely(job_id, "cancelled", error="server shut down before start")
             elif job_id in contexts:
                 reg = self._registration_for(job_id)
-                if reg is not None and reg.cancellable:
+                if reg is None:
+                    continue
+                if keep_queued and reg.restart in ("checkpoint", "rerun"):
+                    contexts[job_id].request_park()
+                if reg.cancellable:
+                    if keep_queued:
+                        contexts[job_id].request_park()
                     contexts[job_id].request_cancel()
+        if kept:
+            try:
+                self._store.hold_queued(kept)
+            except Exception as exc:  # they stay queued either way
+                _log.warning("job.hold_failed", error=str(exc))
         executors = [self._executor, *self._lanes.values()]
         for executor in executors:
             executor.shutdown(wait=False, cancel_futures=True)
@@ -1170,6 +1459,16 @@ class JobRunner:
             _log.warning("job.progress_freeze_failed", job_id=ctx.job_id, error=str(exc))
             return None
 
+    def _park(self, job_id: str, ctx: JobContext, resume: Any, log: Any) -> None:
+        """Back to ``queued`` with its cursor: it resumes after the start."""
+        self._writer.remove(job_id)
+        try:
+            self._retrying("park", job_id, lambda: self._store.park(job_id, resume))
+        except Exception as exc:  # the row stays running; the next start fails it
+            log.error("job.park_failed", error=redact_secrets(str(exc), self.secrets()))
+            return
+        log.info("job.parked", cursor=resume is not None)
+
     def _fail(self, job_id: str, ctx: JobContext, log: Any, exc: Exception) -> None:
         """End a job whose handler raised: ``failed`` with the plain reason
         of an :class:`AppError`, a crash (with its traceback logged) for
@@ -1208,6 +1507,10 @@ class JobRunner:
         reg = self._handlers[kind]
         # A job still queued in its lane at shutdown must not start.
         if self._stopping.is_set():
+            if not claimed:
+                with contextlib.suppress(Exception):
+                    self._store.hold_queued([job_id])
+                return
             self._finish_safely(job_id, "cancelled", error="server shut down before start")
             return
         if not claimed:
@@ -1226,7 +1529,14 @@ class JobRunner:
         try:
             with tracking(ctx.tracker):
                 result = reg.handler(params, ctx)
+        except JobParked as parked:
+            self._park(job_id, ctx, parked.resume, log)
+            return
         except JobCancelled:
+            if ctx.park_requested:
+                # Its cancel checkpoint was the safe point: run it again.
+                self._park(job_id, ctx, None, log)
+                return
             log.info("job.cancelled_while_running")
             self._finish_safely(
                 job_id,
@@ -1343,6 +1653,8 @@ def _row_to_job(
         stalled_since=stalled_since,
         stalled_step=stalled_step,
         server_time=now,
+        held=status == "queued" and "held_at" in keys and row["held_at"] is not None,
+        parked=status == "queued" and "parked_at" in keys and row["parked_at"] is not None,
     )
 
 

@@ -40,6 +40,7 @@ from stonks.accounts import (
     sign_in_gate,
 )
 from stonks.accounts.consents import ConsentService, ConsentStatus
+from stonks.accounts.models import UiLanguage
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.auth.credentials import (
@@ -78,6 +79,13 @@ NextStep = Literal["enrol", "verify"]
 
 #: ``last_seen_at`` / ``last_used_at`` are refreshed at most this often.
 _TOUCH_EVERY = timedelta(seconds=60)
+
+
+#: The longest a personal API token lasts, and its default (REQ-ACCT-TOK-8).
+TOKEN_MAX_DAYS = 365
+
+#: Days before expiry the owner is told (the ``api_housekeeping`` job).
+TOKEN_NOTICE_DAYS = 7
 
 
 def _iso(ts: datetime) -> str:
@@ -794,6 +802,13 @@ class AuthService:
             enrolled = self._auth_row(state, user.id)["mfa_enrolled_at"] is not None
         return UserAuthInfo(user=user, mfa_enrolled=enrolled)
 
+    def set_language(self, principal: Principal, language: UiLanguage | None) -> User:
+        """The signed-in person's console language, kept on the account."""
+        with self._state() as state:
+            return UserRepository(state).set_language(
+                principal.user_id, language, actor=principal.actor
+            )
+
     def change_password(
         self, principal: Principal, current: str, new: str, *, ip: str | None = None
     ) -> None:
@@ -865,7 +880,7 @@ class AuthService:
         *,
         name: str,
         scopes: Iterable[ApiScope | str],
-        expires_in_days: int | None = None,
+        expires_in_days: int | None = TOKEN_MAX_DAYS,
         ip: str | None = None,
         toolsets: Iterable[str] | None = None,
     ) -> tuple[ApiTokenInfo, str]:
@@ -882,7 +897,7 @@ class AuthService:
             raise PermissionDenied(
                 "scopes beyond your role: " + ", ".join(sorted(s.value for s in extra))
             )
-        if wanted & {ApiScope.TRADE, ApiScope.ADMIN, ApiScope.LAB_WORKER}:
+        if wanted & {ApiScope.TRADE, ApiScope.ADMIN, ApiScope.LAB_WORKER, ApiScope.DEPLOY_AGENT}:
             self._require_step_up(principal)
         if not (name or "").strip():
             raise ValidationError("name must not be blank")
@@ -891,7 +906,11 @@ class AuthService:
             raise ValidationError("toolsets must name at least one MCP tool group")
         token_id, token = mint_api_token()
         now = self._now()
-        expires = now + timedelta(days=expires_in_days) if expires_in_days else None
+        # Every token expires: 365 days by default and at most (REQ-API-AUTH-9).
+        days = TOKEN_MAX_DAYS if expires_in_days is None else expires_in_days
+        if not 1 <= days <= TOKEN_MAX_DAYS:
+            raise ValidationError(f"a token lasts 1 to {TOKEN_MAX_DAYS} days")
+        expires = now + timedelta(days=days)
         ordered = sorted((s.value for s in wanted), key=[s.value for s in ApiScope].index)
         with self._state() as state, state.transaction():
             state.execute(
@@ -904,7 +923,7 @@ class AuthService:
                     hash_secret(token),
                     json.dumps(ordered),
                     _iso(now),
-                    _iso(expires) if expires else None,
+                    _iso(expires),
                     json.dumps(groups) if groups is not None else None,
                 ],
             )
@@ -915,10 +934,64 @@ class AuthService:
                 token_id,
                 details={
                     "scopes": ordered,
-                    "expires_at": _iso(expires) if expires else None,
+                    "expires_at": _iso(expires),
                     "toolsets": groups,
                 },
                 ip=ip,
+            )
+            info = ApiTokenInfo.from_row(
+                state.sql("SELECT * FROM api_tokens WHERE id = ?", [token_id])[0]
+            )
+        return info, token
+
+    def issue_deploy_token(
+        self,
+        email: str,
+        *,
+        name: str = "Deployer",
+        expires_in_days: int | None = None,
+        actor: str = "service:cli",
+    ) -> tuple[ApiTokenInfo, str]:
+        """``(info, token)`` for the home PC deployer, from the shell (REQ-OPS-CD).
+        Shell access implies admin, so no console session or step-up is
+        needed, but the token belongs to an active admin and holds only the
+        ``deploy_agent`` scope. The caller writes the token to a file; it is
+        never printed."""
+        with self._state() as state:
+            try:
+                user = UserRepository(state).get_by_email(normalize_email(email))
+            except NotFound:
+                raise NotFoundError("no user with that email") from None
+        if user.status != "active" or user.role is not Role.ADMIN:
+            raise PermissionDenied("the deploy token belongs to an active admin")
+        # Every token expires (REQ-API-AUTH-9), the deployer's too.
+        days = TOKEN_MAX_DAYS if expires_in_days is None else expires_in_days
+        if not 1 <= days <= TOKEN_MAX_DAYS:
+            raise ValidationError(f"a token lasts 1 to {TOKEN_MAX_DAYS} days")
+        token_id, token = mint_api_token()
+        now = self._now()
+        expires = now + timedelta(days=days)
+        scopes = [ApiScope.DEPLOY_AGENT.value]
+        with self._state() as state, state.transaction():
+            state.execute(
+                "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at,"
+                " expires_at, toolsets) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
+                [
+                    token_id,
+                    user.id,
+                    name.strip() or "Deployer",
+                    hash_secret(token),
+                    json.dumps(scopes),
+                    _iso(now),
+                    _iso(expires),
+                ],
+            )
+            AuditLog(state).record(
+                actor,
+                "auth.token.create",
+                "api_token",
+                token_id,
+                details={"scopes": scopes, "expires_at": _iso(expires)},
             )
             info = ApiTokenInfo.from_row(
                 state.sql("SELECT * FROM api_tokens WHERE id = ?", [token_id])[0]

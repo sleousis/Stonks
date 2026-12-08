@@ -3,6 +3,8 @@
   "verdictCheck": "All systems normal",
   "appGroup": "Console and API",
   "appParts": ["Web console", "API"],
+  "updatingCheck": "No update in progress",
+  "monitorParts": ["Monitoring"],
   "groups": ["Console and API", "Trading", "Data", "Research", "Notifications", "Assistant", "Platform"],
   "parts": [
     { "name": "Web console", "group": "Console and API", "board": false, "responseTime": true, "description": "The web console traders sign in to." },
@@ -29,6 +31,11 @@
     { "name": "State database", "group": "Platform", "board": true, "responseTime": false, "description": "The database that holds accounts, strategies and orders." },
     { "name": "Backups", "group": "Platform", "board": true, "responseTime": false, "description": "Regular copies of every store, kept for restore." },
     { "name": "Backups off the machine", "group": "Platform", "board": true, "responseTime": false, "description": "Encrypted copies kept in a bucket away from this computer." },
-    { "name": "Public status page", "group": "Platform", "board": false, "responseTime": true, "description": "This page's own public route." }
+    { "name": "Public status page", "group": "Platform", "board": false, "responseTime": true, "description": "This page's own public route." },
+    { "name": "Monitoring", "group": "Platform", "board": false, "responseTime": false, "description": "The watcher that checks the server and its containers, separate from the app." },
+    { "name": "Containers", "group": "Platform", "board": false, "monitor": true, "responseTime": false, "description": "The containers the app and its helpers run in." },
+    { "name": "Server resources", "group": "Platform", "board": false, "monitor": true, "responseTime": false, "description": "Whether the server has enough processor, memory, disk and time sync." },
+    { "name": "AI model server", "group": "Platform", "board": false, "monitor": true, "responseTime": false, "description": "The graphics card and the process the assistant's model runs in." },
+    { "name": "Updates", "group": "Platform", "board": false, "monitor": true, "responseTime": false, "description": "Installing new versions of Stonks. Paused or held back updates show here." }
   ]
 }

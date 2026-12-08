@@ -42,7 +42,7 @@ const TOP_HOLDINGS = 8;
             <app-empty-state
               compact
               [title]="'No holdings yet' | t"
-              message="Holdings show here after your first paper or auto trade."
+              [message]="'Holdings show here after your first paper or auto trade.' | t"
             />
           </div>
         } @else {
@@ -72,7 +72,9 @@ const TOP_HOLDINGS = 8;
             }
           </ul>
           @if (more() > 0) {
-            <a routerLink="/insights" class="text-link more">And {{ more() }} more on Insights</a>
+            <a routerLink="/insights" class="text-link more">{{
+              'And {n} more on Insights' | t: { n: more() }
+            }}</a>
           }
         }
       </section>

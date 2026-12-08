@@ -1,5 +1,6 @@
 import type { OrderView } from '../../api/models';
 import { formatDateTime, formatMoney } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
 import type { DetailGroup, DetailItem } from '../../shared/ui/data-table/row-detail';
 
 /** Fewer than half the rows have a value: the column moves into the row detail. */
@@ -13,9 +14,9 @@ export function mostlyEmpty<T>(rows: readonly T[], value: (row: T) => unknown): 
 
 /** "Market", "Limit at US$97.50" or "Stop at US$90.50". */
 function orderType(o: OrderView): string {
-  if (o.stop_price != null) return `Stop at ${formatMoney(o.stop_price)}`;
-  if (o.limit_price != null) return `Limit at ${formatMoney(o.limit_price)}`;
-  return 'Market';
+  if (o.stop_price != null) return t('Stop at {price}', { price: formatMoney(o.stop_price) });
+  if (o.limit_price != null) return t('Limit at {price}', { price: formatMoney(o.limit_price) });
+  return t('Market');
 }
 
 /**
@@ -24,21 +25,21 @@ function orderType(o: OrderView): string {
  */
 export function orderDetail(o: OrderView, cost: number | null | undefined): DetailGroup[] {
   const order: DetailItem[] = [
-    { label: 'Type', text: orderType(o) },
-    { label: 'Created', text: formatDateTime(o.created_at), figure: true },
-    { label: 'Updated', text: formatDateTime(o.updated_at), figure: true },
+    { label: t('Type'), text: orderType(o) },
+    { label: t('Created'), text: formatDateTime(o.created_at), figure: true },
+    { label: t('Updated'), text: formatDateTime(o.updated_at), figure: true },
   ];
-  const groups: DetailGroup[] = [{ title: 'Order', items: order }];
+  const groups: DetailGroup[] = [{ title: t('Order'), items: order }];
   if (cost != null) {
     groups.push({
-      title: 'Costs',
-      items: [{ label: 'Cost', text: formatMoney(cost), figure: true }],
+      title: t('Costs'),
+      items: [{ label: t('Cost'), text: formatMoney(cost), figure: true }],
     });
   }
   const manual = o.origin === 'manual' || !o.tick_id;
   groups.push({
-    title: 'Source',
-    items: [{ label: 'Placed by', text: manual ? 'By hand' : 'A trading run' }],
+    title: t('Source'),
+    items: [{ label: t('Placed by'), text: manual ? t('By hand') : t('A trading run') }],
   });
   return groups;
 }

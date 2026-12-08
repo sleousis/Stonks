@@ -1,4 +1,5 @@
 import type { SignalIcRequest, SweepRequest } from '../../api/models';
+import { t } from '../../core/i18n/translate';
 import {
   type FormErrors,
   MIN_HYPOTHESIS_CHARS,
@@ -56,25 +57,29 @@ export function defaultSweepForm(today?: Date): SweepForm {
 
 function dateErrors(f: Pick<WindowForm, 'start' | 'end'>): FormErrors {
   const e: FormErrors = {};
-  if (!f.start) e['start'] = 'Pick a start date.';
-  if (!f.end) e['end'] = 'Pick an end date.';
-  if (f.start && f.end && f.start >= f.end) e['end'] = 'End must be after start.';
+  if (!f.start) e['start'] = t('Pick a start date.');
+  if (!f.end) e['end'] = t('Pick an end date.');
+  if (f.start && f.end && f.start >= f.end) e['end'] = t('End must be after start.');
   return e;
 }
 
 export function sweepErrors(f: SweepForm): FormErrors {
   const e = dateErrors(f);
   if (f.basket === 'tickers' && parseTickers(f.tickers).length === 0)
-    e['tickers'] = 'Enter at least one ticker.';
-  if (f.basket === 'universe' && !f.universeId) e['universe'] = 'Pick a universe.';
+    e['tickers'] = t('Enter at least one ticker.');
+  if (f.basket === 'universe' && !f.universeId) e['universe'] = t('Pick a universe.');
   if (f.budget === null || !Number.isInteger(f.budget) || f.budget < 1 || f.budget > 1000)
-    e['budget'] = 'Between 1 and 1000.';
+    e['budget'] = t('Between 1 and 1000.');
   if (f.hypothesis.trim().length < MIN_HYPOTHESIS_CHARS)
-    e['hypothesis'] =
-      `Write at least ${MIN_HYPOTHESIS_CHARS} characters: what the sweep looks for and who pays.`;
-  if (f.hypothesis.length > 4000) e['hypothesis'] = 'At most 4000 characters.';
-  if (!f.premortem.trim()) e['premortem'] = 'Say how the strategies could fail.';
-  if (f.premortem.length > 4000) e['premortem'] = 'At most 4000 characters.';
+    e['hypothesis'] = t(
+      'Write at least {count} characters: what the sweep looks for and who pays.',
+      {
+        count: MIN_HYPOTHESIS_CHARS,
+      },
+    );
+  if (f.hypothesis.length > 4000) e['hypothesis'] = t('At most 4000 characters.');
+  if (!f.premortem.trim()) e['premortem'] = t('Say how the strategies could fail.');
+  if (f.premortem.length > 4000) e['premortem'] = t('At most 4000 characters.');
   return e;
 }
 
@@ -123,11 +128,14 @@ export function signalIcErrors(f: SignalIcForm): FormErrors {
   const e = windowErrors(f);
   const n = parseTickers(f.tickers).length;
   if (n > 0 && n < MIN_SIGNAL_TICKERS)
-    e['tickers'] = `Needs at least ${MIN_SIGNAL_TICKERS} tickers.`;
+    e['tickers'] = t('Needs at least {n} tickers.', { n: MIN_SIGNAL_TICKERS });
   if (f.horizons.trim()) {
     const h = parseHorizons(f.horizons);
-    if (!h) e['horizons'] = `Whole numbers of bars from 1 to ${MAX_HORIZON_BARS}, e.g. 1, 5, 21.`;
-    else if (h.length > 20) e['horizons'] = 'At most 20 horizons.';
+    if (!h)
+      e['horizons'] = t('Whole numbers of bars from 1 to {max}, e.g. 1, 5, 21.', {
+        max: MAX_HORIZON_BARS,
+      });
+    else if (h.length > 20) e['horizons'] = t('At most 20 horizons.');
   }
   return e;
 }

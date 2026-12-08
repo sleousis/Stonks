@@ -419,6 +419,8 @@ jobs:
           docker run --rm stonks:ci stonks db init  # own container: serve holds the lake (one writer)
           docker exec stonks-ci test -f /app/web/dist/index.html
           docker exec stonks-ci sh -c 'test "$(id -u)" = 10001'
+      - name: No secret in docker inspect or logs (secret files, REQ-OPS-DEP-33)
+        run: python3 tools/secret_leak_check.py run --image stonks:ci
 
   # On main always; on a pull request only when deploy/ or infra/ changed.
   deploy-lint:

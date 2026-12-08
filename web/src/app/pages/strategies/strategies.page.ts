@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type {
   LeaderboardRow,
   ShadowPnlSummary,
@@ -139,7 +141,7 @@ export function followingByStrategy(
   }
   const out = new Map<string, Following>();
   for (const [id, s] of best) {
-    if (!s.enabled) out.set(id, { words: 'Paused', live: null });
+    if (!s.enabled) out.set(id, { words: t('Paused'), live: null });
     else if (s.mode === 'notify') out.set(id, { words: modeLabel('notify'), live: null });
     else if (s.mode === 'paper') out.set(id, { words: modeLabel('paper'), live: false });
     else out.set(id, { words: modeLabel(s.mode), live: isLive(s.portfolio_id) });
@@ -152,16 +154,19 @@ export function followingByStrategy(
  * at +8.42%." Retired strategies are counted only when nothing else is.
  */
 export function strategiesStandfirst(rows: readonly StrategyRow[]): string {
-  if (!rows.length) return 'No strategies yet. Build one, or test one in the lab.';
+  if (!rows.length) return t('No strategies yet. Build one, or test one in the lab.');
   const count = (s: StrategyStatus) => rows.filter((r) => r.status === s).length;
   const parts = [
-    count('active') ? `${count('active')} approved` : null,
-    count('shadow') ? `${count('shadow')} on trial` : null,
+    count('active') ? t('{n} approved', { n: count('active') }) : null,
+    count('shadow') ? t('{n} on trial', { n: count('shadow') }) : null,
   ].filter((p): p is string => p !== null);
-  const head = parts.length ? parts.join(', ') : `${count('retired')} retired`;
+  const head = parts.length ? parts.join(', ') : t('{n} retired', { n: count('retired') });
   const leader = bestReturn(rows);
   return leader && (leader.paper_return ?? 0) > 0
-    ? `${capitalise(head)}. ${leader.name} leads at ${formatPercent(leader.paper_return, { signed: true })}.`
+    ? `${capitalise(head)}. ${t('{name} leads at {pct}.', {
+        name: leader.name,
+        pct: formatPercent(leader.paper_return, { signed: true }),
+      })}`
     : `${capitalise(head)}.`;
 }
 
@@ -191,10 +196,10 @@ function capitalise(text: string): string {
 export type StrategiesView = 'all' | 'ranked' | 'on-trial' | 'review';
 
 const VIEWS: readonly { id: StrategiesView; label: string; admin?: boolean }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'ranked', label: 'Ranked' },
-  { id: 'on-trial', label: 'On trial' },
-  { id: 'review', label: 'To review', admin: true },
+  { id: 'all', label: msg('All') },
+  { id: 'ranked', label: msg('Ranked') },
+  { id: 'on-trial', label: msg('On trial') },
+  { id: 'review', label: msg('To review'), admin: true },
 ];
 
 /** A `?view=` value as a view this person may see; anything else is All. */
@@ -205,10 +210,10 @@ export function asView(value: string | null | undefined, admin: boolean): Strate
 
 /** The header's standfirst before a view has loaded its data. */
 const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
-  all: 'Every strategy, its status and how it does on trial.',
-  ranked: 'Every strategy side by side, ranked by its trial result.',
-  'on-trial': 'Each strategy on its own paper test book, next to your portfolio.',
-  review: 'Strategies on trial and whether each is ready to approve.',
+  all: msg('Every strategy, its status and how it does on trial.'),
+  ranked: msg('Every strategy side by side, ranked by its trial result.'),
+  'on-trial': msg('Each strategy on its own paper test book, next to your portfolio.'),
+  review: msg('Strategies on trial and whether each is ready to approve.'),
 };
 
 /**
@@ -229,6 +234,7 @@ const VIEW_LEADS: Readonly<Record<StrategiesView, string>> = {
   selector: 'app-strategies-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     PageTabs,
@@ -282,7 +288,7 @@ export class StrategiesPage {
     const view = this.shownView();
     if (view === 'all') return this.standfirst();
     const lead = this.viewLead();
-    return lead?.view === view ? lead.text : VIEW_LEADS[view];
+    return lead?.view === view ? lead.text : t(VIEW_LEADS[view]);
   });
 
   protected setView(value: string | null): void {
@@ -458,21 +464,25 @@ export class StrategiesPage {
     if (!this.strategies.hasValue()) return null;
     const total = this.rows().length;
     const shown = this.visible().length;
-    const noun = total === 1 ? 'strategy' : 'strategies';
-    return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+    if (shown === total) {
+      return total === 1 ? t('1 strategy') : t('{n} strategies', { n: total });
+    }
+    return total === 1
+      ? t('{shown} of 1 strategy', { shown })
+      : t('{shown} of {total} strategies', { shown, total });
   });
 
   protected readonly standfirst = computed(() =>
     this.strategies.hasValue()
       ? strategiesStandfirst(this.rows())
-      : 'Every strategy, its status and how it does on trial.',
+      : t('Every strategy, its status and how it does on trial.'),
   );
 
   protected readonly columns: TableColumn<StrategyRow>[] = [
-    { key: 'id', label: 'Strategy', mobile: 'title', value: (s) => s.name, help: false },
+    { key: 'id', label: msg('Strategy'), mobile: 'title', value: (s) => s.name, help: false },
     {
       key: 'status',
-      label: 'Status',
+      label: msg('Status'),
       mobile: 'inline',
       help: false,
       hoist: 'never',
@@ -480,7 +490,7 @@ export class StrategiesPage {
     },
     {
       key: 'paper_return',
-      label: 'Trial return',
+      label: msg('Trial return'),
       format: 'signedPercent',
       digits: 2,
       tone: true,
@@ -489,7 +499,7 @@ export class StrategiesPage {
     },
     {
       key: 'curve',
-      label: 'Last 60 days',
+      label: msg('Last 60 days'),
       mobile: 'figure',
       help: false,
       hoist: 'never',
@@ -498,26 +508,33 @@ export class StrategiesPage {
     },
     {
       key: 'max_drawdown',
-      label: 'Worst drop',
+      label: msg('Worst drop'),
       format: 'percent',
       digits: 2,
       tone: true,
       mobile: 'show',
     },
-    { key: 'paper_days', label: 'Days on trial', format: 'integer' },
+    { key: 'paper_days', label: msg('Days on trial'), format: 'integer' },
     {
       key: 'following',
-      label: 'Following',
+      label: msg('Following'),
       mobile: 'inline',
       help: false,
       value: (s) => s.following?.words ?? null,
     },
     // Shown under the name already: here only so the filter finds it.
-    { key: 'kind', label: 'Kind', priority: 3, group: 'About', help: false, searchable: true },
-    { key: 'created_at', label: 'Added', format: 'date', mobile: 'hide' },
+    {
+      key: 'kind',
+      label: msg('Kind'),
+      priority: 3,
+      group: 'About',
+      help: false,
+      searchable: true,
+    },
+    { key: 'created_at', label: msg('Added'), format: 'date', mobile: 'hide' },
     {
       key: 'summary',
-      label: 'About',
+      label: msg('About'),
       priority: 3,
       group: 'About',
       help: false,
@@ -529,7 +546,7 @@ export class StrategiesPage {
   /** "approved", "on trial" or "retired", for the empty filter message. */
   protected readonly filterWord = computed(() => {
     const status = this.statusFilter();
-    return status ? STATUS_WORDS[status].toLowerCase() : '';
+    return status ? t(STATUS_WORDS[status]).toLowerCase() : '';
   });
 
   /** Every All-view read refreshes each minute while the tab is visible (F119). */

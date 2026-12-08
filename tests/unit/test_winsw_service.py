@@ -13,6 +13,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -153,7 +154,12 @@ def test_the_host_runs_the_release_the_deployer_marks_current(tmp_path):
 
 @needs_powershell
 def test_after_a_drained_stop_the_host_ends_the_launcher_and_exits_clean(tmp_path):
-    service = _service(tmp_path, port=_free_port(), launcher="while ($true) { Start-Sleep 1 }")
+    started = tmp_path / "launcher-started"
+    service = _service(
+        tmp_path,
+        port=_free_port(),
+        launcher=f"Set-Content -LiteralPath '{started}' -Value up; while ($true) {{ Start-Sleep 1 }}",
+    )
     hold = tmp_path / "deploy" / "control" / "hold"
     hold.parent.mkdir(parents=True)
     host = subprocess.Popen(
@@ -171,8 +177,14 @@ def test_after_a_drained_stop_the_host_ends_the_launcher_and_exits_clean(tmp_pat
     )
     try:
         # The stop script marks the stop and holds the launcher; the app's
-        # port is already free (it exited after the drain).
-        time.sleep(4)
+        # port is already free (it exited after the drain). Wait until the
+        # launcher runs: the host clears both files when it starts, and a
+        # slow PowerShell start on a busy CI runner used to clear them after
+        # the test wrote them, so the host never stopped.
+        deadline = time.monotonic() + 45
+        while not started.exists():
+            assert host.poll() is None and time.monotonic() < deadline
+            time.sleep(0.2)
         hold.write_text("winsw-stop", encoding="utf-8")
         (service / "stopping").write_text("now", encoding="utf-8")
         assert host.wait(timeout=60) == 0
@@ -266,6 +278,11 @@ def test_stop_drains_then_asks_the_app_to_exit(tmp_path):
 
 
 @needs_powershell
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="on Windows the stop ends the process that owns the app's port with "
+    "taskkill, and the fake app is served by this test process",
+)
 def test_stop_of_an_app_without_the_drain_api_ends(tmp_path):
     app = _FakeApp(has_drain=False)
     service = _service(tmp_path, port=app.port)

@@ -321,7 +321,7 @@ class FactorService:
         settings = context.settings
         self.cache = make_panel_cache(settings.factors, settings.lake.path)
         if runner is not None:
-            runner.register(FACTOR_TEARSHEET_JOB, self._handle_tearsheet)
+            runner.register(FACTOR_TEARSHEET_JOB, self._handle_tearsheet, restart="wait")
         self._runner = runner
 
     # ---- catalog -------------------------------------------------------------------

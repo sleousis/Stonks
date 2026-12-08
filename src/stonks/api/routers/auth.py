@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from stonks.accounts import Role
+from stonks.accounts.models import UiLanguage
 from stonks.api.deps import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -49,6 +50,7 @@ from stonks.auth import (
     Permission,
     UserAuthInfo,
 )
+from stonks.auth.service import TOKEN_MAX_DAYS
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
@@ -116,6 +118,17 @@ class MeView(BaseModel):
     mfa_fresh: bool
     #: MCP tool groups this credential may use; null means every group.
     toolsets: list[str] | None = None
+    #: The console language kept on the account; null follows the browser.
+    language: UiLanguage | None = None
+
+
+class LanguageRequest(BaseModel):
+    #: ``en`` or ``el``; null goes back to the browser's language.
+    language: UiLanguage | None
+
+
+class LanguageView(BaseModel):
+    language: UiLanguage | None
 
 
 class AuthCheck(BaseModel):
@@ -134,7 +147,9 @@ class RecoveryCodesView(BaseModel):
 class TokenCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     scopes: list[ApiScope] = Field(min_length=1)
-    expires_in_days: int | None = Field(default=None, ge=1, le=365)
+    #: Days until the token stops working: 365 by default and at most; a
+    #: token that never expires is not allowed (REQ-API-AUTH-9).
+    expires_in_days: int = Field(default=TOKEN_MAX_DAYS, ge=1, le=TOKEN_MAX_DAYS)
     #: MCP tool groups the token may use (``GET /api/auth/toolsets``); null
     #: means every group.
     toolsets: list[str] | None = Field(default=None, min_length=1, max_length=64)
@@ -630,7 +645,20 @@ def me(principal: PrincipalDep, auth: AuthDep) -> MeView:
         mfa_enrolled=info.mfa_enrolled,
         mfa_fresh=principal.mfa_fresh,
         toolsets=sorted(principal.toolsets) if principal.toolsets is not None else None,
+        language=info.user.language,
     )
+
+
+@router.put(
+    "/me/language",
+    response_model=LanguageView,
+    operation_id="setMyLanguage",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def set_my_language(body: LanguageRequest, principal: PrincipalDep, auth: AuthDep) -> LanguageView:
+    """Keep the console language on your account (REQ-QUAL-I18N-9), so
+    every browser you sign in on opens in it. Null follows the browser."""
+    return LanguageView(language=auth.set_language(principal, body.language).language)
 
 
 def _consent_views(auth: AuthService, user_id: str) -> list[ConsentView]:

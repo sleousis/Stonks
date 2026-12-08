@@ -22,6 +22,8 @@ import { protectRoutes } from './core/auth/auth.guards';
 import { FormatService } from './core/format/format.service';
 import { LanguageService } from './core/i18n/language.service';
 import { t } from './core/i18n/translate';
+import { AppUpdateService } from './core/pwa/app-update.service';
+import { afterLoadAndIdle } from './core/pwa/sw-registration';
 
 /** "Dashboard – Stonks" */
 @Injectable({ providedIn: 'root' })
@@ -48,12 +50,15 @@ export const appConfig: ApplicationConfig = {
     // Apply the stored locale / time zone before the first page renders.
     provideAppInitializer(() => void inject(FormatService)),
     // Apply the console language (Profile) before the first page renders.
-    provideAppInitializer(() => void inject(LanguageService)),
+    provideAppInitializer(() => inject(LanguageService).ready()),
     // Caches the app shell only (ngsw-config.json has no data groups: API
     // responses are never cached). Also the Web Push endpoint for SwPush.
+    // Registered after load and idle, so its install never delays a page.
+    // Keeps an open console on the deployed version (checks, then reloads at a safe moment).
+    provideAppInitializer(() => inject(AppUpdateService).start()),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000',
+      registrationStrategy: () => afterLoadAndIdle(),
     }),
   ],
 };

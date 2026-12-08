@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import type { AttachmentChip } from '../contracts';
 import { COPY, copy, fileSize } from '../shell/copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /** The plain sentence for a chip's reason code (C-ATT-2 to C-ATT-18). */
 export function reasonText(reason: string | undefined, chip: AttachmentChip): string {
@@ -40,6 +42,7 @@ export function reasonText(reason: string | undefined, chip: AttachmentChip): st
  * the message can still be sent.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-attachment-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -79,7 +82,7 @@ export function reasonText(reason: string | undefined, chip: AttachmentChip): st
           <span
             class="bar"
             role="progressbar"
-            [attr.aria-label]="'Progress for ' + chip().name"
+            [attr.aria-label]="'Progress for {name}' | t: { name: chip().name }"
             aria-valuemin="0"
             aria-valuemax="100"
             [attr.aria-valuenow]="pct()"
@@ -88,7 +91,9 @@ export function reasonText(reason: string | undefined, chip: AttachmentChip): st
         }
       </span>
       @if (chip().state === 'failed') {
-        <button type="button" class="btn btn-ghost act" (click)="retried.emit()">Retry</button>
+        <button type="button" class="btn btn-ghost act" (click)="retried.emit()">
+          {{ 'Retry' | t }}
+        </button>
       }
       @if (!chip().seenByModel && chip().state === 'ready') {
         <button type="button" class="btn btn-ghost act" (click)="includeAgain.emit()">
@@ -96,12 +101,14 @@ export function reasonText(reason: string | undefined, chip: AttachmentChip): st
         </button>
       }
       @if (chip().state === 'reading' && chip().kind === 'video') {
-        <button type="button" class="btn btn-ghost act" (click)="removed.emit()">Cancel</button>
+        <button type="button" class="btn btn-ghost act" (click)="removed.emit()">
+          {{ 'Cancel' | t }}
+        </button>
       } @else {
         <button
           type="button"
           class="remove"
-          [attr.aria-label]="'Remove ' + chip().name"
+          [attr.aria-label]="'Remove {name}' | t: { name: chip().name }"
           (click)="removed.emit()"
         >
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -271,7 +278,7 @@ export class AttachmentChipView {
       case 'reading':
         return c.kind === 'video' ? copy.readingVideo(this.pct()) : null;
       case 'uploading':
-        return `Uploading, ${this.pct()}%.`;
+        return t('Uploading, {pct}%.', { pct: this.pct() });
       case 'waiting_online':
         return COPY['C-ATT-17'];
       default:

@@ -37,9 +37,10 @@ from stonks.store.bars import (
     ParquetBarStore,
     checksums,
 )
-from stonks.store.duck import registered
+from stonks.store.duck import apply_limits, registered
 from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.migration_files import migration_files
+from stonks.store.migration_names import check_names
 from stonks.store.queries import fetch_scalar
 from stonks.store.statement_versions import MACRO_KEY, known_versions
 
@@ -432,6 +433,25 @@ def _dates_to_python(df: pd.DataFrame, cols: tuple[str, ...]) -> pd.DataFrame:
     return df
 
 
+class LakeLocked(RuntimeError):
+    """Another process (normally ``stonks serve``) holds the lake's write
+    lock. DuckDB allows one writing process per file (REQ-API-CLI-10)."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"the lake {path.name} is open in another Stonks process (the running app); "
+            "send this through the app instead: the console, the API, or the command's "
+            "--server option"
+        )
+        self.path = path
+
+
+def is_lock_conflict(exc: BaseException) -> bool:
+    """True for DuckDB's "could not set lock" error on a held file."""
+    text = str(exc).lower()
+    return "lock" in text and ("conflicting" in text or "could not set" in text)
+
+
 class DuckDBLake:
     def __init__(
         self,
@@ -460,13 +480,24 @@ class DuckDBLake:
         self.read_only = read_only
         if not read_only:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._con: duckdb.DuckDBPyConnection | None = duckdb.connect(
-            str(self._path), read_only=read_only
-        )
+        try:
+            self._con: duckdb.DuckDBPyConnection | None = duckdb.connect(
+                str(self._path), read_only=read_only
+            )
+        except duckdb.IOException as exc:
+            if is_lock_conflict(exc):
+                raise LakeLocked(self._path) from None
+            raise
         # Pin the session to UTC so tz-aware inputs (e.g. UTC intraday
         # timestamps from EODHD) aren't silently shifted into the host's
         # local time when they land in naive-TIMESTAMP columns.
         self._con.execute("SET TimeZone = 'UTC'")
+        try:
+            # memory, spill folder and threads from the environment (containers)
+            apply_limits(self._con)
+        except BaseException:
+            self.close()
+            raise
         self._column_type_cache: dict[str, dict[str, str]] = {}
         self._requested_bar_backend = bar_backend
         try:
@@ -828,13 +859,20 @@ class DuckDBLake:
     def migrate(self) -> None:
         self.con.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
-            " version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
+            " version INTEGER PRIMARY KEY, applied_at TIMESTAMP NOT NULL, name VARCHAR)"
         )
-        applied = {
-            row[0] for row in self.con.execute("SELECT version FROM schema_migrations").fetchall()
-        }
+        self._ensure_migration_names()
+        files = migration_files(MIGRATIONS_DIR)
+        applied = self._applied_names()
+        # A number applied from another file is refused before anything runs
+        # (review finding 5); rows from before names were kept get this
+        # release's name.
+        for version, stem in check_names("lake", applied, {v: p.stem for v, p in files}):
+            self.con.execute(
+                "UPDATE schema_migrations SET name = ? WHERE version = ?", [stem, version]
+            )
         log = get_logger("stonks.store.lake.migrate")
-        for version, path in migration_files(MIGRATIONS_DIR):
+        for version, path in files:
             if version in applied:
                 continue
             sql = path.read_text(encoding="utf-8")
@@ -843,8 +881,8 @@ class DuckDBLake:
             try:
                 self.con.execute(sql)
                 self.con.execute(
-                    "INSERT INTO schema_migrations VALUES (?, ?)",
-                    [version, datetime.now(UTC)],
+                    "INSERT INTO schema_migrations (version, applied_at, name) VALUES (?, ?, ?)",
+                    [version, datetime.now(UTC), path.stem],
                 )
                 self.con.execute("COMMIT")
             except Exception:
@@ -906,6 +944,31 @@ class DuckDBLake:
                     f"SELECT COUNT({column}) FROM {table}",
                     "non-NULL value(s)",
                 )
+
+    def _migration_columns(self) -> set[str]:
+        rows = self.con.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'schema_migrations' AND table_schema = 'main'"
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    def _ensure_migration_names(self) -> None:
+        if "name" not in self._migration_columns():
+            self.con.execute("ALTER TABLE schema_migrations ADD COLUMN name VARCHAR")
+
+    def _applied_names(self) -> dict[int, str | None]:
+        if "name" not in self._migration_columns():
+            rows = self.con.execute("SELECT version FROM schema_migrations").fetchall()
+            return {r[0]: None for r in rows}
+        rows = self.con.execute("SELECT version, name FROM schema_migrations").fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def applied_migration_names(self) -> list[str]:
+        """Applied migrations as file stems, or the bare number for a row
+        from before names were kept."""
+        if "schema_migrations" not in self.tables():
+            return []
+        return [name or str(v) for v, name in sorted(self._applied_names().items())]
 
     def applied_migrations(self) -> list[int]:
         return [

@@ -75,6 +75,7 @@ def test_default_jobs_build():
         "account_cleanup",
         "lab_stalls",
         "strategy_reviews",
+        "api_housekeeping",
         "offsite_backup",
         "restore_drill",
     }

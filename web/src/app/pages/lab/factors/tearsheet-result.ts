@@ -7,6 +7,8 @@ import type {
   MonthlyIcView,
 } from '../../../api/models';
 import { formatNumber } from '../../../core/format/format';
+import { msg, t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../../shared/chart/time-series-chart';
 import { numOrNa, pctOrNa } from '../../../shared/lab-results/result-figures';
@@ -31,20 +33,21 @@ export const MONTHS = [
 ] as const;
 
 const GROUP_TITLES: Record<string, string> = {
-  sector: 'By sector',
-  asset_class: 'By asset class',
-  size: 'By size',
+  sector: msg('By sector'),
+  asset_class: msg('By asset class'),
+  size: msg('By size'),
 };
 
 /** "1 bar", "21 bars". */
 export function barsText(n: number): string {
-  return `${formatNumber(n, { digits: 0 })} ${n === 1 ? 'bar' : 'bars'}`;
+  const count = formatNumber(n, { digits: 0 });
+  return n === 1 ? t('{n} bar', { n: count }) : t('{n} bars', { n: count });
 }
 
 /** Bucket labels, lowest values first: "Q1 (lowest)" .. "Q5 (highest)". */
 export function bucketLabel(i: number, n: number): string {
-  if (i === 0) return `Q1 (lowest)`;
-  if (i === n - 1) return `Q${n} (highest)`;
+  if (i === 0) return t('Q1 (lowest)');
+  if (i === n - 1) return t('Q{n} (highest)', { n });
   return `Q${i + 1}`;
 }
 
@@ -65,46 +68,49 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 @Component({
   selector: 'app-factor-tearsheet-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ValueText, DataTable, TableCell, StatTile, TimeSeriesChart],
+  imports: [ValueText, DataTable, TableCell, StatTile, TimeSeriesChart, TranslatePipe],
   template: `
     @let r = result();
     <div class="tiles tile-grid">
       <app-stat-tile
-        label="Mean IC"
+        [label]="'Mean IC' | t"
         featured
         [help]="false"
         [value]="ic(main()?.mean_ic)"
-        [detail]="r.ic_horizon ? 'Next ' + bars(r.ic_horizon) : null"
+        [detail]="r.ic_horizon ? ('Next {bars}' | t: { bars: bars(r.ic_horizon) }) : null"
       />
       <app-stat-tile label="t-stat" [help]="false" [value]="num(main()?.t_stat_hac)" />
-      <app-stat-tile label="Names" [value]="count(r.n_tickers)" [detail]="coverageText()" />
+      <app-stat-tile [label]="'Names' | t" [value]="count(r.n_tickers)" [detail]="coverageText()" />
       <app-stat-tile
-        label="Dates"
+        [label]="'Dates' | t"
         [value]="count(r.n_dates)"
-        [detail]="'Every ' + bars(r.every_bars)"
+        [detail]="'Every {bars}' | t: { bars: bars(r.every_bars) }"
       />
       <app-stat-tile
-        label="Alpha a year"
+        [label]="'Alpha a year' | t"
         [help]="false"
         [value]="pct(r.alpha_beta?.alpha_annual, true)"
       />
       <app-stat-tile label="Beta" [value]="num(r.alpha_beta?.beta)" />
     </div>
     <p class="explain prose">
-      {{ directionLine() }} Values are raw, so a factor where lower is better shows a negative IC
-      when it works. A t-stat above 2 is unlikely to be luck.
+      {{ directionLine() }}
+      {{
+        'Values are raw, so a factor where lower is better shows a negative IC when it works. A t-stat above 2 is unlikely to be luck.'
+          | t
+      }}
     </p>
     @if (r.status !== 'ok') {
       <p class="note callout" data-tone="neutral" role="status">
-        Not enough data for a tear sheet.{{ r.note ? ' ' + r.note : '' }}
+        {{ 'Not enough data for a tear sheet.' | t }}{{ r.note ? ' ' + r.note : '' }}
       </p>
     }
 
     @if (horizons().length) {
       <section aria-labelledby="ts-ic-title">
-        <h3 id="ts-ic-title">IC per horizon</h3>
+        <h3 id="ts-ic-title">{{ 'IC per horizon' | t }}</h3>
         <app-data-table
-          caption="IC per horizon"
+          [caption]="'IC per horizon' | t"
           [rows]="horizons()"
           [columns]="horizonColumns"
           [rowKey]="horizonKey"
@@ -140,15 +146,19 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 
     @if (buckets().length) {
       <section aria-labelledby="ts-q-title">
-        <h3 id="ts-q-title">Return per bucket</h3>
+        <h3 id="ts-q-title">{{ 'Return per bucket' | t }}</h3>
         <p class="muted small">
-          Mean return over the next {{ bars(r.ic_horizon ?? 1) }} of each bucket, lowest values
-          first.
+          {{
+            'Mean return over the next {bars} of each bucket, lowest values first.'
+              | t: { bars: bars(r.ic_horizon ?? 1) }
+          }}
         </p>
         <figure class="bars" aria-labelledby="ts-q-title">
           <table class="bar-table">
             <caption class="sr-only">
-              Mean forward return per bucket
+              {{
+                'Mean forward return per bucket' | t
+              }}
             </caption>
             <tbody>
               @for (b of buckets(); track b.label) {
@@ -177,32 +187,38 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 
     @if (curves().length) {
       <section aria-labelledby="ts-curves-title">
-        <h3 id="ts-curves-title">Cumulative return per bucket</h3>
+        <h3 id="ts-curves-title">{{ 'Cumulative return per bucket' | t }}</h3>
         <app-time-series-chart
-          ariaLabel="Cumulative return of each bucket and of top minus bottom"
+          [ariaLabel]="'Cumulative return of each bucket and of top minus bottom' | t"
           [summary]="curveSummary()"
           [series]="curves()"
           [height]="280"
         />
         <p class="muted small legend">
-          <span class="swatch gain"></span> Top bucket <span class="swatch loss"></span> Bottom
-          bucket <span class="swatch primary"></span> Top minus bottom
-          <span class="swatch muted"></span> Buckets in between
+          <span class="swatch gain"></span> {{ 'Top bucket' | t }} <span class="swatch loss"></span>
+          {{ 'Bottom bucket' | t }} <span class="swatch primary"></span>
+          {{ 'Top minus bottom' | t }} <span class="swatch muted"></span>
+          {{ 'Buckets in between' | t }}
         </p>
       </section>
     }
 
     @if (groups().length) {
       <section aria-labelledby="ts-groups-title">
-        <h3 id="ts-groups-title">IC by group</h3>
+        <h3 id="ts-groups-title">{{ 'IC by group' | t }}</h3>
         <p class="muted small">
-          Does it work everywhere, or only in one corner? Sectors and asset classes are today’s
-          labels. Size is {{ r.size_basis === 'market_cap' ? 'market cap' : 'dollar volume' }}.
+          {{
+            r.size_basis === 'market_cap'
+              ? ('Does it work everywhere, or only in one corner? Sectors and asset classes are today’s labels. Size is market cap.'
+                | t)
+              : ('Does it work everywhere, or only in one corner? Sectors and asset classes are today’s labels. Size is dollar volume.'
+                | t)
+          }}
         </p>
         <div class="groups">
           @for (g of groups(); track g.key) {
             <app-data-table
-              [caption]="g.title"
+              [caption]="g.title | t"
               [rows]="g.rows"
               [columns]="groupColumns"
               [rowKey]="groupKey"
@@ -226,18 +242,27 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 
     @if (monthly().length) {
       <section aria-labelledby="ts-monthly-title">
-        <h3 id="ts-monthly-title">Monthly IC</h3>
-        <p class="muted small">Is the edge steady, or a few good months? Green is above 0.</p>
-        <div class="scroll" tabindex="0" role="region" aria-label="Monthly IC, scrolls sideways">
+        <h3 id="ts-monthly-title">{{ 'Monthly IC' | t }}</h3>
+        <p class="muted small">
+          {{ 'Is the edge steady, or a few good months? Green is above 0.' | t }}
+        </p>
+        <div
+          class="scroll"
+          tabindex="0"
+          role="region"
+          [attr.aria-label]="'Monthly IC, scrolls sideways' | t"
+        >
           <table class="heat">
             <caption class="sr-only">
-              Mean IC per month
+              {{
+                'Mean IC per month' | t
+              }}
             </caption>
             <thead>
               <tr>
-                <th scope="col">Year</th>
+                <th scope="col">{{ 'Year' | t }}</th>
                 @for (m of months; track m) {
-                  <th scope="col">{{ m }}</th>
+                  <th scope="col">{{ m | t }}</th>
                 }
               </tr>
             </thead>
@@ -260,37 +285,41 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
 
     @if (r.alpha_beta; as ab) {
       <section aria-labelledby="ts-alpha-title">
-        <h3 id="ts-alpha-title">Alpha and beta</h3>
+        <h3 id="ts-alpha-title">{{ 'Alpha and beta' | t }}</h3>
         <p class="muted small">
-          The long-short book against {{ ab.benchmark || 'the equal-weight universe' }}.
+          {{
+            ab.benchmark
+              ? ('The long-short book against {benchmark}.' | t: { benchmark: ab.benchmark })
+              : ('The long-short book against the equal-weight universe.' | t)
+          }}
         </p>
         <dl class="facts">
           <div>
-            <dt>Alpha a year</dt>
+            <dt>{{ 'Alpha a year' | t }}</dt>
             <dd class="num"><app-value [text]="pct(ab.alpha_annual, true)" /></dd>
           </div>
           <div>
-            <dt>Alpha t-stat</dt>
+            <dt>{{ 'Alpha t-stat' | t }}</dt>
             <dd class="num"><app-value [text]="num(ab.alpha_t)" /></dd>
           </div>
           <div>
-            <dt>Beta</dt>
+            <dt>{{ 'Beta' | t }}</dt>
             <dd class="num"><app-value [text]="num(ab.beta)" /></dd>
           </div>
           <div>
-            <dt>R squared</dt>
+            <dt>{{ 'R squared' | t }}</dt>
             <dd class="num"><app-value [text]="num(ab.r_squared)" /></dd>
           </div>
           <div>
-            <dt>Periods</dt>
+            <dt>{{ 'Periods' | t }}</dt>
             <dd class="num">{{ count(ab.n_periods ?? 0) }}</dd>
           </div>
           <div>
-            <dt>Turnover of the ranking</dt>
+            <dt>{{ 'Turnover of the ranking' | t }}</dt>
             <dd class="num"><app-value [text]="pct(r.score_turnover)" /></dd>
           </div>
           <div>
-            <dt>Turnover of the top bucket</dt>
+            <dt>{{ 'Turnover of the top bucket' | t }}</dt>
             <dd class="num"><app-value [text]="pct(r.top_quantile_turnover)" /></dd>
           </div>
         </dl>
@@ -461,7 +490,7 @@ export class FactorTearsheetResult {
 
   protected readonly coverageText = computed(() => {
     const c = this.result().coverage;
-    return c == null ? null : `${pctOrNa(c)} with a value`;
+    return c == null ? null : t('{pct} with a value', { pct: pctOrNa(c) });
   });
 
   protected readonly directionLine = computed(() => {
@@ -507,7 +536,7 @@ export class FactorTearsheetResult {
     if (q.spread?.length) {
       series.push({
         id: 'spread',
-        label: 'Top minus bottom',
+        label: t('Top minus bottom'),
         kind: 'line',
         color: 'primary',
         format: 'percent',
@@ -521,8 +550,8 @@ export class FactorTearsheetResult {
     const spread = this.result().quantile_curves?.spread ?? [];
     const last = spread.at(-1);
     return last == null
-      ? 'Cumulative return of each bucket over the window.'
-      : `Top minus bottom ended the window at ${pctOrNa(last, true)}.`;
+      ? t('Cumulative return of each bucket over the window.')
+      : t('Top minus bottom ended the window at {pct}.', { pct: pctOrNa(last, true) });
   });
 
   protected readonly groups = computed(() =>
@@ -542,22 +571,22 @@ export class FactorTearsheetResult {
   protected readonly groupKey = (g: GroupIcView) => g.group;
 
   protected readonly horizonColumns: TableColumn<HorizonSummaryView>[] = [
-    { key: 'horizon', label: 'Next', mobile: 'title', help: false },
-    { key: 'mean_ic', label: 'Mean IC', align: 'end', help: false },
+    { key: 'horizon', label: msg('Next'), mobile: 'title', help: false },
+    { key: 'mean_ic', label: msg('Mean IC'), align: 'end', help: false },
     { key: 'icir', label: 'ICIR', align: 'end', help: false },
-    { key: 'hit_rate', label: 'Dates with IC above 0', align: 'end', help: false },
+    { key: 'hit_rate', label: msg('Dates with IC above 0'), align: 'end', help: false },
     { key: 't_stat_hac', label: 't-stat', align: 'end', help: false },
-    { key: 'spread_mean', label: 'Top minus bottom', align: 'end', help: false },
+    { key: 'spread_mean', label: msg('Top minus bottom'), align: 'end', help: false },
   ];
 
   protected readonly groupColumns: TableColumn<GroupIcView>[] = [
-    { key: 'group', label: 'Group', mobile: 'title', help: false },
-    { key: 'mean_ic', label: 'Mean IC', align: 'end', help: false },
+    { key: 'group', label: msg('Group'), mobile: 'title', help: false },
+    { key: 'mean_ic', label: msg('Mean IC'), align: 'end', help: false },
     { key: 't_stat_hac', label: 't-stat', align: 'end', help: false },
-    { key: 'n_dates', label: 'Dates', format: 'number', help: false },
+    { key: 'n_dates', label: msg('Dates'), format: 'number', help: false },
     {
       key: 'mean_names',
-      label: 'Names a date',
+      label: msg('Names a date'),
       format: 'number',
       mobile: 'hide',
       help: false,

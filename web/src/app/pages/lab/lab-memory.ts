@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/translate';
 import type { SuiteChoice, SuitePreset, WindowForm } from './lab-requests';
 
 /**
@@ -64,8 +65,9 @@ export function windowFromMemory(
 
 /** "the last 12 months", "the last month" or "2024-01-02 to 2025-01-02". */
 export function windowWords(w: MemoryWindow): string {
-  if ('months' in w) return w.months === 1 ? 'the last month' : `the last ${w.months} months`;
-  return `${w.start} to ${w.end}`;
+  if ('months' in w)
+    return w.months === 1 ? t('the last month') : t('the last {n} months', { n: w.months });
+  return t('{start} to {end}', { start: w.start, end: w.end });
 }
 
 function clean(raw: unknown): LabMemory {

@@ -14,6 +14,8 @@ import { formatDateTime } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
 import { killStopsText } from '../../core/halts/kill-ticket';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ResumeSheet } from './resume-sheet';
@@ -28,7 +30,7 @@ import { HALT_KIND_LABEL } from '../../pages/ops/halt-labels';
 @Component({
   selector: 'app-strip-halt-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResumeSheet],
+  imports: [ResumeSheet, TranslatePipe],
   template: `
     @if (kills().length) {
       @if (resumable().length) {
@@ -40,18 +42,18 @@ import { HALT_KIND_LABEL } from '../../pages/ops/halt-labels';
           (click)="resume()"
         >
           <span class="stop-mark" aria-hidden="true"></span>
-          Resume
+          {{ 'Resume' | t }}
         </button>
       } @else {
-        <span class="note">Only an admin can resume.</span>
+        <span class="note">{{ 'Only an admin can resume.' | t }}</span>
       }
     } @else if (breakers().length) {
       @if (clearable().length) {
         <button type="button" class="clear" [disabled]="busy()" (click)="clear()">
-          Clear halt
+          {{ 'Clear halt' | t }}
         </button>
       } @else {
-        <span class="note">Only an admin can clear it.</span>
+        <span class="note">{{ 'Only an admin can clear it.' | t }}</span>
       }
     }
     <app-resume-sheet [allHaltsLink]="true" />
@@ -154,10 +156,13 @@ export class StripHaltActions {
     const opened = sheet.open({
       live: halts.some((h) => this.isLive(h)),
       lines: [
-        { label: 'Scope', value: [...new Set(halts.map(names))].join(', ') },
-        { label: 'Starts again', value: killStopsText(halts.every((h) => h.halt === 'buys')) },
-        { label: 'Stopped since', value: formatDateTime(earliest(halts)) },
-        { label: 'Why it stopped', value: halts[0].reason || 'None given' },
+        { label: t('Scope'), value: [...new Set(halts.map(names))].join(', ') },
+        {
+          label: t('Starts again'),
+          value: killStopsText(halts.every((h) => h.halt === 'buys')),
+        },
+        { label: t('Stopped since'), value: formatDateTime(earliest(halts)) },
+        { label: t('Why it stopped'), value: halts[0].reason || t('None given') },
       ],
     });
     // Roadmap 23.15: the resume checks show above the typed words. With
@@ -170,7 +175,7 @@ export class StripHaltActions {
     if (answer === null) return;
     // The same path as the Halts page: the code first, then one request each.
     await this.run(async () => {
-      if (await this.resumer.resume(halts, answer)) this.toasts.success('Resumed trading.');
+      if (await this.resumer.resume(halts, answer)) this.toasts.success(t('Resumed trading.'));
     });
   }
 
@@ -184,19 +189,19 @@ export class StripHaltActions {
       count: halts.length,
       live: halts.some((h) => this.isLive(h)),
       lines: [
-        { label: 'Scope', value: [...new Set(halts.map(names))].join(', ') },
+        { label: t('Scope'), value: [...new Set(halts.map(names))].join(', ') },
         {
-          label: 'Halt',
-          value: [...new Set(halts.map((h) => HALT_KIND_LABEL[h.kind]))].join(', '),
+          label: t('Halt'),
+          value: [...new Set(halts.map((h) => t(HALT_KIND_LABEL[h.kind])))].join(', '),
         },
-        { label: 'Stopped since', value: formatDateTime(earliest(halts)) },
-        { label: 'Why it stopped', value: halts[0].reason || 'None given' },
+        { label: t('Stopped since'), value: formatDateTime(earliest(halts)) },
+        { label: t('Why it stopped'), value: halts[0].reason || t('None given') },
       ],
     });
     if (!body) return;
     await this.run(async () => {
       for (const h of halts) await this.api.clear(h.id, { reason: body.reason });
-      this.toasts.success(halts.length === 1 ? 'Cleared the halt.' : 'Cleared the halts.');
+      this.toasts.success(halts.length === 1 ? t('Cleared the halt.') : t('Cleared the halts.'));
     });
   }
 

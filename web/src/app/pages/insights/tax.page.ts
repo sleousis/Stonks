@@ -30,19 +30,21 @@ import { InsightsNav } from './insights-nav';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
 import { LotPicks } from './lot-picks';
 import { TaxYearCard } from './tax-year-card';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type Jurisdiction = TaxSettingsView['jurisdiction'];
 type LotMethod = TaxSettingsView['lot_method'];
 
 export const JURISDICTIONS: readonly SegmentOption<Jurisdiction>[] = [
-  { value: 'us', label: 'United States' },
-  { value: 'eu', label: 'European Union' },
-  { value: 'uk', label: 'United Kingdom' },
+  { value: 'us', label: msg('United States') },
+  { value: 'eu', label: msg('European Union') },
+  { value: 'uk', label: msg('United Kingdom') },
 ];
 
 export const LOT_METHODS: readonly SegmentOption<LotMethod>[] = [
-  { value: 'fifo', label: 'Oldest first (FIFO)' },
-  { value: 'specific', label: 'Specific lots' },
+  { value: 'fifo', label: msg('Oldest first (FIFO)') },
+  { value: 'specific', label: msg('Specific lots') },
 ];
 
 /** `YYYY-MM-DD` of a date in the browser's time zone. */
@@ -69,6 +71,7 @@ const CURRENCY = /^[A-Z]{3}$/;
   selector: 'app-tax-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     HelpTip,
     PageHeader,
@@ -83,51 +86,56 @@ const CURRENCY = /^[A-Z]{3}$/;
   ],
   template: `
     <app-page-header
-      title="Tax"
-      description="How sales pick their lots, and the yearly files for you or your accountant. Not tax advice."
+      [title]="'Tax' | t"
+      [description]="
+        'How sales pick their lots, and the yearly files for you or your accountant. Not tax advice.'
+          | t
+      "
     />
     <app-insights-nav />
 
     @if (book() === 'none') {
-      <app-no-book message="Tax settings and yearly files show here once you have a portfolio." />
+      <app-no-book
+        [message]="'Tax settings and yearly files show here once you have a portfolio.' | t"
+      />
     } @else {
       <app-tax-year-card class="year-card" [portfolio]="portfolioId()" [paper]="paper()" />
       <div class="cols">
         <section class="page-section" aria-labelledby="tax-settings-title">
           <div class="section-head">
-            <h2 id="tax-settings-title">Settings</h2>
+            <h2 id="tax-settings-title">{{ 'Settings' | t }}</h2>
           </div>
           <div class="section-body">
             @if (settings.error(); as err) {
               <app-error-state
-                title="Could not load the tax settings"
+                [title]="'Could not load the tax settings' | t"
                 [error]="err"
                 (retry)="settings.reload()"
               />
             } @else if (!settings.hasValue()) {
-              <app-loading-state label="Loading the tax settings" [rows]="4" />
+              <app-loading-state [label]="'Loading the tax settings' | t" [rows]="4" />
             } @else {
               <form class="form-grid" (submit)="$event.preventDefault(); save()" novalidate>
                 @if (locked()) {
                   <div class="callout locked" data-tone="warn" role="note" id="tax-locked">
                     <p class="callout-title">
-                      Base currency and where you file are locked while this portfolio trades real
-                      money.
+                      {{
+                        'Base currency and where you file are locked while this portfolio trades real money.'
+                          | t
+                      }}
                     </p>
                     <p>
-                      They are also your broker account's profile: the account rules and the tax
-                      files rely on them, so they cannot change under real positions. To change
-                      them, move the portfolio back to Broker paper on its
-                      <a routerLink="/going-live" [queryParams]="{ portfolio: portfolioId() }"
-                        >Going live</a
-                      >
-                      page. The lot method and wash sales can still change.
+                      {{ lockedLead | t }}
+                      <a routerLink="/going-live" [queryParams]="{ portfolio: portfolioId() }">{{
+                        'Going live' | t
+                      }}</a>
+                      {{ 'page. The lot method and wash sales can still change.' | t }}
                     </p>
                   </div>
                 }
                 <div class="field">
                   <span class="label-row">
-                    <label for="tax-base">Base currency</label>
+                    <label for="tax-base">{{ 'Base currency' | t }}</label>
                     <app-help-tip term="base_currency" />
                   </span>
                   <select
@@ -140,27 +148,29 @@ const CURRENCY = /^[A-Z]{3}$/;
                   >
                     @for (c of currencies(); track c.code) {
                       <option [value]="c.code" [selected]="c.code === base()">
-                        {{ c.code }} {{ c.name }}
+                        {{ c.code }} {{ c.name | t }}
                       </option>
                     }
                   </select>
                   @if (baseError(); as e) {
                     <span id="tax-base-error" class="error">{{ e }}</span>
                   } @else {
-                    <span id="tax-base-hint" class="hint"
-                      >Values, profit and loss and the tax files are shown in it.</span
-                    >
+                    <span id="tax-base-hint" class="hint">{{
+                      'Values, profit and loss and the tax files are shown in it.' | t
+                    }}</span>
                   }
                 </div>
                 <div class="field">
-                  <span class="label" aria-hidden="true">Where you file</span>
+                  <span class="label" aria-hidden="true">{{ 'Where you file' | t }}</span>
                   @if (locked()) {
                     <p class="fixed" aria-describedby="tax-locked">
-                      <span class="visually-hidden">Where you file: </span>{{ whereLabel() }}
+                      <span class="visually-hidden">{{ 'Where you file:' | t }} </span>{{
+                        whereLabel()
+                      }}
                     </p>
                   } @else {
                     <app-segmented
-                      label="Where you file"
+                      [label]="'Where you file' | t"
                       [options]="jurisdictions"
                       [(value)]="where"
                     />
@@ -168,20 +178,23 @@ const CURRENCY = /^[A-Z]{3}$/;
                 </div>
                 <div class="field">
                   <span class="label-row">
-                    <span class="label" aria-hidden="true">Lots a sale closes</span>
+                    <span class="label" aria-hidden="true">{{ 'Lots a sale closes' | t }}</span>
                     <app-help-tip term="lot" />
                   </span>
                   <app-segmented
-                    label="Lots a sale closes"
+                    [label]="'Lots a sale closes' | t"
                     [options]="methods"
                     [(value)]="method"
                   />
                 </div>
                 <p class="hint">
                   @if (method() === 'fifo') {
-                    A sale closes the oldest shares first.
+                    {{ 'A sale closes the oldest shares first.' | t }}
                   } @else {
-                    Pick the buys each sale closes below. Shares you do not pick close oldest first.
+                    {{
+                      'Pick the buys each sale closes below. Shares you do not pick close oldest first.'
+                        | t
+                    }}
                   }
                 </p>
                 @if (where() === 'us') {
@@ -194,13 +207,15 @@ const CURRENCY = /^[A-Z]{3}$/;
                         (change)="washSales.set($any($event.target).checked)"
                         aria-describedby="tax-wash-hint"
                       />
-                      Wash sale adjustment
+                      {{ 'Wash sale adjustment' | t }}
                     </label>
                     <app-help-tip term="wash_sale" />
                   </span>
                   <p id="tax-wash-hint" class="hint">
-                    A loss is put off when you buy the same ticker within 30 days before or after
-                    the sale.
+                    {{
+                      'A loss is put off when you buy the same ticker within 30 days before or after the sale.'
+                        | t
+                    }}
                   </p>
                 }
                 <div class="actions">
@@ -210,14 +225,16 @@ const CURRENCY = /^[A-Z]{3}$/;
                     [disabled]="!canManage() || busy() || !dirty()"
                     [attr.aria-busy]="busy()"
                   >
-                    Save settings
+                    {{ 'Save settings' | t }}
                   </button>
                   @if (canManage() && !dirty()) {
-                    <span class="muted">No changes to save.</span>
+                    <span class="muted">{{ 'No changes to save.' | t }}</span>
                   }
                   <app-permission-note permission="portfolio.manage" />
                   @if (settings.value().updated_at; as at) {
-                    <span class="muted saved">Last changed {{ when(at) }}</span>
+                    <span class="muted saved">{{
+                      'Last changed {when}' | t: { when: when(at) }
+                    }}</span>
                   }
                 </div>
               </form>
@@ -227,11 +244,11 @@ const CURRENCY = /^[A-Z]{3}$/;
 
         <section class="page-section" aria-labelledby="tax-files-title">
           <div class="section-head">
-            <h2 id="tax-files-title">Tax files</h2>
+            <h2 id="tax-files-title">{{ 'Tax files' | t }}</h2>
           </div>
           <div class="section-body files">
             <div class="field">
-              <label for="tax-year">Tax year</label>
+              <label for="tax-year">{{ 'Tax year' | t }}</label>
               <select
                 id="tax-year"
                 class="input num"
@@ -251,7 +268,9 @@ const CURRENCY = /^[A-Z]{3}$/;
                 [attr.aria-busy]="downloading() === 'gains'"
                 (click)="download('gains')"
               >
-                {{ downloading() === 'gains' ? 'Preparing file' : 'Realized gains CSV' }}
+                {{
+                  downloading() === 'gains' ? ('Preparing file' | t) : ('Realized gains CSV' | t)
+                }}
               </button>
               <button
                 type="button"
@@ -260,15 +279,17 @@ const CURRENCY = /^[A-Z]{3}$/;
                 [attr.aria-busy]="downloading() === 'dividends'"
                 (click)="download('dividends')"
               >
-                {{ downloading() === 'dividends' ? 'Preparing file' : 'Dividends CSV' }}
+                {{ downloading() === 'dividends' ? ('Preparing file' | t) : ('Dividends CSV' | t) }}
               </button>
             </div>
             <p class="hint">
-              Gains list each lot sold in the year with its cost, proceeds and holding period.
-              Dividends list gross, withholding and net. Amounts also come in the base currency.
+              {{
+                'Gains list each lot sold in the year with its cost, proceeds and holding period. Dividends list gross, withholding and net. Amounts also come in the base currency.'
+                  | t
+              }}
             </p>
             <div class="field">
-              <label for="tax-lots-day">Open lots on</label>
+              <label for="tax-lots-day">{{ 'Open lots on' | t }}</label>
               <input
                 id="tax-lots-day"
                 class="input num"
@@ -286,14 +307,14 @@ const CURRENCY = /^[A-Z]{3}$/;
                 [attr.aria-busy]="downloading() === 'lots'"
                 (click)="downloadLots()"
               >
-                {{ downloading() === 'lots' ? 'Preparing file' : 'Open lots CSV' }}
+                {{ downloading() === 'lots' ? ('Preparing file' | t) : ('Open lots CSV' | t) }}
               </button>
             </div>
             <p class="hint">
-              Open lots list what you still hold, lot by lot: cost basis
-              <app-help-tip term="cost_basis" />, days held, short or long term
-              <app-help-tip term="long_term" /> and the day it turns long term, and the gain at the
-              latest close.
+              {{ 'Open lots list what you still hold, lot by lot: cost basis' | t }}
+              <app-help-tip term="cost_basis" />{{ ', days held, short or long term' | t }}
+              <app-help-tip term="long_term" />
+              {{ 'and the day it turns long term, and the gain at the latest close.' | t }}
             </p>
           </div>
         </section>
@@ -302,7 +323,9 @@ const CURRENCY = /^[A-Z]{3}$/;
       @if (settings.hasValue() && settings.value().lot_method === 'specific') {
         <section class="page-section lots" aria-labelledby="tax-lots-title">
           <div class="section-head">
-            <h2 id="tax-lots-title">Specific lots <app-help-tip term="specific_lots" /></h2>
+            <h2 id="tax-lots-title">
+              {{ 'Specific lots' | t }} <app-help-tip term="specific_lots" />
+            </h2>
           </div>
           <div class="section-body">
             <app-lot-picks [portfolioId]="portfolioId()" [canManage]="canManage()" />
@@ -360,6 +383,9 @@ const CURRENCY = /^[A-Z]{3}$/;
   `,
 })
 export class TaxPage {
+  protected readonly lockedLead = msg(
+    "They are also your broker account's profile: the account rules and the tax files rely on them, so they cannot change under real positions. To change them, move the portfolio back to Broker paper on its",
+  );
   private readonly tax = inject(TaxService);
   private readonly ctx = inject(PortfolioContextService);
   private readonly session = inject(SessionService);
@@ -394,8 +420,8 @@ export class TaxPage {
   protected readonly washSales = linkedSignal(() => this.loaded()?.wash_sales ?? true);
   /** Real money: base currency and jurisdiction cannot change (the server refuses). */
   protected readonly locked = computed(() => this.loaded()?.locked ?? false);
-  protected readonly whereLabel = computed(
-    () => JURISDICTIONS.find((j) => j.value === this.where())?.label ?? this.where(),
+  protected readonly whereLabel = computed(() =>
+    t(JURISDICTIONS.find((j) => j.value === this.where())?.label ?? this.where()),
   );
   protected readonly baseError = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -423,7 +449,7 @@ export class TaxPage {
   protected async save(): Promise<void> {
     const base = this.base().trim().toUpperCase();
     if (!CURRENCY.test(base)) {
-      this.baseError.set('Enter a three-letter currency code, like USD.');
+      this.baseError.set(t('Enter a three-letter currency code, like USD.'));
       return;
     }
     this.baseError.set(null);
@@ -431,9 +457,18 @@ export class TaxPage {
     if (before && base !== before) {
       // Every value and tax file turns to the new currency: ask first (F80).
       const ok = await this.confirm.confirm({
-        title: `Show ${this.ctx.current()?.name ?? 'this portfolio'} in ${base}?`,
-        message: `Values, profit and loss and the tax files show in ${base} instead of ${before}.`,
-        confirmLabel: `Change to ${base}`,
+        title: t('Show {portfolio} in {currency}?', {
+          portfolio: this.ctx.current()?.name ?? t('this portfolio'),
+          currency: base,
+        }),
+        message: t(
+          'Values, profit and loss and the tax files show in {currency} instead of {before}.',
+          {
+            currency: base,
+            before,
+          },
+        ),
+        confirmLabel: t('Change to {currency}', { currency: base }),
       });
       if (!ok) return;
     }
@@ -445,7 +480,7 @@ export class TaxPage {
         lot_method: this.method(),
         wash_sales: this.washSales(),
       });
-      this.toasts.success('Saved the tax settings.');
+      this.toasts.success(t('Saved the tax settings.'));
       this.settings.reload();
     } catch {
       // The error interceptor already showed the API's message.
@@ -473,8 +508,8 @@ export class TaxPage {
     try {
       saveFile(this.doc, { blob: await fetch(), filename });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : 'The file could not be made.';
-      this.toasts.error(message, 'Download failed');
+      const message = err instanceof ApiError ? err.message : t('The file could not be made.');
+      this.toasts.error(message, t('Download failed'));
     } finally {
       this.downloading.set(null);
     }

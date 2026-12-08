@@ -108,7 +108,13 @@ describe('HealthPage', () => {
     schedule: object = RUNNING,
   ): Promise<void> {
     (await nextRequest(http, '/api/health/report')).flush(report);
-    (await nextRequest(http, '/api/health')).flush({ status: 'ok', version: '1.2.3' });
+    (await nextRequest(http, '/api/deploys/version')).flush({
+      version: '1.2.3',
+      sha: 'abcdef1234567',
+      short_sha: 'abcdef1',
+      pr: 112,
+      source: 'release',
+    });
     const ingest = await nextRequest(http, '/api/ingest/runs');
     expect(ingest.request.urlWithParams).toContain('status=error');
     ingest.flush(FAILED_INGEST);
@@ -171,7 +177,10 @@ describe('HealthPage', () => {
     expect(meta).toContain('Counted: 3 system checks and 2 tickers in Data freshness.');
     // The server version left the band for a muted footnote.
     expect(overall.textContent).not.toContain('1.2.3');
-    expect(el.querySelector('.server')?.textContent).toContain('Server version 1.2.3');
+    expect(el.querySelector('.server')?.textContent).toContain(
+      'Server version 1.2.3 · abcdef1 (#112)',
+    );
+    expect(el.querySelector('.server a')?.getAttribute('href')).toBe('/ops/deploys');
   });
 
   it('checks that a scheduler runs, first in the list (F6)', async () => {

@@ -8,6 +8,8 @@ import {
   signal,
 } from '@angular/core';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ANNOUNCER } from '../../pages/assistant/contracts';
 import { copyText, downloadText } from '../ui/copy-button';
 import type { MdAlign, MdCell } from './markdown-renderer';
@@ -57,6 +59,7 @@ type Sort = { col: number; dir: 'ascending' | 'descending' } | null;
  */
 @Component({
   selector: 'app-md-table',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="scroll" role="region" tabindex="0" [attr.aria-label]="label()">
@@ -117,9 +120,9 @@ type Sort = { col: number; dir: 'ascending' | 'descending' } | null;
     </div>
     <div class="tools">
       <button type="button" class="tool" (click)="copy()">
-        {{ copied() ? 'Copied' : 'Copy as TSV' }}
+        {{ copied() ? ('Copied' | t) : ('Copy as TSV' | t) }}
       </button>
-      <button type="button" class="tool" (click)="exportCsv()">Export CSV</button>
+      <button type="button" class="tool" (click)="exportCsv()">{{ 'Export CSV' | t }}</button>
     </div>
   `,
   styles: `
@@ -272,9 +275,11 @@ export class MdTable {
   protected readonly label = computed(
     () =>
       this.caption() ||
-      `Table, ${this.head()
-        .map((h) => h.text)
-        .join(', ')}`,
+      t('Table, {columns}', {
+        columns: this.head()
+          .map((h) => h.text)
+          .join(', '),
+      }),
   );
 
   protected readonly sorted = computed(() => {
@@ -325,7 +330,7 @@ export class MdTable {
   async copy(): Promise<void> {
     if (!(await copyText(toTsv(this.head(), this.sorted())))) return;
     this.copied.set(true);
-    this.announcer.announce('Copied');
+    this.announcer.announce(t('Copied'));
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.copied.set(false), 2000);
   }

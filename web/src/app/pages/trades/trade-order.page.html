@@ -1,21 +1,25 @@
 <app-page-header
   [title]="heading()"
-  description="What this order cost, why it was placed and your notes."
+  [description]="'What this order cost, why it was placed and your notes.' | t"
   backPath="/orders"
-  backLabel="Orders"
+  [backLabel]="'Orders' | t"
 />
 
 @if (missing()) {
   <app-empty-state
-    title="We could not find this order"
-    message="The link may be wrong, or the order belongs to another portfolio."
+    [title]="'We could not find this order' | t"
+    [message]="'The link may be wrong, or the order belongs to another portfolio.' | t"
   >
-    <a class="btn" routerLink="/orders">Open Orders</a>
+    <a class="btn" routerLink="/orders">{{ 'Open Orders' | t }}</a>
   </app-empty-state>
 } @else if (order.error(); as err) {
-  <app-error-state title="Could not load this order" [error]="err" (retry)="order.reload()" />
+  <app-error-state
+    [title]="'Could not load this order' | t"
+    [error]="err"
+    (retry)="order.reload()"
+  />
 } @else if (!entry()) {
-  <app-loading-state label="Loading the order" [rows]="8" />
+  <app-loading-state [label]="'Loading the order' | t" [rows]="8" />
 } @else {
   @let e = entry()!;
   @let s = e.shortfall;
@@ -25,7 +29,7 @@
         <app-side-tag [side]="e.side" />
         <h2 id="ticket-title" class="ticket-title">
           <span class="mono">{{ e.ticker }}</span>
-          <span class="muted num-text">{{ e.quantity | num }} shares</span>
+          <span class="muted num-text">{{ '{n} shares' | t: { n: (e.quantity | num) } }}</span>
         </h2>
         <span class="head-end">
           @let st = statusView(e.status);
@@ -41,43 +45,54 @@
 
       <dl class="prices">
         <div>
-          <dt>Decision price</dt>
+          <dt>{{ 'Decision price' | t }}</dt>
           <dd class="num mono">{{ e.decision_price | money }}</dd>
         </div>
         <div>
-          <dt>Arrival price</dt>
+          <dt>{{ 'Arrival price' | t }}</dt>
           <dd class="num mono">{{ s?.arrival_price | money }}</dd>
         </div>
         <div>
-          <dt>Fill price</dt>
+          <dt>{{ 'Fill price' | t }}</dt>
           <dd class="num mono">{{ s?.fill_price | money }}</dd>
         </div>
         <div>
-          <dt>Filled</dt>
+          <dt>{{ 'Filled' | t }}</dt>
           <dd class="num-text">
-            {{ s?.filled_quantity ?? 0 | num }} of {{ s?.ordered_quantity ?? e.quantity | num }}
+            {{
+              '{filled} of {ordered}'
+                | t
+                  : {
+                      filled: (s?.filled_quantity ?? 0 | num),
+                      ordered: (s?.ordered_quantity ?? e.quantity | num),
+                    }
+            }}
           </dd>
         </div>
       </dl>
 
       <section class="costs" aria-labelledby="costs-title">
-        <h3 id="costs-title">Shortfall</h3>
+        <h3 id="costs-title">{{ 'Shortfall' | t }}</h3>
         <p class="muted small prose">
-          The gap between the price when the order was decided and the price actually paid, fees
-          included. Positive figures are costs.
+          {{
+            'The gap between the price when the order was decided and the price actually paid, fees included. Positive figures are costs.'
+              | t
+          }}
         </p>
         @if (!s) {
           <app-empty-state
-            title="No cost yet"
-            message="The cost shows once the order fills and the next session's prices arrive."
+            [title]="'No cost yet' | t"
+            [message]="
+              'The cost shows once the order fills and the next session\'s prices arrive.' | t
+            "
           />
         } @else {
           <dl class="cost-lines">
             @for (line of costLines(); track line.label) {
               <div [class.total]="line.total">
                 <dt>
-                  {{ line.label }}
-                  <span class="hint">{{ line.hint }}</span>
+                  {{ line.label | t }}
+                  <span class="hint">{{ line.hint | t }}</span>
                 </dt>
                 <dd class="num mono">
                   <app-value [text]="line.bps" />
@@ -90,15 +105,15 @@
           </dl>
           <dl class="compare">
             <div>
-              <dt>Cost model expected</dt>
+              <dt>{{ 'Cost model expected' | t }}</dt>
               <dd class="num mono">{{ bps(s.expected_bps) }}</dd>
             </div>
             <div>
-              <dt>Live fill against a backtest fill</dt>
+              <dt>{{ 'Live fill against a backtest fill' | t }}</dt>
               <dd class="num mono">{{ bps(s.convention_bps) }}</dd>
             </div>
             <div>
-              <dt>Price move over the next session</dt>
+              <dt>{{ 'Price move over the next session' | t }}</dt>
               <dd class="num mono">{{ bps(e.next_session_move_bps) }}</dd>
             </div>
           </dl>
@@ -106,19 +121,19 @@
       </section>
 
       <section class="why" aria-labelledby="why-title">
-        <h3 id="why-title">Why it was placed</h3>
+        <h3 id="why-title">{{ 'Why it was placed' | t }}</h3>
         <dl class="facts">
           <div>
-            <dt>Reason</dt>
+            <dt>{{ 'Reason' | t }}</dt>
             <dd>{{ trigger(e.trigger) }}</dd>
           </div>
           <div>
-            <dt>Strategy</dt>
-            <dd>{{ strategyName(e) ?? 'None' }}</dd>
+            <dt>{{ 'Strategy' | t }}</dt>
+            <dd>{{ strategyName(e) ?? ('None' | t) }}</dd>
           </div>
           @if (portfolio(); as name) {
             <div>
-              <dt>Portfolio</dt>
+              <dt>{{ 'Portfolio' | t }}</dt>
               <dd>{{ name }}</dd>
             </div>
           }
@@ -129,20 +144,20 @@
             </div>
           }
           <div>
-            <dt>Decided</dt>
+            <dt>{{ 'Decided' | t }}</dt>
             <dd class="num">{{ e.decided_at | dateTime }}</dd>
           </div>
           <div>
-            <dt>Placed</dt>
+            <dt>{{ 'Placed' | t }}</dt>
             <dd class="num">{{ e.created_at | dateTime }}</dd>
           </div>
         </dl>
         <details class="ticket-id">
           <summary>
-            <span class="disclosure-chev" aria-hidden="true"></span>Technical details
+            <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Technical details' | t }}
           </summary>
           <p>
-            Order id <span class="mono">{{ e.client_id }}</span>
+            {{ 'Order id' | t }} <span class="mono">{{ e.client_id }}</span>
           </p>
         </details>
       </section>
@@ -151,7 +166,7 @@
     <section class="page-section notes" aria-labelledby="notes-title">
       <header class="section-head">
         <h2 id="notes-title">
-          Notes
+          {{ 'Notes' | t }}
           @if (e.notes.length) {
             <span class="count num">{{ e.notes.length }}</span>
           }
@@ -159,7 +174,9 @@
       </header>
       <div class="section-body">
         @if (e.notes.length === 0) {
-          <p class="muted">No notes yet. Write down what you noticed about this trade.</p>
+          <p class="muted">
+            {{ 'No notes yet. Write down what you noticed about this trade.' | t }}
+          </p>
         } @else {
           <ul class="note-list">
             @for (n of e.notes; track n.id) {
@@ -168,12 +185,12 @@
                   <span>{{ authorLabel(n) }}</span>
                   <span class="num">{{ n.updated_at | dateTime }}</span>
                   @if (n.updated_at !== n.created_at) {
-                    <span>(edited)</span>
+                    <span>{{ '(edited)' | t }}</span>
                   }
                 </p>
                 @if (editingId() === n.id) {
                   <div class="field">
-                    <label [for]="'edit-' + n.id">Edit note</label>
+                    <label [for]="'edit-' + n.id">{{ 'Edit note' | t }}</label>
                     <textarea
                       class="input"
                       rows="3"
@@ -190,15 +207,17 @@
                       [disabled]="saving() || !editText().trim()"
                       (click)="saveEdit(n)"
                     >
-                      Save note
+                      {{ 'Save note' | t }}
                     </button>
-                    <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
+                    <button type="button" class="btn" (click)="cancelEdit()">
+                      {{ 'Cancel' | t }}
+                    </button>
                   </div>
                 } @else {
                   <p class="note-text">{{ n.note }}</p>
                   @if (canWrite() && isMine(n)) {
                     <button type="button" class="btn btn-ghost" (click)="startEdit(n)">
-                      Edit note
+                      {{ 'Edit note' | t }}
                     </button>
                   }
                 }
@@ -210,7 +229,7 @@
         @if (canWrite()) {
           <form class="add-note" (submit)="$event.preventDefault(); addNote()">
             <div class="field">
-              <label for="new-note">Add a note</label>
+              <label for="new-note">{{ 'Add a note' | t }}</label>
               <textarea
                 id="new-note"
                 class="input"
@@ -221,7 +240,7 @@
               ></textarea>
             </div>
             <button type="submit" class="btn btn-primary" [disabled]="adding() || !draft().trim()">
-              Add note
+              {{ 'Add note' | t }}
             </button>
           </form>
         } @else {

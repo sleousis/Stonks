@@ -26,9 +26,12 @@ import { HistoryDivider } from './history-divider';
 import { QueuePanel } from './queue-panel';
 import { StaleLine } from './stale-line';
 import { StatusLine } from './status-line';
+import { SwitchStrip } from './switch-strip';
 import { ConfirmCard } from './tools/confirm-card';
 import { type QuestionAnswer, QuestionCard } from './tools/question-card';
 import { Transcript } from './transcript';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 const SCROLL_KEY = 'stonks.assistant.scroll';
 
@@ -64,6 +67,7 @@ export function recallScroll(key: string): number | null {
   selector: 'stk-chat-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     ConfirmCard,
     Composer,
     HistoryDivider,
@@ -71,6 +75,7 @@ export function recallScroll(key: string): number | null {
     QuestionCard,
     StaleLine,
     StatusLine,
+    SwitchStrip,
     Transcript,
   ],
   providers: [ChatSession],
@@ -79,11 +84,11 @@ export function recallScroll(key: string): number | null {
     <div #scroller class="scroller" (scroll)="onScroll()">
       <div class="column">
         @if (session.loading() && !session.messages().length) {
-          <p class="loading" aria-hidden="true">Loading the chat</p>
+          <p class="loading" aria-hidden="true">{{ 'Loading the chat' | t }}</p>
         } @else if (session.loadError(); as e) {
           <div class="load-error" role="alert">
             <p>{{ e }}</p>
-            <button type="button" class="btn" (click)="reload()">Retry</button>
+            <button type="button" class="btn" (click)="reload()">{{ 'Retry' | t }}</button>
           </div>
         } @else if (!session.messages().length) {
           <div class="empty"><ng-content select="[stkEmptyState]" /></div>
@@ -127,8 +132,11 @@ export function recallScroll(key: string): number | null {
     <div class="dock">
       <div class="column">
         @if (follow.showJump()) {
-          <button type="button" class="jump" (click)="follow.jump()">Jump to latest</button>
+          <button type="button" class="jump" (click)="follow.jump()">
+            {{ 'Jump to latest' | t }}
+          </button>
         }
+        <app-switch-strip [now]="now()" />
         <app-status-line [state]="statusInput()" (stop)="session.stop('elsewhere')" />
         <app-queue-panel
           #queue
@@ -259,7 +267,7 @@ export class ChatView {
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
-  readonly settingsChanged = output<{ thinking?: boolean }>();
+  readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();
 
   protected readonly session = inject(ChatSession);
   private readonly status = inject(STATUS_PORT);
@@ -416,6 +424,16 @@ export class ChatView {
         this.settingsChanged.emit({ thinking: t });
       });
     });
+    // The chat's model as the server has it, for the header chip (CHAT-MODEL-9).
+    let modelSeen: string | null | undefined;
+    effect(() => {
+      const m = this.session.state().conversation.model;
+      untracked(() => {
+        if (m === undefined || m === modelSeen) return;
+        modelSeen = m;
+        this.settingsChanged.emit({ model: m });
+      });
+    });
     const tick = setInterval(() => this.now.set(this.session.now()), 1000);
     this.now.set(this.session.now());
     const on = () => this.online.set(true);
@@ -518,9 +536,9 @@ export class ChatView {
     if (!this.drafts) return;
     try {
       await this.drafts.reject(draftId, 'Discarded in the assistant chat');
-      this.announcer.announce('Suggested order discarded');
+      this.announcer.announce(t('Suggested order discarded'));
     } catch {
-      this.announcer.announce('Cannot discard right now. Try again in Approvals.');
+      this.announcer.announce(t('Cannot discard right now. Try again in Approvals.'));
     }
   }
 

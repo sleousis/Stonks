@@ -265,6 +265,11 @@ class ConversationCreate(CamelIn):
     skill_id: str | None = Field(default=None, max_length=80)
     portfolio_id: str | None = Field(default=None, max_length=80)
     thinking: bool = False
+    model: str | None = Field(
+        default=None,
+        max_length=80,
+        description="A model id from the catalog for this chat; null: the default.",
+    )
 
 
 class ConversationUpdate(CamelIn):
@@ -276,6 +281,12 @@ class ConversationUpdate(CamelIn):
     portfolio_id: str | None = Field(default=None, max_length=80)
     clear_portfolio: bool = False
     thinking: bool | None = None
+    model: str | None = Field(
+        default=None,
+        max_length=80,
+        description="Pick a model from the catalog for this chat (CHAT-MODEL-9).",
+    )
+    clear_model: bool = Field(default=False, description="Back to the default model.")
     ask_before_change: bool | None = None
     tool_categories: list[str] | None = Field(default=None, max_length=40)
 

@@ -14,6 +14,7 @@ import { COPY } from '../shell/copy';
 import type { SkillSummary } from '../shell/models';
 import { PanelSheet } from '../shell/panel-sheet';
 import { SkillStore, groupSkills } from './skill-store';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
  * The skill menu (CHAT-SKILL-8): from the Skill chip or "/" at the start of
@@ -25,39 +26,43 @@ import { SkillStore, groupSkills } from './skill-store';
 @Component({
   selector: 'app-skill-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet],
+  imports: [TranslatePipe, PanelSheet],
   template: `
-    <app-panel-sheet [open]="open()" title="Skills" (dismiss)="dismiss.emit()">
+    <app-panel-sheet [open]="open()" [title]="'Skills' | t" (dismiss)="dismiss.emit()">
       @if (current(); as cur) {
         <div class="current">
           <span
-            >Using <strong>{{ cur.name }}</strong></span
+            >{{ 'Using' | t }} <strong>{{ cur.name }}</strong></span
           >
           <span class="acts">
-            <button type="button" class="btn btn-compact" (click)="edit.emit(cur)">Edit</button>
+            <button type="button" class="btn btn-compact" (click)="edit.emit(cur)">
+              {{ 'Edit' | t }}
+            </button>
             <button type="button" class="btn btn-compact" (click)="removed.emit()">
-              Remove skill
+              {{ 'Remove skill' | t }}
             </button>
           </span>
         </div>
       }
-      <label class="visually-hidden" for="skill-filter">Filter skills</label>
+      <label class="visually-hidden" for="skill-filter">{{ 'Filter skills' | t }}</label>
       <input
         id="skill-filter"
         class="input filter"
         type="search"
-        placeholder="Filter skills"
+        [placeholder]="'Filter skills' | t"
         autocomplete="off"
         [value]="query()"
         (input)="query.set($any($event.target).value)"
         (keydown.enter)="pickFirst($event)"
       />
       @if (store.state() === 'loading') {
-        <p class="muted" role="status">Loading skills</p>
+        <p class="muted" role="status">{{ 'Loading skills' | t }}</p>
       } @else if (store.state() === 'error') {
         <div class="callout" data-tone="loss" role="alert">
-          <p>Cannot load skills.</p>
-          <button type="button" class="btn btn-compact" (click)="store.load(true)">Retry</button>
+          <p>{{ 'Cannot load skills.' | t }}</p>
+          <button type="button" class="btn btn-compact" (click)="store.load(true)">
+            {{ 'Retry' | t }}
+          </button>
         </div>
       } @else {
         @for (g of sections(); track g.label) {
@@ -87,7 +92,7 @@ import { SkillStore, groupSkills } from './skill-store';
             } @else if (g.mine && !query()) {
               <p class="muted">{{ none }}</p>
             } @else {
-              <p class="muted">No skills match.</p>
+              <p class="muted">{{ 'No skills match.' | t }}</p>
             }
           </section>
         }
