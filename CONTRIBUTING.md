@@ -42,6 +42,8 @@ The Python tests run in four parallel shards of about 9 minutes each. `tools/ci_
 uv run pytest -n 2 $(uv run python -m tools.ci_shards 1 4)
 ```
 
+Keep test set-up cheap. A new state DB copies a migrated template instead of running every migration (`tests/fixtures/db_templates.py`, installed by `tests/conftest.py`), the `lake` fixture copies a migrated lake, and the API tests' `seeded` workspace is built once per test process and copied. A test module whose name contains `migration` runs the real migrations.
+
 Every shard uploads a junit report (`junit-python-N`, and `junit-e2e-N` from the E2E workflow). The refresh adds a measured cost per Python test (`PER_TEST_SECONDS` in `tools/ci_durations.py`) to each file, since a shard pays for many quick tests more than their summed time. When the shards drift apart in run time, refresh the durations from the latest green runs on main and commit the result:
 
 ```bash

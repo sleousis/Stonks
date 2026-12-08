@@ -8712,6 +8712,26 @@ export type LabTrialView = {
 };
 
 /**
+ * LanguageRequest
+ */
+export type LanguageRequest = {
+    /**
+     * Language
+     */
+    language: 'en' | 'el' | null;
+};
+
+/**
+ * LanguageView
+ */
+export type LanguageView = {
+    /**
+     * Language
+     */
+    language: 'en' | 'el' | null;
+};
+
+/**
  * LargeOrderView
  *
  * A large opening order (REQ-PORT-PRE-14): type ``notional`` back as
@@ -10493,6 +10513,10 @@ export type MeView = {
      * Email
      */
     email: string | null;
+    /**
+     * Language
+     */
+    language?: 'en' | 'el' | null;
     /**
      * Mfa Enrolled
      */
@@ -28601,6 +28625,55 @@ export type GetMeResponses = {
 };
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type SetMyLanguageData = {
+    body: LanguageRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/language';
+};
+
+export type SetMyLanguageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyLanguageError = SetMyLanguageErrors[keyof SetMyLanguageErrors];
+
+export type SetMyLanguageResponses = {
+    /**
+     * Successful Response
+     */
+    200: LanguageView;
+};
+
+export type SetMyLanguageResponse = SetMyLanguageResponses[keyof SetMyLanguageResponses];
 
 export type GetMyRealMoneyData = {
     body?: never;

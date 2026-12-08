@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stonks.accounts import DEFAULT_OWNER_ID, Role
+from stonks.accounts.users import UserRepository
 from stonks.api import create_app
 from stonks.app.connections import ConnectionsAppService, ConnectWithKeysRequest
 from stonks.app.context import AppContext
@@ -601,6 +602,70 @@ def test_a_refused_passkey_is_a_401_and_removal_works(remote, settings):
     assert gone.status_code == 204, gone.text
     assert remote.get("/api/auth/passkeys").json()["items"] == []
     assert remote.delete("/api/auth/passkeys/nope", headers=first["csrf"]).status_code == 404
+
+
+# ---- console language on the account (REQ-QUAL-I18N-9) ---------------------------
+
+
+def test_me_has_no_language_until_the_person_picks_one(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    _sign_in(remote, "alice@example.com")
+    assert remote.get("/api/auth/me").json()["language"] is None
+
+
+def test_the_choice_is_kept_on_the_account_and_audited(remote, settings):
+    uid = add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/language", json={"language": "el"}, headers=s["csrf"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"language": "el"}
+    assert remote.get("/api/auth/me").json()["language"] == "el"
+    with SqliteState(settings.state.path) as state:
+        assert UserRepository(state).get(uid).language == "el"
+        audit = state.sql(
+            "SELECT details_json FROM audit_log WHERE action = 'user.language' AND target_id = ?",
+            [uid],
+        )
+    assert len(audit) == 1 and '"el"' in audit[0]["details_json"]
+    # Back to following the browser.
+    cleared = remote.put("/api/auth/me/language", json={"language": None}, headers=s["csrf"])
+    assert cleared.json() == {"language": None}
+    assert remote.get("/api/auth/me").json()["language"] is None
+
+
+def test_the_choice_follows_the_person_to_another_browser(app, settings):
+    add_user(settings.state.path, "alice@example.com")
+    with _client(app) as first:
+        s = _sign_in(first, "alice@example.com")
+        first.put("/api/auth/me/language", json={"language": "el"}, headers=s["csrf"])
+    with _client(app) as second:
+        resp = second.post(
+            "/api/auth/login", json={"email": "alice@example.com", "password": PASSWORD}
+        )
+        csrf = {"X-CSRF-Token": resp.json()["csrf_token"]}
+        done = second.post(
+            "/api/auth/mfa/verify", json={"recovery_code": s["codes"][0]}, headers=csrf
+        )
+        assert done.status_code == 200, done.text
+        assert second.get("/api/auth/me").json()["language"] == "el"
+
+
+def test_an_unknown_language_is_refused(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/language", json={"language": "fr"}, headers=s["csrf"])
+    assert resp.status_code == 422
+    assert remote.get("/api/auth/me").json()["language"] is None
+
+
+def test_the_language_needs_the_csrf_header(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    _sign_in(remote, "alice@example.com")
+    assert remote.put("/api/auth/me/language", json={"language": "el"}).status_code == 403
+
+
+def test_signed_out_cannot_set_a_language(remote):
+    assert remote.put("/api/auth/me/language", json={"language": "el"}).status_code in (401, 403)
 
 
 # ---- token expiry and console idempotency keys --------------------------------------

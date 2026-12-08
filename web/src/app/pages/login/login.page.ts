@@ -25,6 +25,7 @@ import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
 import { passkeyErrorText } from '../../core/auth/webauthn';
 import { errorMessage } from '../../core/http/api-error';
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import {
   NotificationPermissionService,
   type NotificationState,
@@ -89,6 +90,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
     BrandLockup,
     AccountNotReady,
     LegalSheet,
+    LanguageSwitch,
   ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',

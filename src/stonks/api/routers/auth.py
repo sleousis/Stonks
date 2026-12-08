@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from stonks.accounts import Role
+from stonks.accounts.models import UiLanguage
 from stonks.api.deps import (
     CSRF_COOKIE,
     SESSION_COOKIE,
@@ -176,6 +177,17 @@ class MeView(BaseModel):
     passkeys: int = 0
     #: MCP tool groups this credential may use; null means every group.
     toolsets: list[str] | None = None
+    #: The console language kept on the account; null follows the browser.
+    language: UiLanguage | None = None
+
+
+class LanguageRequest(BaseModel):
+    #: ``en`` or ``el``; null goes back to the browser's language.
+    language: UiLanguage | None
+
+
+class LanguageView(BaseModel):
+    language: UiLanguage | None
 
 
 class AuthCheck(BaseModel):
@@ -735,7 +747,20 @@ def me(principal: PrincipalDep, auth: AuthDep) -> MeView:
         mfa_fresh=principal.mfa_fresh,
         passkeys=info.passkeys,
         toolsets=sorted(principal.toolsets) if principal.toolsets is not None else None,
+        language=info.user.language,
     )
+
+
+@router.put(
+    "/me/language",
+    response_model=LanguageView,
+    operation_id="setMyLanguage",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def set_my_language(body: LanguageRequest, principal: PrincipalDep, auth: AuthDep) -> LanguageView:
+    """Keep the console language on your account (REQ-QUAL-I18N-9), so
+    every browser you sign in on opens in it. Null follows the browser."""
+    return LanguageView(language=auth.set_language(principal, body.language).language)
 
 
 def _consent_views(auth: AuthService, user_id: str) -> list[ConsentView]:
