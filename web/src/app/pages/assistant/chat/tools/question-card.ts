@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 
 import type { Interrupt, QuestionPayload } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
+import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 
 const SECRET_FIELD = /pass|secret|token|code|otp|pin|key|iban/i;
 
@@ -16,6 +17,7 @@ export type QuestionAnswer =
  * and Cancel. Never a secret field (CHAT-TOOL-8): such fields are not drawn.
  */
 @Component({
+  imports: [TranslatePipe],
   selector: 'app-question-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -78,7 +80,7 @@ export type QuestionAnswer =
       }
       <div class="actions">
         <button type="button" class="btn" [disabled]="!canAccept() || busy()" (click)="accept()">
-          Accept
+          {{ 'Accept' | t }}
         </button>
         <button
           type="button"
@@ -86,7 +88,7 @@ export type QuestionAnswer =
           [disabled]="busy()"
           (click)="answer.emit({ decision: 'decline' })"
         >
-          Decline
+          {{ 'Decline' | t }}
         </button>
         <button
           type="button"
@@ -94,7 +96,7 @@ export type QuestionAnswer =
           [disabled]="busy()"
           (click)="answer.emit({ decision: 'cancel' })"
         >
-          Cancel
+          {{ 'Cancel' | t }}
         </button>
       </div>
     </section>

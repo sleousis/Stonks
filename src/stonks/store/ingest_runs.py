@@ -6,12 +6,14 @@ its row stayed ``running`` for ever: the stuck data updates check failed
 on every health run and its operational halt blocked every buy (seen on
 2026-12-06 with 94 such rows).
 
-Every row now names its owner (``"<host>:<pid>"``, lake migration 029) and
+Every row now names its owner (``"<host>:<pid>@<start>"``, lake migration
+029; see :mod:`stonks.processes`) and
 carries a heartbeat the pipeline moves as it makes progress. A row is an
 orphan when its owner is gone:
 
 - it names no owner (written before owners were recorded);
-- its owner is a process on this host that no longer runs;
+- its owner is a process on this host that no longer runs (or whose pid
+  now belongs to a process that started later);
 - its owner is this process, which no longer runs it;
 - its owner is another host and the row is older than
   :data:`FOREIGN_RUN_MAX_AGE`.
@@ -25,13 +27,12 @@ another process: no other process can be writing.
 from __future__ import annotations
 
 import os
-import socket
 import threading
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from stonks.logging import get_logger
-from stonks.processes import parse_owner, process_alive
+from stonks.processes import owner_alive, parse_owner
 
 if TYPE_CHECKING:
     from stonks.store.lake import DuckDBLake
@@ -91,11 +92,11 @@ def owner_gone(
     parsed = parse_owner(owner if isinstance(owner, str) else None)
     if parsed is None:
         return True
-    host, pid = parsed
-    if host == socket.gethostname():
-        if pid == os.getpid():
+    alive = owner_alive(owner if isinstance(owner, str) else None)
+    if alive is not None:  # an owner on this host
+        if alive and parsed[1] == os.getpid():
             return not is_live_here(lake_path, run_id)
-        return not process_alive(pid)
+        return not alive
     started = _utc(started_at)
     return started is None or now - started > FOREIGN_RUN_MAX_AGE
 

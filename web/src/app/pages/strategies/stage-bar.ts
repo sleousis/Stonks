@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { GoLiveReport, StrategyStatus } from '../../api/models';
 import { type CheckRow, checkRow } from '../../shared/golive-checks';
 import {
@@ -24,12 +26,16 @@ export function approvedLine(
   override: boolean,
   checks: { passed: number; total: number } | null,
 ): string {
-  const count = checks ? ` ${checks.passed} of ${checks.total} checks pass.` : '';
-  if (override) return `Approved by an admin override.${count}`;
+  const values = { passed: checks?.passed ?? 0, total: checks?.total ?? 0 };
+  const count = checks ? ` ${t('{passed} of {total} checks pass.', values)}` : '';
+  if (override) return `${t('Approved by an admin override.')}${count}`;
   if (checks && checks.passed < checks.total) {
-    return `Passed the approval check when approved.${count.replace(' pass.', ' pass now.')}`;
+    return `${t('Passed the approval check when approved.')} ${t(
+      '{passed} of {total} checks pass now.',
+      values,
+    )}`;
   }
-  return 'Passed the approval check. People can follow it.';
+  return t('Passed the approval check. People can follow it.');
 }
 
 /**
@@ -48,12 +54,12 @@ export function approvedLine(
 @Component({
   selector: 'app-stage-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, StatusPill],
+  imports: [TranslatePipe, RouterLink, StatusPill],
   host: { '[class.compact]': 'compact()' },
   template: `
     <section class="stage-bar" aria-labelledby="stage-title">
-      <h2 id="stage-title" class="visually-hidden">Status</h2>
-      <ol class="stages" aria-label="Status ladder">
+      <h2 id="stage-title" class="visually-hidden">{{ 'Status' | t }}</h2>
+      <ol class="stages" [attr.aria-label]="'Status ladder' | t">
         @for (s of stages; track s.id) {
           <li
             [attr.data-state]="state(s.id)"
@@ -61,8 +67,8 @@ export function approvedLine(
           >
             <span class="dot" aria-hidden="true"></span>
             <span class="stage-text">
-              <span class="stage-label">{{ s.label }}</span>
-              <span class="stage-detail">{{ detailOf(s.id, s.detail) }}</span>
+              <span class="stage-label">{{ s.label | t }}</span>
+              <span class="stage-detail">{{ detailOf(s.id, s.detail) | t }}</span>
             </span>
           </li>
         }
@@ -79,17 +85,18 @@ export function approvedLine(
         @if (checks().length) {
           <details class="checks" [open]="failing().length > 0 && failing().length <= 3">
             <summary>
-              <span>Approval check</span>
+              <span>{{ 'Approval check' | t }}</span>
               <app-status-pill
                 [status]="failing().length ? (anyFailed() ? 'fail' : 'not_yet') : 'pass'"
                 [label]="
                   failing().length
-                    ? failing().length + ' of ' + checks().length + ' to fix'
-                    : 'All ' + checks().length + ' passed'
+                    ? ('{failing} of {total} to fix'
+                      | t: { failing: failing().length, total: checks().length })
+                    : ('All {total} passed' | t: { total: checks().length })
                 "
               />
             </summary>
-            <ul class="check-list" aria-label="Approval checks">
+            <ul class="check-list" [attr.aria-label]="'Approval checks' | t">
               @for (c of checks(); track c.name) {
                 <li [class.failed]="c.failed">
                   <!-- Red only for a measured bad result; waiting reads Not yet (F51). -->
@@ -337,11 +344,11 @@ export class StageBar {
    * admin approved it by override.
    */
   protected detailOf(id: Stage, detail: string): string {
-    if (id === 'trial' && this.ready()) return 'Passed the approval check: ready to approve';
+    if (id === 'trial' && this.ready()) return t('Passed the approval check: ready to approve');
     if (id === 'approved' && this.status() === 'active') {
       return approvedLine(this.override(), this.checkCount());
     }
-    if (id === 'approved') return 'After it passes the approval check. People can follow it.';
+    if (id === 'approved') return t('After it passes the approval check. People can follow it.');
     return detail;
   }
 
@@ -354,29 +361,36 @@ export class StageBar {
     switch (this.current()) {
       case 'retired':
         return {
-          text: `Retired: it no longer decides. Use ${LIFECYCLE.paper.label} to test it again.`,
+          text: t('Retired: it no longer decides. Use {action} to test it again.', {
+            action: t(LIFECYCLE.paper.label),
+          }),
         };
       case 'draft':
         return {
-          text: `A draft. Use ${LIFECYCLE.paper.label} to have the system test it on real data.`,
+          text: t('A draft. Use {action} to have the system test it on real data.', {
+            action: t(LIFECYCLE.paper.label),
+          }),
         };
       case 'approved':
         return {
-          text:
-            'Approved: people can follow it. Real money moves only in a portfolio at a ' +
-            'real-money stage, never because of this status.',
+          text: t(
+            'Approved: people can follow it. Real money moves only in a portfolio at a real-money stage, never because of this status.',
+          ),
         };
       default:
         return this.ready()
           ? {
-              text: `It passed the approval check. Read the evidence, then use ${LIFECYCLE.live.label} when you are sure.`,
-              link: this.review('Read the evidence'),
+              text: t(
+                'It passed the approval check. Read the evidence, then use {action} when you are sure.',
+                { action: t(LIFECYCLE.live.label) },
+              ),
+              link: this.review(t('Read the evidence')),
             }
           : {
-              text:
-                'On trial: the system paper-tests it on its own test book every run. Next: pass ' +
-                'the approval check with enough trial days and trades.',
-              link: this.review('See the approval check'),
+              text: t(
+                'On trial: the system paper-tests it on its own test book every run. Next: pass the approval check with enough trial days and trades.',
+              ),
+              link: this.review(t('See the approval check')),
             };
     }
   });

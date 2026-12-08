@@ -1,5 +1,6 @@
 import type { PnlRowView } from '../../api/models';
 import { formatDate, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 
 export {
@@ -15,14 +16,14 @@ export {
  * (about three months). Before that pages say "Too early to tell" (R09).
  */
 export const DAYS_FOR_RATIOS = 63;
-export const TOO_EARLY = 'Too early to tell';
+export const TOO_EARLY = msg('Too early to tell');
 
 /** The test book value as a line with its drawdown below (paper money: never brass). */
 export function curveSeries(curve: readonly PnlRowView[]): ChartSeries[] {
   return [
     {
       id: 'value',
-      label: 'Test book value',
+      label: t('Test book value'),
       kind: 'line',
       color: 'primary',
       format: 'money',
@@ -30,7 +31,7 @@ export function curveSeries(curve: readonly PnlRowView[]): ChartSeries[] {
     },
     {
       id: 'drawdown',
-      label: 'Drawdown',
+      label: t('Drawdown'),
       kind: 'area',
       color: 'loss',
       pane: 1,
@@ -43,11 +44,15 @@ export function curveSeries(curve: readonly PnlRowView[]): ChartSeries[] {
 export function curveSummary(curve: readonly PnlRowView[]): string {
   const first = curve[0];
   const last = curve.at(-1);
-  if (!first || !last) return 'No trial history yet.';
+  if (!first || !last) return t('No trial history yet.');
   const worst = Math.min(...curve.map((r) => r.drawdown));
   return (
-    `Test book value from ${formatDate(first.day)} to ${formatDate(last.day)}: ` +
-    `${formatPercent(last.cumulative_return ?? 0, { signed: true })}. ` +
-    `Worst drawdown ${formatPercent(worst)}.`
+    t('Test book value from {from} to {to}: {change}.', {
+      from: formatDate(first.day),
+      to: formatDate(last.day),
+      change: formatPercent(last.cumulative_return ?? 0, { signed: true }),
+    }) +
+    ' ' +
+    t('Worst drawdown {dd}.', { dd: formatPercent(worst) })
   );
 }

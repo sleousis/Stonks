@@ -64,6 +64,7 @@ from stonks.scheduling.jobs import (
     job_is_scoped,
     job_universe,
     no_gateways,
+    options_snapshot_body,
     price_source,
     retrain_body,
     retrain_outcome,
@@ -198,6 +199,44 @@ def ingest_borrow_action(ctx: RunContext) -> JobOutcome:
         "ingest_status": result.status,
         "tickers_ok": result.tickers_ok,
         "tickers_failed": result.tickers_failed,
+    }
+    return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("options_chain_snapshot")
+def options_chain_snapshot_action(ctx: RunContext) -> JobOutcome:
+    """The day's option chains of every held and watched underlying (ADV3),
+    in this process. Forward only (ADV2)."""
+    from stonks.app.ingest import IngestRequest
+    from stonks.options.ingest import ingest_option_quotes
+    from stonks.options.snapshot import snapshot_underlyings
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    request = IngestRequest.model_validate(options_snapshot_body(ctx))
+    tickers = list(request.tickers)
+    if not tickers:
+        with SqliteState(ctx.settings.state.path) as state:
+            tickers = snapshot_underlyings(state)
+    if not tickers:
+        return JobOutcome("skipped", {"reason": "no_underlyings"})
+    source = build_source(request.source, ctx.settings.sources)
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        result = ingest_option_quotes(
+            source,
+            lake,
+            tickers,
+            since=request.since,
+            until=request.until,
+            max_expiry_days=365,
+            strike_band=0.3,
+        )
+    detail = {
+        "ingest_run_id": result.run_id,
+        "ingest_status": result.status,
+        "tickers_ok": len(result.ok),
+        "tickers_failed": len(result.failed),
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
 
@@ -619,6 +658,44 @@ def controls_review_action(ctx: RunContext) -> JobOutcome:
     finally:
         state.close()
     return JobOutcome("succeeded", {"quarter": quarter_of(ctx.now.date()), "reminded": sent})
+
+
+@register_action("lab_stalls")
+def lab_stalls_action(ctx: RunContext) -> JobOutcome:
+    """Alert the owner and the admins of every lab job whose progress has
+    not moved for ``[production.health] stalled_lab_job_minutes`` (owner
+    LAB1, REQ-LAB-RUN-13), once per job. Nothing is stopped."""
+    from stonks.app.lab_stalls import send_stall_alerts
+
+    minutes = ctx.settings.production.health.stalled_lab_job_minutes
+    stalled = send_stall_alerts(ctx.settings.state.path, minutes=minutes, now=ctx.now)
+    return JobOutcome("succeeded", {"stalled": stalled, "minutes": minutes})
+
+
+@register_action("platform_alerts")
+def platform_alerts_action(ctx: RunContext) -> JobOutcome:
+    """Send the platform monitor's warnings and a stale-backup warning to
+    the admins, once per episode (docs/monitoring.md "Alerts"). Skips with
+    no monitor token, a silent monitor or a deploy under way."""
+    from stonks.platform_alerts.job import run_job
+
+    status, detail = run_job(ctx.settings, ctx.now)
+    return JobOutcome(status, detail)
+
+
+@register_action("strategy_reviews")
+def strategy_reviews_action(ctx: RunContext) -> JobOutcome:
+    """Tell the admins of every approved strategy whose periodic review is
+    due (owner STRAT5, REQ-STRAT-MON-4), once per due date. Nothing pauses."""
+    from stonks.registry.reviews import send_review_alerts
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        due = send_review_alerts(state, ctx.now.date(), ctx.settings.registry.review_every_days)
+    finally:
+        state.close()
+    return JobOutcome("succeeded", {"due": due})
 
 
 @register_action("live_submit")

@@ -297,6 +297,8 @@ class BarCache:
         #: The bar cutoff of a point-in-time view that bounds every read
         #: (BL-49), or ``None``.
         self._cap: Callable[[Interval], datetime] | None = None
+        #: The unclamped cache this one was clamped from, or ``None``.
+        self._root: BarCache | None = None
 
     def clamped(self, view: Any) -> BarCache:
         """This cache seen through a point-in-time view: the same series
@@ -312,7 +314,29 @@ class BarCache:
             view.bar_cutoffs() if cutoffs is not None else view.bar_cutoff
         )
         out._cap = cap
+        out._root = self.unclamped
         return out
+
+    @property
+    def unclamped(self) -> BarCache:
+        """The cache every clamped view of one run shares (itself when not
+        clamped). A memo of values stamped by bar keys on this, so it holds
+        across decisions; each value must depend only on bars at or before
+        its own stamp (see :func:`memo_scope`)."""
+        return self if self._root is None else self._root
+
+    def price_factor(self, ticker: str, interval: Interval, as_of: Any) -> float:
+        """The back-adjustment factor of the last bar an adjusted read at
+        ``as_of`` returns (1.0 without one). Adjusted rows are the raw rows
+        times ``factor(row) / price_factor``, so two reads with the same
+        value return bit-identical adjusted values for the bars they share:
+        a memo of adjusted values keys on it to stay exact across splits."""
+        series = self._get(ticker, interval)
+        price = series.adjustment.price
+        end = self._limit(series, series.visible_end(as_of))
+        if price is None or end <= 0:
+            return 1.0
+        return float(price[end - 1])
 
     def _limit(self, series: _Series, end: int) -> int:
         if self._cap is None:

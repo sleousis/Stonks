@@ -603,4 +603,25 @@ describe('SystemSettings', () => {
       );
     });
   });
+
+  it('shows the intraday and real-money options switches in their own group (ADV11)', async () => {
+    const LIVE = item({
+      key: 'production.options.live',
+      group: 'intraday' as SystemSettingView['group'],
+      label: 'Real-money options on',
+      value: false,
+      default: false,
+    });
+    TestBed.configureTestingModule({ providers: [...provideApi(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(SystemSettings);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/settings/system')).flush({ items: [LIVE] });
+    await settle();
+    const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
+    expect(titles).toEqual(['Intraday and options']);
+    expect(el.textContent).toContain('Real-money options on');
+    expect(el.textContent).toContain('is logged');
+  });
 });

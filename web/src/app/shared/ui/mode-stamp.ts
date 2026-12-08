@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { t } from '../../core/i18n/translate';
 import { paperStampLabel } from '../live-stages';
 
 /**
@@ -71,13 +72,13 @@ export class ModeStamp {
     this.live() ? 'live' : this.readOnly() ? 'read-only' : 'paper',
   );
   protected readonly label = computed(() =>
-    this.live() ? 'LIVE' : this.readOnly() ? 'READ ONLY' : paperStampLabel(this.stage()),
+    this.live() ? t('LIVE') : this.readOnly() ? t('READ ONLY') : paperStampLabel(this.stage()),
   );
   protected readonly hidden = computed(() =>
     this.live()
-      ? ', real money'
+      ? t(', real money')
       : this.readOnly()
-        ? ', real money, read only'
-        : ', simulated money',
+        ? t(', real money, read only')
+        : t(', simulated money'),
   );
 }

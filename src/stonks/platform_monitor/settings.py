@@ -122,14 +122,17 @@ def _below(
 class Thresholds(_Model):
     """Defaults from the containers plan, section 5. The RAM levels are low
     on purpose: the owner PC sits near 2 GB free today, so calibrate them on
-    a week of history before relying on them."""
+    a week of history before relying on them.
+
+    A ``down`` level makes its part ``down`` on the board, and the status
+    page sends a critical Telegram alert for a down Containers or Server
+    resources part. So only disk and clock have a down level on resources:
+    low host RAM is a warning (plan 5) until it is calibrated."""
 
     #: Free space of each watched disk, percent.
     disk_free_pct: MetricRule = Field(default_factory=lambda: _below(15, 17, 600, (10, 12, 300)))
     #: Host RAM available, GB.
-    ram_available_gb: MetricRule = Field(
-        default_factory=lambda: _below(1.0, 1.5, 600, (0.3, 0.6, 300))
-    )
+    ram_available_gb: MetricRule = Field(default_factory=lambda: _below(1.0, 1.5, 600))
     #: Host CPU use, percent.
     cpu_pct: MetricRule = Field(default_factory=lambda: _above(95, 85, 900))
     #: VRAM used, percent of the card.
@@ -140,6 +143,12 @@ class Thresholds(_Model):
     clock_skew_seconds: MetricRule = Field(default_factory=lambda: _above(2, 1, 300, (30, 10, 120)))
     #: A container's RAM as a percent of its limit.
     container_mem_pct: MetricRule = Field(default_factory=lambda: _above(90, 80, 600))
+    #: Error lines in one native log within ``log_window_seconds``. A
+    #: warning only: it never changes a part.
+    log_errors: MetricRule = Field(default_factory=lambda: _above(20, 5, 300))
+    #: Hours until a disk reaches the free-disk down trigger at the rate of
+    #: the last ``disk_trend_window_hours``. A warning only.
+    disk_hours_to_floor: MetricRule = Field(default_factory=lambda: _below(72, 120, 1800))
 
 
 class LogFile(_Model):
@@ -225,13 +234,34 @@ class MonitorSettings(_Model):
     #: Counts cover this window.
     log_window_seconds: float = Field(default=300.0, ge=60, le=3600)
 
+    # ---- alerts ----------------------------------------------------------------
+    #: The disk trend is fitted over this much history ...
+    disk_trend_window_hours: float = Field(default=24.0, ge=1, le=168)
+    #: ... once it spans at least this much (a fresh install stays quiet).
+    disk_trend_min_hours: float = Field(default=6.0, ge=0.5, le=168)
+    #: How often the trend is refitted from the history file.
+    disk_trend_every_seconds: float = Field(default=600.0, ge=30, le=86400)
+
     # ---- deploys ---------------------------------------------------------------
     #: The auto deployer's ``state.json``. ``None``: no deployer.
     deploy_state_path: Path | None = None
     #: A deploy phase older than this no longer counts as "updating".
     deploy_state_fresh_seconds: float = Field(default=900.0, ge=30, le=86400)
 
+    # ---- tailnet fallback page ------------------------------------------------
+    #: Tailnet logins (``Tailscale-User-Login``, as ``tailscale serve`` sets
+    #: it) that may read ``/page`` while the app is down. Empty: the page is
+    #: off. Publish it with ``tailscale serve`` only, never Funnel.
+    fallback_logins: list[str] = Field(default_factory=list, max_length=32)
+    #: The page reloads itself this often (no script).
+    fallback_refresh_seconds: int = Field(default=30, ge=5, le=3600)
+
     thresholds: Thresholds = Field(default_factory=Thresholds)
+
+    @field_validator("fallback_logins")
+    @classmethod
+    def _logins(cls, value: list[str]) -> list[str]:
+        return [v.strip().lower() for v in value if v.strip()]
 
     @field_validator("bind_host")
     @classmethod

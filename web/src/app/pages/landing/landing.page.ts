@@ -18,8 +18,11 @@ import { AuthService } from '../../api/auth.service';
 import { ScheduleService } from '../../api/schedule.service';
 import { activeFormat } from '../../core/format/format';
 import { safeNext } from '../../core/auth/auth.guards';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { BrandLockup } from '../../shared/ui/brand-mark';
 import { AccountNotReady, type NotReadyCode, isNotReady } from '../signup/account-not-ready';
 import { COPY, problemCode } from '../signup/signup-copy';
@@ -49,9 +52,10 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
   {
     time: '15:12:04',
     event: 'Price check',
-    detail: 'Second source agrees on 48 tickers',
-    explain:
+    detail: msg('Second source agrees on 48 tickers'),
+    explain: msg(
       'Before the open, Stonks compared the closes it holds or signals with a second data source. All 48 agreed, so nothing was held back.',
+    ),
   },
   {
     time: '15:30:00',
@@ -60,9 +64,10 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     ticker: 'AAPL.US',
     qty: 40,
     price: '228.14',
-    detail: 'Momentum, rank 1 of 20',
-    explain:
+    detail: msg('Momentum, rank 1 of 20'),
+    explain: msg(
       'The momentum strategy ranked AAPL first of 20. The signal passed the risk rules and the size limits of the book, then became a paper order.',
+    ),
   },
   {
     time: '15:30:41',
@@ -71,9 +76,10 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     ticker: 'AAPL.US',
     qty: 40,
     price: '228.21',
-    detail: 'Paper, slippage 0.07',
-    explain:
+    detail: msg('Paper, slippage 0.07'),
+    explain: msg(
       'The paper broker filled the order. Stonks logged the fill and its 0.07 slippage against the price the decision was made at.',
+    ),
   },
   {
     time: '15:31:09',
@@ -82,9 +88,10 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     ticker: 'MSFT.US',
     qty: 15,
     price: '412.60',
-    detail: 'Trend following, trend turned',
-    explain:
+    detail: msg('Trend following, trend turned'),
+    explain: msg(
       'The trend following strategy saw the trend turn, so it asked to sell the MSFT position it held.',
+    ),
   },
   {
     time: '15:31:52',
@@ -93,17 +100,19 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     ticker: 'MSFT.US',
     qty: 15,
     price: '412.48',
-    detail: 'Paper, slippage 0.12',
-    explain:
+    detail: msg('Paper, slippage 0.12'),
+    explain: msg(
       'Filled on paper. The sale closed the position, and the round trip went to the journal with its costs.',
+    ),
   },
   {
     time: '16:04:17',
     event: 'Halt',
     ticker: 'NVDA.US',
-    detail: 'Buys held: price gap against a second source',
-    explain:
+    detail: msg('Buys held: price gap against a second source'),
+    explain: msg(
       'The price from a second source differed by more than the limit. Buys in NVDA are held until a person clears it.',
+    ),
     halt: true,
   },
   {
@@ -113,9 +122,10 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     ticker: 'SPY.US',
     qty: 12,
     price: '598.30',
-    detail: 'Waiting for your approval',
-    explain:
+    detail: msg('Waiting for your approval'),
+    explain: msg(
       'This book asks before it trades. Stonks wrote a ticket and sends nothing until a person approves it.',
+    ),
   },
   {
     time: '17:15:22',
@@ -124,13 +134,14 @@ export const SAMPLE_TAPE: readonly TapeRow[] = [
     ticker: 'ASML.AS',
     qty: 6,
     price: '684.90',
-    detail: 'Value, alert only, no order',
-    explain:
+    detail: msg('Value, alert only, no order'),
+    explain: msg(
       'This strategy is set to alert only. Stonks sent the signal as a notification and placed no order.',
+    ),
   },
 ];
 
-const FORGOT = 'Forgot your password? Use the link below to reset it.';
+const FORGOT = msg('Forgot your password? Use the link below to reset it.');
 
 /** The sample day's replay, shared by the strip, the tape and the background. */
 const REPLAY = buildReplay(
@@ -167,7 +178,16 @@ function canAnimate(): boolean {
 @Component({
   selector: 'app-landing-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, BrandLockup, ModeStamp, SideTag, AccountNotReady],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    BrandLockup,
+    ModeStamp,
+    SideTag,
+    AccountNotReady,
+    TranslatePipe,
+    LanguageSwitch,
+  ],
   templateUrl: './landing.page.html',
   styleUrls: [
     './landing.page.scss',
@@ -419,7 +439,7 @@ export class LandingPage {
       }
       this.failedTries += 1;
       const message = errorMessage(err);
-      this.error.set(this.failedTries < 2 ? message : `${message} ${FORGOT}`);
+      this.error.set(this.failedTries < 2 ? message : `${message} ${t(FORGOT)}`);
     } finally {
       this.busy.set(false);
     }

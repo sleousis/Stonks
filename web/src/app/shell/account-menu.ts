@@ -17,6 +17,8 @@ import { SessionService } from '../core/auth/session.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
 import { type ThemeMode, ThemeService } from '../core/theme/theme.service';
 import { NAV_ITEMS, type NavItem, navItemVisible, navViewer } from './nav-items';
+import { LANGUAGES } from '../core/i18n/language';
+import { LanguageService } from '../core/i18n/language.service';
 import { msg } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
@@ -25,6 +27,12 @@ const ROLE_LABEL: Readonly<Record<Role, string>> = {
   trader: msg('Trader'),
   admin: msg('Admin'),
 };
+
+/**
+ * A viewer reads what the role means, so a hidden action is never a
+ * surprise (REQ-UX-ROLE-7, docs/design/vocabulary.md Roles).
+ */
+const VIEWER_LINE = msg('Viewer: sees everything, changes nothing.');
 
 /**
  * The account menu's pages, in order. Account has no tab row: this menu is
@@ -49,7 +57,8 @@ export function initials(name: string): string {
 /**
  * The avatar at the right of the chrome bar and its 280px sheet (UX-10):
  * the name and role, Profile, Notifications, Get set up, Help, the theme
- * (System, Light, Dark), Hide money amounts and Sign out.
+ * (System, Light, Dark), the language (English, Ελληνικά: one press switches
+ * the console in place), Hide money amounts and Sign out.
  * Escape and a click outside close it.
  */
 @Component({
@@ -87,7 +96,7 @@ export function initials(name: string): string {
         >
           <p class="who">
             <span class="who-name">{{ me.display_name }}</span>
-            <span class="who-role">{{ role() | t }}</span>
+            <span class="who-role">{{ roleLine() | t }}</span>
           </p>
           <ul [attr.aria-label]="'Account' | t">
             @for (item of items(); track item.path) {
@@ -124,6 +133,21 @@ export function initials(name: string): string {
               </button>
             }
           </div>
+          <!-- Each language named in its own words and its own lang, so anyone
+               finds theirs and a screen reader says it right. -->
+          <div class="theme language" role="radiogroup" [attr.aria-label]="'Language' | t">
+            @for (l of languages; track l.value) {
+              <button
+                type="button"
+                role="radio"
+                [attr.lang]="l.value"
+                [attr.aria-checked]="language.language() === l.value"
+                (click)="language.set(l.value)"
+              >
+                {{ l.label }}
+              </button>
+            }
+          </div>
           <button
             type="button"
             class="row-button"
@@ -140,7 +164,9 @@ export function initials(name: string): string {
         </div>
       }
     } @else {
-      <a routerLink="/login" class="signed-out" (click)="navigate.emit()">Read-only. Sign in</a>
+      <a routerLink="/login" class="signed-out" (click)="navigate.emit()">{{
+        'Read-only. Sign in' | t
+      }}</a>
     }
   `,
   styles: `
@@ -232,6 +258,10 @@ export function initials(name: string): string {
       border-radius: var(--r-ctl);
       background: var(--sunk);
     }
+    .language {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 0;
+    }
     .theme button {
       min-height: 30px;
       border: 1px solid transparent;
@@ -293,6 +323,8 @@ export class AccountMenu {
   protected readonly session = inject(SessionService);
   protected readonly theme = inject(ThemeService);
   protected readonly privacy = inject(PrivacyService);
+  protected readonly language = inject(LanguageService);
+  protected readonly languages = LANGUAGES;
   private readonly viewer = navViewer(this.session);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -308,6 +340,13 @@ export class AccountMenu {
     if (!me) return '';
     return ROLE_LABEL[me.role] + (me.via === 'session' ? '' : ', API token');
   });
+
+  /** The line under the name: a viewer reads what the role means. */
+  protected readonly roleLine = computed(() =>
+    this.session.me()?.role === 'viewer' && this.session.me()?.via === 'session'
+      ? VIEWER_LINE
+      : this.role(),
+  );
 
   protected readonly letters = computed(() => initials(this.session.me()?.display_name ?? '?'));
 

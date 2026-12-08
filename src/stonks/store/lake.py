@@ -492,9 +492,13 @@ class DuckDBLake:
         # timestamps from EODHD) aren't silently shifted into the host's
         # local time when they land in naive-TIMESTAMP columns.
         self._con.execute("SET TimeZone = 'UTC'")
-        # memory_limit and threads (store/duck.py): DuckDB's default would
-        # let the lake take 80 percent of RAM inside the app.
-        apply_limits(self._con)
+        try:
+            # memory_limit, spill folder and threads (store/duck.py): DuckDB's
+            # default would let the lake take 80 percent of RAM inside the app.
+            apply_limits(self._con)
+        except BaseException:
+            self.close()
+            raise
         self._column_type_cache: dict[str, dict[str, str]] = {}
         self._requested_bar_backend = bar_backend
         try:

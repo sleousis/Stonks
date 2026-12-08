@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { activeLanguage } from '../../core/i18n/language';
 import { Segmented, type SegmentOption } from './segmented';
 
 @Component({
@@ -16,6 +17,39 @@ class Host {
   ];
   readonly value = signal<'a' | 'b' | 'c'>('a');
 }
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Segmented],
+  template: `
+    <app-segmented id="t" label="Show" [options]="shown" [(value)]="value" />
+    <app-segmented
+      id="raw"
+      label="Language"
+      [options]="langs"
+      [translate]="false"
+      [(value)]="value"
+    />
+  `,
+})
+class GreekHost {
+  readonly shown: SegmentOption<'en' | 'el'>[] = [{ value: 'en', label: 'English' }];
+  readonly langs: SegmentOption<'en' | 'el'>[] = [{ value: 'en', label: 'English' }];
+  readonly value = signal<'en' | 'el'>('en');
+}
+
+describe('Segmented in Greek', () => {
+  afterEach(() => activeLanguage.set('en'));
+
+  it('translates its labels unless told to keep them as written (language names)', () => {
+    activeLanguage.set('el');
+    const fixture = TestBed.createComponent(GreekHost);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#t [role="radio"]')!.textContent!.trim()).toBe('Αγγλικά');
+    expect(el.querySelector('#raw [role="radio"]')!.textContent!.trim()).toBe('English');
+  });
+});
 
 describe('Segmented', () => {
   function render() {

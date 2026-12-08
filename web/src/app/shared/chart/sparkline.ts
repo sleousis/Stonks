@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /** The drawing box of a sparkline; the SVG scales to its CSS size. */
 const W = 120;
 const H = 30;
@@ -42,6 +44,7 @@ export function sparkPath(values: readonly number[]): SparkPath | null {
  */
 @Component({
   selector: 'app-sparkline',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[attr.data-tone]': 'path()?.tone ?? null' },
   template: `
@@ -50,7 +53,7 @@ export function sparkPath(values: readonly number[]): SparkPath | null {
         [attr.viewBox]="'0 0 ' + w + ' ' + h"
         preserveAspectRatio="none"
         [attr.role]="label() ? 'img' : null"
-        [attr.aria-label]="label()"
+        [attr.aria-label]="label() | t"
         [attr.aria-hidden]="label() ? null : 'true'"
       >
         <path class="area" [attr.d]="p.area" />

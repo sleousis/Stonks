@@ -120,10 +120,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    import dotenv
-
+    from stonks.env_secrets import load_env
     from stonks.logging import configure_logging
 
-    dotenv.load_dotenv()
+    load_env()
     configure_logging()
     raise SystemExit(main())

@@ -22,6 +22,8 @@ MAX_WEIGHT = 100.0
 
 UserKind = Literal["human", "service"]
 UserStatus = Literal["active", "disabled"]
+#: The console language a person picked (REQ-QUAL-I18N-9).
+UiLanguage = Literal["en", "el"]
 #: Who created the account: an admin (or the shell), or the person (sign-up).
 UserOrigin = Literal["admin", "self"]
 #: ``None``: no approval needed. See ``docs/design/open-signup.md``.
@@ -125,6 +127,8 @@ class User:
     #: When an admin allowed real money for this person (REQ-ACCT-REG-20,
     #: ``accounts/real_money.py``); admins hold it by their role.
     real_money_granted_at: str | None = None
+    #: The console language this person picked; None follows the browser.
+    language: UiLanguage | None = None
 
     @property
     def deleted(self) -> bool:
@@ -159,6 +163,7 @@ class User:
                 "approved_at",
                 "deleted_at",
                 "real_money_granted_at",
+                "language",
             )
             if name in keys
         }

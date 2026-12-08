@@ -1,4 +1,5 @@
 import type { ApiScope, MeView, Role } from '../../api/models';
+import { t } from '../i18n/translate';
 import type { RoutePermission } from './route-permissions.gen';
 
 /**
@@ -59,6 +60,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'portfolio.totals': { roles: ADMINS, scopes: ['admin'] },
   'users.read': { roles: ADMINS, scopes: ['admin'] },
   'users.manage': { roles: ADMINS, scopes: ['admin'] },
+  'audit.read': { roles: ADMINS, scopes: ['admin'] },
   'tokens.manage': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'tokens.revoke': { roles: ALL, scopes: ALL_SCOPES },
   'mfa.recovery_codes': { roles: ALL, scopes: ['read'] },
@@ -81,6 +83,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'deploy.manage': { roles: ADMINS, scopes: ['admin'] },
   'deploy.rollback': { roles: ADMINS, scopes: ['admin'] },
   'app.restart': { roles: ADMINS, scopes: ['admin', 'deploy_agent'] },
+  // The Platform tab: host, GPU, containers and redacted log tails.
+  'platform.read': { roles: ADMINS, scopes: ['admin'], sessionOnly: true },
 };
 
 /** True when `me` holds `permission` (false when nobody is signed in). */
@@ -94,13 +98,13 @@ export function allowed(me: MeView | null, permission: Permission): boolean {
  */
 export function denial(me: MeView | null, permission: Permission): string | null {
   const rule = POLICY[permission];
-  if (!me) return 'Sign in to do this.';
+  if (!me) return t('Sign in to do this.');
   if (!rule.roles.includes(me.role)) {
-    return rule.roles.includes('trader') ? 'Traders and admins only.' : 'Admins only.';
+    return rule.roles.includes('trader') ? t('Traders and admins only.') : t('Admins only.');
   }
   if (!me.scopes.some((s) => rule.scopes.includes(s))) {
-    return 'Your API token does not allow this. Sign in instead.';
+    return t('Your API token does not allow this. Sign in instead.');
   }
-  if (rule.sessionOnly && me.via !== 'session') return 'Sign in with your password to do this.';
+  if (rule.sessionOnly && me.via !== 'session') return t('Sign in with your password to do this.');
   return null;
 }

@@ -58,6 +58,8 @@ class Permission(StrEnum):
     PORTFOLIO_TOTALS = "portfolio.totals"
     USERS_READ = "users.read"
     USERS_MANAGE = "users.manage"
+    #: Browse and export the audit log of every person (REQ-UX-AUDIT-2).
+    AUDIT_READ = "audit.read"
     TOKENS_MANAGE = "tokens.manage"
     TOKENS_REVOKE = "tokens.revoke"
     RECOVERY_CODES = "mfa.recovery_codes"
@@ -100,6 +102,10 @@ class Permission(StrEnum):
     #: Prepare the app for a restart (the drain), read its readiness and
     #: let it exit by itself: admins and the deployer's machine token.
     APP_RESTART = "app.restart"
+    #: Read the platform monitor's detail in the console's Platform tab:
+    #: host, GPU, containers and redacted log tails (containers plan
+    #: section 5). Admins in a signed-in browser only, never an API token.
+    PLATFORM_READ = "platform.read"
 
 
 @dataclass(frozen=True)
@@ -138,6 +144,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.PORTFOLIO_TOTALS: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.USERS_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.USERS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
+    Permission.AUDIT_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.TOKENS_MANAGE: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
     # Any credential of the owner may revoke (a leaked token can revoke itself).
     Permission.TOKENS_REVOKE: Rule(_ALL, frozenset(ApiScope)),
@@ -168,6 +175,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.DEPLOY_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.DEPLOY_ROLLBACK: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.APP_RESTART: Rule(_ADMINS, frozenset({ApiScope.ADMIN, ApiScope.DEPLOY_AGENT})),
+    Permission.PLATFORM_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), session_only=True),
 }
 
 

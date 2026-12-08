@@ -29,6 +29,8 @@ export type ErrorCode =
   | 'model_idle_timeout'
   | 'model_not_found'
   | 'model_oom'
+  | 'model_low_memory'
+  | 'model_load_failed'
   | 'model_overloaded'
   | 'gpu_busy'
   | 'invalid_history'

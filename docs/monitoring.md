@@ -47,8 +47,10 @@ All on `127.0.0.1:8096`. Only GET. Everything but `/health` needs `Authorization
 | `GET /health` | `{"status": "ok"}` |
 | `GET /board` | the coarse board for the status page, in the shape of the app's `GET /api/status/components` |
 | `GET /detail` | every reading, and why each part has its state |
+| `GET /alerts` | active and recently cleared alerts: key, level, title, sentence, start and clear times, plus `updating` |
 | `GET /history?key=host.cpu_pct&hours=24` | up to 500 averaged points; without `key`, the list of keys |
 | `GET /logs?file=app&level=error&limit=200` | the redacted tail of a native log file |
+| `GET /page` | the tailnet fallback page (HTML), see below. No token: the tailnet login decides |
 
 Container logs are not served here: Dozzle shows them to tailnet admins.
 
@@ -59,12 +61,43 @@ The status page (`deploy/status`, [status-page.md](status-page.md)) reads `/boar
 | Key | Name | Down when |
 |---|---|---|
 | `containers` | Containers | an expected service has no running, healthy container for 3 minutes, a crash loop (3 crashes in 10 minutes), an OOM kill in the last 10 minutes, the bridge silent for 3 minutes, or the VM gone once `vm_expected` is set |
-| `resources` | Server resources | free disk under 10% for 5 minutes, RAM available under 0.3 GB for 5 minutes, or clock skew over 30 s for 2 minutes |
+| `resources` | Server resources | free disk under 10% for 5 minutes, or clock skew over 30 s for 2 minutes |
 | `model_server` | AI model server | the model server (`model_server_process` natively or `model_server_service` in compose) runs nowhere for 3 minutes, the GPU does not answer three reads in a row, or is over 95 C for a minute |
 | `updates` | Updates | the deployer's phase is `failed_down`; paused, deferred or rolling back is degraded |
 | `monitoring` | Monitoring | no collection pass finished in the last 2 minutes |
 
 While the deployer is updating, a container or model server problem shows `degraded`, never `down`.
+
+## The console Platform tab
+
+System > Dashboard > Platform (`/health/platform`) shows admins what the app runs on. It needs `platform.read`: an admin in a signed-in browser, never an API token.
+
+- **Parts**: each platform part with its state and the reasons, worst first.
+- **Server**: CPU, RAM used and free, the WSL VM's memory, free space per disk, each GPU (use, memory, temperature) and the VM clock skew, with 6 hours of trend under each figure. Named native programs (Ollama, Gatus) with their memory.
+- **Services**: every container: state and health, CPU with its trend, RAM against its limit, starts in 24 hours, the image digest, and in the row detail network and disk rates and the last exit code.
+- **Logs**: errors in the last 5 minutes over every watched file, and the last 200 lines of one file (errors, warnings or all), redacted.
+
+Nothing on the tab changes anything. There is no restart or stop button: a restart there would skip the drain.
+
+The app reads the monitor's token routes on loopback (`GET /api/platform`, `/api/platform/history`, `/api/platform/logs`, [api/rest.md](api/rest.md)). Set the same token for the app as for the monitor:
+
+| Setting | Where | Default |
+|---|---|---|
+| `STONKS_MONITOR_TOKEN` (or `STONKS_MONITOR_TOKEN_FILE`) | the app's environment or `.env` | unset: the tab says the monitor is not connected |
+| `[platform] monitor_url` (env `STONKS_MONITOR_URL`) | `config/*.toml` | `http://127.0.0.1:8096` |
+| `[platform] timeout_seconds`, `cache_seconds`, `spark_hours` | `config/*.toml` | 2 s, 10 s, 6 h |
+
+The tab never fails because of the monitor. A monitor that is not set up, silent or refusing the token shows as a plain sentence with what to do, and each read waits at most `timeout_seconds`. The app redacts log lines again on top of the monitor's own redaction.
+
+## The tailnet fallback page
+
+When the app is down the console is too. The monitor serves the same detail as one plain page at `GET /page` for named tailnet admins:
+
+1. Name the logins in `config\monitor.toml`: `fallback_logins = ["you@github"]`. While the list is empty the page is off (404).
+2. Publish the monitor on the tailnet only: `tailscale serve --bg --https=8444 http://127.0.0.1:8096`. Never use Funnel for it.
+3. Open `https://<pc>.<tailnet>.ts.net:8444/page`.
+
+`tailscale serve` adds the `Tailscale-User-Login` header, and the page answers only a login on the list (403 otherwise). Anything on the PC itself can send that header too, which is why the page, like every route of the monitor, holds no secret: no token, no host path, log lines redacted and escaped. The page has no script (its content security policy allows none), reloads itself every 30 seconds (`fallback_refresh_seconds`) and has no button that changes anything.
 
 ## Alert levels
 
@@ -73,14 +106,39 @@ Every level has a trigger, a clear level and a hold time, so no rule is one-side
 | Metric | Degraded: trigger, clear, hold | Down: trigger, clear, hold |
 |---|---|---|
 | Free disk, % | under 15, back over 17, 10 min | under 10, back over 12, 5 min |
-| RAM available, GB | under 1.0, back over 1.5, 10 min | under 0.3, back over 0.6, 5 min |
+| RAM available, GB | under 1.0, back over 1.5, 10 min | none (a warning only) |
 | CPU, % | over 95, back under 85, 15 min | none |
 | VRAM used, % | over 95, back under 90, 10 min | none |
 | GPU temperature, C | over 85, back under 80, 5 min | over 95, back under 88, 1 min |
 | Clock skew, s | over 2, back under 1, 5 min | over 30, back under 10, 2 min |
 | Container RAM, % of limit | over 90, back under 80, 10 min | none |
+| Errors in one native log, per 5 min | over 20, back under 5, 5 min | none |
+| Hours until a disk reaches 10% free | under 72, back over 120, 30 min | none |
 
-Calibrate the RAM levels on a week of history before relying on them: the owner PC often sits near 2 GB free. Change them under `[thresholds.<metric>]` in `monitor.toml`.
+Calibrate the RAM levels on a week of history before relying on them: the owner PC often sits near 2 GB free. Change them under `[thresholds.<metric>]` in `monitor.toml`. A down level makes its part down, and a down Containers or Server resources part pages (see Alerts), so add one only for a real emergency.
+
+## Alerts
+
+The monitor turns the levels into alerts, each with a start time and, once it is over, a clear time. Two routes, so a critical alert still arrives when the app is dead:
+
+```mermaid
+flowchart LR
+  mon[stonks-monitor] -->|/board: a part down| gatus[Gatus] -->|Telegram| admin[Admins]
+  mon -->|/alerts: warnings| job[app job platform_alerts, every 5 min] -->|notify routing| admin
+```
+
+| Level | Route | Alerts |
+|---|---|---|
+| critical | the status page (Gatus) to Telegram, after 3 failed checks | the monitor silent or stuck; a service with no running, healthy container for 3 minutes; a crash loop; an OOM kill; the container bridge silent; the WSL VM gone; a disk under 10% free; the VM clock over 30 s off |
+| warning | the app's `platform_alerts` job to every admin (push, Telegram, mail as each admin set them, category `system`) | low host RAM; a container over 90% of its memory limit; a disk under 15% free; a disk on course to reach 10% free within 3 days (a line fitted to the last 24 hours, once 6 hours of history exist); VRAM over 95%; the GPU over 85 C; over 20 errors in a native log in 5 minutes; the VM clock over 2 s off; the newest backup older than `[status_board] backup_late_hours` (26 h) |
+
+Critical alerts are exactly the conditions that turn Containers or Server resources down, and only those two parts and Monitoring page (a test checks both sides). The AI model server and Updates parts never page: the deployer sends its own update notices.
+
+The app job sends each warning once per episode: its dedupe key carries the start time, so a warning that stays is never repeated and one that comes back after clearing is new. When a sent warning clears, admins get one "Back to normal" note. The backup warning is sent once per newest backup, while a scheduled backup job is on.
+
+Deploy-aware: while the deployer drains, backs up, swaps, gates or rolls back, a container that is gone, restarting or not answering raises no alert (the board says "updating"), and the app job sends nothing. An OOM kill still counts.
+
+The job is `[platform_alerts]` in the app settings: `enabled` (default on), `monitor_url` (env `STONKS_MONITOR_URL`, default `http://127.0.0.1:8096`; from a container, the host's loopback under mirrored networking or `http://host.docker.internal:8096`), `timeout_seconds` and `backup_warning`. It reads the token from `STONKS_MONITOR_TOKEN` or `STONKS_MONITOR_TOKEN_FILE`, and skips with no token or a silent monitor (Gatus pages for a silent monitor). Monitor alerts kept after they clear: 24 hours, and only in memory, so a monitor restart forgets them.
 
 ## monitor-bridge
 

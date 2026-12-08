@@ -13,6 +13,8 @@ import { HaltStateService } from '../core/halts/halt-state.service';
 import { StopTradingService } from '../core/halts/stop-trading.service';
 import { StopTradingVisibility } from './stop-visibility';
 import { GLOSSARY_PATH } from '../core/help/glossary-path';
+import { LanguageService } from '../core/i18n/language.service';
+import { msg } from '../core/i18n/translate';
 import { JobsService } from '../core/jobs/jobs.service';
 import { ToastService } from '../core/notify/toast.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
@@ -28,14 +30,14 @@ import { type NavItem, NAV_ITEMS, navItemVisible, navViewer } from './nav-items'
 const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
   {
     path: '/strategies?view=ranked',
-    label: 'Ranked strategies',
+    label: msg('Ranked strategies'),
     key: 'b',
     workspace: 'Strategies',
     keywords: ['leaderboard', 'rank', 'compare', 'best'],
   },
   {
     path: '/strategies?view=on-trial',
-    label: 'On trial',
+    label: msg('On trial'),
     key: 'w',
     workspace: 'Strategies',
     keywords: ['test books', 'trial results', 'paper trading'],
@@ -43,7 +45,7 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
   {
     // Approving a strategy moves no money: the approval check, admins only.
     path: '/strategies?view=review',
-    label: 'To review',
+    label: msg('To review'),
     key: 'g',
     workspace: 'Strategies',
     adminOnly: true,
@@ -51,41 +53,46 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
   },
   {
     path: '/orders?tab=approvals',
-    label: 'Approvals',
+    label: msg('Approvals'),
     workspace: 'Trade',
     permission: 'portfolio.trade',
     keywords: ['tickets', 'approve', 'order tickets', 'waiting'],
   },
   {
     path: '/orders/new',
-    label: 'New order',
+    label: msg('New order'),
     workspace: 'Trade',
     permission: 'portfolio.trade',
     keywords: ['buy', 'sell', 'manual order', 'by hand'],
   },
   {
     path: '/orders/ticks',
-    label: 'Trading runs',
+    label: msg('Trading runs'),
     workspace: 'Trade',
     keywords: ['runs', 'history', 'orders'],
   },
-  { path: '/orders/fills', label: 'Fills', workspace: 'Trade', keywords: ['executions', 'trades'] },
+  {
+    path: '/orders/fills',
+    label: msg('Fills'),
+    workspace: 'Trade',
+    keywords: ['executions', 'trades'],
+  },
   {
     path: '/journal?tab=costs',
-    label: 'Trade costs',
+    label: msg('Trade costs'),
     workspace: 'Trade',
     keywords: ['costs', 'slippage', 'commissions'],
   },
   {
     path: '/connections',
-    label: 'Broker connections',
+    label: msg('Broker connections'),
     key: 'c',
     workspace: 'Portfolio',
     keywords: ['broker', 'import', 'csv statement'],
   },
   {
     path: '/ops/data-quality',
-    label: 'Data quality',
+    label: msg('Data quality'),
     key: 'q',
     workspace: 'System',
     adminOnly: true,
@@ -94,14 +101,14 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
   {
     // Automatic updates on the home PC (REQ-OPS-CD-26).
     path: '/ops/deploys',
-    label: 'Deploys',
+    label: msg('Deploys'),
     workspace: 'System',
     adminOnly: true,
     keywords: ['deploy', 'updates', 'version', 'release', 'roll back', 'pause updates'],
   },
   {
     path: '/notifications/settings',
-    label: 'Alert settings',
+    label: msg('Alert settings'),
     workspace: 'Account',
     keywords: ['telegram', 'push', 'quiet hours', 'webhook', 'delivery'],
   },
@@ -127,6 +134,7 @@ export function registerShellCommands(): void {
   const toasts = inject(ToastService);
   const theme = inject(ThemeService);
   const privacy = inject(PrivacyService);
+  const language = inject(LanguageService);
   const session = inject(SessionService);
   const stopVisibility = inject(StopTradingVisibility);
   const stopVisible = stopVisibility.show;
@@ -165,21 +173,25 @@ export function registerShellCommands(): void {
 
   async function dryRunTick(): Promise<void> {
     const ok = await confirm.confirm({
-      title: 'Try a dry run?',
-      message:
+      title: msg('Try a dry run?'),
+      message: msg(
         'Strategies decide and orders are sized, but nothing is sent to the broker and no fills are recorded.',
-      confirmLabel: 'Run dry run',
+      ),
+      confirmLabel: msg('Run dry run'),
     });
     if (!ok) return;
     try {
       const job = await ticks.start({ dry_run: true, as_of: null, tickers: null });
-      toasts.info('Follow it on the Trading runs page.', 'Dry run started');
+      toasts.info(msg('Follow it on the Trading runs page.'), msg('Dry run started'));
       const last = await jobs.track(job.id, destroyRef).finished;
       ticks.announceFinished();
       if (last?.status === 'succeeded')
-        toasts.success('See the sized orders on the Trading runs page.', 'Dry run finished');
+        toasts.success(
+          msg('See the sized orders on the Trading runs page.'),
+          msg('Dry run finished'),
+        );
       else if (last?.status === 'failed')
-        toasts.error(last.error ?? 'The dry run failed.', 'Dry run failed');
+        toasts.error(last.error ?? msg('The dry run failed.'), msg('Dry run failed'));
     } catch {
       // The error interceptor already showed the API's message.
     }
@@ -187,20 +199,21 @@ export function registerShellCommands(): void {
 
   async function backUpNow(): Promise<void> {
     const ok = await confirm.confirm({
-      title: 'Back up now?',
-      message:
+      title: msg('Back up now?'),
+      message: msg(
         'Stonks copies the lake, the state and the artifacts to a new backup, checks it and prunes old ones. Trading carries on.',
-      confirmLabel: 'Back up now',
+      ),
+      confirmLabel: msg('Back up now'),
     });
     if (!ok) return;
     try {
       const job = await operations.startBackup();
-      toasts.info('See it on the Schedule page when it is done.', 'Backup started');
+      toasts.info(msg('See it on the Schedule page when it is done.'), msg('Backup started'));
       const last = await jobs.track(job.id, destroyRef).finished;
       if (last?.status === 'succeeded')
-        toasts.success('The backup is checked and on disk.', 'Backup done');
+        toasts.success(msg('The backup is checked and on disk.'), msg('Backup done'));
       else if (last?.status === 'failed')
-        toasts.error(last.error ?? 'The backup failed.', 'Backup failed');
+        toasts.error(last.error ?? msg('The backup failed.'), msg('Backup failed'));
     } catch {
       // The error interceptor already showed the API's message.
     }
@@ -209,7 +222,7 @@ export function registerShellCommands(): void {
   const actions: PaletteCommand[] = [
     {
       id: DRY_RUN_TICK,
-      label: 'Try a dry run',
+      label: msg('Try a dry run'),
       group: 'Actions',
       keywords: ['trading run', 'dry run', 'practice', 'orders'],
       hint: 'n t',
@@ -218,7 +231,7 @@ export function registerShellCommands(): void {
     },
     {
       id: NEW_BACKTEST,
-      label: 'New backtest',
+      label: msg('New backtest'),
       group: 'Actions',
       keywords: ['lab', 'test', 'simulate'],
       hint: 'n b',
@@ -227,7 +240,7 @@ export function registerShellCommands(): void {
     },
     {
       id: 'action.stop-trading',
-      label: 'Stop trading',
+      label: msg('Stop trading'),
       group: 'Actions',
       keywords: ['kill switch', 'halt', 'emergency'],
       // Only once something trades for you (FR-06); open reads keep it.
@@ -237,7 +250,7 @@ export function registerShellCommands(): void {
     {
       // F136: the way back from a stop. The page holds every resume check.
       id: 'action.resume-trading',
-      label: 'Resume trading',
+      label: msg('Resume trading'),
       group: 'Actions',
       keywords: ['kill switch', 'halt', 'resume', 'restart', 'stop and resume'],
       visible: () => viewer.can('killswitch.user') && halts.active().length > 0,
@@ -245,7 +258,7 @@ export function registerShellCommands(): void {
     },
     {
       id: 'action.add-person',
-      label: 'Add person',
+      label: msg('Add person'),
       group: 'Actions',
       keywords: ['user', 'people', 'invite', 'trader', 'account'],
       visible: () => viewer.isAdmin(),
@@ -254,15 +267,24 @@ export function registerShellCommands(): void {
     {
       // Open sign-up (5.12): the accounts that wait for an admin.
       id: 'action.new-signups',
-      label: 'Review new sign-ups',
+      label: msg('Review new sign-ups'),
       group: 'Actions',
       keywords: ['sign-ups', 'signups', 'approve', 'pending', 'new accounts', 'people'],
       visible: () => viewer.isAdmin(),
       run: go('/admin/users?view=signups'),
     },
     {
+      // REQ-UX-AUDIT-2: every recorded action, filtered and exported.
+      id: 'action.audit-log',
+      label: 'Open the audit log',
+      group: 'Actions',
+      keywords: ['audit', 'audit trail', 'who did what', 'history of actions', 'export audit'],
+      visible: () => viewer.isAdmin(),
+      run: go('/admin/audit'),
+    },
+    {
       id: BACK_UP_NOW,
-      label: 'Back up now',
+      label: msg('Back up now'),
       group: 'Actions',
       keywords: ['backup', 'snapshot', 'restore', 'schedule'],
       visible: allowedTo('operations.run'),
@@ -270,14 +292,32 @@ export function registerShellCommands(): void {
     },
     {
       id: 'action.theme',
-      label: 'Switch light or dark theme',
+      label: msg('Switch light or dark theme'),
       group: 'Actions',
       keywords: ['theme', 'dark', 'light', 'appearance'],
       run: () => theme.toggle(),
     },
     {
+      // REQ-QUAL-I18N-9: the console switches in place, nothing reloads.
+      // Only the switch to the other language shows; Greek words find both.
+      id: 'action.language.el',
+      label: msg('Switch to Greek'),
+      group: 'Actions',
+      keywords: ['language', 'greek', 'ελληνικά', 'γλώσσα', 'el'],
+      visible: () => language.language() !== 'el',
+      run: () => language.set('el'),
+    },
+    {
+      id: 'action.language.en',
+      label: msg('Switch to English'),
+      group: 'Actions',
+      keywords: ['language', 'english', 'αγγλικά', 'γλώσσα', 'en'],
+      visible: () => language.language() === 'el',
+      run: () => language.set('en'),
+    },
+    {
       id: 'action.privacy',
-      label: 'Hide or show money amounts',
+      label: msg('Hide or show money amounts'),
       group: 'Actions',
       keywords: ['privacy', 'hide', 'amounts', 'money', 'screen share'],
       hint: 'h',
@@ -285,7 +325,7 @@ export function registerShellCommands(): void {
     },
     {
       id: 'action.shortcuts',
-      label: 'Show keyboard shortcuts',
+      label: msg('Show keyboard shortcuts'),
       group: 'Actions',
       keywords: ['keys', 'help', 'hotkeys'],
       hint: '?',
@@ -293,7 +333,7 @@ export function registerShellCommands(): void {
     },
     {
       id: 'action.glossary',
-      label: 'Open the glossary',
+      label: msg('Open the glossary'),
       group: 'Actions',
       keywords: ['help', 'metrics', 'definitions', 'words'],
       run: () => void router.navigateByUrl(GLOSSARY_PATH),
@@ -320,14 +360,14 @@ export function registerShellCommands(): void {
     {
       prefix: 'n',
       key: 'b',
-      label: 'New backtest',
+      label: msg('New backtest'),
       commandId: NEW_BACKTEST,
       visible: allowedTo('lab.run'),
     },
     {
       prefix: 'n',
       key: 't',
-      label: 'Try a dry run',
+      label: msg('Try a dry run'),
       commandId: DRY_RUN_TICK,
       visible: allowedTo('operations.run'),
     },

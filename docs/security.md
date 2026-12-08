@@ -21,7 +21,7 @@ Only health, the probes and the sign-in routes are open. Everything else needs a
 
 1. `POST /api/auth/login` with email and password. This opens a short pending session (10 minutes). It can do nothing except the second factor.
 2. First time: `POST /api/auth/mfa/enrol`, scan the QR code, then `POST /api/auth/mfa/enrol/confirm` with a code. You get ten recovery codes once. Save them.
-3. Next times: `POST /api/auth/mfa/verify` with a code from the app or one recovery code.
+3. Next times: `POST /api/auth/mfa/verify` with a code from the app or one recovery code, or a passkey (see below).
 4. The pending session is replaced by a new one. Idle timeout 12 hours, hard limit 7 days.
 
 The second factor is required for every person. There is no way to skip it.
@@ -29,6 +29,18 @@ The second factor is required for every person. There is no way to skip it.
 Emails are stored and matched in lower case, so `Alice@Example.com` and `alice@example.com` are the same account.
 
 Cookies: `stonks_session` is `HttpOnly; Secure; SameSite=Lax`. `stonks_csrf` is readable by the app. Send its value as `X-CSRF-Token` on every POST, PUT, PATCH and DELETE made with the cookie.
+
+## Signed-in devices and security alerts
+
+Profile, Signed-in devices lists your browser sessions: the browser, the network kind read from the address (This computer, Tailscale, Home network, Internet) and when each was last used. Sign out one, or Sign out everywhere else (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`, `POST /api/auth/sessions/sign-out-others`). The id a session shows is a hash of its stored hash: it opens nothing.
+
+You get a security alert in the feed, by Web Push and on Telegram when:
+
+- a browser and network pair not seen on your account in 90 days signs in,
+- a sign-in follows failed passwords or codes,
+- your password, second factor, recovery codes or API tokens change, or your other sessions are signed out.
+
+The alert names the browser and the network kind, never the address. It links to Signed-in devices. A password or second-factor reset drops the Telegram link first, so that alert reaches the feed and push only.
 
 ## Roles and scopes
 
@@ -73,6 +85,7 @@ Every route that changes something names one permission. A test walks the route 
 | `backups.restore` | admin | admin, step-up | staged restore of a backup (typed `RESTORE <id>`) |
 | `portfolio.totals` | admin | admin | totals across every trader |
 | `users.read`, `users.manage` | admin | admin (manage needs step-up) | people admin |
+| `audit.read` | admin | admin | browse, filter and export the audit log |
 | `lab.worker` | admin | lab_worker | a remote lab worker: claim lab jobs, heartbeat, download the lake snapshot, upload results |
 | `tokens.manage` | all | browser session only | create tokens |
 | `tokens.revoke` | all | any | revoke your own token |
@@ -94,9 +107,34 @@ Portfolio, orders, fills, P&L and insights reads take an optional `portfolio_id`
 - `GET /api/brokers/alpaca/status` reads the configured Alpaca account, which backs the default portfolio. Only that portfolio's owner may read it. Answers are cached for 30 seconds, so polling never uses up the owner's Alpaca rate limit.
 - A test walks every GET route as one user with another user's rows seeded and fails if any of them shows up.
 
+## Passkeys
+
+A passkey (the phone's fingerprint or face, or a security key) can stand in for the app code. It is a second factor after the password, never instead of it. The library is `webauthn` (py_webauthn), wrapped in `auth/passkeys.py` behind the `SecondFactor` seam.
+
+```mermaid
+sequenceDiagram
+  participant P as Phone
+  participant C as Console
+  participant S as Stonks
+  C->>S: password
+  S-->>C: pending session, passkey: true
+  C->>S: POST /api/auth/passkeys/verify/options
+  S-->>C: challenge (5 minutes, one use)
+  C->>P: navigator.credentials.get
+  P-->>C: signed answer (after fingerprint or face)
+  C->>S: POST /api/auth/passkeys/verify
+  S-->>C: full session
+```
+
+- **Add one:** Profile, Security, Passkeys and fingerprint. It needs a signed-in browser session, the app code set up, and a fresh second factor. `POST /api/auth/passkeys/options`, then `POST /api/auth/passkeys` with the browser's answer and a name.
+- **Sign in or step up:** `POST /api/auth/passkeys/verify/options`, then `POST /api/auth/passkeys/verify`. On a pending session it finishes the sign-in. On a signed-in session it refreshes the step-up window. A refused answer counts toward the second-factor limit, like a wrong code.
+- **Lost phone:** sign in with the app code or a recovery code, then remove the passkey (`DELETE /api/auth/passkeys/{id}`, fresh second factor). An admin second-factor reset removes every passkey too.
+- **Checks:** the challenge is single use and lives 5 minutes. The browser's origin must be the Stonks site. A signature counter that goes backwards means a cloned key and is refused.
+- **Site name:** passkeys belong to a host name. By default it is the name the browser used, for example `stonks.tail1234.ts.net`. Passkeys need https, or `http://localhost`. If one install is reached under several names, set `[auth] passkey_rp_id` (and `passkey_origins`) so a passkey works under all of them. `passkeys_enabled = false` turns them off.
+
 ## Step-up
 
-Some actions need a second factor checked in the last 10 minutes: user admin, a password change, new recovery codes, a token with `trade` or `admin`, connecting or deleting a broker, turning the kill switch off, changing a live portfolio's allocation or account profile, and a manual order on a book that trades real money (a preview of it needs none). Confirm with `POST /api/auth/mfa/verify` in the browser first. API tokens can never do these actions. They get `403 step_up_required`. The CLI on the server may still resume, because shell access already implies admin.
+Some actions need a second factor checked in the last 10 minutes: user admin, a password change, new recovery codes, a token with `trade` or `admin`, connecting or deleting a broker, turning the kill switch off, changing a live portfolio's allocation or account profile, and a manual order on a book that trades real money (a preview of it needs none). Confirm with `POST /api/auth/mfa/verify` (or a passkey) in the browser first. API tokens can never do these actions. They get `403 step_up_required`. The CLI on the server may still resume, because shell access already implies admin.
 
 ## API tokens
 
@@ -189,6 +227,7 @@ The API docs at `/docs` and `/redoc` get a looser policy, since they load Swagge
 | Password | argon2id hash |
 | TOTP secret | sealed with `STONKS_SECRET_KEYS` (AES-GCM) |
 | Session id, CSRF token, API token, recovery codes | SHA-256 |
+| Passkey | only its public key and signature counter (the private key never leaves the device) |
 
 Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can sign in with a password. The shared token keeps working.
 
@@ -270,6 +309,8 @@ Job errors, API errors and log lines are scrubbed of every configured secret: ea
 ## Audit
 
 Logins, failed logins of known accounts, second-factor set-up and checks, logouts, password changes, token creation and revocation, kill switch changes, manual orders, Telegram links, tax settings, strategy status changes and every admin change write a row to `audit_log` or `status_changes`, with the caller as actor.
+
+Admins read it on System, Audit log (`GET /api/audit`): filter by person, action (exact or a group such as `auth.`), object and dates, newest first, and export the same rows as CSV (`GET /api/audit/export`, at most 100,000 rows; cells a spreadsheet would run as a formula are quoted).
 
 ## Settings
 

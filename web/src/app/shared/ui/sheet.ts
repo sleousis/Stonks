@@ -7,9 +7,12 @@ import {
   input,
   model,
   output,
+  computed,
   signal,
   viewChild,
 } from '@angular/core';
+
+import { t } from '../../core/i18n/translate';
 
 /**
  * The modal sheet every confirmation uses: a `<dialog>` that is a centred
@@ -168,7 +171,8 @@ export class Sheet {
   template: `
     <div class="field">
       <label [for]="inputId()">
-        Type <strong class="typed-phrase">{{ phrase() }}</strong> to confirm
+        {{ around()[0] }}<strong class="typed-phrase">{{ phrase() }}</strong
+        >{{ around()[1] }}
       </label>
       <input
         class="input"
@@ -196,6 +200,11 @@ export class TypedConfirm {
   readonly phrase = input.required<string>();
   readonly inputId = input.required<string>();
   readonly value = model('');
+  /** The words before and after the phrase, in the console language. */
+  protected readonly around = computed(() => {
+    const [before = '', after = ''] = t('Type {phrase} to confirm').split('{phrase}');
+    return [before, after] as const;
+  });
 }
 
 /** True when `typed` is the phrase (surrounding spaces ignored), or no phrase is asked. */

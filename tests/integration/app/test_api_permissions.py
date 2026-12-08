@@ -31,6 +31,10 @@ PUBLIC_UNSAFE = {
     ("POST", "/api/auth/mfa/enrol"),
     ("POST", "/api/auth/mfa/enrol/confirm"),
     ("POST", "/api/auth/mfa/verify"),
+    # Passkeys answer the same second-factor step as /mfa/verify: they need
+    # the pending (or signed-in) session cookie, not a permission.
+    ("POST", "/api/auth/passkeys/verify/options"),
+    ("POST", "/api/auth/passkeys/verify"),
     # Open sign-up: no principal exists yet (docs/design/open-signup.md 8.5).
     ("POST", "/api/auth/signup"),
     ("POST", "/api/auth/signup/verify"),

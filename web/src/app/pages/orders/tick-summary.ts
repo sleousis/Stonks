@@ -1,4 +1,5 @@
 import type { TickSummary } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 import { strategyDisplayName } from '../../shared/strategy-names';
 
 export interface TickOutcome {
@@ -19,7 +20,7 @@ export function tickOutcome(summary: TickSummary | null | undefined): TickOutcom
   if (summary.error) {
     return {
       kind: 'error',
-      text: summary.error_type ?? 'Error',
+      text: summary.error_type ?? t('Error'),
       strategyId: null,
       strategyName: null,
     };
@@ -32,11 +33,11 @@ export function tickOutcome(summary: TickSummary | null | undefined): TickOutcom
   const exit = summary.exit_strategy_id;
   if (exit) {
     const name = strategyDisplayName(exit, { name: summary.exit_strategy_name });
-    return { kind: 'exit', text: `Exit ${name}`, strategyId: exit, strategyName: name };
+    return { kind: 'exit', text: t('Exit {name}', { name }), strategyId: exit, strategyName: name };
   }
   return {
     kind: 'none',
-    text: summary.reason ? humanize(summary.reason) : 'No winner',
+    text: summary.reason ? humanize(summary.reason) : t('No winner'),
     strategyId: null,
     strategyName: null,
   };
@@ -54,24 +55,29 @@ export function tickNotes(summary: TickSummary | null | undefined): string[] {
   const notes: string[] = [];
   const stale = summary.stale_buys_dropped ?? [];
   if (stale.length) {
-    notes.push(`Dropped buys on stale prices: ${stale.join(', ')}.`);
+    notes.push(t('Dropped buys on stale prices: {tickers}.', { tickers: stale.join(', ') }));
   }
   const conflicts = summary['open_order_conflicts'];
   if (Array.isArray(conflicts) && conflicts.length) {
-    notes.push(`Skipped tickers with open orders at the broker: ${conflicts.join(', ')}.`);
+    notes.push(
+      t('Skipped tickers with open orders at the broker: {tickers}.', {
+        tickers: conflicts.join(', '),
+      }),
+    );
   }
   return notes;
 }
 
 /** One word per run state, as docs/design/vocabulary.md says (M5). */
 export const TICK_STATUSES = [
-  { value: 'ok', label: 'Done' },
-  { value: 'partial', label: 'Partly done' },
-  { value: 'error', label: 'Failed' },
-  { value: 'running', label: 'Running' },
+  { value: 'ok', label: msg('Done') },
+  { value: 'partial', label: msg('Partly done') },
+  { value: 'error', label: msg('Failed') },
+  { value: 'running', label: msg('Running') },
 ] as const;
 
 /** The run state as one word ("ok" reads "Done"); an unknown state shows as is. */
 export function tickStatusLabel(status: string): string {
-  return TICK_STATUSES.find((s) => s.value === status)?.label ?? status;
+  const known = TICK_STATUSES.find((s) => s.value === status);
+  return known ? t(known.label) : status;
 }

@@ -13,6 +13,8 @@ import type { FactorTearSheetView, UniverseView, WatchlistView } from '../../../
 import { SessionService } from '../../../core/auth/session.service';
 import { JobsService } from '../../../core/jobs/jobs.service';
 import { ToastService } from '../../../core/notify/toast.service';
+import { t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { JobProgress } from '../../../shared/ui/job-progress';
 import { PermissionNote } from '../../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
@@ -36,6 +38,7 @@ import { FactorTearsheetResult } from './tearsheet-result';
   selector: 'app-factor-tearsheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     BasketPicker,
     FactorTearsheetResult,
     JobProgress,
@@ -60,7 +63,7 @@ import { FactorTearsheetResult } from './tearsheet-result';
       }
       <div class="grid">
         <div class="field">
-          <label for="ts-start">From</label>
+          <label for="ts-start">{{ 'From' | t }}</label>
           <input
             id="ts-start"
             class="input"
@@ -74,7 +77,7 @@ import { FactorTearsheetResult } from './tearsheet-result';
           }
         </div>
         <div class="field">
-          <label for="ts-end">To</label>
+          <label for="ts-end">{{ 'To' | t }}</label>
           <input
             id="ts-end"
             class="input"
@@ -89,7 +92,7 @@ import { FactorTearsheetResult } from './tearsheet-result';
           }
         </div>
         <div class="field">
-          <label for="ts-horizons">Look ahead (bars)</label>
+          <label for="ts-horizons">{{ 'Look ahead (bars)' | t }}</label>
           <input
             id="ts-horizons"
             class="input num"
@@ -103,11 +106,13 @@ import { FactorTearsheetResult } from './tearsheet-result';
           @if (errors()['horizons']; as e) {
             <span class="error" id="ts-horizons-hint">{{ e }}</span>
           } @else {
-            <span class="hint" id="ts-horizons-hint">One day, a week and a month: 1, 5, 21.</span>
+            <span class="hint" id="ts-horizons-hint">{{
+              'One day, a week and a month: 1, 5, 21.' | t
+            }}</span>
           }
         </div>
         <div class="field">
-          <label for="ts-quantiles">Buckets</label>
+          <label for="ts-quantiles">{{ 'Buckets' | t }}</label>
           <input
             id="ts-quantiles"
             class="input num"
@@ -124,15 +129,15 @@ import { FactorTearsheetResult } from './tearsheet-result';
           @if (errors()['quantiles']; as e) {
             <span class="error" id="ts-quantiles-hint">{{ e }}</span>
           } @else {
-            <span class="hint" id="ts-quantiles-hint"
-              >Names split into this many groups by value.</span
-            >
+            <span class="hint" id="ts-quantiles-hint">{{
+              'Names split into this many groups by value.' | t
+            }}</span>
           }
         </div>
       </div>
       <div class="actions">
         <button class="btn" type="submit" [disabled]="starting() || !canRun() || !factor()">
-          {{ starting() ? 'Starting' : 'Run tear sheet' }}
+          {{ starting() ? ('Starting' | t) : ('Run tear sheet' | t) }}
         </button>
         @if (!canRun()) {
           <app-permission-note permission="lab.run" />
@@ -142,16 +147,16 @@ import { FactorTearsheetResult } from './tearsheet-result';
 
     @if (run.handle(); as h) {
       @if (!h.done() || h.status() !== 'succeeded') {
-        <app-job-progress label="Tear sheet" [handle]="h" />
+        <app-job-progress [label]="'Tear sheet' | t" [handle]="h" />
       }
       @if (run.error(); as err) {
         <app-error-state
-          title="Could not load the tear sheet"
+          [title]="'Could not load the tear sheet' | t"
           [error]="err"
           (retry)="run.retry()"
         />
       } @else if (run.loading()) {
-        <app-loading-state label="Loading the tear sheet" [rows]="6" />
+        <app-loading-state [label]="'Loading the tear sheet' | t" [rows]="6" />
       } @else if (run.result(); as r) {
         <app-factor-tearsheet-result [result]="r" />
       }
@@ -244,7 +249,9 @@ export class FactorTearsheet {
     } finally {
       this.starting.set(false);
     }
-    this.toasts.success(`Started the tear sheet on ${basketText(f.basket, this.watchlists())}.`);
+    this.toasts.success(
+      t('Started the tear sheet on {basket}.', { basket: basketText(f.basket, this.watchlists()) }),
+    );
     await this.run.follow(jobId);
   }
 }

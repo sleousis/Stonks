@@ -16,6 +16,8 @@ import { formatDateTime, formatMoney, formatNumber } from '../../core/format/for
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const FILLS_PAGE = 500;
 
@@ -44,12 +46,16 @@ export function picksError(
     const raw = (picked[lot.id] ?? '').trim();
     if (!raw) continue;
     const qty = Number(raw);
-    if (!Number.isFinite(qty) || qty < 0) return 'Each amount must be 0 or more.';
-    if (qty > lot.quantity) return `A lot has only ${formatNumber(lot.quantity)} shares.`;
+    if (!Number.isFinite(qty) || qty < 0) return t('Each amount must be 0 or more.');
+    if (qty > lot.quantity)
+      return t('A lot has only {n} shares.', { n: formatNumber(lot.quantity) });
     total += qty;
   }
   if (total > sale.quantity + 1e-9) {
-    return `The sale sold ${formatNumber(sale.quantity)} shares, and the picks add up to ${formatNumber(total)}.`;
+    return t('The sale sold {sold} shares, and the picks add up to {total}.', {
+      sold: formatNumber(sale.quantity),
+      total: formatNumber(total),
+    });
   }
   return null;
 }
@@ -62,27 +68,31 @@ export function picksError(
 @Component({
   selector: 'app-lot-picks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, LoadingState, EmptyState, ErrorState],
+  imports: [TranslatePipe, PermissionNote, LoadingState, EmptyState, ErrorState],
   template: `
     @if (fills.error(); as err) {
-      <app-error-state title="Could not load your fills" [error]="err" (retry)="fills.reload()" />
+      <app-error-state
+        [title]="'Could not load your fills' | t"
+        [error]="err"
+        (retry)="fills.reload()"
+      />
     } @else if (!fills.hasValue()) {
-      <app-loading-state label="Loading your sales" [rows]="3" />
+      <app-loading-state [label]="'Loading your sales' | t" [rows]="3" />
     } @else if (sales().length === 0) {
       <app-empty-state
-        title="No sales yet"
-        message="Once this portfolio sells, pick here which buys each sale closes."
+        [title]="'No sales yet' | t"
+        [message]="'Once this portfolio sells, pick here which buys each sale closes.' | t"
       />
     } @else {
       <div class="field">
-        <label for="lot-sale">Sale</label>
+        <label for="lot-sale">{{ 'Sale' | t }}</label>
         <select
           id="lot-sale"
           class="input"
           [value]="saleId() ?? ''"
           (change)="pickSale($any($event.target).value)"
         >
-          <option value="">Choose a sale</option>
+          <option value="">{{ 'Choose a sale' | t }}</option>
           @for (s of sales(); track s.id) {
             <option [value]="s.id">{{ saleLabel(s) }}</option>
           }
@@ -92,28 +102,31 @@ export function picksError(
       @if (sale(); as s) {
         @if (picks.error(); as err) {
           <app-error-state
-            title="Could not load the picks"
+            [title]="'Could not load the picks' | t"
             [error]="err"
             (retry)="picks.reload()"
           />
         } @else if (!picks.hasValue()) {
-          <app-loading-state label="Loading the picks" [rows]="2" />
+          <app-loading-state [label]="'Loading the picks' | t" [rows]="2" />
         } @else if (lots().length === 0) {
           <p class="muted">
-            No buy of {{ s.ticker }} before this sale, so there is nothing to pick.
+            {{
+              'No buy of {ticker} before this sale, so there is nothing to pick.'
+                | t: { ticker: s.ticker }
+            }}
           </p>
         } @else {
           <form class="lots" (submit)="$event.preventDefault(); save()" novalidate>
             <fieldset>
-              <legend>Shares to close from each buy</legend>
+              <legend>{{ 'Shares to close from each buy' | t }}</legend>
               <ul>
                 @for (lot of lots(); track lot.id) {
                   <li>
                     <label [for]="'lot-' + lot.id">
                       <span class="num">{{ when(lot.filled_at) }}</span>
-                      <span class="muted num-text"
-                        >{{ num(lot.quantity) }} at {{ money(lot.price) }}</span
-                      >
+                      <span class="muted num-text">{{
+                        '{n} at {price}' | t: { n: num(lot.quantity), price: money(lot.price) }
+                      }}</span>
                     </label>
                     <input
                       class="input num"
@@ -140,7 +153,7 @@ export function picksError(
                 [disabled]="!canManage() || busy()"
                 (click)="clear()"
               >
-                Use oldest first
+                {{ 'Use oldest first' | t }}
               </button>
               <button
                 type="submit"
@@ -148,7 +161,7 @@ export function picksError(
                 [disabled]="!canManage() || busy() || !!error()"
                 [attr.aria-busy]="busy()"
               >
-                Save picks
+                {{ 'Save picks' | t }}
               </button>
               <app-permission-note permission="portfolio.manage" />
             </div>
@@ -269,8 +282,12 @@ export class LotPicks {
     const total = Object.values(this.picked()).reduce((sum, v) => sum + (Number(v) || 0), 0);
     const rest = Math.max(0, s.quantity - total);
     return rest > 0
-      ? `Picked ${this.num(total)} of ${this.num(s.quantity)}. The other ${this.num(rest)} close oldest first.`
-      : `Picked all ${this.num(s.quantity)} shares.`;
+      ? t('Picked {n} of {total}. The other {rest} close oldest first.', {
+          n: this.num(total),
+          total: this.num(s.quantity),
+          rest: this.num(rest),
+        })
+      : t('Picked all {n} shares.', { n: this.num(s.quantity) });
   });
 
   protected readonly busy = signal(false);
@@ -279,7 +296,11 @@ export class LotPicks {
   protected readonly num = (v: number) => formatNumber(v);
   protected readonly money = (v: number) => formatMoney(v);
   protected readonly saleLabel = (s: FillView) =>
-    `${s.ticker}: sold ${formatNumber(s.quantity)} on ${formatDateTime(s.filled_at)}`;
+    t('{ticker}: sold {n} on {date}', {
+      ticker: s.ticker,
+      n: formatNumber(s.quantity),
+      date: formatDateTime(s.filled_at),
+    });
 
   protected pickSale(value: string): void {
     this.saleId.set(value ? Number(value) : null);
@@ -295,13 +316,17 @@ export class LotPicks {
     const picks = this.lots()
       .map((lot) => ({ buy_fill_id: lot.id, quantity: Number(this.picked()[lot.id] || 0) }))
       .filter((p) => p.quantity > 0);
-    await this.send(s, picks, `Saved the lots for the ${s.ticker} sale.`);
+    await this.send(s, picks, t('Saved the lots for the {ticker} sale.', { ticker: s.ticker }));
   }
 
   protected async clear(): Promise<void> {
     const s = this.sale();
     if (!s || this.busy()) return;
-    await this.send(s, [], `The ${s.ticker} sale closes its oldest lots first again.`);
+    await this.send(
+      s,
+      [],
+      t('The {ticker} sale closes its oldest lots first again.', { ticker: s.ticker }),
+    );
   }
 
   private async send(

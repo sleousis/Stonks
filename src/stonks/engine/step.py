@@ -84,6 +84,10 @@ class StepBook:
     allow_short: bool = False
     #: ``None``: no session gate (a research run, parity with the bar backtester).
     sessions: SessionRules | None = None
+    #: The tickers this book owns in its portfolio (its sleeve, ADV10).
+    #: ``None``: every universe ticker. With a sleeve the book decides only
+    #: on its own tickers and never trades another sleeve's position.
+    tickers: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -260,9 +264,12 @@ class DecisionStep:
 
         portfolio = self._portfolio(book.id)
         book_signals = {
-            sid: dict(scores)
-            if book.allow_short
-            else {t: r for t, r in scores.items() if r > self.threshold}
+            sid: {
+                t: r
+                for t, r in scores.items()
+                if (book.allow_short or r > self.threshold)
+                and (book.tickers is None or t in book.tickers)
+            }
             for sid, scores in signals.items()
         }
         market = self._market(book, as_of, at, view, portfolio, book_signals)

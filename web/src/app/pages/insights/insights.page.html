@@ -1,23 +1,30 @@
-<app-page-header title="Portfolio overview" [description]="description()">
+<app-page-header [title]="'Portfolio overview' | t" [description]="description()">
   <app-updated-ago [at]="auto.updatedAt()" />
   <app-export-button actions kind="pnl" label="P&amp;L CSV" [ghost]="true" />
-  <app-export-button actions kind="snapshots" label="Snapshots CSV" [ghost]="true" />
+  <app-export-button actions kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />
 </app-page-header>
 
 <app-insights-nav />
 
 @if (book() === 'none') {
   <app-no-book
-    message="Where your money sits, your returns and which strategies agree show here once you have a portfolio."
+    [message]="
+      'Where your money sits, your returns and which strategies agree show here once you have a portfolio.'
+        | t
+    "
   />
 } @else {
   @if (insights.error(); as err) {
-    <app-error-state title="Could not load insights" [error]="err" (retry)="insights.reload()" />
+    <app-error-state
+      [title]="'Could not load insights' | t"
+      [error]="err"
+      (retry)="insights.reload()"
+    />
   }
-  <section class="tile-grid tiles" aria-label="Portfolio summary">
+  <section class="tile-grid tiles" [attr.aria-label]="'Portfolio summary' | t">
     <app-stat-tile
       class="tile-value featured"
-      label="Portfolio value"
+      [label]="'Portfolio value' | t"
       featured
       [live]="live()"
       [loading]="insights.isLoading() && !insights.hasValue()"
@@ -27,21 +34,21 @@
       [detail]="dayChange()"
     />
     <app-stat-tile
-      label="Beta"
+      [label]="'Beta' | t"
       help="beta"
       [loading]="insights.isLoading() && !insights.hasValue()"
       [value]="insights.hasValue() ? num(insights.value().exposure.beta) : '–'"
       [detail]="betaDetail()"
     />
     <app-stat-tile
-      label="Gross exposure"
+      [label]="'Gross exposure' | t"
       help="gross_exposure"
       [loading]="insights.isLoading() && !insights.hasValue()"
       [value]="insights.hasValue() ? pct(insights.value().exposure.gross) : '–'"
       [detail]="netDetail()"
     />
     <app-stat-tile
-      label="Largest holding"
+      [label]="'Largest holding' | t"
       help="concentration"
       [loading]="insights.isLoading() && !insights.hasValue()"
       [value]="insights.hasValue() ? pct(insights.value().risk.concentration.top_weight) : '–'"
@@ -51,31 +58,34 @@
   <p class="as-of">{{ asOf() }}</p>
   <details class="explain">
     <summary>
-      <span class="disclosure-chev" aria-hidden="true"></span>What these figures mean
+      <span class="disclosure-chev" aria-hidden="true"></span>{{ 'What these figures mean' | t }}
     </summary>
     <dl class="explain-list">
       <div>
-        <dt>Beta <app-help-tip term="beta" /></dt>
+        <dt>{{ 'Beta' | t }} <app-help-tip term="beta" /></dt>
         <dd>
-          How much your portfolio tends to move with the benchmark. 1 moves in step, 0.5 moves half
-          as much, 0 ignores it. "Covered" is the share of holdings with enough history to measure
-          it.
+          {{
+            'How much your portfolio tends to move with the benchmark. 1 moves in step, 0.5 moves half as much, 0 ignores it. "Covered" is the share of holdings with enough history to measure it.'
+              | t
+          }}
         </dd>
       </div>
       <div>
-        <dt>Gross exposure <app-help-tip term="gross_exposure" /></dt>
+        <dt>{{ 'Gross exposure' | t }} <app-help-tip term="gross_exposure" /></dt>
         <dd>
-          Long plus short positions as a share of value: how much is invested. 10,000 with 6,000
-          long and 2,000 short is 80%.
+          {{
+            'Long plus short positions as a share of value: how much is invested. 10,000 with 6,000 long and 2,000 short is 80%.'
+              | t
+          }}
         </dd>
       </div>
       <div>
-        <dt>Net exposure <app-help-tip term="net_exposure" /></dt>
-        <dd>Long minus short: which way it leans. The same example is 40%.</dd>
+        <dt>{{ 'Net exposure' | t }} <app-help-tip term="net_exposure" /></dt>
+        <dd>{{ 'Long minus short: which way it leans. The same example is 40%.' | t }}</dd>
       </div>
       <div>
-        <dt>Largest holding <app-help-tip term="concentration" /></dt>
-        <dd>The weight of your biggest position, and which one it is.</dd>
+        <dt>{{ 'Largest holding' | t }} <app-help-tip term="concentration" /></dt>
+        <dd>{{ 'The weight of your biggest position, and which one it is.' | t }}</dd>
       </div>
     </dl>
   </details>
@@ -86,15 +96,25 @@
       <p class="base-line">{{ line }}</p>
     }
     @if (notes().length || i.unpriced.length || i.uncovered.length) {
-      <ul class="callout notes" aria-label="About these numbers">
+      <ul class="callout notes" [attr.aria-label]="'About these numbers' | t">
         @for (note of notes(); track note) {
           <li>{{ note }}</li>
         }
         @if (i.unpriced.length) {
-          <li>No price yet, left out of the numbers: {{ i.unpriced.join(', ') }}.</li>
+          <li>
+            {{
+              'No price yet, left out of the numbers: {tickers}.'
+                | t: { tickers: i.unpriced.join(', ') }
+            }}
+          </li>
         }
         @if (i.uncovered.length) {
-          <li>Broker symbols with no matching ticker: {{ i.uncovered.join(', ') }}.</li>
+          <li>
+            {{
+              'Broker symbols with no matching ticker: {symbols}.'
+                | t: { symbols: i.uncovered.join(', ') }
+            }}
+          </li>
         }
       </ul>
     }
@@ -105,23 +125,26 @@
       <!-- Allocation ---------------------------------------------------------->
       <section class="page-section alloc" aria-labelledby="alloc-title">
         <header class="section-head">
-          <h2 id="alloc-title">Where the money sits</h2>
+          <h2 id="alloc-title">{{ 'Where the money sits' | t }}</h2>
           <app-segmented
             class="segments"
-            label="Group by"
+            [label]="'Group by' | t"
             [options]="dimensions"
             [(value)]="dimension"
           />
         </header>
         <div class="section-body">
           @if (insights.error()) {
-            <p class="muted">The allocation shows once insights load.</p>
+            <p class="muted">{{ 'The allocation shows once insights load.' | t }}</p>
           } @else if (!insights.hasValue()) {
-            <app-loading-state label="Loading the allocation" [rows]="4" />
+            <app-loading-state [label]="'Loading the allocation' | t" [rows]="4" />
           } @else if (slices().length === 0) {
             <app-empty-state
-              title="Nothing to group"
-              message="The portfolio holds no positions yet. Holdings appear after a trading run or a broker sync."
+              [title]="'Nothing to group' | t"
+              [message]="
+                'The portfolio holds no positions yet. Holdings appear after a trading run or a broker sync.'
+                  | t
+              "
             />
           } @else {
             <div class="split" aria-hidden="true">
@@ -148,11 +171,13 @@
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">{{ dimension() === 'ticker' ? 'Holding' : 'Group' }}</th>
-                  <th scope="col" class="end">Value</th>
-                  <th scope="col" class="end">Weight</th>
+                  <th scope="col">
+                    {{ dimension() === 'ticker' ? ('Holding' | t) : ('Group' | t) }}
+                  </th>
+                  <th scope="col" class="end">{{ 'Value' | t }}</th>
+                  <th scope="col" class="end">{{ 'Weight' | t }}</th>
                   <th scope="col" class="bar-col">
-                    <span class="visually-hidden">Weight bar</span>
+                    <span class="visually-hidden">{{ 'Weight bar' | t }}</span>
                   </th>
                 </tr>
               </thead>
@@ -181,27 +206,30 @@
       <!-- Monthly returns ----------------------------------------------------->
       <section class="page-section" aria-labelledby="months-title">
         <header class="section-head">
-          <h2 id="months-title">Monthly returns</h2>
-          <span class="muted head-note">Time-weighted <app-help-tip term="twr" /></span>
+          <h2 id="months-title">{{ 'Monthly returns' | t }}</h2>
+          <span class="muted head-note">{{ 'Time-weighted' | t }} <app-help-tip term="twr" /></span>
         </header>
         @if (insights.error()) {
-          <p class="section-body muted">Monthly returns show once insights load.</p>
+          <p class="section-body muted">{{ 'Monthly returns show once insights load.' | t }}</p>
         } @else if (!insights.hasValue()) {
           <div class="section-body">
-            <app-loading-state label="Loading monthly returns" [rows]="2" />
+            <app-loading-state [label]="'Loading monthly returns' | t" [rows]="2" />
           </div>
         } @else if (!hasMonths()) {
           <div class="section-body">
             <app-empty-state
               compact
-              title="No monthly returns yet"
-              message="Each month gets a return once the portfolio has daily values in it. Deposits and withdrawals never count as return."
+              [title]="'No monthly returns yet' | t"
+              [message]="
+                'Each month gets a return once the portfolio has daily values in it. Deposits and withdrawals never count as return.'
+                  | t
+              "
             />
           </div>
         } @else {
           <app-monthly-returns
             class="months"
-            caption="Time-weighted return by month; deposits and withdrawals left out"
+            [caption]="'Time-weighted return by month; deposits and withdrawals left out' | t"
             [months]="insights.value().monthly_returns ?? []"
           />
         }
@@ -210,32 +238,39 @@
       <!-- Strategy agreement -------------------------------------------------->
       <section class="page-section" aria-labelledby="agree-title">
         <header class="section-head">
-          <h2 id="agree-title">Do the strategies agree?</h2>
+          <h2 id="agree-title">{{ 'Do the strategies agree?' | t }}</h2>
           @if (agreement.hasValue() && agreement.value().as_of) {
-            <span class="muted num-text head-note">Scored {{ agreement.value().as_of }}</span>
+            <span class="muted num-text head-note">{{
+              'Scored {date}' | t: { date: agreement.value().as_of ?? '' }
+            }}</span>
           }
         </header>
         <div class="section-body">
           @if (agreement.error(); as err) {
             <app-error-state
-              title="Could not load the agreement"
+              [title]="'Could not load the agreement' | t"
               [error]="err"
               (retry)="agreement.reload()"
             />
           } @else if (!agreement.hasValue()) {
-            <app-loading-state label="Loading the agreement" [rows]="4" />
+            <app-loading-state [label]="'Loading the agreement' | t" [rows]="4" />
           } @else if (agreement.value().holdings.length === 0) {
             <app-empty-state
-              title="No holdings to check"
-              message="Each holding gets the view of every approved strategy once the portfolio holds positions."
+              [title]="'No holdings to check' | t"
+              [message]="
+                'Each holding gets the view of every approved strategy once the portfolio holds positions.'
+                  | t
+              "
             />
           } @else {
-            <ul class="holdings" aria-label="Holdings and what the strategies think">
+            <ul class="holdings" [attr.aria-label]="'Holdings and what the strategies think' | t">
               @for (h of agreement.value().holdings; track h.symbol) {
                 <li>
                   <p class="holding-head">
                     <span class="num holding-symbol">{{ h.symbol }}</span>
-                    <span class="muted">{{ h.side === 'short' ? 'short' : 'long' }}</span>
+                    <span class="muted">{{
+                      h.side === 'short' ? ('short' | t) : ('long' | t)
+                    }}</span>
                     <span>{{ agreementLine(h) }}</span>
                   </p>
                   <ul class="opinions">
@@ -244,7 +279,7 @@
                         <span class="mark" aria-hidden="true">{{ stance[o.stance].mark }}</span>
                         <span>
                           <strong>{{ strategyName(o.strategy_id) }}</strong>
-                          {{ stance[o.stance].text }}.
+                          {{ stance[o.stance].text | t }}.
                           <span class="muted">{{ o.reason }}</span>
                         </span>
                       </li>
@@ -254,7 +289,11 @@
               }
             </ul>
             @if (agreement.value().skipped.length) {
-              <p class="hint">Could not load: {{ agreement.value().skipped.join(', ') }}.</p>
+              <p class="hint">
+                {{
+                  'Could not load: {names}.' | t: { names: agreement.value().skipped.join(', ') }
+                }}
+              </p>
             }
           }
         </div>
@@ -264,14 +303,14 @@
       <!-- Returns: one help tip covers the two kinds of return (F20). -->
       <section class="page-section" aria-labelledby="returns-title">
         <header class="section-head">
-          <h2 id="returns-title">Returns</h2>
-          <span class="muted head-note">Time-weighted <app-help-tip term="twr" /></span>
+          <h2 id="returns-title">{{ 'Returns' | t }}</h2>
+          <span class="muted head-note">{{ 'Time-weighted' | t }} <app-help-tip term="twr" /></span>
         </header>
         <div class="section-body">
           @if (insights.error()) {
-            <p class="muted">Returns show once insights load.</p>
+            <p class="muted">{{ 'Returns show once insights load.' | t }}</p>
           } @else if (!insights.hasValue()) {
-            <app-loading-state label="Loading returns" [rows]="5" />
+            <app-loading-state [label]="'Loading returns' | t" [rows]="5" />
           } @else {
             @let iv = insights.value();
             <dl class="figures fact-rows returns">
@@ -285,7 +324,7 @@
                   >
                     @if (p.change === null) {
                       <span class="muted" aria-hidden="true">–</span
-                      ><span class="visually-hidden">Not available</span>
+                      ><span class="visually-hidden">{{ 'Not available' | t }}</span>
                     } @else {
                       {{ signedMoney(p.change) }}
                     }
@@ -298,19 +337,22 @@
             </dl>
             <dl class="figures fact-rows">
               <div>
-                <dt>Money-weighted, per year <app-help-tip term="mwr" /></dt>
+                <dt>{{ 'Money-weighted, per year' | t }} <app-help-tip term="mwr" /></dt>
                 <dd class="num">{{ mwrText(iv.mwr) }}</dd>
               </div>
               <div>
-                <dt>Net deposits</dt>
+                <dt>{{ 'Net deposits' | t }}</dt>
                 <dd class="num">{{ signedMoney(iv.net_flows ?? 0) }}</dd>
               </div>
             </dl>
             <p class="hint">
-              Each change counts deposits and withdrawals. The percent beside it leaves them out.
-              <a class="text-link touch-link" routerLink="/insights/cash-flows"
-                >Record a deposit or withdrawal</a
-              >
+              {{
+                'Each change counts deposits and withdrawals. The percent beside it leaves them out.'
+                  | t
+              }}
+              <a class="text-link touch-link" routerLink="/insights/cash-flows">{{
+                'Record a deposit or withdrawal' | t
+              }}</a>
             </p>
           }
         </div>
@@ -321,7 +363,7 @@
   <!-- History ------------------------------------------------------------->
   <section class="page-section section-flush history" aria-labelledby="history-title">
     <header class="section-head">
-      <h2 id="history-title">Portfolio history</h2>
+      <h2 id="history-title">{{ 'Portfolio history' | t }}</h2>
       @if (historyPage(); as p) {
         <span class="muted num-text head-note"
           >{{ p.total }} {{ p.total === 1 ? 'snapshot' : 'snapshots' }}</span
@@ -331,20 +373,20 @@
     @let hp = historyPage();
     @if (history.error(); as err) {
       <app-error-state
-        title="Could not load the history"
+        [title]="'Could not load the history' | t"
         [error]="err"
         (retry)="history.reload()"
       />
     } @else if (!hp) {
-      <app-loading-state label="Loading the history" [rows]="5" />
+      <app-loading-state [label]="'Loading the history' | t" [rows]="5" />
     } @else if (hp.items.length === 0) {
       <app-empty-state
-        title="No snapshots yet"
-        message="Each trading run or broker sync saves one snapshot of the portfolio."
+        [title]="'No snapshots yet' | t"
+        [message]="'Each trading run or broker sync saves one snapshot of the portfolio.' | t"
       />
     } @else {
       <app-data-table
-        caption="Portfolio snapshots, newest first"
+        [caption]="'Portfolio snapshots, newest first' | t"
         [rows]="hp.items"
         [columns]="historyColumns"
         [rowKey]="snapshotKey"
@@ -375,28 +417,28 @@
   <div class="totals-grid">
     <section class="page-section" aria-labelledby="totals-title">
       <header class="section-head">
-        <h2 id="totals-title">All portfolios</h2>
+        <h2 id="totals-title">{{ 'All portfolios' | t }}</h2>
       </header>
       <div class="section-body">
         <dl class="figures totals-strip">
           <div>
-            <dt>Total value</dt>
+            <dt>{{ 'Total value' | t }}</dt>
             <dd class="num">{{ money(t.total_value) }}</dd>
           </div>
           <div>
-            <dt>Cash</dt>
+            <dt>{{ 'Cash' | t }}</dt>
             <dd class="num">{{ money(t.cash) }}</dd>
           </div>
           <div>
-            <dt>Portfolios</dt>
+            <dt>{{ 'Portfolios' | t }}</dt>
             <dd class="num">{{ t.portfolios }}</dd>
           </div>
           <div>
-            <dt>People</dt>
+            <dt>{{ 'People' | t }}</dt>
             <dd class="num">{{ t.owners }}</dd>
           </div>
           <div>
-            <dt>Gross exposure</dt>
+            <dt>{{ 'Gross exposure' | t }}</dt>
             <dd class="num">{{ pct(t.exposure.gross) }}</dd>
           </div>
           @for (s of t.asset_class; track s.key) {
@@ -406,7 +448,7 @@
             </div>
           }
         </dl>
-        <p class="hint">Sums only. Admins never see anyone's holdings.</p>
+        <p class="hint">{{ "Sums only. Admins never see anyone's holdings." | t }}</p>
       </div>
     </section>
   </div>

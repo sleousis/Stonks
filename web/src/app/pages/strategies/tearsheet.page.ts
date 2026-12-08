@@ -8,6 +8,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ShadowDecisionView, StatusChangeView } from '../../api/models';
 import { StrategiesService } from '../../api/strategies.service';
 import {
@@ -50,6 +52,7 @@ const NA = MISSING;
   selector: 'app-tearsheet-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     StatTile,
@@ -83,7 +86,7 @@ export class TearsheetPage {
     this.sheet.hasValue() ? strategyKindName(this.sheet.value().strategy.class_path) : '',
   );
   protected readonly statusWord = computed(() =>
-    this.sheet.hasValue() ? STATUS_WORDS[this.sheet.value().strategy.status] : '',
+    this.sheet.hasValue() ? t(STATUS_WORDS[this.sheet.value().strategy.status]) : '',
   );
   protected readonly tiles = computed(() => {
     if (!this.sheet.hasValue()) return [];
@@ -95,15 +98,15 @@ export class TearsheetPage {
     // Ratios over a few weeks say nothing: CAGR +109% after 10 days (R09).
     const early = p.days < DAYS_FOR_RATIOS;
     return [
-      { label: 'Total return', value: pct(p.total_return, true), help: 'total_return' },
-      { label: 'CAGR', value: early ? TOO_EARLY : pct(p.cagr, true), help: 'cagr' },
-      { label: 'Sharpe', value: early ? TOO_EARLY : num(p.sharpe), help: 'sharpe' },
-      { label: 'Sortino', value: early ? TOO_EARLY : num(p.sortino), help: 'sortino' },
-      { label: 'Worst drop', value: pct(p.max_drawdown), help: 'max_drawdown' },
-      { label: 'Volatility', value: pct(p.volatility), help: 'volatility' },
-      { label: 'Days on trial', value: formatNumber(p.days), help: false as const },
+      { label: msg('Total return'), value: pct(p.total_return, true), help: 'total_return' },
+      { label: 'CAGR', value: early ? t(TOO_EARLY) : pct(p.cagr, true), help: 'cagr' },
+      { label: 'Sharpe', value: early ? t(TOO_EARLY) : num(p.sharpe), help: 'sharpe' },
+      { label: 'Sortino', value: early ? t(TOO_EARLY) : num(p.sortino), help: 'sortino' },
+      { label: msg('Worst drop'), value: pct(p.max_drawdown), help: 'max_drawdown' },
+      { label: msg('Volatility'), value: pct(p.volatility), help: 'volatility' },
+      { label: msg('Days on trial'), value: formatNumber(p.days), help: false as const },
       {
-        label: 'Trades',
+        label: msg('Trades'),
         value: formatNumber(p.trades + this.sheet.value().book_trades),
         help: false as const,
       },
@@ -163,12 +166,12 @@ export class TearsheetPage {
   );
 
   protected readonly tradeColumns: TableColumn<ShadowDecisionView>[] = [
-    { key: 'as_of', label: 'Date', format: 'date', mobile: 'title' },
-    { key: 'side', label: 'Side', sortable: false },
-    { key: 'ticker', label: 'Ticker' },
-    { key: 'quantity', label: 'Qty', format: 'number' },
-    { key: 'price', label: 'Price', format: 'money' },
-    { key: 'status', label: 'Status', mobile: 'hide' },
+    { key: 'as_of', label: msg('Date'), format: 'date', mobile: 'title' },
+    { key: 'side', label: msg('Side'), sortable: false },
+    { key: 'ticker', label: msg('Ticker') },
+    { key: 'quantity', label: msg('Qty'), format: 'number' },
+    { key: 'price', label: msg('Price'), format: 'money' },
+    { key: 'status', label: msg('Status'), mobile: 'hide' },
   ];
   protected readonly tradeKey = (d: ShadowDecisionView) => String(d.id);
 
@@ -193,8 +196,13 @@ export class TearsheetPage {
    * trial" for the first status, and nothing when the row only has a reason.
    */
   protected move(from: string | null, to: string | null): string {
-    const word = (s: string) => STATUS_WORDS[s as keyof typeof STATUS_WORDS] ?? s;
+    const word = (s: string) => {
+      const known = STATUS_WORDS[s as keyof typeof STATUS_WORDS];
+      return known ? t(known) : s;
+    };
     if (!to) return '';
-    return from ? `${word(from)} to ${word(to)}` : `Added as ${word(to)}`;
+    return from
+      ? t('{from} to {to}', { from: word(from), to: word(to) })
+      : t('Added as {status}', { status: word(to) });
   }
 }

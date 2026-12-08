@@ -1,4 +1,5 @@
 import type { SurvivalTestInfo } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 
 /**
  * The "advanced test options" editor, driven by `GET /api/lab/survival-tests`:
@@ -79,23 +80,23 @@ export function optionLabel(key: string, title: string | undefined): string {
 
 /** Choice values that need plain words, not their code name (ux-ease copy rules). */
 const VALUE_WORDS: Readonly<Record<string, string>> = {
-  psr: 'Probability the Sharpe ratio is real',
+  psr: msg('Probability the Sharpe ratio is real'),
 };
 
 function valueLabel(v: unknown): string {
-  if (typeof v === 'string' && VALUE_WORDS[v]) return VALUE_WORDS[v];
-  if (v === true) return 'Yes';
-  if (v === false) return 'No';
-  if (v === null) return 'Not set';
+  if (typeof v === 'string' && VALUE_WORDS[v]) return t(VALUE_WORDS[v]);
+  if (v === true) return t('Yes');
+  if (v === false) return t('No');
+  if (v === null) return t('Not set');
   if (typeof v === 'string') return optionLabel(v, undefined);
   return String(v);
 }
 
 function defaultText(schema: Schema, kind: OptionKind): string {
-  if (!('default' in schema)) return 'Default';
+  if (!('default' in schema)) return t('Default');
   const d = schema['default'];
-  if (Array.isArray(d)) return d.length ? d.join(', ') : 'None';
-  if (d === null) return 'Not set';
+  if (Array.isArray(d)) return d.length ? d.join(', ') : t('None');
+  if (d === null) return t('Not set');
   if (kind === 'choice') return valueLabel(d);
   return String(d);
 }
@@ -106,9 +107,20 @@ function num(v: unknown): number | undefined {
 
 /** "At least 0.8 and at most 0.99" (no trailing stop), or "" without bounds. */
 function describeRange(f: OptionField): string {
-  const lo = f.min === undefined ? null : `${f.exclusiveMin ? 'above' : 'at least'} ${f.min}`;
-  const hi = f.max === undefined ? null : `${f.exclusiveMax ? 'below' : 'at most'} ${f.max}`;
-  return [lo, hi].filter(Boolean).join(' and ');
+  const lo =
+    f.min === undefined
+      ? null
+      : f.exclusiveMin
+        ? t('above {n}', { n: f.min })
+        : t('at least {n}', { n: f.min });
+  const hi =
+    f.max === undefined
+      ? null
+      : f.exclusiveMax
+        ? t('below {n}', { n: f.max })
+        : t('at most {n}', { n: f.max });
+  if (lo && hi) return t('{low} and {high}', { low: lo, high: hi });
+  return lo ?? hi ?? '';
 }
 
 /** The non-null variants of a property (`anyOf: [X, null]` → X). */
@@ -185,7 +197,7 @@ function toField(key: string, p: Schema): OptionField | null {
   }
   field.defaultText = defaultText(p, field.kind);
   const range = describeRange(field);
-  const list = field.kind.startsWith('list-') ? 'Separate with commas.' : '';
+  const list = field.kind.startsWith('list-') ? t('Separate with commas.') : '';
   const description = typeof p['description'] === 'string' ? p['description'] : '';
   const hint = [description, range && `${range.charAt(0).toUpperCase()}${range.slice(1)}.`, list]
     .filter(Boolean)
@@ -232,7 +244,9 @@ export function parseOption(
   switch (f.kind) {
     case 'choice': {
       const hit = f.choices?.find((c) => c.value === text);
-      return hit ? { value: JSON.parse(hit.value) } : { error: 'Pick one of the listed options.' };
+      return hit
+        ? { value: JSON.parse(hit.value) }
+        : { error: t('Pick one of the listed options.') };
     }
     case 'text':
       return { value: text };
@@ -242,17 +256,17 @@ export function parseOption(
     case 'list-number': {
       const nums = splitList(text).map(Number);
       if (nums.some((n) => !Number.isFinite(n)))
-        return { error: 'Enter numbers separated by commas.' };
+        return { error: t('Enter numbers separated by commas.') };
       if (f.kind === 'list-int' && nums.some((n) => !Number.isInteger(n)))
-        return { error: 'Enter whole numbers separated by commas.' };
+        return { error: t('Enter whole numbers separated by commas.') };
       return { value: nums };
     }
     case 'int':
     case 'number': {
       const n = Number(text);
-      if (!Number.isFinite(n)) return { error: 'Enter a number.' };
-      if (f.kind === 'int' && !Number.isInteger(n)) return { error: 'Enter a whole number.' };
-      if (!inRange(f, n)) return { error: `Must be ${describeRange(f)}.` };
+      if (!Number.isFinite(n)) return { error: t('Enter a number.') };
+      if (f.kind === 'int' && !Number.isInteger(n)) return { error: t('Enter a whole number.') };
+      if (!inRange(f, n)) return { error: t('Must be {range}.', { range: describeRange(f) }) };
       return { value: n };
     }
   }

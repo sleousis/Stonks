@@ -16,14 +16,16 @@ import { ToastService } from '../../../core/notify/toast.service';
 import { saveFile } from '../../../shared/ui/export-button';
 import type { Prefs } from './models';
 import { PanelSheet } from './panel-sheet';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { msg, t } from '../../../core/i18n/translate';
 
 export const INSTRUCTIONS_MAX = 4000;
 export const RETENTION_CHOICES: readonly { value: number | null; label: string }[] = [
-  { value: null, label: 'Admin default' },
-  { value: 30, label: '30 days' },
-  { value: 90, label: '90 days' },
-  { value: 365, label: '1 year' },
-  { value: 0, label: 'Keep forever' },
+  { value: null, label: msg('Admin default') },
+  { value: 30, label: msg('30 days') },
+  { value: 90, label: msg('90 days') },
+  { value: 365, label: msg('1 year') },
+  { value: 0, label: msg('Keep forever') },
 ];
 
 /**
@@ -36,13 +38,13 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
 @Component({
   selector: 'app-settings-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelSheet],
+  imports: [TranslatePipe, PanelSheet],
   template: `
-    <app-panel-sheet [open]="open()" title="Assistant settings" (dismiss)="dismiss.emit()">
+    <app-panel-sheet [open]="open()" [title]="'Assistant settings' | t" (dismiss)="dismiss.emit()">
       @if (prefs(); as p) {
         <form class="form" (submit)="$event.preventDefault(); saveInstructions()">
           <div class="field">
-            <label for="custom-instructions">Custom instructions</label>
+            <label for="custom-instructions">{{ 'Custom instructions' | t }}</label>
             <textarea
               id="custom-instructions"
               class="input"
@@ -53,10 +55,10 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
               (input)="draft.set($any($event.target).value)"
             ></textarea>
             <span id="instr-hint" class="hint">
-              <span class="num">{{ draft().length }}</span> of {{ max }} characters. Every chat
-              reads these.
+              <span class="num">{{ draft().length }}</span>
+              {{ 'of {max} characters. Every chat reads these.' | t: { max } }}
               @if (p.customInstructionsVersion) {
-                Version <span class="num">{{ p.customInstructionsVersion }}</span>.
+                {{ 'Version' | t }} <span class="num">{{ p.customInstructionsVersion }}</span>.
               }
             </span>
           </div>
@@ -65,24 +67,24 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
             class="btn btn-primary"
             [disabled]="busy() || draft() === p.customInstructions"
           >
-            Save instructions
+            {{ 'Save instructions' | t }}
           </button>
         </form>
 
         <ul class="rows">
           <li class="row">
             <div class="what">
-              <span class="name">Single-key shortcuts</span>
-              <span class="about"
-                >Keys like / and ? work when you are not typing. Turn off if they get in your
-                way.</span
-              >
+              <span class="name">{{ 'Single-key shortcuts' | t }}</span>
+              <span class="about">{{
+                'Keys like / and ? work when you are not typing. Turn off if they get in your way.'
+                  | t
+              }}</span>
             </div>
             <button
               type="button"
               class="switch-control"
               role="switch"
-              aria-label="Single-key shortcuts"
+              [attr.aria-label]="'Single-key shortcuts' | t"
               [attr.aria-checked]="p.singleKeyShortcuts"
               (click)="save({ singleKeyShortcuts: !p.singleKeyShortcuts })"
             >
@@ -91,14 +93,14 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
           </li>
           <li class="row">
             <div class="what">
-              <span class="name">Notify me when an answer is ready</span>
-              <span class="about">Only while the chat is in the background.</span>
+              <span class="name">{{ 'Notify me when an answer is ready' | t }}</span>
+              <span class="about">{{ 'Only while the chat is in the background.' | t }}</span>
             </div>
             <button
               type="button"
               class="switch-control"
               role="switch"
-              aria-label="Notify me when an answer is ready"
+              [attr.aria-label]="'Notify me when an answer is ready' | t"
               [attr.aria-checked]="p.notifyOnReady"
               (click)="save({ notifyOnReady: !p.notifyOnReady })"
             >
@@ -106,7 +108,7 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
             </button>
           </li>
           <li class="row">
-            <label class="name" for="retention">Keep chats for</label>
+            <label class="name" for="retention">{{ 'Keep chats for' | t }}</label>
             <select
               id="retention"
               class="input"
@@ -114,7 +116,7 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
             >
               @for (r of retention; track r.label) {
                 <option [value]="r.value ?? ''" [selected]="r.value === p.retentionDays">
-                  {{ r.label }}
+                  {{ r.label | t }}
                 </option>
               }
             </select>
@@ -127,15 +129,17 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
           [attr.aria-busy]="exporting()"
           (click)="exportAll()"
         >
-          Export all my chats
+          {{ 'Export all my chats' | t }}
         </button>
       } @else if (failed()) {
         <div class="callout" data-tone="loss" role="alert">
           <p>{{ failed() }}</p>
-          <button type="button" class="btn btn-compact" (click)="load()">Retry</button>
+          <button type="button" class="btn btn-compact" (click)="load()">
+            {{ 'Retry' | t }}
+          </button>
         </div>
       } @else {
-        <p class="hint" role="status">Loading settings</p>
+        <p class="hint" role="status">{{ 'Loading settings' | t }}</p>
       }
     </app-panel-sheet>
   `,
@@ -226,7 +230,7 @@ export class SettingsSheet {
       this.saved.emit(p);
     } catch (err) {
       this.prefs.set(before);
-      this.toasts.error(errorMessage(err), 'Could not save the setting');
+      this.toasts.error(errorMessage(err), t('Could not save the setting'));
     }
   }
 
@@ -245,18 +249,22 @@ export class SettingsSheet {
       );
       this.prefs.set(next);
       this.saved.emit(next);
-      this.toasts.success(`Saved your instructions, version ${next.customInstructionsVersion}.`);
+      this.toasts.success(
+        t('Saved your instructions, version {v}.', { v: next.customInstructionsVersion }),
+      );
     } catch (err) {
       const status = (err as { status?: number }).status;
       if (status === 409) {
         this.toasts.error(
-          'Your instructions changed in another tab. Loaded that version; your text is still in the box.',
+          t(
+            'Your instructions changed in another tab. Loaded that version; your text is still in the box.',
+          ),
         );
         const kept = this.draft();
         await this.load();
         this.draft.set(kept);
       } else {
-        this.toasts.error(errorMessage(err), 'Could not save your instructions');
+        this.toasts.error(errorMessage(err), t('Could not save your instructions'));
       }
     } finally {
       this.busy.set(false);
@@ -269,7 +277,7 @@ export class SettingsSheet {
       const blob = await this.api.exportAll();
       saveFile(this.doc, { blob, filename: 'stonks-assistant-export.zip' });
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not export your chats');
+      this.toasts.error(errorMessage(err), t('Could not export your chats'));
     } finally {
       this.exporting.set(false);
     }

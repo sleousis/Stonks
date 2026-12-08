@@ -4,6 +4,8 @@ import { LiveService } from '../../api/live.service';
 import type { LivePreviewView, PreviewOrderView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatMoney } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { stageWords } from '../../shared/live-stages';
 import { rememberPreview } from './preview-memory';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -13,19 +15,23 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 
 /** What the dry run made of the book, in plain words. */
 export function previewOutcome(p: Pick<LivePreviewView, 'status' | 'orders' | 'reason'>): string {
-  if (p.status === 'error') return `The dry run failed: ${p.reason ?? 'no reason given'}.`;
+  if (p.status === 'error') {
+    return t('The dry run failed: {why}.', { why: p.reason ?? t('no reason given') });
+  }
   if (!p.orders.length) {
-    return p.reason ? `Nothing to send: ${p.reason.replaceAll('_', ' ')}.` : 'Nothing to send.';
+    return p.reason
+      ? t('Nothing to send: {why}.', { why: t(p.reason.replaceAll('_', ' ')) })
+      : t('Nothing to send.');
   }
   const n = p.orders.length;
-  return `${n} order${n === 1 ? '' : 's'} would go out.`;
+  return n === 1 ? t('{n} order would go out.', { n }) : t('{n} orders would go out.', { n });
 }
 
 /** The broker's commission for an order, or why it is unknown. */
 export function commissionText(o: PreviewOrderView): string {
-  if (o.what_if_error) return `Check failed: ${o.what_if_error}`;
+  if (o.what_if_error) return t('Check failed: {why}', { why: o.what_if_error });
   const w = o.what_if;
-  if (!w || w.commission == null) return 'Not given';
+  if (!w || w.commission == null) return t('Not given');
   return formatMoney(w.commission, { currency: w.commission_currency ?? 'USD' });
 }
 
@@ -38,7 +44,7 @@ export function commissionText(o: PreviewOrderView): string {
 @Component({
   selector: 'app-live-preview-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, TableCell, PermissionNote, SideTag, ErrorState, LoadingState],
+  imports: [DataTable, TableCell, PermissionNote, SideTag, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './live-preview-panel.html',
   styleUrl: './live-preview-panel.scss',
 })
@@ -62,29 +68,29 @@ export class LivePreviewPanel {
   );
 
   protected readonly columns: readonly TableColumn<PreviewOrderView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title', priority: 1, hoist: 'never' },
-    { key: 'side', label: 'Side', mobile: 'inline', priority: 1, hoist: 'never' },
+    { key: 'ticker', label: msg('Ticker'), mobile: 'title', priority: 1, hoist: 'never' },
+    { key: 'side', label: msg('Side'), mobile: 'inline', priority: 1, hoist: 'never' },
     {
       key: 'notional',
-      label: 'Value',
+      label: msg('Value'),
       format: 'money',
       help: false,
       mobile: 'figure',
       priority: 1,
       currency: () => this.result()?.account?.currency ?? 'USD',
     },
-    { key: 'quantity', label: 'Quantity', format: 'number' },
+    { key: 'quantity', label: msg('Quantity'), format: 'number' },
     {
       key: 'limit_price',
-      label: 'Limit',
+      label: msg('Limit'),
       format: 'money',
       help: false,
       currency: () => this.result()?.account?.currency ?? 'USD',
     },
-    { key: 'commission', label: 'Broker fee', value: commissionText, help: false },
+    { key: 'commission', label: msg('Broker fee'), value: commissionText, help: false },
     {
       key: 'margin',
-      label: 'Margin change',
+      label: msg('Margin change'),
       value: (o) => o.what_if?.initial_margin_change ?? null,
       format: 'signedMoney',
       currency: () => this.result()?.account?.currency ?? 'USD',
@@ -92,10 +98,10 @@ export class LivePreviewPanel {
     },
     {
       key: 'rules',
-      label: 'Rules that changed it',
+      label: msg('Rules that changed it'),
       format: 'tags',
       tags: (o) => [...new Set(o.adjustments.map((a) => a.rule))],
-      value: (o) => [...new Set(o.adjustments.map((a) => a.rule))].join(', ') || 'None',
+      value: (o) => [...new Set(o.adjustments.map((a) => a.rule))].join(', ') || t('None'),
       help: false,
     },
   ];

@@ -9,20 +9,24 @@ import {
 } from './research-requests';
 
 const TODAY = new Date(2026, 8, 26);
+const WHY = { hypothesis: '  Trends persist for weeks here ', premortem: 'Chop' };
 
 describe('sweep requests', () => {
   it('sends tickers, the suite and the search, and every strategy by default', () => {
-    const f = { ...defaultSweepForm(TODAY), tickers: 'spy.us qqq.us' };
+    const f = { ...defaultSweepForm(TODAY), tickers: 'spy.us qqq.us', ...WHY };
     expect(sweepErrors(f)).toEqual({});
     expect(buildSweepRequest(f)).toEqual({
-      start: '2025-09-26',
-      end: '2026-09-26',
+      // REQ-LAB-DATA-12: the window ends before the 12-month lockbox
+      start: '2023-09-25',
+      end: '2025-09-25',
       interval: '1d',
       universe: ['SPY.US', 'QQQ.US'],
       preset: 'quick',
       tuner: 'random',
       budget: 20,
       objective: 'sharpe',
+      hypothesis: 'Trends persist for weeks here',
+      premortem: 'Chop',
     });
   });
 
@@ -40,10 +44,17 @@ describe('sweep requests', () => {
   });
 
   it('says what is missing', () => {
-    expect(sweepErrors(defaultSweepForm(TODAY))).toEqual({
-      tickers: 'Enter at least one ticker.',
-    });
-    expect(sweepErrors({ ...defaultSweepForm(TODAY), basket: 'universe', budget: 0 })).toEqual({
+    const empty = sweepErrors(defaultSweepForm(TODAY));
+    expect(empty['tickers']).toBe('Enter at least one ticker.');
+    // REQ-LAB-RUN-12: every sweep says what it looks for and how it could fail
+    expect(empty['hypothesis']).toBeTruthy();
+    expect(empty['premortem']).toBe('Say how the strategies could fail.');
+    expect(sweepErrors({ ...defaultSweepForm(TODAY), ...WHY, hypothesis: 'short' })).toEqual(
+      expect.objectContaining({ hypothesis: expect.stringContaining('20 characters') }),
+    );
+    expect(
+      sweepErrors({ ...defaultSweepForm(TODAY), ...WHY, basket: 'universe', budget: 0 }),
+    ).toEqual({
       universe: 'Pick a universe.',
       budget: 'Between 1 and 1000.',
     });

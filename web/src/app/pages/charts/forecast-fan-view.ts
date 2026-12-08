@@ -4,6 +4,7 @@
  * without a browser.
  */
 import type { ForecastFanView } from '../../api/models';
+import { t } from '../../core/i18n/translate';
 
 export const FAN_WIDTH = 320;
 export const FAN_HEIGHT = 160;
@@ -64,13 +65,20 @@ export function fanGeometry(fan: ForecastFanView): FanGeometry | null {
 /** One sentence a screen reader and a phone read instead of the picture. */
 export function fanSummary(fan: ForecastFanView): string {
   const last = fan.steps.at(-1);
-  if (!last) return 'No forecast.';
+  if (!last) return t('No forecast.');
   const n = fan.levels.length;
   const mid = fan.levels.findIndex((l) => Math.abs(l - 0.5) < 1e-9);
   const f = (v: number) => v.toLocaleString('en', { maximumFractionDigits: 2 });
-  return (
-    `In ${fan.horizon} trading days the ${fan.model} model puts the close near ${f(last.quantiles[mid])}, ` +
-    `with ${Math.round((fan.levels[n - 1] - fan.levels[0]) * 100)}% of its outcomes between ` +
-    `${f(last.quantiles[0])} and ${f(last.quantiles[n - 1])}. Last close ${f(fan.last_close)}.`
+  return t(
+    'In {days} trading days the {model} model puts the close near {mid}, with {share}% of its outcomes between {low} and {high}. Last close {last}.',
+    {
+      days: fan.horizon,
+      model: fan.model,
+      mid: f(last.quantiles[mid]),
+      share: Math.round((fan.levels[n - 1] - fan.levels[0]) * 100),
+      low: f(last.quantiles[0]),
+      high: f(last.quantiles[n - 1]),
+      last: f(fan.last_close),
+    },
   );
 }

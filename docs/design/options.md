@@ -192,7 +192,7 @@ The build follows the sections above, with these differences.
 **Strategies and validation.**
 - The volatility strategy sells iron condors when at-the-money implied vol is rich against realized vol. IV rank needs an IV history we do not store yet.
 - Options strategies have their own catalog and are not tuned in the lab. `stonks options backtest --validate` runs the tests that apply to any equity curve: out of sample PSR, deflated Sharpe, wider fills, missing quote days and doubled fees.
-- The CLI is `stonks options ingest|chain|strategies|backtest`. The console and MCP came with 17.6 (section 10). Loading chains stays a CLI job for operators.
+- The CLI is `stonks options ingest|chain|strategies|backtest`. The console and MCP came with 17.6 (section 10). Operators load chains with the CLI. The `options_chain_snapshot` job (off by default, needs the EODHD options data) stores each trading day's chains of every underlying held in a portfolio or on a watchlist, after the close, with an `ingest_runs` row of the underlyings that loaded and failed (ADV3). Live option books: any Stop trading, circuit breaker or operational halt blocks option opens and the planned rolls, while closes still go out, and the start and end of day reconcile compares option positions at IBKR with the ledger like stock (ADV9).
 
 ## 10. Console and MCP (17.6)
 

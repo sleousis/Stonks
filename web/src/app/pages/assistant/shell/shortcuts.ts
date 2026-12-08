@@ -1,3 +1,5 @@
+import { t } from '../../../core/i18n/translate';
+
 /**
  * Page keys of the assistant (spec 9.7, SHELL rows). The chat's own keys
  * (Enter, Escape, Up, Alt+Up/Down) belong to the chat view; these work
@@ -80,30 +82,40 @@ export interface ShortcutRow {
 export function SHORTCUT_SHEET(mac: boolean): readonly ShortcutRow[] {
   const m = mac ? 'Cmd' : 'Ctrl';
   return [
-    { keys: 'Enter', action: 'Send, or queue while an answer runs' },
-    { keys: 'Shift+Enter', action: 'New line' },
-    { keys: `${m}+Enter`, action: 'Send' },
+    { keys: 'Enter', action: t('Send, or queue while an answer runs') },
+    { keys: 'Shift+Enter', action: t('New line') },
+    { keys: `${m}+Enter`, action: t('Send') },
     {
       keys: 'Esc',
-      action: 'Close a sheet, cancel an edit, move queued messages back, then stop the answer',
+      action: t('Close a sheet, cancel an edit, move queued messages back, then stop the answer'),
     },
-    { keys: 'Up', action: 'Edit your last message, in an empty message box' },
-    { keys: '/', action: 'Pick a skill, at the start of an empty message box' },
-    { keys: '/', action: 'Go to the message box, outside a text field', note: 'Single key' },
-    { keys: '@', action: 'Add a portfolio, instrument or other item' },
+    { keys: 'Up', action: t('Edit your last message, in an empty message box') },
+    { keys: '/', action: t('Pick a skill, at the start of an empty message box') },
     {
-      keys: `Alt+N or ${m}+Shift+O`,
-      action: 'New chat',
-      note: `Some browsers keep ${m}+Shift+O for bookmarks; Alt+N always works.`,
+      keys: '/',
+      action: t('Go to the message box, outside a text field'),
+      note: t('Single key'),
     },
-    { keys: `${m}+K`, action: 'Search your chats' },
-    { keys: `${m}+/`, action: 'This list' },
+    { keys: '@', action: t('Add a portfolio, instrument or other item') },
     {
-      keys: `${m}+Shift+C or Alt+Shift+C`,
-      action: 'Copy the last answer',
-      note: `Where the browser keeps ${m}+Shift+C, use Alt+Shift+C.`,
+      keys: t('Alt+N or {m}+Shift+O', { m }),
+      action: t('New chat'),
+      note: t('Some browsers keep {m}+Shift+O for bookmarks; Alt+N always works.', { m }),
     },
-    { keys: 'F6 and Shift+F6', action: 'Move between the chat list, the chat and the message box' },
-    { keys: 'Alt+Up and Alt+Down', action: 'Move between messages; Enter opens its actions' },
+    { keys: `${m}+K`, action: t('Search your chats') },
+    { keys: `${m}+/`, action: t('This list') },
+    {
+      keys: t('{m}+Shift+C or Alt+Shift+C', { m }),
+      action: t('Copy the last answer'),
+      note: t('Where the browser keeps {m}+Shift+C, use Alt+Shift+C.', { m }),
+    },
+    {
+      keys: t('F6 and Shift+F6'),
+      action: t('Move between the chat list, the chat and the message box'),
+    },
+    {
+      keys: t('Alt+Up and Alt+Down'),
+      action: t('Move between messages; Enter opens its actions'),
+    },
   ];
 }

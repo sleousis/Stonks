@@ -421,6 +421,7 @@ class StudioService:
             )
         loaded = self._checked_code(draft)
         self._lab.check_lab_quota(owner_id)
+        self._lab.check_request_limits(request)
         return self._runner.submit(
             STUDIO_BACKTEST_JOB,
             {
@@ -439,6 +440,8 @@ class StudioService:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
         self._lab.check_lab_quota(owner_id)
+        self._lab.check_request_limits(request)
+        opening = self._lab.check_lockbox(request, owner_id=owner_id)
         if request.registers and draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
@@ -453,7 +456,16 @@ class StudioService:
         else:
             loaded = self._checked_code(draft)
             params |= {"module": loaded.module_name, "path": loaded.path.name}
-        return self._runner.submit(STUDIO_LAB_RUN_JOB, params, owner_id=owner_id)
+        job = self._runner.submit(STUDIO_LAB_RUN_JOB, params, owner_id=owner_id)
+        if opening is not None:
+            self._lab.lockbox.record(
+                opening,
+                strategy_classes=[f"studio_draft:{draft.id}"],
+                start=request.start,
+                end=request.end,
+                job_id=job.id,
+            )
+        return job
 
     # ---- registration + lifecycle -----------------------------------------
 
