@@ -90,6 +90,25 @@ describe('ChatSession: the chat model', () => {
     expect(answer.info?.modelLabel).toBe('Qwen3.5 9B');
   });
 
+  it('CHAT-MODEL-10: a pick made before RUN_STARTED does not rename the answer already running', async () => {
+    // e2e test_pick_during_a_streaming_answer: the run starts at send, the
+    // person picks another model, then RUN_STARTED adds the answer.
+    const stream = TestBed.inject(ASSISTANT_STREAM) as unknown as FakeStream;
+    await session.send({ text: 'hello', attachmentIds: [], contextRefs: [] });
+    TestBed.tick();
+    await session.setModel('gemma');
+    TestBed.tick();
+    const script = answerScript('trn_1', 1, 2, ['Hi.']);
+    stream.emit(script[0]);
+    session.flush();
+    TestBed.tick();
+    stream.emit(...script.slice(1));
+    session.flush();
+    TestBed.tick();
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answer.info?.modelLabel).toBe('Qwen3.5 9B');
+  });
+
   it('CHAT-MODEL-9: the chat answers on its picked model, the default when none', () => {
     expect(session.modelId()).toBe('qwen');
     models.lockToDefault.set(true);

@@ -158,6 +158,9 @@ export class ChatSession {
    * RUN_STARTED adds the answer (CHAT-STREAM-4), so keying on the run alone
    * would stamp nothing and never run again for that turn (CHAT-MODEL-10).
    */
+  private readonly runId = computed(() => this._state().run?.runId ?? null);
+  /** The chat's model when the running turn started (CHAT-MODEL-10). */
+  private runModel: { runId: string; model: string | null } | null = null;
   private readonly answerRunId = computed(() => {
     const s = this._state();
     const run = s.run;
@@ -244,11 +247,20 @@ export class ChatSession {
     });
     // Each live answer names the model it ran on (CHAT-MODEL-10): the chat's model and
     // Thinking when the run starts, written on the answer as it streams.
+    // The model is read when the run starts, so a pick made before RUN_STARTED
+    // adds the answer does not rename it (e2e pick during an answer).
+    effect(() => {
+      const runId = this.runId();
+      if (!runId) return;
+      untracked(() => {
+        if (this.runModel?.runId !== runId) this.runModel = { runId, model: this.modelId() };
+      });
+    });
     effect(() => {
       const runId = this.answerRunId();
       if (!runId) return;
       untracked(() => {
-        const id = this.modelId();
+        const id = this.runModel?.runId === runId ? this.runModel.model : this.modelId();
         const spec = this.model.models().find((m) => m.id === id);
         if (!spec) return;
         const thinking =

@@ -7,6 +7,7 @@ import { ANNOUNCER, ATTACHMENTS_PORT, SESSION_PORT } from '../contracts';
 import { CHAT_FRAME_SCHEDULER, ChatSession, OFFLINE_HOLD_MS } from './chat-session';
 import { answerText } from './chat-state';
 import { COPY } from './copy';
+import { endingView } from './ending-line';
 import { statusLine } from './status-line';
 import { FakeStream, T0, answerScript, ev, fakeAttachments, resetSeq } from './testing';
 
@@ -212,6 +213,39 @@ describe('ChatSession', () => {
     await vi.waitFor(() => expect(session.isRunning()).toBe(false), { timeout: 900 });
     const answer = session.messages().find((m) => m.role === 'assistant')!;
     expect(answerText(answer)).toBe('Test received.');
+  });
+
+  it('CHAT-STREAM-4: a turn stored as failed shows its error, not an empty chat', async () => {
+    // Owner incident 2026-12-08: message 13 stored with status failed and
+    // meta.error "Something went wrong while answering.", and the console
+    // showed nothing.
+    await session.open('cnv_1', 'cnv_1');
+    await session.send({ text: 'Test', attachmentIds: [], contextRefs: [] });
+    api['detail'].mockResolvedValue(
+      detail({
+        lastSeq: 9,
+        messages: [
+          { id: 12, role: 'user', content: 'Test', createdAt: '2026-12-08T11:06:54Z', turnId: 'trn_1' },
+          {
+            id: 13,
+            role: 'assistant',
+            content: '',
+            status: 'failed',
+            createdAt: '2026-12-08T11:07:15Z',
+            turnId: 'trn_1',
+            meta: { error: { code: 'internal', message: 'Something went wrong while answering.' } },
+          },
+        ],
+      }),
+    );
+    stream.end(null);
+    await vi.waitFor(() => expect(session.isRunning()).toBe(false), { timeout: 900 });
+    const answer = session.messages().find((m) => m.role === 'assistant')!;
+    expect(answer.error?.message).toBe('Something went wrong while answering.');
+    const view = endingView(answer.ending, answer.error, answer.outcome, 8, false)!;
+    expect(view.failure).toBe(true);
+    expect(view.text).toBe('Something went wrong while answering.');
+    expect(view.action).toBe('retry');
   });
 
   it('CHAT-CONV-19: a failed send marks the bubble Not sent and keeps text and chips for Retry with the same id', async () => {
