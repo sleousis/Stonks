@@ -762,7 +762,7 @@
       {
         "name": "order-flow",
         "value": "continuous",
-        "purpose": "The landing Order flow (three.js, /landing only) cycles while the hero is visible, holds during the halt row, pauses when hidden or offscreen, steps quality down under 50 fps, and shows one still frame under reduced motion or without WebGL."
+        "purpose": "The landing Order flow (plain WebGL 2, /landing only, shaders linked in the background) cycles while the hero is visible at up to 60 fps, holds during the halt row, pauses when hidden or offscreen, steps quality down under 50 fps, and shows one still frame under reduced motion or without WebGL."
       },
       {
         "name": "reduced-motion",
