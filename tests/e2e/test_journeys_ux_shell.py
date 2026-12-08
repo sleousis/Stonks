@@ -251,13 +251,18 @@ def test_a_halt_raised_elsewhere_reaches_every_open_tab_over_one_stream(
     tabs within seconds, without a reload, and the tabs share one stream."""
     v = browse(stack.admin)
     v.context.unroute(CONSOLE_EVENTS)
-    # Streams still open. The signed-in page may retry its stream just before
-    # the navigation below aborts it: an aborted request is not a stream.
-    streams: list[Request] = []
-    v.context.on("request", lambda r: streams.append(r) if "/api/console/events" in r.url else None)
-    v.context.on("requestfailed", lambda r: streams.remove(r) if r in streams else None)
     made = v.api("POST", "/api/portfolios", data={"name": "Pushed book ux", "initial_cash": 10_000})
     assert made.status == 201, made.text()
+    # Count the streams of the documents opened from here on. The signed-in
+    # page may retry its stream just before the navigation below unloads it,
+    # and that request never ends in an event, so it is left out by time.
+    counting: list[bool] = []
+    streams: list[Request] = []
+    v.page.on("framenavigated", lambda f: counting.append(True) if f.parent_frame is None else None)
+    v.context.on(
+        "request",
+        lambda r: streams.append(r) if counting and "/api/console/events" in r.url else None,
+    )
     page = _phone(v)
     second = v.context.new_page()
     second.set_viewport_size(PHONE)
