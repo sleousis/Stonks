@@ -68,8 +68,11 @@ def test_settings_default_update_and_audit(client, people, book, settings):
         "jurisdiction": "us",
         "lot_method": "fifo",
         "wash_sales": True,
+        "domicile": "non_domiciled",
         "updated_at": None,
         "locked": False,
+        "exemption": None,
+        "adviser_note": None,
     }
     put = client.put(
         "/api/tax/settings",
@@ -418,3 +421,58 @@ def test_acting_as_a_viewer_from_the_shell_cannot_write_either(client, people, b
             viewer, book["pid"], LotPicksUpdate(sell_fill_id=book["fills"]["o3"], picks=[])
         )
     assert service.settings(book["pid"]).jurisdiction == "us"
+
+
+def test_cyprus_jurisdiction_exempts_gains_and_names_the_rule(client, people, book, settings):
+    """REQ-BOOKS-TAX-16: under cy gains show as exempt and stay out of the
+    estimate, with the rule and the adviser note on the view."""
+    alice = people["alice"]["headers"]
+    q = {"portfolio_id": book["pid"]}
+    put = client.put("/api/tax/settings", params=q, json={"jurisdiction": "cy"}, headers=alice)
+    assert put.status_code == 200, put.text
+    view = put.json()
+    assert view["jurisdiction"] == "cy" and view["domicile"] == "non_domiciled"
+    assert "listed securities" in view["exemption"]
+    assert "adviser" in view["adviser_note"]
+    year = client.get("/api/tax/year", params={**q, "year": 2025}, headers=alice).json()
+    assert year["exempt"] is True and year["estimated_tax"] == 0.0
+    assert year["exemption"] == view["exemption"]
+    preview = client.get(
+        "/api/tax/preview",
+        params={**q, "ticker": "UP.US", "side": "sell", "quantity": 8, "price": 130.0},
+        headers=alice,
+    ).json()
+    assert preview["realized_gain"] > 0 and preview["estimated_tax"] == 0.0
+    assert preview["exempt"] is True
+
+
+def test_dividend_year_shows_sdc_for_a_domiciled_owner_only(client, people, book, settings):
+    """REQ-BOOKS-TAX-17, -26: SDC at the dividend year's rate when
+    domiciled, none when non-domiciled; the change is audited and the
+    view follows it at once."""
+    alice = people["alice"]["headers"]
+    q = {"portfolio_id": book["pid"]}
+    client.put("/api/tax/settings", params=q, json={"jurisdiction": "cy"}, headers=alice)
+    non_dom = client.get("/api/tax/dividends", params={**q, "year": 2025}, headers=alice)
+    assert non_dom.status_code == 200, non_dom.text
+    got = non_dom.json()
+    assert got["domicile"] == "non_domiciled"
+    assert got["gross"] == 20.0 and got["withholding"] == 3.0
+    assert got["contribution"] == 0.0 and got["contribution_rate"] == 0.0
+    put = client.put("/api/tax/settings", params=q, json={"domicile": "domiciled"}, headers=alice)
+    assert put.status_code == 200 and put.json()["domicile"] == "domiciled"
+    dom = client.get("/api/tax/dividends", params={**q, "year": 2025}, headers=alice).json()
+    assert dom["contribution_rate"] == 0.17
+    assert dom["contribution"] == 20.0 * 0.17
+    assert dom["dividends"][0]["contribution"] == 20.0 * 0.17
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT details_json FROM audit_log WHERE action = 'tax_settings.update'"
+            " AND target_id = ? ORDER BY id",
+            [book["pid"]],
+        )
+    assert "domiciled" in rows[-1]["details_json"]
+    bob = client.get(
+        "/api/tax/dividends", params={**q, "year": 2025}, headers=people["bob"]["headers"]
+    )
+    assert bob.status_code == 404

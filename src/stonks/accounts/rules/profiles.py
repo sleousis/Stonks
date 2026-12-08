@@ -22,10 +22,11 @@ from typing import Any
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.rules import AccountProfile
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
+from stonks.core.jurisdictions import JURISDICTIONS
 from stonks.store.state import SqliteState
 
 TABLE = "account_profiles"
-_JURISDICTIONS = ("us", "eu", "uk")
+_JURISDICTIONS = JURISDICTIONS
 
 
 class ProfileError(ValueError):

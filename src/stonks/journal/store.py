@@ -246,3 +246,181 @@ def update_playbook(
     found = get_playbook(state, playbook.id)
     assert found is not None
     return found
+
+
+# ---- daily notes (SQLite 072, REQ-BOOKS-JRN-17) -----------------------------------
+
+MAX_NOTE = 4000
+
+
+@dataclass(frozen=True)
+class DayNote:
+    day: str
+    plan: str | None
+    review: str | None
+    updated_by: str
+    updated_at: str
+
+
+def _note_text(text: str | None) -> str | None:
+    if text is None:
+        return None
+    cleaned = text.strip()
+    if len(cleaned) > MAX_NOTE:
+        raise JournalStoreError(f"a note has at most {MAX_NOTE} characters")
+    return cleaned or None
+
+
+def save_day_note(
+    state: SqliteState,
+    portfolio_id: str,
+    day: str,
+    *,
+    plan: str | None,
+    review: str | None,
+    actor: str,
+) -> DayNote | None:
+    """Replace the day's note; an empty plan and review remove it."""
+    plan, review = _note_text(plan), _note_text(review)
+    if plan is None and review is None:
+        state.execute(
+            "DELETE FROM journal_day_notes WHERE portfolio_id = ? AND day = ?", [portfolio_id, day]
+        )
+        return None
+    now = _now()
+    state.execute(
+        "INSERT INTO journal_day_notes (portfolio_id, day, plan, review, updated_by, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (portfolio_id, day) DO UPDATE SET"
+        " plan = excluded.plan, review = excluded.review, updated_by = excluded.updated_by,"
+        " updated_at = excluded.updated_at",
+        [portfolio_id, day, plan, review, actor, now],
+    )
+    return DayNote(day=day, plan=plan, review=review, updated_by=actor, updated_at=now)
+
+
+def load_day_notes(
+    state: SqliteState, portfolio_id: str, since: str | None = None, until: str | None = None
+) -> list[DayNote]:
+    sql = (
+        "SELECT day, plan, review, updated_by, updated_at FROM journal_day_notes"
+        " WHERE portfolio_id = ?"
+    )
+    params: list[object] = [portfolio_id]
+    if since is not None:
+        sql += " AND day >= ?"
+        params.append(since)
+    if until is not None:
+        sql += " AND day <= ?"
+        params.append(until)
+    rows = state.sql(sql + " ORDER BY day", params)
+    return [
+        DayNote(
+            day=r["day"],
+            plan=r["plan"],
+            review=r["review"],
+            updated_by=r["updated_by"],
+            updated_at=r["updated_at"],
+        )
+        for r in rows
+    ]
+
+
+# ---- review screenshots (SQLite 072, REQ-BOOKS-JRN-19) ----------------------------
+
+MAX_IMAGES = 3
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class ReviewImage:
+    id: str
+    trade_id: int
+    content_type: str
+    size_bytes: int
+    created_by: str
+    created_at: str
+
+
+def image_type(data: bytes) -> str | None:
+    """The image type by its first bytes (PNG, JPEG or WebP), else ``None``.
+    The type a browser sends is never trusted: an SVG could carry script."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _image(r: sqlite3.Row) -> ReviewImage:
+    return ReviewImage(
+        id=r["id"],
+        trade_id=int(r["trade_id"]),
+        content_type=r["content_type"],
+        size_bytes=int(r["size_bytes"]),
+        created_by=r["created_by"],
+        created_at=r["created_at"],
+    )
+
+
+def add_review_image(
+    state: SqliteState, portfolio_id: str, trade_id: int, data: bytes, *, actor: str
+) -> ReviewImage:
+    kind = image_type(data)
+    if kind is None:
+        raise JournalStoreError("a screenshot must be a PNG, JPEG or WebP image")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise JournalStoreError("a screenshot is at most 5 MB")
+    if len(list_review_images(state, portfolio_id, trade_id)) >= MAX_IMAGES:
+        raise JournalStoreError(f"a trade review holds at most {MAX_IMAGES} images")
+    image_id = f"img_{secrets.token_hex(8)}"
+    now = _now()
+    state.execute(
+        "INSERT INTO journal_review_images (id, portfolio_id, trade_id, content_type,"
+        " size_bytes, data, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [image_id, portfolio_id, trade_id, kind, len(data), data, actor, now],
+    )
+    return ReviewImage(
+        id=image_id,
+        trade_id=trade_id,
+        content_type=kind,
+        size_bytes=len(data),
+        created_by=actor,
+        created_at=now,
+    )
+
+
+def list_review_images(
+    state: SqliteState, portfolio_id: str, trade_id: int | None = None
+) -> list[ReviewImage]:
+    sql = (
+        "SELECT id, trade_id, content_type, size_bytes, created_by, created_at"
+        " FROM journal_review_images WHERE portfolio_id = ?"
+    )
+    params: list[object] = [portfolio_id]
+    if trade_id is not None:
+        sql += " AND trade_id = ?"
+        params.append(trade_id)
+    return [_image(r) for r in state.sql(sql + " ORDER BY created_at, rowid", params)]
+
+
+def review_image_data(
+    state: SqliteState, portfolio_id: str, image_id: str
+) -> tuple[ReviewImage, bytes] | None:
+    rows = state.sql(
+        "SELECT id, trade_id, content_type, size_bytes, created_by, created_at, data"
+        " FROM journal_review_images WHERE id = ? AND portfolio_id = ?",
+        [image_id, portfolio_id],
+    )
+    if not rows:
+        return None
+    return _image(rows[0]), bytes(rows[0]["data"])
+
+
+def delete_review_image(state: SqliteState, portfolio_id: str, image_id: str) -> bool:
+    cur = state.execute(
+        "DELETE FROM journal_review_images WHERE id = ? AND portfolio_id = ?",
+        [image_id, portfolio_id],
+    )
+    return bool(cur.rowcount)

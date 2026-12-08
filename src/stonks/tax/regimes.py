@@ -1,0 +1,119 @@
+"""What each jurisdiction's tax rules say beyond the rates
+(REQ-BOOKS-TAX-16, -17, -26). Pure. Not tax advice.
+
+A :class:`TaxRegime` names whether gains on listed securities are exempt
+(and the rule that says so, shown on screen), and whether dividends carry a
+contribution that depends on the person's domicile. A regime is registered
+with :func:`register_regime`; one per jurisdiction.
+
+Cyprus (``cy``): gains on the disposal of listed securities are exempt from
+income tax, so they stay out of the estimate. A Cyprus tax-resident person
+who is domiciled there pays the Special Defence Contribution (SDC) on
+dividends, at the rate of the dividend's year (``[tax] sdc_rates``); a
+non-domiciled person pays none. Which exchanges count as recognised is for
+a Cypriot tax adviser to confirm.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+from stonks.core.jurisdictions import JURISDICTIONS, Jurisdiction
+
+__all__ = [
+    "DOMICILES",
+    "Domicile",
+    "TaxRegime",
+    "dividend_contribution",
+    "rate_for_year",
+    "regime",
+    "register_regime",
+    "registered_regimes",
+]
+
+Domicile = Literal["domiciled", "non_domiciled"]
+DOMICILES: tuple[Domicile, ...] = ("domiciled", "non_domiciled")
+
+
+@dataclass(frozen=True)
+class TaxRegime:
+    jurisdiction: Jurisdiction
+    #: Gains on listed securities are exempt and left out of the estimate.
+    gains_exempt: bool = False
+    #: The rule behind the exemption, in plain words, shown on screen.
+    exemption: str | None = None
+    #: Who should confirm what the estimate cannot know.
+    adviser_note: str | None = None
+    #: Dividends of a domiciled person carry a contribution (Cyprus SDC).
+    dividend_contribution: str | None = None
+
+
+_REGIMES: dict[str, TaxRegime] = {}
+
+
+def register_regime(r: TaxRegime) -> TaxRegime:
+    if r.jurisdiction not in JURISDICTIONS:
+        raise ValueError(f"unknown jurisdiction {r.jurisdiction!r}")
+    if r.jurisdiction in _REGIMES and _REGIMES[r.jurisdiction] != r:
+        raise ValueError(f"regime {r.jurisdiction!r} is registered twice")
+    _REGIMES[r.jurisdiction] = r
+    return r
+
+
+def regime(jurisdiction: str) -> TaxRegime:
+    found = _REGIMES.get(jurisdiction)
+    if found is None:
+        raise ValueError(f"no tax regime for {jurisdiction!r}")
+    return found
+
+
+def registered_regimes() -> list[TaxRegime]:
+    return [_REGIMES[j] for j in JURISDICTIONS if j in _REGIMES]
+
+
+register_regime(TaxRegime("us"))
+register_regime(TaxRegime("eu"))
+register_regime(TaxRegime("uk"))
+register_regime(
+    TaxRegime(
+        "cy",
+        gains_exempt=True,
+        exemption=(
+            "Cyprus exempts gains on the disposal of listed securities from income tax, so "
+            "they are not in the estimate."
+        ),
+        adviser_note=(
+            "A Cypriot tax adviser should confirm which exchanges count as recognised for "
+            "the exemption."
+        ),
+        dividend_contribution=(
+            "Special Defence Contribution on dividends of a Cyprus-domiciled person; "
+            "none for a non-domiciled person."
+        ),
+    )
+)
+
+
+def rate_for_year(table: Mapping[int, float], year: int) -> float:
+    """The rate whose start year is the latest on or before ``year``; the
+    earliest rate for a year before every start."""
+    if not table:
+        raise ValueError("no rates")
+    starts = sorted(table)
+    chosen = starts[0]
+    for start in starts:
+        if start <= year:
+            chosen = start
+    return table[chosen]
+
+
+def dividend_contribution(
+    jurisdiction: str, domicile: Domicile, year: int, sdc_rates: Mapping[int, float]
+) -> float:
+    """The contribution rate on a dividend of ``year``: the SDC rate for a
+    Cyprus-domiciled person, else 0."""
+    if regime(jurisdiction).dividend_contribution is None or domicile != "domiciled":
+        return 0.0
+    return rate_for_year(sdc_rates, year)

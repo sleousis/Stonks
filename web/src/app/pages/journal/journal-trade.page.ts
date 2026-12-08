@@ -33,6 +33,7 @@ import {
   sleeveLabel,
 } from './journal-format';
 import { ValueText } from '../../shared/ui/value-text';
+import { JournalScreenshots } from './journal-screenshots';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -58,6 +59,7 @@ const STOP_SOURCES: Record<string, string> = {
   selector: 'app-journal-trade-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    JournalScreenshots,
     TranslatePipe,
     ValueText,
     PageHeader,
@@ -278,6 +280,7 @@ const STOP_SOURCES: Record<string, string> = {
           }
         </section>
       </div>
+      <app-journal-screenshots [tradeId]="tradeId()" />
     }
   `,
 })
