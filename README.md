@@ -152,6 +152,6 @@ Issues and pull requests are welcome. Tests come first, and the default run make
 
 ## License and disclaimer
 
-The source is published so it can be read. All rights are reserved, and using it needs written permission. See [LICENSE](LICENSE).
+All rights are reserved. The source is published so it can be read, and nothing more. You may not use, copy, change, merge, publish, share, sublicense or sell any part of it, as source or built, without written permission from the copyright holder. Third-party code in this repository keeps its own license, named in the module that holds it. The software comes as is, with no warranty of any kind, and the author is not liable for any claim or damage from it. [LICENSE](LICENSE) is the binding text.
 
 Stonks is not financial advice. Trading can lose money. Read [DISCLAIMER.md](DISCLAIMER.md) before you trade with it.

@@ -10,8 +10,9 @@ reference:
   the lab preflight warns about it);
 * a :class:`UniverseRule` (or a mapping of its fields): instruments that
   were listed on the date, with a delisted name included up to its
-  ``delisted_date``, filtered by asset class, excluded sectors and average
-  daily dollar volume over the bars up to the date.
+  ``delisted_date``, filtered by asset class, equity kind
+  (``security_types``), excluded sectors and average daily dollar volume
+  over the bars up to the date.
 
 :func:`resolve_window` is the union over a window, which is what a backtest
 must load so names that left or died inside the window are in its data.
@@ -38,7 +39,10 @@ class UniverseRule:
     volume``) over the last ``adv_window_bars`` daily bars up to the date.
     ``min_price`` is the minimum last daily close on or before the date.
     ``sectors`` and ``exchanges`` keep only instruments in those sets;
-    ``exclude_sectors`` drops some. ``None`` fields do not filter."""
+    ``exclude_sectors`` drops some. ``security_types`` keeps only those
+    equity kinds (an equity with no known kind counts as common stock);
+    other asset classes pass it, so ``("common_stock", "adr")`` means
+    stocks without funds and ETFs. ``None`` fields do not filter."""
 
     min_adv: float | None = None
     asset_classes: tuple[str, ...] | None = None
@@ -47,11 +51,12 @@ class UniverseRule:
     min_price: float | None = None
     sectors: tuple[str, ...] | None = None
     exchanges: tuple[str, ...] | None = None
+    security_types: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.adv_window_bars < 1:
             raise ValueError(f"adv_window_bars must be >= 1, got {self.adv_window_bars}")
-        for name in ("asset_classes", "sectors", "exchanges"):
+        for name in ("asset_classes", "sectors", "exchanges", "security_types"):
             value = getattr(self, name)
             if value is not None:
                 object.__setattr__(self, name, tuple(value))
@@ -146,6 +151,11 @@ def _resolve_rule(lake: DuckDBLake, rule: UniverseRule, as_of: date) -> list[str
     if rule.asset_classes is not None:
         where.append("i.asset_class = ANY(?)")
         params.append(list(rule.asset_classes))
+    if rule.security_types is not None:
+        where.append(
+            "(i.asset_class <> 'equity' OR COALESCE(i.security_type, 'common_stock') = ANY(?))"
+        )
+        params.append(list(rule.security_types))
     if rule.exclude_sectors:
         where.append("NOT (COALESCE(i.sector, '') = ANY(?))")
         params.append(list(rule.exclude_sectors))

@@ -15,10 +15,10 @@ is down fails that call, nothing else.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.types import Order
@@ -39,6 +39,7 @@ from stonks.execution.brokers.ibkr.settings import (
     IbkrGatewayConfig,
     IbkrOrderSettings,
 )
+from stonks.execution.fx_conversion import FxConversionSettings, FxFunding
 from stonks.options.live.gate import gate_lookup
 from stonks.store.state import SqliteState
 
@@ -200,6 +201,38 @@ def auction_fallback_recorder(
     return record
 
 
+#: The audit log action of a currency conversion before a buy.
+FX_CONVERSION_ACTION = "broker.fx_conversion"
+
+
+def fx_funding_for(
+    state: SqliteState, portfolio_id: str, settings: FxConversionSettings
+) -> FxFunding | None:
+    """The conversion before a buy for ``portfolio_id`` when its account
+    profile says ``fx_policy = convert`` (REQ-EXEC-SAFE-16), else ``None``.
+    Each conversion is an ``audit_log`` row, which is never pruned
+    (REQ-EXEC-ORD-11)."""
+    from stonks.accounts.audit import AuditLog
+    from stonks.accounts.rules.profiles import get_profile
+
+    profile = get_profile(state, portfolio_id)
+    if profile is None or profile.fx_policy != "convert":
+        return None
+
+    def record(facts: Mapping[str, Any]) -> int:
+        details = dict(facts)
+        return AuditLog(state).record(
+            "system:ibkr",
+            FX_CONVERSION_ACTION,
+            "order",
+            str(details.get("client_id", "")),
+            portfolio_id=portfolio_id,
+            details=details,
+        )
+
+    return FxFunding(base_currency=profile.base_currency, settings=settings, record=record)
+
+
 def connect_ibkr(
     config: IbkrBrokerConfig,
     *,
@@ -276,6 +309,11 @@ def connect_ibkr(
         option_event_reader=option_event_reader,
         on_auction_fallback=(
             auction_fallback_recorder(state, served)
+            if state is not None and served is not None
+            else None
+        ),
+        fx_funding=(
+            fx_funding_for(state, served, config.orders.fx_conversion)
             if state is not None and served is not None
             else None
         ),

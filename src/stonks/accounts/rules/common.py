@@ -10,12 +10,17 @@
 - ``buying_power``: a margin account's buys fit its available funds;
 - ``fx_funding``: a buy in a currency the account holds too little of is
   clipped to what it holds (``fx_policy = refuse``). A cash account never
-  borrows a currency.
+  borrows a currency. With ``fx_policy = convert`` (REQ-EXEC-SAFE-16) the
+  missing amount is converted from the base currency just before the buy:
+  the order carries a note with the conversion and its estimated cost, and
+  is clipped to what the base currency can convert.
 
 An account whose state could not be read opens nothing.
 """
 
 from __future__ import annotations
+
+import math
 
 from stonks.accounts.rules import (
     EPS,
@@ -27,6 +32,7 @@ from stonks.accounts.rules import (
     Verdict,
     register_account_rule,
 )
+from stonks.execution.fx_conversion import conversion_note, max_foreign_for, plan_conversion
 
 
 @register_account_rule
@@ -158,11 +164,11 @@ class FxFunding(AccountRule):
         profile = inputs.profile
         if view.side != "buy" or not view.opening or view.currency == profile.base_currency:
             return None
-        # ``convert`` needs its own FX order before the buy, which is not
-        # built yet: until then both policies only spend what is held.
         if view.price is None:
             return None  # the cash rules drop an unpriced buy
         held = book.cash_by_currency.get(view.currency, 0.0)
+        if profile.fx_policy == "convert":
+            return self._convert(view, qty, book, inputs, settings, max(held, 0.0))
         room = max(held, 0.0) / view.price if held > EPS else 0.0
         return self.clip_to(
             view,
@@ -171,3 +177,52 @@ class FxFunding(AccountRule):
             f"only {held:,.2f} {view.currency} held; buys in {view.currency} are not funded "
             f"by a conversion (fx_policy {profile.fx_policy})",
         )
+
+    def _convert(
+        self,
+        view: OrderView,
+        qty: float,
+        book: AccountBook,
+        inputs: AccountRuleInputs,
+        settings: AccountRulesSettings,
+        held: float,
+    ) -> Verdict | None:
+        """``fx_policy = convert``: what is held goes first, the rest is a
+        conversion from the base currency, shown on the order."""
+        assert view.price is not None
+        base = inputs.profile.base_currency
+        cost = qty * view.price
+        if cost <= held + EPS:
+            return None
+        rate = inputs.fx_rate(view.currency, base) if inputs.fx_rate is not None else None
+        if rate is None or not (math.isfinite(rate) and rate > 0):
+            return self.clip_to(
+                view,
+                qty,
+                held / view.price,
+                f"only {held:,.2f} {view.currency} held and no {view.currency} to {base} rate "
+                "to size a conversion",
+            )
+        fx = settings.fx_conversion
+        book.fx_rates[view.currency] = rate
+        book.fx_settings = fx
+        base_cash = book.cash_by_currency.get(base)
+        allowed = qty
+        if base_cash is not None:
+            most = (held + max_foreign_for(base_cash, rate=rate, settings=fx)) / view.price
+            allowed = min(qty, max(most, 0.0))
+        if allowed <= EPS:
+            return self.verdict(
+                view, "drop", 0.0, f"{base} cash cannot pay a conversion to {view.currency}"
+            )
+        plan = plan_conversion(
+            allowed * view.price - held,
+            base=base,
+            foreign=view.currency,
+            rate=rate,
+            settings=fx,
+        )
+        note = conversion_note(plan)
+        if allowed < qty - EPS:
+            return self.verdict(view, "clip", allowed, f"{base} cash covers only this much; {note}")
+        return self.verdict(view, "note", qty, note)

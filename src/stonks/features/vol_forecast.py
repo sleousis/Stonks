@@ -141,7 +141,7 @@ class GarchVol(VolForecaster):
 
         r = _clean(returns)
         model = arch_model(
-            r * _SCALE, mean="Constant", vol="GARCH", p=1, q=1, dist=self.dist, rescale=False
+            r * _SCALE, mean="constant", vol="garch", p=1, q=1, dist=self.dist, rescale=False
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

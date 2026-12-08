@@ -255,6 +255,7 @@ The money pages and alerts use these words. Each has a glossary entry.
 | Base currency | The currency a portfolio is valued in. |
 | Lot, Oldest first (FIFO), Specific lots, Cost basis, Wash sale, Long term | Tax lot words. |
 | Cash flow, Deposit, Withdrawal, Net deposits | Money put in or taken out. Never profit. |
+| Currency conversion | Money changed into the currency a buy trades in, just before the buy (a EUR account buying a US stock). The ticket shows its amount and estimated cost. |
 | Price alert | A rule on a ticker's daily close. |
 | Alert settings | The one page for what reaches you, where and when. |
 | Quiet hours | Hours when alerts wait for a morning summary. Only halts, rejected orders, drift and failures on a real-money portfolio come through. |

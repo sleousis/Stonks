@@ -411,7 +411,7 @@ class BackfillJobService:
             )
         today = report.today
         eta = report.eta_days
-        self._progress.refresh(report.phases, report.calls_left, report.daily_budget)
+        self._progress.refresh(report)
         return BackfillStatusView(
             state=state,
             running=alive,
@@ -548,7 +548,7 @@ class BackfillJobService:
                 self._report.start(self._status_read(budget), fresh_for=_PROGRESS_SECONDS)
                 known = self._report.peek().value
                 if known is not None:
-                    self._progress.refresh(known.phases, known.calls_left, known.daily_budget)
+                    self._progress.refresh(known)
             except Exception as exc:  # progress never stops the backfill
                 _log.warning("backfill_job.progress_failed", error=str(exc))
             return
@@ -559,7 +559,7 @@ class BackfillJobService:
                     cfg.model_copy(update={"daily_budget": budget}),
                     today=self._clock(),
                 )
-            self._progress.refresh(report.phases, report.calls_left, report.daily_budget)
+            self._progress.refresh(report)
         except Exception as exc:  # progress never stops the backfill
             _log.warning("backfill_job.progress_failed", error=str(exc))
 
@@ -723,6 +723,15 @@ class BackfillJobService:
         return desired, request
 
 
+def calls_detail(report: BackfillStatus) -> str:
+    """The running phase's detail: the calls the daily budget still allows
+    today, then the calls the whole fill still needs, kept apart."""
+    return (
+        f"{report.calls_left_today:,} of {report.daily_budget:,} calls left today, "
+        f"about {report.calls_left:,} calls left in all"
+    )
+
+
 class _PhaseProgress:
     """The backfill's progress tree: one step per phase of the run, in run
     order, counted in units (done plus failed of all units), the running
@@ -753,16 +762,16 @@ class _PhaseProgress:
         if tracker is not None:
             tracker.beat()
 
-    def refresh(self, phases: list[Any], calls_left: int, budget: int) -> None:
+    def refresh(self, report: BackfillStatus) -> None:
         with self._lock:
             tracker = self._tracker
             if tracker is None or tracker.root.status in ("done", "failed", "cancelled"):
                 return
             self._last = time.monotonic()
-            by_id = {p.phase: p for p in phases}
+            by_id = {p.phase: p for p in report.phases}
             ours = [by_id[pid] for pid in self._phases if pid in by_id]
             tracker.root.plan([(p.phase, p.title, 1) for p in ours])
-            detail = f"{calls_left:,} of {budget:,} calls left today"
+            detail = calls_detail(report)
             running = False
             for p in ours:
                 if p.phase in self._finished:
