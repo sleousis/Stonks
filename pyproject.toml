@@ -41,6 +41,7 @@ dependencies = [
     "disposable-email-domains>=0.0.300",
     "boto3>=1.40",
     "pypdf>=6.0",
+    "psutil>=7.2",
 ]
 
 [project.optional-dependencies]
@@ -56,6 +57,10 @@ kronos = [
     "tqdm>=4.66",
 ]
 forecasters = ["stonks[chronos,timesfm,kronos]"]
+# NVML for the platform monitor's GPU readings (docs/monitoring.md). Its
+# Windows install builds its own small venv from
+# deploy/monitor/windows/requirements.txt; this extra is for a checkout.
+monitor = ["nvidia-ml-py>=13.580"]
 
 [project.scripts]
 stonks = "stonks.cli:main"
