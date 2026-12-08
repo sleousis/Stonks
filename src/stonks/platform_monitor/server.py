@@ -3,6 +3,8 @@
 - ``GET /health``: open, ``{"status": "ok"}`` only.
 - ``GET /board``: token. The coarse public-safe board for the status page.
 - ``GET /detail``: token. Every reading and why each part has its state.
+- ``GET /alerts``: token. Active and recently cleared alerts with their
+  level (critical or warning), start and clear times, and ``updating``.
 - ``GET /history``: token. ``?key=<metric>&hours=<n>``; no key lists keys.
 - ``GET /logs``: token. ``?file=<name>&level=error|warning&limit=<n>``: a
   native log file's tail, redacted before it leaves. Container logs are
@@ -145,7 +147,7 @@ class _Handler(BaseHTTPRequestHandler):
             if route == "/page":
                 self._page()
                 return
-            if route not in ("/board", "/detail", "/history", "/logs"):
+            if route not in ("/board", "/detail", "/alerts", "/history", "/logs"):
                 self._send(404, {"error": "not found"})
                 return
             if not self._authorized():
@@ -154,6 +156,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(200, self.server.collector.board())
             elif route == "/detail":
                 self._send(200, self._detail())
+            elif route == "/alerts":
+                self._send(200, self.server.collector.alerts_json())
             elif route == "/history":
                 self._history(query)
             else:

@@ -38,6 +38,15 @@
       "measured_at": "2026-12-07T12:00:00Z",
       "age_seconds": 4.0,
       "refreshing": false
+    },
+    "monitoring": {
+      "name": "Monitoring",
+      "group": "platform",
+      "state": "up",
+      "message": "Every part is being read.",
+      "measured_at": "2026-12-07T12:00:00Z",
+      "age_seconds": 4.0,
+      "refreshing": false
     }
   }
 }

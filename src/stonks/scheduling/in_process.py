@@ -544,6 +544,13 @@ def in_process_lab_stalls(ctx: RunContext) -> JobOutcome:
     return lab_stalls_action(ctx)
 
 
+@IN_PROCESS_ACTIONS.register("platform_alerts")
+def in_process_platform_alerts(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import platform_alerts_action
+
+    return platform_alerts_action(ctx)
+
+
 @IN_PROCESS_ACTIONS.register("strategy_reviews")
 def in_process_strategy_reviews(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import strategy_reviews_action

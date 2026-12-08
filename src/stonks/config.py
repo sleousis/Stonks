@@ -42,6 +42,7 @@ from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.platform_alerts.settings import PlatformAlertsSettings
 from stonks.platform_view.settings import PlatformSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
@@ -790,6 +791,9 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[platform_alerts]``: the platform monitor's warnings sent to admins
+    # (docs/monitoring.md "Alerts"). The monitor token is env only.
+    platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)
     # ``[platform]``: where the console's Platform tab reads the native
     # platform monitor. Its token is env only (STONKS_MONITOR_TOKEN).
     platform: PlatformSettings = Field(default_factory=PlatformSettings)
@@ -971,6 +975,13 @@ def _overlay_env(data: dict) -> None:
 
     _overlay_assistant_env(data)
 
+    monitor_url = os.environ.get("STONKS_MONITOR_URL")
+    if monitor_url is not None and monitor_url.strip():
+        # one address for the alerts job and the console's Platform tab (a
+        # container reaches the native monitor through the host's loopback)
+        data.setdefault("platform_alerts", {})["monitor_url"] = monitor_url.strip()
+        data.setdefault("platform", {})["monitor_url"] = monitor_url.strip()
+
     executor = os.environ.get("STONKS_LAB_EXECUTOR")
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
@@ -980,11 +991,6 @@ def _overlay_env(data: dict) -> None:
     if deploy_home is not None and deploy_home.strip():
         # the deployer's launcher sets it, so the app finds the deploy home
         data.setdefault("deploy", {})["home"] = deploy_home.strip()
-
-    monitor_url = os.environ.get("STONKS_PLATFORM_MONITOR_URL")
-    if monitor_url is not None and monitor_url.strip():
-        # a container reaches the native monitor through the host's loopback
-        data.setdefault("platform", {})["monitor_url"] = monitor_url.strip()
 
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:

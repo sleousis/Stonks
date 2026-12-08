@@ -1031,11 +1031,21 @@ enabled = false
 # The console's Platform tab (admins, platform.read) reads the native platform
 # monitor on loopback (docs/monitoring.md). Its token is env only:
 # STONKS_MONITOR_TOKEN (or STONKS_MONITOR_TOKEN_FILE), the same one the
-# monitor uses. In a container set STONKS_PLATFORM_MONITOR_URL.
+# monitor uses. In a container set STONKS_MONITOR_URL.
 monitor_url = "http://127.0.0.1:8096"
 timeout_seconds = 2       # a silent monitor never holds a request
 cache_seconds = 10        # one read serves the tab's polls
 spark_hours = 6           # how far back the sparklines reach
+
+[platform_alerts]
+# The platform monitor's warnings to admins, once per episode (job
+# platform_alerts, docs/monitoring.md "Alerts"). Critical alerts go out from
+# the status page. The monitor token is env only (STONKS_MONITOR_TOKEN); the
+# job skips without it.
+enabled = true
+monitor_url = "http://127.0.0.1:8096"   # env STONKS_MONITOR_URL
+timeout_seconds = 5
+backup_warning = true                   # newest backup older than [status_board] backup_late_hours
 
 [status_board]
 # GET /api/status/components: each component's state for the public status

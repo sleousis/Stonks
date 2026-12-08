@@ -44,8 +44,9 @@ model_server_process = "ollama"
 # fallback_logins = ["you@github"]
 
 # Every level has a trigger, a clear level and a hold time. Calibrate RAM
-# on a week of history first: this PC often sits near 2 GB free.
+# on a week of history first: this PC often sits near 2 GB free. Low RAM
+# is a warning to admins; a down level here would also page through the
+# status page (docs/monitoring.md "Alerts").
 # [thresholds.ram_available_gb]
 # direction = "below"
 # degraded = { trigger = 1.0, clear = 1.5, hold_seconds = 600 }
-# down = { trigger = 0.3, clear = 0.6, hold_seconds = 300 }

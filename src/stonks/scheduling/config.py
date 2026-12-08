@@ -77,7 +77,7 @@ class JobConfig(BaseModel):
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``api_housekeeping``, ``lab_stalls``, ``strategy_reviews``,
-    #: ``offsite_backup``, ``restore_drill``).
+    #: ``offsite_backup``, ``restore_drill``, ``platform_alerts``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -143,7 +143,10 @@ def default_jobs() -> list[JobConfig]:
     ``strategy_reviews`` (08:15 UTC) alerts the admins of approved
     strategies due for their periodic review, once per due date.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
-    quarterly controls review once per quarter until it is signed off."""
+    quarterly controls review once per quarter until it is signed off.
+    ``platform_alerts`` (every 5 minutes) sends the platform monitor's
+    warnings and a stale-backup warning to the admins once per episode, and
+    skips while no monitor token is set."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -411,6 +414,15 @@ def default_jobs() -> list[JobConfig]:
             name="lab_stalls",
             action="lab_stalls",
             trigger=IntervalTriggerConfig(every_minutes=10),
+            catch_up="none",
+        ),
+        # Containers plan 5: the platform monitor's warnings (RAM, disk,
+        # GPU, log errors, clock drift) and a stale backup, to the admins
+        # once per episode. Critical alerts go out from the status page.
+        JobConfig(
+            name="platform_alerts",
+            action="platform_alerts",
+            trigger=IntervalTriggerConfig(every_minutes=5),
             catch_up="none",
         ),
         # STRAT5: approved strategies due for their 90-day review alert the

@@ -16,7 +16,7 @@ class PlatformSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     #: The monitor's address. In a container on the PC this is the host's
-    #: loopback through mirrored networking (``STONKS_PLATFORM_MONITOR_URL``).
+    #: loopback through mirrored networking (``STONKS_MONITOR_URL``).
     monitor_url: str = Field(
         default="http://127.0.0.1:8096", max_length=200, pattern=r"^https?://\S+$"
     )
