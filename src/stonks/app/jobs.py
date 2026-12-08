@@ -743,6 +743,8 @@ class JobContext:
 
 
 JobHandler = Callable[[dict[str, Any], JobContext], Any]
+#: ``gate(kind, owner_id)``: may a queued job of ``kind`` start now?
+StartGate = Callable[[str, str | None], bool]
 
 
 @dataclass
@@ -911,6 +913,13 @@ class JobRunner:
         self._contexts: dict[str, JobContext] = {}
         self._guard = threading.Lock()
         self._stopping = threading.Event()
+        #: Decides whether a queued job may start now (the lab fairness
+        #: cap, REQ-LAB-PAR-5); ``None`` starts everything at once.
+        self._start_gate: StartGate | None = None
+        self._start_lock = threading.Lock()
+        #: Jobs the start gate held back, waiting for their next try.
+        self._deferred: set[str] = set()
+        self.gate_retry_seconds = 2.0
         #: Set while the app drains for a restart: new jobs are held.
         self._holding = threading.Event()
 
@@ -921,6 +930,12 @@ class JobRunner:
     @property
     def lab_executor(self) -> LabExecutor:
         return self._lab_executor
+
+    def set_start_gate(self, gate: StartGate | None) -> None:
+        """``gate(kind, owner_id)`` says whether a queued job may start now.
+        A job it holds back stays ``queued`` and frees its worker; it is
+        tried again every ``gate_retry_seconds``."""
+        self._start_gate = gate
 
     def register(
         self,
@@ -1096,7 +1111,7 @@ class JobRunner:
             return False
         # Outside the guard: a future that already finished runs the
         # callback right here, and _forget takes the guard.
-        future.add_done_callback(lambda _f, jid=job.id: self._forget(jid))
+        future.add_done_callback(lambda f, jid=job.id: self._forget(jid, f))
         _log.info("job.submitted", job_id=job.id, kind=kind, lane=reg.lock or "general")
         return True
 
@@ -1200,7 +1215,7 @@ class JobRunner:
         A non-terminal job that is not tracked will never be updated by this
         process (e.g. its final status write kept failing)."""
         with self._guard:
-            if job_id in self._futures:
+            if job_id in self._futures or job_id in self._deferred:
                 return True
         try:
             return self._lab_executor.tracks(job_id)
@@ -1211,18 +1226,33 @@ class JobRunner:
         """Block until the job is terminal (or ``timeout`` elapses). Returns
         early, non-terminal, when this runner no longer tracks the job."""
         deadline = None if timeout is None else time.monotonic() + timeout
-        with self._guard:
-            future = self._futures.get(job_id)
-        if future is not None:
+        while True:
+            with self._guard:
+                future = self._futures.get(job_id)
+                deferred = job_id in self._deferred
+            if future is None and not deferred:
+                break
+            left = None if deadline is None else deadline - time.monotonic()
+            if left is not None and left <= 0:
+                return self._store.get(job_id)
+            if future is None:  # held back by the start gate: wait for its next try
+                time.sleep(0.02)
+                continue
             try:
-                future.result(timeout=timeout)
+                future.result(timeout=left)
             except FutureTimeout:
                 return self._store.get(job_id)
             except Exception:  # _run never raises; cancelled futures do
                 pass
-            # The handler is done: whatever the row says now is final for
-            # this process (a failed status write stays non-terminal).
-            return self._store.get(job_id)
+            with self._guard:
+                again = job_id in self._deferred or self._futures.get(job_id) not in (
+                    None,
+                    future,
+                )
+            if not again:
+                # The handler is done: whatever the row says now is final for
+                # this process (a failed status write stays non-terminal).
+                return self._store.get(job_id)
         job = self._store.get(job_id)
         while not job.is_terminal:
             if deadline is None:
@@ -1301,10 +1331,55 @@ class JobRunner:
         except Exception:
             return None
 
-    def _forget(self, job_id: str) -> None:
+    def _forget(self, job_id: str, future: Future[None] | None = None) -> None:
         with self._guard:
+            if future is not None and self._futures.get(job_id) is not future:
+                return  # the start gate already handed the job a new future
             self._futures.pop(job_id, None)
-            self._contexts.pop(job_id, None)
+            if job_id not in self._deferred:
+                self._contexts.pop(job_id, None)
+
+    def _gate_holds(self, job_id: str, kind: str) -> bool:
+        """Whether the start gate keeps ``job_id`` waiting now."""
+        gate = self._start_gate
+        if gate is None:
+            return False
+        try:
+            job = self._store.get(job_id)
+            if job.status != "queued":  # cancelled while it waited: the claim skips it
+                return False
+            return not gate(kind, job.owner_id)
+        except Exception as exc:  # a broken gate never blocks work
+            _log.warning("job.start_gate_failed", job_id=job_id, error=str(exc))
+            return False
+
+    def _defer(self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext) -> None:
+        """Try ``job_id`` again after ``gate_retry_seconds``; it stays
+        queued and its worker is free meanwhile."""
+        with self._guard:
+            self._deferred.add(job_id)
+            self._contexts[job_id] = ctx
+
+        def retry() -> None:
+            reg = self._handlers[kind]
+            executor = self._executor if reg.lock is None else self._lanes[reg.lock]
+            try:
+                with self._guard:
+                    self._deferred.discard(job_id)
+                    if self._stopping.is_set():
+                        raise RuntimeError("stopping")
+                    future = executor.submit(self._run, job_id, kind, params, ctx)
+                    self._futures[job_id] = future
+            except RuntimeError:  # shut down while it waited
+                with self._guard:
+                    self._contexts.pop(job_id, None)
+                self._finish_safely(job_id, "cancelled", error="server shut down before start")
+                return
+            future.add_done_callback(lambda f, jid=job_id: self._forget(jid, f))
+
+        timer = threading.Timer(self.gate_retry_seconds, retry)
+        timer.daemon = True
+        timer.start()
 
     def _retrying[T](self, op: str, job_id: str, fn: Callable[[], T]) -> T:
         """Run a job-row write, retrying SQLite errors with back-off."""
@@ -1438,9 +1513,15 @@ class JobRunner:
                 return
             self._finish_safely(job_id, "cancelled", error="server shut down before start")
             return
-        if not claimed and not self._retrying("claim", job_id, lambda: self._store.claim(job_id)):
-            log.info("job.skipped", reason="not queued (cancelled)")
-            return
+        if not claimed:
+            with self._start_lock:  # the gate and the claim together: no race past the cap
+                if self._gate_holds(job_id, kind):
+                    log.debug("job.held", reason="start gate")
+                    self._defer(job_id, kind, params, ctx)
+                    return
+                if not self._retrying("claim", job_id, lambda: self._store.claim(job_id)):
+                    log.info("job.skipped", reason="not queued (cancelled)")
+                    return
         log.info("job.started")
         ctx.tracker.start(_kind_label(kind))
         self._writer.add(ctx)

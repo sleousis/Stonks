@@ -206,6 +206,26 @@ export function suitesFromPresets(
   });
 }
 
+/** P1 (REQ-LAB-RUN-12): a registering run's and a sweep's hypothesis, at least. */
+export const MIN_HYPOTHESIS_CHARS = 20;
+
+/**
+ * The lockbox (REQ-LAB-DATA-12): the last 12 months before today, which lab
+ * runs and sweeps never read. The server's `[lab.lockbox] months` decides;
+ * this only starts the forms on a window that ends before it.
+ */
+export const LOCKBOX_MONTHS = 12;
+
+/** A lab run's or sweep's starting window: two years ending the day before the lockbox. */
+export function defaultLabWindow(today = new Date()): Pick<WindowForm, 'start' | 'end'> {
+  const end = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+  end.setUTCMonth(end.getUTCMonth() - LOCKBOX_MONTHS);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const start = new Date(end);
+  start.setUTCFullYear(end.getUTCFullYear() - 2);
+  return { start: isoDay(start), end: isoDay(end) };
+}
+
 export function defaultWindow(today = new Date()): Pick<WindowForm, 'start' | 'end'> {
   const end = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
   const start = new Date(end);
@@ -234,7 +254,7 @@ export function defaultLabRunForm(today?: Date): LabRunForm {
   return {
     classPath: '',
     tickers: '',
-    ...defaultWindow(today),
+    ...defaultLabWindow(today),
     interval: '1d',
     tuner: 'random',
     sampler: 'tpe',
@@ -437,8 +457,14 @@ export function labRunErrors(
     if (f.mcptMaxP !== null && (!isNum(f.mcptMaxP) || f.mcptMaxP <= 0 || f.mcptMaxP > 1))
       e['mcptMaxP'] = t('Above 0 and at most 1.');
   }
-  if (f.register && !f.hypothesis.trim())
-    e['hypothesis'] = t('Say why it should make money before it goes on trial.');
+  if (f.register && f.hypothesis.trim().length < MIN_HYPOTHESIS_CHARS)
+    e['hypothesis'] = f.hypothesis.trim()
+      ? t('Write at least {count} characters: what edge it exploits and who pays.', {
+          count: MIN_HYPOTHESIS_CHARS,
+        })
+      : t('Say why it should make money before it goes on trial.');
+  if (f.register && !f.premortem.trim())
+    e['premortem'] = t('Say how it could fail before it goes on trial.');
   if (f.hypothesis.length > 4000) e['hypothesis'] = t('At most 4000 characters.');
   if (f.premortem.length > 4000) e['premortem'] = t('At most 4000 characters.');
   for (const [key, text] of Object.entries(testOptionErrors(tests, f.testOptions, catalog))) {

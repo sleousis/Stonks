@@ -503,6 +503,22 @@ def api_controls_review(ctx: RunContext) -> JobOutcome:
     return controls_review_action(ctx)
 
 
+@API_ACTIONS.register("lab_stalls")
+def api_lab_stalls(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import lab_stalls_action
+
+    return lab_stalls_action(ctx)
+
+
+@API_ACTIONS.register("strategy_reviews")
+def api_strategy_reviews(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import strategy_reviews_action
+
+    return strategy_reviews_action(ctx)
+
+
 @API_ACTIONS.register("ibkr_reauth_reminder")
 def api_ibkr_reauth_reminder(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import ibkr_reauth_reminder_action

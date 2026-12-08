@@ -87,3 +87,25 @@ def test_tearsheet_job_and_typed_result(client):
         "/api/factors/tearsheets", json=body | {"start": "2026-04-01"}, headers=AUTH
     )
     assert inverted.status_code == 422
+
+
+def test_a_tear_sheet_counts_as_a_trial(client, settings):
+    """REQ-UNIV-FAC-12: a tear sheet run from the API is a trial in the
+    factor bench's family, linked to its job (and so to who ran it)."""
+    from stonks.factors.bench import BENCH_FAMILY
+    from stonks.store.state import SqliteState
+
+    body = {"factor": "mom_6_1", "universe": TICKERS, "start": "2025-09-01", "end": "2026-03-31"}
+    resp = client.post("/api/factors/tearsheets", json=body, headers=AUTH)
+    job_id = resp.json()["id"]
+    assert _wait_job(client, job_id)["status"] == "succeeded"
+    with SqliteState(settings.state.path) as state:
+        runs = state.sql("SELECT * FROM lab_runs WHERE job_id = ?", [job_id])
+        assert len(runs) == 1
+        run = runs[0]
+        assert run["family"] == BENCH_FAMILY
+        assert run["tuner"] == "factor_tearsheet"
+        assert run["verdict"] == "pass"
+        trials = state.sql("SELECT * FROM lab_trials WHERE run_id = ?", [run["id"]])
+    assert len(trials) == 1
+    assert '"mom_6_1"' in trials[0]["params_json"]

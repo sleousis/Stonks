@@ -177,8 +177,40 @@
         <span class="error" id="lr-hypothesis-hint">{{ e }}</span>
       } @else {
         <span class="hint" id="lr-hypothesis-hint">
-          {{ 'Saved with the run before the search starts. The approval check reads it.' | t }}
+          {{
+            'At least 20 characters. Saved with the run before the search starts. The approval check reads it.'
+              | t
+          }}
         </span>
+      }
+    </div>
+    <div class="field">
+      <label for="lr-premortem">
+        {{ 'What could go wrong' | t }} <app-help-tip term="premortem" />
+        <span class="legend-note">
+          @if (form().register) {
+            {{ 'needed to put it on trial' | t }}
+          } @else {
+            {{ 'recommended' | t }}
+          }
+        </span>
+      </label>
+      <textarea
+        id="lr-premortem"
+        class="input textarea"
+        rows="2"
+        maxlength="4000"
+        [placeholder]="'How will it fail? e.g. stops working when volatility is low.' | t"
+        aria-describedby="lr-premortem-hint"
+        [value]="form().premortem"
+        [attr.aria-invalid]="!!errors()['premortem']"
+        [attr.aria-required]="form().register"
+        (input)="patch({ premortem: $any($event.target).value })"
+      ></textarea>
+      @if (errors()['premortem']; as e) {
+        <span class="error" id="lr-premortem-hint">{{ e }}</span>
+      } @else {
+        <span class="hint" id="lr-premortem-hint">{{ 'Saved with the hypothesis.' | t }}</span>
       }
     </div>
   </fieldset>
@@ -821,22 +853,6 @@
 
       <section class="adv-section" aria-labelledby="lr-notes-title">
         <h3 id="lr-notes-title" class="adv-title">{{ 'More research notes' | t }}</h3>
-        <div class="field">
-          <label for="lr-premortem">{{ 'Premortem' | t }} <app-help-tip term="premortem" /></label>
-          <textarea
-            id="lr-premortem"
-            class="input textarea"
-            rows="2"
-            maxlength="4000"
-            [placeholder]="'How will it fail? e.g. stops working when volatility is low.' | t"
-            [value]="form().premortem"
-            [attr.aria-invalid]="!!errors()['premortem']"
-            (input)="patch({ premortem: $any($event.target).value })"
-          ></textarea>
-          @if (errors()['premortem']; as e) {
-            <span class="error">{{ e }}</span>
-          }
-        </div>
         <label class="check">
           <input
             id="lr-register-always"

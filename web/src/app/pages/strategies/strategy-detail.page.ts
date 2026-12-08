@@ -90,7 +90,7 @@ export function asTab(value: string | null | undefined): DetailTab {
 }
 
 /** A status action: the lifecycle steps, plus the admin's override (UX-23). */
-export type DetailAction = LifecycleAction | 'override';
+export type DetailAction = LifecycleAction | 'override' | 'review';
 
 export interface ActionButton {
   key: DetailAction;
@@ -569,6 +569,38 @@ export class StrategyDetailPage {
 
   protected readonly canPromote = computed(() => this.session.can('strategy.promote'));
 
+  /** The periodic review in one line (REQ-STRAT-MON-4); empty unless approved. */
+  protected readonly reviewLine = computed(() => {
+    const s = this.detail();
+    if (!s || s.status !== 'active') return '';
+    const r = s.review;
+    const last = r?.last_reviewed_at
+      ? t('Last reviewed on {date}.', { date: r.last_reviewed_at })
+      : r?.approved_at
+        ? t('Approved on {date}, not reviewed since.', { date: r.approved_at })
+        : t('Not reviewed yet.');
+    if (!r?.next_review_on) return `${last} ${t('Mark it reviewed to set the next date.')}`;
+    return r.due
+      ? `${last} ${t('The review was due on {date}. Trading goes on while it waits.', { date: r.next_review_on })}`
+      : `${last} ${t('Next review by {date}.', { date: r.next_review_on })}`;
+  });
+
+  /** Record the periodic review: the next one is due 90 days from today. */
+  protected async markReviewed(): Promise<void> {
+    const s = this.detail();
+    if (!s || this.busy() !== null) return;
+    this.busy.set('review');
+    try {
+      await this.strategiesApi.markReviewed(s.id);
+      this.toasts.success(t('Marked reviewed.'));
+      this.strategy.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
   /** The header's forward step, in the order offered. */
   protected readonly actions = computed<ActionButton[]>(() => {
     const s = this.detail();
@@ -632,7 +664,7 @@ export class StrategyDetailPage {
 
   protected async run(action: DetailAction): Promise<void> {
     const s = this.detail();
-    if (!s || this.busy() || !this.canPromote()) return;
+    if (!s || this.busy() || !this.canPromote() || action === 'review') return;
     const done =
       action === 'live' || action === 'override'
         ? await this.promote(s.id, action === 'override')

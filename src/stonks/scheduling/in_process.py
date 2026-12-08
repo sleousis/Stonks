@@ -537,6 +537,20 @@ def in_process_controls_review(ctx: RunContext) -> JobOutcome:
     return controls_review_action(ctx)
 
 
+@IN_PROCESS_ACTIONS.register("lab_stalls")
+def in_process_lab_stalls(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import lab_stalls_action
+
+    return lab_stalls_action(ctx)
+
+
+@IN_PROCESS_ACTIONS.register("strategy_reviews")
+def in_process_strategy_reviews(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import strategy_reviews_action
+
+    return strategy_reviews_action(ctx)
+
+
 @IN_PROCESS_ACTIONS.register("live_submit")
 def in_process_live_submit(ctx: RunContext) -> JobOutcome:
     """Order tickets live in the state DB only, so every backend sends them

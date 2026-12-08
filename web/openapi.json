@@ -8032,6 +8032,19 @@
             "title": "Objective",
             "type": "string"
           },
+          "open_lockbox_reason": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Lockbox Reason"
+          },
           "preflight": {
             "anyOf": [
               {
@@ -16076,6 +16089,19 @@
             "title": "Objective",
             "type": "string"
           },
+          "open_lockbox_reason": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Lockbox Reason"
+          },
           "preflight": {
             "anyOf": [
               {
@@ -16929,6 +16955,11 @@
           "rank": {
             "title": "Rank",
             "type": "integer"
+          },
+          "review_due": {
+            "default": false,
+            "title": "Review Due",
+            "type": "boolean"
           },
           "status": {
             "title": "Status",
@@ -18318,6 +18349,102 @@
           "days"
         ],
         "title": "LiveStageView",
+        "type": "object"
+      },
+      "LockboxOpeningView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "lockbox_start": {
+            "format": "date",
+            "title": "Lockbox Start",
+            "type": "string"
+          },
+          "opened_at": {
+            "title": "Opened At",
+            "type": "string"
+          },
+          "opened_by": {
+            "title": "Opened By",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "strategy_class": {
+            "title": "Strategy Class",
+            "type": "string"
+          },
+          "window_end": {
+            "format": "date",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "strategy_class",
+          "opened_by",
+          "reason",
+          "lockbox_start",
+          "window_start",
+          "window_end",
+          "opened_at"
+        ],
+        "title": "LockboxOpeningView",
+        "type": "object"
+      },
+      "LockboxView": {
+        "description": "``GET /api/lab/lockbox``.",
+        "properties": {
+          "months": {
+            "title": "Months",
+            "type": "integer"
+          },
+          "openings": {
+            "items": {
+              "$ref": "#/components/schemas/LockboxOpeningView"
+            },
+            "title": "Openings",
+            "type": "array"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "months",
+          "openings"
+        ],
+        "title": "LockboxView",
         "type": "object"
       },
       "LoginRequest": {
@@ -31785,6 +31912,20 @@
         "title": "RetryRequest",
         "type": "object"
       },
+      "ReviewRequest": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/strategies/{id}/review``.",
+        "properties": {
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          }
+        },
+        "title": "ReviewRequest",
+        "type": "object"
+      },
       "RiskAdjustmentView": {
         "description": "One order the risk policy clipped or dropped.",
         "properties": {
@@ -37171,6 +37312,10 @@
             "title": "Retrainable",
             "type": "boolean"
           },
+          "review": {
+            "$ref": "#/components/schemas/StrategyReviewView",
+            "description": "The periodic review: next date and whether it is due (approved only)."
+          },
           "starter": {
             "anyOf": [
               {
@@ -37309,6 +37454,65 @@
           }
         },
         "title": "StrategyRef",
+        "type": "object"
+      },
+      "StrategyReviewView": {
+        "description": "The periodic review of an approved strategy (REQ-STRAT-MON-4).",
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "due": {
+            "default": false,
+            "title": "Due",
+            "type": "boolean"
+          },
+          "last_reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reviewed At"
+          },
+          "last_reviewed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reviewed By"
+          },
+          "next_review_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Review On"
+          }
+        },
+        "title": "StrategyReviewView",
         "type": "object"
       },
       "StrategyStatusCounts": {
@@ -37518,6 +37722,10 @@
             "default": false,
             "title": "Retrainable",
             "type": "boolean"
+          },
+          "review": {
+            "$ref": "#/components/schemas/StrategyReviewView",
+            "description": "The periodic review: next date and whether it is due (approved only)."
           },
           "starter": {
             "anyOf": [
@@ -38393,6 +38601,19 @@
             ],
             "title": "Objective",
             "type": "string"
+          },
+          "open_lockbox_reason": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Lockbox Reason"
           },
           "preflight": {
             "anyOf": [
@@ -68873,6 +69094,84 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/lab/lockbox": {
+      "get": {
+        "description": "The lockbox (REQ-LAB-DATA-12): the last ``[lab.lockbox] months``\nbefore today, which lab runs and sweeps never read, and every time an\nadmin opened it, newest first. ``start`` is null when it is off.",
+        "operationId": "getLabLockbox",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockboxView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Lockbox",
+        "tags": [
+          "lab"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/lab/objectives": {
       "get": {
         "description": "Every objective a lab run can name in ``objective``, with a label and\na description from the objective's docstring (plugins included).",
@@ -85108,6 +85407,112 @@
           }
         ],
         "summary": "Retire",
+        "tags": [
+          "strategies"
+        ],
+        "x-permission": "strategy.promote"
+      }
+    },
+    "/api/strategies/{strategy_id}/review": {
+      "post": {
+        "description": "Record an admin's periodic review of an approved strategy\n(REQ-STRAT-MON-4): the next review is due ``[registry]\nreview_every_days`` from today. 409 for a strategy that is not approved.",
+        "operationId": "markStrategyReviewed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReviewRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mark Reviewed",
         "tags": [
           "strategies"
         ],

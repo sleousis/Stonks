@@ -20,7 +20,7 @@ def _req(**extra) -> LabRunRequest:
         universe=["A.US"],
         start=date(2025, 1, 1),
         end=date(2025, 6, 1),
-        **extra,
+        **({"hypothesis": "Winners keep winning for months", "premortem": "Chop"} | extra),
     )
 
 

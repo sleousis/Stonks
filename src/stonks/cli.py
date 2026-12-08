@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import importlib
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast, get_args
@@ -1958,6 +1960,51 @@ def _parallel_settings(settings: Settings, workers: int | None):
     )
 
 
+class _CliLockboxContext:
+    """What :class:`~stonks.app.lab_lockbox.LabLockbox` reads, for the CLI."""
+
+    def __init__(self, settings: Any) -> None:
+        self.settings = settings
+
+    @contextmanager
+    def state(self) -> Iterator[Any]:
+        from stonks.store.state import SqliteState
+
+        state = SqliteState(self.settings.state.path)
+        try:
+            state.migrate()
+            yield state
+        finally:
+            state.close()
+
+
+def _cli_lockbox(settings: Any, end: date, reason: str | None) -> Any:
+    """REQ-LAB-DATA-12 for the admin's shell: a window into the lockbox
+    needs ``--open-lockbox REASON``. The opening to record, or None."""
+    from stonks.app.errors import ValidationError
+    from stonks.app.lab_lockbox import LabLockbox
+
+    try:
+        return LabLockbox(_CliLockboxContext(settings)).check(end=end, reason=reason, owner_id=None)
+    except ValidationError as exc:
+        raise typer.BadParameter(
+            str(exc).replace("ask an admin to open the lockbox", "pass --open-lockbox REASON"),
+            param_hint="--end",
+        ) from None
+
+
+def _record_cli_lockbox(
+    settings: Any, opening: Any, classes: list[str], start: date, end: date
+) -> None:
+    if opening is None:
+        return
+    from stonks.app.lab_lockbox import LabLockbox
+
+    LabLockbox(_CliLockboxContext(settings)).record(
+        opening, strategy_classes=classes, start=start, end=end, job_id=None
+    )
+
+
 @lab_app.command("run")
 def lab_run(
     strategy: str = typer.Argument(
@@ -2090,6 +2137,11 @@ def lab_run(
     ),
     premortem: str | None = typer.Option(
         None, "--premortem", help="how this strategy is expected to fail (recorded)"
+    ),
+    open_lockbox: str | None = typer.Option(
+        None,
+        "--open-lockbox",
+        help=r"read the lockbox (the last \[lab.lockbox] months), with this reason; recorded",
     ),
     register_if_passes: bool = typer.Option(
         False,
@@ -2224,6 +2276,14 @@ def lab_run(
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
 
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
+    _record_cli_lockbox(
+        settings,
+        opening,
+        [f"{strategy_cls.__module__}:{strategy_cls.__name__}"],
+        start_d,
+        end_d,
+    )
     ensure_source = None
     if ensure_data:
         from stonks.universes import commands as universe_commands
@@ -2382,6 +2442,19 @@ def lab_sweep(
     benchmark: str | None = _BENCHMARK,
     csv_out: str | None = typer.Option(None, "--csv-out", help="write the summary as CSV"),
     json_out: str | None = typer.Option(None, "--json-out", help="write the summary as JSON"),
+    hypothesis: str | None = typer.Option(
+        None,
+        "--hypothesis",
+        help="what the sweep looks for and who pays for it, at least 20 characters (P1)",
+    ),
+    premortem: str | None = typer.Option(
+        None, "--premortem", help="how the strategies are expected to fail (P1)"
+    ),
+    open_lockbox: str | None = typer.Option(
+        None,
+        "--open-lockbox",
+        help=r"read the lockbox (the last \[lab.lockbox] months), with this reason; recorded",
+    ),
 ) -> None:
     """Run every catalogued strategy (or --strategies) through the lab on a
     ticker basket, in parallel, and summarise the verdicts.
@@ -2394,6 +2467,7 @@ def lab_sweep(
     from stonks.app.strategies import StrategyRef
     from stonks.app.sweep import plan_sweep, run_sweep, write_csv, write_json
     from stonks.core.interval import Interval
+    from stonks.lab.governance import check_sweep_limits, hypothesis_problem
 
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
@@ -2420,6 +2494,15 @@ def lab_sweep(
         raise typer.BadParameter(str(exc), param_hint="--strategies") from None
     if not tasks:
         raise typer.BadParameter("no strategies left to sweep", param_hint="--strategies")
+    classes = sorted({t.class_path for t in tasks})
+    problem = hypothesis_problem(hypothesis, premortem)
+    if problem:
+        raise typer.BadParameter(problem, param_hint="--hypothesis")
+    try:
+        check_sweep_limits(settings.lab.limits, n_strategies=len(classes), n_tickers=len(basket))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
     try:
         request = LabRunRequest(
             strategy=StrategyRef(class_path=tasks[0].class_path),
@@ -2439,9 +2522,12 @@ def lab_sweep(
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
             test_options=_parse_test_options(test_option),
             benchmark=benchmark,
+            hypothesis=hypothesis,
+            premortem=premortem,
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
+    _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     parallel = _parallel_settings(settings, workers)
     console.print(
         f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
