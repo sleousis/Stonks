@@ -7,10 +7,20 @@ incoming webhooks, Mattermost, ...) show something useful unmodified.
 The URL is treated as a secret (chat webhooks embed their token in the
 path): it is never logged, never shown in ``repr``, and scrubbed from error
 messages (``requests`` puts the full URL in its exception text).
+
+With a signing secret (a person's own webhook, REQ-NOTIF-MAIL-5) the body
+is sent as exact bytes with ``X-Stonks-Signature-256: sha256=<hex>``, the
+HMAC-SHA256 of those bytes keyed by the secret, the way GitHub signs its
+webhooks. The receiver recomputes it over the raw body and compares in
+constant time.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -20,6 +30,23 @@ from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier, redact_url
 
 _log = get_logger("stonks.notify.webhook")
+
+#: The header carrying ``sha256=<hex HMAC of the raw body>``.
+SIGNATURE_HEADER = "X-Stonks-Signature-256"
+
+
+def sign_body(secret: str, body: bytes) -> str:
+    """``sha256=`` and the hex HMAC-SHA256 of ``body`` keyed by ``secret``."""
+    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+@dataclass(frozen=True)
+class WebhookTarget:
+    """A person's webhook: the URL and the secret its requests are signed
+    with. Both are secrets, so neither shows in ``repr``."""
+
+    url: str = field(repr=False)
+    secret: str | None = field(default=None, repr=False)
 
 
 class RedirectRefused(Exception):
@@ -40,11 +67,13 @@ class WebhookNotifier(Notifier):
         session: _Session | None = None,
         *,
         follow_redirects: bool = True,
+        secret: str | None = None,
     ) -> None:
         self._url = url
         self._timeout = timeout_seconds
         self._session = session if session is not None else requests.Session()
         self._follow_redirects = follow_redirects
+        self._secret = secret
 
     def __repr__(self) -> str:
         return f"WebhookNotifier(url={redact_url(self._url)!r}, timeout={self._timeout})"
@@ -71,13 +100,15 @@ class WebhookNotifier(Notifier):
             "text": f"[{notification.level.upper()}] {notification.title}: {notification.message}",
         }
         extra: dict[str, Any] = {} if self._follow_redirects else {"allow_redirects": False}
-        resp = self._session.post(
-            self._url,
-            json=body,
-            timeout=self._timeout,
-            headers={"Content-Type": "application/json"},
-            **extra,
-        )
+        headers = {"Content-Type": "application/json"}
+        if self._secret:
+            # Signed: the exact bytes the signature covers.
+            raw = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
+            headers[SIGNATURE_HEADER] = sign_body(self._secret, raw)
+            extra["data"] = raw
+        else:
+            extra["json"] = body
+        resp = self._session.post(self._url, timeout=self._timeout, headers=headers, **extra)
         if not self._follow_redirects and 300 <= int(resp.status_code) < 400:
             raise RedirectRefused(f"HTTP {resp.status_code}: redirects are not followed")
         resp.raise_for_status()

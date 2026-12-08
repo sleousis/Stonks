@@ -74,10 +74,16 @@ def test_link_status_code_and_unlink_through_the_api(client, people, app):
     assert client.get("/api/telegram/link", headers=alice).json()["linked"] is False
 
 
-def test_viewer_cannot_make_a_code_and_no_token_is_503(client, people, monkeypatch):
-    assert client.post("/api/telegram/link-code", headers=people["vic"]["headers"]).status_code == (
-        403
-    )
+def test_a_viewer_links_their_own_chat_and_no_token_is_503(client, people, app, monkeypatch):
+    """REQ-NOTIF-ROLE-2: the link touches only the viewer, so they may make it.
+    Their chat then acts with their viewer role only."""
+    bot, api = _bot(app)
+    api.push(7, f"/link {_code(client, people, 'vic')}")
+    bot.poll_once(timeout=0)
+    assert api.replies(7)[-1].startswith("Linked.")
+    vic = people["vic"]["headers"]
+    assert client.get("/api/telegram/link", headers=vic).json()["linked"] is True
+    assert client.delete("/api/telegram/link", headers=vic).status_code == 204
     monkeypatch.delenv("STONKS_TELEGRAM_BOT_TOKEN")
     allow_step_up(client.app)
     resp = client.post("/api/telegram/link-code", headers=people["alice"]["headers"])
