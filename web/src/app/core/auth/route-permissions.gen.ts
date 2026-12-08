@@ -24,6 +24,7 @@ export type RoutePermission =
   | 'orders.approve'
   | 'paper.manage'
   | 'password.change'
+  | 'platform.read'
   | 'portfolio.manage'
   | 'portfolio.totals'
   | 'portfolio.trade'
@@ -107,6 +108,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/options/strategies': 'data.read',
   'GET /api/options/structures': 'data.read',
   'GET /api/options/underlyings': 'data.read',
+  'GET /api/platform': 'platform.read',
+  'GET /api/platform/history': 'platform.read',
+  'GET /api/platform/logs': 'platform.read',
   'GET /api/portfolio/totals': 'portfolio.totals',
   'GET /api/portfolios': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/gate-report': 'data.read',

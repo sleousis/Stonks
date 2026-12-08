@@ -14240,6 +14240,344 @@ export type PlateauOverlayView = {
 };
 
 /**
+ * PlatformContainer
+ */
+export type PlatformContainer = {
+    /**
+     * Blk Read Per S
+     */
+    blk_read_per_s?: number | null;
+    /**
+     * Blk Write Per S
+     */
+    blk_write_per_s?: number | null;
+    /**
+     * Cpu Pct
+     */
+    cpu_pct?: number | null;
+    /**
+     * Crashes Recent
+     */
+    crashes_recent?: number;
+    /**
+     * Health
+     */
+    health?: string | null;
+    /**
+     * Image Digest
+     */
+    image_digest?: string | null;
+    /**
+     * Last Exit Code
+     */
+    last_exit_code?: number | null;
+    /**
+     * Mem Limit Mb
+     */
+    mem_limit_mb?: number | null;
+    /**
+     * Mem Mb
+     */
+    mem_mb?: number | null;
+    /**
+     * Mem Pct
+     */
+    mem_pct?: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Net Rx Per S
+     */
+    net_rx_per_s?: number | null;
+    /**
+     * Net Tx Per S
+     */
+    net_tx_per_s?: number | null;
+    /**
+     * Ooms Recent
+     */
+    ooms_recent?: number;
+    /**
+     * Restarts 24H
+     */
+    restarts_24h?: number;
+    /**
+     * Service
+     */
+    service: string;
+    /**
+     * State
+     */
+    state: string;
+};
+
+/**
+ * PlatformDisk
+ */
+export type PlatformDisk = {
+    /**
+     * Free Gb
+     */
+    free_gb?: number | null;
+    /**
+     * Free Pct
+     */
+    free_pct?: number | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Readable
+     */
+    readable: boolean;
+    /**
+     * Total Gb
+     */
+    total_gb?: number | null;
+};
+
+/**
+ * PlatformGpu
+ */
+export type PlatformGpu = {
+    /**
+     * Power W
+     */
+    power_w?: number | null;
+    /**
+     * Temp C
+     */
+    temp_c?: number | null;
+    /**
+     * Util Pct
+     */
+    util_pct?: number | null;
+    /**
+     * Vram Total Mb
+     */
+    vram_total_mb?: number | null;
+    /**
+     * Vram Used Mb
+     */
+    vram_used_mb?: number | null;
+};
+
+/**
+ * PlatformHistoryView
+ */
+export type PlatformHistoryView = {
+    /**
+     * Hours
+     */
+    hours: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Points
+     */
+    points?: Array<[
+        number,
+        number
+    ]>;
+};
+
+/**
+ * PlatformHost
+ */
+export type PlatformHost = {
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number | null;
+    /**
+     * Cpu Pct
+     */
+    cpu_pct?: number | null;
+    /**
+     * Disks
+     */
+    disks?: Array<PlatformDisk>;
+    /**
+     * Processes
+     */
+    processes?: Array<PlatformProcess>;
+    /**
+     * Ram Available Gb
+     */
+    ram_available_gb?: number | null;
+    /**
+     * Ram Total Gb
+     */
+    ram_total_gb?: number | null;
+    /**
+     * Ram Used Pct
+     */
+    ram_used_pct?: number | null;
+    /**
+     * Swap Used Gb
+     */
+    swap_used_gb?: number | null;
+    /**
+     * Vm Rss Gb
+     */
+    vm_rss_gb?: number | null;
+    /**
+     * Vm Running
+     */
+    vm_running?: boolean | null;
+};
+
+/**
+ * PlatformLogFile
+ */
+export type PlatformLogFile = {
+    /**
+     * Errors
+     */
+    errors?: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Readable
+     */
+    readable: boolean;
+    /**
+     * Warnings
+     */
+    warnings?: number;
+};
+
+/**
+ * PlatformLogsView
+ */
+export type PlatformLogsView = {
+    /**
+     * File
+     */
+    file: string;
+    /**
+     * Level
+     */
+    level?: 'error' | 'warning' | null;
+    /**
+     * Lines
+     */
+    lines?: Array<string>;
+};
+
+/**
+ * PlatformPart
+ */
+export type PlatformPart = {
+    /**
+     * Age Seconds
+     */
+    age_seconds?: number | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Reasons
+     */
+    reasons?: Array<string>;
+    /**
+     * State
+     */
+    state: 'up' | 'degraded' | 'down' | 'off' | 'unknown';
+};
+
+/**
+ * PlatformProcess
+ */
+export type PlatformProcess = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Rss Mb
+     */
+    rss_mb: number;
+};
+
+/**
+ * PlatformView
+ */
+export type PlatformView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Clock Skew Seconds
+     */
+    clock_skew_seconds?: number | null;
+    /**
+     * Gpus
+     */
+    gpus?: Array<PlatformGpu>;
+    host?: PlatformHost | null;
+    /**
+     * Log Files
+     */
+    log_files?: Array<PlatformLogFile>;
+    /**
+     * Overall
+     */
+    overall?: 'up' | 'degraded' | 'down' | 'off' | 'unknown' | null;
+    /**
+     * Parts
+     */
+    parts?: Array<PlatformPart>;
+    /**
+     * Reachable
+     */
+    reachable: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+    /**
+     * Services
+     */
+    services?: Array<PlatformContainer>;
+    /**
+     * Setup
+     */
+    setup: 'ok' | 'not_set_up' | 'unreachable' | 'refused';
+    /**
+     * Sparks
+     */
+    sparks?: {
+        [key: string]: Array<number>;
+    };
+    /**
+     * Updating
+     */
+    updating?: boolean;
+};
+
+/**
  * PlaybookCreate
  */
 export type PlaybookCreate = {
@@ -39371,6 +39709,151 @@ export type PlanRebalanceResponses = {
 };
 
 export type PlanRebalanceResponse = PlanRebalanceResponses[keyof PlanRebalanceResponses];
+
+export type GetPlatformData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/platform';
+};
+
+export type GetPlatformErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlatformError = GetPlatformErrors[keyof GetPlatformErrors];
+
+export type GetPlatformResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlatformView;
+};
+
+export type GetPlatformResponse = GetPlatformResponses[keyof GetPlatformResponses];
+
+export type GetPlatformHistoryData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Key
+         */
+        key: string;
+        /**
+         * Hours
+         */
+        hours?: number;
+    };
+    url: '/api/platform/history';
+};
+
+export type GetPlatformHistoryErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlatformHistoryError = GetPlatformHistoryErrors[keyof GetPlatformHistoryErrors];
+
+export type GetPlatformHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlatformHistoryView;
+};
+
+export type GetPlatformHistoryResponse = GetPlatformHistoryResponses[keyof GetPlatformHistoryResponses];
+
+export type GetPlatformLogsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * File
+         */
+        file: string;
+        /**
+         * Level
+         */
+        level?: 'error' | 'warning' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/platform/logs';
+};
+
+export type GetPlatformLogsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlatformLogsError = GetPlatformLogsErrors[keyof GetPlatformLogsErrors];
+
+export type GetPlatformLogsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlatformLogsView;
+};
+
+export type GetPlatformLogsResponse = GetPlatformLogsResponses[keyof GetPlatformLogsResponses];
 
 export type GetPnlData = {
     body?: never;
