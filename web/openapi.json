@@ -26320,7 +26320,21 @@
         "required": [
           "name",
           "service",
-          "state"
+          "state",
+          "health",
+          "image_digest",
+          "cpu_pct",
+          "mem_mb",
+          "mem_limit_mb",
+          "mem_pct",
+          "net_rx_per_s",
+          "net_tx_per_s",
+          "blk_read_per_s",
+          "blk_write_per_s",
+          "restarts_24h",
+          "crashes_recent",
+          "ooms_recent",
+          "last_exit_code"
         ],
         "title": "PlatformContainer",
         "type": "object"
@@ -26371,7 +26385,10 @@
         },
         "required": [
           "key",
-          "readable"
+          "readable",
+          "total_gb",
+          "free_gb",
+          "free_pct"
         ],
         "title": "PlatformDisk",
         "type": "object"
@@ -26434,6 +26451,13 @@
             "title": "Vram Used Mb"
           }
         },
+        "required": [
+          "util_pct",
+          "vram_used_mb",
+          "vram_total_mb",
+          "temp_c",
+          "power_w"
+        ],
         "title": "PlatformGpu",
         "type": "object"
       },
@@ -26467,7 +26491,8 @@
         },
         "required": [
           "key",
-          "hours"
+          "hours",
+          "points"
         ],
         "title": "PlatformHistoryView",
         "type": "object"
@@ -26577,6 +26602,18 @@
             "title": "Vm Running"
           }
         },
+        "required": [
+          "cpu_pct",
+          "ram_total_gb",
+          "ram_available_gb",
+          "ram_used_pct",
+          "swap_used_gb",
+          "vm_running",
+          "vm_rss_gb",
+          "disks",
+          "processes",
+          "age_seconds"
+        ],
         "title": "PlatformHost",
         "type": "object"
       },
@@ -26603,7 +26640,9 @@
         },
         "required": [
           "name",
-          "readable"
+          "readable",
+          "errors",
+          "warnings"
         ],
         "title": "PlatformLogFile",
         "type": "object"
@@ -26638,7 +26677,9 @@
           }
         },
         "required": [
-          "file"
+          "file",
+          "level",
+          "lines"
         ],
         "title": "PlatformLogsView",
         "type": "object"
@@ -26691,7 +26732,9 @@
           "key",
           "name",
           "state",
-          "message"
+          "message",
+          "reasons",
+          "age_seconds"
         ],
         "title": "PlatformPart",
         "type": "object"
@@ -26837,7 +26880,17 @@
         "required": [
           "reachable",
           "setup",
-          "checked_at"
+          "reason",
+          "checked_at",
+          "overall",
+          "updating",
+          "parts",
+          "host",
+          "gpus",
+          "clock_skew_seconds",
+          "services",
+          "log_files",
+          "sparks"
         ],
         "title": "PlatformView",
         "type": "object"

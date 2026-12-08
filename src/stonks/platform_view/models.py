@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = [
     "PartState",
@@ -24,13 +24,20 @@ __all__ = [
     "PlatformView",
 ]
 
+
+class _View(BaseModel):
+    """Every field is always sent, so the console's types need no fallbacks."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
 PartState = Literal["up", "degraded", "down", "off", "unknown"]
 #: ``ok``: the monitor answered. ``not_set_up``: no token in this app.
 #: ``unreachable``: no answer. ``refused``: the token was refused.
 PlatformSetup = Literal["ok", "not_set_up", "unreachable", "refused"]
 
 
-class PlatformPart(BaseModel):
+class PlatformPart(_View):
     key: str
     name: str
     state: PartState
@@ -40,7 +47,7 @@ class PlatformPart(BaseModel):
     age_seconds: float | None = None
 
 
-class PlatformDisk(BaseModel):
+class PlatformDisk(_View):
     key: str
     readable: bool
     total_gb: float | None = None
@@ -48,13 +55,13 @@ class PlatformDisk(BaseModel):
     free_pct: float | None = None
 
 
-class PlatformProcess(BaseModel):
+class PlatformProcess(_View):
     name: str
     count: int
     rss_mb: float
 
 
-class PlatformHost(BaseModel):
+class PlatformHost(_View):
     cpu_pct: float | None = None
     ram_total_gb: float | None = None
     ram_available_gb: float | None = None
@@ -68,7 +75,7 @@ class PlatformHost(BaseModel):
     age_seconds: float | None = None
 
 
-class PlatformGpu(BaseModel):
+class PlatformGpu(_View):
     util_pct: float | None = None
     vram_used_mb: float | None = None
     vram_total_mb: float | None = None
@@ -76,7 +83,7 @@ class PlatformGpu(BaseModel):
     power_w: float | None = None
 
 
-class PlatformContainer(BaseModel):
+class PlatformContainer(_View):
     name: str
     service: str
     state: str
@@ -97,7 +104,7 @@ class PlatformContainer(BaseModel):
     last_exit_code: int | None = None
 
 
-class PlatformLogFile(BaseModel):
+class PlatformLogFile(_View):
     name: str
     readable: bool
     #: Error and warning lines in the monitor's window (5 minutes).
@@ -105,7 +112,7 @@ class PlatformLogFile(BaseModel):
     warnings: int = 0
 
 
-class PlatformView(BaseModel):
+class PlatformView(_View):
     reachable: bool
     setup: PlatformSetup
     #: A plain sentence when the monitor cannot be read.
@@ -125,14 +132,14 @@ class PlatformView(BaseModel):
     sparks: dict[str, list[float]] = Field(default_factory=dict)
 
 
-class PlatformHistoryView(BaseModel):
+class PlatformHistoryView(_View):
     key: str
     hours: float
     #: ``[epoch seconds, value]``, oldest first, at most 120 points.
     points: list[tuple[float, float]] = Field(default_factory=list)
 
 
-class PlatformLogsView(BaseModel):
+class PlatformLogsView(_View):
     file: str
     level: Literal["error", "warning"] | None = None
     lines: list[str] = Field(default_factory=list)

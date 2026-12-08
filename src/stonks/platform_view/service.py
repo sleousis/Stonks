@@ -19,6 +19,7 @@ from typing import Any
 from stonks.logging import get_logger
 from stonks.platform_monitor.redact import redact
 from stonks.platform_view.models import (
+    PartState,
     PlatformContainer,
     PlatformDisk,
     PlatformGpu,
@@ -61,6 +62,7 @@ NOT_SET_UP = (
     " (the same token the monitor uses), then restart."
 )
 UNREACHABLE = "The platform monitor does not answer. It may be stopped or starting."
+_STATES: tuple[PartState, ...] = ("up", "degraded", "down", "off", "unknown")
 REFUSED = "The platform monitor refused the app's token. Check that both use the same one."
 
 
@@ -68,6 +70,14 @@ def _num(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return float(value)
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _state(value: Any) -> PartState | None:
+    return value if value in _STATES else None
 
 
 def _int(value: Any) -> int:
@@ -163,8 +173,8 @@ class PlatformService:
             return self._away(now, "unreachable", UNREACHABLE)
 
     def _shape(self, detail: dict[str, Any], now: float) -> PlatformView:
-        board = detail.get("board") if isinstance(detail.get("board"), dict) else {}
-        readings = detail.get("readings") if isinstance(detail.get("readings"), dict) else {}
+        board = _dict(detail.get("board"))
+        readings = _dict(detail.get("readings"))
         parts: list[PlatformPart] = []
         for key, comp in (board.get("components") or {}).items():
             if not isinstance(comp, dict):
@@ -173,7 +183,7 @@ class PlatformService:
                 PlatformPart(
                     key=str(key),
                     name=str(comp.get("name") or key),
-                    state=comp.get("state") if comp.get("state") in _STATES else "unknown",
+                    state=_state(comp.get("state")) or "unknown",
                     message=str(comp.get("message") or ""),
                     reasons=[self._clean(str(r)) for r in comp.get("reasons") or []],
                     age_seconds=_num(comp.get("age_seconds")),
@@ -185,7 +195,7 @@ class PlatformService:
             reachable=True,
             setup="ok",
             checked_at=datetime.fromtimestamp(now, tz=UTC),
-            overall=overall if overall in _STATES else None,
+            overall=_state(overall),
             updating=bool(board.get("updating")),
             parts=parts,
             host=self._host(readings.get("host"), now),
@@ -207,9 +217,9 @@ class PlatformService:
         host = self._ok(reading)
         if host is None:
             return None
-        m = host.get("metrics") or {}
-        d = host.get("detail") or {}
-        vm = d.get("vm") if isinstance(d.get("vm"), dict) else {}
+        m = _dict(host.get("metrics"))
+        d = _dict(host.get("detail"))
+        vm = _dict(d.get("vm"))
         disks = [
             PlatformDisk(
                 key=str(x.get("key")),
@@ -251,7 +261,7 @@ class PlatformService:
             return []
         return [
             PlatformGpu(**{k: _num(card.get(k)) for k in PlatformGpu.model_fields})
-            for card in (gpu.get("detail") or {}).get("cards") or []
+            for card in _dict(gpu.get("detail")).get("cards") or []
             if isinstance(card, dict)
         ]
 
@@ -259,7 +269,7 @@ class PlatformService:
         clock = self._ok(reading)
         if clock is None:
             return None
-        return _num((clock.get("metrics") or {}).get("clock.skew_seconds"))
+        return _num(_dict(clock.get("metrics")).get("clock.skew_seconds"))
 
     def _services(self, reading: Any) -> list[PlatformContainer]:
         box = self._ok(reading)
@@ -267,7 +277,7 @@ class PlatformService:
             return []
         rows: list[PlatformContainer] = []
         mb = 1024.0**2
-        for r in (box.get("detail") or {}).get("services") or []:
+        for r in _dict(box.get("detail")).get("services") or []:
             if not isinstance(r, dict) or not r.get("name"):
                 continue
             mem = _num(r.get("mem_bytes"))
@@ -307,7 +317,7 @@ class PlatformService:
                 errors=_int(f.get("errors")),
                 warnings=_int(f.get("warnings")),
             )
-            for f in (logs.get("detail") or {}).get("files") or []
+            for f in _dict(logs.get("detail")).get("files") or []
             if isinstance(f, dict) and f.get("name")
         ]
 
@@ -356,9 +366,6 @@ class PlatformService:
 
     def _clean(self, text: str) -> str:
         return redact(text, self._secrets)
-
-
-_STATES = ("up", "degraded", "down", "off", "unknown")
 
 
 def build_platform_service(

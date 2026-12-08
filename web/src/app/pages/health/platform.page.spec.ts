@@ -164,7 +164,9 @@ describe('PlatformPage', () => {
   });
 
   it('says how to connect the monitor when it is not set up, and asks for no logs', async () => {
-    await load(view({ reachable: false, setup: 'not_set_up', parts: [], services: [], log_files: [] }));
+    await load(
+      view({ reachable: false, setup: 'not_set_up', parts: [], services: [], log_files: [] }),
+    );
     expect(el.textContent).toContain('The platform monitor is not connected');
     expect(http.match((r) => r.url.includes('/api/platform/logs')).length).toBe(0);
   });

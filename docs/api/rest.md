@@ -6014,21 +6014,21 @@ The plateau test's verdict on the tuned set, laid over the map.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `blk_read_per_s` | number \| null | no |  |
-| `blk_write_per_s` | number \| null | no |  |
-| `cpu_pct` | number \| null | no |  |
-| `crashes_recent` | integer | no |  |
-| `health` | string \| null | no |  |
-| `image_digest` | string \| null | no |  |
-| `last_exit_code` | integer \| null | no |  |
-| `mem_limit_mb` | number \| null | no |  |
-| `mem_mb` | number \| null | no |  |
-| `mem_pct` | number \| null | no |  |
+| `blk_read_per_s` | number \| null | yes |  |
+| `blk_write_per_s` | number \| null | yes |  |
+| `cpu_pct` | number \| null | yes |  |
+| `crashes_recent` | integer | yes |  |
+| `health` | string \| null | yes |  |
+| `image_digest` | string \| null | yes |  |
+| `last_exit_code` | integer \| null | yes |  |
+| `mem_limit_mb` | number \| null | yes |  |
+| `mem_mb` | number \| null | yes |  |
+| `mem_pct` | number \| null | yes |  |
 | `name` | string | yes |  |
-| `net_rx_per_s` | number \| null | no |  |
-| `net_tx_per_s` | number \| null | no |  |
-| `ooms_recent` | integer | no |  |
-| `restarts_24h` | integer | no |  |
+| `net_rx_per_s` | number \| null | yes |  |
+| `net_tx_per_s` | number \| null | yes |  |
+| `ooms_recent` | integer | yes |  |
+| `restarts_24h` | integer | yes |  |
 | `service` | string | yes |  |
 | `state` | string | yes |  |
 
@@ -6036,21 +6036,21 @@ The plateau test's verdict on the tuned set, laid over the map.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `free_gb` | number \| null | no |  |
-| `free_pct` | number \| null | no |  |
+| `free_gb` | number \| null | yes |  |
+| `free_pct` | number \| null | yes |  |
 | `key` | string | yes |  |
 | `readable` | boolean | yes |  |
-| `total_gb` | number \| null | no |  |
+| `total_gb` | number \| null | yes |  |
 
 ### PlatformGpu
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `power_w` | number \| null | no |  |
-| `temp_c` | number \| null | no |  |
-| `util_pct` | number \| null | no |  |
-| `vram_total_mb` | number \| null | no |  |
-| `vram_used_mb` | number \| null | no |  |
+| `power_w` | number \| null | yes |  |
+| `temp_c` | number \| null | yes |  |
+| `util_pct` | number \| null | yes |  |
+| `vram_total_mb` | number \| null | yes |  |
+| `vram_used_mb` | number \| null | yes |  |
 
 ### PlatformHistoryView
 
@@ -6058,49 +6058,49 @@ The plateau test's verdict on the tuned set, laid over the map.
 |-------|------|----------|-------------|
 | `hours` | number | yes |  |
 | `key` | string | yes |  |
-| `points` | list[list[any]] | no |  |
+| `points` | list[list[any]] | yes |  |
 
 ### PlatformHost
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `age_seconds` | number \| null | no |  |
-| `cpu_pct` | number \| null | no |  |
-| `disks` | list[[PlatformDisk](#platformdisk)] | no |  |
-| `processes` | list[[PlatformProcess](#platformprocess)] | no |  |
-| `ram_available_gb` | number \| null | no |  |
-| `ram_total_gb` | number \| null | no |  |
-| `ram_used_pct` | number \| null | no |  |
-| `swap_used_gb` | number \| null | no |  |
-| `vm_rss_gb` | number \| null | no |  |
-| `vm_running` | boolean \| null | no |  |
+| `age_seconds` | number \| null | yes |  |
+| `cpu_pct` | number \| null | yes |  |
+| `disks` | list[[PlatformDisk](#platformdisk)] | yes |  |
+| `processes` | list[[PlatformProcess](#platformprocess)] | yes |  |
+| `ram_available_gb` | number \| null | yes |  |
+| `ram_total_gb` | number \| null | yes |  |
+| `ram_used_pct` | number \| null | yes |  |
+| `swap_used_gb` | number \| null | yes |  |
+| `vm_rss_gb` | number \| null | yes |  |
+| `vm_running` | boolean \| null | yes |  |
 
 ### PlatformLogFile
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `errors` | integer | no |  |
+| `errors` | integer | yes |  |
 | `name` | string | yes |  |
 | `readable` | boolean | yes |  |
-| `warnings` | integer | no |  |
+| `warnings` | integer | yes |  |
 
 ### PlatformLogsView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `file` | string | yes |  |
-| `level` | "error" \| "warning" \| null | no |  |
-| `lines` | list[string] | no |  |
+| `level` | "error" \| "warning" \| null | yes |  |
+| `lines` | list[string] | yes |  |
 
 ### PlatformPart
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `age_seconds` | number \| null | no |  |
+| `age_seconds` | number \| null | yes |  |
 | `key` | string | yes |  |
 | `message` | string | yes |  |
 | `name` | string | yes |  |
-| `reasons` | list[string] | no |  |
+| `reasons` | list[string] | yes |  |
 | `state` | "up" \| "degraded" \| "down" \| "off" \| "unknown" | yes |  |
 
 ### PlatformProcess
@@ -6116,18 +6116,18 @@ The plateau test's verdict on the tuned set, laid over the map.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `checked_at` | date-time | yes |  |
-| `clock_skew_seconds` | number \| null | no |  |
-| `gpus` | list[[PlatformGpu](#platformgpu)] | no |  |
-| `host` | [PlatformHost](#platformhost) \| null | no |  |
-| `log_files` | list[[PlatformLogFile](#platformlogfile)] | no |  |
-| `overall` | "up" \| "degraded" \| "down" \| "off" \| "unknown" \| null | no |  |
-| `parts` | list[[PlatformPart](#platformpart)] | no |  |
+| `clock_skew_seconds` | number \| null | yes |  |
+| `gpus` | list[[PlatformGpu](#platformgpu)] | yes |  |
+| `host` | [PlatformHost](#platformhost) \| null | yes |  |
+| `log_files` | list[[PlatformLogFile](#platformlogfile)] | yes |  |
+| `overall` | "up" \| "degraded" \| "down" \| "off" \| "unknown" \| null | yes |  |
+| `parts` | list[[PlatformPart](#platformpart)] | yes |  |
 | `reachable` | boolean | yes |  |
-| `reason` | string \| null | no |  |
-| `services` | list[[PlatformContainer](#platformcontainer)] | no |  |
+| `reason` | string \| null | yes |  |
+| `services` | list[[PlatformContainer](#platformcontainer)] | yes |  |
 | `setup` | "ok" \| "not_set_up" \| "unreachable" \| "refused" | yes |  |
-| `sparks` | dict[str, list[number]] | no |  |
-| `updating` | boolean | no |  |
+| `sparks` | dict[str, list[number]] | yes |  |
+| `updating` | boolean | yes |  |
 
 ### PlaybookCreate
 

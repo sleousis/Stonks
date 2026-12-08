@@ -99,7 +99,7 @@ interface Figure {
     } @else {
       @let v = view.value();
       @if (!v.reachable) {
-        @let away = away(v);
+        @let away = awayOf(v);
         <app-empty-state [title]="away.title" [message]="away.message">
           <a class="btn" [href]="docs" target="_blank" rel="noopener">{{
             'How to set up the monitor' | t
@@ -220,7 +220,10 @@ interface Figure {
               @let lines = logs.value().lines;
               @if (lines.length) {
                 <pre class="log" tabindex="0" [attr.aria-label]="'Log lines' | t">{{
-                  lines.join('\n')
+                  lines.join(
+                    '
+'
+                  )
                 }}</pre>
               } @else {
                 <p class="muted">{{ 'No lines to show.' | t }}</p>
@@ -390,7 +393,7 @@ export class PlatformPage {
   protected readonly pct = pct;
   protected readonly name = partName;
   protected readonly state = serviceState;
-  protected readonly away = awayWords;
+  protected readonly awayOf = awayWords;
   protected readonly serviceKey = (r: PlatformContainer) => r.name;
 
   protected readonly view = resource({ loader: () => this.api.overview() });
@@ -406,7 +409,9 @@ export class PlatformPage {
   /** The picked log file; the first watched file until someone picks. */
   private readonly picked = signal<string | null>(null);
   protected readonly fileOptions = computed<SegmentOption[]>(() =>
-    this.view.hasValue() ? this.view.value().log_files.map((f) => ({ value: f.name, label: f.name })) : [],
+    this.view.hasValue()
+      ? this.view.value().log_files.map((f) => ({ value: f.name, label: f.name }))
+      : [],
   );
   protected readonly file = computed(() => this.picked() ?? this.fileOptions()[0]?.value ?? '');
   protected readonly level = signal<'all' | 'error' | 'warning'>('error');
@@ -497,7 +502,9 @@ export function serverFigures(view: PlatformView): Figure[] {
       label: t('RAM used'),
       value: pct(host.ram_used_pct),
       detail:
-        host.ram_available_gb == null ? null : t('{free} free', { free: gb(host.ram_available_gb) }),
+        host.ram_available_gb == null
+          ? null
+          : t('{free} free', { free: gb(host.ram_available_gb) }),
       spark: spark('host.ram_used_pct'),
       warn: host.ram_available_gb != null && host.ram_available_gb < 1,
     });
@@ -523,7 +530,8 @@ export function serverFigures(view: PlatformView): Figure[] {
     }
   }
   view.gpus.forEach((g, i) => {
-    const used = g.vram_used_mb != null && g.vram_total_mb ? g.vram_used_mb / g.vram_total_mb : null;
+    const used =
+      g.vram_used_mb != null && g.vram_total_mb ? g.vram_used_mb / g.vram_total_mb : null;
     out.push({
       key: `gpu-${i}`,
       label: view.gpus.length > 1 ? t('GPU {n}', { n: i + 1 }) : t('GPU'),

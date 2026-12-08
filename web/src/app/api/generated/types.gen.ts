@@ -14294,43 +14294,43 @@ export type PlatformContainer = {
     /**
      * Blk Read Per S
      */
-    blk_read_per_s?: number | null;
+    blk_read_per_s: number | null;
     /**
      * Blk Write Per S
      */
-    blk_write_per_s?: number | null;
+    blk_write_per_s: number | null;
     /**
      * Cpu Pct
      */
-    cpu_pct?: number | null;
+    cpu_pct: number | null;
     /**
      * Crashes Recent
      */
-    crashes_recent?: number;
+    crashes_recent: number;
     /**
      * Health
      */
-    health?: string | null;
+    health: string | null;
     /**
      * Image Digest
      */
-    image_digest?: string | null;
+    image_digest: string | null;
     /**
      * Last Exit Code
      */
-    last_exit_code?: number | null;
+    last_exit_code: number | null;
     /**
      * Mem Limit Mb
      */
-    mem_limit_mb?: number | null;
+    mem_limit_mb: number | null;
     /**
      * Mem Mb
      */
-    mem_mb?: number | null;
+    mem_mb: number | null;
     /**
      * Mem Pct
      */
-    mem_pct?: number | null;
+    mem_pct: number | null;
     /**
      * Name
      */
@@ -14338,19 +14338,19 @@ export type PlatformContainer = {
     /**
      * Net Rx Per S
      */
-    net_rx_per_s?: number | null;
+    net_rx_per_s: number | null;
     /**
      * Net Tx Per S
      */
-    net_tx_per_s?: number | null;
+    net_tx_per_s: number | null;
     /**
      * Ooms Recent
      */
-    ooms_recent?: number;
+    ooms_recent: number;
     /**
      * Restarts 24H
      */
-    restarts_24h?: number;
+    restarts_24h: number;
     /**
      * Service
      */
@@ -14368,11 +14368,11 @@ export type PlatformDisk = {
     /**
      * Free Gb
      */
-    free_gb?: number | null;
+    free_gb: number | null;
     /**
      * Free Pct
      */
-    free_pct?: number | null;
+    free_pct: number | null;
     /**
      * Key
      */
@@ -14384,7 +14384,7 @@ export type PlatformDisk = {
     /**
      * Total Gb
      */
-    total_gb?: number | null;
+    total_gb: number | null;
 };
 
 /**
@@ -14394,23 +14394,23 @@ export type PlatformGpu = {
     /**
      * Power W
      */
-    power_w?: number | null;
+    power_w: number | null;
     /**
      * Temp C
      */
-    temp_c?: number | null;
+    temp_c: number | null;
     /**
      * Util Pct
      */
-    util_pct?: number | null;
+    util_pct: number | null;
     /**
      * Vram Total Mb
      */
-    vram_total_mb?: number | null;
+    vram_total_mb: number | null;
     /**
      * Vram Used Mb
      */
-    vram_used_mb?: number | null;
+    vram_used_mb: number | null;
 };
 
 /**
@@ -14428,7 +14428,7 @@ export type PlatformHistoryView = {
     /**
      * Points
      */
-    points?: Array<[
+    points: Array<[
         number,
         number
     ]>;
@@ -14441,43 +14441,43 @@ export type PlatformHost = {
     /**
      * Age Seconds
      */
-    age_seconds?: number | null;
+    age_seconds: number | null;
     /**
      * Cpu Pct
      */
-    cpu_pct?: number | null;
+    cpu_pct: number | null;
     /**
      * Disks
      */
-    disks?: Array<PlatformDisk>;
+    disks: Array<PlatformDisk>;
     /**
      * Processes
      */
-    processes?: Array<PlatformProcess>;
+    processes: Array<PlatformProcess>;
     /**
      * Ram Available Gb
      */
-    ram_available_gb?: number | null;
+    ram_available_gb: number | null;
     /**
      * Ram Total Gb
      */
-    ram_total_gb?: number | null;
+    ram_total_gb: number | null;
     /**
      * Ram Used Pct
      */
-    ram_used_pct?: number | null;
+    ram_used_pct: number | null;
     /**
      * Swap Used Gb
      */
-    swap_used_gb?: number | null;
+    swap_used_gb: number | null;
     /**
      * Vm Rss Gb
      */
-    vm_rss_gb?: number | null;
+    vm_rss_gb: number | null;
     /**
      * Vm Running
      */
-    vm_running?: boolean | null;
+    vm_running: boolean | null;
 };
 
 /**
@@ -14487,7 +14487,7 @@ export type PlatformLogFile = {
     /**
      * Errors
      */
-    errors?: number;
+    errors: number;
     /**
      * Name
      */
@@ -14499,7 +14499,7 @@ export type PlatformLogFile = {
     /**
      * Warnings
      */
-    warnings?: number;
+    warnings: number;
 };
 
 /**
@@ -14513,11 +14513,11 @@ export type PlatformLogsView = {
     /**
      * Level
      */
-    level?: 'error' | 'warning' | null;
+    level: 'error' | 'warning' | null;
     /**
      * Lines
      */
-    lines?: Array<string>;
+    lines: Array<string>;
 };
 
 /**
@@ -14527,7 +14527,7 @@ export type PlatformPart = {
     /**
      * Age Seconds
      */
-    age_seconds?: number | null;
+    age_seconds: number | null;
     /**
      * Key
      */
@@ -14543,7 +14543,7 @@ export type PlatformPart = {
     /**
      * Reasons
      */
-    reasons?: Array<string>;
+    reasons: Array<string>;
     /**
      * State
      */
@@ -14579,24 +14579,24 @@ export type PlatformView = {
     /**
      * Clock Skew Seconds
      */
-    clock_skew_seconds?: number | null;
+    clock_skew_seconds: number | null;
     /**
      * Gpus
      */
-    gpus?: Array<PlatformGpu>;
-    host?: PlatformHost | null;
+    gpus: Array<PlatformGpu>;
+    host: PlatformHost | null;
     /**
      * Log Files
      */
-    log_files?: Array<PlatformLogFile>;
+    log_files: Array<PlatformLogFile>;
     /**
      * Overall
      */
-    overall?: 'up' | 'degraded' | 'down' | 'off' | 'unknown' | null;
+    overall: 'up' | 'degraded' | 'down' | 'off' | 'unknown' | null;
     /**
      * Parts
      */
-    parts?: Array<PlatformPart>;
+    parts: Array<PlatformPart>;
     /**
      * Reachable
      */
@@ -14604,11 +14604,11 @@ export type PlatformView = {
     /**
      * Reason
      */
-    reason?: string | null;
+    reason: string | null;
     /**
      * Services
      */
-    services?: Array<PlatformContainer>;
+    services: Array<PlatformContainer>;
     /**
      * Setup
      */
@@ -14616,13 +14616,13 @@ export type PlatformView = {
     /**
      * Sparks
      */
-    sparks?: {
+    sparks: {
         [key: string]: Array<number>;
     };
     /**
      * Updating
      */
-    updating?: boolean;
+    updating: boolean;
 };
 
 /**
