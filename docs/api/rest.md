@@ -389,12 +389,18 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/journal/breakdown` | Get Journal Breakdown | sign-in |  | [BreakdownView](#breakdownview) |
 | GET | `/api/journal/calendar` | Get Pnl Calendar | sign-in |  | [PnlCalendarView](#pnlcalendarview) |
+| GET | `/api/journal/days` | List Journal Day Notes | sign-in |  | list[[DayNoteView](#daynoteview)] |
+| PUT | `/api/journal/days/{day}` | Save Journal Day Note | `portfolio.manage` | [DayNoteRequest](#daynoterequest) | [DayNoteView](#daynoteview) \| null |
+| GET | `/api/journal/images/{image_id}` | Get Journal Image | sign-in |  | `image/jpeg` |
+| DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
 | PATCH | `/api/journal/playbooks/{playbook_id}` | Update Playbook | `portfolio.manage` | [PlaybookUpdate](#playbookupdate) | [PlaybookView](#playbookview) |
 | GET | `/api/journal/trades` | List Journal Trades | sign-in |  | [Page_JournalTradeView_](#page_journaltradeview_) |
 | GET | `/api/journal/trades/{trade_id}` | Get Journal Trade | sign-in |  | [JournalTradeDetailView](#journaltradedetailview) |
+| GET | `/api/journal/trades/{trade_id}/images` | List Journal Trade Images | sign-in |  | list[[ReviewImageView](#reviewimageview)] |
+| POST | `/api/journal/trades/{trade_id}/images` | Add Journal Trade Image | `portfolio.manage` | [ImageUpload](#imageupload) | [ReviewImageView](#reviewimageview) |
 | PUT | `/api/journal/trades/{trade_id}/review` | Review Journal Trade | `portfolio.manage` | [AnnotationRequest](#annotationrequest) | [AnnotationView](#annotationview) |
 
 ## lab endpoints
@@ -763,6 +769,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/tax/dividends` | Get Tax Dividend Year | sign-in |  | [DividendYearView](#dividendyearview) |
 | GET | `/api/tax/exports/dividends` | Dividends and withholding as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/gains` | Realized gains per lot as CSV | sign-in |  | `text/csv` |
 | GET | `/api/tax/exports/lots` | Open tax lots as CSV | sign-in |  | `text/csv` |
@@ -856,7 +863,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | `base_currency` | string | no |  |
 | `client_class` | "retail" \| "professional" | no |  |
 | `fx_policy` | "refuse" \| "convert" | no |  |
-| `jurisdiction` | "us" \| "eu" \| "uk" | yes |  |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `wash_sale_mode` | "warn" \| "block" | no |  |
 
 ### AccountProfileView
@@ -868,7 +875,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | `base_currency` | string | no |  |
 | `client_class` | "retail" \| "professional" | no |  |
 | `fx_policy` | "refuse" \| "convert" | no |  |
-| `jurisdiction` | "us" \| "eu" \| "uk" | yes |  |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `portfolio_id` | string | yes |  |
 | `wash_sale_mode` | "warn" \| "block" | no |  |
 
@@ -2170,6 +2177,25 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
 | `value` | number | yes | The book's value at the latest snapshot. |
 
+### DayNoteRequest
+
+A trading day's note: the plan before, the review after. Replaces what was there; both empty removes the note.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `plan` | string \| null | no |  |
+| `review` | string \| null | no |  |
+
+### DayNoteView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `plan` | string \| null | yes |  |
+| `review` | string \| null | yes |  |
+| `updated_at` | string | yes |  |
+| `updated_by` | string | yes |  |
+
 ### DefaultModelSet
 
 | Field | Type | Required | Description |
@@ -2364,6 +2390,39 @@ The Deploys view for admins (REQ-OPS-CD-26). Every field is always present, so t
 | `pay_date` | date \| null | no |  |
 | `record_date` | date \| null | no |  |
 | `ticker` | string | yes |  |
+
+### DividendLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `contribution` | number \| null | yes | Special Defence Contribution in the base currency (cy, domiciled). |
+| `currency` | string | yes |  |
+| `ex_date` | date | yes |  |
+| `gross` | number | yes |  |
+| `gross_base` | number \| null | yes | Null when no FX rate converts it. |
+| `net` | number | yes |  |
+| `ticker` | string | yes |  |
+| `withholding` | number | yes |  |
+
+### DividendYearView
+
+Dividends with an ex-date in ``year`` and what they owe beyond the withholding, in the base currency. Under cy a domiciled owner pays the Special Defence Contribution at the rate of the dividend's year; a non-domiciled owner pays none. An estimate, not tax advice.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_currency` | string | yes |  |
+| `contribution` | number | yes |  |
+| `contribution_rate` | number | yes | The SDC rate of this year (0 when none). |
+| `dividends` | list[[DividendLineView](#dividendlineview)] | yes |  |
+| `domicile` | "domiciled" \| "non_domiciled" | yes |  |
+| `gross` | number | yes |  |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
+| `net` | number | yes |  |
+| `note` | string \| null | no | The contribution rule, when one applies. |
+| `portfolio_id` | string | yes |  |
+| `unconverted` | integer | yes | Dividends left out for want of an FX rate. |
+| `withholding` | number | yes |  |
+| `year` | integer | yes |  |
 
 ### DoraView
 
@@ -3518,6 +3577,14 @@ IBKR Pro Tiered, US stocks and ETFs. Source: the page above (minimum USD 0.35 pe
 | `monthly_shares` | number | no |  |
 | `tiers` | list[list[any]] | no |  |
 
+### ImageUpload
+
+A chart screenshot for a trade review: a PNG, JPEG or WebP image of at most 5 MB, base64 encoded.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `data` | string | yes |  |
+
 ### IndexHistoryImport
 
 An index constituent history as CSV (``date,ticker,action`` with ``add``, ``remove`` or ``member``) or JSON (``as_of``, ``constituents``, ``changes``).
@@ -3600,17 +3667,21 @@ One index the picker can offer.
 
 ### InsightsTotalsView
 
-Sums over every active portfolio's latest snapshot, for admins. No tickers, sectors or per-person numbers (decision 2026-09-26).
+Sums over every active portfolio's latest snapshot, for admins. No tickers, sectors or per-person numbers (decision 2026-09-26). Money is converted to ``currency`` (EUR), with paper and real-money books apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `asset_class` | list[[AllocationSlice](#allocationslice)] | yes |  |
-| `cash` | number | yes |  |
+| `cash` | number | yes | Paper and real money together, in the totals currency. |
+| `currency` | string | no |  |
 | `exposure` | [Exposure](#exposure) | yes |  |
+| `fx_missing` | list[string] | no |  |
+| `live` | [TotalsSplitView](#totalssplitview) | no |  |
 | `owners` | integer | yes |  |
+| `paper` | [TotalsSplitView](#totalssplitview) | no |  |
 | `portfolios` | integer | yes |  |
 | `suppressed` | boolean | no |  |
-| `total_value` | number | yes |  |
+| `total_value` | number | yes | Paper and real money together, in the totals currency. |
 
 ### InsightsView
 
@@ -3626,9 +3697,12 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers, sect
 | `mwr` | number \| null | no | Money-weighted return since inception, annualized (XIRR of the start value, deposits, withdrawals and the latest value). |
 | `net_flows` | number | no | Deposits less withdrawals since inception. |
 | `notes` | list[string] | yes |  |
+| `past_series` | list[[PastSeriesView](#pastseriesview)] | no | Earlier series, oldest first: the paper history before real money. |
 | `pnl` | list[[PeriodPnl](#periodpnl)] | yes |  |
 | `portfolio_id` | string | yes |  |
 | `risk` | [RiskView](#riskview) | yes |  |
+| `series` | "paper" \| "live" | no | The return series the P&L, TWR, MWR and monthly returns read: paper, or live from the day the portfolio moved to real money. |
+| `series_start` | date \| null | no | First day of the current series; null from the start. |
 | `source` | "tick" \| "sync" \| null | yes | tick (the Stonks ledger) or sync (a broker). |
 | `taken_at` | date-time \| null | yes | When the snapshot read was taken. |
 | `total_value` | number | yes |  |
@@ -3899,6 +3973,7 @@ A whole trade: every leg and its review.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `followed_plan` | boolean \| null | yes |  |
+| `images` | list[[ReviewImageView](#reviewimageview)] | no | Screenshots kept with the review, oldest first. |
 | `legs` | list[[JournalTradeView](#journaltradeview)] | yes |  |
 | `mistakes` | list[string] | yes |  |
 | `origin` | "strategy" \| "manual" | yes |  |
@@ -3952,6 +4027,7 @@ One leg of a trade. Money is in the instrument's currency, and ``pnl_base`` in t
 | `return_pct` | number | yes |  |
 | `review` | string \| null | yes |  |
 | `risk_amount` | number \| null | yes |  |
+| `series` | "paper" \| "live" | no | The return series the trade's entry day belongs to: paper, or live once the portfolio moved to real money (REQ-BOOKS-INT-1). |
 | `side` | "long" \| "short" | yes |  |
 | `sleeve` | string | yes |  |
 | `sleeve_name` | string \| null | no | The sleeve strategy's plain title (a starter's), or null. |
@@ -6018,6 +6094,20 @@ WebAuthn options for ``navigator.credentials.create`` or ``get`` (the JSON form,
 | `max` | integer | yes |  |
 | `min` | integer | yes |  |
 
+### PastSeriesView
+
+An earlier return series of the portfolio, kept readable after a move between paper and real money (REQ-BOOKS-INT-1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes | The change day that ended it. |
+| `end_value` | number \| null | yes |  |
+| `kind` | "paper" \| "live" | yes | paper or live (real money). |
+| `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | no |  |
+| `start` | date \| null | yes | First day; null from the start of the history. |
+| `start_value` | number \| null | yes |  |
+| `twr` | number \| null | yes | Time-weighted return over the series. |
+
 ### PauseInfo
 
 | Field | Type | Required | Description |
@@ -6328,6 +6418,7 @@ Realised P&L of closed legs by exit day, ISO week and month.
 |-------|------|----------|-------------|
 | `base_currency` | string | yes |  |
 | `best_day` | string \| null | yes |  |
+| `day_notes` | list[[DayNoteView](#daynoteview)] | no | Your notes on the days in range, oldest first. |
 | `days` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
 | `fx_missing` | list[string] | yes |  |
 | `months` | list[[CalendarBucketView](#calendarbucketview)] | yes |  |
@@ -6457,16 +6548,20 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 
 ### PortfolioTotalsView
 
-Sums over every active portfolio's latest snapshot, for admins. No tickers and no per-person numbers (decision 2026-09-26).
+Sums over every active portfolio's latest snapshot, for admins. No tickers and no per-person numbers (decision 2026-09-26). Every book is converted to ``currency`` (EUR) at the latest FX rate, and paper and real-money books are summed apart (REQ-ACCT-TEN-6, REQ-BOOKS-X-11).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cash` | number | yes |  |
+| `cash` | number | yes | Paper and real money together, in the totals currency. |
+| `currency` | string | no | The currency of every sum. |
+| `fx_missing` | list[string] | no | Book currencies with no FX rate to the totals currency: left out. |
 | `last_run` | [LastRunTotalsView](#lastruntotalsview) \| null | no | The latest finished trading run's order and fill counts across every book (null before the first run). Traders see only their own books' counts on the runs list; this is the one place with the whole run. |
+| `live` | [TotalsSplitView](#totalssplitview) | no | Real-money books only. |
 | `owners` | integer | yes | People who own those portfolios. |
+| `paper` | [TotalsSplitView](#totalssplitview) | no | Paper books only (simulated or broker paper). |
 | `portfolios` | integer | yes | Active portfolios with at least one snapshot. |
 | `suppressed` | boolean | no | True when too few other people own books for the sums to hide anyone's numbers: cash and value then read 0. |
-| `total_value` | number | yes | Sum of each book's value at its latest snapshot. |
+| `total_value` | number | yes | Paper and real money together: each book's value at its latest snapshot, in the totals currency. |
 
 ### PortfolioView
 
@@ -7377,6 +7472,16 @@ What is checked before a kill switch resume (roadmap 23.15): per portfolio at a 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
+
+### ReviewImageView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content_type` | string | yes |  |
+| `created_at` | string | yes |  |
+| `id` | string | yes |  |
+| `size_bytes` | integer | yes |  |
+| `trade_id` | integer | yes |  |
 
 ### ReviewRequest
 
@@ -8907,7 +9012,8 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | `after_tax_proceeds` | number | yes |  |
 | `currency` | string | yes | The trade's currency; every amount is in it. |
 | `estimated_tax` | number | yes | Tax on this trade's own gains (0 on a loss). |
-| `jurisdiction` | "us" \| "eu" \| "uk" | yes |  |
+| `exempt` | boolean | no | The jurisdiction exempts these gains. |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
 | `lot_method` | "fifo" \| "specific" | yes |  |
 | `lots` | list[[PreviewLotView](#previewlotview)] | yes | The lots the trade closes, in order. |
@@ -8936,7 +9042,8 @@ What a trade would realise now, before it is placed. An estimate at your configu
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `base_currency` | string \| null | no |  |
-| `jurisdiction` | "us" \| "eu" \| "uk" \| null | no |  |
+| `domicile` | "domiciled" \| "non_domiciled" \| null | no |  |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" \| null | no |  |
 | `lot_method` | "fifo" \| "specific" \| null | no |  |
 | `wash_sales` | boolean \| null | no |  |
 
@@ -8944,8 +9051,11 @@ What a trade would realise now, before it is placed. An estimate at your configu
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adviser_note` | string \| null | no | What an adviser should confirm that the estimate cannot. |
 | `base_currency` | string | yes | Reporting currency of values, P&L and exports. |
-| `jurisdiction` | "us" \| "eu" \| "uk" | yes | us applies wash sales when switched on. |
+| `domicile` | "domiciled" \| "non_domiciled" | no | cy only: domiciled owners pay the Special Defence Contribution on dividends, non-domiciled owners do not. |
+| `exemption` | string \| null | no | The rule that exempts gains in this jurisdiction, if any. |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes | us applies wash sales when switched on; cy (Cyprus) exempts gains on listed securities. |
 | `locked` | boolean | no | True while the portfolio trades real money: the base currency and jurisdiction are the live account profile's too and cannot change. |
 | `lot_method` | "fifo" \| "specific" | yes | fifo, or specific: your picks first, then FIFO for the rest. |
 | `portfolio_id` | string | yes |  |
@@ -8958,13 +9068,16 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adviser_note` | string \| null | no |  |
 | `base_currency` | string | yes |  |
 | `disposals` | integer | yes |  |
 | `estimated_tax` | number | yes |  |
-| `jurisdiction` | "us" \| "eu" \| "uk" | yes |  |
+| `exempt` | boolean | no | The jurisdiction exempts these gains: the estimate is 0. |
+| `exemption` | string \| null | no | The rule behind the exemption. |
+| `jurisdiction` | "us" \| "eu" \| "uk" \| "cy" | yes |  |
 | `long_term_gain` | number | yes |  |
 | `portfolio_id` | string | yes |  |
-| `rates` | [TaxRatesView](#taxratesview) | yes |  |
+| `rates` | [TaxRatesView](#taxratesview) | yes | The rates of this year (rates carry their year). |
 | `short_term_gain` | number | yes |  |
 | `unconverted` | integer | yes | Disposals left out for want of an FX rate. |
 | `wash_sale_disallowed` | number | yes |  |
@@ -9303,6 +9416,16 @@ One MCP tool group a token can be limited to.
 |-------|------|----------|-------------|
 | `about` | string | yes |  |
 | `name` | string | yes |  |
+
+### TotalsSplitView
+
+Paper books or real-money books alone, in the totals currency.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cash` | number | yes |  |
+| `portfolios` | integer | yes | Books in this group (with a rate to convert). |
+| `total_value` | number | yes |  |
 
 ### TraceStepView
 

@@ -140,6 +140,9 @@ export const TOTALS: InsightsTotalsView = {
   owners: 3,
   cash: 50_000,
   total_value: 400_000,
+  currency: 'EUR',
+  paper: { portfolios: 3, cash: 20_000, total_value: 150_000 },
+  live: { portfolios: 1, cash: 30_000, total_value: 250_000 },
   asset_class: [
     { key: 'equity', value: 300_000, weight: 0.75, holdings: 12 },
     { key: 'cash', value: 50_000, weight: 0.125, holdings: 0 },

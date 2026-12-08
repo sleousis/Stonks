@@ -25,8 +25,10 @@ from stonks.app.context import AppContext
 from stonks.app.portfolio import (
     DEFAULT_CURRENCY,
     TOTALS_PORTFOLIOS_SQL,
+    BookMoney,
     DayChangeView,
     PortfolioService,
+    TotalsSplitView,
     totals_suppressed,
 )
 from stonks.app.serialize import finite
@@ -56,7 +58,8 @@ from stonks.insights import (
 from stonks.insights.behaviour import BehaviourFill, behaviour_report
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.models import MonthlyReturn
-from stonks.insights.returns import monthly_twr, mwr, net_flows
+from stonks.insights.returns import Flow, monthly_twr, mwr, net_flows, twr
+from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl
@@ -89,6 +92,19 @@ class RiskView(BaseModel):
     )
     concentration: Concentration
     returns_as_of: date | None = Field(description="Last price day behind holdings risk and beta.")
+
+
+class PastSeriesView(BaseModel):
+    """An earlier return series of the portfolio, kept readable after a move
+    between paper and real money (REQ-BOOKS-INT-1)."""
+
+    kind: SeriesKind = Field(description="paper or live (real money).")
+    start: date | None = Field(description="First day; null from the start of the history.")
+    end: date = Field(description="The change day that ended it.")
+    start_value: float | None
+    end_value: float | None
+    twr: float | None = Field(description="Time-weighted return over the series.")
+    monthly_returns: list[MonthlyReturn] = Field(default_factory=list)
 
 
 class InsightsView(BaseModel):
@@ -128,6 +144,18 @@ class InsightsView(BaseModel):
         description="Time-weighted return of each month from the daily values, oldest first: "
         "deposits and withdrawals are left out. Empty when a flow has no FX rate.",
     )
+    series: SeriesKind = Field(
+        default="paper",
+        description="The return series the P&L, TWR, MWR and monthly returns read: paper, or "
+        "live from the day the portfolio moved to real money.",
+    )
+    series_start: date | None = Field(
+        default=None, description="First day of the current series; null from the start."
+    )
+    past_series: list[PastSeriesView] = Field(
+        default_factory=list,
+        description="Earlier series, oldest first: the paper history before real money.",
+    )
 
 
 class LookThroughView(BaseModel):
@@ -156,12 +184,22 @@ class AgreementView(BaseModel):
 
 class InsightsTotalsView(BaseModel):
     """Sums over every active portfolio's latest snapshot, for admins. No
-    tickers, sectors or per-person numbers (decision 2026-09-26)."""
+    tickers, sectors or per-person numbers (decision 2026-09-26). Money is
+    converted to ``currency`` (EUR), with paper and real-money books apart
+    (REQ-ACCT-TEN-6, REQ-BOOKS-X-11)."""
 
     portfolios: int
     owners: int
-    cash: float
-    total_value: float
+    currency: str = "EUR"
+    cash: float = Field(description="Paper and real money together, in the totals currency.")
+    total_value: float = Field(description="Paper and real money together, in the totals currency.")
+    paper: TotalsSplitView = Field(
+        default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0)
+    )
+    live: TotalsSplitView = Field(
+        default_factory=lambda: TotalsSplitView(portfolios=0, cash=0.0, total_value=0.0)
+    )
+    fx_missing: list[str] = Field(default_factory=list)
     asset_class: list[AllocationSlice]
     exposure: Exposure
     #: True when too few other people own books for the sums to hide
@@ -247,11 +285,17 @@ class InsightsService:
         betas = self._betas(book, returns, bench, notes)
         with self._ctx.state() as state:
             daily = load_pnl(state, portfolio_id=portfolio_id)
-            points = [(r.day, r.total_value) for r in daily]
+            history = [(r.day, r.total_value) for r in daily]
             found, flow_missing = flows_or_missing(
                 state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
             )
-        flows = found or []
+            segments = return_segments(state, portfolio_id)
+        all_flows = found or []
+        current = segments[-1]
+        # the current series only: paper results never read as real money
+        points = current.points(history)
+        flows = _flows_in(current, all_flows)
+        past = [_past_series(s, history, all_flows, bool(flow_missing)) for s in segments[:-1]]
         total_base, fx_missing = self._total_in_base(book)
         if fx_missing:
             notes.append(
@@ -313,6 +357,9 @@ class InsightsService:
             monthly_returns=[]
             if flow_missing
             else [MonthlyReturn(month=m, value=finite(r)) for m, r in monthly_twr(points, flows)],
+            series=current.kind,
+            series_start=current.start,
+            past_series=past,
         )
 
     def _total_in_base(self, book: Book) -> tuple[float | None, list[str]]:
@@ -476,12 +523,19 @@ class InsightsService:
                 " WHERE f.portfolio_id = ?",
                 [portfolio_id],
             )
-            synced = state.sql(
-                "SELECT id, ticker, quantity, price, fee, trade_date FROM broker_activities"
-                " WHERE portfolio_id = ? AND kind = 'trade' AND ticker IS NOT NULL"
-                " AND quantity IS NOT NULL AND price IS NOT NULL",
-                [portfolio_id],
-            )
+            from stonks.connections.activity_match import matched_import_ids
+
+            doubled = matched_import_ids(state, portfolio_id)
+            synced = [
+                r
+                for r in state.sql(
+                    "SELECT id, ticker, quantity, price, fee, trade_date FROM broker_activities"
+                    " WHERE portfolio_id = ? AND kind = 'trade' AND ticker IS NOT NULL"
+                    " AND quantity IS NOT NULL AND price IS NOT NULL",
+                    [portfolio_id],
+                )
+                if int(r["id"]) not in doubled
+            ]
         from stonks.core.instruments import InstrumentBook
 
         # an option fill's price is per share: a trip counts it per contract
@@ -564,20 +618,35 @@ class InsightsService:
         require(principal, Permission.PORTFOLIO_TOTALS)
         with self._ctx.state() as state:
             rows = state.sql(TOTALS_PORTFOLIOS_SQL)
+            trading = self._portfolio.book_trading(state, [r["id"] for r in rows])
         owners = {str(r["owner_id"]) for r in rows}
         hidden = totals_suppressed(owners, principal.user_id)
         cash = 0.0
         holdings: list[Holding] = []
+        money: list[BookMoney] = []
         for r in [] if hidden else rows:
             book = self._load(r["id"]).book
             cash += book.cash
             holdings.extend(book.holdings)
+            money.append(
+                BookMoney(
+                    trading=trading.get(r["id"], "paper"),
+                    currency=book.base_currency.upper(),
+                    cash=book.cash,
+                    total_value=book.total_value,
+                )
+            )
         combined = Book(cash=cash, holdings=tuple(holdings))
+        split = self._portfolio.split_totals(money)
         return InsightsTotalsView(
             portfolios=len(rows),
             owners=len(owners),
-            cash=cash,
-            total_value=combined.total_value,
+            currency=split.currency,
+            cash=split.paper.cash + split.live.cash,
+            total_value=split.paper.total_value + split.live.total_value,
+            paper=split.paper,
+            live=split.live,
+            fx_missing=split.fx_missing,
             asset_class=[] if hidden else allocation(combined, "asset_class"),
             exposure=exposure(combined, betas={}, benchmark=None),
             suppressed=hidden,
@@ -749,6 +818,48 @@ class InsightsService:
         frame = returns[list(weights)].dropna()
         series = {t: frame[t].tolist() for t in weights}
         return returns_risk(weighted_returns(weights, series))
+
+
+def return_segments(state: Any, portfolio_id: str) -> list[Segment]:
+    """The portfolio's return series from its live stage changes."""
+    from stonks.production.live.stages import stage_history
+
+    events = [
+        StageEvent(_utc_time(c.created_at).date(), c.from_stage, c.to_stage)
+        for c in stage_history(state, portfolio_id, limit=10_000)
+    ]
+    return stage_segments(events)
+
+
+def _flows_in(segment: Segment, flows: Sequence[Flow]) -> list[Flow]:
+    return [
+        f
+        for f in flows
+        if (segment.start is None or f.day >= segment.start)
+        and (segment.end is None or f.day <= segment.end)
+    ]
+
+
+def _past_series(
+    segment: Segment,
+    history: Sequence[tuple[date, float]],
+    flows: Sequence[Flow],
+    flow_missing: bool,
+) -> PastSeriesView:
+    points = segment.points(history)
+    seg_flows = _flows_in(segment, flows)
+    assert segment.end is not None
+    return PastSeriesView(
+        kind=segment.kind,
+        start=segment.start,
+        end=segment.end,
+        start_value=points[0][1] if points else None,
+        end_value=points[-1][1] if points else None,
+        twr=None if flow_missing else finite(twr(points, seg_flows)),
+        monthly_returns=[]
+        if flow_missing
+        else [MonthlyReturn(month=m, value=finite(r)) for m, r in monthly_twr(points, seg_flows)],
+    )
 
 
 def _count(n: int, one: str, many: str) -> str:

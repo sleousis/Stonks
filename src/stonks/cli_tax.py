@@ -109,10 +109,13 @@ def settings(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     base_currency: str | None = typer.Option(None, "--base-currency", help="e.g. EUR"),
-    jurisdiction: str | None = typer.Option(None, "--jurisdiction", help="us | eu | uk"),
+    jurisdiction: str | None = typer.Option(None, "--jurisdiction", help="us | eu | uk | cy"),
     lot_method: str | None = typer.Option(None, "--lot-method", help="fifo | specific"),
     wash_sales: bool | None = typer.Option(
         None, "--wash-sales/--no-wash-sales", help="US wash sale adjustment"
+    ),
+    domicile: str | None = typer.Option(
+        None, "--domicile", help="cy only: domiciled | non_domiciled (SDC on dividends)"
     ),
 ) -> None:
     """Show a portfolio's tax settings, or change the ones you pass."""
@@ -127,6 +130,7 @@ def settings(
         "jurisdiction": jurisdiction,
         "lot_method": lot_method,
         "wash_sales": wash_sales,
+        "domicile": domicile,
     }
     if any(v is not None for v in changes.values()):
         try:
@@ -139,4 +143,9 @@ def settings(
     Console().print(
         f"{view.portfolio_id}: base {view.base_currency}, {view.jurisdiction}, "
         f"lots {view.lot_method}, wash sales {'on' if view.wash_sales else 'off'}"
+        + (f", {view.domicile.replace('_', '-')}" if view.jurisdiction == "cy" else "")
     )
+    if view.exemption:
+        Console().print(view.exemption)
+    if view.adviser_note:
+        Console().print(view.adviser_note)

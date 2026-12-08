@@ -36,14 +36,18 @@ EEA = frozenset(
     }
 )  # fmt: skip
 #: Domiciles each jurisdiction accepts without an explicit document flag.
-ACCEPTED: dict[str, frozenset[str]] = {"eu": EEA, "uk": EEA | {"GB", "JE", "GG", "IM"}}
+ACCEPTED: dict[str, frozenset[str]] = {
+    "eu": EEA,
+    "cy": EEA,
+    "uk": EEA | {"GB", "JE", "GG", "IM"},
+}
 
 
 @register_account_rule
 class PriipsKid(AccountRule):
     name = "priips_kid"
     order = 80
-    jurisdictions = frozenset({"eu", "uk"})
+    jurisdictions = frozenset({"eu", "uk", "cy"})
 
     def check(
         self,
@@ -79,7 +83,7 @@ class PriipsKid(AccountRule):
 class ShortDisclosure(AccountRule):
     name = "short_disclosure"
     order = 90
-    jurisdictions = frozenset({"eu", "uk"})
+    jurisdictions = frozenset({"eu", "uk", "cy"})
 
     def check(
         self,
