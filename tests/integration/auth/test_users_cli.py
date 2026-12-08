@@ -130,3 +130,35 @@ def test_the_last_admin_cannot_be_disabled_from_the_shell(state_path, monkeypatc
     assert _run("bootstrap", "--email", "owner@example.com").exit_code == 0
     result = _run("disable", "--email", "owner@example.com")
     assert result.exit_code == 1 and "last active admin" in result.output
+
+
+def test_deploy_token_is_written_to_a_file_and_never_printed(state_path, monkeypatch, tmp_path):
+    """REQ-OPS-CD: the shell (admin) mints the deployer's token without a
+    console session. Deployer scope only, written to a new file, audited."""
+    from stonks.auth.policy import Permission, allowed
+    from stonks.cli import _auth_service, _settings
+
+    monkeypatch.setenv("STONKS_AUTH_PASSWORD", PASSWORD)
+    assert _run("bootstrap", "--email", "owner@example.com", "--no-starter").exit_code == 0
+    out = tmp_path / "deploy-token.txt"
+    result = _run("deploy-token", "--email", "owner@example.com", "--out", str(out))
+    assert result.exit_code == 0, result.output
+    token = out.read_text(encoding="utf-8").strip()
+    assert token.startswith("stk_")
+    assert token not in result.output
+    principal = _auth_service(_settings()).principal_for_bearer(token)
+    assert {s.value for s in principal.scopes} == {"deploy_agent"}
+    assert allowed(principal, Permission.DEPLOY_AGENT)
+    assert not allowed(principal, Permission.TOKENS_MANAGE)
+    with SqliteState(state_path) as state:
+        (row,) = state.sql("SELECT actor, action FROM audit_log WHERE action = 'auth.token.create'")
+    assert row["actor"] == "service:cli"
+    # Never overwrites a file, never for someone who is not an admin.
+    again = _run("deploy-token", "--email", "owner@example.com", "--out", str(out))
+    assert again.exit_code == 1 and out.read_text(encoding="utf-8").strip() == token
+    assert (
+        _run("create", "--email", "t@example.com", "--name", "T", "--role", "trader").exit_code == 0
+    )
+    other = tmp_path / "other.txt"
+    refused = _run("deploy-token", "--email", "t@example.com", "--out", str(other))
+    assert refused.exit_code == 1 and not other.exists()

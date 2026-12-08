@@ -1534,6 +1534,30 @@ def users_list() -> None:
     console.print(table)
 
 
+@users_app.command("deploy-token")
+def users_deploy_token(
+    email: str = typer.Option(..., "--email", help="the admin the token belongs to"),
+    out_file: str = typer.Option(
+        ..., "--out", help="new file to write the token to (never printed)"
+    ),
+    days: int = typer.Option(0, "--days", help="expire after this many days (0: never)"),
+) -> None:
+    """Make the home PC deployer's token (permission Deployer only) without a
+    console session, and write it to a new file for ``install.ps1 -TokenFile``
+    (REQ-OPS-CD). The token is never printed; delete the file once installed."""
+    out = Path(out_file)
+    if out.exists():
+        console.print(f"[red]error:[/red] {out} exists; pick a new file")
+        raise typer.Exit(1)
+    settings = _settings()
+    svc = _auth_service(settings)
+    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days or None))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(token + "\n", encoding="utf-8")
+    del token
+    console.print(f"deploy token {info.id} for {email} written to {out}")
+
+
 @users_app.command("real-money")
 def users_real_money(
     email: str = typer.Option(..., "--email", help="the person's sign-in email"),

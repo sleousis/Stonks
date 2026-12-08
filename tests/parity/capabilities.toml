@@ -1480,7 +1480,8 @@ domain = "accounts"
 title = "API tokens: list, create, revoke"
 routes = ["GET /api/auth/tokens", "POST /api/auth/tokens", "DELETE /api/auth/tokens/{token_id}"]
 console = ["listApiTokens", "createApiToken", "revokeApiToken"]
-cli = { limited = "a token is made in a signed-in session" }
+# The shell mints only the deployer's token; people make theirs in a signed-in session.
+cli = "stonks users deploy-token"
 mcp = { limited = "a token must never mint tokens" }
 
 [[capability]]

@@ -925,6 +925,56 @@ class AuthService:
             )
         return info, token
 
+    def issue_deploy_token(
+        self,
+        email: str,
+        *,
+        name: str = "Deployer",
+        expires_in_days: int | None = None,
+        actor: str = "service:cli",
+    ) -> tuple[ApiTokenInfo, str]:
+        """``(info, token)`` for the home PC deployer, from the shell (REQ-OPS-CD).
+        Shell access implies admin, so no console session or step-up is
+        needed, but the token belongs to an active admin and holds only the
+        ``deploy_agent`` scope. The caller writes the token to a file; it is
+        never printed."""
+        with self._state() as state:
+            try:
+                user = UserRepository(state).get_by_email(normalize_email(email))
+            except NotFound:
+                raise NotFoundError("no user with that email") from None
+        if user.status != "active" or user.role is not Role.ADMIN:
+            raise PermissionDenied("the deploy token belongs to an active admin")
+        token_id, token = mint_api_token()
+        now = self._now()
+        expires = now + timedelta(days=expires_in_days) if expires_in_days else None
+        scopes = [ApiScope.DEPLOY_AGENT.value]
+        with self._state() as state, state.transaction():
+            state.execute(
+                "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at,"
+                " expires_at, toolsets) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)",
+                [
+                    token_id,
+                    user.id,
+                    name.strip() or "Deployer",
+                    hash_secret(token),
+                    json.dumps(scopes),
+                    _iso(now),
+                    _iso(expires) if expires else None,
+                ],
+            )
+            AuditLog(state).record(
+                actor,
+                "auth.token.create",
+                "api_token",
+                token_id,
+                details={"scopes": scopes, "expires_at": _iso(expires) if expires else None},
+            )
+            info = ApiTokenInfo.from_row(
+                state.sql("SELECT * FROM api_tokens WHERE id = ?", [token_id])[0]
+            )
+        return info, token
+
     def list_tokens(self, principal: Principal) -> list[ApiTokenInfo]:
         with self._state() as state:
             rows = state.sql(

@@ -967,7 +967,7 @@ The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eod
 **Install** (once, no admin):
 
 1. The app must run a version with the drain (Operations, Prepare for restart).
-2. An admin makes the deploy token: Profile, API tokens, permission **Deployer** only. Save it in a file for a moment, for example `token.txt`.
+2. An admin makes the deploy token: Profile, API tokens, permission **Deployer** only. Save it in a file for a moment, for example `token.txt`. Without a console session, the shell can make it while the app is stopped: `stonks users deploy-token --email <admin email> --out token.txt` (Deployer only, never printed, kept in the audit log).
 3. Run the installer. It creates the deploy home, clones the repository, builds its own copy, adds `STONKS_DEPLOY_TOKEN` to `.env` without printing it, and registers the hidden task `Stonks deployer`, paused:
 
    ```powershell
