@@ -293,6 +293,7 @@ MERGE_RULES: dict[str, dict[str, Callable[[Any, Any], Any]]] = {
         # 19.13: an override may turn margin accounts off, never on.
         "margin_accounts": _both,
         "margin_buffer": max,
+        "fx_conversion": _keep_base,
     },
     "stop_cooldown": {"cooldown_days": _max_optional, "count_losses": _more_counting},
     "stop_guard": {"max_stops": _min_optional, "window_days": max, "count_losses": _more_counting},

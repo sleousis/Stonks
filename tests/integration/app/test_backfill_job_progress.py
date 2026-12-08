@@ -51,6 +51,7 @@ def test_a_run_shows_one_step_per_phase_while_it_runs(paid):  # noqa: F811
     assert daily["unit"] == "unit" and daily["total"] == 4
     assert daily["done"] < 4
     assert "calls left today" in daily["detail"]
+    assert "calls left in all" in daily["detail"]
 
     assert final.state == "finished"
     assert final.progress is not None

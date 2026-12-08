@@ -120,6 +120,7 @@ describe('UniverseEditor', () => {
       end: null,
       universe_id: 'sp500',
       asset_classes: ['equity'],
+      security_types: ['common_stock', 'adr'],
       min_price: 5,
       min_adv: 1000000,
       filters: [{ metric: 'dividend_yield', min: 0.03, max: null }],

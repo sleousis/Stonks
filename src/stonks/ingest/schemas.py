@@ -43,10 +43,16 @@ BondKind = Literal["treasury", "corporate", "municipal", "zero_coupon", "other"]
 CommodityContractKind = Literal["spot", "continuous", "futures", "index", "other"]
 #: Equity sub-kind shared by :class:`TickerProfile` and :class:`SymbolListing`.
 SecurityType = Literal["common_stock", "preferred_stock", "adr", "etf", "fund", "other"]
+#: The equity kinds that mean "stocks": common stock and depositary receipts
+#: of it. Funds (EODHD ``.EUFUND``) and ETFs are ``asset_class='equity'``
+#: too, because the closed ``AssetClass`` set has no fund class, so code
+#: that means stocks filters on these kinds.
+STOCK_SECURITY_TYPES: tuple[SecurityType, ...] = ("common_stock", "adr")
 
 # Re-export for DataSource implementations that need to import from the
 # schemas module in a single statement.
 __all__ = [
+    "STOCK_SECURITY_TYPES",
     "AnalystForecastRow",
     "AnalystRatingsRow",
     "BalanceSheetRow",
