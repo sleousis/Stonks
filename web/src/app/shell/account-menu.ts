@@ -17,6 +17,8 @@ import { SessionService } from '../core/auth/session.service';
 import { PrivacyService } from '../core/privacy/privacy.service';
 import { type ThemeMode, ThemeService } from '../core/theme/theme.service';
 import { NAV_ITEMS, type NavItem, navItemVisible, navViewer } from './nav-items';
+import { LANGUAGES } from '../core/i18n/language';
+import { LanguageService } from '../core/i18n/language.service';
 import { msg } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
@@ -49,7 +51,8 @@ export function initials(name: string): string {
 /**
  * The avatar at the right of the chrome bar and its 280px sheet (UX-10):
  * the name and role, Profile, Notifications, Get set up, Help, the theme
- * (System, Light, Dark), Hide money amounts and Sign out.
+ * (System, Light, Dark), the language (English, Ελληνικά: one press switches
+ * the console in place), Hide money amounts and Sign out.
  * Escape and a click outside close it.
  */
 @Component({
@@ -121,6 +124,21 @@ export function initials(name: string): string {
                 (click)="theme.setMode(t.value)"
               >
                 {{ t.label | t }}
+              </button>
+            }
+          </div>
+          <!-- Each language named in its own words and its own lang, so anyone
+               finds theirs and a screen reader says it right. -->
+          <div class="theme language" role="radiogroup" [attr.aria-label]="'Language' | t">
+            @for (l of languages; track l.value) {
+              <button
+                type="button"
+                role="radio"
+                [attr.lang]="l.value"
+                [attr.aria-checked]="language.language() === l.value"
+                (click)="language.set(l.value)"
+              >
+                {{ l.label }}
               </button>
             }
           </div>
@@ -234,6 +252,10 @@ export function initials(name: string): string {
       border-radius: var(--r-ctl);
       background: var(--sunk);
     }
+    .language {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 0;
+    }
     .theme button {
       min-height: 30px;
       border: 1px solid transparent;
@@ -295,6 +317,8 @@ export class AccountMenu {
   protected readonly session = inject(SessionService);
   protected readonly theme = inject(ThemeService);
   protected readonly privacy = inject(PrivacyService);
+  protected readonly language = inject(LanguageService);
+  protected readonly languages = LANGUAGES;
   private readonly viewer = navViewer(this.session);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);

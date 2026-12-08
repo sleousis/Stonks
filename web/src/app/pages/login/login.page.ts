@@ -24,6 +24,7 @@ import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import {
@@ -91,6 +92,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
     AccountNotReady,
     LegalSheet,
     TranslatePipe,
+    LanguageSwitch,
   ],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',

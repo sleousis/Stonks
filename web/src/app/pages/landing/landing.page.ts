@@ -22,6 +22,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { BrandLockup } from '../../shared/ui/brand-mark';
 import { AccountNotReady, type NotReadyCode, isNotReady } from '../signup/account-not-ready';
 import { COPY, problemCode } from '../signup/signup-copy';
@@ -185,6 +186,7 @@ function canAnimate(): boolean {
     SideTag,
     AccountNotReady,
     TranslatePipe,
+    LanguageSwitch,
   ],
   templateUrl: './landing.page.html',
   styleUrls: [

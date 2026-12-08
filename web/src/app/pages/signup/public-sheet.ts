@@ -7,6 +7,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BrandLockup } from '../../shared/ui/brand-mark';
@@ -15,8 +16,9 @@ import { BrandLockup } from '../../shared/ui/brand-mark';
  * The ticket every signed-out page sits on (sign-up, confirm, waiting,
  * password, legal): the brand, then one sheet with a head (title and a
  * neutral door stamp) over a hairline, the page's own content, and one
- * quiet line below. It is the sign-in ticket of /login and /landing, so
- * a stranger moves between these pages without the ground shifting.
+ * quiet line below, with the EN / ΕΛ language switch in the corner. It is
+ * the sign-in ticket of /login and /landing, so a stranger moves between
+ * these pages without the ground shifting.
  *
  * Styles are not encapsulated so they reach the projected forms; every
  * selector is scoped under `app-public-sheet`.
@@ -25,9 +27,10 @@ import { BrandLockup } from '../../shared/ui/brand-mark';
   selector: 'app-public-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [BrandLockup, TranslatePipe],
+  imports: [BrandLockup, LanguageSwitch, TranslatePipe],
   template: `
     <div class="ps-wrap">
+      <app-language-switch class="ps-lang" />
       <a class="ps-brand" href="/landing" [attr.aria-label]="'Stonks home' | t">
         <app-brand-lockup [height]="24" />
       </a>
