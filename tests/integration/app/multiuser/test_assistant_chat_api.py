@@ -435,3 +435,57 @@ def test_a_missing_model_is_a_plain_error(app, client, people, ollama):
     assert last["code"] == "model_not_found"
     trace = client.get(f"/api/assistant/turns/{tid}/trace", headers=people["ada"]["headers"])
     assert trace.status_code == 404  # another person's turn
+
+
+def test_a_chat_keeps_its_picked_model_and_answers_on_it(app, client, people, model):
+    """CHAT-MODEL-9, CHAT-MODEL-10: the picker sets the chat's model, its
+    turns run on that model, and each answer records the model that answered."""
+    alice = people["alice"]["headers"]
+    services = app.state.services
+    served: list[str] = []
+
+    def factory(cfg):
+        served.append(cfg.model_name)
+        return model
+
+    services.assistant.model_factory = factory
+    model.turns = [Script(text="On Qwen."), Script(text="On Gemma.")]
+    cid = _chat(client, alice, model="qwen")
+    assert client.get(f"{API}/{cid}", headers=alice).json()["model"] == "qwen"
+    bad = client.patch(f"{API}/{cid}", json={"model": "nope"}, headers=alice)
+    assert bad.status_code == 422 and "gemma" in bad.text
+    first = _send(client, alice, cid, "one", "c-00000001").json()["turn"]["id"]
+    _wait(app, first)
+    picked = client.patch(f"{API}/{cid}", json={"model": "gemma"}, headers=alice).json()
+    assert picked["model"] == "gemma"
+    second = _send(client, alice, cid, "two", "c-00000002").json()["turn"]["id"]
+    _wait(app, second)
+    assert served == ["qwen3.5:9b-q4_K_M", "gemma4:12b-it-q4_K_M"]
+    answers = [
+        m
+        for m in client.get(f"{API}/{cid}", headers=alice).json()["messages"]
+        if m["role"] == "assistant"
+    ]
+    assert [a["meta"]["info"]["modelLabel"] for a in answers] == ["Qwen3.5 9B", "Gemma 4 12B"]
+    assert answers[0]["meta"]["info"]["thinking"] is False
+    back = client.patch(f"{API}/{cid}", json={"clearModel": True}, headers=alice).json()
+    assert back["model"] is None
+
+
+def test_an_admin_lock_runs_every_chat_on_the_default(app, client, people, model):
+    """CHAT-MODEL-38: a chat that picked another model answers on the default."""
+    alice = people["alice"]["headers"]
+    services = app.state.services
+    served: list[str] = []
+
+    def factory(cfg):
+        served.append(cfg.model_name)
+        return model
+
+    services.assistant.model_factory = factory
+    services.context.settings.assistant.lock_to_default = True
+    model.turns = [Script(text="On Gemma.")]
+    cid = _chat(client, alice, model="qwen")
+    turn = _send(client, alice, cid, "one", "c-00000001").json()["turn"]["id"]
+    _wait(app, turn)
+    assert served == ["gemma4:12b-it-q4_K_M"]

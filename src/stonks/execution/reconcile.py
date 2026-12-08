@@ -116,6 +116,12 @@ def reconcile_orders(
         failed=len(summary.failed_orders),
         orphans=len(summary.orphan_fills),
     )
+    if summary.fills_inserted:
+        # A push per filled order on a real-money portfolio (REQ-EXEC-OPS-7);
+        # paper sends nothing. Never raises.
+        from stonks.production.fill_alerts import notify_live_fills
+
+        notify_live_fills(state, portfolio_id, since=now - EXECUTIONS_LOOKBACK)
     return summary
 
 

@@ -48,6 +48,8 @@ class AssistantModelSpec(BaseModel):
     #: The official training cutoff, or None when the maker states none.
     #: The research loop runs only with a cutoff.
     cutoff: date | None = None
+    #: One line the model picker shows under the name (from the 2026-12-06 eval).
+    hint: str = Field(default="", max_length=120)
 
 
 def _default_models() -> list[AssistantModelSpec]:
@@ -60,6 +62,7 @@ def _default_models() -> list[AssistantModelSpec]:
             supports_vision=True,
             # The Gemma 4 model card: pre-training data up to January 2025.
             cutoff=date(2025, 1, 31),
+            hint="Quickest to answer and best at reading charts",
         ),
         AssistantModelSpec(
             id="qwen",
@@ -68,6 +71,7 @@ def _default_models() -> list[AssistantModelSpec]:
             supports_thinking=True,
             supports_vision=True,
             cutoff=None,  # Qwen states no official cutoff
+            hint="Lighter on the GPU and writes faster once it starts",
         ),
     ]
 
@@ -415,6 +419,7 @@ class AssistantConfig(BaseModel):
             supports_thinking=False,
             supports_vision=False,
             cutoff=None,
+            hint="",
         )
 
     @property

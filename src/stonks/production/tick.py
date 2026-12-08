@@ -99,6 +99,7 @@ from stonks.fx import load_fx_rates
 from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
+from stonks.notify.events import Urgency
 from stonks.portfolio import returns as portfolio_returns
 from stonks.portfolio.explain import TickerDecision
 from stonks.portfolio.explain import explain as explain_decisions
@@ -1835,6 +1836,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 body=f"The broker rejected {len(rejected)} order(s): {', '.join(rejected)}",
                 key=f"rejected:{portfolio_id}:{as_of.isoformat()}",
                 deep_link="/orders",
+                urgency="high",
             )
 
     ended: list[str] = []
@@ -1996,6 +1998,7 @@ def _unreconciled(run: _TickRun, book: TickBook, unresolved: Sequence[str]) -> B
             ),
             key=f"unreconciled:{book.portfolio_id}:{run.as_of.isoformat()}",
             deep_link="/orders",
+            urgency="high",
         )
     return BookResult(
         portfolio_id=book.portfolio_id,
@@ -2117,10 +2120,14 @@ def _alert_owner(
     body: str,
     key: str,
     deep_link: str | None = None,
+    urgency: Urgency | None = None,
 ) -> None:
     """The detailed version of an operator alert, for the portfolio's owner
     only (admins see counts, never holdings). A book without accounts (the
-    legacy single book) has no owner to tell. Never raises."""
+    legacy single book) has no owner to tell. Never raises. ``high``
+    urgency (rejections, orders in an unknown state) bypasses quiet hours
+    on a real-money portfolio only: the router publishes it as ``normal``
+    for a paper one (REQ-NOTIF-TRADE-10)."""
     if not run.scoped:
         return
     from stonks.notify.events import Audience, Event
@@ -2131,6 +2138,7 @@ def _alert_owner(
             Event(
                 category=category,  # type: ignore[arg-type]
                 level="warning",
+                urgency=urgency,
                 title=title,
                 body=body,
                 audience=Audience.owner_of(portfolio_id),
@@ -2144,8 +2152,9 @@ def _alert_owner(
 
 
 def _notify_awaiting(run: _TickRun, portfolio_id: str, count: int) -> None:
-    """A high-urgency push to the owner: how many orders wait, and where.
-    No amounts or tickers leave the server."""
+    """A push to the owner: how many orders wait, and where. No amounts or
+    tickers leave the server. Normal urgency: only halts, rejections,
+    drift and failures bypass quiet hours (owner decision NOTIF8)."""
     from stonks.notify.events import Audience, Event
     from stonks.notify.router import configured_router
 
@@ -2157,7 +2166,7 @@ def _notify_awaiting(run: _TickRun, portfolio_id: str, count: int) -> None:
             Event(
                 category="order",
                 level="warning",
-                urgency="high",
+                urgency="normal",
                 title="Orders wait for your approval",
                 body=f"{count} {noun} for approval in {name}",
                 audience=Audience.owner_of(portfolio_id),

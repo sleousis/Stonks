@@ -1,0 +1,49 @@
+# deploy.toml: the Stonks pull deployer on the home PC (docs/deploy.md,
+# "Local PC without Docker"). install.ps1 copies this to the deploy home
+# (%LOCALAPPDATA%\StonksDeploy\deploy.toml) and fills in the paths.
+# No secret goes here: the deploy token, the optional GitHub token and the
+# Telegram bot token are read from the env file.
+
+[deploy]
+repo_url = "https://github.com/sleousis/Stonks.git"
+github_repo = "sleousis/Stonks"
+branch = "main"
+# Each must have a success run on the main commit itself. A unit test keeps
+# these equal to the job names in .github/workflows.
+required_checks = ["test", "ui", "e2e"]
+
+poll_seconds = 30
+quiet_seconds = 120
+checks_timeout_minutes = 60
+
+# One env file and one data folder for every release.
+env_file = "C:/Git/Stonks/.env"
+data_dir = "C:/Git/Stonks/data/eodhd"
+
+host = "127.0.0.1"
+port = 8001
+rehearsal_port = 8011
+task_name = "Stonks app"
+
+min_free_memory_gb = 8
+min_free_disk_gb = 10
+keep_releases = 5
+
+drain_deadline_seconds = 600
+drain_expiry_seconds = 900
+# "wait": a deploy waits for lab runs; "checkpoint": they park after their
+# current trial and resume after the update.
+long_jobs = "wait"
+exit_wait_seconds = 60
+health_timeout_seconds = 60
+gate_stable_seconds = 120
+
+# Non-secret environment for the app (bin\app-env.json).
+[deploy.app_env]
+STONKS_EODHD_PLAN = "all_in_one"
+STONKS_BACKFILL_IN_APP = "true"
+STONKS_BACKFILL_AUTO_START = "true"
+# The app runs the scheduler itself (ticks, health, backups).
+STONKS_SCHEDULER_BACKEND = "in_process"
+PYTHONUNBUFFERED = "1"
+PYTHONIOENCODING = "utf-8"
