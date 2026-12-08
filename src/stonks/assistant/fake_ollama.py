@@ -5,6 +5,7 @@ of a switch can be set up, nothing listens on a socket."""
 from __future__ import annotations
 
 import asyncio
+import time
 
 from stonks.assistant.model_server import (
     InstalledModel,
@@ -40,6 +41,10 @@ class FakeOllama(ModelServer):
         #: a model that sneaked in will not unload
         self.sneak_sticks = False
         self._sneaked: set[str] = set()
+        #: a load past its bound goes on in the background (the real server's
+        #: loads are never cut short, stonks.assistant.model_load)
+        self.load_goes_on = False
+        self._loading: dict[str, float] = {}
 
     async def version(self, *, bound: float) -> str:
         self.calls.append(("version", ""))
@@ -68,11 +73,17 @@ class FakeOllama(ModelServer):
             raise ServerTimeout(f"no answer within {bound} s")
         return list(self.loaded_models)
 
+    def loading_since(self, model: str) -> float | None:
+        return self._loading.get(model) if self.load_goes_on else None
+
     async def load(self, model: str, *, bound: float) -> None:
         self.calls.append(("load", model))
         if self.load_seconds > bound:
             await asyncio.sleep(bound)
+            if self.load_goes_on:
+                self._loading[model] = time.time()
             raise ServerTimeout(f"no answer within {bound} s")
+        self._loading.pop(model, None)
         await asyncio.sleep(self.load_seconds)
         error = self.load_error.get(model)
         if error is not None:

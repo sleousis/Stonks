@@ -55,9 +55,12 @@ what happened and offers Retry. A tool that hangs is cut off after
 `tool_timeout_seconds` and the model is told it timed out.
 
 Only one model fits the GPU. While the server switches models, a turn waits
-and the chat shows each step: waiting, unloading, loading, warming up. Each
+and the chat shows each step: waiting, "Starting the model" with a timer,
+then "Thinking" and the answer as it streams. Each
 step has its own time limit, a server that does not answer is retried, and a
-failed switch says why in plain words. See
+failed switch says why in plain words. A slow load is never cut off: on a
+busy disk a large model can take minutes, and the load goes on until it is
+done. See
 [operations.md](operations.md#model-switching) for every failure case.
 
 ## Your data

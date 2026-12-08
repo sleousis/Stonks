@@ -139,7 +139,10 @@ class ModelSlotSettings(BaseModel):
     #: Bounds of each step of a switch (CHAT-MODEL-6).
     probe_timeout_seconds: float = Field(default=3.0, gt=0, le=60)
     unload_timeout_seconds: float = Field(default=15.0, gt=0, le=300)
-    load_timeout_seconds: float = Field(default=90.0, gt=0, le=900)
+    #: How long a switch waits for the load. Past it the switch fails, but the
+    #: load itself goes on (Ollama would abort it if the connection closed), so
+    #: the next turn joins it (stonks.assistant.model_load).
+    load_timeout_seconds: float = Field(default=240.0, gt=0, le=900)
     warmup_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     #: Picks of one person within this time merge into the last (CHAT-MODEL-10).
     debounce_seconds: float = Field(default=1.0, ge=0, le=10)

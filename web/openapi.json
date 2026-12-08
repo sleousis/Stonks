@@ -1209,6 +1209,25 @@
             "title": "Loaded",
             "type": "boolean"
           },
+          "loading": {
+            "default": false,
+            "description": "A load of the model runs now (a warm-up or a switch); it is never cut short.",
+            "title": "Loading",
+            "type": "boolean"
+          },
+          "loadingSince": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the running load started; null when none runs.",
+            "title": "Loadingsince"
+          },
           "maxSteps": {
             "default": 8,
             "title": "Maxsteps",

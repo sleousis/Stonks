@@ -24,6 +24,7 @@ import {
   reduce,
   removeLocal,
   setLocal,
+  startSentRun,
 } from './chat-state';
 import { COPY } from './copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
@@ -599,7 +600,15 @@ export class ChatSession {
           };
         });
       } else {
-        this._state.update((s) => setLocal(s, clientMessageId, null, result.message?.id));
+        // The turn shows at once, before its first stream event (CHAT-STREAM-4).
+        this._state.update((s) =>
+          startSentRun(
+            setLocal(s, clientMessageId, null, result.message?.id),
+            result.turn,
+            result.message?.id,
+            this.now(),
+          ),
+        );
       }
     } catch (e) {
       if (isUnauthorized(e)) {

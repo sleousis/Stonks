@@ -8,6 +8,7 @@ import {
   initialState,
   prependPage,
   reduce,
+  startSentRun,
 } from './chat-state';
 import { T0, answerScript, ev, order, resetSeq, toolScript, widget } from './testing';
 
@@ -99,6 +100,35 @@ describe('chat-state reducer', () => {
     expect(s.messages[0].id).toBe(7);
     expect(s.messages[0].local).toBeNull();
     expect(s.messages[0].key).toBe('c:cm-1');
+  });
+
+  it('CHAT-STREAM-4: an accepted send starts the run at once, before any stream event', () => {
+    // Incident 2026-12-08: the message was accepted (202) but no event had
+    // arrived, so the page showed no status and no Stop at all.
+    const s = startSentRun(withUser(7), { id: 'trn_1', kind: 'message', status: 'running' }, 7, T0);
+    expect(s.run).toMatchObject({ runId: 'trn_1', userMessageId: 7, startedAt: T0 });
+    expect(s.status).toBeNull();
+    // RUN_STARTED for the same run keeps it; the stream then drives it
+    const after = reduce(
+      s,
+      ev({
+        type: 'RUN_STARTED',
+        threadId: 'cnv_1',
+        runId: 'trn_1',
+        input: { userMessageId: 7, kind: 'message' },
+      }),
+    );
+    expect(after.run?.runId).toBe('trn_1');
+    expect(after.messages.filter((m) => m.role === 'assistant')).toHaveLength(1);
+  });
+
+  it('a send whose turn already ended, or a running run, is left alone', () => {
+    const base = withUser(7);
+    expect(startSentRun(base, { id: 't', kind: 'message', status: 'done' }, 7, T0)).toBe(base);
+    const running = startSentRun(base, { id: 'a', kind: 'message', status: 'running' }, 7, T0);
+    expect(startSentRun(running, { id: 'b', kind: 'message', status: 'running' }, 7, T0)).toBe(
+      running,
+    );
   });
 
   it('CHAT-TOOL-1: tool calls become rows with name, args, result, meta and duration', () => {
