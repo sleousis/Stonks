@@ -47,6 +47,7 @@ All on `127.0.0.1:8096`. Only GET. Everything but `/health` needs `Authorization
 | `GET /health` | `{"status": "ok"}` |
 | `GET /board` | the coarse board for the status page, in the shape of the app's `GET /api/status/components` |
 | `GET /detail` | every reading, and why each part has its state |
+| `GET /alerts` | active and recently cleared alerts: key, level, title, sentence, start and clear times, plus `updating` |
 | `GET /history?key=host.cpu_pct&hours=24` | up to 500 averaged points; without `key`, the list of keys |
 | `GET /logs?file=app&level=error&limit=200` | the redacted tail of a native log file |
 
@@ -59,7 +60,7 @@ The status page (`deploy/status`, [status-page.md](status-page.md)) reads `/boar
 | Key | Name | Down when |
 |---|---|---|
 | `containers` | Containers | an expected service has no running, healthy container for 3 minutes, a crash loop (3 crashes in 10 minutes), an OOM kill in the last 10 minutes, the bridge silent for 3 minutes, or the VM gone once `vm_expected` is set |
-| `resources` | Server resources | free disk under 10% for 5 minutes, RAM available under 0.3 GB for 5 minutes, or clock skew over 30 s for 2 minutes |
+| `resources` | Server resources | free disk under 10% for 5 minutes, or clock skew over 30 s for 2 minutes |
 | `model_server` | AI model server | the model server (`model_server_process` natively or `model_server_service` in compose) runs nowhere for 3 minutes, the GPU does not answer three reads in a row, or is over 95 C for a minute |
 | `updates` | Updates | the deployer's phase is `failed_down`; paused, deferred or rolling back is degraded |
 | `monitoring` | Monitoring | no collection pass finished in the last 2 minutes |
@@ -73,14 +74,39 @@ Every level has a trigger, a clear level and a hold time, so no rule is one-side
 | Metric | Degraded: trigger, clear, hold | Down: trigger, clear, hold |
 |---|---|---|
 | Free disk, % | under 15, back over 17, 10 min | under 10, back over 12, 5 min |
-| RAM available, GB | under 1.0, back over 1.5, 10 min | under 0.3, back over 0.6, 5 min |
+| RAM available, GB | under 1.0, back over 1.5, 10 min | none (a warning only) |
 | CPU, % | over 95, back under 85, 15 min | none |
 | VRAM used, % | over 95, back under 90, 10 min | none |
 | GPU temperature, C | over 85, back under 80, 5 min | over 95, back under 88, 1 min |
 | Clock skew, s | over 2, back under 1, 5 min | over 30, back under 10, 2 min |
 | Container RAM, % of limit | over 90, back under 80, 10 min | none |
+| Errors in one native log, per 5 min | over 20, back under 5, 5 min | none |
+| Hours until a disk reaches 10% free | under 72, back over 120, 30 min | none |
 
-Calibrate the RAM levels on a week of history before relying on them: the owner PC often sits near 2 GB free. Change them under `[thresholds.<metric>]` in `monitor.toml`.
+Calibrate the RAM levels on a week of history before relying on them: the owner PC often sits near 2 GB free. Change them under `[thresholds.<metric>]` in `monitor.toml`. A down level makes its part down, and a down Containers or Server resources part pages (see Alerts), so add one only for a real emergency.
+
+## Alerts
+
+The monitor turns the levels into alerts, each with a start time and, once it is over, a clear time. Two routes, so a critical alert still arrives when the app is dead:
+
+```mermaid
+flowchart LR
+  mon[stonks-monitor] -->|/board: a part down| gatus[Gatus] -->|Telegram| admin[Admins]
+  mon -->|/alerts: warnings| job[app job platform_alerts, every 5 min] -->|notify routing| admin
+```
+
+| Level | Route | Alerts |
+|---|---|---|
+| critical | the status page (Gatus) to Telegram, after 3 failed checks | the monitor silent or stuck; a service with no running, healthy container for 3 minutes; a crash loop; an OOM kill; the container bridge silent; the WSL VM gone; a disk under 10% free; the VM clock over 30 s off |
+| warning | the app's `platform_alerts` job to every admin (push, Telegram, mail as each admin set them, category `system`) | low host RAM; a container over 90% of its memory limit; a disk under 15% free; a disk on course to reach 10% free within 3 days (a line fitted to the last 24 hours, once 6 hours of history exist); VRAM over 95%; the GPU over 85 C; over 20 errors in a native log in 5 minutes; the VM clock over 2 s off; the newest backup older than `[status_board] backup_late_hours` (26 h) |
+
+Critical alerts are exactly the conditions that turn Containers or Server resources down, and only those two parts and Monitoring page (a test checks both sides). The AI model server and Updates parts never page: the deployer sends its own update notices.
+
+The app job sends each warning once per episode: its dedupe key carries the start time, so a warning that stays is never repeated and one that comes back after clearing is new. When a sent warning clears, admins get one "Back to normal" note. The backup warning is sent once per newest backup, while a scheduled backup job is on.
+
+Deploy-aware: while the deployer drains, backs up, swaps, gates or rolls back, a container that is gone, restarting or not answering raises no alert (the board says "updating"), and the app job sends nothing. An OOM kill still counts.
+
+The job is `[platform_alerts]` in the app settings: `enabled` (default on), `monitor_url` (env `STONKS_MONITOR_URL`, default `http://127.0.0.1:8096`; from a container, the host's loopback under mirrored networking or `http://host.docker.internal:8096`), `timeout_seconds` and `backup_warning`. It reads the token from `STONKS_MONITOR_TOKEN` or `STONKS_MONITOR_TOKEN_FILE`, and skips with no token or a silent monitor (Gatus pages for a silent monitor). Monitor alerts kept after they clear: 24 hours, and only in memory, so a monitor restart forgets them.
 
 ## monitor-bridge
 

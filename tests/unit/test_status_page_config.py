@@ -326,7 +326,7 @@ def test_the_front_end_is_plain_ascii():
 
 MONITOR_URL = "${STONKS_STATUS_MONITOR_URL}${STONKS_STATUS_MONITOR_BOARD_PATH}"
 EXAMPLE_BOARD = STATUS_DIR / "monitor-board.example.json"
-MONITOR_KEYS = {"containers", "resources", "model_server", "updates"}
+MONITOR_KEYS = {"containers", "resources", "model_server", "updates", "monitoring"}
 _COND = re.compile(r"^\[(STATUS|RESPONSE_TIME|BODY)\]((?:\.\w+)*)\s*(==|!=|<)\s*(.+)$")
 
 
@@ -411,11 +411,25 @@ def test_the_monitor_board_takes_its_own_token_on_loopback_only():
     assert "'http://127.0.0.1:8096'" in script
 
 
-def test_the_monitor_checks_never_alert_on_their_own():
-    """Alert levels for the platform belong to the monitor's alert rules,
-    and an update in progress is never an outage."""
-    for name, endpoint in _monitor_endpoints().items():
-        assert "alerts" not in endpoint, name
+def test_only_the_critical_platform_parts_alert():
+    """Critical platform alerts go out through Gatus, so they arrive with
+    the app dead: the monitor silent, a container down and a disk or clock
+    fault (the monitor turns exactly those into a down part). The model
+    server and updates never page here, and an update in progress is never
+    an outage. Warnings go through the app's notify routing."""
+    alerting = {n for n, e in _monitor_endpoints().items() if "alerts" in e}
+    assert alerting == {"Monitoring", "Containers", "Server resources"}
+    for name in alerting:
+        alerts = _monitor_endpoints()[name]["alerts"]
+        assert [a["type"] for a in alerts] == ["telegram"], name
+        assert "failure-threshold" not in alerts[0], name  # the default: 3 checks
+
+
+def test_a_stuck_monitor_fails_its_own_part():
+    board = _board()
+    board["components"]["monitoring"]["state"] = "down"
+    failing = {n for n, e in _monitor_endpoints().items() if not _passes(e, board)}
+    assert failing == {"Monitoring"}
 
 
 def test_the_example_board_passes_every_monitor_check():
@@ -432,6 +446,7 @@ def test_only_a_down_component_fails_its_part():
         ("resources", "Server resources"),
         ("model_server", "AI model server"),
         ("updates", "Updates"),
+        ("monitoring", "Monitoring"),
     ):
         for state in ("up", "degraded", "unknown", "off"):
             board = _board()

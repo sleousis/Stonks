@@ -511,6 +511,14 @@ def api_lab_stalls(ctx: RunContext) -> JobOutcome:
     return lab_stalls_action(ctx)
 
 
+@API_ACTIONS.register("platform_alerts")
+def api_platform_alerts(ctx: RunContext) -> JobOutcome:
+    """The monitor on loopback and the state DB only: runs in this process."""
+    from stonks.scheduling.local import platform_alerts_action
+
+    return platform_alerts_action(ctx)
+
+
 @API_ACTIONS.register("strategy_reviews")
 def api_strategy_reviews(ctx: RunContext) -> JobOutcome:
     """State DB only: runs in this process."""

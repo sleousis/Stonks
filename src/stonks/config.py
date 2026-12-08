@@ -42,6 +42,7 @@ from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.platform_alerts.settings import PlatformAlertsSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.production.decay import DecaySettings
@@ -789,6 +790,9 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[platform_alerts]``: the platform monitor's warnings sent to admins
+    # (docs/monitoring.md "Alerts"). The monitor token is env only.
+    platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -808,6 +812,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "STONKS_IBKR_FLEX_TOKEN",
     "STONKS_CAPTCHA_SECRET",
     "STONKS_GOOGLE_CALENDAR_CLIENT_SECRET",
+    "STONKS_MONITOR_TOKEN",
 )
 
 
@@ -965,6 +970,10 @@ def _overlay_env(data: dict) -> None:
         ]
 
     _overlay_assistant_env(data)
+
+    monitor_url = os.environ.get("STONKS_MONITOR_URL")
+    if monitor_url is not None and monitor_url.strip():
+        data.setdefault("platform_alerts", {})["monitor_url"] = monitor_url.strip()
 
     executor = os.environ.get("STONKS_LAB_EXECUTOR")
     if executor is not None and executor.strip():
