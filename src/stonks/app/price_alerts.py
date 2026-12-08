@@ -66,6 +66,10 @@ class PriceAlertView(BaseModel):
     expires_on: date | None = None
     #: The price and time the rule last checked, per ticker.
     last_seen: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    #: When the rule last fired (UTC), or None when it never has.
+    last_fired_at: datetime | None = None
+    #: How many times the rule has fired.
+    times_fired: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -172,7 +176,17 @@ def _check_condition(
         raise ValueError("moves_pct needs pct and window_days")
 
 
-def _view(row: sqlite3.Row, seen: dict[str, dict[str, Any]]) -> PriceAlertView:
+def _aware(text: str) -> datetime:
+    """A stored ISO time as an aware UTC datetime (old rows may lack the offset)."""
+    value = datetime.fromisoformat(text)
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def _view(
+    row: sqlite3.Row,
+    seen: dict[str, dict[str, Any]],
+    fired: tuple[datetime | None, int] = (None, 0),
+) -> PriceAlertView:
     r = dict(row)
     return PriceAlertView(
         id=r["id"],
@@ -189,8 +203,10 @@ def _view(row: sqlite3.Row, seen: dict[str, dict[str, Any]]) -> PriceAlertView:
         cooldown_hours=r["cooldown_hours"],
         expires_on=date.fromisoformat(r["expires_on"]) if r["expires_on"] else None,
         last_seen=seen,
-        created_at=datetime.fromisoformat(r["created_at"]),
-        updated_at=datetime.fromisoformat(r["updated_at"]),
+        last_fired_at=fired[0],
+        times_fired=fired[1],
+        created_at=_aware(r["created_at"]),
+        updated_at=_aware(r["updated_at"]),
     )
 
 
@@ -216,14 +232,17 @@ class PriceAlertService:
                 "SELECT * FROM price_alert_rules WHERE owner_id = ? ORDER BY created_at, id",
                 [principal.user_id],
             )
-            seen = self._seen(state, [r["id"] for r in rows])
-        return [_view(r, seen.get(r["id"], {})) for r in rows]
+            ids = [r["id"] for r in rows]
+            seen = self._seen(state, ids)
+            fired = self._fired(state, ids)
+        return [_view(r, seen.get(r["id"], {}), fired.get(r["id"], (None, 0))) for r in rows]
 
     def get(self, principal: Principal, alert_id: str) -> PriceAlertView:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
             row = self._owned(state, principal, alert_id)
-            return _view(row, self._seen(state, [alert_id]).get(alert_id, {}))
+            seen = self._seen(state, [alert_id]).get(alert_id, {})
+            return _view(row, seen, self._fired(state, [alert_id]).get(alert_id, (None, 0)))
 
     def create(self, principal: Principal, body: PriceAlertCreate) -> PriceAlertView:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -316,7 +335,9 @@ class PriceAlertService:
             if any(f in fields for f in ("level", "pct", "window_days")):
                 # New thresholds start from the next price, not an old one.
                 state.execute("DELETE FROM price_alert_state WHERE rule_id = ?", [alert_id])
-            return _view(self._owned(state, principal, alert_id), {})
+            seen = self._seen(state, [alert_id]).get(alert_id, {})
+            fired = self._fired(state, [alert_id]).get(alert_id, (None, 0))
+            return _view(self._owned(state, principal, alert_id), seen, fired)
 
     def delete(self, principal: Principal, alert_id: str) -> None:
         require(principal, Permission.NOTIFICATIONS_MANAGE)
@@ -409,3 +430,19 @@ class PriceAlertService:
                 "observed_at": r["last_observed_at"],
             }
         return out
+
+    @staticmethod
+    def _fired(state: SqliteState, rule_ids: list[str]) -> dict[str, tuple[datetime | None, int]]:
+        """When each rule last fired and how often."""
+        if not rule_ids:
+            return {}
+        marks = ",".join("?" for _ in rule_ids)
+        rows = state.sql(
+            "SELECT rule_id, MAX(created_at) AS last_at, COUNT(*) AS n FROM price_alert_events"
+            f" WHERE rule_id IN ({marks}) GROUP BY rule_id",
+            rule_ids,
+        )
+        return {
+            r["rule_id"]: (_aware(r["last_at"]) if r["last_at"] else None, int(r["n"]))
+            for r in rows
+        }

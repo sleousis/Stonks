@@ -22,7 +22,7 @@ import pkgutil
 import re
 import threading
 from collections.abc import Sequence
-from typing import Any, Protocol, get_args, runtime_checkable
+from typing import Any, Literal, Protocol, get_args, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -132,6 +132,29 @@ class ParameterInfo(BaseModel):
     bounds: list[Any] | None = None
     tunable: bool
     description: str
+    #: The setting's area ("Breakout"), for grouping long lists; null when
+    #: the strategy does not say.
+    group: str | None = None
+    #: How the value reads: ``fraction`` as a percent, ``times`` as a
+    #: multiple, ``sessions`` or ``days`` as a count of them.
+    unit: Literal["fraction", "times", "sessions", "days"] | None = None
+
+
+def parameter_infos(cls: type) -> list[ParameterInfo]:
+    """``cls``'s parameter spec as the API shows it."""
+    return [
+        ParameterInfo(
+            name=spec.name,
+            kind=spec.kind,
+            default=to_jsonable(spec.default),
+            bounds=None if spec.bounds is None else to_jsonable(list(spec.bounds)),
+            tunable=spec.tunable,
+            description=spec.description,
+            group=getattr(spec, "group", None),
+            unit=getattr(spec, "unit", None),
+        )
+        for spec in cls.parameter_spec()
+    ]
 
 
 class StrategyClassInfo(BaseModel):
@@ -241,17 +264,7 @@ def _describe(cls: type, source: str) -> StrategyClassInfo:
     from stonks.lab.catalog import is_wrapper
     from stonks.strategies._wrapping import InnerStrategyWrapper
 
-    params = [
-        ParameterInfo(
-            name=spec.name,
-            kind=spec.kind,
-            default=to_jsonable(spec.default),
-            bounds=None if spec.bounds is None else to_jsonable(list(spec.bounds)),
-            tunable=spec.tunable,
-            description=spec.description,
-        )
-        for spec in cls.parameter_spec()
-    ]
+    params = parameter_infos(cls)
     return StrategyClassInfo(
         class_path=class_path_of(cls),
         name=str(getattr(cls, "id", cls.__name__)),

@@ -261,26 +261,33 @@ export class CashFlowsPage {
       label: 'Date',
       format: 'date',
       mobile: 'title',
-    },
-    {
-      key: 'kind',
-      label: 'Kind',
-      value: (f) => (f.kind === 'deposit' ? 'Deposit' : 'Withdrawal'),
+      priority: 1,
+      hoist: 'never',
     },
     {
       key: 'amount',
       label: 'Amount',
       format: 'signedMoney',
       tone: true,
+      mobile: 'figure',
+      priority: 1,
+      hoist: 'never',
       value: signedAmount,
       currency: () => this.currency(),
+    },
+    {
+      key: 'kind',
+      label: 'Kind',
+      facet: true,
+      value: (f) => (f.kind === 'deposit' ? 'Deposit' : 'Withdrawal'),
     },
     {
       key: 'source',
       label: 'From',
       value: (f) => (f.source === 'broker' ? 'Broker sync' : 'Recorded here'),
     },
-    { key: 'note', label: 'Note', value: (f) => f.note ?? '', mobile: 'hide', sortable: false },
+    // A note can run long: it sits in the row detail.
+    { key: 'note', label: 'Note', priority: 3, group: 'Note', value: (f) => f.note ?? '' },
   ];
   protected readonly flowKey = (f: CashFlowView) =>
     f.id != null ? `r${f.id}` : `b${f.flow_date}${f.kind}${f.amount}`;

@@ -48,6 +48,7 @@ def world(settings, seeded, fake_source, auth):
         ]
     )
     svc.assistant.model_factory = lambda _cfg: model
+    svc.assistant.slot = None  # no model server: no model slot either
     sent: list = []
     svc.briefings._publish = sent.append
     app = create_app(settings, services=svc)

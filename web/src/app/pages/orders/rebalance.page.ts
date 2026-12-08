@@ -83,6 +83,13 @@ export function totalLine(rows: readonly Pick<TargetRow, 'weight'>[]): string {
 }
 
 /** Plain words for why a line has no trade. */
+/** "Buy 5", "Sell 2.5", or why the line trades nothing. */
+export function tradeText(l: Pick<PlanLineView, 'side' | 'quantity' | 'skipped'>): string {
+  if (!l.side) return skipText(l.skipped);
+  const side = l.side.charAt(0).toUpperCase() + l.side.slice(1).toLowerCase();
+  return `${side} ${formatNumber(l.quantity)}`;
+}
+
 export function skipText(reason: string | null | undefined): string {
   switch (reason) {
     case 'no_price':
@@ -301,7 +308,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
           [rows]="pl.lines"
           [columns]="columns"
           [rowKey]="lineKey"
-          emptyMessage="Nothing to trade."
+          emptyMessage="Nothing to trade: the book is already within its targets."
         />
         <div class="actions body">
           <input
@@ -654,15 +661,18 @@ export class RebalancePage {
   protected readonly lineKey = (l: PlanLineView) => l.ticker;
 
   protected readonly columns: TableColumn<PlanLineView>[] = [
-    { key: 'ticker', label: 'Ticker', mobile: 'title', help: false },
-    { key: 'current_weight', label: 'Now', format: 'percent', help: false },
-    { key: 'target_weight', label: 'Target', format: 'percent', help: false },
+    { key: 'ticker', label: 'Ticker', mobile: 'title', help: false, priority: 1, hoist: 'never' },
     {
       key: 'trade',
       label: 'Trade',
-      value: (l) => (l.side ? `${l.side} ${formatNumber(l.quantity)}` : skipText(l.skipped)),
+      priority: 1,
+      hoist: 'never',
+      mobile: 'figure',
+      value: (l) => tradeText(l),
       help: false,
     },
+    { key: 'current_weight', label: 'Now', format: 'percent', help: false },
+    { key: 'target_weight', label: 'Target', format: 'percent', help: false },
     { key: 'value', label: 'Value', format: 'money', currency: () => this.currency(), help: false },
     { key: 'cost', label: 'Cost', format: 'money', currency: () => this.currency(), help: false },
     { key: 'weight_after', label: 'After', format: 'percent', help: false },
@@ -671,6 +681,7 @@ export class RebalancePage {
       label: 'Gain',
       value: (l) => l.tax?.gain ?? null,
       format: 'signedMoney',
+      tone: true,
       currency: () => this.currency(),
       help: false,
     },

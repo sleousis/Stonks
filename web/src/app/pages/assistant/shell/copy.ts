@@ -26,10 +26,10 @@ export const COPY = {
   'C-SEND-6': 'Too many messages.',
   'C-SEND-7': "Today's assistant limit is used up.",
 
-  'C-ATT-1': 'Up to 5 files, 20 MB each. Video up to 60 s.',
+  'C-ATT-1': 'Up to 5 files, 50 MB each. Video up to 60 s.',
   'C-ATT-3': 'Only 5 files per message.',
-  'C-ATT-5': 'This file type cannot be read. Use text, CSV, Markdown, an image or a video.',
-  'C-ATT-6': 'Your file space is full. Delete old chats to free it. Text still sends.',
+  'C-ATT-5': 'This file type cannot be read. Use text, CSV, Markdown, PDF, an image or a video.',
+  'C-ATT-6': 'The server is low on disk, so uploads are paused. Text still sends.',
   'C-ATT-7': 'This model cannot see images. Only the file name and size are sent.',
   'C-ATT-8': 'Upload failed.',
   'C-ATT-10': 'This browser cannot read this video. Try a shorter MP4.',
@@ -37,10 +37,11 @@ export const COPY = {
   'C-ATT-12': 'No longer seen by the model.',
   'C-ATT-12-BUTTON': 'Include again',
   'C-ATT-14': 'This model cannot see video frames. Only the length and size are sent.',
-  'C-ATT-15': 'PDF files cannot be read yet. Copy the text into a .txt file.',
+  'C-ATT-15': 'This PDF is a scan that could not be read. Paste its text instead.',
   'C-ATT-16': 'Stonks cannot use the camera. Allow it in your browser settings, or choose Files.',
   'C-ATT-17': 'Uploads when you are back online.',
   'C-ATT-18': 'Reading stopped. Choose the video again.',
+  'C-ATT-19': 'Password-protected PDFs cannot be read. Save a copy without the password.',
 
   'C-LIST-1': ['Today', 'Yesterday', 'Previous 7 days', 'Older'] as const,
   'C-LIST-2-RUNNING': 'Answering',
@@ -52,6 +53,8 @@ export const COPY = {
   'C-LIST-6': 'Chat deleted.',
   'C-LIST-7': 'Deleted chats are kept for 7 days.',
   'C-LIST-8': 'This chat was deleted in another tab.',
+  'C-LIST-14': 'Delete forever now',
+  'C-LIST-14-ASK': 'The chat, its files and its history are removed now and cannot be restored.',
   'C-DEL-1': 'This chat has a suggested order waiting for you.',
   'C-DEL-1-DISCARD': 'Delete chat and discard order',
   'C-DEL-1-KEEP': 'Delete chat and keep order',
@@ -128,7 +131,7 @@ export const copy = {
   context: (pct: number) => `Context ${pct}%`, // C-HEAD-5
   contextName: (pct: number) => `Context ${pct}% used`, // CHAT-A11Y-19
   noTitleMatch: (q: string) => `No chat titles match "${q}".`, // C-LIST-4
-  tooLarge: (size: string) => `Too large: ${size}. The limit is 20 MB.`, // C-ATT-2
+  tooLarge: (size: string) => `Too large: ${size}. The limit is 50 MB.`, // C-ATT-2
   videoTooLong: (s: number) => `Video is ${Math.round(s)} s. The limit is 60 s.`, // C-ATT-4
   readingVideo: (pct: number) => `Reading video, ${Math.round(pct)}%.`, // C-ATT-9
   visionModel: (name: string) => `Installed vision model: ${name}.`, // C-ATT-7 extension

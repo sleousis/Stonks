@@ -1,11 +1,34 @@
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  InjectionToken,
+  computed,
+  effect,
+  inject,
+  resource,
+} from '@angular/core';
 
 import { MarketService } from '../../api/market.service';
 import type { BreadthView } from '../../api/models';
 import { formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
-type Breadth = BreadthView['breadth'];
+type Breadth = NonNullable<BreadthView['breadth']>;
+
+/** How often the card asks again while breadth is being measured. */
+export const BREADTH_POLL_MS = new InjectionToken<number>('BREADTH_POLL_MS', {
+  factory: () => 3_000,
+});
+
+/** "5 min", "2 h", "3 days": the age of the figures on screen. */
+export function ageText(seconds: number): string {
+  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
+  if (seconds < 86_400) return `${Math.round(seconds / 3600)} h`;
+  const days = Math.round(seconds / 86_400);
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
 
 /** "60% (300 of 500)", or why there is no share yet (screen readers, exports). */
 export function aboveText(a: Breadth['above_50']): string {
@@ -19,105 +42,134 @@ export function aboveText(a: Breadth['above_50']): string {
  * lows, and heavy selling days on the index. Today shows the split bar of
  * rises against falls and one plain sentence; the four figures and the
  * other sentences wait behind Details (F43). Display only: nothing trades.
+ *
+ * The server answers within a second (P49): the last value with its age,
+ * "computing" while the first value is measured, or "failed" with the
+ * reason. The card says which, asks again every few seconds while a
+ * measurement runs, and offers a retry on a failure, never an endless
+ * skeleton.
  */
 @Component({
   selector: 'app-breadth-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LoadingState, ErrorState],
+  imports: [TranslatePipe, LoadingState, ErrorState],
   template: `
-    <section class="page-section" aria-labelledby="home-breadth">
-      <header class="section-head">
-        <h2 id="home-breadth">Market breadth</h2>
-        @if (asOf(); as day) {
-          <span class="as-of num-text">{{ day }}</span>
-        }
-      </header>
-      @if (breadth.error(); as err) {
-        <div class="section-body">
-          <app-error-state
-            title="Could not load breadth"
-            [error]="err"
-            (retry)="breadth.reload()"
-          />
-        </div>
-      } @else if (!breadth.hasValue()) {
-        <div class="section-body">
-          <app-loading-state label="Loading market breadth" [rows]="3" />
-        </div>
-      } @else if (b(); as v) {
-        <div class="section-body body">
-          @if (v.as_of) {
-            <div class="split" role="img" [attr.aria-label]="upDown()">
-              <span class="bar up" [style.flex-grow]="v.advancers || 0.0001"></span>
-              <span class="bar down" [style.flex-grow]="v.decliners || 0.0001"></span>
-            </div>
-            <p class="split-labels num-text" aria-hidden="true">
-              <span class="gain">{{ upWord() }}</span>
-              <span class="loss">{{ downWord() }}</span>
-            </p>
+    <!-- Built in the update pass, so the translated heading is never empty:
+         Today defers this card, and a deferred view fills its text a tick
+         after it is created (axe empty-heading, REQ-QUAL-I18N-9). -->
+    @if (shown) {
+      <section class="page-section" aria-labelledby="home-breadth">
+        <header class="section-head">
+          <h2 id="home-breadth">{{ 'Market breadth' | t }}</h2>
+          @if (asOf(); as day) {
+            <span class="as-of num-text">{{ day }}</span>
           }
-          <!-- One plain sentence; the figures wait behind Details (F43). -->
-          @if (v.lines[0]; as lead) {
-            <p class="lead-line">{{ lead.text }}</p>
-          }
-          @if (v.as_of || v.lines.length > 1) {
-            <details class="more">
-              <summary><span class="disclosure-chev" aria-hidden="true"></span>Details</summary>
-              @if (v.as_of) {
-                <dl class="figures">
-                  <div>
-                    <dt>Above their 50 day average</dt>
-                    <dd>
-                      <span class="stat-figure">{{ pct(v.above_50) }}</span>
-                      <span class="of">{{ ofText(v.above_50) }}</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Above their 200 day average</dt>
-                    <dd>
-                      <span class="stat-figure">{{ pct(v.above_200) }}</span>
-                      <span class="of">{{ ofText(v.above_200) }}</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>At a one year high or low</dt>
-                    <dd>
-                      <span class="visually-hidden">{{ highsLows() }}</span>
-                      <span aria-hidden="true">
-                        <span class="stat-figure">{{ v.new_highs }}</span>
-                        <span class="of">highs</span>
-                        <span class="stat-figure">{{ v.new_lows }}</span>
-                        <span class="of">lows</span>
-                      </span>
-                    </dd>
-                  </div>
-                  @if (v.distribution_days !== null && v.distribution_days !== undefined) {
+        </header>
+        @if (breadth.error(); as err) {
+          <div class="section-body">
+            <app-error-state
+              [title]="'Could not load breadth' | t"
+              [error]="err"
+              (retry)="breadth.reload()"
+            />
+          </div>
+        } @else if (!breadth.hasValue()) {
+          <div class="section-body">
+            <app-loading-state label="Loading market breadth" [rows]="3" />
+          </div>
+        } @else if (view()?.status === 'failed') {
+          <div class="section-body">
+            <app-error-state
+              title="Could not measure breadth"
+              [error]="failure()"
+              (retry)="breadth.reload()"
+            />
+          </div>
+        } @else if (view()?.status === 'computing') {
+          <div class="section-body measuring">
+            <p class="measuring-text" role="status">{{ measuring() }}</p>
+            <app-loading-state label="Measuring market breadth" [rows]="2" />
+          </div>
+        } @else if (b(); as v) {
+          <div class="section-body body">
+            @if (v.as_of) {
+              <div class="split" role="img" [attr.aria-label]="upDown()">
+                <span class="bar up" [style.flex-grow]="v.advancers || 0.0001"></span>
+                <span class="bar down" [style.flex-grow]="v.decliners || 0.0001"></span>
+              </div>
+              <p class="split-labels num-text" aria-hidden="true">
+                <span class="gain">{{ upWord() }}</span>
+                <span class="loss">{{ downWord() }}</span>
+              </p>
+            }
+            <!-- One plain sentence; the figures wait behind Details (F43). -->
+            @if (v.lines[0]; as lead) {
+              <p class="lead-line">{{ lead.text }}</p>
+            }
+            @if (v.as_of || v.lines.length > 1) {
+              <details class="more">
+                <summary>
+                  <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Details' | t }}
+                </summary>
+                @if (v.as_of) {
+                  <dl class="figures">
                     <div>
-                      <dt>Heavy selling days</dt>
+                      <dt>{{ 'Above their 50 day average' | t }}</dt>
                       <dd>
-                        <span class="stat-figure">{{ v.distribution_days }}</span>
-                        <span class="of">in {{ v.distribution_window }} sessions</span>
-                        <span class="meaning">{{ distributionMeaning() }}</span>
+                        <span class="stat-figure">{{ pct(v.above_50) }}</span>
+                        <span class="of">{{ ofText(v.above_50) }}</span>
                       </dd>
                     </div>
-                  }
-                </dl>
+                    <div>
+                      <dt>{{ 'Above their 200 day average' | t }}</dt>
+                      <dd>
+                        <span class="stat-figure">{{ pct(v.above_200) }}</span>
+                        <span class="of">{{ ofText(v.above_200) }}</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{{ 'At a one year high or low' | t }}</dt>
+                      <dd>
+                        <span class="visually-hidden">{{ highsLows() }}</span>
+                        <span aria-hidden="true">
+                          <span class="stat-figure">{{ v.new_highs }}</span>
+                          <span class="of">{{ 'highs' | t }}</span>
+                          <span class="stat-figure">{{ v.new_lows }}</span>
+                          <span class="of">{{ 'lows' | t }}</span>
+                        </span>
+                      </dd>
+                    </div>
+                    @if (v.distribution_days !== null && v.distribution_days !== undefined) {
+                      <div>
+                        <dt>{{ 'Heavy selling days' | t }}</dt>
+                        <dd>
+                          <span class="stat-figure">{{ v.distribution_days }}</span>
+                          <span class="of">in {{ v.distribution_window }} sessions</span>
+                          <span class="meaning">{{ distributionMeaning() }}</span>
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                }
+                @if (v.lines.length > 1) {
+                  <ul class="lines" [attr.aria-label]="'What the numbers mean' | t">
+                    @for (line of v.lines.slice(1); track line.key) {
+                      <li [class]="'line ' + line.tone">{{ line.text }}</li>
+                    }
+                  </ul>
+                }
+              </details>
+            }
+            <p class="hint">
+              Measured over {{ universe() }}. For context only, nothing trades on it.
+              @if (updating(); as note) {
+                <span class="updating" role="status">{{ note }}</span>
               }
-              @if (v.lines.length > 1) {
-                <ul class="lines" aria-label="What the numbers mean">
-                  @for (line of v.lines.slice(1); track line.key) {
-                    <li [class]="'line ' + line.tone">{{ line.text }}</li>
-                  }
-                </ul>
-              }
-            </details>
-          }
-          <p class="hint">
-            Measured over {{ universe() }}. For context only, nothing trades on it.
-          </p>
-        </div>
-      }
-    </section>
+            </p>
+          </div>
+        }
+      </section>
+    }
   `,
   styles: `
     :host {
@@ -216,21 +268,62 @@ export function aboveText(a: Breadth['above_50']): string {
       color: var(--muted);
       font-size: var(--text-sm);
     }
+    .measuring {
+      display: grid;
+      gap: var(--space-3);
+    }
+    .measuring-text {
+      color: var(--ink-2);
+      font-size: var(--text-md);
+    }
   `,
 })
 export class BreadthCard {
+  protected readonly shown = true;
   private readonly api = inject(MarketService);
+  private readonly pollMs = inject(BREADTH_POLL_MS);
   protected readonly breadth = resource({ loader: () => this.api.breadth() });
 
-  protected readonly b = computed(() =>
-    this.breadth.hasValue() ? this.breadth.value().breadth : null,
-  );
+  protected readonly view = computed(() => (this.breadth.hasValue() ? this.breadth.value() : null));
+  protected readonly b = computed(() => this.view()?.breadth ?? null);
   protected readonly universe = computed(() =>
     // The lake is our word for the data store: say what it means (FR-18).
-    this.breadth.hasValue()
-      ? this.breadth.value().universe.replace(/\bin the lake\b/i, 'Stonks tracks')
-      : '',
+    (this.view()?.universe ?? '').replace(/\bin the lake\b/i, 'Stonks tracks'),
   );
+  /** "Measuring breadth. The first run takes about 20 s (8 s so far)." */
+  protected readonly measuring = computed(() => {
+    const v = this.view();
+    const about = Math.max(1, Math.round(v?.expected_seconds ?? 0));
+    const ran = v?.running_seconds;
+    const soFar = ran != null && ran >= 1 ? ` (${Math.round(ran)} s so far)` : '';
+    return `Measuring breadth. The first run takes about ${about} s${soFar}.`;
+  });
+  /** A failed measurement, as an error for the error state. */
+  protected readonly failure = computed(
+    () => new Error(this.view()?.error || 'Breadth could not be measured.'),
+  );
+  /** "Updating now, these figures are 2 h old." while a newer value is measured. */
+  protected readonly updating = computed(() => {
+    const v = this.view();
+    if (!v?.refreshing) return '';
+    const age = v.age_seconds;
+    return age != null && age >= 60
+      ? `Updating now, these figures are ${ageText(age)} old.`
+      : 'Updating now.';
+  });
+
+  constructor() {
+    // Ask again while a measurement runs: each answer comes within a second.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    effect(() => {
+      const v = this.view();
+      clearTimeout(timer);
+      if (v && (v.status === 'computing' || v.refreshing)) {
+        timer = setTimeout(() => this.breadth.reload(), this.pollMs);
+      }
+    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+  }
   /** What a distribution day is, in place of a bare term (FR-18). */
   protected readonly distributionMeaning = computed(() => {
     const index = this.indexName();

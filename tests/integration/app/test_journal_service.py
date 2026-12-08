@@ -108,3 +108,36 @@ def test_acting_as_a_viewer_from_the_shell_cannot_write(settings, seeded, servic
         service.annotate(viewer, DEFAULT_PORTFOLIO_ID, trade_id, AnnotationRequest(tags=["x"]))
     with pytest.raises(PermissionDenied):
         service.create_playbook(viewer, PlaybookCreate(name="Mine"))
+
+
+@pytest.mark.parametrize(
+    ("sort", "direction", "expected"),
+    [
+        ("pnl", "desc", [8.0, 2.0, -6.0]),
+        ("pnl", "asc", [-6.0, 2.0, 8.0]),
+        # held: 3 days, 2 days, 1 day
+        ("held", "desc", [-6.0, 2.0, 8.0]),
+        ("held", "asc", [8.0, 2.0, -6.0]),
+    ],
+)
+def test_trades_sort_by_a_column_across_every_page(settings, seeded, sort, direction, expected):
+    """The trades table sorts on the server, so the order holds across pages."""
+    with SqliteState(settings.state.path) as state:
+        fills = [
+            ("s1", "buy", 4, 50.0, "2026-03-20T15:00:00"),
+            ("s2", "sell", 4, 52.0, "2026-03-21T15:00:00"),
+            ("s3", "buy", 2, 50.0, "2026-03-23T15:00:00"),
+            ("s4", "sell", 2, 51.0, "2026-03-25T15:00:00"),
+            ("s5", "buy", 3, 50.0, "2026-03-25T16:00:00"),
+            ("s6", "sell", 3, 48.0, "2026-03-28T16:00:00"),
+        ]
+        for cid, side, qty, price, ts in fills:
+            _fill(state, DEFAULT_PORTFOLIO_ID, cid, "FLAT.US", side, qty, price, ts)
+    service = JournalService(AppContext(settings), now=NOW)
+    manual = TradeFilter(sleeve="manual")
+    page = service.trades(DEFAULT_PORTFOLIO_ID, manual, sort=sort, direction=direction, limit=2)
+    rest = service.trades(
+        DEFAULT_PORTFOLIO_ID, manual, sort=sort, direction=direction, limit=2, offset=2
+    )
+    pnls = [leg.pnl for leg in [*page.items, *rest.items]]
+    assert pnls == pytest.approx(expected)

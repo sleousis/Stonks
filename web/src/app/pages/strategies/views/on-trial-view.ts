@@ -20,10 +20,10 @@ import { CATEGORICAL_LINES, type ChartSeries } from '../../../shared/chart/chart
 import { TimeSeriesChart } from '../../../shared/chart/time-series-chart';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../../shared/ui/data-table/data-table';
+import type { PillTone } from '../../../shared/ui/status-pill';
 import { keepLatest } from '../../../shared/ui/data-table/keep-latest';
 import { rowStrategyName, strategyDisplayName } from '../../../shared/strategy-names';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
-import { SideTag } from '../../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
 import { TickerInput } from '../../../shared/ui/ticker-input/ticker-input';
@@ -80,6 +80,16 @@ export interface ShadowRow extends ShadowPnlSummary {
  * (UX-26). With no test book yet it is one empty state (F56). It refreshes
  * itself every minute (F119).
  */
+/** A test book order's state in the status words (vocabulary.md). */
+const DECISION_STATUS: Record<string, { word: string; tone: PillTone; status: string }> = {
+  working: { word: 'Waiting', tone: 'progress', status: 'queued' },
+  submitted: { word: 'Waiting', tone: 'progress', status: 'queued' },
+  filled: { word: 'Filled', tone: 'positive', status: 'filled' },
+  partially_filled: { word: 'Partly filled', tone: 'warn', status: 'partial' },
+  cancelled: { word: 'Cancelled', tone: 'neutral', status: 'cancelled' },
+  rejected: { word: 'Rejected', tone: 'negative', status: 'rejected' },
+};
+
 @Component({
   selector: 'app-on-trial-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -91,7 +101,6 @@ export interface ShadowRow extends ShadowPnlSummary {
     TableCell,
     TimeSeriesChart,
     UpdatedAgo,
-    SideTag,
     TrialMeter,
     TickerInput,
     LoadingState,
@@ -296,7 +305,7 @@ export class OnTrialView {
     {
       key: 'days',
       label: 'Trial days',
-      format: 'number',
+      format: 'integer',
       // The count of days on its test book, the same days the chart draws (m5).
       value: (r) => r.days,
     },
@@ -336,8 +345,22 @@ export class OnTrialView {
       value: (r) => r.comparison?.maxDrawdown ?? r.max_drawdown,
     },
     { key: 'total_value', label: 'Value', format: 'money', mobile: 'hide' },
-    { key: 'status', label: 'Status', mobile: 'hide' },
-    { key: 'go_live', label: 'Review', sortable: false, align: 'end' },
+    {
+      key: 'status',
+      label: 'Status',
+      value: (r) => r.status ?? 'shadow',
+      mobile: 'hide',
+      facet: true,
+    },
+    {
+      key: 'go_live',
+      label: 'Review',
+      value: () => null,
+      sortable: false,
+      hoist: 'never',
+      align: 'end',
+      help: false,
+    },
   ];
   protected readonly summaryKey = (r: ShadowRow) => r.strategy_id;
 
@@ -368,12 +391,25 @@ export class OnTrialView {
   protected readonly decisionColumns: TableColumn<ShadowDecisionView>[] = [
     { key: 'ticker', label: 'Ticker', mobile: 'title' },
     { key: 'strategy_id', label: 'Strategy', value: (d) => rowStrategyName(d) },
-    { key: 'side', label: 'Side' },
+    { key: 'side', label: 'Side', format: 'side', mobile: 'inline' },
     { key: 'quantity', label: 'Qty', format: 'number' },
-    { key: 'price', label: 'Price', format: 'money' },
-    { key: 'status', label: 'Status' },
+    { key: 'price', label: 'Price', format: 'money', mobile: 'figure' },
+    {
+      key: 'status',
+      label: 'Status',
+      format: 'status',
+      status: (d) => DECISION_STATUS[d.status] ?? null,
+    },
     { key: 'as_of', label: 'As of', format: 'date' },
-    { key: 'tick_id', label: 'Run', sortable: false, mobile: 'hide' },
+    {
+      key: 'tick_id',
+      label: 'Run',
+      value: () => null,
+      sortable: false,
+      mobile: 'hide',
+      align: 'end',
+      help: false,
+    },
   ];
   protected readonly decisionRowKey = (d: ShadowDecisionView) => String(d.id);
 

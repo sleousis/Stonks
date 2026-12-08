@@ -13,12 +13,23 @@ import { WatchlistsService } from '../../api/watchlists.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
+import { formatAgoFull, formatDate, formatNumber } from '../../core/format/format';
+import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { NotificationsTabs } from './notifications-tabs';
 import { PriceAlertEditor } from './price-alert-editor';
 import { PriceAlertEvents } from './price-alert-events';
-import { alertTitle, conditionText, frequencyText, targetText } from './price-alert-text';
+import {
+  alertTitle,
+  conditionText,
+  distanceToLevel,
+  frequencyText,
+  lastPrice,
+  levelText,
+  targetText,
+} from './price-alert-text';
 
 /**
  * Your price alerts: make one on a ticker or a watchlist, switch it on or
@@ -33,6 +44,10 @@ import { alertTitle, conditionText, frequencyText, targetText } from './price-al
     NotificationsTabs,
     PriceAlertEditor,
     PriceAlertEvents,
+    DataTable,
+    TableCell,
+    RowDetail,
+    DetailGroups,
     LoadingState,
     EmptyState,
     ErrorState,
@@ -71,49 +86,75 @@ import { alertTitle, conditionText, frequencyText, targetText } from './price-al
             message="Make one with the form. It fires into your feed and on the channels you turned on in Settings."
           />
         } @else {
-          <ul class="alerts">
-            @for (a of alerts.value(); track a.id) {
-              <li [class.off]="!a.enabled">
-                <div class="text">
-                  <p class="name">{{ title(a) }}</p>
-                  <p class="rule">
-                    @if (a.name) {
-                      <span>{{ target(a) }}:</span>
-                    }
-                    {{ condition(a) }}
-                  </p>
-                  <p class="rule muted">{{ frequency(a) }}</p>
-                </div>
-                <div class="controls">
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      [checked]="a.enabled"
-                      [disabled]="busy() === a.id || !canManage()"
-                      (change)="toggle(a, $any($event.target).checked)"
-                    />
-                    On<span class="visually-hidden">: {{ title(a) }}</span>
-                  </label>
+          <app-data-table
+            caption="Your price alerts"
+            [rows]="alerts.value()"
+            [columns]="columns()"
+            [rowKey]="key"
+            [pageSize]="0"
+          >
+            <ng-template appCell="alert" [appCellOf]="alerts.value()" let-a>
+              <span class="alert-cell" [class.off]="!a.enabled">
+                <span class="name" [class.ticker]="!a.name && a.target_kind === 'ticker'">{{
+                  title(a)
+                }}</span>
+                <span class="rule">
+                  @if (a.name) {
+                    {{ target(a) }}:
+                  }
+                  {{ condition(a) }}
+                </span>
+                <span class="rule muted">{{ frequency(a) }}</span>
+              </span>
+            </ng-template>
+            <ng-template appCell="last_fired" [appCellOf]="alerts.value()" let-a>
+              @if (fired(a); as f) {
+                <time [attr.datetime]="f.datetime" [title]="f.full" aria-hidden="true">{{
+                  f.text
+                }}</time><span class="visually-hidden">{{ f.label }}</span>
+              } @else {
+                <span class="muted words">Never</span>
+              }
+            </ng-template>
+            <ng-template appCell="enabled" [appCellOf]="alerts.value()" let-a>
+              <label class="switch">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  [checked]="a.enabled"
+                  [disabled]="busy() === a.id || !canManage()"
+                  (change)="toggle(a, $any($event.target).checked)"
+                />
+                <span aria-hidden="true">{{ a.enabled ? 'On' : 'Off' }}</span>
+                <span class="visually-hidden">{{ title(a) }} on</span>
+              </label>
+            </ng-template>
+            <ng-template appRowDetail [appRowDetailOf]="alerts.value()" let-a>
+              <div class="detail">
+                <app-detail-groups [groups]="detailGroups(a)" />
+                <div class="detail-actions">
                   <button
                     type="button"
-                    class="btn btn-ghost"
+                    class="btn"
                     [disabled]="!canManage()"
+                    [attr.aria-label]="'Change ' + title(a)"
                     (click)="editing.set(a)"
                   >
-                    Change<span class="visually-hidden">: {{ title(a) }}</span>
+                    Change
                   </button>
                   <button
                     type="button"
-                    class="btn btn-ghost"
+                    class="btn btn-danger"
                     [disabled]="busy() === a.id || !canManage()"
+                    [attr.aria-label]="'Delete ' + title(a)"
                     (click)="remove(a)"
                   >
-                    Delete<span class="visually-hidden">: {{ title(a) }}</span>
+                    Delete
                   </button>
                 </div>
-              </li>
-            }
-          </ul>
+              </div>
+            </ng-template>
+          </app-data-table>
         }
       </section>
     </div>
@@ -144,29 +185,14 @@ import { alertTitle, conditionText, frequencyText, targetText } from './price-al
         align-items: start;
       }
     }
-    .alerts {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .alerts li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2) var(--space-3);
-      min-height: var(--row-h-2);
-      padding: var(--space-3) 0;
-      border-bottom: 1px solid var(--rule);
-    }
-    .alerts li.off .text {
-      color: var(--muted);
-    }
-    .text {
+    .alert-cell {
       display: grid;
       gap: 2px;
-      flex: 1 1 14rem;
       min-width: 0;
+    }
+    .alert-cell.off .name,
+    .alert-cell.off .rule {
+      color: var(--muted);
     }
     .name {
       font-weight: var(--weight-semibold);
@@ -177,11 +203,30 @@ import { alertTitle, conditionText, frequencyText, targetText } from './price-al
       color: var(--ink-2);
       overflow-wrap: anywhere;
     }
-    .controls {
+    /* Words in a figure column stay in the body face. */
+    .words {
+      font-family: var(--font-sans);
+    }
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--touch-min);
+      cursor: pointer;
+    }
+    .switch input {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+    }
+    .detail {
+      display: grid;
+      gap: var(--space-4);
+    }
+    .detail-actions {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-1);
+      gap: var(--space-2);
     }
   `,
 })
@@ -201,6 +246,105 @@ export class PriceAlertsPage {
   protected readonly busy = signal<string | null>(null);
   protected readonly version = signal(0);
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+
+  protected readonly key = (a: PriceAlertView) => a.id;
+
+  /**
+   * Decide first: which alert, its level, where the price is now and how far
+   * it has to go, when it last fired, and whether it is on. Change and Delete
+   * sit in the row's detail.
+   */
+  protected readonly columns = computed<TableColumn<PriceAlertView>[]>(() => [
+    {
+      key: 'alert',
+      label: 'Alert',
+      value: (a) => this.title(a),
+      mobile: 'title',
+      priority: 1,
+      hoist: 'never',
+      wrap: true,
+      help: false,
+    },
+    {
+      key: 'level',
+      label: 'Level',
+      value: (a) => (a.condition === 'moves_pct' ? a.pct : a.level),
+      display: (a) => levelText(a),
+      format: 'number',
+      align: 'end',
+      help: false,
+    },
+    {
+      key: 'last_price',
+      label: 'Last price',
+      value: (a) => lastPrice(a),
+      format: 'number',
+      digits: 2,
+      mobile: 'figure',
+      help: false,
+      missing: 'No price yet',
+    },
+    {
+      key: 'distance',
+      label: 'Distance',
+      sub: 'to the level',
+      value: (a) => distanceToLevel(a),
+      format: 'signedPercent',
+      help: false,
+    },
+    {
+      key: 'last_fired',
+      label: 'Last fired',
+      value: (a) => a.last_fired_at ?? null,
+      format: 'ago',
+      help: false,
+    },
+    {
+      key: 'enabled',
+      label: 'On',
+      value: (a) => a.enabled,
+      format: 'onOff',
+      hoist: 'never',
+      mobile: 'inline',
+      help: false,
+    },
+  ]);
+
+  /**
+   * What the row's detail adds: the rule in full, its history and the last
+   * price per ticker, in one untitled group.
+   */
+  protected detailGroups(a: PriceAlertView): DetailGroup[] {
+    const seen = Object.entries(a.last_seen ?? {}) as [
+      string,
+      { price?: number; observed_at?: string },
+    ][];
+    return [
+      {
+        title: 'More',
+        items: [
+          { label: 'Watches', text: this.target(a) },
+          { label: 'Fires when', text: this.condition(a) },
+          { label: 'Made', text: formatDate(a.created_at), figure: true },
+          { label: 'Times fired', text: formatNumber(a.times_fired ?? 0), figure: true },
+          {
+            label: 'Last fired',
+            text: a.last_fired_at ? formatAgoFull(a.last_fired_at).full : 'Never',
+            figure: !!a.last_fired_at,
+          },
+          ...seen.map(([ticker, s]) => ({
+            label: `Last price of ${ticker}`,
+            text: `${formatNumber(s.price ?? null, { digits: 2, fixed: true })} on ${formatDate(s.observed_at ?? null)}`,
+            figure: true,
+          })),
+        ],
+      },
+    ];
+  }
+
+  protected fired(a: PriceAlertView) {
+    return a.last_fired_at ? formatAgoFull(a.last_fired_at) : null;
+  }
 
   protected title(a: PriceAlertView): string {
     return alertTitle(a, this.lists());

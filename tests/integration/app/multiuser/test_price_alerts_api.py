@@ -169,3 +169,20 @@ def test_an_end_date_in_the_past_is_refused(client, people):
         headers=people["alice"]["headers"],
     )
     assert r.status_code in (400, 422)
+
+
+def test_a_rule_says_when_it_last_fired(client, people):
+    """The alerts table shows Last fired and how often, without a second read."""
+    alice, ada = people["alice"], people["ada"]
+    rid = client.post(
+        "/api/price-alerts",
+        json={"condition": "crosses_above", "ticker": "UP.US", "level": 199.5},
+        headers=alice["headers"],
+    ).json()["id"]
+    fresh = client.get(f"/api/price-alerts/{rid}", headers=alice["headers"]).json()
+    assert fresh["last_fired_at"] is None and fresh["times_fired"] == 0
+    client.post("/api/price-alerts/evaluate", json={}, headers=ada["headers"])
+    listed = client.get("/api/price-alerts", headers=alice["headers"]).json()["items"][0]
+    assert listed["times_fired"] == 1
+    fired = datetime.fromisoformat(listed["last_fired_at"].replace("Z", "+00:00"))
+    assert fired.tzinfo is not None

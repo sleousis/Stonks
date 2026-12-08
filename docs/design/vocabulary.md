@@ -237,6 +237,7 @@ The assistant chat uses these words. Each has a glossary entry under "The assist
 | Research only | The assistant can read and research but cannot suggest orders now. |
 | Context | How much of the model's memory a chat fills, shown as "Context 62%". |
 | Not run | A step the assistant planned but did not run. |
+| Soak period | The first weeks of the chat, when it suggests orders for paper portfolios only. An admin ends it with a reason. |
 | Suggested order | An order the assistant proposed. It waits in Approvals; only you approve it, with your code. Never "placed by the assistant". |
 
 The assistant never "trades", "buys" or "places". It suggests, and you approve.
@@ -280,6 +281,32 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Max p-value | Chance it is luck, at most |
 | Default (PSR) | Default: probability the Sharpe ratio is real |
 | A crashed job's error text | "The test stopped because of a problem on our side." The raw error stays under Details for admins. |
+
+## Greek words
+
+The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). These are the Greek words for the terms above. Every page uses them and no others. The full catalogue is `web/src/app/core/i18n/el.json`, keyed by the English text.
+
+| English | Greek |
+|---|---|
+| Draft, On trial, Approved, Retired | Πρόχειρο, Σε δοκιμή, Εγκεκριμένη, Αποσυρμένη |
+| Alerts only, Paper, Approve each trade, Automatic | Μόνο ειδοποιήσεις, Εικονικά, Έγκριση κάθε συναλλαγής, Αυτόματα |
+| Put on trial, Approve, Back on trial, Retire | Θέση σε δοκιμή, Έγκριση, Πίσω σε δοκιμή, Απόσυρση |
+| Paper portfolio | Εικονικό χαρτοφυλάκιο |
+| Real money, live portfolio | Πραγματικά χρήματα, χαρτοφυλάκιο με πραγματικά χρήματα |
+| Going live (the checklist page) | Προς πραγματικά χρήματα |
+| Trading run | Κύκλος συναλλαγών |
+| Test book | Δοκιμαστικό βιβλίο |
+| Ticket | Δελτίο |
+| Follow (a strategy) | Ακολουθώ |
+| Orders, Journal, Calendar, Watchlists | Εντολές, Ημερολόγιο, Ατζέντα, Λίστες παρακολούθησης |
+| Done, Partly done, Failed, Running, Waiting | Ολοκληρώθηκε, Μερικώς, Απέτυχε, Εκτελείται, Σε αναμονή |
+| Viewer, Trader, Admin | Θεατής, Επενδυτής, Διαχειριστής |
+
+Rules for Greek text:
+
+- "Live" stays real money only. Paper is always Εικονικά, never "ζωντανά".
+- Weekday and month names follow the console language, never the browser. Digits, separators and currency follow the region format the person picked.
+- Tickers, product names (Stonks, Telegram) and the typed words stay in English.
 
 ## MCP words
 

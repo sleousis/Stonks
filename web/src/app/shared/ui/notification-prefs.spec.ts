@@ -75,6 +75,19 @@ describe('NotificationPrefs', () => {
       .querySelector('input')!;
   }
 
+  it('names each row by its alert alone and each switch by alert and channel', async () => {
+    const el = await render();
+    const row = [...el.querySelectorAll('tbody th[scope="row"]')].find((th) =>
+      th.textContent?.includes('Signals'),
+    )!;
+    // The hint stays visible but is not part of the row header a screen reader repeats.
+    const hint = row.querySelector('.row-hint')!;
+    expect(hint.getAttribute('aria-hidden')).toBe('true');
+    const input = box(el, 'Signals by Push');
+    expect(input.getAttribute('role')).toBe('switch');
+    expect(input.getAttribute('aria-describedby')).toBe(hint.id);
+  });
+
   it('shows a switch per alert type and channel, without the in-app feed', async () => {
     const el = await render();
     const heads = [...el.querySelectorAll('thead th')].map((th) => th.textContent?.trim());

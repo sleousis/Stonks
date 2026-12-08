@@ -8,6 +8,8 @@ import {
   model,
 } from '@angular/core';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+
 /** Labels up to this long (1W, 3M, All) fit five to a phone row. */
 const SHORT_LABEL = 4;
 
@@ -34,6 +36,7 @@ export interface SegmentOption<T extends string = string> {
  */
 @Component({
   selector: 'app-segmented',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -53,7 +56,7 @@ export interface SegmentOption<T extends string = string> {
           (click)="pick(i)"
           (keydown)="onKey($event, i)"
         >
-          {{ o.label }}
+          {{ o.label | t }}
         </button>
       }
     </div>
