@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import aclosing, asynccontextmanager
 from datetime import UTC, date, datetime
 from typing import Any, Literal
@@ -873,7 +873,7 @@ def _notices(cfg: AssistantConfig, asked: TurnChoice | None) -> list[AssistantEv
     return out
 
 
-async def _queue_events(ticket: Ticket) -> AsyncIterator[AssistantEvent]:
+async def _queue_events(ticket: Ticket) -> AsyncGenerator[AssistantEvent]:
     """The slot's news for a waiting turn: its place, then the phases of the
     switch that loads its model (CHAT-MODEL-3, -25)."""
     while True:
