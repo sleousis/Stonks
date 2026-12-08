@@ -83,7 +83,10 @@ def test_backup_verify_restore_round_trip(tmp_path, backend):
 
     manifest = json.loads((backup / "manifest.json").read_text())
     assert manifest["lake"]["bar_backend"] == backend
-    assert manifest["lake"]["row_counts"]["bars"] == 35
+    if backend == "duckdb":
+        assert manifest["lake"]["row_counts"]["bars"] == 35
+    else:
+        assert manifest["lake"]["bars"]["files"] > 0
     assert manifest["lake"]["schema_versions"][-1] >= 13
     assert manifest["state"]["row_counts"]["tick_runs"] == 1
     assert any(f["path"] == "artifacts/strat-1/meta.json" for f in manifest["files"])
@@ -457,7 +460,9 @@ def test_run_backup_refuses_a_backup_without_the_stores_and_keeps_the_old_ones(t
     with pytest.raises(BackupError, match="state DB"):
         run_backup(wrong, target, retention, now=start + timedelta(days=1))
     assert [r.id for r in target.list()] == [good.id]
-    assert [p.name for p in (tmp_path / "backups").iterdir()] == [good.id]
+    # The refused one is renamed ``.deleting`` and removed in the background.
+    names = [p.name for p in (tmp_path / "backups").iterdir()]
+    assert [n for n in names if not n.endswith(".deleting")] == [good.id]
 
 
 def test_backup_folders_and_files_are_owner_only(tmp_path, monkeypatch):
@@ -495,3 +500,163 @@ def test_backup_folders_and_files_are_owner_only(tmp_path, monkeypatch):
             assert stat.S_IMODE(d.stat().st_mode) == 0o700, d
         for f in files:
             assert stat.S_IMODE(f.stat().st_mode) == 0o600, f
+
+
+# ---- bounded time on big Parquet stores (P49: the 2026-12-07 ten-hour backup) ----
+
+
+def _bar_files(backup: Path) -> list[str]:
+    root = backup / "lake" / "bars"
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*.parquet")
+        if not p.relative_to(root).as_posix().startswith("interval=_/")
+    )
+
+
+def _walk(node: dict) -> list[dict]:
+    return [node, *(n for c in node["children"] for n in _walk(c))]
+
+
+def test_parquet_bars_are_indexed_by_size_never_hashed_or_read(tmp_path, monkeypatch):
+    """Millions of hard-linked bar files: the manifest records them in a
+    compressed size index, and neither the backup nor its verify hashes or
+    opens one (the old manifest hashed every file, then verify hashed them
+    all again, then counted every bar through every Parquet footer)."""
+    from stonks.ops import backup as backup_mod
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    hashed: list[str] = []
+    real_sha = backup_mod._sha256
+
+    def spy(path):
+        hashed.append(Path(path).as_posix())
+        return real_sha(path)
+
+    monkeypatch.setattr(backup_mod, "_sha256", spy)
+    backup = create_backup(src, tmp_path / "backups")
+    assert verify_backup(backup).ok
+    assert not [p for p in hashed if "/lake/bars/" in p]
+
+    manifest = json.loads((backup / "manifest.json").read_text())
+    assert not [f for f in manifest["files"] if f["path"].startswith("lake/bars/")]
+    bars = manifest["lake"]["bars"]
+    on_disk = [p for p in (backup / "lake" / "bars").rglob("*") if p.is_file()]
+    assert bars["files"] == len(on_disk)
+    assert bars["bytes"] == sum(p.stat().st_size for p in on_disk)
+    assert any(f["path"] == bars["index"] for f in manifest["files"])
+    assert "bars" not in manifest["lake"]["row_counts"]
+    assert _bar_files(backup)
+
+
+def test_verify_flags_a_missing_resized_or_extra_bar_file(tmp_path):
+    src = _seed(tmp_path / "data", backend="parquet")
+    backup = create_backup(src, tmp_path / "backups")
+    root = backup / "lake" / "bars"
+    first, second = _bar_files(backup)[:2]
+    (root / first).unlink()
+    target = root / second
+    data = target.read_bytes()
+    target.unlink()  # a hard link: never write through it into the source
+    target.write_bytes(data + b"x")
+    stray = root / "interval=1d" / "ticker=ZZZ.US" / "year=2024" / "part-0.parquet"
+    stray.parent.mkdir(parents=True)
+    stray.write_bytes(b"x")
+    report = verify_backup(backup)
+    assert not report.ok
+    text = "\n".join(report.problems)
+    assert f"lake/bars/{first}: missing" in text
+    assert f"lake/bars/{second}: size" in text
+    assert "lake/bars/interval=1d/ticker=ZZZ.US/year=2024/part-0.parquet: not in" in text
+
+
+def test_a_cancelled_backup_stops_at_once_and_leaves_no_backup(tmp_path):
+    """A cancel lands inside the per-series link loop, not after it: the
+    job stops, nothing is stored, and the half-made folder is out of the
+    way (renamed to ``.deleting``, swept by the next run)."""
+
+    class Stop(BaseException):
+        pass
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    calls = {"n": 0}
+
+    def cancel():
+        calls["n"] += 1
+        if calls["n"] > 3:
+            raise Stop
+
+    target = LocalFilesystemTarget(tmp_path / "backups")
+    with pytest.raises(Stop):
+        run_backup(src, target, None, cancel=cancel)
+    assert target.list() == []
+    names = [p.name for p in (tmp_path / "backups").iterdir()]
+    assert not [n for n in names if n.endswith(".partial")]
+
+    run_backup(src, target, None)
+    names = [p.name for p in (tmp_path / "backups").iterdir()]
+    assert len(names) == 1 and not names[0].endswith((".partial", ".deleting"))
+
+
+def test_verify_can_be_cancelled(tmp_path):
+    class Stop(BaseException):
+        pass
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    backup = create_backup(src, tmp_path / "backups")
+
+    def cancel():
+        raise Stop
+
+    with pytest.raises(Stop):
+        verify_backup(backup, cancel=cancel)
+
+
+def test_backup_reports_progress_per_stage(tmp_path):
+    from stonks.core.progress import ProgressTracker, tracking
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    tracker = ProgressTracker()
+    with tracking(tracker):
+        run_backup(src, LocalFilesystemTarget(tmp_path / "backups"), None)
+    nodes = {n["key"]: n for n in _walk(tracker.snapshot()["root"])}
+    for key in ("state", "lake", "bars", "manifest", "verify"):
+        assert key in nodes, sorted(nodes)
+    assert nodes["bars"]["done"] == nodes["bars"]["total"] > 0
+
+
+def test_pruning_sweeps_leftover_deleting_folders(tmp_path):
+    src = _seed(tmp_path / "data", backend="parquet")
+    target = LocalFilesystemTarget(tmp_path / "backups")
+    leftover = tmp_path / "backups" / "stonks-20260101T000000Z.deleting" / "lake"
+    leftover.mkdir(parents=True)
+    (leftover / "x").write_bytes(b"x")
+    start = datetime(2026, 9, 1, 3, tzinfo=UTC)
+    for day in range(2):
+        run_backup(
+            src,
+            target,
+            BackupRetention(daily=1, weekly=0, monthly=0),
+            now=start + timedelta(days=day),
+        )
+    names = sorted(p.name for p in (tmp_path / "backups").iterdir())
+    assert names == [target.list()[0].id]
+
+
+def test_parquet_backup_from_before_the_index_still_verifies(tmp_path):
+    """Backups made before the bar index list every bar file with a
+    SHA-256 and count bars by rows; verify keeps checking them that way."""
+    from stonks.ops.backup import _file_entries, _lake_facts
+
+    src = _seed(tmp_path / "data", backend="parquet")
+    backup = create_backup(src, tmp_path / "backups")
+    manifest_path = backup / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    (backup / manifest["lake"]["bars"]["index"]).unlink()
+    manifest["files"] = _file_entries(backup, skip_bars=False)
+    manifest["lake"] = _lake_facts(backup / "lake" / "lake.duckdb", count_bars=True)
+    manifest_path.write_text(json.dumps(manifest))
+    assert manifest["lake"]["row_counts"]["bars"] == 35
+    assert verify_backup(backup).ok
+    (backup / "lake" / "bars" / _bar_files(backup)[0]).unlink()
+    assert not verify_backup(backup).ok
