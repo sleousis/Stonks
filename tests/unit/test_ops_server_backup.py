@@ -108,9 +108,10 @@ def test_the_cli_fails_when_the_server_backup_fails(monkeypatch):
 
 def test_the_cli_refuses_a_server_backup_without_a_token(monkeypatch):
     monkeypatch.delenv("STONKS_API_TOKEN", raising=False)
+    monkeypatch.delenv("STONKS_CLI_TOKEN", raising=False)
     r = CliRunner().invoke(commands.app, ["backup", "--server", "http://127.0.0.1:8000"])
     assert r.exit_code == 1
-    assert "STONKS_API_TOKEN" in r.output
+    assert "STONKS_CLI_TOKEN" in r.output
 
 
 # ---- deploy/backup/backup.sh ---------------------------------------------------------
