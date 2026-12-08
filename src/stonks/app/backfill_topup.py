@@ -171,7 +171,7 @@ class BackfillTopupService:
         self._source_factory: Callable[[], DataSource] | None = None
         self._clock: Any = None
         if runner is not None:
-            runner.register(BACKFILL_TOPUP_JOB, self._handle, lock=LAKE_WRITE_LANE)
+            runner.register(BACKFILL_TOPUP_JOB, self._handle, lock=LAKE_WRITE_LANE, restart="wait")
 
     def use_source(self, factory: Callable[[], DataSource], *, clock: Any = None) -> None:
         """Tests: a fake vendor (and a fake clock with a ``sleep``)."""

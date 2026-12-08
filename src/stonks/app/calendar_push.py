@@ -125,7 +125,8 @@ class CalendarPushService:
         self._clock = clock
         self._runner = runner
         if runner is not None:
-            runner.register(CALENDAR_PUSH_JOB, self._handle_push)
+            # One person's push is short: a restart waits for it (P49).
+            runner.register(CALENDAR_PUSH_JOB, self._handle_push, restart="wait")
 
     # ---- helpers ------------------------------------------------------------
 

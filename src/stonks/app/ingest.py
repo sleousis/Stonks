@@ -124,7 +124,7 @@ class IngestService:
         #: measures again in the background, so its next view is warm).
         self._after_prices = after_prices
         # DuckDB write-write conflicts: one lake writer at a time.
-        runner.register(INGEST_JOB, self._handle, lock="lake_write")
+        runner.register(INGEST_JOB, self._handle, lock="lake_write", restart="checkpoint")
 
     def runs(
         self,
@@ -163,25 +163,43 @@ class IngestService:
         if request.kind == "borrow":
             return self._run_borrow(request)
         source = self._ctx.build_source(request.source)
+        cursor = _IngestCursor.of(progress.resume if progress is not None else None)
         with self._ctx.lake() as lake:
             pipeline = build_ingest_pipeline(self._ctx.settings, source, lake)
             tickers = list(request.tickers)
-            if not tickers and request.exchange:
+            if cursor is not None:
+                # Parked for a restart: only the tickers it had not fetched.
+                tickers = list(cursor.tickers_left)
+            elif not tickers and request.exchange:
                 plan([("list", "Listing tickers", 1), ("fetch", "Fetching", 9)])
                 with step("list", "Listing tickers", weight=1) as listing:
                     tickers = source.list_tickers(request.exchange)
                     listing.detail(f"{len(tickers)} tickers on {request.exchange}")
-            # the pipeline reports "Fetching", one ticker at a time
-            result = self._dispatch(pipeline, request, tickers)
-        if request.kind == "prices" and result.tickers_ok and self._after_prices is not None:
+            done = cursor or _IngestCursor(tickers_left=[])
+            if progress is None:
+                # the pipeline reports "Fetching", one ticker at a time
+                view = _view(self._dispatch(pipeline, request, tickers), done)
+            else:
+                # A safe point between batches: a drain for a restart parks
+                # the job here with the tickers left (REQ-OPS-CD-48).
+                result: IngestRunResult | None = None
+                for start in range(0, len(tickers), CHECKPOINT_BATCH):
+                    if start:
+                        rest = tickers[start:]
+                        progress.check_park(
+                            lambda rest=rest, done=done: done.left(rest).model_dump()
+                        )
+                    result = self._dispatch(
+                        pipeline, request, tickers[start : start + CHECKPOINT_BATCH]
+                    )
+                    done = done.add(result)
+                if result is None:
+                    result = self._dispatch(pipeline, request, [])
+                    done = done.add(result)
+                view = _view(result, done)
+        if request.kind == "prices" and view.tickers_ok and self._after_prices is not None:
             self._after_prices()
-        return IngestResultView(
-            run_id=result.run_id,
-            kind=result.kind,
-            status=result.status,
-            tickers_ok=result.tickers_ok,
-            tickers_failed=result.tickers_failed,
-        )
+        return view
 
     def _run_borrow(self, request: IngestRequest) -> IngestResultView:
         from stonks.ingest.sources.ibkr_borrow import IbkrBorrowDataSource, resolve_markets
@@ -247,6 +265,56 @@ class IngestService:
 
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> IngestResultView:
         return self.run(IngestRequest.model_validate(params), progress=ctx)
+
+
+#: Tickers per pipeline run when an ingest runs as a job: between two
+#: batches the job can park for a restart and resume with the rest.
+CHECKPOINT_BATCH = 200
+
+
+class _IngestCursor(BaseModel):
+    """Where a parked ingest stopped: the tickers still to fetch and the
+    counts of the batches already stored."""
+
+    tickers_left: list[str]
+    tickers_ok: int = 0
+    tickers_failed: int = 0
+    run_ids: list[int] = []
+
+    @classmethod
+    def of(cls, data: Any) -> _IngestCursor | None:
+        if not isinstance(data, dict):
+            return None
+        try:
+            return cls.model_validate(data)
+        except Exception:
+            return None
+
+    def left(self, tickers: list[str]) -> _IngestCursor:
+        return self.model_copy(update={"tickers_left": list(tickers)})
+
+    def add(self, result: IngestRunResult) -> _IngestCursor:
+        return self.model_copy(
+            update={
+                "tickers_ok": self.tickers_ok + result.tickers_ok,
+                "tickers_failed": self.tickers_failed + result.tickers_failed,
+                "run_ids": [*self.run_ids, result.run_id],
+            }
+        )
+
+
+def _view(result: IngestRunResult, done: _IngestCursor) -> IngestResultView:
+    """One answer for the whole job: the last run's id and status, the
+    counts of every batch (a resumed job includes the batches before)."""
+    ok = done.tickers_ok if done.run_ids else result.tickers_ok
+    failed = done.tickers_failed if done.run_ids else result.tickers_failed
+    return IngestResultView(
+        run_id=result.run_id,
+        kind=result.kind,
+        status=result.status,
+        tickers_ok=ok,
+        tickers_failed=failed,
+    )
 
 
 def _clean(record: dict[str, Any]) -> dict[str, Any]:

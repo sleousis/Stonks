@@ -38,6 +38,7 @@ import { OfflinePage } from '../shared/ui/offline-page';
 import { SessionStrip } from '../shared/ui/session-strip';
 import { ShortcutHelp } from '../shared/ui/shortcut-help';
 import { ToastOutlet } from '../shared/ui/toast-outlet';
+import { VersionStamp } from '../shared/ui/version-stamp';
 import { AccountMenu } from './account-menu';
 import { BottomNav } from './bottom-nav';
 import { RunningJobs } from './running-jobs';
@@ -81,6 +82,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     SessionStrip,
     NotificationBell,
     RunningJobs,
+    VersionStamp,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',

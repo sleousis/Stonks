@@ -461,6 +461,24 @@ statuses = ["active"]
 cache = "parquet"
 # cache_dir = "data/factor_panels"  # omit: factor_panels next to the lake file
 
+[deploy]
+# Automatic deploys of main on the home PC (docs/deploy.md, "Automatic deploys
+# on the home PC"). home is the deployer's folder, for example
+# C:/Users/you/AppData/Local/StonksDeploy. Empty: automatic deploys are off and
+# the Deploys view says so. Set it in local config or STONKS_DEPLOY_HOME.
+home = ""
+# The graceful drain every restart uses. A drain not done in drain_max_minutes
+# is lifted and the deploy put off; nothing is stopped. A drained app nobody
+# asks to exit lifts its own drain after drain_expiry_minutes.
+drain_max_minutes = 10
+drain_expiry_minutes = 15
+trading_lead_minutes = 15          # a trading run due this soon blocks a restart
+long_jobs = "wait"                 # wait | checkpoint: lab runs during a deploy
+chat_turn_grace_seconds = 120
+deployer_stale_minutes = 3         # Deploys view: the deployer looks down
+health_deployer_minutes = 15       # health warns: the deployer is silent
+health_waiting_hours = 24          # health warns: deferred or skipped this long
+
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
 # rule keeps more than max_candidates fails with a message on how to narrow it.
@@ -878,6 +896,7 @@ model = "gemma4:12b-it-q4_K_M"
 supports_thinking = true
 supports_vision = true
 cutoff = 2025-01-31               # Gemma 4 model card: pre-training data to January 2025
+hint = "Quickest to answer and best at reading charts"
 
 [[assistant.models]]
 id = "qwen"
@@ -886,6 +905,7 @@ model = "qwen3.5:9b-q4_K_M"
 supports_thinking = true
 supports_vision = true
 # cutoff: Qwen states no official training cutoff, so no research with Qwen
+hint = "Lighter on the GPU and writes faster once it starts"
 
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the
