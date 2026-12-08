@@ -1206,14 +1206,16 @@ def health(
         help="comma-separated tickers to check for fresh bars; overrides config.production.universe",
     ),
     notify: bool = typer.Option(
-        False, "--notify/--no-notify", help="send an alert through \\[notify] when unhealthy"
+        False,
+        "--notify/--no-notify",
+        help="send an alert through \\[notify] when the failing checks change",
     ),
 ) -> None:
     """Check data freshness, stuck/failed runs and open risk halts. Stale data
     or a stuck run opens the global operational halt (cleared by the next
     healthy check). Exit code 1 when unhealthy, so a scheduler can alert."""
     from stonks.production.halts import run_health
-    from stonks.production.health import notify_unhealthy
+    from stonks.production.health import notify_health_change
 
     settings = _settings()
     state = SqliteState(settings.state.path)
@@ -1223,6 +1225,9 @@ def health(
             report = run_health(
                 state, lake, universe, settings.production.health, settings=settings
             )
+        if notify:
+            # Alerts only on a change, a daily reminder or the recovery.
+            notify_health_change(report, notifier_from_settings(settings), state)
     finally:
         state.close()
 
@@ -1237,8 +1242,6 @@ def health(
         console.print("[green]healthy[/green]")
         return
     console.print(f"[red]UNHEALTHY[/red]: {len(report.failures)} check(s) failed")
-    if notify:
-        notify_unhealthy(report, notifier_from_settings(settings))
     raise typer.Exit(code=1)
 
 

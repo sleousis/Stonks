@@ -213,11 +213,6 @@ class OperationsService:
             )[0]["n"]
         if waiting:
             problems.append(f"{waiting} account(s) waited more than 48 hours for approval")
-        if mode != "closed" and self._ctx.settings.accounts.signup.captcha == "none":
-            problems.append(
-                "sign-up is open with no captcha; only the per-IP limits stop bots"
-                " (set accounts.signup.captcha)"
-            )
         if mode != "closed":
             from stonks.signup.limits import PROXY_WATCH
 
@@ -391,7 +386,10 @@ def _health_view(
     return HealthReportView(
         healthy=report.healthy,
         checked_at=report.checked_at,
-        checks=[HealthCheckView(name=c.name, ok=c.ok, detail=c.detail) for c in report.checks],
+        checks=[
+            HealthCheckView(name=c.name, ok=c.ok, detail=c.detail, warning=c.warning)
+            for c in report.checks
+        ],
         thresholds=thresholds.model_copy(),
         degraded=bool(degraded),
         degraded_blocks=degraded,
