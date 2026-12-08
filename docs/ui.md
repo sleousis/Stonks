@@ -1716,6 +1716,14 @@ which admins also see without a single recipient.
 - `stonks serve` sends `ngsw-worker.js` and `ngsw.json` with
   `Cache-Control: no-cache` so updates are picked up, and
   `manifest.webmanifest` as `application/manifest+json`.
+- The worker registers after the page's `load`, 4 s more and an idle
+  moment (`core/pwa/sw-registration.ts`). Its first install fetches every
+  chunk; registered earlier it held the landing page's own requests back by
+  about 1.5 s.
+- `stonks serve` gzips text files once per file version (in memory) for a
+  client that accepts gzip, and sends the hashed bundles (`main-<hash>.js`,
+  `chunk-<hash>.js`, `styles-<hash>.css`) with a one-year `immutable` cache
+  (`api/static.py`).
 
 ### Tests
 
