@@ -7,10 +7,10 @@
 // Session strip --------------------------------------------------------------
 .strip {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
-    'brand private'
-    'rail rail';
+    'brand private lang'
+    'rail rail rail';
   align-items: center;
   column-gap: var(--space-7);
   padding: env(safe-area-inset-top) var(--gutter) 0;
@@ -19,19 +19,26 @@
   color: var(--chrome-ink);
 
   @include bp.from-tablet {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'brand rail private';
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'brand rail private lang';
   }
 
   // Phones stack the wordmark over the sample-day line, so the badge never
-  // sits on the wordmark (checked at 320 and 375 px).
+  // sits on the wordmark (checked at 320 and 375 px). The language switch
+  // stays level with the wordmark.
   @include bp.phone {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'brand'
-      'private'
-      'rail';
+      'brand lang'
+      'private private'
+      'rail rail';
   }
+}
+
+// The EN / ΕΛ switch (REQ-QUAL-I18N-9), the strip's last item.
+.lang {
+  grid-area: lang;
+  justify-self: end;
 }
 
 .brand {
