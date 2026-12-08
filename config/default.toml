@@ -547,8 +547,13 @@ backfill_source = "eodhd"
 # Off by default: the engine_start and engine_stop jobs skip. Run it by hand
 # with `python -m stonks.engine run` or replay a recording with `replay`.
 # Books are listed as [[engine.books]] (id, portfolio_id, strategies,
-# broker = "simulated" | "ibkr", initial_cash, sessions).
+# broker = "simulated" | "ibkr", initial_cash, sessions, tickers). A book on
+# a portfolio the daily trading run also trades must name its tickers: the
+# engine owns those and the daily run never trades them (ADV10). A book on a
+# real-money portfolio refuses [streaming] accept_delayed_quotes (ADV5).
+# The switch is also an admin setting in the console (Intraday and options).
 enabled = false
+halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"
 universe = []                      # [] = [streaming].tickers

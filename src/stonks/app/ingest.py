@@ -29,8 +29,10 @@ INGEST_JOB = "ingest"
 
 #: ``borrow``: IBKR's public short stock files into ``borrow_rates`` (the
 #: ``ingest_borrow`` job, roadmap 19.14). It reads ``markets``, never
-#: ``source`` or ``tickers``.
-IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow"]
+#: ``source`` or ``tickers``. ``options``: end-of-day option chains of
+#: ``tickers`` (the underlyings) into the lake; with no tickers, of every
+#: held and watched underlying (the ``options_chain_snapshot`` job, ADV3).
+IngestKind = Literal["prices", "intraday", "fundamentals", "metadata", "borrow", "options"]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
 SourceId = Literal["eodhd", "yahoo", "defillama"]
 
@@ -60,7 +62,7 @@ class IngestRequest(BaseModel):
             return self
         if self.markets:
             raise ValueError("markets is only supported for kind='borrow'")
-        if not self.tickers and not self.exchange:
+        if not self.tickers and not self.exchange and self.kind != "options":
             raise ValueError("provide tickers or exchange")
         if self.exchange and self.kind != "prices":
             raise ValueError("exchange discovery is only supported for kind='prices'")
@@ -162,6 +164,8 @@ class IngestService:
         self._validate(request)
         if request.kind == "borrow":
             return self._run_borrow(request)
+        if request.kind == "options":
+            return self._run_options(request)
         source = self._ctx.build_source(request.source)
         cursor = _IngestCursor.of(progress.resume if progress is not None else None)
         with self._ctx.lake() as lake:
@@ -217,6 +221,42 @@ class IngestService:
             status=result.status,
             tickers_ok=result.tickers_ok,
             tickers_failed=result.tickers_failed,
+        )
+
+    def _run_options(self, request: IngestRequest) -> IngestResultView:
+        """End-of-day option chains (forward only, ADV2) of the named
+        underlyings, or of every held and watched one (ADV3). One
+        ``ingest_runs`` row with the underlyings that loaded and failed."""
+        from stonks.options.ingest import ingest_option_quotes
+        from stonks.options.snapshot import snapshot_underlyings
+
+        tickers = list(request.tickers)
+        if not tickers:
+            with self._ctx.state() as state:
+                tickers = snapshot_underlyings(state)
+        source = self._ctx.build_source(request.source)
+        with self._ctx.lake() as lake:
+            if not tickers:
+                run_id = lake.open_ingest_run(source.source_id, "options")
+                lake.close_ingest_run(run_id, 0, 0, "ok")
+                return IngestResultView(
+                    run_id=run_id, kind="options", status="ok", tickers_ok=0, tickers_failed=0
+                )
+            result = ingest_option_quotes(
+                source,
+                lake,
+                tickers,
+                since=request.since,
+                until=request.until,
+                max_expiry_days=365,
+                strike_band=0.3,
+            )
+        return IngestResultView(
+            run_id=result.run_id,
+            kind="options",
+            status=result.status,
+            tickers_ok=len(result.ok),
+            tickers_failed=len(result.failed),
         )
 
     def sources(self) -> list[DataSourceInfo]:

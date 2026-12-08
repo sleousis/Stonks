@@ -1766,6 +1766,15 @@ cli = { limited = "the engine process logs its state, Prometheus scrapes /metric
 mcp = "get_stream_status"
 
 [[capability]]
+id = "health.engine_books"
+domain = "health"
+title = "See your intraday engine books and stop your own (ADV4)"
+routes = ["GET /api/stream/engine-books", "POST /api/stream/engine-books/{book_id}/stop"]
+console = ["listEngineBooks", "stopEngineBook"]
+cli = { limited = "stonks halts kill --scope portfolio stops the same book's portfolio" }
+mcp = { limited = "stopping a book stays with a person in the console; get_stream_status reads the engine" }
+
+[[capability]]
 id = "health.api"
 domain = "health"
 title = "API up and version"

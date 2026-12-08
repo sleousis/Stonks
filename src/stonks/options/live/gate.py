@@ -70,12 +70,14 @@ OptionsGate = Callable[[], OptionsLiveState]
 
 
 def configured_live() -> bool:
-    """``[production.options] live`` from the settings files and the
-    environment. Any failure reads as off."""
+    """``[production.options] live`` from the settings files, the
+    environment and the console overrides (an admin's switch, ADV11).
+    Any failure reads as off."""
     try:
         from stonks.config import load_settings
+        from stonks.config_overrides import with_overrides
 
-        return bool(load_settings().production.options.live)
+        return bool(with_overrides(load_settings()).production.options.live)
     except Exception as exc:  # a broken config never turns options on
         _log.warning("options.live.settings_unreadable", error=str(exc))
         return False

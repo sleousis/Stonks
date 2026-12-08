@@ -707,6 +707,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/stream/engine-books` | List Engine Books | `data.read` |  | [EngineBooksView](#enginebooksview) |
+| POST | `/api/stream/engine-books/{book_id}/stop` | Stop Engine Book | `killswitch.user` | [StopEngineBookRequest](#stopenginebookrequest) | [EngineBookView](#enginebookview) |
 | GET | `/api/stream/status` | Get Stream Status | `data.read` |  | [StreamStatusView](#streamstatusview) |
 
 ## studio endpoints
@@ -2622,6 +2624,52 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 |-------|------|----------|-------------|
 | `email` | string | yes |  |
 
+### EngineBookView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `broker` | string | yes |  |
+| `day_return` | number \| null | no |  |
+| `delayed_data` | boolean | yes |  |
+| `halts` | list[[EngineHaltView](#enginehaltview)] | no |  |
+| `id` | string | yes |  |
+| `open_orders` | list[[EngineOrderView](#engineorderview)] | no |  |
+| `pnl` | number \| null | no |  |
+| `pnl_at` | date-time \| null | no |  |
+| `portfolio_id` | string | yes |  |
+| `running` | boolean | yes |  |
+| `stopped` | boolean | yes |  |
+| `strategies` | list[string] | yes |  |
+| `tickers` | list[string] \| null | no |  |
+
+### EngineBooksView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `engine_enabled` | boolean | yes |  |
+| `items` | list[[EngineBookView](#enginebookview)] | yes |  |
+
+### EngineHaltView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `halt` | string | yes |  |
+| `id` | integer | yes |  |
+| `kind` | string | yes |  |
+| `reason` | string | yes |  |
+| `scope` | string | yes |  |
+
+### EngineOrderView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `client_id` | string | yes |  |
+| `created_at` | string | yes |  |
+| `quantity` | number | yes |  |
+| `side` | string | yes |  |
+| `status` | string | yes |  |
+| `ticker` | string | yes |  |
+
 ### EngineView
 
 | Field | Type | Required | Description |
@@ -2630,6 +2678,7 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `bars` | integer | yes |  |
 | `calendar` | string | yes |  |
 | `deadman` | "ok" \| "silent" \| "closed" \| "stopped" | yes |  |
+| `delayed_data` | boolean | no |  |
 | `dispatch_lag` | [LatencyView](#latencyview) | yes |  |
 | `engine_id` | string | yes |  |
 | `event_to_order` | [LatencyView](#latencyview) | yes |  |
@@ -3468,7 +3517,7 @@ One index the picker can offer.
 |-------|------|----------|-------------|
 | `exchange` | string \| null | no |  |
 | `interval` | string \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" | yes |  |
 | `markets` | list[string] | no |  |
 | `since` | date \| null | no |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" | no |  |
@@ -8303,6 +8352,12 @@ Where the public status page lives (``[status_board] page_url``), for the consol
 | `cooldown_days` | integer \| null | no |  |
 | `count_losses` | boolean \| null | no |  |
 
+### StopEngineBookRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes |  |
+
 ### StopGuardSettings
 
 | Field | Type | Required | Description |
@@ -8738,7 +8793,7 @@ One model switch with the time of each phase (CHAT-MODEL-2).
 | `applies` | "next_run" \| "restart" | yes | next_run: the next trading run or job uses it. restart: the scheduler picks it up when it restarts. |
 | `choices` | list[string] \| null | no | The allowed values for a choice field (null: free input). For production.universe, the ids of the stored universes; a ticker list is also accepted. |
 | `default` | any | yes | The value from the TOML config and environment. |
-| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" | yes |  |
+| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" | yes |  |
 | `help` | string | yes |  |
 | `key` | string | yes | Dotted path in the config, e.g. production.risk.max_weight_per_ticker. |
 | `label` | string | yes |  |
