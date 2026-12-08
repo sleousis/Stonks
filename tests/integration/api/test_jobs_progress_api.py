@@ -30,7 +30,7 @@ def _wait_job(client: TestClient, job_id: str, timeout: float = 120) -> dict:
     raise AssertionError(f"job {job_id} did not finish")
 
 
-def _sse(client: TestClient, url: str, on_event=None) -> list[tuple[str, dict]]:
+def _sse(client: TestClient, url: str) -> list[tuple[str, dict]]:
     events: list[tuple[str, dict]] = []
     name = "message"
     with client.stream("GET", url) as resp:
@@ -40,16 +40,34 @@ def _sse(client: TestClient, url: str, on_event=None) -> list[tuple[str, dict]]:
                 name = line[len("event:") :].strip()
             elif line.startswith("data:"):
                 events.append((name, json.loads(line[len("data:") :])))
-                if on_event is not None:
-                    on_event(*events[-1])
     return events
 
 
-#: Seconds a blocked job is held while its event stream is read.
-#: ``TestClient`` hands back a stream only once the app has finished it, so
-#: ``on_event`` cannot release the job early: this timer does. The stream
-#: polls every 0.02 s, so it sees the running job many times within it.
-SSE_HOLD_SECONDS = 3.0
+#: Seconds a blocked job is held at most while its event stream is read, so
+#: a broken test fails instead of hanging. ``TestClient`` hands back a stream
+#: only once the app has finished it, so the client cannot release the job
+#: when it sees an event; ``_release_when_sent`` does that on the server side.
+SSE_SAFETY_SECONDS = 30.0
+
+
+def _release_when_sent(monkeypatch, release: threading.Event, name: str, wanted) -> None:
+    """Release the blocked job once the stream builds an event ``wanted`` accepts.
+
+    Wraps ``_event`` or ``_beat`` in the jobs router. The event is already
+    built when the job is let go, so the stream still sends it, and the
+    release no longer depends on how fast a busy runner starts the stream.
+    """
+    from stonks.api.routers import jobs as jobs_router
+
+    real = getattr(jobs_router, name)
+
+    def spy(*args, **kwargs):
+        event = real(*args, **kwargs)
+        if wanted(event):
+            release.set()
+        return event
+
+    monkeypatch.setattr(jobs_router, name, spy)
 
 
 def _lab_body(**extra) -> dict:
@@ -114,19 +132,16 @@ def test_a_running_job_carries_its_tree_and_steps(client, blocking):
     assert done["steps"] == [] and done["cancellable"] is False
 
 
-def test_the_event_stream_carries_the_tree(client, blocking):
+def test_the_event_stream_carries_the_tree(client, blocking, monkeypatch):
     runner, reached, release = blocking
     job = runner.submit("demo", {})
     assert reached.wait(20)
-    safety = threading.Timer(SSE_HOLD_SECONDS, release.set)
+    # Seen running with its steps: let the job finish.
+    _release_when_sent(monkeypatch, release, "_event", lambda e: bool(e.steps))
+    safety = threading.Timer(SSE_SAFETY_SECONDS, release.set)
     safety.start()
-
-    def on_event(kind: str, data: dict) -> None:
-        if kind == "status" and data["steps"]:
-            release.set()  # seen running: let the job finish
-
     try:
-        events = _sse(client, f"/api/jobs/{job.id}/events", on_event)
+        events = _sse(client, f"/api/jobs/{job.id}/events")
     finally:
         safety.cancel()
     name, last = events[-1]
@@ -139,20 +154,16 @@ def test_the_event_stream_carries_the_tree(client, blocking):
     assert "cancel_requested" in live[0] and "eta_seconds" in live[0]
 
 
-def test_a_heartbeat_alone_sends_a_light_beat_event(app, client, blocking):
+def test_a_heartbeat_alone_sends_a_light_beat_event(app, client, blocking, monkeypatch):
     runner, reached, release = blocking
     runner._writer.beat_seconds = 0.05  # type: ignore[attr-defined]
     job = runner.submit("demo", {})
     assert reached.wait(20)
-    safety = threading.Timer(SSE_HOLD_SECONDS, release.set)
+    _release_when_sent(monkeypatch, release, "_beat", lambda e: True)
+    safety = threading.Timer(SSE_SAFETY_SECONDS, release.set)
     safety.start()
-
-    def on_event(kind: str, data: dict) -> None:
-        if kind == "beat":
-            release.set()
-
     try:
-        events = _sse(client, f"/api/jobs/{job.id}/events", on_event)
+        events = _sse(client, f"/api/jobs/{job.id}/events")
     finally:
         safety.cancel()
     beats = [data for kind, data in events if kind == "beat"]
