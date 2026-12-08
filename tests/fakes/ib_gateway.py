@@ -190,6 +190,9 @@ class FakeIbGateway:
         self.positions_by_account: dict[str, list[IbPosition]] = {}
         self.values_by_account: dict[str, list[IbAccountValue]] = {}
         self.cancel_leaves_pending = False
+        #: A currency (``CASH``) market order fills at once at this price
+        #: (``None``: it waits, like a pair with no liquidity).
+        self.cash_fill_price: float | None = None
         # state
         self._trades: dict[int, IbTrade] = {}  # by perm id
         self._executions: list[IbExecution] = []
@@ -626,6 +629,9 @@ class FakeIbGateway:
             self._oca[trade.perm_id] = order.oca_group
         if rejection:
             raise IbApiError(rejection[0], rejection[1], req_id=trade.order_id)
+        if contract.sec_type == "CASH" and self.cash_fill_price is not None:
+            self.fill(order.order_ref, order.total_quantity, self.cash_fill_price)
+            trade = self.trade(order.order_ref)
         fault, self.submit_fault = self.submit_fault, None
         if fault == "disconnect_after":
             view.connected = False
