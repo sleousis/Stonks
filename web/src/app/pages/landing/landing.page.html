@@ -1,28 +1,37 @@
-<header class="strip" [attr.data-halted]="halted() ? '' : null">
+<header class="strip">
   <p class="brand"><app-brand-lockup label="Stonks" [height]="22" /></p>
+  <!-- The real US session on the real clock, in the visitor's own time zone. -->
+  @let r = market();
   <div
     #rail
     class="rail"
     role="img"
-    aria-label="Sample session, Europe/Berlin time: pre-open 14:30, market open 15:30, halt at 16:04, now 18:42, close 22:00, next trading run 22:45"
+    [attr.aria-label]="r.aria"
+    [style.--at-open]="r.at.open * 100 + '%'"
+    [style.--at-close]="r.at.close * 100 + '%'"
+    [style.--at-now]="r.at.now * 100 + '%'"
+    [style.--traded]="r.traded"
   >
     <span class="track"></span>
     <span class="hours"></span>
     <span class="done"></span>
     <span class="mark at-open"></span>
     <span class="mark at-close"></span>
-    <span class="halt-tick"></span>
     <span class="now"></span>
-    <span class="label above at-pre">Pre-open <b class="num">14:30</b></span>
-    <span class="label below at-open">Market open <b class="num">15:30</b></span>
-    <span class="label above at-now"
-      >Now <b class="num">{{ nowLabel() }}</b></span
+    <span class="label below at-open"
+      >Open <b class="num">{{ r.openTime }}</b></span
     >
-    <span class="label below at-close">Close <b class="num">22:00</b></span>
-    <span class="label above at-run">Next trading run <b class="num">22:45</b></span>
+    <span class="label above at-now"
+      >Now <b class="num">{{ r.nowTime }}</b></span
+    >
+    <span class="label below at-close"
+      >Close <b class="num">{{ r.closeTime }}</b></span
+    >
   </div>
   <p class="private">
-    <span class="sample on-chrome">Sample day</span><span>{{ copy.L3 }}</span>
+    <span class="market" [class.open]="r.open">{{ r.state }}</span>
+    <span class="market-next">{{ r.next }}</span>
+    <span class="motto">{{ copy.L3 }}</span>
   </p>
 </header>
 
@@ -69,6 +78,11 @@
     <p #lead class="lead">
       Test a strategy in the lab, run it on paper, then let it trade. Halts, the Stop trading switch
       and broker checks sit in front of every order.
+    </p>
+    <!-- The line behind the hero replays the sample day below; its time is
+         the sample's, never the real clock's. -->
+    <p #caption class="replay-cap">
+      Replay of a sample day <b class="num">{{ sampleTime() }}</b>
     </p>
   </div>
 
