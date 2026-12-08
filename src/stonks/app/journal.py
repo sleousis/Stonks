@@ -771,7 +771,9 @@ class JournalService:
         start = min((f.filled_at for f in ledger.fills), default=now)
         bars, currencies, fx = self._market(tickers, start, now, base)
         trades = build_trades(ledger, bars=bars, now=now)
-        series = {t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades}
+        series: dict[int, Literal["paper", "live"]] = {
+            t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
+        }
         money: dict[str, tuple[str, float | None]] = {}
         missing: set[str] = set()
         for t in trades:

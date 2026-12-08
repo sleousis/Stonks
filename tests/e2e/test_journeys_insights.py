@@ -137,6 +137,7 @@ def test_an_admin_sees_totals_across_every_book(browse, stack, viewport):
     heading = page.get_by_role("heading", name="All portfolios")
     if heading.count():
         totals = page.locator("section", has=heading)
-        expect(totals).to_contain_text("Sums only. Admins never see anyone's holdings.")
+        expect(totals).to_contain_text("Paper and real money are never added together.")
+        expect(totals).to_contain_text("Admins never see anyone's holdings.")
         expect(totals).not_to_contain_text("$0.00")
     v.check_page("insights-admin")

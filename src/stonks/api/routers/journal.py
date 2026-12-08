@@ -215,7 +215,15 @@ def add_journal_trade_image(
     "/images/{image_id}",
     operation_id="getJournalImage",
     response_class=Response,
-    responses={200: {"content": {"image/png": {}, "image/jpeg": {}, "image/webp": {}}}},
+    responses={
+        200: {
+            "description": "The image bytes",
+            "content": {
+                kind: {"schema": {"type": "string", "format": "binary"}}
+                for kind in ("image/png", "image/jpeg", "image/webp")
+            },
+        }
+    },
 )
 def get_journal_image(
     image_id: ImageId, journal: JournalDep, portfolio_id: PortfolioIdDep

@@ -327,7 +327,9 @@ const CURRENCY = /^[A-Z]{3}$/;
                   <dd class="num">{{ money(d.withholding, d.base_currency) }}</dd>
                 </div>
                 <div>
-                  <dt>{{ 'Defence contribution ({rate})' | t: { rate: pct(d.contribution_rate) } }}</dt>
+                  <dt>
+                    {{ 'Defence contribution ({rate})' | t: { rate: pct(d.contribution_rate) } }}
+                  </dt>
                   <dd class="num">{{ money(d.contribution, d.base_currency) }}</dd>
                 </div>
               </dl>

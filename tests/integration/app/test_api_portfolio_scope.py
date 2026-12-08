@@ -120,13 +120,15 @@ def test_admins_cannot_read_a_traders_holdings(app, people):
 def test_admins_see_aggregate_totals_only(app, people, settings):
     carol = add_user(settings.state.path, "carol@example.com")
     _book(settings.state.path, carol, "Carol", 333.0, {"FLAT.US": 2})
+    _fx(settings, 1.25)
     with TestClient(app, client=REMOTE, base_url=BASE) as c:
         totals = c.get("/api/portfolio/totals", headers=AUTH)
         assert totals.status_code == 200, totals.text
         body = totals.json()
         assert body["portfolios"] >= 3 and body["owners"] >= 3
         assert body["suppressed"] is False
-        assert body["cash"] >= 111.0 + 222.0 + 333.0
+        # Every book is in USD: the sums are in EUR at the latest rate.
+        assert body["cash"] >= (111.0 + 222.0 + 333.0) / 1.25 - 1e-9
         assert "UP.US" not in totals.text and "DOWN.US" not in totals.text
         assert c.get("/api/portfolio/totals", headers=people["alice"]).status_code == 403
 

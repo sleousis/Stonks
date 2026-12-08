@@ -37418,10 +37418,12 @@ export type GetJournalImageError = GetJournalImageErrors[keyof GetJournalImageEr
 
 export type GetJournalImageResponses = {
     /**
-     * Successful Response
+     * The image bytes
      */
-    200: unknown;
+    200: Blob | File;
 };
+
+export type GetJournalImageResponse = GetJournalImageResponses[keyof GetJournalImageResponses];
 
 export type ListJournalLabelsData = {
     body?: never;

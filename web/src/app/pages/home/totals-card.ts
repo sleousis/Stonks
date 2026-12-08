@@ -61,7 +61,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             }}
           </p>
           @if (missing(); as m) {
-            <p class="hint">{{ 'Left out until an exchange rate is loaded: {list}.' | t: { list: m } }}</p>
+            <p class="hint">
+              {{ 'Left out until an exchange rate is loaded: {list}.' | t: { list: m } }}
+            </p>
           }
         </div>
       </section>

@@ -128,10 +128,14 @@ describe('TotalsCard', () => {
       portfolios: 1,
 
       owners: 1,
+
+      currency: 'EUR',
+
+      paper: { portfolios: 1, cash: 0, total_value: 1 },
     });
 
     await settle(fixture);
 
-    expect(el.textContent).toContain('$1.00');
+    expect(el.textContent).toMatch(/Paper\s*€1\.00/);
   });
 });
