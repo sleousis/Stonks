@@ -2,57 +2,57 @@
   [title]="name()"
   [description]="description()"
   backPath="/connections"
-  backLabel="Broker connections"
+  [backLabel]="'Broker connections' | t"
 />
 
 <div class="section-stack">
   <!-- Status ---------------------------------------------------------------->
   <section class="page-section" aria-labelledby="status-title">
     <div class="section-head">
-      <h2 id="status-title">Status</h2>
+      <h2 id="status-title">{{ 'Status' | t }}</h2>
     </div>
     <div>
       @if (connection.error(); as err) {
         <app-error-state
-          title="Could not load this connection"
+          [title]="'Could not load this connection' | t"
           [error]="err"
           (retry)="connection.reload()"
         />
       } @else if (!connection.hasValue()) {
-        <app-loading-state label="Loading the connection" [rows]="2" />
+        <app-loading-state [label]="'Loading the connection' | t" [rows]="2" />
       } @else {
         @let c = connection.value();
         <dl class="facts summary-strip">
           <div>
-            <dt>Status</dt>
-            <dd><app-status-pill [status]="c.status" [label]="statusLabel[c.status]" /></dd>
+            <dt>{{ 'Status' | t }}</dt>
+            <dd><app-status-pill [status]="c.status" [label]="statusLabel[c.status] | t" /></dd>
           </div>
           @if (c.label) {
             <div>
-              <dt>Name</dt>
+              <dt>{{ 'Name' | t }}</dt>
               <dd>{{ c.label }}</dd>
             </div>
           }
           <div>
-            <dt>Last sync</dt>
+            <dt>{{ 'Last sync' | t }}</dt>
             <dd>
               @if (c.last_sync_at) {
                 <span [title]="c.last_sync_at | dateTime">{{ c.last_sync_at | ago }}</span>
                 @if (c.last_sync_status) {
                   <app-status-pill
                     [status]="c.last_sync_status"
-                    [label]="syncLabel[c.last_sync_status]"
+                    [label]="syncLabel[c.last_sync_status] | t"
                   />
                 }
               } @else {
-                Not yet
+                {{ 'Not yet' | t }}
               }
             </dd>
           </div>
           <div>
-            <dt>Next sync</dt>
+            <dt>{{ 'Next sync' | t }}</dt>
             <dd [class.num]="!!c.next_sync_at">
-              {{ c.next_sync_at ? (c.next_sync_at | dateTime) : 'Not planned' }}
+              {{ c.next_sync_at ? (c.next_sync_at | dateTime) : ('Not planned' | t) }}
             </dd>
           </div>
         </dl>
@@ -70,7 +70,7 @@
             [attr.aria-busy]="syncing()"
             (click)="sync()"
           >
-            {{ syncing() ? 'Syncing…' : 'Sync now' }}
+            {{ syncing() ? ('Syncing…' | t) : ('Sync now' | t) }}
           </button>
         }
         @if (canManage()) {
@@ -81,7 +81,7 @@
             [attr.aria-busy]="disconnecting()"
             (click)="disconnect()"
           >
-            {{ disconnecting() ? 'Disconnecting…' : 'Disconnect' }}
+            {{ disconnecting() ? ('Disconnecting…' | t) : ('Disconnect' | t) }}
           </button>
         }
       </div>
@@ -93,29 +93,33 @@
       @if (syncResult(); as r) {
         <div class="sync-result" aria-live="polite">
           <h3>
-            Last sync from here
-            <app-status-pill [status]="r.status" [label]="syncLabel[r.status]" />
+            {{ 'Last sync from here' | t }}
+            <app-status-pill [status]="r.status" [label]="syncLabel[r.status] | t" />
           </h3>
           @if (r.error) {
             <p class="problem callout" data-tone="loss">{{ r.error }}</p>
           }
           <p>
-            Found <span class="num">{{ r.accounts_seen }}</span>
-            {{ r.accounts_seen === 1 ? 'account' : 'accounts' }}.
+            {{ 'Found' | t }} <span class="num">{{ r.accounts_seen }}</span>
+            {{ r.accounts_seen === 1 ? ('account' | t) : ('accounts' | t) }}.
           </p>
           @if (r.portfolios.length === 0) {
-            <p class="muted">No linked portfolios were updated. Link an account below first.</p>
+            <p class="muted">
+              {{ 'No linked portfolios were updated. Link an account below first.' | t }}
+            </p>
           } @else {
             <ul class="sync-list">
               @for (p of r.portfolios; track p.portfolio_id + p.external_account_id) {
                 <li>
                   <strong>{{ portfolioName(p.portfolio_id) }}</strong>:
                   <span class="num">{{ p.positions }}</span>
-                  {{ p.positions === 1 ? 'position' : 'positions' }},
-                  <span class="num">{{ p.activities_new }}</span> new
-                  {{ p.activities_new === 1 ? 'activity' : 'activities' }}.
+                  {{ p.positions === 1 ? ('position' | t) : ('positions' | t) }},
+                  <span class="num">{{ p.activities_new }}</span>
+                  {{ p.activities_new === 1 ? ('new activity' | t) : ('new activities' | t) }}.
                   @if (p.unmapped.length) {
-                    <span class="muted">Not recognised: {{ p.unmapped.join(', ') }}.</span>
+                    <span class="muted">{{
+                      'Not recognised: {names}.' | t: { names: p.unmapped.join(', ') }
+                    }}</span>
                   }
                   @if (p.error) {
                     <span class="problem-inline">{{ p.error }}</span>
@@ -133,7 +137,7 @@
   <section class="page-section" aria-labelledby="accounts-title">
     <div class="section-head">
       <h2 id="accounts-title">
-        Accounts
+        {{ 'Accounts' | t }}
         @if (accounts.hasValue()) {
           <span class="count num">{{ accounts.value().length }}</span>
         }
@@ -142,20 +146,24 @@
     <div class="section-body">
       @if (accounts.error(); as err) {
         <app-error-state
-          title="Could not load the accounts"
+          [title]="'Could not load the accounts' | t"
           [error]="err"
           (retry)="accounts.reload()"
         />
       } @else if (!accounts.hasValue()) {
-        <app-loading-state label="Loading accounts" [rows]="2" />
+        <app-loading-state [label]="'Loading accounts' | t" [rows]="2" />
       } @else if (accounts.value().length === 0) {
         <app-empty-state
-          title="No accounts found yet"
-          message="Accounts appear here after the broker confirms the connection. Try Sync now."
+          [title]="'No accounts found yet' | t"
+          [message]="
+            'Accounts appear here after the broker confirms the connection. Try Sync now.' | t
+          "
         />
       } @else {
         <p class="hint">
-          Link an account to a portfolio so each sync copies its positions and cash there.
+          {{
+            'Link an account to a portfolio so each sync copies its positions and cash there.' | t
+          }}
         </p>
         <app-account-list
           [accounts]="accounts.value()"

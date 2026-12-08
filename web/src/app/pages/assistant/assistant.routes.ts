@@ -1,11 +1,12 @@
 import type { Routes } from '@angular/router';
 
 import { adminGuard } from '../../core/auth/auth.guards';
+import { msg } from '../../core/i18n/translate';
 
 export default [
   {
     path: 'admin',
-    title: 'Assistant quality',
+    title: msg('Assistant quality'),
     canActivate: [adminGuard],
     loadComponent: () => import('./admin/metrics.page').then((m) => m.AssistantMetricsPage),
   },
@@ -14,7 +15,7 @@ export default [
     // the list, the sheets and the composer (CHAT-PHONE-15). The child paths
     // only carry the chat id; ?m=<message id> opens at that message.
     path: '',
-    title: 'Assistant',
+    title: msg('Assistant'),
     // Stays open offline: chats read from memory, sends wait (CHAT-CONV-24, CHAT-PHONE-17).
     data: { worksOffline: true },
     loadComponent: () => import('./assistant.page').then((m) => m.AssistantPage),

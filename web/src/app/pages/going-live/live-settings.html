@@ -16,17 +16,17 @@
     <!-- Allocation ---------------------------------------------------------->
     <section class="page-section span-6" id="allocation" aria-labelledby="allocation-title">
       <div class="section-head">
-        <h2 id="allocation-title">Allocation</h2>
+        <h2 id="allocation-title">{{ 'Allocation' | t }}</h2>
       </div>
       <div class="section-body stack">
         @if (allocation.error(); as err) {
           <app-error-state
-            title="Could not load the allocation"
+            [title]="'Could not load the allocation' | t"
             [error]="err"
             (retry)="allocation.reload()"
           />
         } @else if (!allocation.hasValue()) {
-          <app-loading-state label="Loading the allocation" [rows]="2" />
+          <app-loading-state [label]="'Loading the allocation' | t" [rows]="2" />
         } @else {
           @let a = allocation.value();
           <div class="headline">
@@ -44,23 +44,27 @@
             </span>
             @if (a.amount === null) {
               <p class="warn-text callout" data-tone="warn">
-                Nothing opens in this account until you set an amount. At the Real money stages this
-                is the most real money Stonks may hold here.
+                {{
+                  'Nothing opens in this account until you set an amount. At the Real money stages this is the most real money Stonks may hold here.'
+                    | t
+                }}
               </p>
             } @else {
               <p class="muted">
-                The most Stonks may hold here. Changed
+                {{ 'The most Stonks may hold here. Changed' | t }}
                 <span class="num">{{ dateTime(a.updated_at) }}</span>.
               </p>
               @if (a.reason) {
-                <p class="muted">Why: {{ a.reason }}</p>
+                <p class="muted">{{ 'Why: {reason}' | t: { reason: a.reason } }}</p>
               }
             }
           </div>
           <p class="no-ramp callout" data-tone="neutral" role="note">
-            <strong>No automatic steps.</strong> Stonks never raises or lowers this amount by
-            itself. A bad week sends you an alert and leaves the amount as it is. Only you change
-            it, here.
+            <strong>{{ 'No automatic steps.' | t }}</strong>
+            {{
+              'Stonks never raises or lowers this amount by itself. A bad week sends you an alert and leaves the amount as it is. Only you change it, here.'
+                | t
+            }}
           </p>
         }
 
@@ -70,10 +74,10 @@
           (submit)="$event.preventDefault(); saveAllocation()"
           novalidate
         >
-          <h3 id="allocation-form-title">Change the allocation</h3>
+          <h3 id="allocation-form-title">{{ 'Change the allocation' | t }}</h3>
           <div class="form-grid form-grid-2">
             <div class="field">
-              <label for="allocation-amount">Amount</label>
+              <label for="allocation-amount">{{ 'Amount' | t }}</label>
               <input
                 id="allocation-amount"
                 class="input num"
@@ -92,7 +96,7 @@
               }
             </div>
             <div class="field">
-              <label for="allocation-currency">Currency</label>
+              <label for="allocation-currency">{{ 'Currency' | t }}</label>
               <select
                 id="allocation-currency"
                 class="input"
@@ -115,7 +119,7 @@
             </div>
           </div>
           <div class="field">
-            <label for="allocation-reason">Reason for the allocation</label>
+            <label for="allocation-reason">{{ 'Reason for the allocation' | t }}</label>
             <textarea
               id="allocation-reason"
               class="input"
@@ -132,9 +136,9 @@
             @if (shownErrors().reason; as e) {
               <span id="allocation-reason-error" class="error">{{ e }}</span>
             } @else {
-              <span id="allocation-reason-hint" class="hint"
-                >Kept in the audit log. You confirm with a code from your authenticator app.</span
-              >
+              <span id="allocation-reason-hint" class="hint">{{
+                'Kept in the audit log. You confirm with a code from your authenticator app.' | t
+              }}</span>
             }
           </div>
           <div class="actions">
@@ -146,7 +150,7 @@
               [disabled]="!canManage() || savingAllocation()"
               [attr.aria-busy]="savingAllocation()"
             >
-              {{ savingAllocation() ? 'Setting…' : 'Set allocation' }}
+              {{ savingAllocation() ? ('Setting…' | t) : ('Set allocation' | t) }}
             </button>
             <app-permission-note permission="live.manage" />
           </div>
@@ -157,48 +161,62 @@
     <!-- Account profile ----------------------------------------------------->
     <section class="page-section span-6" id="account-profile" aria-labelledby="profile-title">
       <div class="section-head">
-        <h2 id="profile-title">Account profile</h2>
+        <h2 id="profile-title">{{ 'Account profile' | t }}</h2>
       </div>
       <div class="section-body stack">
         @if (profile.error(); as err) {
           <app-error-state
-            title="Could not load the account profile"
+            [title]="'Could not load the account profile' | t"
             [error]="err"
             (retry)="profile.reload()"
           />
         } @else if (!profile.hasValue()) {
-          <app-loading-state label="Loading the account profile" [rows]="2" />
+          <app-loading-state [label]="'Loading the account profile' | t" [rows]="2" />
         } @else {
           @if (profile.value(); as saved) {
-            <p><span class="muted">Saved:</span> {{ profileText(saved) }}.</p>
+            <p>
+              <span class="muted">{{ 'Saved:' | t }}</span> {{ profileText(saved) }}.
+            </p>
           } @else {
             <p class="warn-text callout" data-tone="warn">
-              Not set. With the account rules on, nothing opens until you save a profile.
+              {{
+                'Not set. With the account rules on, nothing opens until you save a profile.' | t
+              }}
             </p>
           }
           <p class="muted">
-            Where the broker holds the account, not where you live. It picks the account rules
-            below.
+            {{
+              'Where the broker holds the account, not where you live. It picks the account rules below.'
+                | t
+            }}
           </p>
           <div class="choice">
-            <span class="choice-label">Where the account is held</span>
+            <span class="choice-label">{{ 'Where the account is held' | t }}</span>
             <app-segmented
-              label="Where the account is held"
+              [label]="'Where the account is held' | t"
               [options]="jurisdictions"
               [(value)]="jurisdiction"
             />
           </div>
           <div class="choice">
-            <span class="choice-label">Account type</span>
-            <app-segmented label="Account type" [options]="accountTypes" [(value)]="accountType" />
+            <span class="choice-label">{{ 'Account type' | t }}</span>
+            <app-segmented
+              [label]="'Account type' | t"
+              [options]="accountTypes"
+              [(value)]="accountType"
+            />
           </div>
           <div class="choice">
-            <span class="choice-label">Client class</span>
-            <app-segmented label="Client class" [options]="clientClasses" [(value)]="clientClass" />
+            <span class="choice-label">{{ 'Client class' | t }}</span>
+            <app-segmented
+              [label]="'Client class' | t"
+              [options]="clientClasses"
+              [(value)]="clientClass"
+            />
           </div>
-          <ul class="notes" aria-label="What this profile means">
+          <ul class="notes" [attr.aria-label]="'What this profile means' | t">
             @for (n of notes(); track n) {
-              <li>{{ n }}</li>
+              <li>{{ n | t }}</li>
             }
           </ul>
           @if (toMargin()) {
@@ -208,15 +226,17 @@
               role="group"
               aria-labelledby="margin-risks-title"
             >
-              <h3 id="margin-risks-title" class="callout-title">What margin means</h3>
+              <h3 id="margin-risks-title" class="callout-title">{{ 'What margin means' | t }}</h3>
               <ul>
                 @for (r of marginRisks; track r) {
-                  <li>{{ r }}</li>
+                  <li>{{ r | t }}</li>
                 }
               </ul>
               <p class="muted">
-                Stonks only saves a margin profile when the broker reports a margin account, and
-                your admin has turned margin accounts on.
+                {{
+                  'Stonks only saves a margin profile when the broker reports a margin account, and your admin has turned margin accounts on.'
+                    | t
+                }}
               </p>
               <label class="ack check">
                 <input
@@ -226,7 +246,7 @@
                   [checked]="acknowledged()"
                   (change)="acknowledged.set($any($event.target).checked)"
                 />
-                <span>I understand these risks.</span>
+                <span>{{ 'I understand these risks.' | t }}</span>
               </label>
             </div>
           }
@@ -240,7 +260,7 @@
               [attr.aria-busy]="savingProfile()"
               (click)="saveProfile()"
             >
-              {{ savingProfile() ? 'Saving…' : 'Save profile' }}
+              {{ savingProfile() ? ('Saving…' | t) : ('Save profile' | t) }}
             </button>
             <app-permission-note permission="live.manage" />
           </div>
@@ -254,35 +274,37 @@
     <!-- Safeguards (read only) ---------------------------------------------->
     <section class="page-section span-6" id="safeguards" aria-labelledby="safeguards-title">
       <div class="section-head">
-        <h2 id="safeguards-title">Safeguards</h2>
+        <h2 id="safeguards-title">{{ 'Safeguards' | t }}</h2>
       </div>
       @if (rules.error(); as err) {
         <app-error-state
-          title="Could not load the safeguards"
+          [title]="'Could not load the safeguards' | t"
           [error]="err"
           (retry)="rules.reload()"
         />
       } @else if (!rules.hasValue()) {
-        <app-loading-state label="Loading the safeguards" [rows]="4" />
+        <app-loading-state [label]="'Loading the safeguards' | t" [rows]="4" />
       } @else {
         <div class="section-body stack">
           <p class="muted">
-            Your admin sets these. Your own risk limits can make them stricter. None of them ever
-            drops a sale that closes a position.
+            {{
+              'Your admin sets these. Your own risk limits can make them stricter. None of them ever drops a sale that closes a position.'
+                | t
+            }}
           </p>
           <ul class="rules">
             @for (r of rules.value().safeguards; track r.name) {
               <li [attr.data-on]="r.on">
                 <div class="rule-head">
-                  <span class="rule-name">{{ safeguard(r.name).label }}</span>
+                  <span class="rule-name">{{ safeguard(r.name).label | t }}</span>
                   <app-status-pill
                     [status]="r.on ? 'on' : 'off'"
-                    [label]="r.on ? 'On' : 'Off'"
+                    [label]="r.on ? ('On' | t) : ('Off' | t)"
                     [tone]="r.on ? 'positive' : 'neutral'"
                     form="lamp"
                   />
                 </div>
-                <p class="rule-effect">{{ safeguard(r.name).effect }}</p>
+                <p class="rule-effect">{{ safeguard(r.name).effect | t }}</p>
               </li>
             }
           </ul>
@@ -293,11 +315,11 @@
     <!-- Account rules (read only) ------------------------------------------->
     <section class="page-section span-6" aria-labelledby="account-rules-title">
       <div class="section-head">
-        <h2 id="account-rules-title">Account rules</h2>
+        <h2 id="account-rules-title">{{ 'Account rules' | t }}</h2>
         @if (rules.hasValue()) {
           <app-status-pill
             [status]="rules.value().account_rules_on ? 'on' : 'off'"
-            [label]="rules.value().account_rules_on ? 'On' : 'Off'"
+            [label]="rules.value().account_rules_on ? ('On' | t) : ('Off' | t)"
             [tone]="rules.value().account_rules_on ? 'positive' : 'neutral'"
             form="lamp"
           />
@@ -305,45 +327,53 @@
       </div>
       @if (rules.error(); as err) {
         <app-error-state
-          title="Could not load the account rules"
+          [title]="'Could not load the account rules' | t"
           [error]="err"
           (retry)="rules.reload()"
         />
       } @else if (!rules.hasValue()) {
-        <app-loading-state label="Loading the account rules" [rows]="4" />
+        <app-loading-state [label]="'Loading the account rules' | t" [rows]="4" />
       } @else {
         @let v = rules.value();
         <div class="section-body stack">
           @if (!v.account_rules_on) {
             <p class="muted">
-              The account rules are off, so they check nothing yet. Your admin turns them on.
+              {{
+                'The account rules are off, so they check nothing yet. Your admin turns them on.'
+                  | t
+              }}
             </p>
           } @else if (!v.profile_set) {
             <p class="warn-text callout" data-tone="warn">
-              The account rules are on but no profile is saved, so nothing opens in this account.
+              {{
+                'The account rules are on but no profile is saved, so nothing opens in this account.'
+                  | t
+              }}
             </p>
           }
           @if (applying().length) {
-            <h3 class="rules-title">For this account</h3>
+            <h3 class="rules-title">{{ 'For this account' | t }}</h3>
             <ul class="rules">
               @for (r of applying(); track r.name) {
                 <li>
-                  <span class="rule-name">{{ accountRule(r.name).label }}</span>
-                  <p class="rule-effect">{{ accountRule(r.name).effect }}</p>
+                  <span class="rule-name">{{ accountRule(r.name).label | t }}</span>
+                  <p class="rule-effect">{{ accountRule(r.name).effect | t }}</p>
                 </li>
               }
             </ul>
           } @else if (!v.profile_set) {
-            <p class="muted">Save an account profile to see which rules apply.</p>
+            <p class="muted">{{ 'Save an account profile to see which rules apply.' | t }}</p>
           }
           @if (notApplying().length) {
             <details class="other-rules">
-              <summary>Not for this account ({{ notApplying().length }})</summary>
+              <summary>
+                {{ 'Not for this account ({n})' | t: { n: notApplying().length } }}
+              </summary>
               <ul class="rules">
                 @for (r of notApplying(); track r.name) {
                   <li>
-                    <span class="rule-name">{{ accountRule(r.name).label }}</span>
-                    <p class="rule-effect">{{ accountRule(r.name).effect }}</p>
+                    <span class="rule-name">{{ accountRule(r.name).label | t }}</span>
+                    <p class="rule-effect">{{ accountRule(r.name).effect | t }}</p>
                   </li>
                 }
               </ul>

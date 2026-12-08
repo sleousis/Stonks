@@ -1,4 +1,13 @@
-import { DestroyRef, Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  InjectionToken,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import type { AssistantStreamEvent, Interrupt, QueueItem } from '../../../api/assistant-events';
 import { AssistantChatService } from '../../../api/assistant-chat.service';
@@ -9,7 +18,7 @@ import {
 } from '../../../api/assistant-stream';
 import type { ConversationDetailView } from '../../../api/generated/types.gen';
 import { ApiError } from '../../../core/http/api-error';
-import { ANNOUNCER, ATTACHMENTS_PORT, SESSION_PORT } from '../contracts';
+import { ANNOUNCER, ATTACHMENTS_PORT, MODEL_PORT, OPEN_PHASES, SESSION_PORT } from '../contracts';
 import { announcementFor } from './announcer';
 import {
   type ChatMessage,
@@ -24,9 +33,12 @@ import {
   reduce,
   removeLocal,
   setLocal,
+  startSentRun,
+  stampAnswerModel,
 } from './chat-state';
 import { COPY } from './copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
+import { t } from '../../../core/i18n/translate';
 
 /** Frame scheduler for the event batcher (tests pass a synchronous one). */
 export const CHAT_FRAME_SCHEDULER = new InjectionToken<FrameScheduler>('CHAT_FRAME_SCHEDULER', {
@@ -44,17 +56,17 @@ export const PAGE_SIZE = 40;
 
 export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(
-      () => reject(new ApiError(0, 'Timeout', 'The server did not answer in time. Try again.')),
+    const timer = setTimeout(
+      () => reject(new ApiError(0, 'Timeout', t('The server did not answer in time. Try again.'))),
       ms,
     );
     p.then(
       (v) => {
-        clearTimeout(t);
+        clearTimeout(timer);
         resolve(v);
       },
       (e) => {
-        clearTimeout(t);
+        clearTimeout(timer);
         reject(e);
       },
     );
@@ -89,7 +101,7 @@ interface Pending {
   clientMessageId: string;
   out: Outgoing;
   heldAt: number;
-  kind: 'uploads' | 'offline';
+  kind: 'uploads' | 'offline' | 'model';
 }
 
 function isUnauthorized(e: unknown): boolean {
@@ -112,6 +124,7 @@ export class ChatSession {
   private readonly sessionPort = inject(SESSION_PORT);
   private readonly announcer = inject(ANNOUNCER);
   private readonly schedule = inject(CHAT_FRAME_SCHEDULER);
+  private readonly model = inject(MODEL_PORT);
 
   private readonly _state = signal<ChatState>(initialState(null));
   readonly state = this._state.asReadonly();
@@ -141,6 +154,35 @@ export class ChatSession {
 
   readonly messages = computed(() => this._state().messages);
   readonly isRunning = computed(() => this._state().run !== null);
+  /**
+   * The running turn's id once its answer exists. A send starts the run before
+   * RUN_STARTED adds the answer (CHAT-STREAM-4), so keying on the run alone
+   * would stamp nothing and never run again for that turn (CHAT-MODEL-10).
+   */
+  private readonly runId = computed(() => this._state().run?.runId ?? null);
+  /** The chat's model when the running turn started (CHAT-MODEL-10). */
+  private runModel: { runId: string; model: string | null } | null = null;
+  private readonly answerRunId = computed(() => {
+    const s = this._state();
+    const run = s.run;
+    if (!run) return null;
+    const has = s.messages.some(
+      (m) => m.key === run.answerKey || (m.role === 'assistant' && m.runId === run.runId),
+    );
+    return has ? run.runId : null;
+  });
+  /** The model this chat answers on: its pick, else the default; an admin lock wins (CHAT-MODEL-38). */
+  readonly modelId = computed(() => {
+    const def = this.model.defaultId();
+    if (this.model.lockToDefault()) return def;
+    const picked = this._state().conversation.model ?? null;
+    return picked && this.model.models().some((m) => m.id === picked) ? picked : def;
+  });
+  /** A switch that loads this chat's model is running: sends wait for it (CHAT-MODEL-8). */
+  readonly switchingToMine = computed(() => {
+    const sw = this.model.current();
+    return !!sw && OPEN_PHASES.includes(sw.status) && sw.toModel === this.modelId() ? sw : null;
+  });
   readonly status = computed(() => this._state().status);
   readonly queue = computed(() => this._state().queue);
   readonly interrupts = computed(() => this._state().interrupts);
@@ -185,6 +227,76 @@ export class ChatSession {
       this.listeners.push(() => window.removeEventListener('online', onOnline));
     }
     inject(DestroyRef, { optional: true })?.onDestroy(() => this.dispose());
+    // Messages held for a model switch go when it is ready, or back to the composer
+    // with their attachments when it fails or is cancelled (CHAT-MODEL-8).
+    effect(() => {
+      const sw = this.model.current();
+      const status = sw?.status;
+      if (!sw || !status || OPEN_PHASES.includes(status)) return;
+      // A pick replaced by a newer one: the held message waits for the newer switch.
+      if (sw.errorCode === 'superseded') return;
+      untracked(() => this.releaseModelHolds(status === 'ready'));
+    });
+    // Your pick for this chat failed to load: the chat goes back to the model that is
+    // loaded, so the picker never shows a model the next message cannot run on.
+    // The server not answering keeps the pick: it retries by itself (CHAT-MODEL-12).
+    effect(() => {
+      const sw = this.model.current();
+      if (!sw || !sw.mine || sw.status !== 'failed' || sw.errorCode === 'unreachable') return;
+      if (sw.toModel !== this.modelId()) return;
+      untracked(() => void this.revertModel(this.model.loaded() ?? sw.fromModel));
+    });
+    // Each live answer names the model it ran on (CHAT-MODEL-10): the chat's model and
+    // Thinking when the run starts, written on the answer as it streams.
+    // The model is read when the run starts, so a pick made before RUN_STARTED
+    // adds the answer does not rename it (e2e pick during an answer).
+    effect(() => {
+      const runId = this.runId();
+      if (!runId) return;
+      untracked(() => {
+        if (this.runModel?.runId !== runId) this.runModel = { runId, model: this.modelId() };
+      });
+    });
+    effect(() => {
+      const runId = this.answerRunId();
+      if (!runId) return;
+      untracked(() => {
+        const id = this.runModel?.runId === runId ? this.runModel.model : this.modelId();
+        const spec = this.model.models().find((m) => m.id === id);
+        if (!spec) return;
+        const thinking =
+          !!this._state().conversation.thinking &&
+          spec.supportsThinking &&
+          this.model.thinkingAllowed();
+        this._state.update((s) =>
+          stampAnswerModel(s, runId, { model: spec.id, modelLabel: spec.label, thinking }),
+        );
+      });
+    });
+    // A pick made during an answer starts when the answer ends (CHAT-MODEL-9).
+    effect(() => {
+      const running = this.isRunning();
+      const key = this.conversationId ?? this.draftKey;
+      const after = this.model.afterAnswer()[key];
+      if (running || !after) return;
+      untracked(() => {
+        this.model.setAfterAnswer(key, null);
+        void this.model.pick(after);
+      });
+    });
+  }
+
+  private releaseModelHolds(ready: boolean): void {
+    const held = this.pending().filter((p) => p.kind === 'model');
+    for (const p of held) {
+      this.dropPending(p.clientMessageId);
+      if (ready) {
+        void this.post(p.clientMessageId, p.out);
+      } else {
+        this._state.update((st) => removeLocal(st, p.clientMessageId));
+        this.giveBack({ text: p.out.text, attachmentIds: [...p.out.attachmentIds] });
+      }
+    }
   }
 
   /** Server time now (CHAT-FAIL-23). */
@@ -221,7 +333,7 @@ export class ChatSession {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate())) {
         return this.open(conversationId, draftKey, focusMessageId);
       }
-      this.loadError.set(e instanceof ApiError ? e.message : 'Cannot load this chat.');
+      this.loadError.set(e instanceof ApiError ? e.message : t('Cannot load this chat.'));
     } finally {
       this.loading.set(false);
     }
@@ -303,6 +415,11 @@ export class ChatSession {
       });
       return;
     }
+    // A stream that ends while a turn runs may have lost that turn's events (a
+    // buffering proxy, a phone that slept). Read the stored state now, so a
+    // reply that is already saved shows without a reload (CHAT-STREAM-4,
+    // incident 2026-12-08); the reconnect below then resumes after lastSeq.
+    if (this._state().run) void this.refetchIfTurnEnded();
     if (this.attempt === 0) this.announcer.announce(COPY['C-A11Y-13']);
     const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)];
     this.attempt++;
@@ -367,6 +484,25 @@ export class ChatSession {
     }
   }
 
+  /**
+   * After a stream ends mid-turn: apply the stored detail only when the turn
+   * has ended on the server. While it still runs the live state (with text
+   * streamed so far) stays and the reconnect replays what was missed.
+   */
+  private async refetchIfTurnEnded(): Promise<void> {
+    const id = this.conversationId;
+    const runId = this._state().run?.runId;
+    if (!id || !runId) return;
+    try {
+      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }));
+      if (this.conversationId !== id || this._state().run?.runId !== runId) return;
+      if (detail.runningTurn?.id === runId) return;
+      this.applyDetail(detail);
+    } catch {
+      // The reconnect tries again.
+    }
+  }
+
   /** Older messages for the top loader (CHAT-STATE-5). */
   async loadOlder(): Promise<void> {
     const id = this.conversationId;
@@ -382,7 +518,7 @@ export class ChatSession {
       this._state.update((s) => prependPage(s, older));
       this.hasMore.set(!!detail.hasMore);
     } catch (e) {
-      this.olderError.set(e instanceof ApiError ? e.message : 'Cannot load older messages.');
+      this.olderError.set(e instanceof ApiError ? e.message : t('Cannot load older messages.'));
     } finally {
       this.loadingOlder.set(false);
     }
@@ -396,6 +532,10 @@ export class ChatSession {
    * (CHAT-FAIL-27); offline holds it for 5 minutes (CHAT-CONV-24).
    */
   async send(out: Outgoing, clientMessageId = newClientId()): Promise<void> {
+    if (this.switchingToMine() && !this.isRunning()) {
+      this.hold(clientMessageId, out, 'model');
+      return;
+    }
     if (this.attachments.pendingCount(this.draftKey)() > 0) {
       this.hold(clientMessageId, out, 'uploads');
       return;
@@ -415,9 +555,11 @@ export class ChatSession {
         attachmentIds: [...out.attachmentIds],
         contextRefs: [...out.contextRefs],
         at: this.now(),
-        local: kind === 'uploads' ? 'held_uploads' : 'held_offline',
+        local:
+          kind === 'uploads' ? 'held_uploads' : kind === 'model' ? 'held_model' : 'held_offline',
         parentId: out.parentId ?? null,
         replaceFromId: out.editOf ?? null,
+        heldFor: kind === 'model' ? (this.switchingToMine()?.toLabel ?? undefined) : undefined,
       }),
     );
     this.pending.update((p) => [...p, { clientMessageId, out, heldAt: Date.now(), kind }]);
@@ -428,7 +570,7 @@ export class ChatSession {
         clientMessageId,
         setTimeout(() => this.giveUpOffline(clientMessageId), OFFLINE_HOLD_MS),
       );
-    } else {
+    } else if (kind === 'uploads') {
       this.watchUploads();
     }
   }
@@ -516,7 +658,8 @@ export class ChatSession {
   private async ensureConversation(): Promise<string> {
     if (this.conversationId) return this.conversationId;
     const thinking = this._state().conversation.thinking ?? false;
-    const created = await withTimeout(this.api.create({ thinking }));
+    const model = this._state().conversation.model ?? null;
+    const created = await withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
     this.conversationId = created.id;
     this._state.update((s) => ({
       ...s,
@@ -599,7 +742,15 @@ export class ChatSession {
           };
         });
       } else {
-        this._state.update((s) => setLocal(s, clientMessageId, null, result.message?.id));
+        // The turn shows at once, before its first stream event (CHAT-STREAM-4).
+        this._state.update((s) =>
+          startSentRun(
+            setLocal(s, clientMessageId, null, result.message?.id),
+            result.turn,
+            result.message?.id,
+            this.now(),
+          ),
+        );
       }
     } catch (e) {
       if (isUnauthorized(e)) {
@@ -618,7 +769,7 @@ export class ChatSession {
           },
         }));
         this.giveBack({ text: out.text, attachmentIds: [...out.attachmentIds] });
-        const reason = e instanceof ApiError ? e.message : 'the server did not answer';
+        const reason = e instanceof ApiError ? e.message : t('the server did not answer');
         this.announcer.announce(COPY['C-QUEUE-bounced'](reason));
       } else if (out.editOf != null) {
         // An edit that failed: the old branch comes back and the edit reopens (CHAT-CONV-19).
@@ -841,7 +992,9 @@ export class ChatSession {
     } catch (e) {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate()))
         return this.turnCall(call);
-      this.announcer.announce(e instanceof ApiError ? e.message : 'That did not work. Try again.');
+      this.announcer.announce(
+        e instanceof ApiError ? e.message : t('That did not work. Try again.'),
+      );
       return false;
     }
   }
@@ -916,7 +1069,7 @@ export class ChatSession {
       return c.id;
     } catch (e) {
       this.announcer.announce(
-        e instanceof ApiError ? e.message : 'Cannot copy this chat. Try again.',
+        e instanceof ApiError ? e.message : t('Cannot copy this chat. Try again.'),
       );
       return null;
     }
@@ -965,8 +1118,60 @@ export class ChatSession {
     } catch (e) {
       this._state.update((s) => ({ ...s, conversation: { ...s.conversation, thinking: before } }));
       this.announcer.announce(
-        e instanceof ApiError ? e.message : 'Could not change Thinking. Try again.',
+        e instanceof ApiError ? e.message : t('Could not change Thinking. Try again.'),
       );
+    }
+  }
+
+  /**
+   * Pick this chat's model (CHAT-MODEL-9, -10). Saved on the chat at once.
+   * With no answer running the switch starts now; during an answer it waits
+   * for the answer to end ("X after this answer") unless `stopFirst`, which
+   * stops the answer by the usual Stop rules first ("Stop and switch").
+   */
+  async setModel(modelId: string, stopFirst = false): Promise<void> {
+    const before = this._state().conversation.model ?? null;
+    const def = this.model.defaultId();
+    const value = modelId === def ? null : modelId;
+    this._state.update((s) => ({ ...s, conversation: { ...s.conversation, model: value } }));
+    const key = this.conversationId ?? this.draftKey;
+    const id = this.conversationId;
+    if (id) {
+      try {
+        await withTimeout(
+          this.api.updateSettings(id, value ? { model: value } : { clearModel: true }),
+        );
+      } catch (e) {
+        this._state.update((s) => ({ ...s, conversation: { ...s.conversation, model: before } }));
+        this.announcer.announce(
+          e instanceof ApiError ? e.message : t('Could not change the model. Try again.'),
+        );
+        return;
+      }
+    }
+    if (this.isRunning()) {
+      // Back to the model the answer runs on: nothing waits (CHAT-MODEL-10).
+      this.model.setAfterAnswer(key, modelId === this.model.loaded() ? null : modelId);
+      if (stopFirst) await this.stop('composer');
+      return;
+    }
+    this.model.setAfterAnswer(key, null);
+    await this.model.pick(modelId);
+  }
+
+  private async revertModel(to: string | null): Promise<void> {
+    const def = this.model.defaultId();
+    const value = !to || to === def ? null : to;
+    if ((this._state().conversation.model ?? null) === value) return;
+    this._state.update((s) => ({ ...s, conversation: { ...s.conversation, model: value } }));
+    const id = this.conversationId;
+    if (!id) return;
+    try {
+      await withTimeout(
+        this.api.updateSettings(id, value ? { model: value } : { clearModel: true }),
+      );
+    } catch {
+      // The server keeps the old pick; the next turn says why it cannot load.
     }
   }
 

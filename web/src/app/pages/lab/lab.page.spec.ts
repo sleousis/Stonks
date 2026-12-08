@@ -535,6 +535,9 @@ describe('LabPage', () => {
     const hypothesis = el.querySelector<HTMLTextAreaElement>('#lr-hypothesis')!;
     hypothesis.value = 'Slow money chases recent winners for months.';
     hypothesis.dispatchEvent(new Event('input'));
+    const premortem = el.querySelector<HTMLTextAreaElement>('#lr-premortem')!;
+    premortem.value = 'A crash reverses every winner at once.';
+    premortem.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'succeeded' });
     submitLabRun();
@@ -763,15 +766,22 @@ describe('LabPage', () => {
       ],
       total_planned: 20,
       best_index: 1,
+      objective: 'sharpe',
+      objective_label: 'Sharpe',
+      parameters: [],
+      tuned: ['lookback'],
+      fixed: {},
     };
     jobStatus['lr-1'] = tuning(2);
     await settle();
     expect(trialReads).toBeGreaterThan(reads);
     expect(live.textContent).toContain('Tuning: 2 of 20 trials');
-    const trialRows = [...trialsSection.querySelectorAll('tbody tr')];
+    const trialRows = [...trialsSection.querySelectorAll('tbody tr.trial')];
     expect(trialRows).toHaveLength(2);
-    expect(trialRows[1].textContent).toContain('Best so far');
-    expect(trialRows[1].textContent).toContain('lookback 60');
+    // best first: trial 2, with its tuned setting in its own column
+    expect(trialRows[0].textContent).toContain('Trial 2');
+    expect(trialRows[0].textContent).toContain('Best so far');
+    expect(trialRows[0].querySelector('td.c-set')!.textContent).toContain('60');
     // The table reloads when the tuning count moves, never on its own timer.
     const settled = trialReads;
     await settle();

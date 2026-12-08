@@ -34,6 +34,7 @@ import {
   SESSION_PORT,
   SHEET_STACK,
   SKILL_PORT,
+  MODEL_PORT,
   STATUS_PORT,
 } from './contracts';
 import { SkillEditor } from './skills/skill-editor';
@@ -58,10 +59,13 @@ import { SettingsSheet } from './shell/settings-sheet';
 import { SheetStack } from './shell/sheet-stack';
 import { ShortcutSheet } from './shell/shortcut-sheet';
 import { type PageShortcut, isMac, matchPageShortcut } from './shell/shortcuts';
+import { ModelSlotStore } from './shell/model-slot-store';
 import { StatusStore } from './shell/status-store';
 import { type ToolsChange, ToolsSheet } from './shell/tools-sheet';
 import { TraceSheet } from './shell/trace-sheet';
 import type { TurnView } from '../../api/models';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** Warm the model at most once a minute (CHAT-PERF-6). */
 export const WARM_EVERY_MS = 60_000;
@@ -82,6 +86,7 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
   selector: 'app-assistant-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     ChatList,
     ChatView,
     Announcer,
@@ -113,6 +118,8 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
     KeyboardViewport,
     SkillStore,
     SkillMenuState,
+    ModelSlotStore,
+    { provide: MODEL_PORT, useExisting: ModelSlotStore },
     { provide: STATUS_PORT, useExisting: StatusStore },
     { provide: ATTACHMENTS_PORT, useExisting: AttachmentStore },
     { provide: SESSION_PORT, useExisting: SessionGuard },
@@ -125,6 +132,7 @@ type PageSheet = ChipSheet | 'settings' | 'shortcuts' | null;
 })
 export class AssistantPage {
   protected readonly status = inject(StatusStore);
+  protected readonly models = inject(ModelSlotStore);
   protected readonly list = inject(ChatListStore);
   protected readonly skillMenu = inject(SkillMenuState);
   private readonly attachments = inject(AttachmentStore);
@@ -198,7 +206,9 @@ export class AssistantPage {
     const s = this.pendingSkill()!;
     return { ...BLANK, skillId: s.id, skillName: s.name };
   });
-  readonly title = computed(() => this.chat()?.title || (this.id() ? 'Untitled chat' : 'New chat'));
+  readonly title = computed(
+    () => this.chat()?.title || (this.id() ? t('Untitled chat') : t('New chat')),
+  );
   readonly timeZone = computed(() => this.status.prefs().timeZone);
   readonly singleKeys = computed(() => this.status.prefs().singleKeyShortcuts);
   readonly canStop = computed(() => this.session.canTrade());
@@ -227,6 +237,7 @@ export class AssistantPage {
 
   constructor() {
     this.status.start();
+    void this.models.start();
     void this.list.load();
     void this.loadStarters();
     void this.loadPrefs();
@@ -324,6 +335,11 @@ export class AssistantPage {
   warm(now = Date.now()): void {
     if (now - this.lastWarm < WARM_EVERY_MS) return;
     this.lastWarm = now;
+    // With a managed slot, warming goes through it, for the open chat's model (CHAT-MODEL-27).
+    if (this.models.managed()) {
+      this.models.warm(this.headerChat()?.model ?? null);
+      return;
+    }
     void this.api.warm().catch(() => undefined);
   }
 
@@ -373,7 +389,7 @@ export class AssistantPage {
   }
 
   /** Thinking as the server confirmed it, so the header chip and the Tools sheet agree (CHAT-CONV-10). */
-  protected onSettings(change: { thinking?: boolean }): void {
+  protected onSettings(change: { thinking?: boolean; model?: string | null }): void {
     const id = this.id();
     if (!id) return;
     this.list.touch(id, change);
@@ -396,7 +412,7 @@ export class AssistantPage {
   protected async changeTools(change: ToolsChange): Promise<void> {
     const id = this.id();
     if (!id) {
-      this.toasts.info('Send a first message, then change the tools for this chat.');
+      this.toasts.info(t('Send a first message, then change the tools for this chat.'));
       return;
     }
     await this.list.patch(id, change);
@@ -416,7 +432,7 @@ export class AssistantPage {
       return;
     }
     if (!(await this.list.patch(id, { skillId: s.id })))
-      this.toasts.error('Could not use that skill. Try again.');
+      this.toasts.error(t('Could not use that skill. Try again.'));
   }
 
   protected async removeSkill(): Promise<void> {
@@ -441,7 +457,7 @@ export class AssistantPage {
     try {
       await this.conversations.summarize(id);
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not summarize the chat');
+      this.toasts.error(errorMessage(err), t('Could not summarize the chat'));
     } finally {
       this.summarizing.set(false);
     }
@@ -452,7 +468,7 @@ export class AssistantPage {
       await this.api.acceptRemoteModel(host);
       await this.status.checkNow();
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not accept the model');
+      this.toasts.error(errorMessage(err), t('Could not accept the model'));
     }
   }
 
@@ -468,7 +484,7 @@ export class AssistantPage {
       const blob = await this.conversations.export(c.id, 'md');
       saveFile(this.doc, { blob, filename: `stonks-chat-${c.id}.md` });
     } catch (err) {
-      this.toasts.error(errorMessage(err), 'Could not export the chat');
+      this.toasts.error(errorMessage(err), t('Could not export the chat'));
     }
   }
 
@@ -548,7 +564,7 @@ export class AssistantPage {
       await navigator.clipboard.writeText(last.innerText.trim());
       this.announcer.announce(COPY['C-A11Y-19']);
     } catch {
-      this.toasts.error('Could not copy. Select the text and copy it instead.');
+      this.toasts.error(t('Could not copy. Select the text and copy it instead.'));
     }
   }
 

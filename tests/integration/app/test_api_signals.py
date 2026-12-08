@@ -117,3 +117,21 @@ def test_result_of_another_kind_is_404(client):
         headers=AUTH,
     ).json()
     assert client.get(f"/api/lab/signal-ic/{job['id']}/result").status_code == 404
+
+
+def test_a_signal_ic_run_counts_as_a_trial_of_its_class(client, settings):
+    """REQ-LAB-SIG-6: looking at IC and then tuning is a search too, so the
+    look is one trial in the strategy class's ledger, linked to its job."""
+    from stonks.store.state import SqliteState
+
+    resp = client.post("/api/lab/signal-ic", json=_body(), headers=AUTH)
+    job_id = resp.json()["id"]
+    assert _wait_job(client, job_id)["status"] == "succeeded"
+    with SqliteState(settings.state.path) as state:
+        runs = state.sql("SELECT * FROM lab_runs WHERE job_id = ?", [job_id])
+        assert len(runs) == 1
+        assert runs[0]["strategy_class"] == MOMENTUM
+        assert runs[0]["tuner"] == "signal_ic"
+        trials = state.sql("SELECT * FROM lab_trials WHERE run_id = ?", [runs[0]["id"]])
+    assert len(trials) == 1
+    assert '"lookback_days": 10' in trials[0]["params_json"]

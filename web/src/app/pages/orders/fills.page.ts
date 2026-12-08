@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { FillView, TickRun } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { TicksService } from '../../api/ticks.service';
@@ -33,7 +35,13 @@ export function runChoiceLabel(run: TickRun): string {
   const day = formatDate(run.as_of ?? run.started_at);
   const mode = tickMode(run.summary);
   const where =
-    mode === 'dry' ? 'dry run' : mode === 'live' ? 'live' : mode === 'paper' ? 'paper' : '';
+    mode === 'dry'
+      ? t('dry run')
+      : mode === 'live'
+        ? t('live')
+        : mode === 'paper'
+          ? t('paper')
+          : '';
   return where ? `${day}, ${where}` : day;
 }
 
@@ -45,26 +53,33 @@ const PAGE_SIZE = 50;
  * repeats "View order" or "View run" on every row.
  */
 export const FILL_COLUMNS: TableColumn<FillView>[] = [
-  { key: 'ticker', label: 'Ticker', mobile: 'title', priority: 1, hoist: 'never' },
-  { key: 'side', label: 'Side', mobile: 'inline', priority: 1, hoist: 'never', facet: true },
+  { key: 'ticker', label: msg('Ticker'), mobile: 'title', priority: 1, hoist: 'never' },
+  {
+    key: 'side',
+    label: msg('Side'),
+    mobile: 'inline',
+    priority: 1,
+    hoist: 'never',
+    facet: true,
+  },
   {
     key: 'value',
-    label: 'Value',
+    label: msg('Value'),
     format: 'money',
     mobile: 'figure',
     priority: 1,
     value: (f) => f.quantity * f.price,
   },
-  { key: 'quantity', label: 'Qty', format: 'number' },
-  { key: 'price', label: 'Price', format: 'money' },
-  { key: 'fee', label: 'Fee', format: 'money' },
-  { key: 'filled_at', label: 'Filled', format: 'datetime' },
+  { key: 'quantity', label: msg('Qty'), format: 'number' },
+  { key: 'price', label: msg('Price'), format: 'money' },
+  { key: 'fee', label: msg('Fee'), format: 'money' },
+  { key: 'filled_at', label: msg('Filled'), format: 'datetime' },
 ];
 
 /** "Order details: Buy 5 AAA.US", the name of a fill's ticker link. */
 export function fillLinkLabel(f: FillView): string {
-  const side = f.side === 'sell' ? 'Sell' : f.side === 'buy' ? 'Buy' : '';
-  return `Order details: ${[side, f.quantity, f.ticker].filter((x) => x !== '').join(' ')}`;
+  const side = f.side === 'sell' ? t('Sell') : f.side === 'buy' ? t('Buy') : '';
+  return `${t('Order details:')} ${[side, f.quantity, f.ticker].filter((x) => x !== '').join(' ')}`;
 }
 
 /**
@@ -76,6 +91,7 @@ export function fillLinkLabel(f: FillView): string {
   selector: 'app-fills-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     DataTable,
     TableCell,
@@ -107,7 +123,7 @@ export function fillLinkLabel(f: FillView): string {
           >
             <path d="M2.5 4h11M4.5 8h7M6.5 12h3" />
           </svg>
-          Filter
+          {{ 'Filter' | t }}
           @if (filterCount()) {
             <span class="count-badge">{{ filterCount() }}</span>
           }
@@ -116,34 +132,34 @@ export function fillLinkLabel(f: FillView): string {
           id="fills-filters"
           class="filters"
           role="search"
-          aria-label="Filter fills"
+          [attr.aria-label]="'Filter fills' | t"
           [class.open]="filtersOpen()"
           (submit)="$event.preventDefault()"
         >
           <app-ticker-input
-            label="Ticker"
+            [label]="'Ticker' | t"
             idPrefix="ff-ticker"
             [single]="true"
             [tickers]="ticker() ? [ticker()!] : []"
             (tickersChange)="setFilter('ticker', $event[0] ?? '')"
           />
           <div class="field">
-            <label for="ff-tick">Trading run</label>
+            <label for="ff-tick">{{ 'Trading run' | t }}</label>
             <select
               id="ff-tick"
               class="input"
               [value]="tick() ?? ''"
               (change)="setFilter('tick', $any($event.target).value)"
             >
-              <option value="">Any run</option>
+              <option value="">{{ 'Any run' | t }}</option>
               @for (r of runOptions(); track r.value) {
-                <option [value]="r.value" [selected]="r.value === tick()">{{ r.label }}</option>
+                <option [value]="r.value" [selected]="r.value === tick()">{{ r.label | t }}</option>
               }
             </select>
           </div>
           @if (hasFilters()) {
             <button type="button" class="btn btn-ghost clear" (click)="clearFilters()">
-              Clear filters
+              {{ 'Clear filters' | t }}
             </button>
           }
         </form>
@@ -151,19 +167,19 @@ export function fillLinkLabel(f: FillView): string {
 
       <header class="section-head">
         <h2 id="fills-title">
-          Fills
+          {{ 'Fills' | t }}
           @if (page(); as p) {
-            <span class="count">{{ p.total }} matching</span>
+            <span class="count">{{ '{count} matching' | t: { count: p.total } }}</span>
           }
         </h2>
         @if (order()) {
           <!-- From an order's page: one order's fills, as a chip to clear. -->
           <span class="chip">
-            One order
+            {{ 'One order' | t }}
             <button
               type="button"
               class="chip-clear"
-              aria-label="Show fills of every order"
+              [attr.aria-label]="'Show fills of every order' | t"
               (click)="setFilter('order', '')"
             >
               <svg
@@ -182,28 +198,35 @@ export function fillLinkLabel(f: FillView): string {
 
       @let p = page();
       @if (fills.error(); as err) {
-        <app-error-state title="Could not load fills" [error]="err" (retry)="fills.reload()" />
+        <app-error-state
+          [title]="'Could not load fills' | t"
+          [error]="err"
+          (retry)="fills.reload()"
+        />
       } @else if (!p) {
-        <app-loading-state label="Loading fills" [rows]="6" />
+        <app-loading-state [label]="'Loading fills' | t" [rows]="6" />
       } @else if (p.items.length === 0) {
         <app-empty-state
-          [title]="hasFilters() ? 'No fills match these filters' : 'No fills yet'"
+          [title]="hasFilters() ? ('No fills match these filters' | t) : ('No fills yet' | t)"
           [message]="
             hasFilters()
-              ? 'Clear a filter or pick another run.'
-              : 'Fills are recorded when a real trading run (not a dry run) sends orders the broker fills.'
+              ? ('Clear a filter or pick another run.' | t)
+              : ('Fills are recorded when a real trading run (not a dry run) sends orders the broker fills.'
+                | t)
           "
         >
           @if (hasFilters()) {
-            <button type="button" class="btn" (click)="clearFilters()">Clear filters</button>
+            <button type="button" class="btn" (click)="clearFilters()">
+              {{ 'Clear filters' | t }}
+            </button>
           } @else {
-            <a class="btn" routerLink="/orders/ticks">Go to trading runs</a>
+            <a class="btn" routerLink="/orders/ticks">{{ 'Go to trading runs' | t }}</a>
           }
         </app-empty-state>
       } @else {
         @for (k of [filterKey()]; track k) {
           <app-data-table
-            caption="Fills received for orders"
+            [caption]="'Fills received for orders' | t"
             [rows]="p.items"
             [columns]="columns"
             [rowKey]="key"
@@ -297,7 +320,7 @@ export class FillsPage {
     const picked = this.tick();
     // A run from a link that is not among the recent ones stays listed.
     if (picked && !options.some((o) => o.value === picked)) {
-      options.push({ value: picked, label: 'An older run' });
+      options.push({ value: picked, label: msg('An older run') });
     }
     return options;
   });

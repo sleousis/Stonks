@@ -32,6 +32,8 @@ def _request(**extra) -> LabRunRequest:
         "end": date(2026, 4, 1),
         "budget": 1,
         "survival_tests": ["oos"],
+        "hypothesis": "Winners keep winning for months",  # REQ-LAB-RUN-12
+        "premortem": "Chop",
     }
     base.update(extra)
     return LabRunRequest(**base)

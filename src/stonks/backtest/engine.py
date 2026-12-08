@@ -205,6 +205,7 @@ from stonks.backtest.report import (
     periods_per_year,
 )
 from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.core.cancel import checkpoint
 from stonks.core.corporate_actions import CorporateActionsProvider, Split
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
@@ -439,6 +440,9 @@ class Backtester:
 
         bars_since_rebalance: int | None = None
         for as_of, bars in bars_by_ts.items():
+            # a cancel (or the job memory guard) stops the run here, within
+            # one bar (the 2026-12-08 incident: nothing could stop it)
+            checkpoint()
             # 0. financing for the nights since the last bar, before this bar's
             #    events and fills change the book: whoever held overnight pays
             #    (BE-29), at the last marks

@@ -26,6 +26,7 @@ import { ChangesList } from './tools/changes-list';
 import { ToolGroup } from './tools/tool-group';
 import { SuggestedOrderCard } from './widgets/suggested-order-card';
 import { WidgetHost } from './widgets/widget-host';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /** The tool rows, widgets and orders of one tools part, in call order. */
 export function partTools(ids: readonly string[], tools: Record<string, ToolRow>): ToolRow[] {
@@ -42,6 +43,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
   selector: 'app-message-answer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     AnswerInfo,
     ChangesList,
     EndingLine,
@@ -58,7 +60,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
   ],
   template: `
     @let m = message();
-    <h3 class="visually-hidden">Assistant said, {{ when() }}</h3>
+    <h3 class="visually-hidden">{{ 'Assistant said, {time}' | t: { time: when() } }}</h3>
     <div class="answer" [attr.aria-busy]="m.streaming">
       @if (m.reasoning; as r) {
         <app-thinking-block
@@ -154,6 +156,10 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
                 (blocked)="versionBlocked.emit()"
               />
             }
+            @if (m.info?.modelLabel; as label) {
+              <!-- The model that answered (CHAT-MODEL-10). -->
+              <span class="model">{{ m.info.thinking ? label + ', thinking' : label }}</span>
+            }
             <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
           </span>
         </div>
@@ -187,6 +193,10 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
         align-items: center;
         justify-content: space-between;
         gap: var(--space-1);
+      }
+      app-message-answer .foot .model {
+        color: var(--muted);
+        font-size: var(--text-xs);
       }
       app-message-answer .foot .end {
         display: inline-flex;

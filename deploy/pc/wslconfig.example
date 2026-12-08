@@ -22,6 +22,8 @@ instanceIdleTimeout=-1
 
 [experimental]
 hostAddressLoopback=true
-# Give Linux page cache back to Windows slowly, and let the VHDX shrink.
+# Give Linux page cache back to Windows slowly.
 autoMemoryReclaim=gradual
-sparseVhd=true
+# No sparseVhd: WSL 2.7.3 turns sparse disks off for data-corruption risk
+# ("Sparse VHD support is currently disabled"). The lake lives on this disk,
+# so it stays a normal VHDX; compact it by hand while drained if needed.

@@ -1,11 +1,13 @@
 <app-page-header
   [title]="displayName()"
-  [description]="sheet.hasValue() ? cls() + '. ' + statusWord() + '.' : 'Tear sheet'"
+  [description]="sheet.hasValue() ? cls() + '. ' + statusWord() + '.' : ('Tear sheet' | t)"
 >
-  <a actions class="btn btn-tertiary" [routerLink]="['/strategies', id()]">Strategy page</a>
-  <a actions class="btn btn-tertiary" routerLink="/lab" [queryParams]="{ strategy: id() }"
-    >Test in the lab</a
-  >
+  <a actions class="btn btn-tertiary" [routerLink]="['/strategies', id()]">{{
+    'Strategy page' | t
+  }}</a>
+  <a actions class="btn btn-tertiary" routerLink="/lab" [queryParams]="{ strategy: id() }">{{
+    'Test in the lab' | t
+  }}</a>
   <button
     actions
     type="button"
@@ -13,28 +15,34 @@
     [disabled]="!sheet.hasValue()"
     (click)="print()"
   >
-    Download PDF
+    {{ 'Download PDF' | t }}
   </button>
 </app-page-header>
 <p class="print-only print-meta">
-  Stonks tear sheet of {{ displayName() }}, printed {{ printedOn() }}. Trial results on paper money,
-  not advice.
+  {{
+    'Stonks tear sheet of {name}, printed {day}. Trial results on paper money, not advice.'
+      | t: { name: displayName(), day: printedOn() }
+  }}
 </p>
 
 @if (sheet.error(); as err) {
-  <app-error-state title="Could not load the tear sheet" [error]="err" (retry)="sheet.reload()" />
+  <app-error-state
+    [title]="'Could not load the tear sheet' | t"
+    [error]="err"
+    (retry)="sheet.reload()"
+  />
 } @else if (!sheet.hasValue()) {
-  <app-loading-state label="Loading the tear sheet" [rows]="6" />
+  <app-loading-state [label]="'Loading the tear sheet' | t" [rows]="6" />
 } @else {
   @let s = sheet.value();
 
   @if (verdict(); as v) {
-    <section class="verdict-card" aria-label="Verdict">
+    <section class="verdict-card" [attr.aria-label]="'Verdict' | t">
       <app-strategy-verdict [verdict]="v" />
     </section>
   }
 
-  <section class="tiles summary-strip strip-4" aria-label="Trial result">
+  <section class="tiles summary-strip strip-4" [attr.aria-label]="'Trial result' | t">
     @for (t of tiles(); track t.label) {
       <app-stat-tile [label]="t.label" [value]="t.value" [help]="t.help" />
     }
@@ -43,20 +51,20 @@
   <div class="sheet-grid">
     <section class="page-section span-wide" aria-labelledby="curve-title">
       <header class="section-head">
-        <h2 id="curve-title">Test book value</h2>
+        <h2 id="curve-title">{{ 'Test book value' | t }}</h2>
         @if (s.paper.latest_day) {
-          <span class="count">to {{ day(s.paper.latest_day) }}</span>
+          <span class="count">{{ 'to {day}' | t: { day: day(s.paper.latest_day) } }}</span>
         }
       </header>
       <div class="section-body">
         @if (s.curve.length < 2) {
           <app-empty-state
-            title="Not enough trial days"
-            message="The daily run adds a point to this curve each trading day."
+            [title]="'Not enough trial days' | t"
+            [message]="'The daily run adds a point to this curve each trading day.' | t"
           />
         } @else {
           <app-time-series-chart
-            ariaLabel="Test book value, with drawdown below"
+            [ariaLabel]="'Test book value, with drawdown below' | t"
             [summary]="summary()"
             [series]="series()"
             [height]="300"
@@ -67,18 +75,18 @@
 
     <section class="page-section span-wide" aria-labelledby="months-title">
       <header class="section-head">
-        <h2 id="months-title">Monthly returns</h2>
+        <h2 id="months-title">{{ 'Monthly returns' | t }}</h2>
       </header>
       @if (s.monthly_returns.length === 0) {
-        <p class="section-body muted">No full month on trial yet.</p>
+        <p class="section-body muted">{{ 'No full month on trial yet.' | t }}</p>
       } @else {
-        <app-monthly-returns caption="Trial return by month" [months]="s.monthly_returns" />
+        <app-monthly-returns [caption]="'Trial return by month' | t" [months]="s.monthly_returns" />
       }
     </section>
 
     <section class="page-section" aria-labelledby="golive-title">
       <header class="section-head">
-        <h2 id="golive-title">Approval check</h2>
+        <h2 id="golive-title">{{ 'Approval check' | t }}</h2>
         <app-status-pill
           [status]="
             s.golive?.passed === true ? 'pass' : s.golive?.passed === false ? 'fail' : 'not_yet'
@@ -87,17 +95,20 @@
         />
       </header>
       @if (!s.golive) {
-        <p class="section-body muted">A retired strategy is not checked.</p>
+        <p class="section-body muted">{{ 'A retired strategy is not checked.' | t }}</p>
       } @else {
         <!-- The full check lives once, on the strategy's Review tab (F12). -->
         @if (checks(); as gc) {
           <p class="section-body muted">
-            <span class="num-text">{{ gc.passed }} of {{ gc.total }}</span> checks pass.
+            <span class="num-text">{{
+              '{passed} of {total}' | t: { passed: gc.passed, total: gc.total }
+            }}</span>
+            {{ 'checks pass.' | t }}
             <a
               class="text-link print-hide"
               [routerLink]="['/strategies', id()]"
               [queryParams]="{ tab: 'review' }"
-              >See every check</a
+              >{{ 'See every check' | t }}</a
             >
           </p>
         }
@@ -106,20 +117,22 @@
 
     <section class="page-section" aria-labelledby="tests-title">
       <header class="section-head">
-        <h2 id="tests-title">Robustness tests</h2>
+        <h2 id="tests-title">{{ 'Robustness tests' | t }}</h2>
         @if (tests().length) {
-          <span class="count">{{ s.strategy.survival_reports.length }} run</span>
+          <span class="count">{{ '{n} run' | t: { n: s.strategy.survival_reports.length } }}</span>
         }
       </header>
       @if (tests().length === 0) {
-        <p class="section-body muted">No robustness tests are stored for this strategy.</p>
+        <p class="section-body muted">
+          {{ 'No robustness tests are stored for this strategy.' | t }}
+        </p>
       } @else {
         <ul class="rows">
           @for (t of tests(); track t.id) {
             <li class="row">
               <app-status-pill [status]="t.passed ? 'passed' : 'failed'" />
               <div class="row-text">
-                <span class="row-title">{{ t.label }}</span>
+                <span class="row-title">{{ t.label | t }}</span>
                 <span class="row-detail">
                   @for (f of t.figures; track f.key) {
                     <span class="figure-pair"
@@ -136,13 +149,13 @@
 
     <section class="page-section span-wide" aria-labelledby="trades-title">
       <header class="section-head">
-        <h2 id="trades-title">Recent test book trades</h2>
+        <h2 id="trades-title">{{ 'Recent test book trades' | t }}</h2>
       </header>
       @if (s.recent_trades.length === 0) {
-        <p class="section-body muted">No test book trades yet.</p>
+        <p class="section-body muted">{{ 'No test book trades yet.' | t }}</p>
       } @else {
         <app-data-table
-          caption="Recent test book trades of this strategy"
+          [caption]="'Recent test book trades of this strategy' | t"
           [rows]="s.recent_trades"
           [columns]="tradeColumns"
           [rowKey]="tradeKey"
@@ -157,10 +170,10 @@
 
     <section class="page-section span-wide" aria-labelledby="history-title">
       <header class="section-head">
-        <h2 id="history-title">Status history</h2>
+        <h2 id="history-title">{{ 'Status history' | t }}</h2>
       </header>
       @if (history().length === 0) {
-        <p class="section-body muted">No status changes yet.</p>
+        <p class="section-body muted">{{ 'No status changes yet.' | t }}</p>
       } @else {
         <ol class="history">
           @for (h of history(); track h.id) {
@@ -170,7 +183,7 @@
                 <span class="what"
                   >{{ m }}
                   @if (h.override) {
-                    <strong>(override)</strong>
+                    <strong>{{ '(override)' | t }}</strong>
                   }
                 </span>
               }

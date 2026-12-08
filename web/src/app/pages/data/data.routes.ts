@@ -1,18 +1,19 @@
 import type { Routes } from '@angular/router';
 
 import { adminGuard } from '../../core/auth/auth.guards';
+import { msg } from '../../core/i18n/translate';
 
 export default [
   {
     path: '',
-    title: 'Data',
+    title: msg('Data'),
     loadComponent: () => import('./data.page').then((m) => m.DataPage),
   },
   {
     // The in-app backfill (docs/backfill.md): its status and controls need operations.run.
     path: 'backfill',
     canActivate: [adminGuard],
-    title: 'Backfill',
+    title: msg('Backfill'),
     loadComponent: () => import('./backfill.page').then((m) => m.BackfillPage),
   },
 ] satisfies Routes;

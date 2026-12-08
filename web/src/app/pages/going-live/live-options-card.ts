@@ -15,6 +15,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDateTime } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { stageText } from '../../shared/live-stages';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -27,20 +29,21 @@ const REASON_MAX = 500;
 export type OptionsLevel = OptionsLiveView['level'];
 
 export const LEVEL_OPTIONS: SegmentOption<OptionsLevel>[] = [
-  { value: 'none', label: 'None' },
-  { value: 'covered', label: 'Covered' },
-  { value: 'spreads', label: 'Spreads' },
-  { value: 'naked', label: 'Naked' },
+  { value: 'none', label: msg('None') },
+  { value: 'covered', label: msg('Covered') },
+  { value: 'spreads', label: msg('Spreads') },
+  { value: 'naked', label: msg('Naked') },
 ];
 
 /** "Options live: off" or "Options live: on", the card's headline. */
 export function optionsHeadline(view: Pick<OptionsLiveView, 'allowed'>): string {
-  return view.allowed ? 'Options live: on' : 'Options live: off';
+  return view.allowed ? t('Options live: on') : t('Options live: off');
 }
 
 /** The label of a level. */
 export function levelLabel(level: string): string {
-  return LEVEL_OPTIONS.find((o) => o.value === level)?.label ?? level;
+  const label = LEVEL_OPTIONS.find((o) => o.value === level)?.label;
+  return label ? t(label) : level;
 }
 
 /**
@@ -54,7 +57,7 @@ export function levelLabel(level: string): string {
 @Component({
   selector: 'app-live-options-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, Segmented, StatusPill, ErrorState, LoadingState],
+  imports: [PermissionNote, Segmented, StatusPill, ErrorState, LoadingState, TranslatePipe],
   templateUrl: './live-options-card.html',
   styleUrl: './live-options-card.scss',
 })
@@ -91,8 +94,8 @@ export class LiveOptionsCard {
 
   protected readonly reasonError = computed(() => {
     const r = this.reason();
-    if (!r.trim()) return 'Say why. It goes in the audit log.';
-    if (r.length > REASON_MAX) return `At most ${REASON_MAX} characters.`;
+    if (!r.trim()) return t('Say why. It goes in the audit log.');
+    if (r.length > REASON_MAX) return t('At most {n} characters.', { n: REASON_MAX });
     return null;
   });
   protected readonly changed = computed(
@@ -110,24 +113,28 @@ export class LiveOptionsCard {
     const before = this.view.value();
     const to = this.level();
     const ok = await this.confirm.confirm({
-      title: `Set the options level of ${this.portfolioName()} to ${levelLabel(to)}?`,
-      message:
+      title: t('Set the options level of {name} to {level}?', {
+        name: this.portfolioName(),
+        level: levelLabel(to),
+      }),
+      message: t(
         'Options still need the admin switch and a live stage. Every option order waits for your approval.',
-      confirmLabel: 'Set options level',
+      ),
+      confirmLabel: t('Set options level'),
       tone: 'danger',
       ticket: {
-        kind: 'Options approval',
+        kind: t('Options approval'),
         live: true,
         lines: [
-          { label: 'Portfolio', value: this.portfolioName() },
-          { label: 'Now', value: levelLabel(before.level) },
-          { label: 'New', value: levelLabel(to) },
-          { label: 'Reason', value: this.reason().trim(), text: true },
+          { label: t('Portfolio'), value: this.portfolioName() },
+          { label: t('Now'), value: levelLabel(before.level) },
+          { label: t('New'), value: levelLabel(to) },
+          { label: t('Reason'), value: this.reason().trim(), text: true },
         ],
       },
     });
     if (!ok) return;
-    if (!(await this.stepUp.ensure('Set the options approval level'))) return;
+    if (!(await this.stepUp.ensure(t('Set the options approval level')))) return;
     this.saving.set(true);
     try {
       const saved = await this.live.setOptionsApproval(this.portfolioId(), {
@@ -137,7 +144,12 @@ export class LiveOptionsCard {
       this.view.set(saved);
       this.reason.set('');
       this.tried.set(false);
-      this.toasts.success(`The options level of ${this.portfolioName()} is ${levelLabel(to)}.`);
+      this.toasts.success(
+        t('The options level of {name} is {level}.', {
+          name: this.portfolioName(),
+          level: levelLabel(to),
+        }),
+      );
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

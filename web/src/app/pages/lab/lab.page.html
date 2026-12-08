@@ -1,6 +1,8 @@
 <app-page-header
-  [title]="'Lab'"
-  description="Test a strategy on past prices and check the result is not luck. Nothing here trades."
+  [title]="'Lab' | t"
+  [description]="
+    'Test a strategy on past prices and check the result is not luck. Nothing here trades.' | t
+  "
 />
 <app-lab-nav />
 
@@ -8,24 +10,26 @@
   <!-- Forms ---------------------------------------------------------------->
   <section #formPanel class="panel form-panel" aria-labelledby="lab-form-title">
     <div class="panel-head">
-      <h2 id="lab-form-title">Test a strategy</h2>
+      <h2 id="lab-form-title">{{ 'Test a strategy' | t }}</h2>
     </div>
 
     @if (classes.error(); as err) {
       <app-error-state
-        [title]="'Could not load the strategies'"
+        [title]="'Could not load the strategies' | t"
         [error]="err"
         (retry)="classes.reload()"
       />
     } @else if (!classes.hasValue()) {
-      <app-loading-state label="Loading strategies" [rows]="6" />
+      <app-loading-state [label]="'Loading strategies' | t" [rows]="6" />
     } @else if (classes.value().length === 0) {
       <app-empty-state
-        [title]="'No strategies to test'"
+        [title]="'No strategies to test' | t"
         [message]="
           isAdmin()
-            ? 'The strategy catalog came back empty. Check that the server started without errors on the Health page.'
-            : 'No strategies are available to test yet. Your admin can check the server on the Health page.'
+            ? ('The strategy catalog came back empty. Check that the server started without errors on the Health page.'
+              | t)
+            : ('No strategies are available to test yet. Your admin can check the server on the Health page.'
+              | t)
         "
       />
     } @else {
@@ -33,18 +37,20 @@
         <div class="preset panel-body" role="status">
           @if (sourceStrategy.error()) {
             <p class="preset-warn callout" data-tone="warn">
-              Could not load that strategy, so the forms start empty.
+              {{ 'Could not load that strategy, so the forms start empty.' | t }}
             </p>
           } @else if (strategyPreset(); as p) {
             @if (presetUncatalogued()) {
               <p class="preset-warn callout" data-tone="warn">
-                {{ presetName() }} uses a strategy that is not available to test here, so the forms
-                start empty.
+                {{
+                  '{name} uses a strategy that is not available to test here, so the forms start empty.'
+                    | t: { name: presetName() }
+                }}
               </p>
             } @else {
               <p class="callout">
-                Testing <strong>{{ presetName() }}</strong> again. Its strategy is picked, and its
-                saved settings are in Advanced.
+                {{ 'Testing' | t }} <strong>{{ presetName() }}</strong> {{ 'again.' | t }}
+                {{ 'Its strategy is picked, and its saved settings are in Advanced.' | t }}
               </p>
             }
           }
@@ -71,14 +77,16 @@
       >
         <summary id="lab-view-advanced">
           <span class="disclosure-chev" aria-hidden="true"></span>
-          <span>Advanced: tests, window, hypothesis, search settings</span>
+          <span>{{ 'Advanced: tests, window, hypothesis, search settings' | t }}</span>
         </summary>
         <div class="panel-body adv-intro">
           <p class="lead">
-            Every setting. A backtest replays one set of settings. A lab run searches for good
-            settings, then runs the robustness tests you pick.
+            {{
+              'Every setting. A backtest replays one set of settings. A lab run searches for good settings, then runs the robustness tests you pick.'
+                | t
+            }}
           </p>
-          <div class="tabs" role="tablist" aria-label="Run type">
+          <div class="tabs" role="tablist" [attr.aria-label]="'Run type' | t">
             <button
               id="lab-tab-backtest"
               type="button"
@@ -89,7 +97,7 @@
               (click)="selectMode('backtest')"
               (keydown)="onTabKey($event)"
             >
-              Backtest
+              {{ 'Backtest' | t }}
             </button>
             <button
               id="lab-tab-lab_run"
@@ -101,7 +109,7 @@
               (click)="selectMode('lab_run')"
               (keydown)="onTabKey($event)"
             >
-              Lab run
+              {{ 'Lab run' | t }}
             </button>
           </div>
         </div>
@@ -148,7 +156,7 @@
     <!-- Current job and result ------------------------------------------------>
     <section #resultPanel class="panel result-panel" aria-labelledby="lab-result-title">
       <div class="panel-head">
-        <h2 id="lab-result-title">Result</h2>
+        <h2 id="lab-result-title">{{ 'Result' | t }}</h2>
         @if (followed(); as f) {
           <span class="muted head-meta">{{ kindLabel(f.kind) }}, {{ f.label }}</span>
         }
@@ -173,7 +181,7 @@
                 [attr.aria-busy]="cancelling() === f.jobId"
                 (click)="cancel(f.jobId, f.kind, f.label)"
               >
-                {{ cancelling() === f.jobId ? 'Cancelling…' : cancelLabel(f.kind) }}
+                {{ cancelling() === f.jobId ? ('Cancelling…' | t) : cancelLabel(f.kind) }}
               </button>
             }
             @if (!f.handle.done() && followedEstimate(); as e) {
@@ -184,14 +192,14 @@
           @if (showTrials()) {
             <section class="trials" aria-labelledby="lab-trials-title">
               <div class="trials-head">
-                <h3 id="lab-trials-title">Trials so far</h3>
+                <h3 id="lab-trials-title">{{ 'Trials so far' | t }}</h3>
                 @if (trialsShown(); as t) {
                   <span class="muted num-text">{{ trialsCount(t) }}</span>
                 }
               </div>
               @if (trials.error() && !trialsShown()) {
                 <app-error-state
-                  title="Could not load the trials"
+                  [title]="'Could not load the trials' | t"
                   [error]="trials.error()"
                   (retry)="trials.reload()"
                 />
@@ -199,38 +207,26 @@
                 @if (t.trials.length === 0) {
                   <p class="muted trials-empty">{{ words.trialsEmpty }}</p>
                 } @else {
-                  <app-data-table
-                    caption="Trials finished so far, with the best marked"
-                    [rows]="t.trials"
-                    [columns]="trialColumns"
-                    [rowKey]="trialKey"
-                    [initialSort]="{ key: 'trial', dir: 'asc' }"
-                    [pageSize]="10"
-                  >
-                    <ng-template appCell="trial" [appCellOf]="t.trials" let-trial>
-                      <span class="trial-name">
-                        <span class="num-text">Trial {{ trial.trial_index + 1 }}</span>
-                        @if (trial.trial_index === t.best_index) {
-                          <span class="best">Best so far</span>
-                        }
-                      </span>
-                    </ng-template>
-                  </app-data-table>
+                  <app-trials-table
+                    [caption]="'Trials finished so far, best first' | t"
+                    [data]="t"
+                    [live]="t.status === 'running' || t.status === 'queued'"
+                  />
                 }
               } @else {
-                <app-loading-state label="Loading the trials" [rows]="3" />
+                <app-loading-state [label]="'Loading the trials' | t" [rows]="3" />
               }
             </section>
           }
 
           @if (resultError(); as err) {
             <app-error-state
-              [title]="'Could not load the result'"
+              [title]="'Could not load the result' | t"
               [error]="err"
               (retry)="reloadResult()"
             />
           } @else if (resultLoading()) {
-            <app-loading-state label="Loading the result" [rows]="6" />
+            <app-loading-state [label]="'Loading the result' | t" [rows]="6" />
           } @else if (shown(); as s) {
             @switch (s.kind) {
               @case ('backtest') {
@@ -239,30 +235,42 @@
               @case ('lab_run') {
                 <app-lab-run-result [result]="s.result" [fetched]="fetched()">
                   @if (next(); as n) {
-                    <div next-step class="next-step callout" role="region" aria-label="Next step">
+                    <div
+                      next-step
+                      class="next-step callout"
+                      role="region"
+                      [attr.aria-label]="'Next step' | t"
+                    >
                       @switch (n.kind) {
                         @case ('paper') {
                           <p class="next-text">
-                            <strong>It passed and is on trial</strong> as
-                            {{ displayName(n.strategyId) }}. Stonks tests it on paper at every
-                            trading run. Follow it to get its signals.
+                            <strong>{{ 'It passed and is on trial' | t }}</strong>
+                            {{ 'as {name}.' | t: { name: displayName(n.strategyId) } }}
+                            {{
+                              'Stonks tests it on paper at every trading run. Follow it to get its signals.'
+                                | t
+                            }}
                           </p>
                           <div class="next-actions">
-                            <a class="btn btn-primary" [routerLink]="['/strategies', n.strategyId]"
-                              >Open strategy</a
+                            <a
+                              class="btn btn-primary"
+                              [routerLink]="['/strategies', n.strategyId]"
+                              >{{ 'Open strategy' | t }}</a
                             >
                             <a
                               class="btn"
                               [routerLink]="['/strategies', n.strategyId]"
                               fragment="follow-title"
-                              >Follow</a
+                              >{{ 'Follow' | t }}</a
                             >
                           </div>
                         }
                         @case ('passed') {
                           <p class="next-text">
-                            To put it on trial, run it again with "Put it on trial if it passes"
-                            ticked. The form is filled in for you.
+                            {{
+                              'To put it on trial, run it again with "Put it on trial if it passes" ticked. The form is filled in for you.'
+                                | t
+                            }}
                           </p>
                           <div class="next-actions">
                             <button
@@ -271,14 +279,16 @@
                               [disabled]="!canRerun() || !canRun()"
                               (click)="rerun(true)"
                             >
-                              Put it on trial
+                              {{ 'Put it on trial' | t }}
                             </button>
                           </div>
                         }
                         @case ('failed') {
                           <p class="next-text">
-                            Change the window, tickers or tests and run it again. Loosening a test
-                            until it passes is how overfitting sneaks in.
+                            {{
+                              'Change the window, tickers or tests and run it again. Loosening a test until it passes is how overfitting sneaks in.'
+                                | t
+                            }}
                           </p>
                           <div class="next-actions">
                             <button
@@ -287,7 +297,7 @@
                               [disabled]="!canRerun() || !canRun()"
                               (click)="rerun(false)"
                             >
-                              Change and run again
+                              {{ 'Change and run again' | t }}
                             </button>
                           </div>
                         }
@@ -306,8 +316,11 @@
           }
         } @else {
           <app-empty-state
-            [title]="'No run open'"
-            message="Test a strategy, or open a finished run from the list below. Progress shows here while it runs, and a plain verdict when it is done."
+            [title]="'No run open' | t"
+            [message]="
+              'Test a strategy, or open a finished run from the list below. Progress shows here while it runs, and a plain verdict when it is done.'
+                | t
+            "
           />
         }
       </div>
@@ -316,7 +329,7 @@
     <!-- Your recent runs: the ledger keeps them all (F55) ------------------>
     <section class="panel" aria-labelledby="lab-history-title">
       <div class="panel-head">
-        <h2 id="lab-history-title">Your recent runs</h2>
+        <h2 id="lab-history-title">{{ 'Your recent runs' | t }}</h2>
         <span class="head-tools">
           @if (history.hasValue() && history.value().length) {
             <app-columns-picker
@@ -325,21 +338,28 @@
               (hiddenChange)="hiddenColumns.set($event)"
             />
           }
-          <a class="text-link" routerLink="/lab/ledger">All in Lab history</a>
+          <a class="text-link" routerLink="/lab/ledger">{{ 'All in Lab history' | t }}</a>
         </span>
       </div>
       @if (history.error(); as err) {
-        <app-error-state title="Could not load lab jobs" [error]="err" (retry)="history.reload()" />
+        <app-error-state
+          [title]="'Could not load lab jobs' | t"
+          [error]="err"
+          (retry)="history.reload()"
+        />
       } @else if (!history.hasValue()) {
-        <app-loading-state label="Loading lab jobs" [rows]="5" />
+        <app-loading-state [label]="'Loading lab jobs' | t" [rows]="5" />
       } @else if (history.value().length === 0) {
         <app-empty-state
-          [title]="'No runs yet'"
-          message="Tests, sweeps and signal checks you start show here with their status, newest first. Lab history keeps every one."
+          [title]="'No runs yet' | t"
+          [message]="
+            'Tests, sweeps and signal checks you start show here with their status, newest first. Lab history keeps every one.'
+              | t
+          "
         />
       } @else {
         <app-data-table
-          caption="Your recent runs, newest first"
+          [caption]="'Your recent runs, newest first' | t"
           [rows]="history.value()"
           [columns]="shownHistoryColumns()"
           [rowKey]="jobKey"
@@ -354,21 +374,23 @@
               <button
                 type="button"
                 class="btn btn-compact"
-                [attr.aria-label]="'Open ' + kindLabel(job.kind).toLowerCase() + ' of ' + job.id"
+                [attr.aria-label]="
+                  'Open {kind} of {id}' | t: { kind: kindLabel(job.kind).toLowerCase(), id: job.id }
+                "
                 [attr.aria-pressed]="followed()?.jobId === job.id"
                 (click)="open(job)"
               >
-                {{ isTerminal(job.status) ? 'Open' : 'Follow' }}
+                {{ isTerminal(job.status) ? ('Open' | t) : ('Follow' | t) }}
               </button>
               @if (canRun() && canCancel(job.kind, job.status)) {
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact cancel"
                   [disabled]="cancelling() === job.id"
-                  [attr.aria-label]="'Cancel job ' + job.id"
+                  [attr.aria-label]="'Cancel job {id}' | t: { id: job.id }"
                   (click)="cancel(job.id, job.kind, jobStrategy(job))"
                 >
-                  Cancel
+                  {{ 'Cancel' | t }}
                 </button>
               }
             </span>

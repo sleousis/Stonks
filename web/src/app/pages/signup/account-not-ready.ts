@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { ResendButton } from './resend-button';
+import { msg } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { COPY } from './signup-copy';
 
 /** The two sign-in answers that come only after a correct password (5.2). */
@@ -19,11 +21,11 @@ export function isNotReady(code: string | null): code is NotReadyCode {
 @Component({
   selector: 'app-account-not-ready',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResendButton],
+  imports: [ResendButton, TranslatePipe],
   template: `
     <div class="callout" data-tone="warn" role="alert">
-      <p class="callout-title">{{ title() }}</p>
-      <p>{{ body() }}</p>
+      <p class="callout-title">{{ title() | t }}</p>
+      <p>{{ body() | t }}</p>
     </div>
     @if (code() === 'email_unverified') {
       <app-resend-button [email]="email()" [text]="resendText" />
@@ -45,7 +47,7 @@ export class AccountNotReady {
 
   protected readonly resendText = COPY.D15.action;
   protected readonly title = computed(() =>
-    this.code() === 'email_unverified' ? 'Confirm your email' : 'Waiting for approval',
+    this.code() === 'email_unverified' ? msg('Confirm your email') : msg('Waiting for approval'),
   );
   protected readonly body = computed(() =>
     this.code() === 'email_unverified' ? COPY.D15.body : COPY.D16,

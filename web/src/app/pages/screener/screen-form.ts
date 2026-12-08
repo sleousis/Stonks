@@ -1,5 +1,6 @@
 import type { MetricView, ScreenSpec } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 
 /**
  * A class the form offers. Funds and ETFs are equities in the API (there
@@ -15,11 +16,11 @@ const STOCK_KINDS: readonly SecurityType[] = ['common_stock', 'adr'];
 const FUND_KINDS: readonly SecurityType[] = ['etf', 'fund'];
 
 export const ASSET_CLASSES: readonly { value: AssetClass; label: string }[] = [
-  { value: 'equity', label: 'Stocks' },
-  { value: 'funds', label: 'ETFs and funds' },
-  { value: 'crypto', label: 'Crypto' },
-  { value: 'commodity', label: 'Commodities' },
-  { value: 'bond', label: 'Bonds' },
+  { value: 'equity', label: msg('Stocks') },
+  { value: 'funds', label: msg('ETFs and funds') },
+  { value: 'crypto', label: msg('Crypto') },
+  { value: 'commodity', label: msg('Commodities') },
+  { value: 'bond', label: msg('Bonds') },
 ];
 
 /** One metric bound, as typed. Percent metrics are typed in percent (8 means 8%). */
@@ -134,36 +135,37 @@ export function toSpec(form: ScreenForm, metrics: readonly MetricView[]): SpecRe
   const exchanges = list(form.exchanges, true);
   if (exchanges.length) spec.exchanges = exchanges;
   const minPrice = positive(form.minPrice);
-  if (minPrice === 'bad') errors.push('Lowest price must be a number, zero or more.');
+  if (minPrice === 'bad') errors.push(t('Lowest price must be a number, zero or more.'));
   else if (minPrice !== null) spec.min_price = minPrice;
   const minAdv = positive(form.minAdv);
-  if (minAdv === 'bad') errors.push('Lowest daily dollar volume must be a number, zero or more.');
+  if (minAdv === 'bad')
+    errors.push(t('Lowest daily dollar volume must be a number, zero or more.'));
   else if (minAdv !== null) spec.min_adv = minAdv;
 
   const filters: NonNullable<ScreenSpec['filters']> = [];
   for (const row of form.filters) {
     if (!row.metric) {
-      errors.push('Pick a metric for each filter, or remove the empty one.');
+      errors.push(t('Pick a metric for each filter, or remove the empty one.'));
       continue;
     }
     const unit = unitOf(metrics, row.metric);
     const min = bound(row.min, unit);
     const max = bound(row.max, unit);
     if (min === 'bad' || max === 'bad') {
-      errors.push(`${label(row.metric)}: the bounds must be numbers.`);
+      errors.push(t('{metric}: the bounds must be numbers.', { metric: label(row.metric) }));
       continue;
     }
     if (min === null && max === null) {
-      errors.push(`${label(row.metric)}: give a minimum, a maximum or both.`);
+      errors.push(t('{metric}: give a minimum, a maximum or both.', { metric: label(row.metric) }));
       continue;
     }
     if (min !== null && max !== null && min > max) {
-      errors.push(`${label(row.metric)}: the minimum is above the maximum.`);
+      errors.push(t('{metric}: the minimum is above the maximum.', { metric: label(row.metric) }));
       continue;
     }
     filters.push({ metric: row.metric, min, max });
   }
-  if (filters.length > MAX_FILTERS) errors.push(`Use at most ${MAX_FILTERS} filters.`);
+  if (filters.length > MAX_FILTERS) errors.push(t('Use at most {n} filters.', { n: MAX_FILTERS }));
   if (filters.length) spec.filters = filters;
 
   if (form.sortBy) {
@@ -174,12 +176,13 @@ export function toSpec(form: ScreenForm, metrics: readonly MetricView[]): SpecRe
   if (limit) {
     const n = Number(limit);
     if (!Number.isInteger(n) || n < 1 || n > MAX_LIMIT) {
-      errors.push(`Show between 1 and ${MAX_LIMIT} rows, or leave it empty for all.`);
+      errors.push(t('Show between 1 and {n} rows, or leave it empty for all.', { n: MAX_LIMIT }));
     } else {
       spec.limit = n;
     }
   }
-  if (form.columns.length > MAX_FILTERS) errors.push(`Show at most ${MAX_FILTERS} extra columns.`);
+  if (form.columns.length > MAX_FILTERS)
+    errors.push(t('Show at most {n} extra columns.', { n: MAX_FILTERS }));
   if (form.columns.length) spec.columns = [...form.columns];
   return { spec, errors: [...new Set(errors)] };
 }
@@ -239,7 +242,7 @@ export function formatMetric(
 }
 
 /** Suffix on a metric that matches nothing until the data plan has fundamentals. */
-export const NEEDS_PLAN = ' (needs a data plan)';
+export const NEEDS_PLAN = msg(' (needs a data plan)');
 
 /** A universe id from a name: `Cheap dividend payers` to `cheap-dividend-payers`. */
 export function universeSlug(name: string): string {

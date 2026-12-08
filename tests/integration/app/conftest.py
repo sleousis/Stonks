@@ -23,6 +23,7 @@ from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies.examples.buy_and_hold import BuyAndHold
+from tests.fixtures.db_templates import cached_workspace
 from tests.fixtures.governance import seed_status
 
 API_TOKEN = "test-token-123"
@@ -139,7 +140,26 @@ def seeded(settings) -> dict:
 
 
 def seed_workspace(settings: Settings) -> dict:
-    """The ``seeded`` fixture's work, callable from module-scoped fixtures."""
+    """The ``seeded`` fixture's work, callable from module-scoped fixtures.
+
+    The workspace is built once per test process and copied after that
+    (tests/fixtures/db_templates.py). A workspace that already has a lake,
+    state or artifacts file is seeded in place, as before.
+    """
+    places = {
+        "lake.duckdb": settings.lake.path,
+        "state.sqlite": settings.state.path,
+        "artifacts": settings.registry.artifacts_dir,
+    }
+    if any(dest.exists() for dest in places.values()):
+        return _seed_in_place(settings)
+    ids = cached_workspace(
+        "seeded-workspace", lambda root: _seed_in_place(make_settings(root)), places
+    )
+    return dict(ids)
+
+
+def _seed_in_place(settings: Settings) -> dict:
     _seed_lake(settings.lake.path)
     with SqliteState(settings.state.path) as state:
         state.migrate()

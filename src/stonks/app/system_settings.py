@@ -179,7 +179,13 @@ class SystemSettingsService:
                 raise ValidationError(f"{key}: {_first_error(exc)}") from None
             before = self._effective(store)
             loosened = _guard(principal, key, before, after, body.confirmation)
-            store.set(key, body.value, actor=actor, reason=body.reason)
+            store.set(
+                key,
+                body.value,
+                actor=actor,
+                reason=body.reason,
+                before=read_value(before, key),
+            )
         self._ctx.invalidate_settings()
         if loosened:
             self._alert(actor, key, before, after, body.reason)

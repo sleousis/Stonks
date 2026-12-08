@@ -28,13 +28,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pandas as pd
 
 from stonks.code_identity import source_hash
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
-from stonks.store.duck import registered
+from stonks.store.duck import connect_memory, registered
 from stonks.store.pit import PointInTimeLake
 
 __all__ = [
@@ -238,7 +237,7 @@ def _write_parquet(panel: pd.DataFrame, path: Path) -> None:
     frame.columns = [str(c) for c in frame.columns]
     frame.insert(0, _INDEX, pd.DatetimeIndex(panel.index))
     frame = frame.reset_index(drop=True)
-    con = duckdb.connect()
+    con = connect_memory()
     try:
         target = str(path).replace("'", "''")
         with registered(con, "panel", frame):
@@ -248,7 +247,7 @@ def _write_parquet(panel: pd.DataFrame, path: Path) -> None:
 
 
 def _read_parquet(path: Path) -> pd.DataFrame:
-    con = duckdb.connect()
+    con = connect_memory()
     try:
         frame = con.execute("SELECT * FROM read_parquet(?)", [str(path)]).fetchdf()
     finally:

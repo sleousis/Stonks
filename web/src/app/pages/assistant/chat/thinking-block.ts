@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { t } from '../../../core/i18n/translate';
 
 /**
  * The model's reasoning as one disclosure row, "Thinking, 12 s", collapsed by
@@ -70,6 +71,6 @@ export class ThinkingBlock {
   protected readonly label = computed(() => {
     const end = this.endedAt() ?? this.now();
     const s = Math.max(0, Math.round((end - this.startedAt()) / 1000));
-    return `Thinking, ${s} s`;
+    return t('Thinking, {s} s', { s });
   });
 }

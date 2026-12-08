@@ -1,6 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 
+import { wordsLocale } from '../../../core/format/format';
+import { activeLanguage } from '../../../core/i18n/language';
+
 export const DEFAULT_ZONE = 'Europe/Berlin';
+
+/**
+ * Weekday and month words follow the console language (vocabulary.md):
+ * English keeps the given locale, Greek takes the words locale.
+ */
+function wordsFor(locale: string): string {
+  return activeLanguage() === 'en' ? locale : wordsLocale();
+}
 
 function fmt(
   ms: number,
@@ -34,7 +45,7 @@ export function fullDate(ms: number, timeZone = DEFAULT_ZONE, locale = 'en-GB'):
       hour12: false,
     },
     timeZone,
-    locale,
+    wordsFor(locale),
   );
 }
 
@@ -51,7 +62,7 @@ export function dayMonth(
       ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }
       : { day: 'numeric', month: 'short' },
     timeZone,
-    locale,
+    wordsFor(locale),
   );
 }
 

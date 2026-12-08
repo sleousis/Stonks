@@ -15,6 +15,8 @@ import { RouterLink } from '@angular/router';
 import type { PriceAlertCreate, PriceAlertView, WatchlistView } from '../../api/models';
 import { PriceAlertsService } from '../../api/price-alerts.service';
 import { SessionService } from '../../core/auth/session.service';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
@@ -23,10 +25,16 @@ import { settleTickerFields } from '../ticker-settle';
 import { type AlertCondition, CONDITIONS, conditionText, targetText } from './price-alert-text';
 
 type Target = 'ticker' | 'watchlist';
+type Trigger = 'once' | 'every';
+
+const TRIGGERS: SegmentOption<Trigger>[] = [
+  { value: 'once', label: msg('Once') },
+  { value: 'every', label: msg('Every time') },
+];
 
 const TARGETS: SegmentOption<Target>[] = [
-  { value: 'ticker', label: 'One ticker' },
-  { value: 'watchlist', label: 'One of my lists' },
+  { value: 'ticker', label: msg('One ticker') },
+  { value: 'watchlist', label: msg('One of my lists') },
 ];
 
 /**
@@ -41,27 +49,29 @@ const TARGETS: SegmentOption<Target>[] = [
 @Component({
   selector: 'app-price-alert-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Segmented, PermissionNote, TickerInput],
+  imports: [RouterLink, Segmented, PermissionNote, TickerInput, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="alert-editor-title">
       <div class="panel-head">
-        <h2 id="alert-editor-title">{{ editing() ? 'Change the alert' : 'New price alert' }}</h2>
+        <h2 id="alert-editor-title">
+          {{ editing() ? ('Change the alert' | t) : ('New price alert' | t) }}
+        </h2>
       </div>
       <form class="panel-body form" novalidate (submit)="$event.preventDefault(); save()">
         @if (editing(); as a) {
           <p class="fixed">
-            <span class="muted">Watches</span> {{ fixedTarget() }}.
-            <span class="muted">Fires when it</span> {{ conditionLabel(a.condition) }}.
-            <span class="hint">To watch something else, make a new alert.</span>
+            <span class="muted">{{ 'Watches' | t }}</span> {{ fixedTarget() }}.
+            <span class="muted">{{ 'Fires when it' | t }}</span> {{ conditionLabel(a.condition) }}.
+            <span class="hint">{{ 'To watch something else, make a new alert.' | t }}</span>
           </p>
         } @else {
           <div class="field">
-            <span class="label">Watch</span>
-            <app-segmented label="Watch" [options]="targets" [(value)]="target" />
+            <span class="label">{{ 'Watch' | t }}</span>
+            <app-segmented [label]="'Watch' | t" [options]="targets" [(value)]="target" />
           </div>
           @if (target() === 'ticker') {
             <app-ticker-input
-              label="Ticker"
+              [label]="'Ticker' | t"
               idPrefix="pa-ticker"
               [single]="true"
               [tickers]="ticker() ? [ticker()] : []"
@@ -70,7 +80,7 @@ const TARGETS: SegmentOption<Target>[] = [
             />
           } @else {
             <div class="field">
-              <label for="pa-watchlist">List</label>
+              <label for="pa-watchlist">{{ 'List' | t }}</label>
               <select
                 id="pa-watchlist"
                 class="input"
@@ -80,7 +90,7 @@ const TARGETS: SegmentOption<Target>[] = [
                 "
                 (change)="watchlist.set($any($event.target).value)"
               >
-                <option value="" [selected]="!watchlist()">Pick a list</option>
+                <option value="" [selected]="!watchlist()">{{ 'Pick a list' | t }}</option>
                 @for (w of watchlists(); track w.id) {
                   <option [value]="w.id" [selected]="w.id === watchlist()">
                     {{ w.name }} ({{ w.tickers.length }})
@@ -91,19 +101,20 @@ const TARGETS: SegmentOption<Target>[] = [
                 <span id="pa-watchlist-error" class="hint error">{{ e }}</span>
               } @else if (watchlists().length === 0) {
                 <span id="pa-watchlist-hint" class="hint">
-                  You have no lists yet. <a routerLink="/watchlists">Make one</a>.
+                  {{ 'You have no lists yet.' | t }}
+                  <a routerLink="/watchlists">{{ 'Make one' | t }}</a>.
                 </span>
               } @else {
                 <span id="pa-watchlist-hint" class="hint">
-                  Every ticker in the list is checked, also ones you add later.
+                  {{ 'Every ticker in the list is checked, also ones you add later.' | t }}
                 </span>
               }
             </div>
           }
           <div class="field">
-            <span class="label">Fires when the price</span>
+            <span class="label">{{ 'Fires when the price' | t }}</span>
             <app-segmented
-              label="Fires when the price"
+              [label]="'Fires when the price' | t"
               [options]="conditions"
               [(value)]="condition"
             />
@@ -113,7 +124,7 @@ const TARGETS: SegmentOption<Target>[] = [
         @if (condition() === 'moves_pct') {
           <div class="form-grid form-grid-2">
             <div class="field">
-              <label for="pa-pct">Percent move</label>
+              <label for="pa-pct">{{ 'Percent move' | t }}</label>
               <input
                 id="pa-pct"
                 class="input num"
@@ -130,11 +141,13 @@ const TARGETS: SegmentOption<Target>[] = [
               @if (errors()['pct']; as e) {
                 <span id="pa-pct-error" class="hint error">{{ e }}</span>
               } @else {
-                <span id="pa-pct-hint" class="hint">Up or down, for example 8 for 8%.</span>
+                <span id="pa-pct-hint" class="hint">{{
+                  'Up or down, for example 8 for 8%.' | t
+                }}</span>
               }
             </div>
             <div class="field">
-              <label for="pa-days">Over how many days</label>
+              <label for="pa-days">{{ 'Over how many days' | t }}</label>
               <input
                 id="pa-days"
                 class="input num"
@@ -155,7 +168,7 @@ const TARGETS: SegmentOption<Target>[] = [
           </div>
         } @else {
           <div class="field">
-            <label for="pa-level">Price level</label>
+            <label for="pa-level">{{ 'Price level' | t }}</label>
             <input
               id="pa-level"
               class="input num"
@@ -171,13 +184,64 @@ const TARGETS: SegmentOption<Target>[] = [
             @if (errors()['level']; as e) {
               <span id="pa-level-error" class="hint error">{{ e }}</span>
             } @else {
-              <span id="pa-level-hint" class="hint">Checked on each day's close.</span>
+              <span id="pa-level-hint" class="hint">{{ "Checked on each day's close." | t }}</span>
             }
           </div>
         }
 
         <div class="field">
-          <label for="pa-name">Name <span class="muted">(optional)</span></label>
+          <span class="label">{{ 'How often' | t }}</span>
+          <app-segmented [label]="'How often' | t" [options]="triggers" [(value)]="trigger" />
+          <span class="hint">
+            @if (trigger() === 'once') {
+              {{ 'Fires once, then turns itself off.' | t }}
+            } @else {
+              {{ 'Fires on every crossing, then waits the cooldown.' | t }}
+            }
+          </span>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          @if (trigger() === 'every') {
+            <div class="field">
+              <label for="pa-cooldown">{{ 'Cooldown in hours' | t }}</label>
+              <input
+                id="pa-cooldown"
+                class="input num"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="8760"
+                step="1"
+                [value]="cooldown()"
+                [attr.aria-invalid]="!!errors()['cooldown']"
+                [attr.aria-describedby]="errors()['cooldown'] ? 'pa-cooldown-error' : null"
+                (input)="cooldown.set($any($event.target).value)"
+              />
+              @if (errors()['cooldown']; as e) {
+                <span id="pa-cooldown-error" class="hint error">{{ e }}</span>
+              }
+            </div>
+          }
+          <div class="field">
+            <label for="pa-ends"
+              >{{ 'Ends on' | t }} <span class="muted">{{ '(optional)' | t }}</span></label
+            >
+            <input
+              id="pa-ends"
+              class="input num"
+              type="date"
+              [min]="today"
+              [value]="ends()"
+              (input)="ends.set($any($event.target).value)"
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="pa-name"
+            >{{ 'Name' | t }} <span class="muted">{{ '(optional)' | t }}</span></label
+          >
           <input
             id="pa-name"
             class="input"
@@ -190,10 +254,12 @@ const TARGETS: SegmentOption<Target>[] = [
 
         <div class="actions">
           @if (editing()) {
-            <button type="button" class="btn" (click)="cancelled.emit()">Cancel</button>
+            <button type="button" class="btn" (click)="cancelled.emit()">
+              {{ 'Cancel' | t }}
+            </button>
           }
           <button type="submit" class="btn btn-primary" [disabled]="busy() || !canManage()">
-            {{ editing() ? 'Save changes' : 'Save alert' }}
+            {{ editing() ? ('Save changes' | t) : ('Save alert' | t) }}
           </button>
           <app-permission-note permission="notifications.manage" />
         </div>
@@ -239,6 +305,9 @@ export class PriceAlertEditor {
 
   protected readonly targets = TARGETS;
   protected readonly conditions = CONDITIONS;
+  protected readonly triggers = TRIGGERS;
+  /** Today as YYYY-MM-DD, the earliest end date. */
+  protected readonly today = new Date().toISOString().slice(0, 10);
 
   protected readonly target = signal<Target>('ticker');
   protected readonly ticker = signal('');
@@ -248,6 +317,10 @@ export class PriceAlertEditor {
   protected readonly pct = signal('');
   protected readonly days = signal('5');
   protected readonly name = signal('');
+  /** A new alert fires once by default (REQ-NOTIF-PRICE-8). */
+  protected readonly trigger = signal<Trigger>('once');
+  protected readonly cooldown = signal('24');
+  protected readonly ends = signal('');
   protected readonly busy = signal(false);
   protected readonly tried = signal(false);
 
@@ -267,7 +340,8 @@ export class PriceAlertEditor {
   });
 
   protected conditionLabel(c: AlertCondition): string {
-    return (CONDITIONS.find((o) => o.value === c)?.label ?? c).toLowerCase();
+    const label = CONDITIONS.find((o) => o.value === c)?.label;
+    return (label ? t(label) : c).toLowerCase();
   }
 
   /** What the alert will say, as the name's placeholder. */
@@ -285,21 +359,27 @@ export class PriceAlertEditor {
     if (!this.tried()) return out;
     if (!this.editing()) {
       if (this.target() === 'ticker' && !this.ticker().trim()) {
-        out['ticker'] = 'Enter a ticker, like AAPL.US.';
+        out['ticker'] = t('Enter a ticker, like AAPL.US.');
       }
       if (this.target() === 'watchlist' && !this.watchlist()) {
-        out['watchlist'] = 'Pick a list.';
+        out['watchlist'] = t('Pick a list.');
       }
     }
     if (this.condition() === 'moves_pct') {
       const pct = Number(this.pct());
-      if (!(pct > 0 && pct <= 1000)) out['pct'] = 'Enter a percent above 0, up to 1000.';
+      if (!(pct > 0 && pct <= 1000)) out['pct'] = t('Enter a percent above 0, up to 1000.');
       const days = Number(this.days());
       if (!(Number.isInteger(days) && days >= 1 && days <= 365)) {
-        out['days'] = 'Enter whole days from 1 to 365.';
+        out['days'] = t('Enter whole days from 1 to 365.');
       }
     } else if (!(Number(this.level()) > 0)) {
-      out['level'] = 'Enter a price above zero.';
+      out['level'] = t('Enter a price above zero.');
+    }
+    if (this.trigger() === 'every') {
+      const hours = Number(this.cooldown());
+      if (!(Number.isInteger(hours) && hours >= 0 && hours <= 8760)) {
+        out['cooldown'] = t('Enter whole hours from 0 to 8760.');
+      }
     }
     return out;
   });
@@ -317,6 +397,9 @@ export class PriceAlertEditor {
       pct: moves ? Number(this.pct()) : null,
       window_days: moves ? Number(this.days()) : null,
       name: this.name().trim() || null,
+      trigger_mode: this.trigger(),
+      cooldown_hours: this.trigger() === 'every' ? Number(this.cooldown()) : null,
+      expires_on: this.ends() || null,
     };
     this.busy.set(true);
     try {
@@ -324,7 +407,7 @@ export class PriceAlertEditor {
       let result: PriceAlertView;
       if (editing) {
         result = await this.api.update(editing.id, thresholds);
-        this.toasts.success('Saved the alert. It starts fresh from the next price.');
+        this.toasts.success(t('Saved the alert. It starts fresh from the next price.'));
       } else {
         const body: PriceAlertCreate = {
           ...thresholds,
@@ -334,7 +417,7 @@ export class PriceAlertEditor {
           enabled: true,
         };
         result = await this.api.create(body);
-        this.toasts.success(`Saved the alert: ${conditionText(result)}.`);
+        this.toasts.success(t('Saved the alert: {rule}.', { rule: conditionText(result) }));
         this.load(null);
       }
       this.saved.emit(result);
@@ -348,6 +431,9 @@ export class PriceAlertEditor {
   private load(a: PriceAlertView | null): void {
     this.tried.set(false);
     this.name.set(a?.name ?? '');
+    this.trigger.set(a?.trigger_mode ?? 'once');
+    this.cooldown.set(a?.cooldown_hours == null ? '24' : String(a.cooldown_hours));
+    this.ends.set(a?.expires_on ?? '');
     if (!a) {
       this.ticker.set('');
       this.level.set('');

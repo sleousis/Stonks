@@ -5,6 +5,7 @@ import type {
   FilingEvent,
   SentimentDay,
 } from '../../api/models';
+import { msg, t } from '../../core/i18n/translate';
 import {
   MISSING,
   formatDate,
@@ -81,11 +82,11 @@ export function daysBetween(start: string, end: string): number {
 
 /** What is wrong with a window, or null. */
 export function windowError(start: string, end: string): string | null {
-  if (!start || !end) return 'Pick both dates.';
+  if (!start || !end) return t('Pick both dates.');
   const span = daysBetween(start, end);
-  if (Number.isNaN(span)) return 'Pick both dates.';
-  if (span < 0) return 'The end comes before the start.';
-  if (span > MAX_WINDOW_DAYS) return `Pick at most ${MAX_WINDOW_DAYS} days.`;
+  if (Number.isNaN(span)) return t('Pick both dates.');
+  if (span < 0) return t('The end comes before the start.');
+  if (span > MAX_WINDOW_DAYS) return t('Pick at most {n} days.', { n: MAX_WINDOW_DAYS });
   return null;
 }
 
@@ -93,13 +94,13 @@ export function windowError(start: string, end: string): string | null {
 export function timingLabel(value: EarningsEvent['before_after_market']): string {
   switch (value) {
     case 'before':
-      return 'Before the open';
+      return t('Before the open');
     case 'during':
-      return 'During the day';
+      return t('During the day');
     case 'after':
-      return 'After the close';
+      return t('After the close');
     default:
-      return 'Time not given';
+      return t('Time not given');
   }
 }
 
@@ -108,24 +109,24 @@ export function timingLabel(value: EarningsEvent['before_after_market']): string
 export function importanceLabel(value: EconomicEvent['importance']): string {
   switch (value) {
     case 'high':
-      return 'High';
+      return t('High');
     case 'medium':
-      return 'Medium';
+      return t('Medium');
     default:
-      return 'Low';
+      return t('Low');
   }
 }
 
 export function comparisonLabel(value: EconomicEvent['comparison']): string {
   switch (value) {
     case 'mom':
-      return 'Month on month';
+      return t('Month on month');
     case 'qoq':
-      return 'Quarter on quarter';
+      return t('Quarter on quarter');
     case 'yoy':
-      return 'Year on year';
+      return t('Year on year');
     default:
-      return 'Level';
+      return t('Level');
   }
 }
 
@@ -155,16 +156,16 @@ export function economicValue(value: number | null | undefined, e: ReleaseKind):
   const unit = economicUnit(e);
   const text = formatNumber(value);
   if (unit === '%') return `${text}%`;
-  if (unit === 'K jobs') return `${text}K jobs`;
+  if (unit === 'K jobs') return t('{n}K jobs', { n: text });
   return text;
 }
 
 /** Sentiment scores run from -1 to 1. Words, so it never rests on colour alone. */
 export function sentimentWord(value: number | null | undefined): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return 'No score';
-  if (value >= 0.15) return 'Positive';
-  if (value <= -0.15) return 'Negative';
-  return 'Neutral';
+  if (value === null || value === undefined || Number.isNaN(value)) return msg('No score');
+  if (value >= 0.15) return msg('Positive');
+  if (value <= -0.15) return msg('Negative');
+  return msg('Neutral');
 }
 
 export interface SentimentSummary {
@@ -219,7 +220,7 @@ export function safeUrl(url: string | null | undefined): string | null {
 export function filingItemsLabel(f: { items?: string[]; item_names?: string[] }): string {
   const items = f.items ?? [];
   const names = f.item_names ?? [];
-  return items.map((code, i) => names[i]?.trim() || `Item ${code}`).join(', ');
+  return items.map((code, i) => names[i]?.trim() || t('Item {code}', { code })).join(', ');
 }
 
 /** The kinds of event on the agenda. */
@@ -261,23 +262,23 @@ export interface AgendaDay {
 
 /** The chip text of each kind. */
 export const KIND_LABELS: Record<AgendaKind, string> = {
-  earnings: 'Earnings',
-  dividend: 'Ex-dividend',
-  economic: 'Economic',
-  filing: 'Filing',
+  earnings: msg('Earnings'),
+  dividend: msg('Ex-dividend'),
+  economic: msg('Economic'),
+  filing: msg('Filing'),
 };
 
 /** A short "when" for an earnings report. */
 export function timingShort(value: EarningsEvent['before_after_market']): string {
   switch (value) {
     case 'before':
-      return 'Before open';
+      return t('Before open');
     case 'during':
-      return 'In session';
+      return t('In session');
     case 'after':
-      return 'After close';
+      return t('After close');
     default:
-      return 'No time';
+      return t('No time');
   }
 }
 
@@ -293,13 +294,15 @@ const TIMING_ORDER: Record<string, string> = { before: '0', during: '1', after: 
 export function earningsItem(e: EarningsEvent): AgendaItem {
   const money = (v: number | null | undefined) =>
     formatMoney(v, { currency: e.currency ?? undefined });
-  const figures: AgendaFigure[] = [{ label: 'Estimate', value: money(e.eps_estimate) }];
-  if (e.eps_actual != null) figures.push({ label: 'Actual', value: money(e.eps_actual) });
+  const figures: AgendaFigure[] = [{ label: msg('Estimate'), value: money(e.eps_estimate) }];
+  if (e.eps_actual != null) figures.push({ label: msg('Actual'), value: money(e.eps_actual) });
   if (typeof e.surprise_percent === 'number') {
     const pct = formatNumber(e.surprise_percent, { digits: 1, signed: true });
-    figures.push({ label: 'Surprise', value: `${pct}%` });
+    figures.push({ label: msg('Surprise'), value: `${pct}%` });
   }
-  const quarter = e.period_end ? `quarter ending ${formatDate(e.period_end)}` : '';
+  const quarter = e.period_end
+    ? t('quarter ending {date}', { date: formatDate(e.period_end) })
+    : '';
   return {
     key: `e|${e.ticker}|${e.period_end}`,
     kind: 'earnings',
@@ -315,16 +318,19 @@ export function earningsItem(e: EarningsEvent): AgendaItem {
 
 export function dividendItem(d: DividendEvent): AgendaItem {
   const figures: AgendaFigure[] = [
-    { label: 'Amount', value: formatMoney(d.amount, { currency: d.currency ?? undefined }) },
+    {
+      label: msg('Amount'),
+      value: formatMoney(d.amount, { currency: d.currency ?? undefined }),
+    },
   ];
-  if (d.pay_date) figures.push({ label: 'Paid', value: formatDate(d.pay_date) });
-  const record = d.record_date ? `record ${formatDate(d.record_date)}` : '';
+  if (d.pay_date) figures.push({ label: msg('Paid'), value: formatDate(d.pay_date) });
+  const record = d.record_date ? t('record {date}', { date: formatDate(d.record_date) }) : '';
   return {
     key: `d|${d.ticker}|${d.ex_date}`,
     kind: 'dividend',
     day: d.ex_date,
     at: '0',
-    when: 'Ex-date',
+    when: t('Ex-date'),
     ticker: d.ticker,
     title: d.ticker,
     meta: [d.name, record].filter(Boolean).join(', '),
@@ -344,9 +350,9 @@ export function economicItem(e: EconomicEvent): AgendaItem {
     meta: [e.country, e.period].filter(Boolean).join(', '),
     importance: importanceLabel(e.importance),
     figures: [
-      { label: 'Actual', value: economicValue(e.actual, e) },
-      { label: 'Estimate', value: economicValue(e.estimate, e) },
-      { label: 'Previous', value: economicValue(e.previous, e) },
+      { label: msg('Actual'), value: economicValue(e.actual, e) },
+      { label: msg('Estimate'), value: economicValue(e.estimate, e) },
+      { label: msg('Previous'), value: economicValue(e.previous, e) },
     ],
   };
 }
@@ -399,8 +405,8 @@ export function agendaDayLabel(day: string): string {
 /** "Today", "Tomorrow", "Yesterday" or null, beside the day row. */
 export function relativeDay(day: string, today = isoDay()): string | null {
   const span = daysBetween(today, day);
-  if (span === 0) return 'Today';
-  if (span === 1) return 'Tomorrow';
-  if (span === -1) return 'Yesterday';
+  if (span === 0) return t('Today');
+  if (span === 1) return t('Tomorrow');
+  if (span === -1) return t('Yesterday');
   return null;
 }

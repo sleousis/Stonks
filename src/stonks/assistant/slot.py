@@ -634,6 +634,19 @@ class ModelSlot:
 
     # ---- status ------------------------------------------------------------------------
 
+    def turn_wait_seconds(self) -> float:
+        """The longest a turn waits for its model (CHAT-FAIL-32): a switch
+        with every step at its bound, a load by another client first, and a
+        minute in the queue."""
+        s = self._settings()
+        return (
+            2 * s.load_timeout_seconds
+            + s.unload_timeout_seconds
+            + s.warmup_timeout_seconds
+            + 4 * s.probe_timeout_seconds
+            + 60.0
+        )
+
     def estimate(self, model: str) -> float | None:
         """Median of the last loads of ``model``, None with too few (CHAT-MODEL-4)."""
         with self._lock:
@@ -1386,11 +1399,22 @@ class ModelSlot:
                     f"free {free / _GB:.1f} GB, needs {need / _GB:.1f} GB",
                 )
                 return
-        # 6. what is loaded now
+        # 6. what is loaded now. Ollama answers /api/ps only once a load
+        # another client started (a warm-up) ends: wait for it like our own
+        # load, within the load bound, before calling the server stuck (P49)
         try:
             loaded = await self._bounded(
                 server.loaded(bound=s.probe_timeout_seconds), s.probe_timeout_seconds
             )
+        except ServerTimeout:
+            self._phase(rec, "loading")
+            try:
+                loaded = await self._bounded(
+                    server.loaded(bound=s.load_timeout_seconds), s.load_timeout_seconds
+                )
+            except ServerProblem as exc:
+                self._stuck_fail(entry, rec, f"/api/ps during a load: {exc.detail}")
+                return
         except ServerProblem as exc:
             self._stuck_fail(entry, rec, f"/api/ps: {exc.detail}")
             return
@@ -1428,7 +1452,9 @@ class ModelSlot:
             await self._refresh(bound=s.probe_timeout_seconds)
             self._end(rec, "ready")
             return
-        # 8. load (CHAT-MODEL-6: load_timeout_seconds, default 90 s)
+        # 8. load (CHAT-MODEL-6: load_timeout_seconds, default 240 s). Past
+        # the bound the load goes on (Ollama aborts a load whose client
+        # leaves), so a slow disk is "still loading", not a stuck server.
         self._phase(rec, "loading")
         running.unloaded = True
         self._schedule_slow_notice(rec)
@@ -1455,6 +1481,17 @@ class ModelSlot:
             await self._rejected(entry, rec, exc.detail)
             return
         except ServerTimeout as exc:
+            if server.loading_since(target) is not None:
+                self._fail(
+                    entry,
+                    rec,
+                    "load_slow",
+                    f"{label} is still loading on the server (a busy disk is slow). "
+                    "Try again in a minute",
+                    f"load: {exc.detail}",
+                    retry_in=30.0,
+                )
+                return
             self._count_failure()
             self._stuck_fail(entry, rec, f"load: {exc.detail}")
             return

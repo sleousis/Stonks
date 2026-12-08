@@ -76,7 +76,8 @@ class JobConfig(BaseModel):
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
-    #: ``account_cleanup``, ``offsite_backup``, ``restore_drill``).
+    #: ``account_cleanup``, ``api_housekeeping``, ``lab_stalls``, ``strategy_reviews``,
+    #: ``offsite_backup``, ``restore_drill``, ``platform_alerts``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -134,8 +135,18 @@ def default_jobs() -> list[JobConfig]:
     VWAP parents at a broker that does not run them, and skips while no
     parent is working. ``backfill_topup`` (03:30 UTC, off by default) tops
     up the backfilled lake through the API's lake writer.
+    ``options_chain_snapshot`` (close plus 70 minutes, off by default)
+    stores the end-of-day option chains of every held and watched
+    underlying.
+    ``lab_stalls`` (every 10 minutes) alerts the owner and the admins of a
+    lab job with no progress for 30 minutes, once per job.
+    ``strategy_reviews`` (08:15 UTC) alerts the admins of approved
+    strategies due for their periodic review, once per due date.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
-    quarterly controls review once per quarter until it is signed off."""
+    quarterly controls review once per quarter until it is signed off.
+    ``platform_alerts`` (every 5 minutes) sends the platform monitor's
+    warnings and a stale-backup warning to the admins once per episode, and
+    skips while no monitor token is set."""
     return [
         JobConfig(
             name="universes_refresh",
@@ -243,6 +254,12 @@ def default_jobs() -> list[JobConfig]:
             name="account_cleanup",
             action="account_cleanup",
             trigger=DailyTriggerConfig(at=time(4, 30)),
+        ),
+        # Old jobs (30 days), idempotency answers, token expiry notices.
+        JobConfig(
+            name="api_housekeeping",
+            action="api_housekeeping",
+            trigger=DailyTriggerConfig(at=time(4, 45)),
         ),
         # Roadmap 22.6: candidates only, a swap stays a governed human action.
         JobConfig(
@@ -391,6 +408,31 @@ def default_jobs() -> list[JobConfig]:
             trigger=DailyTriggerConfig(at=time(8, 0), weekdays=[0]),
             catch_up="none",
         ),
+        # LAB1: a lab job with no progress for 30 minutes alerts its owner
+        # and the admins once. Nothing stops it.
+        JobConfig(
+            name="lab_stalls",
+            action="lab_stalls",
+            trigger=IntervalTriggerConfig(every_minutes=10),
+            catch_up="none",
+        ),
+        # Containers plan 5: the platform monitor's warnings (RAM, disk,
+        # GPU, log errors, clock drift) and a stale backup, to the admins
+        # once per episode. Critical alerts go out from the status page.
+        JobConfig(
+            name="platform_alerts",
+            action="platform_alerts",
+            trigger=IntervalTriggerConfig(every_minutes=5),
+            catch_up="none",
+        ),
+        # STRAT5: approved strategies due for their 90-day review alert the
+        # admins once per due date. Trading goes on.
+        JobConfig(
+            name="strategy_reviews",
+            action="strategy_reviews",
+            trigger=DailyTriggerConfig(at=time(8, 15)),
+            catch_up="none",
+        ),
         # The finished EODHD backfill's lake kept current: yesterday's bars
         # for every stored ticker by one bulk call per exchange, through the
         # API's single lake writer. Off until the switch to that lake
@@ -400,6 +442,16 @@ def default_jobs() -> list[JobConfig]:
             action="backfill_topup",
             trigger=DailyTriggerConfig(at=time(3, 30)),
             params={"phases": ["daily_topup"], "max_calls": 20_000},
+            enabled=False,
+        ),
+        # End-of-day option chains of every held and watched underlying,
+        # collected forward only (owner decisions ADV2 and ADV3), through the
+        # API's single lake writer. Off until the EODHD options data
+        # subscription is in place; an admin turns it on under Schedule.
+        JobConfig(
+            name="options_chain_snapshot",
+            action="options_chain_snapshot",
+            trigger=SessionTriggerConfig(offset_minutes=70),
             enabled=False,
         ),
     ]

@@ -395,3 +395,28 @@ def test_a_second_test_notification_within_a_minute_is_refused(client, settings)
 def test_a_test_notification_needs_a_signed_in_person(client, settings, services):
     with TestClient(create_app(settings, services=services), client=REMOTE) as remote:
         assert remote.post("/api/notifications/test").status_code == 401
+
+
+def test_setting_a_webhook_shows_its_signing_secret_once(client):
+    """REQ-NOTIF-MAIL-5: the secret comes back in the answer that made it,
+    never again; rotating makes a new one."""
+    made = client.put("/api/notifications/webhook", json={"url": HOOK}, headers=AUTH).json()
+    secret = made["webhook_signing_secret"]
+    assert secret.startswith("whsec_") and made["webhook_signed"] is True
+    got = client.get("/api/notifications/preferences", headers=AUTH)
+    assert secret not in got.text and got.json()["webhook_signed"] is True
+    rotated = client.post("/api/notifications/webhook/secret", headers=AUTH)
+    assert rotated.status_code == 200 and rotated.json()["secret"] not in (secret, None)
+    client.put("/api/notifications/webhook", json={"url": None}, headers=AUTH)
+    assert client.post("/api/notifications/webhook/secret", headers=AUTH).status_code == 422
+
+
+def test_clearing_the_feed_hides_it(client, settings):
+    """REQ-NOTIF-DELIV-9: a person clears their own feed; the rows stay."""
+    _alert(settings, "one")
+    _alert(settings, "two")
+    resp = client.post("/api/notifications/clear", headers=AUTH)
+    assert resp.status_code == 200 and resp.json() == {"updated": 2, "unread_count": 0}
+    assert client.get("/api/notifications", headers=AUTH).json()["items"] == []
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT COUNT(*) FROM alerts WHERE cleared_at IS NOT NULL")[0][0] == 2

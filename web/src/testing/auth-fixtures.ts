@@ -20,6 +20,15 @@ export const ADMIN: MeView = {
   scopes: ['read', 'trade', 'lab', 'admin'],
 };
 
+export const VIEWER: MeView = {
+  ...TRADER,
+  user_id: 'usr_viewer',
+  email: 'vic@example.com',
+  display_name: 'Vic',
+  role: 'viewer',
+  scopes: ['read'],
+};
+
 export const UNAUTHORIZED = { status: 401, statusText: 'Unauthorized' };
 export const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
 

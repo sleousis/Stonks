@@ -4,6 +4,7 @@ the ingest source is a fake, nothing leaves the process."""
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -228,6 +229,15 @@ def test_health_failure_alerts_itself(settings):
     assert out.status == "failed" and out.alerted
     assert "freshness:AAPL.US" in out.detail["failed_checks"]
     assert "risk_halts" in out.detail["failed_checks"]  # the operational halt it opened
+    assert len(notifier.sent) == 1
+
+
+def test_health_repeats_no_alert_for_the_same_failure(settings):
+    ctx, notifier = _ctx(settings, "health", date(2026, 9, 25))
+    get_action("health")(ctx)
+    later = replace(ctx, now=ctx.now + timedelta(hours=4))
+    out = get_action("health")(later)
+    assert out.status == "failed" and out.alerted  # the scheduler adds no alert of its own
     assert len(notifier.sent) == 1
 
 

@@ -8,6 +8,7 @@ import {
   exportAssistantConversation,
   getAssistantConversation,
   listAssistantConversations,
+  purgeAssistantConversation,
   restoreAssistantConversation,
   searchAssistantMessages,
   summarizeAssistantConversation,
@@ -36,6 +37,7 @@ export function toSummary(v: ConversationView): ChatSummary {
     pendingOrders: v.pendingOrders ?? 0,
     sharedCase: false,
     thinking: v.thinking ?? false,
+    model: v.model ?? null,
     askBeforeChange: v.askBeforeChange ?? false,
     toolCategories: v.toolCategories ?? null,
     contextPct: null,
@@ -126,6 +128,11 @@ export class AssistantConversationsService {
 
   async restore(id: string): Promise<ChatSummary> {
     return toSummary(await unwrap(restoreAssistantConversation({ path: { conversation_id: id } })));
+  }
+
+  /** Delete forever now: the hard purge of a chat in Recently deleted (CHAT-LIST-14). */
+  async purge(id: string): Promise<void> {
+    await unwrap(purgeAssistantConversation({ path: { conversation_id: id } }));
   }
 
   /** Message text search (CHAT-LIST-6); archived chats are included. */

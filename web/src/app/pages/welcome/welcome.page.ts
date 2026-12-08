@@ -25,6 +25,8 @@ import { SubscriptionsService } from '../../api/subscriptions.service';
 import { WatchlistsService } from '../../api/watchlists.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ApiError } from '../../core/http/api-error';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
@@ -73,6 +75,7 @@ const DEFAULT_PAPER_CASH = 100000;
     EmptyState,
     StatusPill,
     TickerInput,
+    TranslatePipe,
   ],
   templateUrl: './welcome.page.html',
   styleUrl: './welcome.page.scss',
@@ -83,7 +86,7 @@ export class WelcomePage {
     return strategyDisplayName(st.id, { starter: st.starter });
   }
   protected statusWord(status: StrategySummary['status']): string {
-    return STATUS_WORDS[status] ?? status;
+    return t(STATUS_WORDS[status] ?? status);
   }
   private readonly api = inject(OnboardingService);
   private readonly portfoliosApi = inject(PortfoliosService);
@@ -144,20 +147,25 @@ export class WelcomePage {
   );
   /** "1 of 3 done. Next: follow a strategy." from the guide, else what the page is for. */
   protected readonly standfirst = computed(() => {
-    if (!this.guide.hasValue()) return 'A few plain steps to your first signals.';
+    if (!this.guide.hasValue()) return t('A few plain steps to your first signals.');
     const view = this.guide.value();
-    if (this.complete()) return `${this.progress()}. Signals show on Today after each run.`;
+    if (this.complete()) {
+      return t('{progress}. Signals show on Today after each run.', { progress: this.progress() });
+    }
     const next = currentStep(view);
     return next
-      ? `${this.progress()}. Next: ${STEP_COPY[next].title.toLowerCase()}.`
+      ? t('{progress}. Next: {step}.', {
+          progress: this.progress(),
+          step: t(STEP_COPY[next].title).toLowerCase(),
+        })
       : `${this.progress()}.`;
   });
   protected readonly busy = signal<string | null>(null);
 
   // ---- form state -------------------------------------------------------------
-  protected readonly portfolioName = signal('Paper portfolio');
+  protected readonly portfolioName = signal(t('Paper portfolio'));
   protected readonly portfolioCash = signal(String(DEFAULT_PAPER_CASH));
-  protected readonly listName = signal('My list');
+  protected readonly listName = signal(t('My list'));
   protected readonly listTickers = signal<string[]>([]);
   /** Typed codes that matched no instrument: the list waits until they are fixed. */
   protected readonly listUnknown = signal<string[]>([]);
@@ -178,9 +186,9 @@ export class WelcomePage {
 
   /** Optional steps say so in every state, so "2 of 3 done" adds up (F107). */
   protected tagWord(step: OnboardingStepView): string {
-    if (step.state === 'done') return step.optional ? 'Done, optional' : 'Done';
-    if (step.state === 'skipped') return 'Skipped';
-    return step.optional ? 'Optional' : 'To do';
+    if (step.state === 'done') return step.optional ? msg('Done, optional') : msg('Done');
+    if (step.state === 'skipped') return msg('Skipped');
+    return step.optional ? msg('Optional') : msg('To do');
   }
 
   protected toggle(step: OnboardingStepId): void {
@@ -198,15 +206,15 @@ export class WelcomePage {
     event.preventDefault();
     const name = this.portfolioName().trim();
     const cash = Number(this.portfolioCash());
-    if (!name) return this.formError.set('Give the portfolio a name.');
+    if (!name) return this.formError.set(t('Give the portfolio a name.'));
     if (!Number.isFinite(cash) || cash <= 0) {
-      return this.formError.set('Starting cash must be a positive amount.');
+      return this.formError.set(t('Starting cash must be a positive amount.'));
     }
     await this.run('portfolio', async () => {
       const made = await this.portfoliosApi.create({ name, initial_cash: cash });
       await this.portfolios.load(true);
       this.portfolios.select(made.id);
-      this.toasts.success(`Opened ${made.name}.`);
+      this.toasts.success(t('Opened {name}.', { name: made.name }));
       this.guide.reload();
     });
   }
@@ -220,17 +228,23 @@ export class WelcomePage {
     const name = this.listName().trim();
     const tickers = this.listTickers();
     const unknown = this.listUnknown();
-    if (!name) return this.formError.set('Give the list a name.');
+    if (!name) return this.formError.set(t('Give the list a name.'));
     if (unknown.length) {
       return this.formError.set(
-        `No instrument matches ${unknown.join(', ')}. Fix the spelling or remove ${unknown.length === 1 ? 'it' : 'them'}.`,
+        unknown.length === 1
+          ? t('No instrument matches {what}. Fix the spelling or remove it.', { what: unknown[0] })
+          : t('No instrument matches {what}. Fix the spelling or remove them.', {
+              what: unknown.join(', '),
+            }),
       );
     }
-    if (!tickers.length) return this.formError.set('Add at least one ticker, like AAPL.US.');
+    if (!tickers.length) return this.formError.set(t('Add at least one ticker, like AAPL.US.'));
     await this.run('data', async () => {
       const made = await this.watchlistsApi.create({ name, tickers });
       await this.watchlists.load(true);
-      this.toasts.success(`Saved ${made.name} with ${made.tickers.length} tickers.`);
+      this.toasts.success(
+        t('Saved {name} with {count} tickers.', { name: made.name, count: made.tickers.length }),
+      );
       this.guide.reload();
     });
   }
@@ -239,7 +253,7 @@ export class WelcomePage {
     event.preventDefault();
     const strategy = this.followStrategy();
     const mode = this.followMode();
-    if (!strategy) return this.formError.set('Pick a strategy to follow.');
+    if (!strategy) return this.formError.set(t('Pick a strategy to follow.'));
     const st = this.strategies.value()?.find((x) => x.id === strategy);
     const name = st ? this.strategyName(st) : strategyDisplayName(strategy);
     await this.run('follow', async () => {
@@ -247,7 +261,7 @@ export class WelcomePage {
       // Paper with no portfolio yet: open one with the default cash (FR-01).
       if (mode === 'paper' && !portfolio) {
         const made = await this.portfoliosApi.create({
-          name: 'Paper portfolio',
+          name: t('Paper portfolio'),
           initial_cash: DEFAULT_PAPER_CASH,
         });
         await this.portfolios.load(true);
@@ -260,7 +274,9 @@ export class WelcomePage {
         portfolio_id: mode === 'paper' ? portfolio : null,
       });
       this.toasts.success(
-        mode === 'paper' ? `Paper trading ${name}.` : `Following ${name} for signals.`,
+        mode === 'paper'
+          ? t('Paper trading {name}.', { name })
+          : t('Following {name} for signals.', { name }),
       );
       this.guide.reload();
     });

@@ -18,28 +18,30 @@ import { HARD_NAVIGATE } from '../../core/auth/hard-navigate';
 import { SessionService } from '../../core/auth/session.service';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { formatDateTime, formatTime } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { Sheet } from '../../shared/ui/sheet';
 import { COPY, deletionBlocked, problemCode } from '../signup/signup-copy';
 
 /** What each quota counts, in the words of the profile page. */
 export const QUOTA_LABELS: Readonly<Record<string, string>> = {
-  lab_jobs_per_day: 'Lab runs today',
-  lab_jobs_running: 'Lab runs at once',
-  vendor_credits_per_day: 'Data credits today',
-  price_alerts_active: 'Price alerts',
-  screen_alerts_active: 'Screen alerts',
-  assistant_messages_per_day: 'Assistant messages today',
-  data_exports_per_day: 'Data exports today',
-  portfolios_active: 'Portfolios',
-  subscriptions_active: 'Strategy follows on',
+  lab_jobs_per_day: msg('Lab runs today'),
+  lab_jobs_running: msg('Lab runs at once'),
+  vendor_credits_per_day: msg('Data credits today'),
+  price_alerts_active: msg('Price alerts'),
+  screen_alerts_active: msg('Screen alerts'),
+  assistant_messages_per_day: msg('Assistant messages today'),
+  data_exports_per_day: msg('Data exports today'),
+  portfolios_active: msg('Portfolios'),
+  subscriptions_active: msg('Strategy follows on'),
 };
 
 /** "3 of 20", "3, no limit", "Not allowed". */
 export function quotaText(q: Pick<QuotaUse, 'used' | 'limit'>): string {
-  if (q.limit === null) return `${q.used}, no limit`;
-  if (q.limit === 0) return 'Not allowed';
-  return `${q.used} of ${q.limit}`;
+  if (q.limit === null) return t('{used}, no limit', { used: q.used });
+  if (q.limit === 0) return t('Not allowed');
+  return t('{used} of {limit}', { used: q.used, limit: q.limit });
 }
 
 /** The quotas as a list, whatever shape the server sends (a list, or `{ items }`). */
@@ -63,7 +65,7 @@ export const DELETE_PHRASE = 'DELETE';
 @Component({
   selector: 'app-your-data',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
+  imports: [Sheet, TranslatePipe],
   templateUrl: './your-data.html',
   styleUrl: './your-data.scss',
 })
@@ -136,7 +138,7 @@ export class YourData {
       this.exports.reload();
       this.quotas.reload();
       this.watch();
-      this.toasts.success('Preparing your file. It shows here when it is ready.');
+      this.toasts.success(t('Preparing your file. It shows here when it is ready.'));
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         this.limitReached.set(nextExport(resetsAt(err)));
@@ -217,7 +219,7 @@ export class YourData {
 /** "One export per day. Next at 01:00." from the next UTC midnight, in local time. */
 export function nextExport(resetsAt: string | null): string {
   const at = resetsAt ?? nextUtcMidnight();
-  return `One export per day. Next at ${formatTime(at)}.`;
+  return t('One export per day. Next at {time}.', { time: formatTime(at) });
 }
 
 function nextUtcMidnight(): string {

@@ -82,7 +82,14 @@ async def test_draft_crud_and_validate(mcp):
 async def test_lab_run_draft_registering_needs_confirm(mcp):
     """register_strategy=true registers like register_draft, so it is guarded too."""
     draft = await _draft(mcp)
-    args = {"draft_id": draft["id"], **WINDOW, "budget": 1, "survival_tests": ["oos"]}
+    args = {
+        "draft_id": draft["id"],
+        **WINDOW,
+        "budget": 1,
+        "survival_tests": ["oos"],
+        "hypothesis": "Trend in this rule persists for weeks",  # REQ-LAB-RUN-12
+        "premortem": "Chop",
+    }
     preview = await call(mcp, "lab_run_draft", {**args, "register_strategy": True})
     assert preview["preview"] is True and preview["applied"] is False
     assert "confirm=true" in preview["next_step"]

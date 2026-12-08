@@ -8,7 +8,9 @@ run`` on a thread of its own, and shares the lake like this:
 - every write batch goes through the ``lake_write`` lane, the queue every
   other lake writer of the app uses. The backfill holds the lane for one
   batch at a time and queues again for the next, so a job waiting on the
-  lane runs between two batches. Fetching never holds it;
+  lane runs between two batches. Fetching never holds it. While it waits
+  for the lane it beats its heartbeat, says so in ``detail``, gives way to
+  a pause at once, and stops after ``lane_wait_minutes`` with the reason;
 - readers (API requests, lab runs) never wait: DuckDB lets them read while
   a write is in progress.
 
@@ -71,6 +73,9 @@ STATUS_REFRESH_FAILED = (
 _PACE_SECONDS = 5.0
 #: Fewest seconds between two progress refreshes from the run's own thread.
 _PROGRESS_SECONDS = 2.0
+#: Longest wait for the ``lake_write`` lane between two heartbeats and
+#: stop checks.
+_LANE_POLL_SECONDS = 2.0
 
 RunState = Literal["off", "idle", "running", "pausing", "paused", "finished", "stopped", "failed"]
 _Desired = Literal["running", "paused", "finished"]
@@ -197,6 +202,9 @@ class BackfillJobService:
         self._last_stop: str | None = None
         self._detail: str | None = None
         self._error: str | None = None
+        #: What the running run does now (its last heartbeat), shown as
+        #: ``detail`` until the run ends.
+        self._activity: str | None = None
         self._counts = (0, 0, 0)
         #: The per phase counts, read by one thread at a time and served
         #: from the last read when a fresh one is slow (P49).
@@ -204,6 +212,8 @@ class BackfillJobService:
             "backfill-status", wait_seconds=STATUS_WAIT_SECONDS
         )
         self._progress = _PhaseProgress()
+        #: Stopped for a restart: the wish stays ``running`` (CD-47).
+        self._drained = False
 
     def use_source(
         self,
@@ -295,6 +305,42 @@ class BackfillJobService:
         if thread.is_alive():
             _log.warning("backfill_job.stop_timed_out", timeout=timeout)
 
+    def drain_stop(self) -> bool:
+        """Prepare for a restart (REQ-OPS-CD-47): end the run after its batch
+        in flight, with no unit left in flight, and keep the wish
+        ``running`` so the next start (or a lifted drain) carries on.
+        Returns whether it was running."""
+        with self._lock:
+            if not self._alive():
+                return False
+            self._stop.set()
+            self._drained = True
+        _log.info("backfill_job.drain_stop")
+        return True
+
+    def running_thread(self) -> bool:
+        with self._lock:
+            return self._alive()
+
+    def drain_restart(self) -> None:
+        """The drain was lifted: start again from the saved wish once the
+        stopped run has ended. Never raises."""
+        if not self._drained:
+            return
+        self._drained = False
+
+        def again() -> None:
+            self.wait(STOP_TIMEOUT_SECONDS)
+            saved = self._load()
+            if saved is None or saved[0] != "running":
+                return
+            try:
+                self._start(self._request or saved[1] or BackfillStartRequest())
+            except Exception as exc:  # logged; the next start tries again
+                _log.error("backfill_job.restart_failed", error=str(exc))
+
+        threading.Thread(target=again, name="stonks-backfill-undrain", daemon=True).start()
+
     def wait(self, timeout: float | None = None) -> bool:
         """Wait for the run to end; ``True`` once nothing runs."""
         thread = self._thread
@@ -311,8 +357,6 @@ class BackfillJobService:
         return self._report.peek()
 
     def status(self) -> BackfillStatusView:
-        from stonks.ingest.backfill.service import backfill_status
-        from stonks.ingest.backfill.state import BackfillState
 
         settings = self._ctx.settings
         cfg = settings.ingest.backfill
@@ -328,25 +372,13 @@ class BackfillJobService:
                 "started_at": self._started_at,
                 "stopped_at": self._stopped_at,
                 "last_stop": self._last_stop,
-                "detail": self._detail,
+                "detail": self._activity if alive and self._detail is None else self._detail,
                 "error": self._error,
             }
             done, failed, calls = self._counts
         budget = (request.budget if request else None) or cfg.daily_budget
         today_at = self._clock()
-
-        def read() -> BackfillStatus:
-            with self._ctx.state() as sqlite:
-                bstate = BackfillState(sqlite, clock=self._clock)
-                if not bstate.ready():
-                    raise ConfigurationError(
-                        "the state database has no backfill tables: run `stonks db init`"
-                    )
-                return backfill_status(
-                    bstate, cfg.model_copy(update={"daily_budget": budget}), today=today_at
-                )
-
-        reading = self._report.get(read)
+        reading = self._report.get(self._status_read(budget))
         note = (
             STATUS_REFRESHING
             if reading.refreshing
@@ -419,6 +451,26 @@ class BackfillJobService:
             **run,
         )
 
+    def _status_read(self, budget: int) -> Callable[[], BackfillStatus]:
+        """The per phase counts read (run on the ``LastKnown`` thread)."""
+        from stonks.ingest.backfill.service import backfill_status
+        from stonks.ingest.backfill.state import BackfillState
+
+        cfg = self._ctx.settings.ingest.backfill
+
+        def read() -> BackfillStatus:
+            with self._ctx.state() as sqlite:
+                bstate = BackfillState(sqlite, clock=self._clock)
+                if not bstate.ready():
+                    raise ConfigurationError(
+                        "the state database has no backfill tables: run `stonks db init`"
+                    )
+                return backfill_status(
+                    bstate, cfg.model_copy(update={"daily_budget": budget}), today=self._clock()
+                )
+
+        return read
+
     # ---- the run -----------------------------------------------------------------------
 
     def _alive(self) -> bool:
@@ -431,7 +483,7 @@ class BackfillJobService:
         self._state = "running"
         self._started_at = self._clock()
         self._stopped_at = None
-        self._last_stop = self._detail = self._error = None
+        self._last_stop = self._detail = self._error = self._activity = None
         self._counts = (0, 0, 0)
         self._progress.begin(check_start(self._ctx.settings, request), clock=self._clock)
         # not a daemon: at exit the interpreter waits for the batch in flight
@@ -468,17 +520,38 @@ class BackfillJobService:
         self._progress.end("cancelled" if report.stopped == "stopped" else "succeeded")
         _log.info("backfill_job.ended", stopped=report.stopped, detail=report.detail)
 
+    def _beat(self, detail: str) -> None:
+        """The run's heartbeat: what it does now, shown as ``detail``, and
+        ``alive_at`` moved on the progress tree."""
+        with self._lock:
+            self._activity = detail
+        self._progress.beat()
+
     def _refresh_progress(self, *, force: bool = False) -> None:
         """Bring the progress tree up to the stored counts (at most every
-        :data:`_PROGRESS_SECONDS` unless ``force``). Never raises."""
-        if not force and not self._progress.due():
-            return
+        :data:`_PROGRESS_SECONDS` unless ``force``). Never raises.
+
+        Between batches the counts are read on the status reader's own
+        thread and the tree takes the last ones read, so a slow read of
+        ``backfill_units`` (up to 49 s on 2026-12-08) never holds the run.
+        Only the final refresh (``force``) reads in place."""
         from stonks.ingest.backfill.service import backfill_status
         from stonks.ingest.backfill.state import BackfillState
 
         cfg = self._ctx.settings.ingest.backfill
         request = self._request
         budget = (request.budget if request else None) or cfg.daily_budget
+        if not force:
+            if not self._progress.due():
+                return
+            try:
+                self._report.start(self._status_read(budget), fresh_for=_PROGRESS_SECONDS)
+                known = self._report.peek().value
+                if known is not None:
+                    self._progress.refresh(known)
+            except Exception as exc:  # progress never stops the backfill
+                _log.warning("backfill_job.progress_failed", error=str(exc))
+            return
         try:
             with self._ctx.state() as sqlite:
                 report = backfill_status(
@@ -543,6 +616,7 @@ class BackfillJobService:
                     sources=free_source_factory(settings.sources),
                     should_stop=stop.is_set,
                     write_gate=self._lane_gate,
+                    heartbeat=self._beat,
                 )
                 return runner.run()
         finally:
@@ -552,24 +626,32 @@ class BackfillJobService:
     def _lane_gate(self) -> Iterator[None]:
         """Hold the ``lake_write`` lane for one write batch. The lane is a
         queue, so jobs already waiting on it go first. A lane that is shut
-        down (the app is stopping) ends the run with nothing marked."""
+        down (the app is stopping) ends the run with nothing marked.
+
+        The wait is never silent (2026-12-08): every ``_LANE_POLL_SECONDS``
+        it beats the heartbeat with how long it has waited, gives way to a
+        stop request at once, and after ``lane_wait_minutes`` ends the run
+        with the reason. A wait given up leaves an empty place in the
+        queue: the hold, when its turn comes, returns at once."""
         from stonks.ingest.backfill.runner import StopRun
 
         jobs = self._jobs
         if jobs is None:
             yield
             return
+        stop = self._stop
+        limit = self._ctx.settings.ingest.backfill.lane_wait_minutes * 60.0
         acquired = threading.Event()
         release = threading.Event()
         refused: list[BaseException] = []
 
         def hold() -> None:
             acquired.set()
-            release.wait()
+            release.wait()  # set already when the wait was given up
 
         def queue() -> None:
             try:
-                # no timeout: the backfill waits its turn however long it takes
+                # waits its turn; the gate gives up the wait on its own clock
                 jobs.run_in_lane(LAKE_WRITE_LANE, hold, timeout=threading.TIMEOUT_MAX)
             except BaseException as exc:  # shut down or cancelled
                 refused.append(exc)
@@ -577,14 +659,32 @@ class BackfillJobService:
 
         waiter = threading.Thread(target=queue, name="stonks-backfill-lane", daemon=True)
         waiter.start()
-        acquired.wait()
+        began = time.monotonic()
+        given_up: str | None = None
+        while not acquired.wait(_LANE_POLL_SECONDS):
+            waited = time.monotonic() - began
+            if stop.is_set():
+                given_up = "stop requested while waiting for the lake writer"
+            elif waited >= limit:
+                given_up = (
+                    f"the lake writer stayed busy for {waited / 60:.0f} minutes "
+                    "(another job holds the lake_write lane); resume to try again"
+                )
+            if given_up is not None:
+                release.set()  # a hold that starts from now returns at once
+                _log.warning("backfill_job.lane_wait_given_up", reason=given_up)
+                raise StopRun(given_up)
+            self._beat(
+                "waiting for the lake writer: another job holds the lake_write lane "
+                f"({waited:.0f} s so far)"
+            )
         if refused:
             raise StopRun(f"the lake writer is not taking work ({refused[0]})")
         try:
             yield
         finally:
             release.set()
-            waiter.join()
+            waiter.join(STOP_TIMEOUT_SECONDS)
             self._refresh_progress()
 
     # ---- what it was doing, kept across restarts ---------------------------------------
@@ -654,6 +754,13 @@ class _PhaseProgress:
 
     def due(self) -> bool:
         return time.monotonic() - self._last >= _PROGRESS_SECONDS
+
+    def beat(self) -> None:
+        """The run is alive: moves ``alive_at`` only."""
+        with self._lock:
+            tracker = self._tracker
+        if tracker is not None:
+            tracker.beat()
 
     def refresh(self, report: BackfillStatus) -> None:
         with self._lock:

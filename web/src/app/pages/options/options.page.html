@@ -1,29 +1,32 @@
-<app-page-header title="Options research" [description]="standfirst()" />
+<app-page-header [title]="'Options research' | t" [description]="standfirst()" />
 <app-data-plan-note kind="options" />
 
 <p class="research-note callout" role="note">
-  <strong>Research only, nothing on this page trades options.</strong>
-  No orders, paper portfolios or real-money portfolios use anything here. Trading options with real
-  money is off by default: each real-money portfolio shows whether it is on in its Real-money
-  settings.
+  <strong>{{ 'Research only, nothing on this page trades options.' | t }}</strong>
+  {{
+    'No orders, paper portfolios or real-money portfolios use anything here. Trading options with real money is off by default: each real-money portfolio shows whether it is on in its Real-money settings.'
+      | t
+  }}
 </p>
 
 @if (underlyings.error(); as err) {
   <app-error-state
-    title="Could not load the stored chains"
+    [title]="'Could not load the stored chains' | t"
     [error]="err"
     (retry)="underlyings.reload()"
   />
 } @else if (!underlyings.hasValue()) {
-  <app-loading-state label="Loading the stored chains" [rows]="4" />
+  <app-loading-state [label]="'Loading the stored chains' | t" [rows]="4" />
 } @else if (underlyings.value().length === 0) {
   <app-empty-state
     compact
-    title="No option chains stored yet"
+    [title]="'No option chains stored yet' | t"
     [message]="
       isAdmin()
-        ? 'Load end-of-day option chains from a data plan that includes them, with the options data update. They show up here once stored.'
-        : 'Your admin loads end-of-day option chains from a data plan that includes them. They show up here once stored.'
+        ? ('Load end-of-day option chains from a data plan that includes them, with the options data update. They show up here once stored.'
+          | t)
+        : ('Your admin loads end-of-day option chains from a data plan that includes them. They show up here once stored.'
+          | t)
     "
   />
 } @else {
@@ -31,19 +34,19 @@
     <section class="page-section" aria-labelledby="chain-title">
       <header class="section-head">
         <h2 id="chain-title">
-          Chain
+          {{ 'Chain' | t }}
           @if (chain.hasValue()) {
-            <span class="count">{{ chain.value().rows.length }} strikes</span>
+            <span class="count">{{ '{n} strikes' | t: { n: chain.value().rows.length } }}</span>
           }
         </h2>
         @if (chain.hasValue() && chain.value().synthetic) {
-          <span class="tag">Generated chains, not market quotes</span>
+          <span class="tag">{{ 'Generated chains, not market quotes' | t }}</span>
         }
       </header>
       <div class="section-body stack">
         <div class="pickers">
           <div class="field">
-            <label for="op-underlying">Underlying</label>
+            <label for="op-underlying">{{ 'Underlying' | t }}</label>
             <select
               id="op-underlying"
               class="input"
@@ -57,7 +60,7 @@
             </select>
           </div>
           <div class="field">
-            <label for="op-day">On date</label>
+            <label for="op-day">{{ 'On date' | t }}</label>
             <input
               id="op-day"
               class="input"
@@ -66,10 +69,12 @@
               [value]="asOf()"
               (change)="pickDay($any($event.target).value)"
             />
-            <span id="op-day-hint" class="hint">Empty means the latest stored day.</span>
+            <span id="op-day-hint" class="hint">{{
+              'Empty means the latest stored day.' | t
+            }}</span>
           </div>
           <div class="field">
-            <label for="op-expiry">Expiry</label>
+            <label for="op-expiry">{{ 'Expiry' | t }}</label>
             <select
               id="op-expiry"
               class="input"
@@ -84,31 +89,38 @@
             </select>
           </div>
           <div class="field side">
-            <span class="label" aria-hidden="true">Show</span>
-            <app-segmented label="Show calls, puts or both" [options]="sides" [(value)]="side" />
+            <span class="label" aria-hidden="true">{{ 'Show' | t }}</span>
+            <app-segmented
+              [label]="'Show calls, puts or both' | t"
+              [options]="sides"
+              [(value)]="side"
+            />
           </div>
         </div>
 
         @if (chain.error(); as err) {
           <app-error-state
-            title="Could not load the chain"
+            [title]="'Could not load the chain' | t"
             [error]="err"
             (retry)="chain.reload()"
           />
         } @else if (!chain.hasValue()) {
-          <app-loading-state label="Loading the chain" [rows]="8" />
+          <app-loading-state [label]="'Loading the chain' | t" [rows]="8" />
         } @else if (chain.value().rows.length === 0) {
           <app-empty-state
             compact
-            title="No quotes for this expiry"
-            message="Pick another expiry or date."
+            [title]="'No quotes for this expiry' | t"
+            [message]="'Pick another expiry or date.' | t"
           />
         } @else {
           @let c = chain.value();
           <div class="chain-tools">
             <p class="summary">
-              {{ chainTitle(c.as_of, c.spot) }}. Expiry {{ c.expiry }}, {{ c.days_to_expiry }} days
-              out.
+              {{ chainTitle(c.as_of, c.spot) }}.
+              {{
+                'Expiry {expiry}, {days} days out.'
+                  | t: { expiry: c.expiry ?? '', days: c.days_to_expiry ?? '' }
+              }}
             </p>
             <button
               type="button"
@@ -117,7 +129,7 @@
               [attr.aria-pressed]="allColumns()"
               (click)="allColumns.set(!allColumns())"
             >
-              More columns
+              {{ 'More columns' | t }}
             </button>
           </div>
           <!-- Calls and puts mirrored around the strike. Shaded cells are in the money. -->
@@ -125,19 +137,25 @@
             class="chain-wrap"
             role="region"
             tabindex="0"
-            aria-label="Option chain by strike, scrollable table"
+            [attr.aria-label]="'Option chain by strike, scrollable table' | t"
           >
             <p class="visually-hidden" aria-live="polite">{{ sortMessage() }}</p>
             <table id="op-chain" class="chain" [attr.data-side]="side()">
               <caption class="visually-hidden">
-                Option chain by strike
+                {{
+                  'Option chain by strike' | t
+                }}
               </caption>
               <thead>
                 @if (layout().calls.length) {
                   <tr class="group">
-                    <th scope="colgroup" class="calls" [attr.colspan]="groupSpan()">Calls</th>
+                    <th scope="colgroup" class="calls" [attr.colspan]="groupSpan()">
+                      {{ 'Call options' | t }}
+                    </th>
                     <td class="strike-gap"></td>
-                    <th scope="colgroup" class="puts" [attr.colspan]="groupSpan()">Puts</th>
+                    <th scope="colgroup" class="puts" [attr.colspan]="groupSpan()">
+                      {{ 'Put options' | t }}
+                    </th>
                   </tr>
                 }
                 <tr>
@@ -170,7 +188,7 @@
                   }
                   <th scope="col" class="strike" [attr.aria-sort]="ariaSort('strike')">
                     <button type="button" class="sort" (click)="toggleSort('strike', 'Strike')">
-                      Strike
+                      {{ 'Strike' | t }}
                       <span
                         class="arrow"
                         aria-hidden="true"
@@ -216,8 +234,8 @@
                       }
                       <td class="spot-cell">
                         <span class="spot-tag num"
-                          ><span class="visually-hidden">Underlying price </span
-                          ><span class="spot-word" aria-hidden="true">Price </span
+                          ><span class="visually-hidden">{{ 'Underlying price' | t }} </span
+                          ><span class="spot-word" aria-hidden="true">{{ 'Price' | t }} </span
                           >{{ spotText(c.spot) }}</span
                         >
                       </td>
@@ -255,7 +273,8 @@
           </div>
           <details class="col-help">
             <summary>
-              <span class="disclosure-chev" aria-hidden="true"></span>What the columns mean
+              <span class="disclosure-chev" aria-hidden="true"></span
+              >{{ 'What the columns mean' | t }}
             </summary>
             <ul>
               @for (t of phoneTerms(); track t.term) {
@@ -264,10 +283,10 @@
             </ul>
           </details>
           <p class="hint prose">
-            Shaded cells are in the money. IV is the implied volatility we work out from the price.
-            Theta is money per share per day and vega money per share per point of volatility, from
-            {{ modelsText(c.models) }}. Bid, ask, IV and delta show first; More columns adds the
-            Greeks and open interest. With both sides showing, phones keep bid, ask and delta.
+            {{
+              'Shaded cells are in the money. IV is the implied volatility we work out from the price. Theta is money per share per day and vega money per share per point of volatility, from {models}. Bid, ask, IV and delta show first; More columns adds the Greeks and open interest. With both sides showing, phones keep bid, ask and delta.'
+                | t: { models: modelsText(c.models) }
+            }}
           </p>
         }
       </div>
@@ -276,22 +295,22 @@
     <div class="cols">
       <section class="page-section" aria-labelledby="payoff-title">
         <header class="section-head">
-          <h2 id="payoff-title">Payoff at expiry</h2>
+          <h2 id="payoff-title">{{ 'Payoff at expiry' | t }}</h2>
         </header>
         <div class="section-body stack">
           @if (structures.error(); as err) {
             <app-error-state
-              title="Could not load the structures"
+              [title]="'Could not load the structures' | t"
               [error]="err"
               (retry)="structures.reload()"
             />
           } @else if (!structures.hasValue()) {
-            <app-loading-state label="Loading the structures" [rows]="3" />
+            <app-loading-state [label]="'Loading the structures' | t" [rows]="3" />
           } @else {
             <form class="stack" novalidate (submit)="$event.preventDefault(); drawPayoff()">
               <div class="pickers">
                 <div class="field">
-                  <label for="op-structure">Structure</label>
+                  <label for="op-structure">{{ 'Structure' | t }}</label>
                   <select
                     id="op-structure"
                     class="input"
@@ -322,17 +341,17 @@
                 }
               </div>
               @if (structure()?.holds_shares) {
-                <p class="hint">Includes one contract's worth of shares held.</p>
+                <p class="hint">{{ sharesHint | t }}</p>
               }
               <div class="actions">
                 <button class="btn btn-primary" type="submit" [disabled]="drawing()">
-                  {{ drawing() ? 'Drawing' : 'Draw payoff' }}
+                  {{ drawing() ? ('Drawing' | t) : ('Draw payoff' | t) }}
                 </button>
               </div>
             </form>
             @if (payoffError(); as err) {
               <app-error-state
-                title="Could not draw this payoff"
+                [title]="'Could not draw this payoff' | t"
                 [error]="err"
                 (retry)="drawPayoff()"
               />
@@ -346,7 +365,7 @@
       <section class="page-section section-flush" aria-labelledby="strategies-title">
         <header class="section-head">
           <h2 id="strategies-title">
-            Options strategies
+            {{ 'Options strategies' | t }}
             @if (strategies.hasValue()) {
               <span class="count num">{{ strategies.value().length }}</span>
             }
@@ -355,12 +374,12 @@
         <div class="section-body">
           @if (strategies.error(); as err) {
             <app-error-state
-              title="Could not load the strategies"
+              [title]="'Could not load the strategies' | t"
               [error]="err"
               (retry)="strategies.reload()"
             />
           } @else if (!strategies.hasValue()) {
-            <app-loading-state label="Loading the strategies" [rows]="4" />
+            <app-loading-state [label]="'Loading the strategies' | t" [rows]="4" />
           } @else {
             <ul class="strategies">
               @for (s of strategies.value(); track s.id) {
@@ -385,7 +404,7 @@
 
     <section class="page-section" aria-labelledby="backtest-title">
       <header class="section-head">
-        <h2 id="backtest-title">Backtest</h2>
+        <h2 id="backtest-title">{{ 'Backtest' | t }}</h2>
       </header>
       <div class="section-body">
         <app-options-backtest

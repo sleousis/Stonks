@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { TickRun } from '../../api/models';
 import { TicksService } from '../../api/ticks.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -35,6 +36,7 @@ export { tickStatusLabel } from './tick-summary';
   selector: 'app-ticks-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     DateTimePipe,
     DayPipe,
@@ -51,22 +53,26 @@ export { tickStatusLabel } from './tick-summary';
     <div class="page-grid">
       <section class="panel panel-flush span-8 history" aria-labelledby="ticks-title">
         <div class="panel-head">
-          <h2 id="ticks-title">Trading runs</h2>
+          <h2 id="ticks-title">{{ 'Trading runs' | t }}</h2>
           @if (canRun()) {
             <!-- Phones list the runs first; the runner sits below them (F121). -->
-            <a class="text-link to-runner" href="#run" (click)="toRunner($event)">Start a run</a>
+            <a class="text-link to-runner" href="#run" (click)="toRunner($event)">{{
+              'Start a run' | t
+            }}</a>
           }
           <div class="head-tools">
-            <label class="visually-hidden" for="tick-status">Status</label>
+            <label class="visually-hidden" for="tick-status">{{ 'Status' | t }}</label>
             <select
               id="tick-status"
               class="input"
               [value]="status()"
               (change)="status.set($any($event.target).value)"
             >
-              <option value="">Any status</option>
+              <option value="">{{ 'Any status' | t }}</option>
               @for (s of statuses; track s.value) {
-                <option [value]="s.value" [selected]="s.value === status()">{{ s.label }}</option>
+                <option [value]="s.value" [selected]="s.value === status()">
+                  {{ s.label | t }}
+                </option>
               }
             </select>
           </div>
@@ -74,29 +80,31 @@ export { tickStatusLabel } from './tick-summary';
         @let p = page();
         @if (ticks.error(); as err) {
           <app-error-state
-            title="Could not load trading runs"
+            [title]="'Could not load trading runs' | t"
             [error]="err"
             (retry)="ticks.reload()"
           />
         } @else if (!p) {
-          <app-loading-state label="Loading trading runs" [rows]="6" />
+          <app-loading-state [label]="'Loading trading runs' | t" [rows]="6" />
         } @else if (p.items.length === 0) {
           <app-empty-state
-            [title]="status() ? 'No runs with this status' : 'No trading runs yet'"
+            [title]="status() ? ('No runs with this status' | t) : ('No trading runs yet' | t)"
             [message]="
               status()
-                ? 'Pick another status or show all runs.'
-                : 'Start a dry run to see what the active strategies would trade.'
+                ? ('Pick another status or show all runs.' | t)
+                : ('Start a dry run to see what the active strategies would trade.' | t)
             "
           >
             @if (status()) {
-              <button type="button" class="btn" (click)="status.set('')">Show all runs</button>
+              <button type="button" class="btn" (click)="status.set('')">
+                {{ 'Show all runs' | t }}
+              </button>
             }
           </app-empty-state>
         } @else {
           @for (k of [status()]; track k) {
             <app-data-table
-              caption="Trading runs, newest first"
+              [caption]="'Trading runs, newest first' | t"
               [rows]="p.items"
               [columns]="columns"
               [rowKey]="key"
@@ -112,7 +120,8 @@ export { tickStatusLabel } from './tick-summary';
                   class="cell-link"
                   [routerLink]="['/orders/ticks', t.id]"
                   [attr.aria-label]="
-                    'Trading run for ' + (t.as_of ? (t.as_of | day) : (t.started_at | dateTime))
+                    'Trading run for {day}'
+                      | t: { day: t.as_of ? (t.as_of | day) : (t.started_at | dateTime) }
                   "
                   >{{ t.as_of ? (t.as_of | day) : (t.started_at | dateTime) }}</a
                 >

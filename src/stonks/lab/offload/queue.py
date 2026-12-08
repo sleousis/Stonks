@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+from stonks.lab.governance import LAB_JOB_KINDS
 from stonks.store.state import SqliteState
 
 WORKER_EXECUTOR = "worker"
@@ -33,7 +34,7 @@ _MAX_TREE_CHARS = 256 * 1024
 #: A job a worker without the server's artifacts can run: it names no
 #: registered strategy (``LabRunRequest.strategy.strategy_id``). Sweeps name
 #: catalog classes only.
-_PORTABLE_SQL = "json_extract(params_json, '$.strategy.strategy_id') IS NULL"
+_PORTABLE_SQL = "json_extract(q.params_json, '$.strategy.strategy_id') IS NULL"
 
 Outcome = Literal["succeeded", "failed", "cancelled"]
 _OUTCOME_COLUMNS: dict[str, str] = {
@@ -79,27 +80,48 @@ class LabQueue:
     # ---- jobs ------------------------------------------------------------------
 
     def claim_next(
-        self, worker_id: str, kinds: Sequence[str], *, portable_only: bool = False
+        self,
+        worker_id: str,
+        kinds: Sequence[str],
+        *,
+        portable_only: bool = False,
+        max_running_per_owner: int | None = None,
     ) -> str | None:
         """Move the oldest queued worker job of ``kinds`` to ``running`` for
         ``worker_id``; its id, or ``None`` when nothing waits.
 
         ``portable_only`` (a remote worker) skips jobs that name a registered
-        strategy: its artifact lives on the server, not on the worker."""
+        strategy: its artifact lives on the server, not on the worker.
+        ``max_running_per_owner`` (the fairness cap, REQ-LAB-PAR-5) skips
+        the jobs of a person who already runs that many lab jobs; admins,
+        service accounts and ownerless jobs are exempt."""
         wanted = sorted(set(kinds))
         if not wanted:
             return None
         marks = ", ".join("?" * len(wanted))
         portable = f" AND {_PORTABLE_SQL}" if portable_only else ""
+        fair = ""
+        fair_params: list[Any] = []
+        if max_running_per_owner is not None:
+            lab_marks = ", ".join("?" * len(LAB_JOB_KINDS))
+            fair = (
+                " AND (q.owner_id IS NULL"
+                "  OR EXISTS (SELECT 1 FROM users u WHERE u.id = q.owner_id"
+                "   AND (u.role = 'admin' OR u.kind != 'human'))"
+                "  OR (SELECT COUNT(*) FROM jobs r WHERE r.owner_id = q.owner_id"
+                f"   AND r.status = 'running' AND r.kind IN ({lab_marks})) < ?)"
+            )
+            fair_params = [*LAB_JOB_KINDS, int(max_running_per_owner)]
         now = self._now()
         with self._state() as s:
             rows = s.sql(
                 "UPDATE jobs SET status='running', started_at=?, worker_id=?, heartbeat_at=? "
                 "WHERE status='queued' AND id = ("
-                "  SELECT id FROM jobs WHERE executor=? AND status='queued'"
-                f"  AND kind IN ({marks}){portable} ORDER BY created_at, rowid LIMIT 1"
+                "  SELECT q.id FROM jobs q WHERE q.executor=? AND q.status='queued'"
+                f"  AND q.kind IN ({marks}){portable}{fair}"
+                "  ORDER BY q.created_at, q.rowid LIMIT 1"
                 ") RETURNING id",
-                [now, worker_id, now, WORKER_EXECUTOR, *wanted],
+                [now, worker_id, now, WORKER_EXECUTOR, *wanted, *fair_params],
             )
         return str(rows[0]["id"]) if rows else None
 

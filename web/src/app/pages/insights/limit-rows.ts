@@ -1,5 +1,6 @@
 import type { InsightsView, RiskPolicy } from '../../api/models';
 import { formatNumber, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
 
 /** How close one measure is to its limit. */
 export type LimitStatus = 'ok' | 'near' | 'over' | 'none';
@@ -43,9 +44,9 @@ function row(
   const hasLimit = limit != null && limit > 0;
   return {
     key,
-    label,
+    label: t(label),
     now: fmt(now),
-    limit: hasLimit ? fmt(limit) : 'No limit',
+    limit: hasLimit ? fmt(limit) : t('No limit'),
     usage: hasLimit && now != null ? Math.max(0, now / limit) : null,
     status: status(now, hasLimit ? limit : null),
     help,
@@ -53,14 +54,14 @@ function row(
 }
 
 const CLASS_WORDS: Record<string, string> = {
-  equity: 'equities',
-  crypto: 'crypto',
-  commodity: 'commodities',
-  bond: 'bonds',
+  equity: msg('equities'),
+  crypto: msg('crypto'),
+  commodity: msg('commodities'),
+  bond: msg('bonds'),
 };
 
 function classWord(cls: string): string {
-  return CLASS_WORDS[cls] ?? cls;
+  return t(CLASS_WORDS[cls] ?? cls);
 }
 
 function weightOf(slices: { key: string; weight: number | null }[], key: string): number | null {
@@ -110,11 +111,17 @@ export function limitRows(
   const cap = policy?.max_weight_per_ticker ?? null;
   const maxTicker = cap != null && cap < 1 ? cap : null;
 
-  const topWeight = row('top_weight', 'Largest holding', conc?.top_weight ?? null, maxTicker, pct);
+  const topWeight = row(
+    'top_weight',
+    msg('Largest holding'),
+    conc?.top_weight ?? null,
+    maxTicker,
+    pct,
+  );
   topWeight.yours = yours.has('max_weight_per_ticker');
   const positions = row(
     'positions',
-    'Open positions',
+    msg('Open positions'),
     conc ? conc.holdings : null,
     policy?.max_open_positions ?? null,
     count,
@@ -125,7 +132,7 @@ export function limitRows(
     positions,
     row(
       'sector',
-      'Largest sector',
+      msg('Largest sector'),
       alloc ? largest(alloc.sector) : null,
       rules.sector_cap?.max_weight_per_sector ?? null,
       pct,
@@ -138,9 +145,9 @@ export function limitRows(
     const below = cash != null && cash < cashFloor;
     rows.push({
       key: 'cash',
-      label: 'Cash kept',
+      label: t('Cash kept'),
       now: pct(cash),
-      limit: `at least ${pct(cashFloor)}`,
+      limit: t('at least {share}', { share: pct(cashFloor) }),
       usage: cash == null ? null : below ? 1 : Math.min(1, cashFloor / Math.max(cash, 1e-9)),
       status: cash == null ? 'ok' : below ? 'over' : 'ok',
       yours: yours.has('cash_buffer_fraction'),
@@ -148,12 +155,14 @@ export function limitRows(
   }
   for (const [cls, cap] of Object.entries(policy?.max_weight_per_asset_class ?? {})) {
     const now = alloc ? (weightOf(alloc.asset_class, cls) ?? 0) : null;
-    rows.push(row(`class:${cls}`, `Weight in ${classWord(cls)}`, now, cap, pct));
+    rows.push(
+      row(`class:${cls}`, t('Weight in {class}', { class: classWord(cls) }), now, cap, pct),
+    );
   }
   rows.push(
     row(
       'gross',
-      'Gross exposure',
+      msg('Gross exposure'),
       exposure?.gross ?? null,
       rules.gross_exposure?.max_gross ?? null,
       pct,
@@ -162,7 +171,7 @@ export function limitRows(
   );
   const net = row(
     'net',
-    'Net exposure',
+    msg('Net exposure'),
     exposure?.net ?? null,
     rules.net_exposure?.max_net ?? null,
     pct,
@@ -170,7 +179,10 @@ export function limitRows(
   );
   const minNet = rules.net_exposure?.min_net ?? null;
   if (minNet != null) {
-    net.limit = `${pct(minNet)} to ${net.status === 'none' ? 'any' : net.limit}`;
+    net.limit = t('{low} to {high}', {
+      low: pct(minNet),
+      high: net.status === 'none' ? t('any') : net.limit,
+    });
     if (exposure?.net != null && exposure.net < minNet) net.status = 'over';
     else if (net.status === 'none') net.status = 'ok';
   }
@@ -178,7 +190,7 @@ export function limitRows(
   rows.push(
     row(
       'volatility',
-      'Volatility, per year',
+      msg('Volatility, per year'),
       stats?.volatility ?? null,
       rules.portfolio_vol?.vol_cap ?? null,
       pct,
@@ -186,7 +198,7 @@ export function limitRows(
     ),
     row(
       'drawdown',
-      'Drawdown from the peak',
+      msg('Drawdown from the peak'),
       drawdown == null ? null : Math.abs(drawdown),
       rules.circuit_breaker?.max_drawdown_halt ?? null,
       pct,
@@ -198,13 +210,13 @@ export function limitRows(
 
 /** Plain words for a measure that has no limit, in the order they show. */
 const NO_LIMIT_WORDS: Record<string, string> = {
-  top_weight: 'the largest holding',
-  positions: 'open positions',
-  sector: 'sector',
-  gross: 'exposure',
-  net: 'exposure',
-  volatility: 'volatility',
-  drawdown: 'drawdown',
+  top_weight: msg('the largest holding'),
+  positions: msg('open positions'),
+  sector: msg('sector'),
+  gross: msg('exposure'),
+  net: msg('exposure'),
+  volatility: msg('volatility'),
+  drawdown: msg('drawdown'),
 };
 
 /**
@@ -217,19 +229,21 @@ export function noLimitText(rows: LimitRow[]): string {
     ...new Set(
       rows
         .filter((r) => r.status === 'none')
-        .map((r) => NO_LIMIT_WORDS[r.key] ?? r.label.toLowerCase()),
+        .map((r) => (NO_LIMIT_WORDS[r.key] ? t(NO_LIMIT_WORDS[r.key]) : r.label.toLowerCase())),
     ),
   ];
   if (words.length === 0) return '';
   const list =
-    words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
-  return `Not limited by the system: ${list}.`;
+    words.length === 1
+      ? words[0]
+      : t('{list} or {last}', { list: words.slice(0, -1).join(', '), last: words.at(-1) ?? '' });
+  return t('Not limited by the system: {list}.', { list });
 }
 
 /** Words for a status, shown next to the meter (never colour alone). */
 export const STATUS_TEXT: Record<LimitStatus, string> = {
-  ok: 'Within limit',
-  near: 'Near the limit',
-  over: 'Over the limit',
-  none: 'No limit set',
+  ok: msg('Within limit'),
+  near: msg('Near the limit'),
+  over: msg('Over the limit'),
+  none: msg('No limit set'),
 };

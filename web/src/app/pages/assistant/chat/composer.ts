@@ -14,14 +14,26 @@ import {
 } from '@angular/core';
 
 import { ConfirmService } from '../../../core/confirm/confirm.service';
-import { ANNOUNCER, ATTACHMENTS_PORT, SHEET_STACK, SKILL_PORT, STATUS_PORT } from '../contracts';
+import {
+  ANNOUNCER,
+  ATTACHMENTS_PORT,
+  MODEL_PORT,
+  OPEN_PHASES,
+  SHEET_STACK,
+  SKILL_PORT,
+  STATUS_PORT,
+} from '../contracts';
 import { ChatSession } from './chat-session';
 import { type KeyAction, KeyboardKind, composerKeyAction, isComposing } from './composer-keys';
 import { COPY } from './copy';
 import { DraftStore } from './draft-store';
+import { MODEL_COPY } from './model-copy';
+import { ModelPicker } from './model-picker';
 import { secretKind } from './secret-scan';
 import { MAX_QUEUE } from './queue-panel';
 import { MAX_CHARS, sendView } from './send-reason';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { t } from '../../../core/i18n/translate';
 
 /** A paste longer than this becomes a text attachment (CHAT-CONV-6). */
 export const PASTE_TO_FILE_CHARS = MAX_CHARS;
@@ -34,6 +46,7 @@ export const STOP_GUARD_MS = 400;
  * Up follow composerKeyAction. Drafts persist per chat (CHAT-CONV-4).
  */
 @Component({
+  imports: [ModelPicker, TranslatePipe],
   selector: 'app-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -46,7 +59,7 @@ export const STOP_GUARD_MS = 400;
       (drop)="onDrop($event)"
     >
       <ng-content select="[stkComposerTray]" />
-      <label class="visually-hidden" [for]="id">Message</label>
+      <label class="visually-hidden" [for]="id">{{ 'Message' | t }}</label>
       <textarea
         #field
         class="field"
@@ -67,14 +80,19 @@ export const STOP_GUARD_MS = 400;
       ></textarea>
       <div class="bar">
         <ng-content select="[stkComposerTools]" />
-        @if (thinkingAvailable()) {
+        <app-model-picker [draftKey]="draftKey()" />
+        @if (thinkingShown()) {
           <button
             type="button"
-            class="tool"
-            [attr.aria-pressed]="thinking()"
+            class="tool switch"
+            role="switch"
+            [attr.aria-checked]="thinking() && !thinkingBlock()"
+            [attr.aria-disabled]="thinkingBlock() ? 'true' : null"
+            [attr.aria-describedby]="id + '-think'"
             (click)="toggleThinking()"
           >
-            Thinking
+            <span class="track" aria-hidden="true"><span class="knob"></span></span>
+            {{ thinkingWord | t }}
           </button>
         }
         <span class="spacer"></span>
@@ -120,6 +138,13 @@ export const STOP_GUARD_MS = 400;
       </div>
     </div>
     <p class="why" [id]="id + '-why'" [class.hidden]="!whyShown()">{{ whyText() }}</p>
+    @if (afterNote(); as a) {
+      <!-- On a phone the picker button shortens; this keeps the queued pick readable (CHAT-MODEL-9). -->
+      <p class="after-note" aria-hidden="true">{{ a }}</p>
+    }
+    <p class="think-note" [id]="id + '-think'" [class.visually-hidden]="!thinkingNoteShown()">
+      {{ thinkingNote() }}
+    </p>
     @if (view().over) {
       <p class="visually-hidden">{{ view().counter }}</p>
     }
@@ -166,7 +191,9 @@ export const STOP_GUARD_MS = 400;
       }
     }
     .bar {
+      /* One row on a phone too: the model name shortens before Send moves down. */
       display: flex;
+      flex-wrap: nowrap;
       align-items: center;
       gap: var(--space-2);
       min-width: 0;
@@ -185,9 +212,67 @@ export const STOP_GUARD_MS = 400;
       font-size: var(--text-xs);
       cursor: pointer;
     }
-    .tool[aria-pressed='true'] {
+    .switch {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding-left: var(--space-2);
+    }
+    .track {
+      position: relative;
+      display: inline-block;
+      width: 24px;
+      height: 14px;
+      border-radius: var(--r-pill);
+      background: var(--rule-control);
+      transition: background var(--dur-fast) var(--ease-out);
+    }
+    .knob {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--raise);
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
+    .switch[aria-checked='true'] {
       border-color: var(--accent);
       color: var(--accent);
+    }
+    .switch[aria-checked='true'] .track {
+      background: var(--accent);
+    }
+    .switch[aria-checked='true'] .knob {
+      transform: translateX(10px);
+    }
+    .switch[aria-disabled='true'] {
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .track,
+      .knob {
+        transition: none;
+      }
+    }
+    .after-note {
+      display: none;
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+    }
+    @media (max-width: 480px) {
+      .after-note {
+        display: block;
+      }
+    }
+    .think-note {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
     }
     .counter {
       color: var(--muted);
@@ -273,6 +358,7 @@ export class Composer {
   private readonly session = inject(ChatSession);
   private readonly attachments = inject(ATTACHMENTS_PORT);
   private readonly status = inject(STATUS_PORT);
+  private readonly model = inject(MODEL_PORT);
   private readonly skills = inject(SKILL_PORT);
   private readonly sheets = inject(SHEET_STACK);
   private readonly announcer = inject(ANNOUNCER);
@@ -301,8 +387,38 @@ export class Composer {
     () => this.view().mode === 'stop' && this.session.stopping(),
   );
 
-  protected readonly thinkingAvailable = computed(() => this.status.thinkingAvailable());
+  protected readonly thinkingWord = MODEL_COPY.thinking;
+  protected readonly afterNote = computed(() => {
+    const key = this.session.state().conversationId ?? this.draftKey();
+    const id = this.model.afterAnswer()[key];
+    const m = id ? this.model.models().find((x) => x.id === id) : undefined;
+    return m ? MODEL_COPY.afterAnswer(m.label) : null;
+  });
+  /** The chat's model, from the catalog (null when the server lists none). */
+  private readonly chatModel = computed(() => {
+    const id = this.session.modelId();
+    return this.model.models().find((m) => m.id === id) ?? null;
+  });
+  /** Thinking shows when a model here can think, as the server says (CHAT-THINK-7). */
+  protected readonly thinkingShown = computed(() => {
+    const models = this.model.models();
+    return models.length ? models.some((m) => m.supportsThinking) : this.status.thinkingAvailable();
+  });
+  /** Why Thinking cannot be on for this chat now, or null (CHAT-THINK-7, CHAT-THINK-9). */
+  protected readonly thinkingBlock = computed(() => {
+    if (!this.model.thinkingAllowed()) return MODEL_COPY.thinkingAdminOff;
+    const m = this.chatModel();
+    if (m && !m.supportsThinking) return MODEL_COPY.thinkingUnsupported(m.label);
+    return null;
+  });
+  /** The chat keeps the person's choice; a model that cannot think shows it off (CHAT-THINK-7). */
   protected readonly thinking = computed(() => this.session.state().conversation.thinking ?? false);
+  /** Shown after turning Thinking on, or after pressing it while it cannot turn on. */
+  private readonly thinkingSaid = signal<string | null>(null);
+  protected readonly thinkingNote = computed(
+    () => this.thinkingSaid() ?? this.thinkingBlock() ?? '',
+  );
+  protected readonly thinkingNoteShown = computed(() => this.thinkingSaid() !== null);
   private readonly chips = computed(() => this.attachments.chips(this.draftKey())());
   private readonly pendingUploads = computed(() =>
     this.attachments.pendingCount(this.draftKey())(),
@@ -341,7 +457,7 @@ export class Composer {
     return m === 'stop'
       ? COPY['C-SEND-14-stop']
       : m === 'queue'
-        ? 'Queue message'
+        ? t('Queue message')
         : COPY['C-SEND-14-send'];
   });
 
@@ -463,11 +579,27 @@ export class Composer {
   }
 
   protected onKey(e: KeyboardEvent): void {
+    if (this.cancelSwitchOnEscape(e)) return;
     const action = this.keyAction(e);
     if (action === 'none' || action === 'newline') return;
     e.preventDefault();
     e.stopPropagation();
     void this.run(action);
+  }
+
+  /**
+   * Escape in an empty composer with no answer running and no sheet open
+   * cancels your running model switch (CHAT-MODEL-7).
+   */
+  cancelSwitchOnEscape(e: KeyboardEvent): boolean {
+    if (e.key !== 'Escape' || this.text().length || this.session.isRunning()) return false;
+    if (this.sheets.openCount() > 0 || this.editing()) return false;
+    const sw = this.model.current();
+    if (!sw || !sw.mine || !OPEN_PHASES.includes(sw.status)) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    void this.model.cancel(sw.id);
+    return true;
   }
 
   /** Carry out a key action (shared with the view's Escape outside the composer). */
@@ -515,7 +647,7 @@ export class Composer {
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (text.length <= PASTE_TO_FILE_CHARS) return;
     e.preventDefault();
-    this.attachments.addText(this.draftKey(), 'Pasted text.txt', text);
+    this.attachments.addText(this.draftKey(), t('Pasted text.txt'), text);
   }
 
   protected onDragOver(e: DragEvent): void {
@@ -531,7 +663,23 @@ export class Composer {
   }
 
   protected toggleThinking(): void {
-    void this.session.setThinking(!this.thinking());
+    const block = this.thinkingBlock();
+    if (block) {
+      this.thinkingSaid.set(block);
+      this.announcer.announce(block);
+      return;
+    }
+    const on = !this.thinking();
+    // CHAT-THINK-3: what Thinking costs on this model, from its recent answers.
+    const m = this.chatModel();
+    const note = on
+      ? m?.thinkingFirstAnswerS != null
+        ? MODEL_COPY.thinkingSlower(m.thinkingFirstAnswerS, m.label)
+        : MODEL_COPY.thinkingNoHistory
+      : null;
+    this.thinkingSaid.set(note);
+    if (note) this.announcer.announce(note);
+    void this.session.setThinking(on);
   }
 
   /** The Send / Queue / Stop button. */
@@ -559,10 +707,10 @@ export class Composer {
     const kind = secretKind(text);
     if (kind && this.confirm) {
       const ok = await this.confirm.confirm({
-        title: 'Send this?',
-        message: COPY['C-WARN-1'](kind),
-        confirmLabel: 'Send anyway',
-        cancelLabel: 'Edit message',
+        title: t('Send this?'),
+        message: COPY['C-WARN-1'](t(kind)),
+        confirmLabel: t('Send anyway'),
+        cancelLabel: t('Edit message'),
         tone: 'danger',
       });
       if (!ok) {
@@ -571,6 +719,7 @@ export class Composer {
       }
     }
     const attachmentIds = [...this.attachments.takeReady(this.draftKey())];
+    this.thinkingSaid.set(null);
     this.text.set('');
     this.drafts.clear(this.draftKey());
     this.sent.emit();

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import type { Outcome } from '../../../../api/assistant-events';
 import { isAppPath } from '../../../../shared/markdown/sanitize';
 import { COPY } from '../copy';
+import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 
 /**
  * "Changes in this turn" at the end of an answer that changed data, each
@@ -12,7 +13,7 @@ import { COPY } from '../copy';
 @Component({
   selector: 'app-changes-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [TranslatePipe, RouterLink],
   template: `
     @if (changes().length) {
       <section class="changes" [attr.aria-label]="heading">
@@ -26,10 +27,12 @@ import { COPY } from '../copy';
                 <span>{{ c.summary }}</span>
               }
               <button type="button" class="ghost" (click)="show.emit(c.toolCallId)">
-                Show step
+                {{ 'Show step' | t }}
               </button>
               @if (c.undo) {
-                <button type="button" class="ghost" (click)="undo.emit(c.toolCallId)">Undo</button>
+                <button type="button" class="ghost" (click)="undo.emit(c.toolCallId)">
+                  {{ 'Undo' | t }}
+                </button>
               }
             </li>
           }

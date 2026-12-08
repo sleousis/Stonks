@@ -48,6 +48,8 @@ class AssistantModelSpec(BaseModel):
     #: The official training cutoff, or None when the maker states none.
     #: The research loop runs only with a cutoff.
     cutoff: date | None = None
+    #: One line the model picker shows under the name (from the 2026-12-06 eval).
+    hint: str = Field(default="", max_length=120)
 
 
 def _default_models() -> list[AssistantModelSpec]:
@@ -60,6 +62,7 @@ def _default_models() -> list[AssistantModelSpec]:
             supports_vision=True,
             # The Gemma 4 model card: pre-training data up to January 2025.
             cutoff=date(2025, 1, 31),
+            hint="Quickest to answer and best at reading charts",
         ),
         AssistantModelSpec(
             id="qwen",
@@ -68,6 +71,7 @@ def _default_models() -> list[AssistantModelSpec]:
             supports_thinking=True,
             supports_vision=True,
             cutoff=None,  # Qwen states no official cutoff
+            hint="Lighter on the GPU and writes faster once it starts",
         ),
     ]
 
@@ -99,9 +103,11 @@ class AssistantEnvelope(BaseModel):
     #: The currency the notional caps are in; a draft in another currency is
     #: converted at a dated FX rate (CHAT-SAFE-23).
     cap_currency: str = Field(default="EUR", min_length=3, max_length=3)
-    #: Suggested orders for LIVE portfolios (only where the live stage
-    #: allows orders). False keeps chat suggestions to PAPER books.
-    live_suggestions: bool = True
+    #: Suggested orders for LIVE portfolios (CHAT-SAFE-32). Off until the
+    #: chat's first soak period ends: drafts go to PAPER portfolios only. An
+    #: admin ends the soak period by turning this on with a reason (a console
+    #: settings override, so the change and its reason are audited).
+    live_suggestions: bool = False
 
 
 #: Survival tests the research loop may run. Each judges only the validation
@@ -137,7 +143,10 @@ class ModelSlotSettings(BaseModel):
     #: Bounds of each step of a switch (CHAT-MODEL-6).
     probe_timeout_seconds: float = Field(default=3.0, gt=0, le=60)
     unload_timeout_seconds: float = Field(default=15.0, gt=0, le=300)
-    load_timeout_seconds: float = Field(default=90.0, gt=0, le=900)
+    #: How long a switch waits for the load. Past it the switch fails, but the
+    #: load itself goes on (Ollama would abort it if the connection closed), so
+    #: the next turn joins it (stonks.assistant.model_load).
+    load_timeout_seconds: float = Field(default=240.0, gt=0, le=900)
     warmup_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     #: Picks of one person within this time merge into the last (CHAT-MODEL-10).
     debounce_seconds: float = Field(default=1.0, ge=0, le=10)
@@ -241,19 +250,24 @@ class AttachmentSettings(BaseModel):
     #: Where files are stored, outside every served path. Relative paths
     #: are under the state file's folder.
     dir: Path = Path("data/assistant/attachments")
-    max_file_bytes: int = Field(default=20 * 1024 * 1024, ge=1024)
+    #: The only attachment cap (CHAT-SAFE-20): no per-person totals.
+    max_file_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
     max_files: int = Field(default=5, ge=1, le=20)
     max_image_side: int = Field(default=4096, ge=256, le=16384)
     max_video_seconds: int = Field(default=60, ge=1, le=3600)
     max_frames: int = Field(default=8, ge=1, le=32)
-    #: Bytes stored per person.
-    quota_bytes: int = Field(default=500 * 1024 * 1024, ge=1024)
     #: Uploads stop while free disk is below this (text still sends).
     min_free_disk_mb: int = Field(default=2048, ge=0)
     #: Longest side of the copy the model sees.
     model_image_side: int = Field(default=1280, ge=256, le=4096)
     #: Decoding images larger than this is refused (pixels).
     max_pixels: int = Field(default=50_000_000, ge=1_000_000)
+    #: PDF pages read as text (CHAT-ATT-18); later pages are left out with a note.
+    max_pdf_pages: int = Field(default=50, ge=1, le=1000)
+    #: OCR for scanned PDF pages: auto uses Tesseract when it is installed.
+    ocr: Literal["auto", "off"] = "auto"
+    #: How long OCR may take for one page.
+    ocr_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
 
 
 class SamplingProfile(BaseModel):
@@ -326,10 +340,6 @@ class AssistantConfig(BaseModel):
     thinking: Capability = "auto"
     #: Older Ollama servers parse tool calls of new models badly.
     min_ollama_version: str = "0.12.6"
-    turns_per_minute: int = Field(default=6, ge=1, le=600)
-    #: Provisional: replace from the first week of usage data.
-    max_tokens_per_day: int = Field(default=1_500_000, ge=1000)
-    max_attachment_bytes_per_day: int = Field(default=200 * 1024 * 1024, ge=1024)
     #: Messages waiting per conversation.
     queue_cap: int = Field(default=10, ge=1, le=100)
     #: Event streams one person may hold open.
@@ -409,6 +419,7 @@ class AssistantConfig(BaseModel):
             supports_thinking=False,
             supports_vision=False,
             cutoff=None,
+            hint="",
         )
 
     @property

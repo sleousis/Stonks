@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { SessionService } from '../../core/auth/session.service';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /**
  * How a failed job or run ended: the plain message everyone reads, and for
@@ -11,13 +12,14 @@ import { SessionService } from '../../core/auth/session.service';
  */
 @Component({
   selector: 'app-job-failure',
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="job-error" [attr.role]="live() ? 'alert' : null">
-      <p class="error">{{ text() }}</p>
+      <p class="error">{{ text() | t }}</p>
       @if (shownDetail(); as d) {
         <details class="job-error-details">
-          <summary>Details</summary>
+          <summary>{{ 'Details' | t }}</summary>
           <code>{{ d }}</code>
         </details>
       }

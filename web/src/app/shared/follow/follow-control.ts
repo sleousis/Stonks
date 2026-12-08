@@ -19,6 +19,8 @@ import {
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { MODES, modeLabel } from '../governance-labels';
@@ -48,7 +50,7 @@ let nextId = 0;
 @Component({
   selector: 'app-follow-control',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip],
+  imports: [HelpTip, TranslatePipe],
   template: `
     <div class="head">
       <div class="name"><ng-content /></div>
@@ -57,11 +59,11 @@ let nextId = 0;
         role="switch"
         class="switch"
         [attr.aria-checked]="current().enabled"
-        [attr.aria-label]="'Follow ' + name()"
+        [attr.aria-label]="'Follow {name}' | t: { name: name() }"
         [disabled]="busy() || !canManage()"
         (click)="toggle()"
       >
-        <span class="state">{{ current().enabled ? 'Following' : 'Paused' }}</span>
+        <span class="state">{{ current().enabled ? ('Following' | t) : ('Paused' | t) }}</span>
         <span class="track" aria-hidden="true"><span class="thumb"></span></span>
       </button>
     </div>
@@ -71,7 +73,7 @@ let nextId = 0;
       [disabled]="!current().enabled || !canManage()"
       [attr.aria-describedby]="lockedLine() ? id + '-locked' : null"
     >
-      <legend class="visually-hidden">How you follow {{ name() }}</legend>
+      <legend class="visually-hidden">{{ 'How you follow {name}' | t: { name: name() } }}</legend>
       @for (m of shownModes(); track m.value) {
         <label class="mode" [class.on]="current().mode === m.value">
           <input
@@ -82,16 +84,16 @@ let nextId = 0;
             [disabled]="busy() || (gated(m.value) && !canAuto())"
             (change)="setMode(m.value)"
           />
-          {{ m.label }}
+          {{ m.label | t }}
         </label>
       }
     </fieldset>
 
     @if (current().paused_reason) {
-      <p class="note">Automatic is paused. {{ current().paused_reason }}</p>
+      <p class="note">{{ 'Automatic is paused.' | t }} {{ current().paused_reason }}</p>
     }
     @if (showHelp()) {
-      <p class="help">{{ help() }} <app-help-tip [term]="modeWord()" /></p>
+      <p class="help">{{ help() | t }} <app-help-tip [term]="modeWord()" /></p>
     }
     @if (lockedLine(); as line) {
       <p class="why" [id]="id + '-locked'" [class.visually-hidden]="compact()">
@@ -320,7 +322,10 @@ export class FollowControl {
     const on = !sub.enabled;
     // Switching an automatic follow back on restarts its trades (UX-02).
     if (on && sub.mode === 'auto' && !(await this.confirmAuto(true))) return;
-    await this.change({ enabled: on }, `${this.name()} is ${on ? 'on' : 'off'}.`);
+    await this.change(
+      { enabled: on },
+      on ? t('{name} is on.', { name: this.name() }) : t('{name} is off.', { name: this.name() }),
+    );
   }
 
   protected async setMode(mode: SubscriptionMode): Promise<void> {
@@ -338,7 +343,10 @@ export class FollowControl {
       this.revert();
       return;
     }
-    await this.change({ mode }, `You follow ${this.name()} as ${modeLabel(mode)} now.`);
+    await this.change(
+      { mode },
+      t('You follow {name} as {mode} now.', { name: this.name(), mode: t(modeLabel(mode)) }),
+    );
   }
 
   /** The portfolio this follow trades, and whether it trades real money. */
@@ -346,39 +354,55 @@ export class FollowControl {
     const sub = this.current();
     const book = this.portfolios.options().find((p) => p.id === sub.portfolio_id) ?? null;
     // Unknown portfolio: assume real money, so the ticket errs on the safe side.
-    return { name: book?.name ?? 'Your portfolio', live: book ? book.trading === 'live' : true };
+    return { name: book?.name ?? t('Your portfolio'), live: book ? book.trading === 'live' : true };
   }
 
   /** Alerts only starts the paper-day count again from 0 (PO-01). */
   private confirmRestart(days: number): Promise<boolean> {
-    const word = days === 1 ? 'day starts' : 'days start';
     return this.confirm.confirm({
-      title: 'Switch to Alerts only?',
-      message: `Your ${days} paper ${word} again from 0.`,
-      confirmLabel: 'Switch and restart',
+      title: t('Switch to Alerts only?'),
+      message:
+        days === 1
+          ? t('Your 1 paper day starts again from 0.')
+          : t('Your {days} paper days start again from 0.', { days }),
+      confirmLabel: t('Switch and restart'),
     });
   }
 
   /** A fresh code, then a ticket with the strategy's name typed (UX-02, UX-14). */
   private async confirmAuto(again: boolean): Promise<boolean> {
     const name = this.name();
-    const verb = again ? 'Turn Automatic back on' : 'Turn on Automatic';
-    if (!(await this.stepUp.ensure(`${verb} for ${name}.`))) return false;
+    const verb = again ? t('Turn Automatic back on') : t('Turn on Automatic');
+    if (
+      !(await this.stepUp.ensure(
+        again
+          ? t('Turn Automatic back on for {name}.', { name })
+          : t('Turn on Automatic for {name}.', { name }),
+      ))
+    )
+      return false;
     const book = this.book();
     return this.confirm.confirm({
-      title: `${verb} for ${name}?`,
+      title: again
+        ? t('Turn Automatic back on for {name}?', { name })
+        : t('Turn on Automatic for {name}?', { name }),
       message: book.live
-        ? `Stonks sends real orders to your broker for this strategy on every trading run, without asking each time. You can switch back to Paper at any time.`
-        : `Stonks places paper orders in ${book.name} for this strategy on every trading run, without asking each time. No real money moves.`,
+        ? t(
+            'Stonks sends real orders to your broker for this strategy on every trading run, without asking each time. You can switch back to Paper at any time.',
+          )
+        : t(
+            'Stonks places paper orders in {portfolio} for this strategy on every trading run, without asking each time. No real money moves.',
+            { portfolio: book.name },
+          ),
       confirmLabel: verb,
       tone: book.live ? 'danger' : 'default',
       typedConfirmation: name,
       ticket: {
         live: book.live,
         lines: [
-          { label: 'Strategy', value: name },
-          { label: 'Portfolio', value: book.name },
-          { label: 'Follow', value: modeLabel('auto') },
+          { label: t('Strategy'), value: name },
+          { label: t('Portfolio'), value: book.name },
+          { label: t('Follow'), value: t(modeLabel('auto')) },
         ],
       },
     });
@@ -387,23 +411,24 @@ export class FollowControl {
   /** A fresh code, then a ticket (no typed name: every trade still waits for you). */
   private async confirmApprove(): Promise<boolean> {
     const name = this.name();
-    if (!(await this.stepUp.ensure(`Approve each trade for ${name}.`))) return false;
+    if (!(await this.stepUp.ensure(t('Approve each trade for {name}.', { name })))) return false;
     const book = this.book();
     return this.confirm.confirm({
-      title: `Approve each trade for ${name}?`,
-      message:
-        'After each trading run, the trades this strategy wants wait for you under Approvals. ' +
-        (book.live
-          ? 'Nothing goes to your broker until you approve it with a code. '
-          : 'Nothing is placed in your paper portfolio until you approve it. ') +
-        'Trades you do not approve expire before the next open.',
-      confirmLabel: 'Approve each trade',
+      title: t('Approve each trade for {name}?', { name }),
+      message: [
+        t('After each trading run, the trades this strategy wants wait for you under Approvals.'),
+        book.live
+          ? t('Nothing goes to your broker until you approve it with a code.')
+          : t('Nothing is placed in your paper portfolio until you approve it.'),
+        t('Trades you do not approve expire before the next open.'),
+      ].join(' '),
+      confirmLabel: t('Approve each trade'),
       ticket: {
         live: book.live,
         lines: [
-          { label: 'Strategy', value: name },
-          { label: 'Portfolio', value: book.name },
-          { label: 'Follow', value: modeLabel('approve') },
+          { label: t('Strategy'), value: name },
+          { label: t('Portfolio'), value: book.name },
+          { label: t('Follow'), value: t(modeLabel('approve')) },
         ],
       },
     });

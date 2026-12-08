@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { BrandMark } from '../../../shared/ui/brand-mark';
 import { COPY } from './copy';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
  * The assistant is off: no model address on the server (CHAT-STATE-1).
@@ -13,23 +14,25 @@ import { COPY } from './copy';
 @Component({
   selector: 'app-not-set-up',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, BrandMark],
+  imports: [TranslatePipe, RouterLink, BrandMark],
   template: `
     <section class="off" aria-labelledby="off-title">
       <app-brand-mark mode="still" [size]="40" />
       <h2 id="off-title">{{ isAdmin() ? admin : others }}</h2>
       @if (isAdmin()) {
         <ol class="steps">
-          <li>Run a model server on this machine or your network, such as Ollama.</li>
+          <li>{{ 'Run a model server on this machine or your network, such as Ollama.' | t }}</li>
           <li>
-            Pull a model that can use tools, for example
+            {{ 'Pull a model that can use tools, for example' | t }}
             <span class="code">qwen3.5:9b-q4_K_M</span>.
           </li>
-          <li>Set the model address under Settings, assistant, then reload this page.</li>
+          <li>
+            {{ 'Set the model address under Settings, assistant, then reload this page.' | t }}
+          </li>
         </ol>
-        <a class="btn" routerLink="/settings">Open Settings</a>
+        <a class="btn" routerLink="/settings">{{ 'Open Settings' | t }}</a>
       } @else {
-        <a class="btn" routerLink="/">Back to Today</a>
+        <a class="btn" routerLink="/">{{ 'Back to Today' | t }}</a>
       }
     </section>
   `,

@@ -101,6 +101,16 @@ class JobOutcome:
 JobAction = Callable[[RunContext], JobOutcome]
 
 
+class JobParkedForRestart(RuntimeError):
+    """The job a scheduled run waited for stopped at a safe point because the
+    app prepares to restart; it continues by itself after the start
+    (docs/design/auto-deploy.md section 12). The run is recorded skipped."""
+
+    def __init__(self, job_id: str) -> None:
+        super().__init__(f"job {job_id} paused for a restart and continues after it")
+        self.job_id = job_id
+
+
 class UnknownActionError(KeyError):
     pass
 
@@ -216,6 +226,22 @@ def borrow_markets(ctx: RunContext) -> list[str] | None:
     raw = ctx.params.get("markets")
     wanted = [raw] if isinstance(raw, str) else list(raw or [])
     return resolve_markets(wanted, ctx.settings.sources.ibkr_borrow.markets)
+
+
+def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:
+    """The ``options_chain_snapshot`` job's ingest request: the session's
+    chains (forward only, ADV2) of ``params.tickers``, or of every held and
+    watched underlying when none are named (ADV3)."""
+    day = ctx.fire.as_of.isoformat()
+    body: dict[str, Any] = {
+        "kind": "options",
+        "source": str(ctx.params.get("source", "eodhd")),
+        "since": day,
+        "until": day,
+    }
+    if ctx.params.get("tickers"):
+        body["tickers"] = list(ctx.params["tickers"])
+    return body
 
 
 def universes_outcome(results: Mapping[str, Mapping[str, Any]]) -> JobOutcome:

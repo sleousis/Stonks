@@ -15,6 +15,8 @@ import type { LedgerRunView } from '../../api/models';
 import { SystemService } from '../../api/system.service';
 import { LabChoices } from '../../api/lab-choices.service';
 import { MISSING, formatDateTime, formatNumber, humanizeTag } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { ExportButton } from '../../shared/ui/export-button';
@@ -48,6 +50,7 @@ export function scoreText(score: number | null | undefined): string {
   selector: 'app-ledger-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslatePipe,
     RouterLink,
     PageHeader,
     ExportButton,
@@ -61,9 +64,14 @@ export function scoreText(score: number | null | undefined): string {
     LoadingState,
   ],
   template: `
-    <app-page-header title="Lab" [description]="standfirst()">
+    <app-page-header [title]="'Lab' | t" [description]="standfirst()">
       @if (strategy() || page()?.total) {
-        <app-export-button actions kind="lab-trials" label="All settings CSV" [ghost]="true" />
+        <app-export-button
+          actions
+          kind="lab-trials"
+          [label]="'All settings CSV' | t"
+          [ghost]="true"
+        />
       }
     </app-page-header>
     <app-lab-nav />
@@ -71,36 +79,39 @@ export function scoreText(score: number | null | undefined): string {
     <section class="page-section" aria-labelledby="ledger-title">
       <header class="section-head">
         <h2 id="ledger-title">
-          Lab history
+          {{ 'Lab history' | t }}
           @if (page(); as p) {
             <span class="count num"
               >{{ p.total }}
-              <span class="visually-hidden">{{ p.total === 1 ? 'run' : 'runs' }}</span></span
+              <span class="visually-hidden">{{
+                p.total === 1 ? ('run' | t) : ('runs' | t)
+              }}</span></span
             >
           }
         </h2>
       </header>
       <div class="section-body">
         <p class="lead callout">
-          Each lab run is written down before it starts, with the idea it tests, then every setting
-          it tries. The more settings a strategy has tried, the more likely a good result is luck,
-          so the robustness tests count them all.
+          {{
+            'Each lab run is written down before it starts, with the idea it tests, then every setting it tries. The more settings a strategy has tried, the more likely a good result is luck, so the robustness tests count them all.'
+              | t
+          }}
         </p>
         <div class="toolbar">
           <form
             class="filters"
             role="search"
-            aria-label="Filter the Lab history"
+            [attr.aria-label]="'Filter the Lab history' | t"
             (submit)="$event.preventDefault()"
           >
             <div class="field">
-              <label for="ledger-class">Strategy</label>
+              <label for="ledger-class">{{ 'Strategy' | t }}</label>
               <select
                 id="ledger-class"
                 class="input"
                 (change)="setClass($any($event.target).value)"
               >
-                <option value="" [selected]="!strategy()">All strategies</option>
+                <option value="" [selected]="!strategy()">{{ 'All strategies' | t }}</option>
                 @for (c of classOptions(); track c.class_path) {
                   <option [value]="c.class_path" [selected]="c.class_path === strategy()">
                     {{ title(c) }}
@@ -120,22 +131,25 @@ export function scoreText(score: number | null | undefined): string {
 
         @if (runs.error(); as err) {
           <app-error-state
-            title="Could not load the Lab history"
+            [title]="'Could not load the Lab history' | t"
             [error]="err"
             (retry)="runs.reload()"
           />
         } @else if (page(); as p) {
           @if (p.items.length === 0) {
             <app-empty-state
-              [title]="strategy() ? 'No runs of this strategy yet' : 'No lab runs yet'"
-              message="Every lab run and sweep is recorded here with the settings it tries as soon as it starts."
+              [title]="strategy() ? ('No runs of this strategy yet' | t) : ('No lab runs yet' | t)"
+              [message]="
+                'Every lab run and sweep is recorded here with the settings it tries as soon as it starts.'
+                  | t
+              "
             >
-              <a class="btn" routerLink="/lab">Test a strategy</a>
+              <a class="btn" routerLink="/lab">{{ 'Test a strategy' | t }}</a>
             </app-empty-state>
           } @else {
             @for (k of [strategy()]; track k) {
               <app-data-table
-                caption="Recorded lab runs"
+                [caption]="'Recorded lab runs' | t"
                 [rows]="p.items"
                 [columns]="withSub()"
                 [rowKey]="key"
@@ -158,7 +172,7 @@ export function scoreText(score: number | null | undefined): string {
             }
           }
         } @else {
-          <app-loading-state label="Loading the Lab history" [rows]="6" />
+          <app-loading-state [label]="'Loading the Lab history' | t" [rows]="6" />
         }
       </div>
     </section>
@@ -214,14 +228,16 @@ export class LedgerPage {
   protected readonly standfirst = computed(() => {
     const p = this.page();
     if (!p || !p.total)
-      return 'Every lab run on record, the idea it tested and the settings it tried.';
-    return `${p.total} lab ${p.total === 1 ? 'run' : 'runs'} on record. Open one for every setting it tried.`;
+      return t('Every lab run on record, the idea it tested and the settings it tried.');
+    return p.total === 1
+      ? t('1 lab run on record. Open one for every setting it tried.')
+      : t('{n} lab runs on record. Open one for every setting it tried.', { n: p.total });
   });
 
   /** The objective the scores on this page are in: one label, or a mix. */
   private readonly scoreSub = computed(() => {
     const names = new Set((this.page()?.items ?? []).map((r) => r.objective).filter((o) => !!o));
-    if (names.size !== 1) return 'By its objective';
+    if (names.size !== 1) return t('By its objective');
     const [name] = names as Set<string>;
     return this.choices.objectiveLabel(name) ?? humanizeTag(name);
   });
@@ -229,7 +245,7 @@ export class LedgerPage {
   protected readonly columns: (TableColumn<LedgerRunView> & { fixed?: boolean })[] = [
     {
       key: 'started_at',
-      label: 'Started',
+      label: msg('Started'),
       sortable: false,
       mobile: 'title',
       fixed: true,
@@ -237,43 +253,49 @@ export class LedgerPage {
     },
     {
       key: 'strategy_class',
-      label: 'Strategy',
+      label: msg('Strategy'),
       sortable: false,
       wrap: true,
       value: (r) => this.titles().get(r.strategy_class ?? '') ?? className(r.strategy_class),
     },
     {
       key: 'best_score',
-      label: 'Best score',
+      label: msg('Best score'),
       format: 'score',
       sortable: false,
       mobile: 'figure',
     },
     {
       key: 'robustness',
-      label: 'Status',
+      label: msg('Status'),
       sortable: false,
       help: 'lab_verdict',
       mobile: 'inline',
       value: (r) => robustnessWords(r.robustness).label,
     },
-    { key: 'n_trials', label: 'Settings tried', format: 'integer', sortable: false, help: false },
-    { key: 'n_failed', label: 'Errors', format: 'integer', sortable: false, mobile: 'hide' },
+    {
+      key: 'n_trials',
+      label: msg('Settings tried'),
+      format: 'integer',
+      sortable: false,
+      help: false,
+    },
+    { key: 'n_failed', label: msg('Errors'), format: 'integer', sortable: false, mobile: 'hide' },
     {
       key: 'hypothesis',
-      label: 'Idea',
+      label: msg('Idea'),
       sortable: false,
       priority: 3,
-      group: 'Idea',
+      group: msg('Idea'),
       help: false,
       value: (r) => r.hypothesis || this.ideas().get(r.strategy_class ?? '') || '',
     },
     {
       key: 'objective',
-      label: 'Scored by',
+      label: msg('Scored by'),
       sortable: false,
       priority: 3,
-      group: 'Idea',
+      group: msg('Idea'),
       help: false,
       value: (r) =>
         r.objective ? (this.choices.objectiveLabel(r.objective) ?? humanizeTag(r.objective)) : null,

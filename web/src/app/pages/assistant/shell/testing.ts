@@ -42,14 +42,12 @@ export function status(extra: Partial<AssistantStatus> = {}): AssistantStatus {
       researchWrites: ['Create a price alert', 'Add to a watchlist'],
     },
     halts: [],
-    caps: { turnsPerMinute: 6, turnsLeftToday: null, resetsAt: null },
     limits: DEFAULT_LIMITS,
     remoteModel: null,
     role: 'trader',
     isAdmin: false,
     maxSteps: 8,
     retryInS: null,
-    capped: null,
     ...extra,
   };
 }

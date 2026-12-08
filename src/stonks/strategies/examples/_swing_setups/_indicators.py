@@ -22,26 +22,93 @@ values sees the same numbers.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from pandas.api.indexers import BaseIndexer
 
 from stonks.features import swing_patterns as sp
 from stonks.strategies.examples._swing_types import Bars
 
-__all__ = ["Bank", "build_banks", "kdj_columns", "long_emas", "warm_up_bars"]
+__all__ = [
+    "Bank",
+    "build_banks",
+    "kdj_columns",
+    "long_emas",
+    "rolling_columns",
+    "warm_up_bars",
+]
 
 _KDJ = (9, 3, 3)
+_ROLLING = ("mean", "max", "min", "std")
+
+
+class _ColumnWindows(BaseIndexer):
+    """Fixed windows that never cross a column of a flattened frame."""
+
+    def __init__(self, start: np.ndarray, end: np.ndarray) -> None:
+        super().__init__()
+        self._start, self._end = start, end
+
+    def get_window_bounds(
+        self,
+        num_values: int = 0,
+        min_periods: int | None = None,
+        center: bool | None = None,
+        closed: str | None = None,
+        step: int | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        return self._start, self._end
+
+
+@lru_cache(maxsize=64)
+def _column_windows(rows: int, cols: int, n: int) -> _ColumnWindows:
+    i = np.arange(rows, dtype=np.int64)
+    offset = (np.arange(cols, dtype=np.int64) * rows)[:, None]
+    start = (np.maximum(i - n + 1, 0)[None, :] + offset).ravel()
+    end = ((i + 1)[None, :] + offset).ravel()
+    return _ColumnWindows(start, end)
+
+
+def rolling_columns(values: np.ndarray, n: int, how: str) -> np.ndarray:
+    """``pd.DataFrame(values).rolling(n).<how>()`` (``std`` with ``ddof=0``)
+    in one pass over every column. pandas rolls a frame column by column,
+    and that per-column overhead was most of the bank's time; here the
+    columns are laid end to end and each window stops at its column's
+    first bar. pandas restarts its running sums whenever a window shares
+    no bar with the one before, which is the case at every column start,
+    so each column equals its own rolling bit for bit (checked by a test)."""
+    if how not in _ROLLING:
+        raise ValueError(f"unknown rolling {how!r}")
+    rows, cols = values.shape
+    if rows == 0 or cols == 0:
+        return np.full(values.shape, np.nan)
+    flat = pd.Series(np.ascontiguousarray(values.T, dtype=float).ravel())
+    roll = flat.rolling(_column_windows(rows, cols, n), min_periods=n)
+    out = roll.std(ddof=0) if how == "std" else getattr(roll, how)()
+    return out.to_numpy(dtype=float).reshape(cols, rows).T
+
+
+def _shift1(values: np.ndarray) -> np.ndarray:
+    """``DataFrame.shift(1)`` of a float array."""
+    out = np.empty(values.shape)
+    out[:1] = np.nan
+    out[1:] = values[:-1]
+    return out
 
 
 def kdj_columns(
     high: np.ndarray, low: np.ndarray, close: np.ndarray, n: int, m1: int = 3, m2: int = 3
 ) -> tuple[np.ndarray, np.ndarray]:
     """K and D of ``features.swing.kdj_arrays`` on every column at once,
-    the same steps as the classic engine's ``_kdj_columns``."""
-    hh = pd.DataFrame(high).rolling(n, min_periods=n).max().to_numpy(dtype=float)
-    ll = pd.DataFrame(low).rolling(n, min_periods=n).min().to_numpy(dtype=float)
+    the same steps as the classic engine's ``_kdj_columns``. The recursion
+    writes each row in place (no temporaries) and skips the hold step on
+    rows where every column moves: the same float operations in the same
+    order, a third of the calls."""
+    hh = rolling_columns(np.asarray(high, dtype=float), n, "max")
+    ll = rolling_columns(np.asarray(low, dtype=float), n, "min")
     with np.errstate(invalid="ignore", divide="ignore"):
         valid = ~(np.isnan(hh) | np.isnan(ll) | np.isnan(close))
         span = hh - ll
@@ -52,11 +119,22 @@ def kdj_columns(
     d_out = np.empty(close.shape)
     k_prev = np.full(close.shape[1], 50.0)
     d_prev = np.full(close.shape[1], 50.0)
-    for i in range(close.shape[0]):
-        k_prev = np.where(moves[i], k_keep * k_prev + rsv_part[i], k_prev)
-        d_prev = np.where(moves[i], d_keep * d_prev + k_prev / m2, d_prev)
-        k_out[i] = k_prev
-        d_out[i] = d_prev
+    k_part = np.empty(close.shape[1])
+    hold: np.ndarray = ~moves
+    every = [bool(x) for x in np.all(moves, axis=1)]
+    with np.errstate(invalid="ignore", over="ignore"):
+        for i in range(close.shape[0]):
+            k_row, d_row = k_out[i], d_out[i]
+            np.multiply(k_prev, k_keep, out=k_row)
+            k_row += rsv_part[i]
+            if not every[i]:
+                np.copyto(k_row, k_prev, where=hold[i])
+            np.multiply(d_prev, d_keep, out=d_row)
+            np.divide(k_row, m2, out=k_part)
+            d_row += k_part
+            if not every[i]:
+                np.copyto(d_row, d_prev, where=hold[i])
+            k_prev, d_prev = k_row, d_row
     k_out[~valid] = np.nan
     d_out[~valid] = np.nan
     return k_out, d_out
@@ -79,6 +157,15 @@ class _Frames:
         if name not in self._cache:
             self._cache[name] = pd.DataFrame(getattr(self, name))
         return self._cache[name]
+
+    def roll(self, name: str, n: int, how: str, *, shift: bool = False) -> np.ndarray:
+        """``rolling_columns`` of frame ``name`` (shifted one bar back
+        first with ``shift``), once per frame."""
+        key = f"roll:{name}:{n}:{how}:{shift}"
+        if key not in self._cache:
+            values = self.true_range() if name == "tr" else getattr(self, name)
+            self._cache[key] = rolling_columns(_shift1(values) if shift else values, n, how)
+        return self._cache[key]
 
     def true_range(self) -> np.ndarray:
         if "tr" not in self._cache:
@@ -109,34 +196,30 @@ def _arg(name: str) -> int:
 def _compute(name: str, f: _Frames) -> np.ndarray:
     """The ``(bars, names)`` array of indicator ``name``."""
     head = name.split(":", 1)[0]
+    # the rolling windows: pandas' operations in one pass over the columns
+    # (``rolling_columns``); shared arrays, the callers copy each column out
     if head == "vmean":
-        return _arr(f.df("v").shift(1).rolling(_arg(name)).mean())
+        return f.roll("v", _arg(name), "mean", shift=True)
     if head == "hh":
-        return _arr(f.df("h").shift(1).rolling(_arg(name)).max())
+        return f.roll("h", _arg(name), "max", shift=True)
     if head == "ll":
-        return _arr(f.df("lo").shift(1).rolling(_arg(name)).min())
+        return f.roll("lo", _arg(name), "min", shift=True)
     if head == "hhi":
-        return _arr(f.df("h").rolling(_arg(name)).max())
+        return f.roll("h", _arg(name), "max")
     if head == "lli":
-        return _arr(f.df("lo").rolling(_arg(name)).min())
+        return f.roll("lo", _arg(name), "min")
     if head == "hci":
-        return _arr(f.df("c").rolling(_arg(name)).max())
+        return f.roll("c", _arg(name), "max")
     if head == "atr":
-        return _arr(pd.DataFrame(f.true_range()).rolling(_arg(name)).mean())
+        return f.roll("tr", _arg(name), "mean")
     if head == "ema":
         return _arr(f.df("c").ewm(span=_arg(name), adjust=False).mean())
-    if head == "sma":
-        n = _arg(name)
-        return _arr(f.df("c").rolling(n, min_periods=n).mean())
-    if head == "bb_mid":
-        n = _arg(name)
-        return _arr(f.df("c").rolling(n, min_periods=n).mean())
+    if head in ("sma", "bb_mid"):
+        return f.roll("c", _arg(name), "mean")
     if head in ("bb_low", "bb_up"):
         n = _arg(name)
-        mid = f.df("c").rolling(n, min_periods=n).mean()
-        std = f.df("c").rolling(n, min_periods=n).std(ddof=0)
-        band = mid - 2.0 * std if head == "bb_low" else mid + 2.0 * std
-        return _arr(band)
+        mid, std = f.roll("c", n, "mean"), f.roll("c", n, "std")
+        return mid - 2.0 * std if head == "bb_low" else mid + 2.0 * std
     if head == "kdj_k":
         return f.kdj()[0]
     if head == "kdj_d":

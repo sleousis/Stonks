@@ -66,7 +66,6 @@ export class StatusStore implements StatusPort {
         text: s.envelope.reason ?? '',
       };
     }
-    if (s.capped) return { reason: s.capped, until: epoch(s.caps.resetsAt) };
     return null;
   });
 
@@ -79,6 +78,12 @@ export class StatusStore implements StatusPort {
     return s.role === 'viewer' || s.envelope.mode !== 'can_suggest' || s.halts.length > 0;
   });
   readonly isAdmin = computed(() => this.status()?.isAdmin ?? false);
+  /** A model load runs on the server since then (epoch ms): the chat says so (CHAT-STREAM-6). */
+  readonly modelLoadingSince = computed(() => {
+    const s = this.status();
+    if (!s?.loading) return null;
+    return (s.loadingSince && Date.parse(String(s.loadingSince))) || Date.now();
+  });
   /** Seconds to the next check while the model is offline. */
   readonly secondsToRetry = computed(() => {
     const at = this.nextCheckAt();

@@ -369,6 +369,48 @@ def test_warm_loads_the_model_once_a_minute(app, client, people, ollama):
     assert generates == ["/api/generate"]
 
 
+def test_a_slow_warm_answers_at_once_and_the_load_goes_on(app, client, people, ollama):
+    """Incident 2026-12-08: the warm route held the request 90 s, then closed
+    the connection and Ollama aborted the load. Now it answers within about a
+    second, the status says loading, and the load is never cut short."""
+    import threading
+    import time as _time
+
+    import anyio
+    import httpx2
+
+    release, aborted, finished = threading.Event(), [], []
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path != "/api/generate":
+            return ollama.handle(request)
+        try:
+            while not release.is_set():  # noqa: ASYNC110 - the fake stands in for a slow disk
+                await anyio.sleep(0.02)
+        except BaseException:
+            aborted.append(True)
+            raise
+        finished.append(True)
+        return ollama.handle(request)
+
+    app.state.services.assistant_chat.transport = httpx2.MockTransport(handler)
+    alice = people["alice"]["headers"]
+    started = _time.monotonic()
+    assert client.post("/api/assistant/warm", headers=alice).status_code == 204
+    assert _time.monotonic() - started < 5
+    status = client.get("/api/assistant/status", headers=alice).json()
+    assert status["loading"] is True and status["loadingSince"] is not None
+    assert status["loaded"] is False
+    release.set()
+    deadline = _time.monotonic() + 5
+    while not finished and _time.monotonic() < deadline:
+        client.get("/api/assistant/starters", headers=alice)  # lets the app's loop run
+        _time.sleep(0.02)
+    assert finished and not aborted
+    status = client.get("/api/assistant/status", headers=alice).json()
+    assert status["loading"] is False
+
+
 def test_a_turn_through_native_ollama(app, client, people, ollama):
     from tests.fakes.ollama_server import fixture
 
@@ -393,3 +435,57 @@ def test_a_missing_model_is_a_plain_error(app, client, people, ollama):
     assert last["code"] == "model_not_found"
     trace = client.get(f"/api/assistant/turns/{tid}/trace", headers=people["ada"]["headers"])
     assert trace.status_code == 404  # another person's turn
+
+
+def test_a_chat_keeps_its_picked_model_and_answers_on_it(app, client, people, model):
+    """CHAT-MODEL-9, CHAT-MODEL-10: the picker sets the chat's model, its
+    turns run on that model, and each answer records the model that answered."""
+    alice = people["alice"]["headers"]
+    services = app.state.services
+    served: list[str] = []
+
+    def factory(cfg):
+        served.append(cfg.model_name)
+        return model
+
+    services.assistant.model_factory = factory
+    model.turns = [Script(text="On Qwen."), Script(text="On Gemma.")]
+    cid = _chat(client, alice, model="qwen")
+    assert client.get(f"{API}/{cid}", headers=alice).json()["model"] == "qwen"
+    bad = client.patch(f"{API}/{cid}", json={"model": "nope"}, headers=alice)
+    assert bad.status_code == 422 and "gemma" in bad.text
+    first = _send(client, alice, cid, "one", "c-00000001").json()["turn"]["id"]
+    _wait(app, first)
+    picked = client.patch(f"{API}/{cid}", json={"model": "gemma"}, headers=alice).json()
+    assert picked["model"] == "gemma"
+    second = _send(client, alice, cid, "two", "c-00000002").json()["turn"]["id"]
+    _wait(app, second)
+    assert served == ["qwen3.5:9b-q4_K_M", "gemma4:12b-it-q4_K_M"]
+    answers = [
+        m
+        for m in client.get(f"{API}/{cid}", headers=alice).json()["messages"]
+        if m["role"] == "assistant"
+    ]
+    assert [a["meta"]["info"]["modelLabel"] for a in answers] == ["Qwen3.5 9B", "Gemma 4 12B"]
+    assert answers[0]["meta"]["info"]["thinking"] is False
+    back = client.patch(f"{API}/{cid}", json={"clearModel": True}, headers=alice).json()
+    assert back["model"] is None
+
+
+def test_an_admin_lock_runs_every_chat_on_the_default(app, client, people, model):
+    """CHAT-MODEL-38: a chat that picked another model answers on the default."""
+    alice = people["alice"]["headers"]
+    services = app.state.services
+    served: list[str] = []
+
+    def factory(cfg):
+        served.append(cfg.model_name)
+        return model
+
+    services.assistant.model_factory = factory
+    services.context.settings.assistant.lock_to_default = True
+    model.turns = [Script(text="On Gemma.")]
+    cid = _chat(client, alice, model="qwen")
+    turn = _send(client, alice, cid, "one", "c-00000001").json()["turn"]["id"]
+    _wait(app, turn)
+    assert served == ["gemma4:12b-it-q4_K_M"]

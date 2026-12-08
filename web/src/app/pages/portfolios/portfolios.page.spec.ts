@@ -26,12 +26,18 @@ describe('PortfoliosPage', () => {
     (await nextRequest(controller, '/api/portfolios')).flush(
       page([book({ id: 'pf_1', name: 'Main', is_default: true })]),
     );
+    (await nextRequest(controller, '/api/stream/engine-books')).flush({
+      engine_enabled: false,
+      items: [],
+    });
     await tick();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1')?.textContent).toContain('Portfolios');
     expect(el.querySelector('app-portfolios-panel')).not.toBeNull();
     expect(el.textContent).toContain('Main');
+    // No engine book on any portfolio: the engine books card stays out of the way (ADV4).
+    expect(el.textContent).not.toContain('Intraday engine books');
   });
 
   it('is one titled route', () => {

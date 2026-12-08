@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { t } from '../../core/i18n/translate';
+
 /**
  * The order side as an 18px tag: a solid green "B" for a buy, an outlined
  * red "S" for a sell. Fill versus outline and the letter carry the meaning,
@@ -65,8 +67,8 @@ export class SideTag {
   });
   protected readonly word = computed(() => {
     const k = this.kind();
-    if (k === 'buy') return 'Buy';
-    if (k === 'sell') return 'Sell';
-    return this.side() ?? 'Unknown side';
+    if (k === 'buy') return t('Buy');
+    if (k === 'sell') return t('Sell');
+    return this.side() ?? t('Unknown side');
   });
 }
