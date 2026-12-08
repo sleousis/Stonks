@@ -120,13 +120,15 @@ def test_admins_cannot_read_a_traders_holdings(app, people):
 def test_admins_see_aggregate_totals_only(app, people, settings):
     carol = add_user(settings.state.path, "carol@example.com")
     _book(settings.state.path, carol, "Carol", 333.0, {"FLAT.US": 2})
+    _fx(settings, 1.25)
     with TestClient(app, client=REMOTE, base_url=BASE) as c:
         totals = c.get("/api/portfolio/totals", headers=AUTH)
         assert totals.status_code == 200, totals.text
         body = totals.json()
         assert body["portfolios"] >= 3 and body["owners"] >= 3
         assert body["suppressed"] is False
-        assert body["cash"] >= 111.0 + 222.0 + 333.0
+        # Every book is in USD: the sums are in EUR at the latest rate.
+        assert body["cash"] >= (111.0 + 222.0 + 333.0) / 1.25 - 1e-9
         assert "UP.US" not in totals.text and "DOWN.US" not in totals.text
         assert c.get("/api/portfolio/totals", headers=people["alice"]).status_code == 403
 
@@ -198,3 +200,70 @@ def _active(path):
             "SELECT p.id FROM portfolios p WHERE p.status = 'active' AND EXISTS ("
             "SELECT 1 FROM portfolio_snapshots s WHERE s.portfolio_id = p.id)"
         )
+
+
+def _go_live(path, portfolio_id: str) -> None:
+    """A broker book promoted to real money, with its stage log row."""
+    with SqliteState(path) as state:
+        state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [portfolio_id])
+        state.execute(
+            "INSERT INTO live_stage_changes (portfolio_id, from_stage, to_stage, direction,"
+            " actor, reason, gate_report_json, created_at) VALUES (?, 'sim_paper',"
+            " 'live_small', 'promote', 'user:test', 'test', '{}', '2026-03-20T00:00:00+00:00')",
+            [portfolio_id],
+        )
+        state.execute(
+            "UPDATE portfolios SET live_stage = 'live_small' WHERE id = ?", [portfolio_id]
+        )
+
+
+def _fx(settings, rate: float) -> None:
+    import pandas as pd
+
+    from stonks.store.lake import DuckDBLake
+
+    lake = DuckDBLake(settings.lake.path)
+    lake.upsert_fx_rates(
+        pd.DataFrame(
+            [
+                {
+                    "base_currency": "EUR",
+                    "quote_currency": "USD",
+                    "observation_date": pd.Timestamp("2026-01-02").date(),
+                    "rate": rate,
+                    "source": "fake",
+                }
+            ]
+        )
+    )
+    lake.close()
+
+
+def test_admin_totals_are_in_eur_with_paper_and_live_apart(app, people, settings):
+    """REQ-ACCT-TEN-6, REQ-BOOKS-X-11: each book converted to EUR, paper
+    and live books summed apart, a currency with no rate left out and named."""
+    path = settings.state.path
+    carol = add_user(path, "carol@example.com")
+    pf_c = _book(path, carol, "Carol", 333.0, {})
+    dave = add_user(path, "dave@example.com")
+    pf_d = _book(path, dave, "Dave", 50.0, {})
+    with SqliteState(path) as state:
+        state.execute("UPDATE portfolios SET base_currency = 'EUR' WHERE id = ?", [pf_c])
+        state.execute("UPDATE portfolios SET base_currency = 'CHF' WHERE id = ?", [pf_d])
+    _go_live(path, people["pf_b"])
+    _fx(settings, 1.25)
+    with TestClient(app, client=REMOTE, base_url=BASE) as c:
+        body = c.get("/api/portfolio/totals", headers=AUTH).json()
+        insights = c.get("/api/insights/totals", headers=AUTH).json()
+    assert body["currency"] == "EUR" and body["suppressed"] is False
+    assert body["live"]["portfolios"] == 1
+    assert body["live"]["cash"] == pytest.approx(222.0 / 1.25)
+    assert body["live"]["total_value"] == pytest.approx(1222.0 / 1.25)
+    assert body["fx_missing"] == ["CHF"]
+    paper = body["paper"]
+    assert paper["cash"] >= 111.0 / 1.25 + 333.0 - 1e-9
+    assert body["cash"] == pytest.approx(paper["cash"] + body["live"]["cash"])
+    assert insights["currency"] == "EUR"
+    assert insights["live"]["portfolios"] == 1
+    assert insights["live"]["cash"] == pytest.approx(222.0 / 1.25)
+    assert insights["fx_missing"] == ["CHF"]

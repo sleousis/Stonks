@@ -16,7 +16,7 @@ Rules, per ticker in fill order:
   replacement quantity. The disallowed amount is added to the replacement
   buy's cost, spread over that buy's shares. Short covers are not
   adjusted, and the holding period of the replaced lot is not carried over.
-- EU and UK: no wash sale adjustment. UK share matching (same day, 30 day
+- EU, UK and Cyprus: no wash sale adjustment. UK share matching (same day, 30 day
   bed and breakfast, section 104 pool) is out of scope: FIFO is used.
 """
 
@@ -27,7 +27,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-Jurisdiction = Literal["us", "eu", "uk"]
+from stonks.core.jurisdictions import Jurisdiction
+from stonks.tax.regimes import Domicile
+
 LotMethod = Literal["fifo", "specific"]
 HoldingPeriod = Literal["short", "long"]
 LotKind = Literal["long", "short"]
@@ -66,6 +68,9 @@ class TaxSettings:
     jurisdiction: Jurisdiction = "us"
     lot_method: LotMethod = "fifo"
     wash_sales: bool = True
+    #: Cyprus only: whether the owner is domiciled for the Special Defence
+    #: Contribution on dividends (REQ-BOOKS-TAX-26).
+    domicile: Domicile = "non_domiciled"
 
     @property
     def applies_wash_sales(self) -> bool:
