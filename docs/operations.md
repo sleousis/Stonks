@@ -11,7 +11,8 @@ Stonks 1.0.0 runs on the owner's Windows PC, not on a server. A hidden scheduled
 | Task | Command (PowerShell, from `C:\Git\Stonks`) |
 |------|-------------------------------------------|
 | Is the app up? | `curl http://127.0.0.1:8001/api/health` |
-| Start or stop it | `Start-ScheduledTask -TaskName 'Stonks app'`, `Stop-ScheduledTask -TaskName 'Stonks app'` |
+| Start it | `Start-ScheduledTask -TaskName 'Stonks app'` |
+| Restart it, losing nothing | `restart-app.ps1 -Reason "..."` in the deploy home's `bin\` (drains first). Never `Stop-ScheduledTask` while it works. |
 | Backfill progress | `uv run stonks ingest backfill status --server http://127.0.0.1:8001` |
 | Pause or resume the backfill | `uv run stonks ingest backfill pause --server http://127.0.0.1:8001`, then `resume` |
 | Backup while it runs | `uv run stonks backup backup --server http://127.0.0.1:8001` |
@@ -22,7 +23,7 @@ Rules for this setup:
 
 - The app is the lake's only writer, and DuckDB lets no other process open the lake while it runs. CLI commands that use the lake go through `--server` or the API, or wait until the task is stopped.
 - Commands for this app need `$env:STONKS_DATA_DIR` set to the same folder, and an admin `STONKS_API_TOKEN` when they call the app.
-- Pause the backfill before stopping the task. A hard stop is safe (the crash guard retries a unit left in flight), but a pause stops between two write batches.
+- Every restart goes through Prepare for restart (the drain, `POST /api/ops/drain`): new jobs are held, an ingest parks between batches with the tickers left, the backfill finishes its unit and stops, a lab run is waited for, chat streams pause between two events, and new orders are refused until the update is over. A tick running or due, a submit window, the intraday engine or a restore refuses the drain. Once drained the app exits with code 75 and its launcher starts it again; held and parked work resumes and admins get one notice listing it. See [design/auto-deploy.md](design/auto-deploy.md#12-graceful-drain-restart-without-losing-anything).
 - The task starts at sign-in, so the PC must stay on and signed in for the daily jobs.
 - The start script sets `STONKS_SCHEDULER_BACKEND=in_process`, so the app runs the scheduled jobs. Without it no job fires on its own.
 - A hard stop (or an out-of-memory kill) leaves the data update in flight marked running. The next start, and every health run, closes such rows as `interrupted`, so they never count as stuck.
@@ -109,6 +110,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `ingest_prices`: last 7 days of daily bars for `[production].universe` | close + 30 min | 60 min |
 | `ingest_borrow`: IBKR's short stock files into `borrow_rates` (`[sources.ibkr_borrow] markets`) | close + 35 min | none |
 | `account_cleanup`: delete accounts never confirmed, expired data exports, old sign-up limits and spent links ([signup.md](signup.md)) | 04:30 UTC daily | none |
+| `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
@@ -515,6 +517,35 @@ Set `STONKS_VAPID_PUBLIC_KEY`, `STONKS_VAPID_PRIVATE_KEY` and `STONKS_VAPID_SUBJ
 
 The scheduler runs the delivery worker, and `stonks serve` runs it while no scheduler does (`[notify] deliver_in_serve`, see [the scheduler](#scheduler)). With `deliver_in_serve = "off"` and no scheduler, run `deliver` every minute from cron or a timer. The console's install and push opt-in are described in [ui.md](ui.md#install-and-notifications-pwa).
 
+### Who hears what, and when
+
+| Category | What | Urgency |
+|----------|------|---------|
+| `fill` | An order filled on a real-money portfolio: "LIVE Main: order filled", side and ticker, never an amount. Once per order. Paper fills never notify; they show in the daily summary. | normal |
+| `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
+| `risk` | Halts, limits, broker drift and failures. | high on real money |
+| `briefing` | The assistant's morning note, with its own switches apart from `system`. | normal |
+
+Quiet hours hold everything but high urgency. Only halts, rejected orders, drift and failures on a real-money portfolio are high: the router publishes any event about a paper portfolio as normal, whatever its producer asked. Events about no single portfolio (a global halt, a test) keep their urgency.
+
+Every role manages its own push devices, Telegram link and quiet hours (`notifications.self`). Preferences, the webhook and alert rules need `notifications.manage` (traders and admins).
+
+### Retention and clearing the feed
+
+The daily `account_cleanup` job deletes outbox, delivery and feed rows older than 180 days (`STONKS_NOTIFY_RETENTION_DAYS`). A notification with a delivery that went dead in the last 30 days stays for diagnosis (`STONKS_NOTIFY_DEAD_KEEP_DAYS`). A person can clear their own feed (Clear feed, or `POST /api/notifications/clear`): the rows are hidden from them, kept for the audit trail until retention, and the clear is in the audit log.
+
+### Signed webhooks
+
+Setting your webhook makes a signing secret, shown once (Alert settings, More channels). New signing secret makes another and retires the old one. Each request carries `X-Stonks-Signature-256: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed by the secret. Check it on the raw bytes before parsing:
+
+```python
+import hashlib, hmac
+
+def from_stonks(body: bytes, header: str, secret: str) -> bool:
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header)
+```
+
 ## Price alerts
 
 Each person keeps their own alert rules, on one ticker or on every ticker of one of their watchlists:
@@ -527,12 +558,14 @@ Each person keeps their own alert rules, on one ticker or on every ticker of one
 
 - The `price_alerts` job checks every enabled rule after the price ingest, on the latest close of each ticker. Each rule remembers the last price it saw per ticker, so a crossing is found whatever the time between checks.
 - A firing goes to the rule's owner through the notification router in the `price_alert` category: the feed, push, email, Telegram and their webhook, with their quiet hours and preferences. Turning price alerts off for a channel keeps strategy signals on it. It is recorded once per rule, ticker and bar, so a rerun sends nothing twice.
+- A new rule fires once, then turns itself off (`trigger_mode = "once"`). `every` fires on each crossing but waits `cooldown_hours` (24 by default) before a ticker fires again. `expires_on` is the last day a rule is checked; after it the rule turns off. Rules made before this kept firing every time.
 - Changing a rule's thresholds starts it fresh from the next price.
 - Manage rules in the console, over MCP or the API (`/api/price-alerts`), or from the shell:
 
 ```bash
 uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_above --level 250
 uv run stonks price-alerts create --user you@example.com --watchlist wl_... --condition moves_pct --pct 8 --window-days 5
+uv run stonks price-alerts create --user you@example.com --ticker AAPL.US --condition crosses_below --level 180 --trigger every --cooldown-hours 48 --ends 2027-06-30
 uv run stonks price-alerts list|events --user you@example.com
 uv run stonks price-alerts run [--as-of YYYY-MM-DD]    # what the job does, for every person
 ```

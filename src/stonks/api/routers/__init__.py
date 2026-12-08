@@ -21,6 +21,7 @@ from stonks.api.routers import (
     controls_review,
     decisions,
     demo,
+    deploys,
     execution,
     exports,
     factors,
@@ -41,6 +42,7 @@ from stonks.api.routers import (
     model_versions,
     notifications,
     onboarding,
+    ops_drain,
     options,
     order_drafts,
     orders,
@@ -107,6 +109,9 @@ API_ROUTERS: list[APIRouter] = [
     shadow.router,
     pnl.router,
     decisions.router,
+    deploys.router,
+    deploys.agent_router,
+    ops_drain.router,
     health.report_router,
     brokers.router,
     alerts.router,
@@ -155,10 +160,12 @@ STREAM_ROUTERS: list[APIRouter] = [
 ]
 
 #: Routers that stay open (liveness and readiness probes, sign-in, which
-#: checks its own credentials, and the calendar feed behind its token).
+#: checks its own credentials, the market hours the landing page shows, and
+#: the calendar feed behind its token).
 PUBLIC_ROUTERS: list[APIRouter] = [
     health.router,
     schedule.probes_router,
+    schedule.public_router,
     auth.public_router,
     # the iCalendar feed: its path token is the only credential (REQ-UNIV-CAL-17)
     calendars.feed_router,

@@ -5,9 +5,13 @@ export type RoutePermission =
   | 'account.delete'
   | 'account.export'
   | 'account.self'
+  | 'app.restart'
   | 'backups.restore'
   | 'connection.manage'
   | 'data.read'
+  | 'deploy.agent'
+  | 'deploy.manage'
+  | 'deploy.rollback'
   | 'killswitch.resume'
   | 'killswitch.user'
   | 'lab.run'
@@ -15,6 +19,7 @@ export type RoutePermission =
   | 'live.manage'
   | 'mfa.recovery_codes'
   | 'notifications.manage'
+  | 'notifications.self'
   | 'operations.run'
   | 'orders.approve'
   | 'paper.manage'
@@ -52,12 +57,12 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/demo': 'data.read',
   'DELETE /api/portfolios/{portfolio_id}/execution-algos': 'portfolio.manage',
   'DELETE /api/price-alerts/{alert_id}': 'notifications.manage',
-  'DELETE /api/push/subscriptions': 'notifications.manage',
-  'DELETE /api/push/subscriptions/{device_id}': 'notifications.manage',
+  'DELETE /api/push/subscriptions': 'notifications.self',
+  'DELETE /api/push/subscriptions/{device_id}': 'notifications.self',
   'DELETE /api/screener/screens/{screen_id}': 'portfolio.manage',
   'DELETE /api/screener/screens/{screen_id}/alert': 'notifications.manage',
   'DELETE /api/studio/drafts/{draft_id}': 'lab.run',
-  'DELETE /api/telegram/link': 'notifications.manage',
+  'DELETE /api/telegram/link': 'notifications.self',
   'DELETE /api/universes/{universe_id}': 'strategy.promote',
   'DELETE /api/watchlists/{watchlist_id}': 'portfolio.manage',
   'GET /api/account/deletion': 'account.self',
@@ -77,6 +82,12 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/brokers/gateways': 'data.read',
   'GET /api/controls-review': 'settings.read',
   'GET /api/decisions': 'data.read',
+  'GET /api/deploy/backup/{job_id}': 'app.restart',
+  'GET /api/deploy/readiness': 'app.restart',
+  'GET /api/deploy/roster': 'deploy.agent',
+  'GET /api/deploys': 'deploy.manage',
+  'GET /api/deploys/banner': 'data.read',
+  'GET /api/deploys/version': 'data.read',
   'GET /api/exports/lab-trials': 'lab.run',
   'GET /api/halts/{halt_id}/resume-checks': 'killswitch.user',
   'GET /api/ingest/backfill/status': 'operations.run',
@@ -88,6 +99,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/lab/worker/snapshots/{name}': 'lab.worker',
   'GET /api/market/breadth': 'data.read',
   'GET /api/onboarding/system': 'operations.run',
+  'GET /api/ops/drain': 'app.restart',
+  'GET /api/ops/drain/resume-report': 'app.restart',
   'GET /api/options/backtests/{job_id}/result': 'data.read',
   'GET /api/options/chains/{underlying}': 'data.read',
   'GET /api/options/strategies': 'data.read',
@@ -177,6 +190,12 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/connections/portal': 'connection.manage',
   'POST /api/controls-review/sign-off': 'operations.run',
   'POST /api/demo': 'data.read',
+  'POST /api/deploy/backup': 'app.restart',
+  'POST /api/deploy/backup/{job_id}/verify': 'app.restart',
+  'POST /api/deploy/banner': 'app.restart',
+  'POST /api/deploy/notice': 'deploy.agent',
+  'POST /api/deploys/commands': 'deploy.manage',
+  'POST /api/deploys/rollback': 'deploy.rollback',
   'POST /api/factors/check': 'data.read',
   'POST /api/factors/tearsheets': 'lab.run',
   'POST /api/factors/values': 'data.read',
@@ -207,8 +226,15 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/lab/worker/register': 'lab.worker',
   'POST /api/lab/worker/stop': 'lab.worker',
   'POST /api/model-versions/retrain': 'lab.run',
+  'POST /api/notifications/clear': 'data.read',
   'POST /api/notifications/read': 'data.read',
   'POST /api/notifications/test': 'data.read',
+  'POST /api/notifications/webhook/secret': 'notifications.manage',
+  'POST /api/ops/drain': 'app.restart',
+  'POST /api/ops/drain/cancel': 'app.restart',
+  'POST /api/ops/drain/exit': 'app.restart',
+  'POST /api/ops/drain/force': 'app.restart',
+  'POST /api/ops/drain/release': 'app.restart',
   'POST /api/options/backtests': 'lab.run',
   'POST /api/options/payoff': 'data.read',
   'POST /api/orders/{client_id}/cancel': 'portfolio.trade',
@@ -228,7 +254,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/portfolios/{portfolio_id}/live/stage/promote': 'live.manage',
   'POST /api/price-alerts': 'notifications.manage',
   'POST /api/price-alerts/evaluate': 'operations.run',
-  'POST /api/push/subscriptions': 'notifications.manage',
+  'POST /api/push/subscriptions': 'notifications.self',
   'POST /api/retirement-choices/{choice_id}/answer': 'portfolio.trade',
   'POST /api/schedule/{job}/run-now': 'operations.run',
   'POST /api/screener/alerts/evaluate': 'operations.run',
@@ -257,7 +283,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/spec/validate': 'lab.run',
   'POST /api/subscriptions': 'paper.manage',
   'POST /api/tca/orders/{client_id}/notes': 'portfolio.manage',
-  'POST /api/telegram/link-code': 'notifications.manage',
+  'POST /api/telegram/link-code': 'notifications.self',
   'POST /api/tickets/{ticket_id}/reject': 'portfolio.trade',
   'POST /api/tickets/approve': 'orders.approve',
   'POST /api/tickets/submit': 'operations.run',
@@ -278,7 +304,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'PUT /api/calendars/push/calendar': 'notifications.manage',
   'PUT /api/journal/trades/{trade_id}/review': 'portfolio.manage',
   'PUT /api/notifications/preferences': 'notifications.manage',
-  'PUT /api/notifications/quiet-hours': 'notifications.manage',
+  'PUT /api/notifications/quiet-hours': 'notifications.self',
   'PUT /api/notifications/webhook': 'notifications.manage',
   'PUT /api/onboarding': 'data.read',
   'PUT /api/onboarding/steps/{step}': 'data.read',

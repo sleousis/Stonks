@@ -7,6 +7,7 @@ To browse the lake interactively, run ``uv run duckdb -ui data/lake.duckdb``
 from __future__ import annotations
 
 import importlib
+import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast, get_args
@@ -37,7 +38,7 @@ from stonks.logging import configure_logging, get_logger
 from stonks.notify import notifier_from_settings
 from stonks.ops.commands import app as ops_app
 from stonks.registry.store import StrategyRegistry
-from stonks.store.lake import DuckDBLake
+from stonks.store.lake import DuckDBLake, LakeLocked
 from stonks.store.state import SqliteState
 from stonks.universes.commands import app as universe_app
 
@@ -308,7 +309,26 @@ def ingest_prices(
     settings = _settings()
     source = _build_source(settings, source_id)
 
-    with _open_lake(settings.lake.path) as lake:
+    try:
+        lake_cm = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the ingest as its own job (REQ-API-CLI-10).
+        if not _parse_tickers(tickers) and not exchange:
+            raise
+        from stonks.cli_forward import forward
+
+        body = {
+            "kind": "prices",
+            "source": source_id,
+            "tickers": _parse_tickers(tickers),
+            "exchange": None if _parse_tickers(tickers) else exchange,
+            "since": since,
+            "until": until,
+        }
+        clean = {k: v for k, v in body.items() if v is not None}
+        forward(settings, "/api/ingest/runs", clean, what="price ingest")
+        return
+    with lake_cm as lake:
         lake.migrate()
         ticker_list = _parse_tickers(tickers)
 
@@ -1139,9 +1159,18 @@ def tick(
         asset_class=asset_class,  # type: ignore[arg-type]
         scoped=scoped,
     )
+    try:
+        lake_cm = _open_lake(settings.lake.path)
+    except LakeLocked:
+        # The app holds the lake: it runs the tick as its own job (REQ-API-CLI-10).
+        from stonks.cli_forward import forward
+
+        body = request.model_dump(mode="json", exclude_none=True)
+        forward(settings, "/api/ticks", body, what="trading run")
+        return
     state, registry = _open_registry(settings)
     try:
-        with _open_lake(settings.lake.path) as lake:
+        with lake_cm as lake:
             try:
                 result = execute_tick(settings, state, lake, registry, request)
             except ValidationError as exc:
@@ -1311,18 +1340,42 @@ def serve(
         console.print("[yellow]dev profile: reads from 127.0.0.1 need no credential[/yellow]")
     if bind_host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("serve.non_loopback_bind", host=bind_host)
-    uvicorn.run(
-        "stonks.api.server:app_factory",
-        factory=True,
-        host=bind_host,
-        port=bind_port,
-        reload=reload,
-        log_config=None,
+    options: dict[str, Any] = {
+        "factory": True,
+        "host": bind_host,
+        "port": bind_port,
+        "log_config": None,
         # The client IP feeds the login limit and the audit log: believe a
         # forwarded header only from the reverse proxy.
-        proxy_headers=True,
-        forwarded_allow_ips=",".join(settings.api.trusted_proxies),
+        "proxy_headers": True,
+        "forwarded_allow_ips": ",".join(settings.api.trusted_proxies),
+    }
+    if reload:
+        uvicorn.run("stonks.api.server:app_factory", reload=True, **options)
+        return
+    from stonks.app.drain import set_exit_hook
+    from stonks.autodeploy.contract import RESTART_EXIT_CODE
+
+    # Open event streams (the console's job streams) get 30 s to close
+    # after a drained exit was asked; the chat streams paused before.
+    server = uvicorn.Server(
+        uvicorn.Config("stonks.api.server:app_factory", timeout_graceful_shutdown=30, **options)
     )
+    restart = threading.Event()
+
+    def request_exit() -> None:
+        # Prepare for restart finished: leave through the normal shutdown.
+        restart.set()
+        server.should_exit = True
+
+    set_exit_hook(request_exit)
+    try:
+        server.run()
+    finally:
+        set_exit_hook(None)
+    if restart.is_set():
+        # "Restart requested": the launcher starts the app again.
+        raise typer.Exit(RESTART_EXIT_CODE)
 
 
 def _choice(flag: str, choices: tuple[str, ...]):
@@ -1507,6 +1560,30 @@ def users_list() -> None:
             "allowed" if u.real_money_granted else "-",
         )
     console.print(table)
+
+
+@users_app.command("deploy-token")
+def users_deploy_token(
+    email: str = typer.Option(..., "--email", help="the admin the token belongs to"),
+    out_file: str = typer.Option(
+        ..., "--out", help="new file to write the token to (never printed)"
+    ),
+    days: int = typer.Option(365, "--days", help="expire after this many days (1 to 365)"),
+) -> None:
+    """Make the home PC deployer's token (permission Deployer only) without a
+    console session, and write it to a new file for ``install.ps1 -TokenFile``
+    (REQ-OPS-CD). The token is never printed; delete the file once installed."""
+    out = Path(out_file)
+    if out.exists():
+        console.print(f"[red]error:[/red] {out} exists; pick a new file")
+        raise typer.Exit(1)
+    settings = _settings()
+    svc = _auth_service(settings)
+    info, token = _users_call(lambda: svc.issue_deploy_token(email, expires_in_days=days))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(token + "\n", encoding="utf-8")
+    del token
+    console.print(f"deploy token {info.id} for {email} written to {out}")
 
 
 @users_app.command("real-money")
@@ -2910,5 +2987,30 @@ from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
 
+
+def main() -> None:
+    """The ``stonks`` entry point. A lake held by the running app is one
+    plain sentence and exit code 2, never a DuckDB traceback (REQ-API-CLI-10)."""
+    import duckdb
+
+    from stonks.store.lake import is_lock_conflict
+
+    try:
+        app()
+    except LakeLocked as exc:
+        console.print(str(exc), style="red", markup=False)
+        raise SystemExit(2) from None
+    except duckdb.IOException as exc:
+        if not is_lock_conflict(exc):
+            raise
+        console.print(
+            "the lake is open in another Stonks process (the running app); send this "
+            "through the app instead: the console, the API, or the command's --server option",
+            style="red",
+            markup=False,
+        )
+        raise SystemExit(2) from None
+
+
 if __name__ == "__main__":
-    app()
+    main()

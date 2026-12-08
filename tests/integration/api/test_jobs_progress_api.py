@@ -189,6 +189,12 @@ def test_lab_run_trials_while_and_after(client, app):
     assert [t["trial_index"] for t in body["trials"]] == [0, 1, 2]
     assert all(t["finish_order"] for t in body["trials"])
     assert body["best_index"] in (0, 1, 2)
+    # what the trials view shows beside the trials
+    assert body["objective"] == "sharpe" and body["objective_label"] == "Sharpe"
+    assert [p["name"] for p in body["parameters"]][:1] == ["lookback_days"]
+    assert "lookback_days" in body["tuned"]
+    assert all(name not in body["tuned"] for name in body["fixed"])
+    assert all(isinstance(t["n_trades"], int) for t in body["trials"])
 
 
 def test_lab_run_trials_before_the_run_is_registered(client, app):
@@ -202,6 +208,12 @@ def test_lab_run_trials_before_the_run_is_registered(client, app):
         "trials": [],
         "total_planned": 7,
         "best_index": None,
+        "objective": None,
+        "objective_label": None,
+        "parameters": [],
+        "tuned": [],
+        "fixed": {},
+        "score_note": None,
     }
 
 

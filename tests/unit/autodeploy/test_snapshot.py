@@ -1,0 +1,97 @@
+"""The state snapshot a deploy takes when its release changes only the state
+DB (REQ-OPS-CD-18): seconds, where a full backup of a big Parquet lake takes
+hours. Taken while the app is stopped, restored only by the owner."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from stonks.autodeploy.contract import Migrations
+from stonks.autodeploy.snapshot import (
+    SnapshotFailed,
+    backup_scope,
+    prune_snapshots,
+    restore_state_snapshot,
+    take_state_snapshot,
+)
+
+NOW = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
+
+
+def _db(path: Path, rows: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("CREATE TABLE IF NOT EXISTS t (n INTEGER)")
+    con.executemany("INSERT INTO t VALUES (?)", [(i,) for i in range(rows)])
+    con.commit()
+    con.close()
+
+
+def _count(path: Path) -> int:
+    con = sqlite3.connect(path)
+    try:
+        return con.execute("SELECT COUNT(*) FROM t").fetchone()[0]
+    finally:
+        con.close()
+
+
+def test_scope_follows_the_migrations_the_release_adds() -> None:
+    old = Migrations(state=["076_a", "077_b"], lake=["029_c"])
+    same = Migrations(state=["076_a", "077_b"], lake=["029_c"])
+    state_only = Migrations(state=["076_a", "077_b", "078_d"], lake=["029_c"])
+    lake_too = Migrations(state=["076_a", "077_b"], lake=["029_c", "030_e"])
+    assert backup_scope(same, old) == "none"
+    assert backup_scope(state_only, old) == "state"
+    assert backup_scope(lake_too, old) == "full"
+    # Unknown stores: the full backup.
+    assert backup_scope(state_only, None) == "full"
+    # Bare numbers the stores record compare with file stems.
+    stored = Migrations(state=["76", "77"], lake=["29"])
+    assert backup_scope(state_only, stored) == "state"
+
+
+def test_snapshot_copies_the_state_with_its_wal_and_restore_puts_it_back(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    state = data / "state.sqlite"
+    _db(state, 5)
+    snap = take_state_snapshot(state, tmp_path / "home" / "snapshots", "dep_1", NOW)
+    assert snap.id == "state-dep_1"
+    copy = tmp_path / "home" / "snapshots" / snap.id / "state.sqlite"
+    assert _count(copy) == 5
+    assert not copy.with_name("state.sqlite-wal").exists()
+
+    _db(state, 3)  # the new release wrote more
+    assert _count(state) == 8
+    aside = restore_state_snapshot(tmp_path / "home" / "snapshots", snap.id, state, NOW)
+    assert _count(state) == 5
+    # The data the restore replaced is moved aside, never deleted.
+    assert aside and all(p.exists() for p in aside)
+    assert _count(next(p for p in aside if p.name.endswith("Z"))) == 8
+
+
+def test_snapshot_refuses_a_missing_or_broken_state(tmp_path: Path) -> None:
+    with pytest.raises(SnapshotFailed):
+        take_state_snapshot(tmp_path / "nope.sqlite", tmp_path / "snaps", "d", NOW)
+    bad = tmp_path / "bad.sqlite"
+    bad.write_bytes(b"not a database at all" * 100)
+    with pytest.raises(SnapshotFailed):
+        take_state_snapshot(bad, tmp_path / "snaps", "d2", NOW)
+    assert not any((tmp_path / "snaps").glob("state-d2*"))
+    with pytest.raises(SnapshotFailed):
+        restore_state_snapshot(tmp_path / "snaps", "state-unknown", bad, NOW)
+
+
+def test_prune_keeps_the_newest(tmp_path: Path) -> None:
+    state = tmp_path / "state.sqlite"
+    _db(state, 1)
+    root = tmp_path / "snaps"
+    for i in range(4):
+        take_state_snapshot(state, root, f"d{i}", NOW.replace(minute=i))
+    gone = prune_snapshots(root, keep=2, protect={"state-d0"})
+    assert sorted(p.name for p in root.iterdir()) == ["state-d0", "state-d2", "state-d3"]
+    assert gone == ["state-d1"]

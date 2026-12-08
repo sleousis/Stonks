@@ -73,6 +73,10 @@ class InProcessExecutor(JobExecutor):
     def run_job(self, job: Any, kind: str, result_model: Any) -> tuple[str, str | None, Any, str]:
         """Wait for a submitted job; its result as a plain dict when it succeeded."""
         final = self.services.runner.wait(job.id, timeout=self._timeout)
+        if final.status == "queued" and final.parked:
+            from stonks.scheduling.jobs import JobParkedForRestart
+
+            raise JobParkedForRestart(job.id)
         if final.status not in TERMINAL_JOB_STATUSES:
             raise JobWaitTimeoutError(f"job {job.id} still {final.status} after timeout")
         result = None
@@ -337,6 +341,14 @@ def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     from stonks.signup.cleanup import run_cleanup
 
     return JobOutcome("succeeded", run_cleanup(_executor(ctx).services.context.settings))
+
+
+@IN_PROCESS_ACTIONS.register("api_housekeeping")
+def in_process_api_housekeeping(ctx: RunContext) -> JobOutcome:
+    """State only: old jobs, idempotency answers, token expiry notices."""
+    from stonks.app.housekeeping import run_api_housekeeping
+
+    return JobOutcome("succeeded", run_api_housekeeping(_executor(ctx).services.context.settings))
 
 
 @IN_PROCESS_ACTIONS.register("screen_alerts")

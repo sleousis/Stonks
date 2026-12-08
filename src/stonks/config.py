@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
@@ -518,6 +519,23 @@ class ApiConfig(BaseModel):
     # Strategy Studio: allow saving and running user Python strategies
     # (arbitrary code with the server's privileges). Off by default.
     allow_code_strategies: bool = False
+    # The one safety ceiling against runaway scripts: requests a minute per
+    # credential (a session or a token), reads and writes. Over it: 429
+    # ``rate_limited`` with Retry-After. No per-person quotas (REQ-ACCT-SEC-7).
+    # 0 turns the ceiling off. Env: STONKS_API_RATE_CEILING_PER_MINUTE.
+    rate_ceiling_per_minute: int = Field(default=600, ge=0)
+    # Request bodies over this answer 413 ``too_large`` (REQ-API-OPS-3).
+    max_body_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    # Uploads (multipart bodies: statement imports, files) may be this large.
+    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1024)
+    # A broker or vendor call inside a request gives up after this and
+    # answers 503 ``upstream_unavailable`` (REQ-API-ERR-12).
+    upstream_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    # A repeated Idempotency-Key returns the first answer for this long.
+    idempotency_hours: int = Field(default=24, ge=1, le=168)
+    # Finished jobs are kept this long, then the ``api_housekeeping`` job
+    # deletes them; a pruned id answers 404 ``job_expired``.
+    job_retention_days: int = Field(default=30, ge=1)
 
     @model_validator(mode="before")
     @classmethod
@@ -734,6 +752,9 @@ class Settings(BaseSettings):
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
+    # ``[deploy]``: automatic deploys on the home PC and the restart drain
+    # (docs/deploy.md). Off while ``home`` is empty.
+    deploy: DeploySettings = Field(default_factory=DeploySettings)
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
@@ -894,6 +915,10 @@ def _overlay_env(data: dict) -> None:
             p.strip() for p in proxies.split(",") if p.strip()
         ]
 
+    ceiling = os.environ.get("STONKS_API_RATE_CEILING_PER_MINUTE")
+    if ceiling is not None and ceiling.strip():
+        data.setdefault("api", {})["rate_ceiling_per_minute"] = ceiling.strip()
+
     api_host = os.environ.get("STONKS_API_HOST")
     if api_host is not None and api_host.strip():
         data.setdefault("api", {})["host"] = api_host.strip()
@@ -910,6 +935,11 @@ def _overlay_env(data: dict) -> None:
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
         lab.setdefault("offload", {})["executor"] = executor.strip()
+
+    deploy_home = os.environ.get("STONKS_DEPLOY_HOME")
+    if deploy_home is not None and deploy_home.strip():
+        # the deployer's launcher sets it, so the app finds the deploy home
+        data.setdefault("deploy", {})["home"] = deploy_home.strip()
 
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:
