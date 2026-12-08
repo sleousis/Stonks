@@ -4492,6 +4492,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `adjustments` | list[[RiskAdjustmentView](#riskadjustmentview)] | no |  |
 | `client_id` | string | yes |  |
 | `duplicate` | boolean | no | The client id was placed before. |
+| `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
 | `fill_price` | number \| null | no |  |
 | `halt` | string \| null | no | A halt that limits the book. |
 | `large_order` | [LargeOrderView](#largeorderview) \| null | no | Set when the order needs its amount typed to place it. |
@@ -4622,6 +4623,7 @@ Which margin model a book uses, and its rates.
 | `calendar` | string | yes |  |
 | `is_open` | boolean | yes |  |
 | `next` | [SessionTimesView](#sessiontimesview) | yes |  |
+| `time_zone` | string | no |  |
 | `today` | [SessionTimesView](#sessiontimesview) \| null | yes |  |
 
 ### MaxHoldingSettings
@@ -4655,6 +4657,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 |-------|------|----------|-------------|
 | `display_name` | string | yes |  |
 | `email` | string \| null | yes |  |
+| `idle_sign_out_seconds` | integer \| null | no |  |
 | `language` | "en" \| "el" \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
@@ -5180,6 +5183,17 @@ A portfolio's live options state. ``allowed`` is true only when the switch is on
 | `client_id` | string | yes |  |
 | `status` | string | yes |  |
 
+### OrderCostEstimate
+
+What one order should cost, in the portfolio's currency.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fees` | number | yes | Commissions and fees. |
+| `model` | "cost_model" \| "flat" | yes | cost_model: the [backtest.costs] model; flat: the legacy slippage and fee. |
+| `spread_and_impact` | number | yes | Money lost to the bid-ask spread and market impact (slippage). |
+| `total` | number | yes | spread_and_impact plus fees. |
+
 ### OrderDraftApproval
 
 | Field | Type | Required | Description |
@@ -5219,6 +5233,7 @@ An order to propose. The server prices it and checks it; a person approves it in
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
 | `decision_note` | string \| null | yes |  |
+| `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
 | `expires_at` | date-time | yes |  |
 | `id` | string | yes |  |
 | `limit_price` | number \| null | yes |  |
@@ -8900,6 +8915,8 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `decided_at` | date-time \| null | yes |  |
 | `decided_by` | string \| null | yes |  |
 | `decision_reason` | string \| null | yes |  |
+| `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
+| `exchange_time_zone` | string \| null | no | The IANA zone of the ticker's exchange, for the send-by tooltip. |
 | `expires_at` | date-time | yes | The submit deadline: unsent, it expires. |
 | `hold` | "approve_mode" \| "runaway" \| "hard_to_borrow" \| "options" \| null | yes | Why it waits for a person (approve mode, a runaway run, a hard to borrow short sale, or a live option order). |
 | `id` | string | yes |  |

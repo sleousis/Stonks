@@ -118,6 +118,9 @@ class MeView(BaseModel):
     mfa_fresh: bool
     #: MCP tool groups this credential may use; null means every group.
     toolsets: list[str] | None = None
+    #: A browser session ends after this long without a request; the console
+    #: warns 2 minutes before (REQ-UX-A11Y-9). Null for tokens.
+    idle_sign_out_seconds: int | None = None
     #: The console language kept on the account; null follows the browser.
     language: UiLanguage | None = None
 
@@ -645,6 +648,9 @@ def me(principal: PrincipalDep, auth: AuthDep) -> MeView:
         mfa_enrolled=info.mfa_enrolled,
         mfa_fresh=principal.mfa_fresh,
         toolsets=sorted(principal.toolsets) if principal.toolsets is not None else None,
+        idle_sign_out_seconds=int(auth.settings.session_idle_hours * 3600)
+        if principal.via == "session"
+        else None,
         language=info.user.language,
     )
 

@@ -131,6 +131,15 @@ describe('sessionPhase', () => {
     expect(off.track).toBeNull();
     expect(off.at).toBe('Tue 13:30');
   });
+
+  it("gives the exchange's own time for the tooltip (REQ-UX-DS-7)", () => {
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' });
+    const zoned = { ...MARKET, time_zone: 'America/New_York' };
+    const open = sessionPhase(zoned, Date.parse('2026-09-28T19:00:00Z'));
+    expect(open.at).toBe('22:00');
+    expect(open.atExchange).toBe('Exchange time: 16:00 New York');
+    expect(sessionPhase(MARKET, Date.parse('2026-09-28T19:00:00Z')).atExchange).toBeNull();
+  });
 });
 
 describe('SessionStrip', () => {

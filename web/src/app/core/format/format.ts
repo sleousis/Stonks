@@ -262,6 +262,38 @@ export function formatTime(value: string | null | undefined): string {
   }).format(d);
 }
 
+/**
+ * The same moment in an exchange's own zone, for a tooltip beside a time
+ * shown in the person's zone (REQ-UX-DS-7): "Exchange time: 09:30 New
+ * York", with the weekday when the exchange is on another day. Null without
+ * a time or a zone the browser knows.
+ */
+export function exchangeTime(
+  value: string | null | undefined,
+  zone: string | null | undefined,
+): string | null {
+  if (!value || !zone) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    const time = dateFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: zone,
+    }).format(d);
+    const { locale, timeZone } = activeFormat();
+    const otherDay = isoDate(d, zone) !== isoDate(d, timeZone);
+    const day = otherDay
+      ? `${dateFormat(locale, { weekday: 'short', timeZone: zone }).format(d)} `
+      : '';
+    const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
+    return t('Exchange time: {time}', { time: `${day}${time} ${city}` });
+  } catch {
+    return null; // a zone this browser does not know
+  }
+}
+
 /** A day spelled out in the preferred zone, in the console's language: "Sunday, September 27". */
 export function formatLongDay(value: Date | string): string {
   const d = typeof value === 'string' ? new Date(value) : value;
