@@ -22,6 +22,7 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
 from stonks.app.tax import (
+    DividendYearView,
     LotPicksUpdate,
     LotPickView,
     TaxPreviewView,
@@ -191,6 +192,18 @@ def get_tax_year(
     """Gains realised this year so far and the estimated tax owed on them,
     in the base currency. An estimate at the configured rates."""
     return _service(services).year(portfolio_id, year)
+
+
+@router.get("/dividends", response_model=DividendYearView, operation_id="getTaxDividendYear")
+def get_tax_dividend_year(
+    services: ServicesDep,
+    portfolio_id: PortfolioIdDep,
+    year: Annotated[int | None, Query(ge=1900, le=2200, description="Default: this year")] = None,
+) -> DividendYearView:
+    """The year's dividends in the base currency: gross, withholding, net,
+    and under cy the Special Defence Contribution a domiciled owner pays at
+    that year's rate (none when non-domiciled). An estimate."""
+    return _service(services).dividend_year(portfolio_id, year)
 
 
 class FxRateView(BaseModel):

@@ -301,7 +301,10 @@ describe('InsightsPage', () => {
     setup();
     await flushAll();
     expect(el.textContent).toContain('All portfolios');
-    expect(el.textContent).toContain('$400,000.00');
+    // Paper and real money apart, each in EUR, never added together.
+    expect(el.textContent).toMatch(/Real money\s*€250,000\.00/);
+    expect(el.textContent).toMatch(/Paper\s*€150,000\.00/);
+    expect(el.textContent).not.toContain('400,000');
     expect(el.textContent).toContain('People');
   });
 

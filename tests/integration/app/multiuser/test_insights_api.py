@@ -372,3 +372,30 @@ def test_the_day_change_is_empty_on_both_across_a_gap(client, settings, people):
     assert pnl["day_change"] == insights["day_change"]
     assert insights["day_change"]["change"] is None
     assert {p["period"]: p for p in insights["pnl"]}["1d"]["change"] is None
+
+
+def test_a_move_to_real_money_starts_a_new_return_series(client, settings, people):
+    """REQ-BOOKS-INT-1: after the paper to real money change the P&L and
+    returns read only the live days; the paper history stays readable,
+    labelled paper."""
+    path = settings.state.path
+    pid = _portfolio(path, people["alice"]["id"], "Alice broker", kind="broker")
+    for day, total in (("2026-03-02", 1_000.0), ("2026-03-03", 2_000.0), ("2026-03-04", 2_200.0)):
+        _snapshot(path, pid, day, total, "{}", total)
+    with SqliteState(path) as state:
+        state.execute(
+            "INSERT INTO live_stage_changes (portfolio_id, from_stage, to_stage, direction,"
+            " actor, reason, gate_report_json, created_at) VALUES (?, 'broker_paper',"
+            " 'live_small', 'promote', 'user:t', 'go', '{}', '2026-03-03T22:00:00+00:00')",
+            [pid],
+        )
+    body = client.get(
+        "/api/insights", params={"portfolio_id": pid}, headers=people["alice"]["headers"]
+    ).json()
+    assert body["series"] == "live" and body["series_start"] == "2026-03-03"
+    months = {m["month"]: m["value"] for m in body["monthly_returns"]}
+    assert months["2026-03"] == pytest.approx(0.10)  # 2,000 -> 2,200, not 1,000 -> 2,200
+    [paper] = body["past_series"]
+    assert paper["kind"] == "paper" and paper["end"] == "2026-03-03"
+    assert paper["twr"] == pytest.approx(1.0)
+    assert (paper["start_value"], paper["end_value"]) == (1_000.0, 2_000.0)

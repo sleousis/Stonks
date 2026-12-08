@@ -60,7 +60,39 @@ describe('JournalTradePage', () => {
       mistakes: [],
     });
     await settle();
+    (await nextRequest(controller, '/api/journal/trades/7/images')).flush(images);
+    await settle();
+    for (const r of controller.match((req) => req.url.includes('/api/journal/images/'))) {
+      r.flush(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
+    }
+    await settle();
   }
+
+  let images: {
+    id: string;
+    trade_id: number;
+    content_type: string;
+    size_bytes: number;
+    created_at: string;
+  }[] = [];
+  beforeEach(() => (images = []));
+
+  it('shows the screenshots kept with the review', async () => {
+    images = [
+      {
+        id: 'img_00000000000000aa',
+        trade_id: 7,
+        content_type: 'image/png',
+        size_bytes: 4,
+        created_at: '2026-03-06T10:00:00Z',
+      },
+    ];
+    create(true);
+    await load();
+    expect(el.textContent).toContain('Screenshots');
+    expect(el.textContent).toContain('1 of 3');
+    expect(el.querySelectorAll('.shots img').length).toBe(1);
+  });
 
   it('shows the legs with R, excursions and the stop it came from', async () => {
     create(true);
