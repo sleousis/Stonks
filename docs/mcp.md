@@ -76,8 +76,9 @@ flowchart LR
 A test (`tests/integration/app/multiuser/test_mcp_permissions.py`) calls
 every tool as a viewer, a trader, a read-only trader token and an admin
 with and without the `admin` scope. Each request must be refused exactly
-when the REST route's permission is. A second test hands Alice's server
-Bob's ids and checks none of Bob's rows come back.
+when the REST route's permission is. A second test
+(`test_mcp_isolation.py`, next to it) hands Alice's server Bob's ids and
+checks none of Bob's rows come back.
 
 ## Configuration
 
