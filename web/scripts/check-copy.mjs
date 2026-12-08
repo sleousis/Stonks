@@ -71,6 +71,8 @@ export const ALLOW = {
   // Admins only: the drill command an operator copies for the controls review (PORT8).
   'src/app/pages/ops/controls-review-card.ts': ['cli'],
   'src/app/shell/shell-commands.ts': ['kill-switch'],
+  // Admins only: the one setting that connects the Platform tab to the monitor.
+  'src/app/pages/health/platform-state.ts': ['env'],
 };
 
 function walk(dir, out = []) {

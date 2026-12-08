@@ -8,8 +8,14 @@
   native log file's tail, redacted before it leaves. Container logs are
   Dozzle's job (tailnet admins only), not the monitor's.
 
-With no token configured every route but ``/health`` answers 503: the
-board is never served open. Only GET is allowed: nothing here changes
+- ``GET /page``: the tailnet fallback page (HTML, :mod:`.page`) for the
+  logins in ``fallback_logins``, checked against ``Tailscale-User-Login``
+  as ``tailscale serve`` sets it. Off (404) while that list is empty.
+  Anything on loopback can send that header, which is why the page, like
+  every route here, carries no secret.
+
+With no token configured every route but ``/health`` and ``/page`` answers
+503: the board is never served open. Only GET is allowed: nothing here changes
 anything.
 """
 
@@ -25,6 +31,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from stonks.platform_monitor.board import board_json
 from stonks.platform_monitor.collector import Collector
+from stonks.platform_monitor.page import CSP, render_page
 from stonks.platform_monitor.redact import redact
 from stonks.platform_monitor.sources.logs import LogsSource
 from stonks.platform_monitor.store import HistoryStore
@@ -85,6 +92,29 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _page(self) -> None:
+        settings = self.server.collector.settings
+        allow = settings.fallback_logins
+        if not allow:
+            self._send(404, {"error": "not found"})
+            return
+        login = self.headers.get("Tailscale-User-Login", "").strip().lower()
+        if not login or login not in allow:
+            self._send(403, {"error": "this tailnet login may not read the page"})
+            return
+        data = render_page(
+            self.server.collector, self.server.secrets, settings.fallback_refresh_seconds
+        ).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _authorized(self) -> bool:
         token = self.server.token
         if token is None:
@@ -111,6 +141,9 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if route == "/health":
                 self._send(200, {"status": "ok"})
+                return
+            if route == "/page":
+                self._page()
                 return
             if route not in ("/board", "/detail", "/history", "/logs"):
                 self._send(404, {"error": "not found"})

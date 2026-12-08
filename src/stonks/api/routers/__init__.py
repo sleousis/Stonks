@@ -46,6 +46,7 @@ from stonks.api.routers import (
     options,
     order_drafts,
     orders,
+    platform,
     pnl,
     portfolio,
     portfolios,
@@ -148,6 +149,7 @@ API_ROUTERS: list[APIRouter] = [
     stream.router,
     system_settings.router,
     status.page_router,
+    platform.router,
 ]
 
 #: Routers that always need a principal, even for reads on loopback.

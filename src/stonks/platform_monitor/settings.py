@@ -231,7 +231,20 @@ class MonitorSettings(_Model):
     #: A deploy phase older than this no longer counts as "updating".
     deploy_state_fresh_seconds: float = Field(default=900.0, ge=30, le=86400)
 
+    # ---- tailnet fallback page ------------------------------------------------
+    #: Tailnet logins (``Tailscale-User-Login``, as ``tailscale serve`` sets
+    #: it) that may read ``/page`` while the app is down. Empty: the page is
+    #: off. Publish it with ``tailscale serve`` only, never Funnel.
+    fallback_logins: list[str] = Field(default_factory=list, max_length=32)
+    #: The page reloads itself this often (no script).
+    fallback_refresh_seconds: int = Field(default=30, ge=5, le=3600)
+
     thresholds: Thresholds = Field(default_factory=Thresholds)
+
+    @field_validator("fallback_logins")
+    @classmethod
+    def _logins(cls, value: list[str]) -> list[str]:
+        return [v.strip().lower() for v in value if v.strip()]
 
     @field_validator("bind_host")
     @classmethod

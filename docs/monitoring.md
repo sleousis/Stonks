@@ -49,6 +49,7 @@ All on `127.0.0.1:8096`. Only GET. Everything but `/health` needs `Authorization
 | `GET /detail` | every reading, and why each part has its state |
 | `GET /history?key=host.cpu_pct&hours=24` | up to 500 averaged points; without `key`, the list of keys |
 | `GET /logs?file=app&level=error&limit=200` | the redacted tail of a native log file |
+| `GET /page` | the tailnet fallback page (HTML), see below. No token: the tailnet login decides |
 
 Container logs are not served here: Dozzle shows them to tailnet admins.
 
@@ -65,6 +66,37 @@ The status page (`deploy/status`, [status-page.md](status-page.md)) reads `/boar
 | `monitoring` | Monitoring | no collection pass finished in the last 2 minutes |
 
 While the deployer is updating, a container or model server problem shows `degraded`, never `down`.
+
+## The console Platform tab
+
+System > Dashboard > Platform (`/health/platform`) shows admins what the app runs on. It needs `platform.read`: an admin in a signed-in browser, never an API token.
+
+- **Parts**: each platform part with its state and the reasons, worst first.
+- **Server**: CPU, RAM used and free, the WSL VM's memory, free space per disk, each GPU (use, memory, temperature) and the VM clock skew, with 6 hours of trend under each figure. Named native programs (Ollama, Gatus) with their memory.
+- **Services**: every container: state and health, CPU with its trend, RAM against its limit, starts in 24 hours, the image digest, and in the row detail network and disk rates and the last exit code.
+- **Logs**: errors in the last 5 minutes over every watched file, and the last 200 lines of one file (errors, warnings or all), redacted.
+
+Nothing on the tab changes anything. There is no restart or stop button: a restart there would skip the drain.
+
+The app reads the monitor's token routes on loopback (`GET /api/platform`, `/api/platform/history`, `/api/platform/logs`, [api/rest.md](api/rest.md)). Set the same token for the app as for the monitor:
+
+| Setting | Where | Default |
+|---|---|---|
+| `STONKS_MONITOR_TOKEN` (or `STONKS_MONITOR_TOKEN_FILE`) | the app's environment or `.env` | unset: the tab says the monitor is not connected |
+| `[platform] monitor_url` (env `STONKS_PLATFORM_MONITOR_URL`) | `config/*.toml` | `http://127.0.0.1:8096` |
+| `[platform] timeout_seconds`, `cache_seconds`, `spark_hours` | `config/*.toml` | 2 s, 10 s, 6 h |
+
+The tab never fails because of the monitor. A monitor that is not set up, silent or refusing the token shows as a plain sentence with what to do, and each read waits at most `timeout_seconds`. The app redacts log lines again on top of the monitor's own redaction.
+
+## The tailnet fallback page
+
+When the app is down the console is too. The monitor serves the same detail as one plain page at `GET /page` for named tailnet admins:
+
+1. Name the logins in `config\monitor.toml`: `fallback_logins = ["you@github"]`. While the list is empty the page is off (404).
+2. Publish the monitor on the tailnet only: `tailscale serve --bg --https=8444 http://127.0.0.1:8096`. Never use Funnel for it.
+3. Open `https://<pc>.<tailnet>.ts.net:8444/page`.
+
+`tailscale serve` adds the `Tailscale-User-Login` header, and the page answers only a login on the list (403 otherwise). Anything on the PC itself can send that header too, which is why the page, like every route of the monitor, holds no secret: no token, no host path, log lines redacted and escaped. The page has no script (its content security policy allows none), reloads itself every 30 seconds (`fallback_refresh_seconds`) and has no button that changes anything.
 
 ## Alert levels
 

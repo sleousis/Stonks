@@ -41,6 +41,7 @@ from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.platform_view.settings import PlatformSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.production.decay import DecaySettings
@@ -774,6 +775,9 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[platform]``: where the console's Platform tab reads the native
+    # platform monitor. Its token is env only (STONKS_MONITOR_TOKEN).
+    platform: PlatformSettings = Field(default_factory=PlatformSettings)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -793,6 +797,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "STONKS_IBKR_FLEX_TOKEN",
     "STONKS_CAPTCHA_SECRET",
     "STONKS_GOOGLE_CALENDAR_CLIENT_SECRET",
+    "STONKS_MONITOR_TOKEN",
 )
 
 
@@ -960,6 +965,11 @@ def _overlay_env(data: dict) -> None:
     if deploy_home is not None and deploy_home.strip():
         # the deployer's launcher sets it, so the app finds the deploy home
         data.setdefault("deploy", {})["home"] = deploy_home.strip()
+
+    monitor_url = os.environ.get("STONKS_PLATFORM_MONITOR_URL")
+    if monitor_url is not None and monitor_url.strip():
+        # a container reaches the native monitor through the host's loopback
+        data.setdefault("platform", {})["monitor_url"] = monitor_url.strip()
 
     log_level = os.environ.get("STONKS_LOG_LEVEL")
     if log_level:
