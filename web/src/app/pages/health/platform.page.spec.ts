@@ -145,8 +145,8 @@ describe('PlatformPage', () => {
   it('shows the parts, the server strip, the services and an error tail', async () => {
     await load(view());
     const logs = await nextRequest(http, '/api/platform/logs');
-    expect(logs.request.params.get('file')).toBe('app');
-    expect(logs.request.params.get('level')).toBe('error');
+    expect(logs.request.urlWithParams).toContain('file=app');
+    expect(logs.request.urlWithParams).toContain('level=error');
     logs.flush({ file: 'app', level: 'error', lines: ['ERROR the tick failed: token=***'] });
     await tick(5);
     fixture.detectChanges();
@@ -174,8 +174,7 @@ describe('PlatformPage', () => {
   it('offers no button that changes anything', async () => {
     await load(view());
     const words = [...el.querySelectorAll('button')].map((b) => b.textContent!.trim());
-    for (const banned of ['Restart', 'Stop', 'Start', 'Kill']) {
-      expect(words.some((w) => w.startsWith(banned))).toBe(false);
-    }
+    // "Starts in 24 h" is a column to sort by, not an action.
+    expect(words.filter((w) => /^(Restart|Stop|Start|Kill)/.test(w))).toEqual([]);
   });
 });
