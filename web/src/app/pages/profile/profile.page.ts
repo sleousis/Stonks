@@ -27,6 +27,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { ProfileDisplay } from './profile-display';
 import { ProfilePasskeys } from './profile-passkeys';
+import { ProfileSessions } from './profile-sessions';
 import { YourData } from './your-data';
 
 interface ScopeOption {
@@ -121,6 +122,7 @@ const ROLE_LABELS: Record<string, string> = {
     EmptyState,
     ErrorState,
     ProfileDisplay,
+    ProfileSessions,
     YourData,
     TranslatePipe,
   ],
@@ -163,6 +165,8 @@ export class ProfilePage {
   protected readonly sections = computed(() => [
     { id: 'account', label: msg('Account') },
     ...(this.me() ? [{ id: 'security', label: msg('Security') }] : []),
+    // Browser sessions only: a token cannot list or end them (REQ-UX-SEC-3).
+    ...(this.me() && this.viaSession() ? [{ id: 'sessions', label: msg('Devices') }] : []),
     { id: 'display', label: msg('Display') },
     { id: 'tokens', label: msg('API tokens') },
     // Export and deletion are browser-session actions with a fresh code (open sign-up, 5.11).

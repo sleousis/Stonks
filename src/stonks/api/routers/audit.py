@@ -1,0 +1,139 @@
+"""The admin audit log (REQ-UX-AUDIT-2): browse, filter and export every
+recorded action. Admins only (``audit.read``)."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel
+
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.app.audit_log import AuditLogService, AuditQuery, AuditRow
+from stonks.app.pagination import Page
+from stonks.auth import Permission
+
+router = APIRouter(prefix="/api/audit", tags=["audit"], responses=PROBLEM_RESPONSES)
+
+_CSV: dict[int | str, dict[str, Any]] = {
+    200: {
+        "description": "A CSV file with a header row",
+        "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+    }
+}
+
+
+class AuditEntryView(BaseModel):
+    id: int
+    created_at: str
+    #: ``user:<id>`` or ``service:<name>``.
+    actor: str
+    #: The person's name when the actor is a user.
+    actor_name: str | None
+    action: str
+    target_kind: str
+    target_id: str | None
+    #: The person's or portfolio's name when the object is one.
+    target_name: str | None
+    portfolio_id: str | None
+    portfolio_name: str | None
+    ip: str | None
+    #: The recorded details as JSON text.
+    details: str
+
+
+class AuditFacetsView(BaseModel):
+    actions: list[str]
+    target_kinds: list[str]
+
+
+def _service(services: ServicesDep) -> AuditLogService:
+    return AuditLogService(services.context)
+
+
+def _query(
+    user_id: Annotated[str | None, Query(max_length=64, description="the person")] = None,
+    action: Annotated[
+        str | None,
+        Query(max_length=100, description="an action, or a prefix ending in '.' (auth.)"),
+    ] = None,
+    target_kind: Annotated[str | None, Query(max_length=64)] = None,
+    target_id: Annotated[str | None, Query(max_length=200)] = None,
+    since: Annotated[date | None, Query(description="first day, UTC")] = None,
+    until: Annotated[date | None, Query(description="last day, UTC")] = None,
+) -> AuditQuery:
+    return AuditQuery(
+        user_id=user_id or None,
+        action=action or None,
+        target_kind=target_kind or None,
+        target_id=target_id or None,
+        since=since,
+        until=until,
+    )
+
+
+AuditQueryDep = Annotated[AuditQuery, Depends(_query)]
+
+
+def _view(row: AuditRow) -> AuditEntryView:
+    return AuditEntryView(**row.__dict__)
+
+
+@router.get(
+    "",
+    response_model=Page[AuditEntryView],
+    operation_id="listAuditLog",
+    dependencies=needs(Permission.AUDIT_READ),
+)
+def list_audit_log(
+    principal: PrincipalDep,
+    services: ServicesDep,
+    page: PageDep,
+    query: AuditQueryDep,
+) -> Page[AuditEntryView]:
+    """Recorded actions, newest first, filtered by person, action, object
+    and date."""
+    rows, total = _service(services).search(principal, query, limit=page.limit, offset=page.offset)
+    return Page[AuditEntryView](
+        items=[_view(r) for r in rows], total=total, limit=page.limit, offset=page.offset
+    )
+
+
+@router.get(
+    "/facets",
+    response_model=AuditFacetsView,
+    operation_id="getAuditFacets",
+    dependencies=needs(Permission.AUDIT_READ),
+)
+def audit_facets(principal: PrincipalDep, services: ServicesDep) -> AuditFacetsView:
+    """The actions and object kinds the log holds, for the filters."""
+    facets = _service(services).facets(principal)
+    return AuditFacetsView(actions=facets.actions, target_kinds=facets.target_kinds)
+
+
+@router.get(
+    "/export",
+    operation_id="exportAuditLog",
+    response_class=Response,
+    responses=_CSV,
+    summary="Audit log as CSV",
+    dependencies=needs(Permission.AUDIT_READ),
+)
+def export_audit_log(
+    principal: PrincipalDep,
+    services: ServicesDep,
+    query: AuditQueryDep,
+) -> Response:
+    """The matching rows as CSV, newest first (the same filters as the list)."""
+    body = _service(services).export_csv(principal, query)
+    today = datetime.now(UTC).date().isoformat()
+    return Response(
+        content=body.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="stonks-audit-{today}.csv"',
+            "Cache-Control": "no-store",
+        },
+    )

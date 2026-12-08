@@ -143,6 +143,22 @@ A new account is a Trader with paper money at once. Real money waits for the acc
 | Take back real money | People page action | Removes the grant. Their approve and automatic follows pause. |
 | Ask an admin to allow real money for your account | Every refusal for a missing grant | What the person does next. |
 
+## Account security words
+
+| Words people see | Where | Meaning |
+|---|---|---|
+| Signed-in devices | Profile, Security | The browsers signed in to your account, the most recently used first. |
+| This device | Signed-in devices | The browser you are using now. |
+| Last used 5 min ago | Signed-in devices | When that browser last reached Stonks. |
+| This computer, Tailscale, Home network, Internet | Signed-in devices, alerts | The network a sign-in came from, read from its address. |
+| Sign out | Signed-in devices, one row | Signs that one browser out. |
+| Sign out everywhere else | Signed-in devices | Signs out every browser but this one. |
+| New sign-in to your account | Alert | A browser and network not seen on your account in 90 days signed in. |
+| Sign-in after failed tries | Alert | A sign-in came after wrong passwords or codes. |
+| Not you? Sign out everywhere else and change your password. | Every security alert | What to do next. |
+| Audit log | System menu, admins | Every recorded action: who did what to which object, and when. |
+| Export CSV | Audit log | The rows the filters show, as a spreadsheet file. |
+
 ## Today and Approvals words
 
 | Words people see | Meaning |

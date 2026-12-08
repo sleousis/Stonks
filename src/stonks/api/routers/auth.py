@@ -53,7 +53,7 @@ from stonks.auth import (
     RelyingParty,
     UserAuthInfo,
 )
-from stonks.auth.service import TOKEN_MAX_DAYS
+from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
@@ -959,6 +959,72 @@ def revoke_token(
 ) -> Response:
     """Revoke one of your tokens (another user's token is a 404)."""
     auth.revoke_token(principal, token_id, ip=client_ip(request))
+    return Response(status_code=204)
+
+
+# ---- signed-in sessions (REQ-UX-SEC-3) ---------------------------------------------
+
+
+class SessionView(BaseModel):
+    #: A stable name for the session; it opens nothing.
+    id: str
+    created_at: str
+    last_seen_at: str
+    expires_at: str
+    ip: str | None
+    #: ``Firefox on Windows``.
+    device: str
+    #: ``This computer``, ``Tailscale``, ``Home network`` or ``Internet``.
+    place: str
+    #: The session making this request.
+    current: bool
+
+
+class SessionsRevokedView(BaseModel):
+    signed_out: int
+
+
+def _session_view(s: SessionListing) -> SessionView:
+    return SessionView(**s.__dict__)
+
+
+@router.get(
+    "/sessions",
+    response_model=Page[SessionView],
+    operation_id="listSessions",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def list_sessions(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page[SessionView]:
+    """Your signed-in sessions, the most recently used first."""
+    return page_of([_session_view(s) for s in auth.list_sessions(principal)], page)
+
+
+@router.post(
+    "/sessions/sign-out-others",
+    response_model=SessionsRevokedView,
+    operation_id="signOutOtherSessions",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def sign_out_other_sessions(
+    request: Request, principal: PrincipalDep, auth: AuthDep
+) -> SessionsRevokedView:
+    """Sign out every session but this one."""
+    return SessionsRevokedView(
+        signed_out=auth.revoke_other_sessions(principal, ip=client_ip(request))
+    )
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=204,
+    operation_id="signOutSession",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def sign_out_session(
+    session_id: str, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> Response:
+    """Sign out one of your sessions (another person's is a 404)."""
+    auth.revoke_session(principal, session_id, ip=client_ip(request))
     return Response(status_code=204)
 
 
