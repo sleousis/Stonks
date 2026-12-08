@@ -427,6 +427,14 @@ endpoints:
       - type: telegram
         description: "The public status page route is not answering"
 
+  # Critical platform alerts (docs/monitoring.md "Alerts"). The monitor
+  # holds each condition before a part turns down, and turns a container
+  # problem into degraded while an update runs, so these three page only
+  # on a real fault: the monitor silent or stuck; a service down, crash
+  # looping or out of memory, the container bridge silent or the WSL VM
+  # gone; a disk under 10% free or the VM clock 30 s off. Warnings go to
+  # admins through the app's notify routing instead.
+
   # The platform monitor itself. When it does not answer, the parts it
   # reports on below show no record, not down.
   - <<: *monitor-board
@@ -435,6 +443,10 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
       - "[RESPONSE_TIME] < 2000"
+      - "[BODY].components.monitoring.state == any(up, degraded, unknown, off)"
+    alerts:
+      - type: telegram
+        description: "The platform monitor is silent"
 
   # States only: never a number, a host, a container name or log text.
   - <<: *monitor-board
@@ -443,6 +455,9 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
       - "[BODY].components.containers.state == any(up, degraded, unknown, off)"
+    alerts:
+      - type: telegram
+        description: "A Stonks container is down, restarting or out of memory"
 
   - <<: *monitor-board
     name: "Server resources"
@@ -450,6 +465,9 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
       - "[BODY].components.resources.state == any(up, degraded, unknown, off)"
+    alerts:
+      - type: telegram
+        description: "A disk is nearly full or the server clock is wrong"
 
   - <<: *monitor-board
     name: "AI model server"

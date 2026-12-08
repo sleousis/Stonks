@@ -4174,7 +4174,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {
@@ -7673,7 +7673,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {
@@ -7926,7 +7926,7 @@
         "open_world": true,
         "read_only": false
       },
-      "description": "Queue a market-data ingest into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. Returns\nthe job; use wait_for_job for the outcome.",
+      "description": "Queue a market-data ingest into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. Returns\nthe job; use wait_for_job for the outcome.",
       "input_schema": {
         "properties": {
           "exchange": {
@@ -7961,7 +7961,8 @@
               "intraday",
               "fundamentals",
               "metadata",
-              "borrow"
+              "borrow",
+              "options"
             ],
             "title": "Kind",
             "type": "string"
@@ -8439,7 +8440,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {
@@ -9026,7 +9027,7 @@
               }
             ],
             "default": null,
-            "description": "the edge and who pays for it; recorded before tuning (trial ledger)",
+            "description": "the edge and who pays for it; recorded before tuning (trial ledger). At least 20 characters, with a premortem, to register a strategy and for every sweep",
             "title": "Hypothesis"
           },
           "interval": {

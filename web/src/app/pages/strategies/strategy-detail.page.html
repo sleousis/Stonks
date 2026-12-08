@@ -247,6 +247,38 @@
           </section>
 
           <div class="section-stack">
+            @if (s.status === 'active') {
+              <section class="page-section" aria-labelledby="periodic-title">
+                <header class="section-head">
+                  <h2 id="periodic-title">{{ 'Periodic review' | t }}</h2>
+                  @if (s.review?.due) {
+                    <app-status-pill status="warn" [label]="'Review due' | t" />
+                  }
+                </header>
+                <div class="section-body back">
+                  <p class="quiet">{{ reviewLine() }}</p>
+                  @if (canPromote()) {
+                    <div class="back-actions">
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy() !== null"
+                        [attr.aria-busy]="busy() === 'review'"
+                        (click)="markReviewed()"
+                      >
+                        @if (busy() === 'review') {
+                          {{ 'Working…' | t }}
+                        } @else {
+                          {{ 'Mark reviewed' | t }}
+                        }
+                      </button>
+                    </div>
+                  } @else {
+                    <app-permission-note permission="strategy.promote" />
+                  }
+                </div>
+              </section>
+            }
             @if (backActions().length) {
               <section class="page-section" aria-labelledby="status-title">
                 <header class="section-head">

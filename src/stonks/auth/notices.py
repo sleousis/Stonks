@@ -1,0 +1,203 @@
+"""Security notices: tell a person about a sign-in or a credential change
+(REQ-ACCT-AUTH-15, ASVS 6.3.5 and 6.3.7).
+
+:class:`AuthService` builds a :class:`SecurityNotice` and hands it to a
+:data:`SecurityNotifier` inside the transaction of the change. The app wires
+:func:`router_notifier`, which publishes it as a ``system`` event of high
+urgency to that one person: a feed row always, Web Push and Telegram when
+they have them (both are on by default for ``system``). The worker sends
+within its poll interval.
+
+The text names what happened, the device and the network, never a secret
+or a full IP address on push services. Every notice links to the session
+list in the profile, where the person can sign out every other session.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, get_args
+
+from stonks.notify.events import Audience, Event
+from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.notify.settings import NotifySettings
+
+#: ``sign_in``: a full sign-in from a new device or after failed tries.
+#: The rest are credential changes.
+NoticeKind = Literal[
+    "sign_in",
+    "password_changed",
+    "password_reset",
+    "mfa_enrolled",
+    "mfa_reset",
+    "recovery_codes",
+    "token_created",
+    "token_revoked",
+    "sessions_revoked",
+]
+NOTICE_KINDS: tuple[str, ...] = get_args(NoticeKind)
+
+#: Where every notice links: the profile's session list.
+SESSIONS_LINK = "/profile#sessions"
+
+#: A device (user agent and IP pair) seen within this many days is known.
+NEW_DEVICE_DAYS = 90
+
+
+@dataclass(frozen=True)
+class SecurityNotice:
+    user_id: str
+    kind: NoticeKind
+    ip: str | None = None
+    user_agent: str | None = None
+    #: ``sign_in``: no session from this user agent and IP in 90 days.
+    new_device: bool = False
+    #: ``sign_in``: failed password or code tries since the last sign-in.
+    failures: int = 0
+    #: Token notices: the token's name.
+    token_name: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in NOTICE_KINDS:
+            raise ValueError(f"unknown security notice {self.kind!r}")
+
+    @property
+    def worth_sending(self) -> bool:
+        """A sign-in is told only when new or after failures; a credential
+        change is always told."""
+        if self.kind == "sign_in":
+            return self.new_device or self.failures > 0
+        return True
+
+
+SecurityNotifier = Callable[[SqliteState, SecurityNotice], None]
+
+
+def describe_device(user_agent: str | None) -> str:
+    """``Firefox on Windows`` from a user agent; ``Unknown device`` when
+    there is none. Plain words, no version numbers."""
+    ua = user_agent or ""
+    if not ua.strip():
+        return "Unknown device"
+    browser = next((name for pattern, name in _BROWSERS if re.search(pattern, ua)), None)
+    system = next((name for pattern, name in _SYSTEMS if re.search(pattern, ua)), None)
+    if browser and system:
+        return f"{browser} on {system}"
+    if browser or system:
+        return str(browser or system)
+    return "Unknown device"
+
+
+# Order matters: Edge and Opera also say Chrome, Chrome also says Safari.
+_BROWSERS: tuple[tuple[str, str], ...] = (
+    (r"Edg(e|A|iOS)?/", "Edge"),
+    (r"OPR/|Opera", "Opera"),
+    (r"Firefox/|FxiOS/", "Firefox"),
+    (r"Chrome/|CriOS/", "Chrome"),
+    (r"Safari/", "Safari"),
+    (r"^curl/", "curl"),
+    (r"python-requests|httpx|aiohttp", "a script"),
+)
+_SYSTEMS: tuple[tuple[str, str], ...] = (
+    (r"Android", "Android"),
+    (r"iPhone|iPad|iPod", "iOS"),
+    (r"Windows", "Windows"),
+    (r"Mac OS X|Macintosh", "macOS"),
+    (r"CrOS", "ChromeOS"),
+    (r"Linux", "Linux"),
+)
+
+_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+
+
+def describe_place(ip: str | None) -> str:
+    """Where a session came from, from its IP alone: ``This computer``,
+    ``Tailscale``, ``Home network`` or ``Internet``. There is no geo-IP
+    database, so a public address shows as ``Internet`` (the session list
+    shows the address itself)."""
+    if not ip:
+        return "Unknown network"
+    try:
+        addr = ipaddress.ip_address(ip.strip())
+    except ValueError:
+        return "Unknown network"
+    if addr.is_loopback:
+        return "This computer"
+    if addr.version == 4 and addr in _TAILSCALE:
+        return "Tailscale"
+    if addr.is_private or addr.is_link_local:
+        return "Home network"
+    return "Internet"
+
+
+_TITLES: dict[str, str] = {
+    "password_changed": "Your password was changed",
+    "password_reset": "Your password was reset",
+    "mfa_enrolled": "Two-step sign-in was set up",
+    "mfa_reset": "Your two-step sign-in was reset",
+    "recovery_codes": "New recovery codes were made",
+    "token_created": "A new API token was created",
+    "token_revoked": "An API token was revoked",
+    "sessions_revoked": "Your other sessions were signed out",
+}
+
+
+def notice_event(notice: SecurityNotice) -> Event:
+    """The event for one notice: high urgency, to that person only."""
+    where = f"{describe_device(notice.user_agent)}, {describe_place(notice.ip)}"
+    if notice.kind == "sign_in":
+        if notice.new_device and notice.failures:
+            title = "New sign-in after failed tries"
+        elif notice.new_device:
+            title = "New sign-in to your account"
+        else:
+            title = "Sign-in after failed tries"
+        body = f"Signed in from {where}."
+        if notice.failures:
+            tries = "try" if notice.failures == 1 else "tries"
+            body += f" {notice.failures} failed {tries} came first."
+    else:
+        title = _TITLES[notice.kind]
+        body = f"From {where}." if (notice.ip or notice.user_agent) else ""
+        if notice.token_name:
+            body = f"Token {notice.token_name!r}. {body}".strip()
+    body += " Not you? Sign out everywhere else and change your password."
+    return Event(
+        category="system",
+        level="warning",
+        urgency="high",
+        title=title,
+        body=body,
+        audience=Audience.users(notice.user_id),
+        deep_link=SESSIONS_LINK,
+    )
+
+
+def router_notifier(
+    publish: Callable[[SqliteState, Event], object],
+) -> SecurityNotifier:
+    """A notifier over ``publish(state, event)`` (the app passes the
+    configured notification router)."""
+
+    def notify(state: SqliteState, notice: SecurityNotice) -> None:
+        if notice.worth_sending:
+            publish(state, notice_event(notice))
+
+    return notify
+
+
+def configured_notifier(settings: NotifySettings | None = None) -> SecurityNotifier:
+    """Notices through the router over every configured channel (the app
+    and the shell's user commands). ``settings`` default: the environment."""
+
+    def publish(state: SqliteState, event: Event) -> object:
+        from stonks.notify.router import configured_router
+
+        return configured_router(state, settings).publish(event)
+
+    return router_notifier(publish)

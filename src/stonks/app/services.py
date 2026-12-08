@@ -72,6 +72,7 @@ from stonks.app.ticks import TickService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install, uninstall
+from stonks.auth.notices import configured_notifier
 from stonks.auth.passwords import PasswordPolicy
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -80,6 +81,7 @@ from stonks.config import configured_secrets
 from stonks.lab.offload.executor import make_lab_executor
 from stonks.logging import get_logger
 from stonks.ops.crash_watch import CrashWatch
+from stonks.platform_view.service import PlatformService, build_platform_service
 from stonks.production.tick import recover_interrupted_ticks
 from stonks.quotas.service import QuotaService
 from stonks.signup.mailer import mailer_from_env
@@ -112,6 +114,7 @@ def _auth_service(context: AppContext) -> AuthService:
             ConfiguredScreen(lambda: context.settings.accounts.signup.password_screen_online)
         ),
         consent_versions=lambda: context.settings.accounts.signup.versions,
+        notifier=configured_notifier(),
     )
 
 
@@ -311,6 +314,7 @@ class Services:
     deploys: DeployService
     #: Every component's coarse health for the public status page (P49).
     status_board: StatusBoardService = field(init=False)
+    platform: PlatformService = field(init=False)
     #: Prepare for restart: the graceful drain every restart uses
     #: (docs/design/auto-deploy.md section 12).
     drain: DrainController = field(init=False)
@@ -456,6 +460,8 @@ class Services:
         # The base settings: the status answer never waits on the overrides.
         services.status_board = StatusBoardService(services, settings=lambda: context.base_settings)
         services.drain = DrainController(services)
+        # The console's Platform tab reads the native monitor (platform.read).
+        services.platform = build_platform_service(lambda: context.base_settings.platform)
         services.manual_orders.order_gate = services.order_gate
         return services
 

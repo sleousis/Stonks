@@ -2,17 +2,18 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PageHeader } from '../../shared/ui/page-header';
+import { EngineBooksPanel } from './engine-books-panel';
 import { PortfoliosPanel } from './portfolios-panel';
 
 /**
  * Portfolio > Portfolios: every book you hold, its PAPER or LIVE stamp,
- * Rename and New portfolio. It sat under Profile until F3 moved the road to
+ * Rename and New portfolio, and the intraday engine books on them (ADV4). It sat under Profile until F3 moved the road to
  * real money into the Portfolio workspace.
  */
 @Component({
   selector: 'app-portfolios-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PageHeader, PortfoliosPanel],
+  imports: [TranslatePipe, PageHeader, PortfoliosPanel, EngineBooksPanel],
   template: `
     <app-page-header
       [title]="'Portfolios' | t"
@@ -21,6 +22,7 @@ import { PortfoliosPanel } from './portfolios-panel';
       "
     />
     <app-portfolios-panel />
+    <app-engine-books-panel />
   `,
   styles: `
     :host {

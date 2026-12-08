@@ -17,7 +17,7 @@ comes back in the body and in a readable ``stonks_csrf`` cookie; send it as
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -39,6 +39,7 @@ from stonks.api.deps import (
     require_permission,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
 from stonks.app.real_money import RealMoneyGrantRequest, RealMoneyView
 from stonks.auth import (
@@ -47,10 +48,12 @@ from stonks.auth import (
     AuthService,
     NewSession,
     NotAuthenticated,
+    PasskeyInfo,
     Permission,
+    RelyingParty,
     UserAuthInfo,
 )
-from stonks.auth.service import TOKEN_MAX_DAYS
+from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
 from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
@@ -85,6 +88,8 @@ class LoginView(BaseModel):
     #: ``enrol``: set up the authenticator app (first login). ``verify``: send a code.
     next_step: Literal["enrol", "verify"]
     csrf_token: str
+    #: A passkey (or phone biometrics) can finish this sign-in.
+    passkey: bool = False
 
 
 class EnrolStartView(BaseModel):
@@ -98,12 +103,64 @@ class MfaCodeRequest(_Secret):
 
 
 class MfaView(BaseModel):
-    method: Literal["totp", "recovery_code"]
+    method: Literal["totp", "recovery_code", "passkey"]
     #: A new CSRF token when the sign-in completed (the session was replaced).
     csrf_token: str | None = None
     #: The ten recovery codes, only right after enrolment. Shown once.
     recovery_codes: list[str] | None = None
     recovery_codes_left: int
+
+
+class PasskeyOptionsView(BaseModel):
+    """WebAuthn options for ``navigator.credentials.create`` or ``get``
+    (the JSON form, binary fields as base64url)."""
+
+    options: dict[str, Any]
+
+
+class PasskeyAnswerRequest(_Secret):
+    #: The browser's ``PublicKeyCredential`` as JSON (``toJSON()``).
+    credential: dict[str, Any]
+
+
+class PasskeyAddRequest(PasskeyAnswerRequest):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class PasskeyView(BaseModel):
+    id: str
+    name: str
+    #: Synced by the phone or password manager, so it survives a new phone.
+    backed_up: bool
+    created_at: str
+    last_used_at: str | None
+
+
+def _passkey_view(info: PasskeyInfo) -> PasskeyView:
+    return PasskeyView(
+        id=info.id,
+        name=info.name,
+        backed_up=info.backed_up,
+        created_at=info.created_at,
+        last_used_at=info.last_used_at,
+    )
+
+
+def _relying_party(request: Request, auth: AuthService) -> RelyingParty:
+    """The site a passkey belongs to, from the browser's ``Origin``."""
+    settings = auth.settings
+    rp = RelyingParty.for_origin(
+        request.headers.get("origin"),
+        rp_id=settings.passkey_rp_id,
+        name=settings.passkey_rp_name,
+        origins=tuple(settings.passkey_origins),
+        host=request.url.hostname,
+    )
+    if rp is None:
+        raise ValidationError(
+            "passkeys work only from the Stonks site itself over https (or on localhost)"
+        )
+    return rp
 
 
 class MeView(BaseModel):
@@ -116,8 +173,13 @@ class MeView(BaseModel):
     mfa_enrolled: bool
     #: Second factor verified recently enough for sensitive actions.
     mfa_fresh: bool
+    #: Passkeys the person added; the console offers them for step-up.
+    passkeys: int = 0
     #: MCP tool groups this credential may use; null means every group.
     toolsets: list[str] | None = None
+    #: A browser session ends after this long without a request; the console
+    #: warns 2 minutes before (REQ-UX-A11Y-9). Null for tokens.
+    idle_sign_out_seconds: int | None = None
     #: The console language kept on the account; null follows the browser.
     language: UiLanguage | None = None
 
@@ -445,6 +507,7 @@ def login(body: LoginRequest, request: Request, response: Response, auth: AuthDe
         display_name=result.user.display_name,
         next_step=result.next_step,
         csrf_token=result.session.csrf_token,
+        passkey=result.passkey,
     )
 
 
@@ -491,6 +554,47 @@ def verify_mfa(
         session,
         code=body.code,
         recovery_code=body.recovery_code,
+        ip=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+    if result.session is not None:
+        _set_cookies(response, auth, result.session)
+    return MfaView(
+        method=result.method,
+        csrf_token=result.session.csrf_token if result.session else None,
+        recovery_codes_left=result.recovery_codes_left,
+    )
+
+
+@public_router.post(
+    "/passkeys/verify/options",
+    response_model=PasskeyOptionsView,
+    operation_id="startPasskeyVerification",
+)
+def start_passkey_verification(
+    request: Request, session: SessionDep, auth: AuthDep
+) -> PasskeyOptionsView:
+    """Options to sign in (or step up) with a passkey or phone
+    biometrics. Pass them to ``navigator.credentials.get`` and send the
+    answer to ``POST /api/auth/passkeys/verify`` within five minutes."""
+    return PasskeyOptionsView(options=auth.passkey_options(session, _relying_party(request, auth)))
+
+
+@public_router.post("/passkeys/verify", response_model=MfaView, operation_id="verifyPasskey")
+def verify_passkey(
+    body: PasskeyAnswerRequest,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    auth: AuthDep,
+) -> MfaView:
+    """Check the passkey answer. On a pending session this completes the
+    sign-in; on a signed-in session it refreshes the step-up window. A
+    refused answer counts toward the second-factor limit."""
+    result = auth.verify_passkey(
+        session,
+        _relying_party(request, auth),
+        body.credential,
         ip=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
@@ -644,7 +748,11 @@ def me(principal: PrincipalDep, auth: AuthDep) -> MeView:
         scopes=sorted(principal.scopes, key=list(ApiScope).index),
         mfa_enrolled=info.mfa_enrolled,
         mfa_fresh=principal.mfa_fresh,
+        passkeys=info.passkeys,
         toolsets=sorted(principal.toolsets) if principal.toolsets is not None else None,
+        idle_sign_out_seconds=int(auth.settings.session_idle_hours * 3600)
+        if principal.via == "session"
+        else None,
         language=info.user.language,
     )
 
@@ -732,6 +840,73 @@ def regenerate_recovery_codes(
     )
 
 
+# ---- passkeys ----------------------------------------------------------------------
+
+
+@router.get(
+    "/passkeys",
+    response_model=Page[PasskeyView],
+    operation_id="listPasskeys",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def list_passkeys(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page[PasskeyView]:
+    """Your passkeys: name, synced or not, when added and last used."""
+    return page_of([_passkey_view(p) for p in auth.list_passkeys(principal)], page)
+
+
+@router.post(
+    "/passkeys/options",
+    response_model=PasskeyOptionsView,
+    operation_id="startPasskeyRegistration",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def start_passkey_registration(
+    request: Request, principal: PrincipalDep, auth: AuthDep
+) -> PasskeyOptionsView:
+    """Options to add a passkey (pass them to
+    ``navigator.credentials.create``). Needs a signed-in browser session
+    with a fresh second factor and the authenticator app set up."""
+    rp = _relying_party(request, auth)
+    return PasskeyOptionsView(options=auth.passkey_registration_options(principal, rp))
+
+
+@router.post(
+    "/passkeys",
+    status_code=201,
+    response_model=PasskeyView,
+    operation_id="addPasskey",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def add_passkey(
+    body: PasskeyAddRequest, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> PasskeyView:
+    """Keep the passkey the browser just made. Only its public key is
+    stored."""
+    info = auth.add_passkey(
+        principal,
+        _relying_party(request, auth),
+        body.credential,
+        name=body.name,
+        ip=client_ip(request),
+    )
+    return _passkey_view(info)
+
+
+@router.delete(
+    "/passkeys/{passkey_id}",
+    status_code=204,
+    operation_id="removePasskey",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def remove_passkey(
+    passkey_id: str, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> Response:
+    """Remove a passkey (a lost phone). Needs a fresh second factor;
+    another person's passkey is a 404."""
+    auth.remove_passkey(principal, passkey_id, ip=client_ip(request))
+    return Response(status_code=204)
+
+
 # ---- API tokens -------------------------------------------------------------------
 
 
@@ -784,6 +959,72 @@ def revoke_token(
 ) -> Response:
     """Revoke one of your tokens (another user's token is a 404)."""
     auth.revoke_token(principal, token_id, ip=client_ip(request))
+    return Response(status_code=204)
+
+
+# ---- signed-in sessions (REQ-UX-SEC-3) ---------------------------------------------
+
+
+class SessionView(BaseModel):
+    #: A stable name for the session; it opens nothing.
+    id: str
+    created_at: str
+    last_seen_at: str
+    expires_at: str
+    ip: str | None
+    #: ``Firefox on Windows``.
+    device: str
+    #: ``This computer``, ``Tailscale``, ``Home network`` or ``Internet``.
+    place: str
+    #: The session making this request.
+    current: bool
+
+
+class SessionsRevokedView(BaseModel):
+    signed_out: int
+
+
+def _session_view(s: SessionListing) -> SessionView:
+    return SessionView(**s.__dict__)
+
+
+@router.get(
+    "/sessions",
+    response_model=Page[SessionView],
+    operation_id="listSessions",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def list_sessions(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page[SessionView]:
+    """Your signed-in sessions, the most recently used first."""
+    return page_of([_session_view(s) for s in auth.list_sessions(principal)], page)
+
+
+@router.post(
+    "/sessions/sign-out-others",
+    response_model=SessionsRevokedView,
+    operation_id="signOutOtherSessions",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def sign_out_other_sessions(
+    request: Request, principal: PrincipalDep, auth: AuthDep
+) -> SessionsRevokedView:
+    """Sign out every session but this one."""
+    return SessionsRevokedView(
+        signed_out=auth.revoke_other_sessions(principal, ip=client_ip(request))
+    )
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=204,
+    operation_id="signOutSession",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def sign_out_session(
+    session_id: str, request: Request, principal: PrincipalDep, auth: AuthDep
+) -> Response:
+    """Sign out one of your sessions (another person's is a 404)."""
+    auth.revoke_session(principal, session_id, ip=client_ip(request))
     return Response(status_code=204)
 
 

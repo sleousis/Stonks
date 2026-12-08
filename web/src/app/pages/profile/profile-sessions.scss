@@ -1,0 +1,73 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+// The same rows as Security: what it is on the left, the list on the right.
+.setting-row {
+  display: grid;
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-5) 0;
+
+  @include bp.from-tablet {
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  }
+}
+
+.setting-text {
+  min-width: 0;
+
+  h3 {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0;
+  }
+
+  p {
+    margin-top: 2px;
+    font-size: var(--text-sm);
+    max-width: 40ch;
+  }
+}
+
+.setting-control {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+
+.devices {
+  width: 100%;
+
+  // Phones: 44px targets for each row's Sign out.
+  .btn {
+    min-height: 44px;
+  }
+}
+
+.device {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.this-device {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.sign-out-all {
+  min-height: 44px;
+
+  @include bp.phone {
+    width: 100%;
+  }
+}

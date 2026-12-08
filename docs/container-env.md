@@ -10,7 +10,7 @@ Every entry point (`stonks ...`, `stonks serve`, the `python -m stonks.*` tools)
 |---|---|
 | `EODHD_API_KEY_FILE=/run/secrets/eodhd_api_key` | `EODHD_API_KEY` from that file |
 
-- Works for every secret in `ENV_ONLY_SECRETS` (`src/stonks/config.py`) plus `STONKS_MCP_TOKEN`, `STONKS_LAB_WORKER_TOKEN` and `STONKS_NOTIFY_WEBHOOK_URL`. The list is `FILE_SECRETS` in `src/stonks/env_secrets.py`.
+- Works for every secret in `ENV_ONLY_SECRETS` (`src/stonks/config.py`) plus `STONKS_MCP_TOKEN`, `STONKS_LAB_WORKER_TOKEN` and `STONKS_NOTIFY_WEBHOOK_URL`. `STONKS_MONITOR_TOKEN` is in `ENV_ONLY_SECRETS`, so the app's `platform_alerts` job can read it from a file too. The list is `FILE_SECRETS` in `src/stonks/env_secrets.py`.
 - A trailing newline is dropped. An empty or unreadable file stops the start with a message that names the variable and the path, never the value.
 - Setting both `NAME` and `NAME_FILE` to different values stops the start. An empty `NAME` counts as unset.
 - `STONKS_SECRET_KEY_FILE` (a key ring file for `stonks.security`) still works as before.
@@ -47,6 +47,10 @@ When `TMPDIR` is set, the app creates that folder at start. Python ignores a `TM
 ## The assistant's model endpoint
 
 `STONKS_AI_BASE_URL` sets `[assistant] base_url` and wins over the TOML value (`STONKS_ASSISTANT_BASE_URL` wins over both, see [assistant.md](assistant.md)) (an admin's console override still lays over both). Examples: `http://model-server:11434/v1` with the Compose `ai` profile, `http://host.docker.internal:11434/v1` for Ollama on the host.
+
+## The platform monitor
+
+The console's Platform tab reads the native platform monitor ([monitoring.md](monitoring.md#the-console-platform-tab)). Give the app `STONKS_MONITOR_TOKEN` (or `STONKS_MONITOR_TOKEN_FILE`), the monitor's own token. In a container, `STONKS_MONITOR_URL` points at the monitor on the host's loopback (`http://127.0.0.1:8096` with mirrored networking).
 
 ## Stored paths across Windows and Linux
 

@@ -12,6 +12,9 @@ path = "data/state.sqlite"
 
 [registry]
 artifacts_dir = "data/artifacts"
+# Days from approval or the last review to the next review of an approved
+# strategy (owner STRAT5). A missed review only alerts the admins.
+review_every_days = 90
 
 [logging]
 level = "INFO"
@@ -454,6 +457,28 @@ lease_seconds = 120
 tolerance = 0.05
 statuses = ["active"]
 
+[lab.limits]
+# The largest request the lab takes (owner LAB8), refused in words before
+# any job starts: tickers and window per run or backtest, strategies and
+# tickers per sweep.
+max_tickers = 1000
+max_window_years_daily = 30
+max_window_years_intraday = 2
+max_sweep_strategies = 50
+max_sweep_tickers = 500
+
+[lab.fairness]
+# Lab jobs one person may run and queue at once (owner LAB3), so nobody
+# fills the queue for everyone. Admins are exempt.
+max_running = 2
+max_queued = 10
+
+[lab.lockbox]
+# The final holdout window (owner LAB2, P7): the last `months` before today,
+# never read by lab runs or sweeps. Only an admin opens it, with a reason.
+# 0 turns it off.
+months = 12
+
 [factors]
 # Factor panel cache (roadmap 22.2, docs/factors.md). "parquet" keeps one file
 # per panel across restarts, "memory" keeps panels in this process only, "off"
@@ -522,8 +547,13 @@ backfill_source = "eodhd"
 # Off by default: the engine_start and engine_stop jobs skip. Run it by hand
 # with `python -m stonks.engine run` or replay a recording with `replay`.
 # Books are listed as [[engine.books]] (id, portfolio_id, strategies,
-# broker = "simulated" | "ibkr", initial_cash, sessions).
+# broker = "simulated" | "ibkr", initial_cash, sessions, tickers). A book on
+# a portfolio the daily trading run also trades must name its tickers: the
+# engine owns those and the daily run never trades them (ADV10). A book on a
+# real-money portfolio refuses [streaming] accept_delayed_quotes (ADV5).
+# The switch is also an admin setting in the console (Intraday and options).
 enabled = false
+halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"
 universe = []                      # [] = [streaming].tickers
@@ -732,6 +762,10 @@ step_up_minutes = 10.0            # sensitive actions need a second factor this 
 max_failures = 5                  # per account, per second factor and per IP
 failure_window_minutes = 15.0
 totp_issuer = "Stonks"
+passkeys_enabled = true           # passkeys and phone biometrics as the second factor
+# passkey_rp_id = "stonks.example.ts.net"   # unset: the host name the browser used
+passkey_rp_name = "Stonks"
+passkey_origins = []              # empty: the request's own origin on that site
 
 [accounts.signup]
 # Open sign-up (docs/signup.md). Every key here is also editable in the
@@ -992,6 +1026,26 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+
+[platform]
+# The console's Platform tab (admins, platform.read) reads the native platform
+# monitor on loopback (docs/monitoring.md). Its token is env only:
+# STONKS_MONITOR_TOKEN (or STONKS_MONITOR_TOKEN_FILE), the same one the
+# monitor uses. In a container set STONKS_MONITOR_URL.
+monitor_url = "http://127.0.0.1:8096"
+timeout_seconds = 2       # a silent monitor never holds a request
+cache_seconds = 10        # one read serves the tab's polls
+spark_hours = 6           # how far back the sparklines reach
+
+[platform_alerts]
+# The platform monitor's warnings to admins, once per episode (job
+# platform_alerts, docs/monitoring.md "Alerts"). Critical alerts go out from
+# the status page. The monitor token is env only (STONKS_MONITOR_TOKEN); the
+# job skips without it.
+enabled = true
+monitor_url = "http://127.0.0.1:8096"   # env STONKS_MONITOR_URL
+timeout_seconds = 5
+backup_warning = true                   # newest backup older than [status_board] backup_late_hours
 
 [status_board]
 # GET /api/status/components: each component's state for the public status

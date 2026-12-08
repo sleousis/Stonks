@@ -50,6 +50,11 @@
         </ol>
       }
 
+      @if (idle() && current() === 'password' && !error()) {
+        <p class="callout" role="status">
+          {{ 'You were signed out after a long time without activity. Sign in to carry on.' | t }}
+        </p>
+      }
       @if (error(); as err) {
         <p class="callout" data-tone="error" role="alert">{{ err }}</p>
       }
@@ -250,6 +255,19 @@
         }
 
         @case ('verify') {
+          @if (passkeyReady() && !useRecovery()) {
+            <button
+              type="button"
+              class="btn btn-primary wide"
+              data-testid="use-passkey"
+              [disabled]="busy()"
+              [attr.aria-busy]="busy()"
+              (click)="usePasskey()"
+            >
+              {{ 'Use passkey or fingerprint' | t }}
+            </button>
+            <p class="or">{{ 'or enter a code' | t }}</p>
+          }
           <p class="lead">
             {{
               useRecovery()

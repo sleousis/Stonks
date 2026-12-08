@@ -152,6 +152,9 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
+| `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
+| `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
+| `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)) | 08:15 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
 | `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
@@ -1275,6 +1278,20 @@ Once a quarter the admins review the risk controls. Nothing blocks while it wait
 - The Halts page shows the checklist to admins: every risk limit with its value and its last change, the halts that tripped this quarter, and the newest kill switch drill. A drill counts when one passed within 92 days of the quarter's end. Run it with `uv run stonks halts drill`.
 - Sign off with the button, or `POST /api/controls-review/sign-off` (`operations.run`, audited as `controls_review.sign_off`). The sign-off keeps the checklist as it read then, in `controls_reviews` (append-only).
 - The `controls_review` job sends one `system` warning to every admin per quarter while the quarter is not signed off. `GET /api/controls-review?quarter=2026-Q4` reads any quarter.
+
+### Lab governance
+
+The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are settings.
+
+| Rule | What happens | Setting |
+|---|---|---|
+| Hypothesis | A run that registers a strategy and every sweep need a hypothesis of at least 20 characters and a premortem, or the request is refused with a 422. | none (P1) |
+| Request limits | At most 1,000 tickers and 30 years of daily bars (2 years intraday) per run or backtest, and 50 strategies and 500 tickers per sweep. Refused in words before any job starts. | `[lab.limits]` |
+| Fairness cap | Each person runs at most 2 lab jobs at once; a third waits, still queued. With 12 waiting or running, the next is refused (429 `lab_queue_full`). Admins are exempt. | `[lab.fairness]` |
+| Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Backtests are not lab runs. | `[lab.lockbox] months` |
+| Stalled run | No hard wall-time limit. A lab job whose progress has not moved for 30 minutes alerts its owner and the admins once (`lab_stalls`). Nothing stops it. | `[production.health] stalled_lab_job_minutes` |
+| Trials | A signal IC run is a trial of its strategy class, and a factor tear sheet a trial in the factor bench's family (P2). | none |
+| Periodic review | An approved strategy is due for review 90 days after its approval or last review. "Review due" shows on its page and in the To review queue, and the admins get one alert per due date (`strategy_reviews`). Mark it reviewed on its Review tab (`POST /api/strategies/{id}/review`, admins). Trading goes on. | `[registry] review_every_days` |
 
 ### Risk limits switch
 

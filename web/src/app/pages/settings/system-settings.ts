@@ -72,6 +72,11 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
       'The local AI model the chat uses by default and whether it thinks first. Each person can switch both in the chat. Changes apply to the next message.',
     ),
   },
+  {
+    id: 'intraday',
+    label: 'Intraday and options',
+    help: 'Price streams, the intraday engine and real-money options. All start off. Each change asks for a reason and is logged. A restart applies the first two.',
+  },
 ];
 
 /** The sign-up mode setting, watched for the email warning. */

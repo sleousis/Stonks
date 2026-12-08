@@ -30,6 +30,20 @@ describe('daySpine', () => {
     expect(s.now).toBeCloseTo(6 / 24);
   });
 
+  it("puts the exchange's own time on each mark's tooltip (REQ-UX-DS-7)", () => {
+    const s = daySpine(
+      { ...MARKET, time_zone: 'America/New_York' },
+      Date.parse('2026-09-28T06:00:00Z'),
+      '2026-09-28T20:45:00Z',
+    );
+    const titles = Object.fromEntries(s.marks.map((m) => [m.kind, m.title]));
+    expect(titles).toEqual({
+      open: 'Exchange time: 09:30 New York',
+      close: 'Exchange time: 16:00 New York',
+      run: 'Exchange time: 16:45 New York',
+    });
+  });
+
   it('splits a stretch that runs past midnight', () => {
     const late = {
       ...MARKET,

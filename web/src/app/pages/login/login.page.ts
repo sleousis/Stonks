@@ -23,6 +23,7 @@ import type { EnrolStartView } from '../../api/models';
 import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { SessionService } from '../../core/auth/session.service';
+import { passkeyErrorText } from '../../core/auth/webauthn';
 import { errorMessage } from '../../core/http/api-error';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { msg, t } from '../../core/i18n/translate';
@@ -112,6 +113,8 @@ export class LoginPage implements OnInit {
   readonly step = input<string>();
   /** `?next=/path`: where to go afterwards. */
   readonly next = input<string>();
+  /** `?idle=1`: the console signed out after the idle limit (REQ-UX-A11Y-9). */
+  readonly idle = input<string>();
 
   protected readonly current = signal<LoginStep>('password');
   protected readonly heading = computed(() => t(HEADINGS[this.current()]));
@@ -250,6 +253,22 @@ export class LoginPage implements OnInit {
     const value = this.code();
     await this.run(async () => {
       await this.session.verify(this.useRecovery() ? { recovery_code: value } : { code: value });
+      this.codeForm.reset();
+      await this.finish();
+    });
+  }
+
+  /** The phone's fingerprint or face, or a security key (REQ-UX-PHONE-11). */
+  protected readonly passkeyReady = this.session.passkeyReady;
+
+  protected async usePasskey(): Promise<void> {
+    await this.run(async () => {
+      try {
+        await this.session.verifyWithPasskey();
+      } catch (err) {
+        const plain = passkeyErrorText(err);
+        throw plain ? new Error(plain, { cause: err }) : err;
+      }
       this.codeForm.reset();
       await this.finish();
     });

@@ -11,6 +11,7 @@ import {
 import { allItems, unwrap } from './api-call';
 import {
   acceptConsents,
+  addPasskey,
   changePassword,
   checkAuth,
   confirmEmail,
@@ -23,16 +24,24 @@ import {
   listApiTokens,
   listConsents,
   listMcpToolsets,
+  listPasskeys,
+  listSessions,
   login,
   logout,
   regenerateRecoveryCodes,
+  removePasskey,
   resendSignupLink,
   resetPasswordByLink,
   revokeApiToken,
   setMyLanguage,
+  signOutOtherSessions,
+  signOutSession,
   signUp,
   startMfaEnrolment,
+  startPasskeyRegistration,
+  startPasskeyVerification,
   verifyMfa,
+  verifyPasskey,
 } from './generated/sdk.gen';
 import type { MfaCodeRequest, PasswordChangeRequest, TokenCreateRequest } from './models';
 
@@ -88,6 +97,35 @@ export class AuthService {
     return unwrap(logout({ headers: SILENT_HEADERS }));
   }
 
+  // Passkeys and phone biometrics (REQ-ACCT-MFA-9) --------------------------
+
+  /** Options for `navigator.credentials.get`: sign-in or step-up. Silent. */
+  passkeyOptions() {
+    return unwrap(startPasskeyVerification({ headers: SILENT_HEADERS }));
+  }
+
+  /** The browser's answer: finishes sign-in, or refreshes the step-up window. Silent. */
+  verifyPasskey(credential: Record<string, unknown>) {
+    return unwrap(verifyPasskey({ body: { credential }, headers: SILENT_HEADERS }));
+  }
+
+  passkeys() {
+    return allItems((query) => unwrap(listPasskeys({ query })));
+  }
+
+  /** Options for `navigator.credentials.create` (needs a fresh second factor). */
+  startPasskeyRegistration() {
+    return unwrap(startPasskeyRegistration());
+  }
+
+  addPasskey(name: string, credential: Record<string, unknown>) {
+    return unwrap(addPasskey({ body: { name, credential } }));
+  }
+
+  removePasskey(passkeyId: string) {
+    return unwrap(removePasskey({ path: { passkey_id: passkeyId } }));
+  }
+
   changePassword(body: PasswordChangeRequest) {
     return unwrap(changePassword({ body }));
   }
@@ -111,6 +149,23 @@ export class AuthService {
 
   revokeToken(tokenId: string) {
     return unwrap(revokeApiToken({ path: { token_id: tokenId } }));
+  }
+
+  // Signed-in devices (REQ-UX-SEC-3) -------------------------------------
+
+  /** Your signed-in sessions, the most recently used first; `current` is this one. */
+  sessions() {
+    return allItems((query) => unwrap(listSessions({ query })));
+  }
+
+  /** Signs out one of your sessions. */
+  signOutSession(sessionId: string) {
+    return unwrap(signOutSession({ path: { session_id: sessionId } }));
+  }
+
+  /** Signs out every session but this one; answers how many. */
+  signOutOthers() {
+    return unwrap(signOutOtherSessions());
   }
 
   // Open sign-up (docs/design/open-signup.md, 8.5) ------------------------

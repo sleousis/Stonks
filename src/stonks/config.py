@@ -29,9 +29,11 @@ from stonks.core.types import AssetClass
 from stonks.engine.settings import EngineSettings
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
+from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.ensure_settings import EnsureSettings
 from stonks.ingest.quality_config import DataQualityConfig, FallbackConfig
+from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings
 from stonks.lab.survival.walk_forward import WalkForwardConfig
@@ -40,6 +42,8 @@ from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig
 from stonks.options.live.settings import OptionsLiveSettings
+from stonks.platform_alerts.settings import PlatformAlertsSettings
+from stonks.platform_view.settings import PlatformSettings
 from stonks.portfolio.lots import LotSettings
 from stonks.portfolio.settings import ConstructionSettings
 from stonks.production.decay import DecaySettings
@@ -253,6 +257,10 @@ class StateConfig(BaseModel):
 
 class RegistryConfig(BaseModel):
     artifacts_dir: Path = Path("data/artifacts")
+    #: An approved strategy is due for review this many days after its
+    #: approval or last review (owner STRAT5, REQ-STRAT-MON-4). A missed
+    #: review only alerts the admins; trading goes on.
+    review_every_days: int = Field(default=90, ge=1, le=3650)
 
 
 class LoggingConfig(BaseModel):
@@ -597,6 +605,18 @@ class AuthConfig(BaseModel):
     max_failures: int = Field(default=5, ge=1)
     failure_window_minutes: float = Field(default=15.0, gt=0)
     totp_issuer: str = "Stonks"
+    #: Passkeys and phone biometrics (WebAuthn) as a second factor
+    #: (docs/security.md#passkeys). Off: nobody can add or use one.
+    passkeys_enabled: bool = True
+    #: The site name passkeys belong to, e.g. ``stonks.tail1234.ts.net``.
+    #: Unset: the host name the browser used. Set it when one install is
+    #: reached under several names, so a passkey works under all of them.
+    passkey_rp_id: str | None = None
+    #: Shown by the phone when it asks for the fingerprint or face.
+    passkey_rp_name: str = "Stonks"
+    #: Exact origins (``https://host[:port]``) allowed to use passkeys.
+    #: Empty: the origin of the request, when it belongs to the site above.
+    passkey_origins: list[str] = Field(default_factory=list)
 
 
 class AccountsConfig(BaseModel):
@@ -678,6 +698,12 @@ class LabSettings(BaseModel):
     offload: LabOffloadSettings = LabOffloadSettings()
     #: ``[lab.verify]``: reruns from the stored manifest (roadmap 23.9).
     verify: LabVerifySettings = LabVerifySettings()
+    #: ``[lab.limits]``: the largest run, backtest and sweep (owner LAB8).
+    limits: LabLimitSettings = LabLimitSettings()
+    #: ``[lab.fairness]``: lab jobs per person at once (owner LAB3).
+    fairness: LabFairnessSettings = LabFairnessSettings()
+    #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
+    lockbox: LockboxSettings = LockboxSettings()
 
 
 class AuditConfig(BaseModel):
@@ -744,6 +770,8 @@ class Settings(BaseSettings):
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     # ``[factors]``: the factor panel cache (roadmap 22.2).
     factors: FactorSettings = FactorSettings()
+    # ``[forecast]``: device and per-batch time budget of forecasting models (ADV6).
+    forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
@@ -763,6 +791,12 @@ class Settings(BaseSettings):
     # ``[status_board]``: the component health behind
     # ``GET /api/status/components``, read by the status page outside the app.
     status_board: StatusBoardConfig = Field(default_factory=StatusBoardConfig)
+    # ``[platform_alerts]``: the platform monitor's warnings sent to admins
+    # (docs/monitoring.md "Alerts"). The monitor token is env only.
+    platform_alerts: PlatformAlertsSettings = Field(default_factory=PlatformAlertsSettings)
+    # ``[platform]``: where the console's Platform tab reads the native
+    # platform monitor. Its token is env only (STONKS_MONITOR_TOKEN).
+    platform: PlatformSettings = Field(default_factory=PlatformSettings)
 
 
 #: Secrets read straight from the environment by blocks that keep their own
@@ -782,6 +816,7 @@ ENV_ONLY_SECRETS: tuple[str, ...] = (
     "STONKS_IBKR_FLEX_TOKEN",
     "STONKS_CAPTCHA_SECRET",
     "STONKS_GOOGLE_CALENDAR_CLIENT_SECRET",
+    "STONKS_MONITOR_TOKEN",
 )
 
 
@@ -939,6 +974,13 @@ def _overlay_env(data: dict) -> None:
         ]
 
     _overlay_assistant_env(data)
+
+    monitor_url = os.environ.get("STONKS_MONITOR_URL")
+    if monitor_url is not None and monitor_url.strip():
+        # one address for the alerts job and the console's Platform tab (a
+        # container reaches the native monitor through the host's loopback)
+        data.setdefault("platform_alerts", {})["monitor_url"] = monitor_url.strip()
+        data.setdefault("platform", {})["monitor_url"] = monitor_url.strip()
 
     executor = os.environ.get("STONKS_LAB_EXECUTOR")
     if executor is not None and executor.strip():

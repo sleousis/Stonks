@@ -4,8 +4,9 @@ import type { PortfolioRef } from '../../api/portfolios.service';
 import { type TicketView, TicketsService } from '../../api/tickets.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDateTime, formatMoney } from '../../core/format/format';
+import { exchangeTime, formatDateTime, formatMoney } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
+import { costsLine, totalCosts } from '../../shared/ui/order-costs';
 import { ToastService } from '../../core/notify/toast.service';
 
 /** The tickets of one portfolio and one trading run, approved together. */
@@ -107,7 +108,12 @@ export class TicketActions {
           { label: t('Portfolio'), value: run.portfolioName },
           { label: t('Orders'), value: String(n) },
           { label: t('About'), value: formatMoney(run.notional, { currency: run.currency }) },
-          { label: t('Send by'), value: formatDateTime(run.expiresAt) },
+          costsLine(totalCosts(run.tickets.map((tk) => tk.estimated_costs)), run.currency),
+          {
+            label: t('Send by'),
+            value: formatDateTime(run.expiresAt),
+            title: exchangeTime(run.expiresAt, run.tickets[0]?.exchange_time_zone),
+          },
         ],
       },
     });

@@ -45,6 +45,7 @@ from stonks.scheduling.jobs import (
     job_is_scoped,
     job_universe,
     no_gateways,
+    options_snapshot_body,
     price_source,
     retrain_body,
     retrain_outcome,
@@ -292,6 +293,19 @@ def api_ingest_borrow(ctx: RunContext) -> JobOutcome:
     return ingest_job_outcome(status, error, result, job_id)
 
 
+@API_ACTIONS.register("options_chain_snapshot")
+def api_options_chain_snapshot(ctx: RunContext) -> JobOutcome:
+    """The day's option chains of every held and watched underlying (ADV3)
+    through the API (a lake writer)."""
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        options_snapshot_body(ctx),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
 @API_ACTIONS.register("tick")
 def api_tick(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
@@ -487,6 +501,30 @@ def api_controls_review(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import controls_review_action
 
     return controls_review_action(ctx)
+
+
+@API_ACTIONS.register("lab_stalls")
+def api_lab_stalls(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import lab_stalls_action
+
+    return lab_stalls_action(ctx)
+
+
+@API_ACTIONS.register("platform_alerts")
+def api_platform_alerts(ctx: RunContext) -> JobOutcome:
+    """The monitor on loopback and the state DB only: runs in this process."""
+    from stonks.scheduling.local import platform_alerts_action
+
+    return platform_alerts_action(ctx)
+
+
+@API_ACTIONS.register("strategy_reviews")
+def api_strategy_reviews(ctx: RunContext) -> JobOutcome:
+    """State DB only: runs in this process."""
+    from stonks.scheduling.local import strategy_reviews_action
+
+    return strategy_reviews_action(ctx)
 
 
 @API_ACTIONS.register("ibkr_reauth_reminder")

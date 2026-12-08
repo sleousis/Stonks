@@ -30,8 +30,8 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import aclosing, asynccontextmanager
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -42,11 +42,11 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ConflictError, FieldError, NotFoundError
 from stonks.app.pagination import Page
 from stonks.assistant import guard
+from stonks.assistant.errors import ModelUnavailable
 from stonks.assistant.loop import ActionConflict, AgentLoop, AssistantEvent, EventKind
 from stonks.assistant.model import (
     ChatModel,
     ModelChunk,
-    ModelError,
     OpenAICompatibleModel,
 )
 from stonks.assistant.prompt import PROMPT_VERSION
@@ -414,7 +414,7 @@ class SlotBoundModel(ChatModel):
         try:
             await _wait(ticket, _SCHEDULED_WAIT_SECONDS)
             if ticket.status != "granted":
-                raise ModelError(ticket.error or "the model is not available now")
+                raise ModelUnavailable(ticket.error_code or "wait_timeout", ticket.error)
             async for chunk in self._inner.stream(
                 messages, tools, max_tokens=max_tokens, temperature=temperature
             ):
@@ -432,24 +432,33 @@ async def slot_gate(
     model: str,
     requester_id: str,
     emit: Callable[[str, dict[str, Any]], None],
+    *,
+    wait_seconds: float | None = None,
 ) -> AsyncIterator[None]:
     """Hold the model slot for one model call of the agentic chat: wait for
     a switch that loads ``model`` (or for running answers on another
     model), and say each phase as a ``status`` event, so the chat shows the
-    switch (CHAT-MODEL-3, -25). A failed switch raises :class:`ModelError`
-    with the plain reason."""
+    switch (CHAT-MODEL-3, -25). The wait is capped (CHAT-FAIL-32). A failed
+    switch or a wait past the cap raises :class:`ModelUnavailable` with the
+    slot's code and plain reason (CHAT-FAIL-31)."""
     ticket = slot.request_turn(model, requester_id=requester_id)
     started = int(time.time() * 1000)
+    limit = wait_seconds if wait_seconds is not None else slot.turn_wait_seconds()
     try:
-        async for event in _queue_events(ticket):
-            if event.kind == "model_switch":
-                emit(
-                    "status", {"phase": "loading_model", "startedAt": started, "switch": event.data}
-                )
-            else:
-                emit("status", {"phase": "queued", "startedAt": started, **event.data})
+        with anyio.move_on_after(limit):
+            async with aclosing(_queue_events(ticket)) as events:
+                async for event in events:
+                    if event.kind == "model_switch":
+                        emit(
+                            "status",
+                            {"phase": "loading_model", "startedAt": started, "switch": event.data},
+                        )
+                    else:
+                        emit("status", {"phase": "queued", "startedAt": started, **event.data})
+        if not ticket.done:
+            raise ModelUnavailable("wait_timeout", "It did not get ready in time")
         if ticket.status != "granted":
-            raise ModelError(ticket.error or "the model is not available now")
+            raise ModelUnavailable(ticket.error_code, ticket.error)
         yield
     finally:
         if ticket.status == "granted":
@@ -864,7 +873,7 @@ def _notices(cfg: AssistantConfig, asked: TurnChoice | None) -> list[AssistantEv
     return out
 
 
-async def _queue_events(ticket: Ticket) -> AsyncIterator[AssistantEvent]:
+async def _queue_events(ticket: Ticket) -> AsyncGenerator[AssistantEvent]:
     """The slot's news for a waiting turn: its place, then the phases of the
     switch that loads its model (CHAT-MODEL-3, -25)."""
     while True:
