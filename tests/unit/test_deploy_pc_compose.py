@@ -267,7 +267,9 @@ def test_the_wslconfig_example_matches_the_owner_decision():
     assert cfg["general"]["instanceIdleTimeout"] == "-1"
     assert cfg["experimental"]["hostAddressLoopback"] == "true"
     assert cfg["experimental"]["autoMemoryReclaim"] == "gradual"
-    assert cfg["experimental"]["sparseVhd"] == "true"
+    # WSL 2.7.3 turns sparse VHDs off for data-corruption risk; the lake's
+    # disk must not use one (engine setup, 2026-12-08).
+    assert "sparseVhd" not in cfg["experimental"]
 
 
 @pytest.mark.parametrize(
