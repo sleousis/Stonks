@@ -177,9 +177,10 @@ def test_an_api_refusal_is_shown(runner, cli_env, server):
 
 def test_start_needs_the_token(runner, cli_env, server, monkeypatch):
     monkeypatch.delenv("STONKS_API_TOKEN")
+    monkeypatch.delenv("STONKS_CLI_TOKEN", raising=False)
     result = runner.invoke(app, ["ingest", "backfill", "pause"])
     assert result.exit_code == 2
-    assert "STONKS_API_TOKEN" in result.output
+    assert "STONKS_CLI_TOKEN" in result.output
 
 
 def test_status_with_a_server_reads_the_app(runner, cli_env, server):
