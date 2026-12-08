@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from stonks.platform_monitor.alerts import Flag
 from stonks.platform_monitor.readings import SourceReading
 from stonks.platform_monitor.rules import PartState, RuleState, worst
 from stonks.platform_monitor.settings import MetricRule, MonitorSettings
@@ -105,13 +106,23 @@ class _Holds:
 
 
 class Assessor:
-    """Turns readings into part states. Stateful: rules hold and clear over
-    successive readings, so feed it every reading in time order."""
+    """Turns readings into part states and alert flags. Stateful: rules hold
+    and clear over successive readings, so feed it every reading in time
+    order.
+
+    After :meth:`assess`, :attr:`flags` holds the alerts of that pass
+    (``alerts.py``): a critical flag for every condition that makes a part
+    ``down``, a warning flag for every degraded level worth telling an
+    admin about."""
 
     def __init__(self, settings: MonitorSettings) -> None:
         self.settings = settings
         self._rules: dict[str, RuleState] = {}
         self._holds = _Holds()
+        self.flags: list[Flag] = []
+
+    def _flag(self, kind: str, subject: str | None = None) -> None:
+        self.flags.append(Flag(kind, subject))
 
     def _rule(self, series: str, rule: MetricRule, value: float | None, now: float) -> PartState:
         state = self._rules.get(series)
@@ -119,13 +130,42 @@ class Assessor:
             state = self._rules[series] = RuleState(rule)
         return state.update(value, now)
 
-    def assess(self, readings: dict[str, SourceReading], now: float) -> dict[str, PartView]:
-        return {
+    def assess(
+        self,
+        readings: dict[str, SourceReading],
+        now: float,
+        disk_hours_left: dict[str, float] | None = None,
+    ) -> dict[str, PartView]:
+        """Part states for ``readings``. ``disk_hours_left`` (per disk
+        label, from the history) feeds the disk trend warning only."""
+        self.flags = []
+        parts = {
             "containers": self._containers(readings, now),
             "resources": self._resources(readings, now),
             "model_server": self._model_server(readings, now),
             "updates": self._updates(readings),
         }
+        self._log_errors(readings)
+        self._disk_trend(disk_hours_left or {}, now)
+        return parts
+
+    # ---- warnings that never change a part ------------------------------------------
+    def _log_errors(self, readings: dict[str, SourceReading]) -> None:
+        logs = readings.get("logs")
+        if logs is None or not logs.ok:
+            return
+        rule = self.settings.thresholds.log_errors
+        for name, value in logs.metrics.items():
+            if not (name.startswith("logs.") and name.endswith(".errors")):
+                continue
+            if self._rule(name, rule, value, logs.measured_at) != "up":
+                self._flag("error_spike", name.split(".")[1])
+
+    def _disk_trend(self, hours_left: dict[str, float], now: float) -> None:
+        rule = self.settings.thresholds.disk_hours_to_floor
+        for label, hours in hours_left.items():
+            if self._rule(f"trend.disk.{label}", rule, hours, now) != "up":
+                self._flag("disk_trend", label)
 
     # ---- resources ---------------------------------------------------------------
     def _resources(self, readings: dict[str, SourceReading], now: float) -> PartView:
@@ -138,21 +178,34 @@ class Assessor:
         states: list[PartState] = []
         reasons: list[str] = []
 
-        def judge(series: str, rule: MetricRule, value: float | None, why: str) -> None:
+        def judge(series: str, rule: MetricRule, value: float | None, why: str) -> PartState:
             state = self._rule(series, rule, value, at)
             states.append(state)
             if state != "up":
                 reasons.append(f"{why}: {state}")
+            return state
 
-        judge("host.ram_available_gb", t.ram_available_gb, m.get("host.ram_available_gb"), "RAM")
+        ram = m.get("host.ram_available_gb")
+        if judge("host.ram_available_gb", t.ram_available_gb, ram, "RAM") != "up":
+            # a warning: the owner PC often runs near its RAM floor (plan 5)
+            self._flag("host_ram_low")
         judge("host.cpu_pct", t.cpu_pct, m.get("host.cpu_pct"), "CPU")
         for name, value in m.items():
             if name.startswith("host.disk.") and name.endswith(".free_pct"):
-                judge(name, t.disk_free_pct, value, f"disk {name.split('.')[2]}")
+                label = name.split(".")[2]
+                disk = judge(name, t.disk_free_pct, value, f"disk {label}")
+                if disk == "down":
+                    self._flag("disk_full", label)
+                elif disk == "degraded":
+                    self._flag("disk_low", label)
         clock = readings.get("clock")
         if clock is not None and clock.ok and "clock.skew_seconds" in clock.metrics:
             skew = abs(clock.metrics["clock.skew_seconds"])
-            judge("clock.skew_seconds", t.clock_skew_seconds, skew, "clock skew")
+            skewed = judge("clock.skew_seconds", t.clock_skew_seconds, skew, "clock skew")
+            if skewed == "down":
+                self._flag("clock_wrong")
+            elif skewed == "degraded":
+                self._flag("clock_skew")
         return PartView(worst("up", *states), at, tuple(reasons))
 
     # ---- GPU -----------------------------------------------------------------------
@@ -178,8 +231,10 @@ class Assessor:
         temp = self._rule("gpu.temp_c", t.gpu_temp_c, gpu.metrics.get("gpu.temp_c"), at)
         if vram != "up":
             reasons.append(f"VRAM: {vram}")
+            self._flag("vram_high")
         if temp != "up":
             reasons.append(f"temperature: {temp}")
+            self._flag("gpu_hot")
         return PartView(worst("up", vram, temp), at, tuple(reasons))
 
     # ---- AI model server --------------------------------------------------------------
@@ -253,21 +308,31 @@ class Assessor:
         reasons: list[str] = []
         states: list[PartState] = []
 
-        def bad(key: str, condition: bool, at: float, why: str, held: float = hold) -> None:
+        def bad(
+            key: str, condition: bool, at: float, why: str, flag: Flag, held: float = hold
+        ) -> None:
             if self._holds.held(key, condition, at, held):
                 states.append("degraded" if updating else "down")
                 reasons.append(why + (" (updating)" if updating else ""))
+                if not updating:
+                    self.flags.append(flag)
             elif condition:
                 states.append("degraded")
                 reasons.append(why + " (waiting)")
 
         if s.vm_expected and host is not None:
             vm_gone = host.metrics.get("host.vm_running") == 0.0
-            bad("vm.gone", vm_gone, host.measured_at, "the WSL VM is not running")
+            bad("vm.gone", vm_gone, host.measured_at, "the WSL VM is not running", Flag("vm_gone"))
         if reading is None:
             return PartView(worst("unknown", *states), None, tuple(reasons))
         at = reading.measured_at
-        bad("bridge.unreachable", not reading.ok, at, "the bridge does not answer")
+        bad(
+            "bridge.unreachable",
+            not reading.ok,
+            at,
+            "the bridge does not answer",
+            Flag("bridge_silent"),
+        )
         if not reading.ok:
             return PartView(worst("unknown", *states), at, tuple(reasons))
 
@@ -277,24 +342,35 @@ class Assessor:
             healthy = [
                 r for r in mine if r.get("state") == "running" and r.get("health") != "unhealthy"
             ]
-            bad(f"svc.{service}.down", not healthy, at, f"{service} not running or unhealthy")
+            bad(
+                f"svc.{service}.down",
+                not healthy,
+                at,
+                f"{service} not running or unhealthy",
+                Flag("container_down", service),
+            )
             if any(r.get("health") == "starting" for r in healthy):
                 states.append("degraded")
                 reasons.append(f"{service} starting")
         for row in rows:
             name = str(row.get("name") or row.get("service"))
+            subject = str(row.get("service") or name)
             if int(row.get("crashes_recent") or 0) >= s.restart_loop_count:
                 states.append("degraded" if updating else "down")
                 reasons.append(f"{name} crash loop")
+                if not updating:
+                    self._flag("crash_loop", subject)
             if int(row.get("ooms_recent") or 0) > 0:
                 states.append("down")
                 reasons.append(f"{name} out of memory")
+                self._flag("oom_kill", subject)
             mem_state = self._rule(
                 f"containers.{name}.mem_pct", s.thresholds.container_mem_pct, row.get("mem_pct"), at
             )
             if mem_state != "up":
                 states.append(mem_state)
                 reasons.append(f"{name} memory near its limit")
+                self._flag("container_memory", subject)
         if updating and not states:
             states.append("degraded")
             reasons.append("update in progress")
