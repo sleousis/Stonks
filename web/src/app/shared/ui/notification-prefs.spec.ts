@@ -94,7 +94,7 @@ describe('NotificationPrefs', () => {
     // No webhook saved yet: no Webhook column (FR-16).
     expect(heads).toEqual(['Alert', 'Push']);
     expect(box(el, 'Signals by Push').checked).toBe(true);
-    expect(box(el, 'Orders and fills by Push').checked).toBe(false);
+    expect(box(el, 'Orders by Push').checked).toBe(false);
     // The quiet hours name their time zone.
     expect(el.querySelector('label[for="quiet-start"]')?.textContent).toContain('Europe/London');
   });
@@ -181,8 +181,10 @@ describe('NotificationPrefs', () => {
       'Price alerts',
       'Upcoming events',
       'Screen alerts',
-      'Orders and fills',
+      'Orders',
+      'Fills',
       'Risk alerts',
+      'Briefings',
       'System',
     ]);
     box(el, 'Price alerts by Push').click();
@@ -420,6 +422,23 @@ describe('NotificationPrefs', () => {
     expect(el.textContent).not.toContain('secret-path');
   });
 
+  it('shows the new signing secret once after saving a webhook (REQ-NOTIF-MAIL-5)', async () => {
+    const el = await render();
+    type(el, '#webhook-url', 'https://hooks.example.com/secret-path');
+    button(el, 'Save webhook')!.click();
+    (await nextRequest(controller, '/api/notifications/webhook', 'PUT')).flush({
+      ...VIEW,
+      webhook: 'https://hooks.example.com/***',
+      webhook_signed: true,
+      webhook_signing_secret: 'whsec_abc123',
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('whsec_abc123');
+    expect(el.textContent).toContain('not shown again');
+    expect(el.textContent).toContain('signed');
+  });
+
   it('asks for an https address', async () => {
     const el = await render();
     type(el, '#webhook-url', 'http://hooks.example.com');
@@ -453,6 +472,16 @@ describe('NotificationPrefs', () => {
     expect(button(el, 'Save quiet hours')!.disabled).toBe(true);
     expect(button(el, 'Save webhook')!.disabled).toBe(true);
     expect(el.querySelector<HTMLInputElement>('#webhook-url')!.disabled).toBe(true);
+  });
+
+  it('lets a viewer set their own quiet hours but not the webhook (REQ-NOTIF-ROLE-2)', async () => {
+    const session = TestBed.inject(SessionService);
+    vi.spyOn(session, 'can').mockImplementation((p) => p === 'notifications.self');
+    const el = await render();
+    expect(button(el, 'Save quiet hours')!.disabled).toBe(false);
+    expect(el.querySelector<HTMLInputElement>('#quiet-start')!.disabled).toBe(false);
+    expect(button(el, 'Save webhook')!.disabled).toBe(true);
+    expect(box(el, 'Signals by Push').disabled).toBe(true);
   });
 
   it('sends a test notification and says where it went', async () => {
