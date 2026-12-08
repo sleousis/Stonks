@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from stonks.execution.fx_conversion import FxConversionSettings
+
 #: Business days from trade to settlement per market (EODHD exchange code).
 #: US securities settle T+1. EU and UK markets settle T+2 today and plan to
 #: move to T+1 in October 2027, so the cycle is a setting per market.
@@ -50,6 +52,10 @@ class AccountRulesSettings(BaseModel):
     #: Share of the account's equity that the what-if margin (initial and
     #: maintenance, after the order) must leave unused.
     margin_buffer: float = Field(default=0.10, ge=0.0, lt=1.0)
+    #: How a conversion before a buy is sized and costed on the ticket
+    #: (``fx_policy = convert``, REQ-EXEC-SAFE-16). The broker converts
+    #: with its own ``[brokers.ibkr.orders.fx_conversion]``.
+    fx_conversion: FxConversionSettings = Field(default_factory=FxConversionSettings)
 
     @field_validator("settlement_days")
     @classmethod

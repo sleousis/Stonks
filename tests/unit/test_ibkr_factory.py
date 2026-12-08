@@ -227,3 +227,32 @@ def test_a_paper_auction_fallback_lands_in_the_audit_log(state):
         "SELECT target_id, portfolio_id FROM audit_log WHERE action = ?", [AUCTION_FALLBACK_ACTION]
     )
     assert tuple(row) == ("c9", "pf_default")
+
+
+def test_a_convert_profile_gives_the_broker_its_conversion_and_audits_it(state):
+    """REQ-EXEC-SAFE-16: an EUR account with fx_policy convert converts
+    before a USD buy, and each conversion is an audit_log row (never pruned,
+    REQ-EXEC-ORD-11)."""
+    from stonks.accounts.rules import AccountProfile
+    from stonks.accounts.rules.profiles import set_profile
+    from stonks.execution.brokers.ibkr.factory import FX_CONVERSION_ACTION, fx_funding_for
+    from stonks.execution.fx_conversion import FxConversionSettings
+
+    assert fx_funding_for(state, "pf_default", FxConversionSettings()) is None
+    profile = AccountProfile(
+        portfolio_id="pf_default", jurisdiction="eu", base_currency="EUR", fx_policy="convert"
+    )
+    set_profile(state, profile, actor="u")
+    funding = fx_funding_for(state, "pf_default", FxConversionSettings())
+    assert funding is not None and funding.base_currency == "EUR"
+    assert funding.record is not None
+    funding.record({"client_id": "c1", "pair": "EUR.USD", "status": "filled"})
+    [row] = state.sql(
+        "SELECT target_id, portfolio_id FROM audit_log WHERE action = ?", [FX_CONVERSION_ACTION]
+    )
+    assert tuple(row) == ("c1", "pf_default")
+    fake = FakeIbGateway()
+    broker = connect_ibkr(
+        _owned(None), portfolio_id="pf_default", state=state, client_factory=lambda e: fake
+    )
+    assert broker.fx_funding is not None

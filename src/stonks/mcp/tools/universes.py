@@ -43,8 +43,8 @@ Spec = Annotated[
     Field(
         description="kind settings. list: {tickers, spans}. exchange: {exchange, source, "
         "security_types, include_delisted}. rule: {start, end, rebalance, min_adv, min_price, "
-        "asset_classes, sectors, exclude_sectors, exchanges}. index: {index_id, source, "
-        "start_date}"
+        "asset_classes, security_types, sectors, exclude_sectors, exchanges}. index: "
+        "{index_id, source, start_date}"
     ),
 ]
 
