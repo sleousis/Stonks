@@ -21,7 +21,7 @@ flowchart LR
 |---|---|---|
 | `list` | Fixed tickers, or dated spans | `tickers`, `spans`, `start_date`. Also CSV import. |
 | `exchange` | Every symbol a source lists on an exchange, delisted ones too | `exchange`, `source`, `security_types`, `include_delisted`, `start_date` |
-| `rule` | A screen checked on the lake at each rebalance date | `start`, `end`, `rebalance`, `min_adv`, `min_price`, `asset_classes`, `sectors`, `exclude_sectors`, `exchanges`, and the screen keys `universe_id`, `filters`, `sort_by`, `descending`, `limit` (see [Screener](#screener)) |
+| `rule` | A screen checked on the lake at each rebalance date | `start`, `end`, `rebalance`, `min_adv`, `min_price`, `asset_classes`, `security_types`, `sectors`, `exclude_sectors`, `exchanges`, and the screen keys `universe_id`, `filters`, `sort_by`, `descending`, `limit` (see [Screener](#screener)) |
 | `index` | Index members rebuilt from a change history | `index_id`, `source`, `start_date` |
 
 A plain `list` has survivorship bias unless its spans say when names joined and left. The lab preflight warns about it.
@@ -179,7 +179,9 @@ flowchart LR
   F -->|save as universe| RU[rule universe: the screen at each rebalance]
 ```
 
-A spec has the rule filters (`asset_classes`, `sectors`, `exclude_sectors`, `exchanges`, `min_price`, `min_adv`), an optional `universe_id` to start from its members, `filters` such as `{"metric": "pe_ratio", "min": 0, "max": 15}`, then `sort_by`, `descending`, `limit` and extra `columns` to show.
+A spec has the rule filters (`asset_classes`, `security_types`, `sectors`, `exclude_sectors`, `exchanges`, `min_price`, `min_adv`), an optional `universe_id` to start from its members, `filters` such as `{"metric": "pe_ratio", "min": 0, "max": 15}`, then `sort_by`, `descending`, `limit` and extra `columns` to show.
+
+Funds and ETFs are equities, because the asset classes are a closed set (`equity`, `crypto`, `commodity`, `bond`) with no fund class. EODHD lists about 95,000 funds under `.EUFUND` alone. So `asset_classes: ["equity"]` keeps them. Add `security_types: ["common_stock", "adr"]` to keep only stocks, or `["etf", "fund"]` to keep only funds. `security_types` filters equities only: other asset classes pass it, and an equity whose kind is not known yet counts as common stock. In the console, Stocks and ETFs and funds are two separate choices.
 
 ```json
 {

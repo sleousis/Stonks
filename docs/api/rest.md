@@ -884,6 +884,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `enabled` | boolean | no |  |
+| `fx_conversion` | [FxConversionSettings](#fxconversionsettings) | no |  |
 | `margin_accounts` | boolean | no |  |
 | `margin_buffer` | number | no |  |
 | `pdt_equity_threshold` | number | no |  |
@@ -1434,14 +1435,14 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `conversation_id` | string \| null | no |  |
-| `file` | string | yes |  |
+| `file` | binary | yes |  |
 
 ### Body_uploadAssistantVideoFrames
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `conversation_id` | string \| null | no |  |
-| `frames` | list[string] | yes |  |
+| `frames` | list[binary] | yes |  |
 | `meta` | string | yes |  |
 
 ### BorrowCheckSettings
@@ -3125,6 +3126,18 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `holdings` | integer | yes | Holdings listed for the fund. |
 | `source` | string | yes |  |
 | `value` | number | yes | Market value of the fund in the book. |
+
+### FxConversionSettings
+
+How a conversion before a buy is sized and costed.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `buffer` | number | no |  |
+| `commission_bps` | number | no |  |
+| `commission_min` | number | no |  |
+| `fill_wait_seconds` | number | no |  |
+| `spread_bps` | number | no |  |
 
 ### FxRateView
 
@@ -7799,6 +7812,7 @@ How big a screen is before any metric is read, and how to run it.
 | `min_adv` | number \| null | no |  |
 | `min_price` | number \| null | no |  |
 | `sectors` | list[string] \| null | no |  |
+| `security_types` | list["common_stock" \| "preferred_stock" \| "adr" \| "etf" \| "fund" \| "other"] \| null | no |  |
 | `sort_by` | string \| null | no |  |
 | `universe_id` | string \| null | no |  |
 

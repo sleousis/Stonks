@@ -39,6 +39,8 @@ from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from stonks.execution.fx_conversion import FxConversionSettings
+
 GatewayMode = Literal["paper", "live"]
 
 #: Keys that would hold a credential. Never accepted from TOML.
@@ -168,6 +170,10 @@ class IbkrOrderSettings(BaseModel):
     #: measures on a paper account (roadmap 19.16). 40 until that run
     #: records its value in ``docs/design/live-trading.md`` section 16.
     order_ref_max_length: int = Field(default=40, ge=24, le=128)
+    #: The conversion before a buy in another currency than the account's
+    #: base, for a portfolio whose profile says ``fx_policy = convert``
+    #: (REQ-EXEC-SAFE-16): buffer, costs and how long to wait for the fill.
+    fx_conversion: FxConversionSettings = Field(default_factory=FxConversionSettings)
 
 
 class IbkrFlexSettings(BaseModel):

@@ -43,6 +43,7 @@ from typing import Any, ClassVar, Literal
 
 from stonks.core.types import Order
 from stonks.execution.brokers.base import AccountType, LiveAccountState, MarginPreview
+from stonks.execution.fx_conversion import FxConversionSettings, plan_conversion
 from stonks.production.rules._account_settings import AccountRulesSettings
 
 __all__ = [
@@ -158,6 +159,10 @@ class AccountRuleInputs:
     #: The broker's what-if margin for one order (margin accounts, roadmap
     #: 19.13). ``None``: no preview, so a margin account opens nothing.
     margin_preview: Callable[[Order], MarginPreview] | None = None
+    #: Units of ``target`` per one unit of ``source`` on ``as_of`` (the
+    #: lake's FX rates). Sizes a conversion before a buy when the profile's
+    #: ``fx_policy`` is ``convert`` (REQ-EXEC-SAFE-16). ``None``: no rates.
+    fx_rate: Callable[[str, str], float | None] | None = None
 
     def unsettled_sales(self) -> float:
         """Sale proceeds not settled yet on ``as_of`` (base currency)."""
@@ -208,6 +213,11 @@ class AccountBook:
     margin_per_share: dict[str, tuple[float, float]] = field(
         default_factory=dict[str, tuple[float, float]]
     )
+    #: Currencies a buy may convert into before it goes out (``fx_policy``
+    #: convert), with the rate (base per unit) the ``fx_funding`` rule
+    #: found. ``commit`` takes the conversion from the base currency.
+    fx_rates: dict[str, float] = field(default_factory=dict[str, float])
+    fx_settings: FxConversionSettings = field(default_factory=FxConversionSettings)
 
     def commit(self, view: OrderView, qty: float) -> None:
         rates = self.margin_per_share.get(view.order.client_id or "")
@@ -227,8 +237,27 @@ class AccountBook:
             self.settled_cash -= cost
         if self.available_funds is not None:
             self.available_funds -= cost
-        if view.currency in self.cash_by_currency:
+        rate = self.fx_rates.get(view.currency)
+        if rate is not None and view.currency != self.base_currency:
+            self._convert_for(view.currency, cost, rate)
+        elif view.currency in self.cash_by_currency:
             self.cash_by_currency[view.currency] -= cost
+
+    def _convert_for(self, currency: str, cost: float, rate: float) -> None:
+        """Spend ``cost`` in ``currency``: what is held first, then a
+        conversion from the base currency (with its buffer and cost)."""
+        held = max(self.cash_by_currency.get(currency, 0.0), 0.0)
+        short = max(cost - held, 0.0)
+        if short <= EPS:
+            self.cash_by_currency[currency] = held - cost
+            return
+        plan = plan_conversion(
+            short, base=self.base_currency, foreign=currency, rate=rate, settings=self.fx_settings
+        )
+        self.cash_by_currency[currency] = plan.foreign_amount - short
+        base = self.cash_by_currency.get(self.base_currency)
+        if base is not None:
+            self.cash_by_currency[self.base_currency] = base - plan.total
 
 
 @dataclass(frozen=True)

@@ -142,6 +142,7 @@ export type AccountRulesSettings = {
      * Enabled
      */
     enabled?: boolean;
+    fx_conversion?: FxConversionSettings;
     /**
      * Margin Accounts
      */
@@ -6200,6 +6201,34 @@ export type FundCoverage = {
      * Market value of the fund in the book.
      */
     value: number;
+};
+
+/**
+ * FxConversionSettings
+ *
+ * How a conversion before a buy is sized and costed.
+ */
+export type FxConversionSettings = {
+    /**
+     * Buffer
+     */
+    buffer?: number;
+    /**
+     * Commission Bps
+     */
+    commission_bps?: number;
+    /**
+     * Commission Min
+     */
+    commission_min?: number;
+    /**
+     * Fill Wait Seconds
+     */
+    fill_wait_seconds?: number;
+    /**
+     * Spread Bps
+     */
+    spread_bps?: number;
 };
 
 /**
@@ -19076,6 +19105,10 @@ export type ScreenSpec = {
      * Sectors
      */
     sectors?: Array<string> | null;
+    /**
+     * Security Types
+     */
+    security_types?: Array<'common_stock' | 'preferred_stock' | 'adr' | 'etf' | 'fund' | 'other'> | null;
     /**
      * Sort By
      */

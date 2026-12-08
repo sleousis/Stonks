@@ -249,7 +249,25 @@ Owner decision EXEC7 (REQ-EXEC-SAFE-16). The first live account is held by Inter
 | Client class | `retail` |
 | FX policy | `convert` (each US stock buy converts EUR to USD for that trade) |
 
-Until the FX conversion order is built, a buy in USD only spends the USD the account holds (`fx_funding` clips it). See [docs/design/live-trading.md](../../docs/design/live-trading.md) section 7.
+How a US stock buy is funded:
+
+```mermaid
+flowchart LR
+  T[Tick writes the ticket] -->|fx_funding note: amount and cost| A[You approve]
+  A --> S[Submit window]
+  S --> C{USD held covers it?}
+  C -- yes --> B[Send the buy]
+  C -- no --> F[Market order on EUR.USD at IDEALPRO]
+  F -->|filled| B
+  F -->|not filled| R[Cancel it, refuse the buy]
+```
+
+- **On the ticket.** The `fx_funding` account rule adds a line such as "converts about 909.00 EUR to 1,010.00 USD before the buy (1 USD = 0.9000 EUR); estimated cost 2.09 EUR". The rate is the lake's FX rate. A buy the EUR cash cannot pay for, conversion included, is clipped. With no rate, only the USD held is spent.
+- **At the broker.** Right before the buy, the IBKR adapter spends the USD held first, then converts the rest plus a 1% buffer for the open (`[brokers.ibkr.orders.fx_conversion]`: `buffer`, `fill_wait_seconds`). It sizes the order at IBKR's own EUR.USD quote and rounds up to a whole euro. The order reference is the buy's plus `/fx`, so a resent buy never converts twice. If the conversion does not fill within `fill_wait_seconds` (20), it is cancelled and the buy is refused. A buy never goes out without its money.
+- **Records.** Each conversion is an `audit_log` row (`broker.fx_conversion`) with the pair, amount, rate, estimated cost and outcome. Like orders and fills, it is never deleted. Conversions stay out of the stock ledger: currency positions, orders and executions are not holdings. IBKR's statements hold the exact amounts.
+- **Costs.** The ticket estimate uses `[production.risk.rules.account_rules.fx_conversion]`: IBKR's published 0.2 basis points with a minimum of 2, plus a 1 basis point spread. Change both blocks together if IBKR's prices change.
+
+See [docs/design/live-trading.md](../../docs/design/live-trading.md) section 7.
 
 ## Orders at the opening auction
 
